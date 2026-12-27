@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """port/online/menu_run_test.py: test the menu readers, reports and --windows-desktop without Wine or game data.
+Start at the list of checks in main. The desktop checks come first.
+The report checks start at a_caller_gets_its_own_calls. The last two
+checks cover names and counts in lists and changes to a session.
+
 A stand-in for Wine's explorer reads the desktop name, size and batch file
 from its command line. It starts a program that outlives the launcher.
 The runner must find that program and collect its output and exit status.
@@ -48,8 +52,9 @@ if os.fork() == 0:
     os._exit(0)
 '''
 
-# The program goes on until the test has found its ELF header in memory, and writes IMAGE.over beside it.
-# Its stderr and exit status identify what the runner must collect.
+# The program waits for the test to create IMAGE.over beside the executable.
+# The test creates it after finding the program's ELF header in memory.
+# The program's stderr and exit status identify what the runner must collect.
 IMAGE = "#include <stdio.h>\n#include <unistd.h>\nint main(int count, char **words)\n{\n\tchar over[4096];\n" \
         "\tsnprintf(over, sizeof(over), \"%s.over\", words[0]);\n\tfprintf(stderr, \"it runs\\n\");\n" \
         "\twhile (count == 1 && access(over, F_OK) != 0)\n\t\tusleep(10000);\n\treturn 7;\n}\n"

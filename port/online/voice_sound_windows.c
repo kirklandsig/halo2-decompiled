@@ -103,8 +103,10 @@ static void wave_pause(int milliseconds)
 	nanosleep(&pause, NULL);
 }
 
-/* waits until the block's flags, under the mask, are as wanted; 0, or -1
-   when they are not after the patience */
+/* Waits for the masked flags to equal wanted. Returns 0 on a match
+   or -1 after WAVE_PATIENCE milliseconds of waiting. Each check counts
+   at most WAVE_LOOK milliseconds so a sleeping PC does not use up
+   the timeout. */
 static int wave_wait(const struct port_wave_block *block, unsigned long mask, unsigned long wanted)
 {
 	unsigned int waited = 0, before = port_net_milliseconds();

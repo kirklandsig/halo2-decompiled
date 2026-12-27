@@ -157,7 +157,8 @@ int PORT_TEST_CALL port_test_listen(unsigned short *port)
 	return port_test_number(s);
 }
 
-/* until the socket has something to read: 0, or -1 when it has not in time */
+/* Wait for the socket to become readable. Return 0 when it is ready
+   or -1 if the wait times out or select fails. */
 static int port_test_wait(port_test_socket s)
 {
 	struct

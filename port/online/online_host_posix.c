@@ -343,8 +343,10 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 		socklen_t length = sizeof(pending);
 		if (events & POLLNVAL)
 			return port_net_record(PORT_NET_ERROR_OTHER, EBADF);
-		/* a connection attempt that failed: the host reports it as an
-		   error (and as writable); the game wants it in the error set only */
+		/* Report a failed connection attempt as an error if requested.
+		   The host can also mark the socket writable. Suppress that
+		   result so the game does not take the failure for success.
+		   Check read readiness separately. */
 		if ((events & POLLERR) || ((wanted[i] & PORT_NET_ERROR) && (events & POLLOUT) &&
 			getsockopt(sockets[i], SOL_SOCKET, SO_ERROR, &pending, &length) == 0 && pending))
 		{

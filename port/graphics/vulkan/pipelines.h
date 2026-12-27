@@ -251,10 +251,11 @@ static int port_vk_pipelines_held(void)
 	return held;
 }
 
-/* Returns the index of the oldest pipeline eligible for removal, or -1
-   if none qualifies. When *ahead is 0, the index is in port_vk_pipeline_table.
-   When *ahead is 1, it is in port_vk_shapes and no draw has taken the
-   pipeline yet. *second gives the time of last use.
+/* Returns the index of the oldest candidate for removal, or -1 if none
+   qualifies. The caller checks whether it has been unused long enough.
+   When *ahead is 0, the index is in port_vk_pipeline_table. When *ahead
+   is 1, it is in port_vk_shapes and no draw has taken the pipeline yet.
+   *second gives the time of last use.
    A pipeline made ahead at a draw's request starts aging when
    port_vk_pipelines_held first counts it after it is ready.
 
@@ -302,7 +303,9 @@ static int port_vk_pipelines_oldest(int roomy, int *ahead, uint64_t *second)
 	return at;
 }
 
-/* one drawn with goes; the table's last entry takes its place */
+/* Removes a drawing table entry and releases its reference to its shader.
+   An entry that uses an open pipeline has no pipeline of its own to destroy.
+   The last entry in the table takes its place. */
 static void port_vk_pipeline_give(int index)
 {
 	vkDestroyPipeline(port_vk_device, port_vk_pipeline_table[index].pipeline, NULL);

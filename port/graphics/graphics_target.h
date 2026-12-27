@@ -73,7 +73,8 @@ struct port_target
 	BYTE *bits;        /* the cached view of them */
 	DWORD width, height;
 	DWORD pitch;       /* bytes from one row to the next */
-	DWORD format;      /* the device format */
+	DWORD format;      /* The format used for drawing. Swizzled colors use their linear format.
+                           Shadow maps use PORT_DEPTH_FORMAT. */
 	int depth;         /* 1 for the depth and stencil buffer */
 	/* a swizzled colour target: the memory holds its pixels in bitmap_get_swizzled_offsets's order, and everything
 	   else (the drawing backend's image, its buffer and its kept copy, the software path's copy) in rows of pitch
@@ -135,7 +136,7 @@ struct port_target_counts
 {
 	unsigned long software_clears;   /* done in the device's memory */
 	unsigned long backend_clears;    /* done by the drawing backend on its image */
-	unsigned long uncleared;         /* a target the device cannot work on, or no colour asked */
+	unsigned long uncleared;         /* No color requested, an unsupported target or no memory for its row copy. */
 	unsigned long uploads;           /* memory to the backend's image */
 	unsigned long downloads;         /* the backend's image to memory */
 	unsigned long downloads_by[PORT_DOWNLOAD_REASONS]; /* of them, by what asked */

@@ -30,9 +30,10 @@ static DWORD port_write_mask(void)
 	return (D3D__RenderState[D3DRS_COLORWRITEENABLE] & 0x01010101u) * 0xffu;
 }
 
-/* the software path drew a draw: its pixels (those that passed the draw's tests) are counted, also for a visibility
-   test (graphics_visibility.c). answer: 1 where they are the test's answer, 0 where the backend drew the draw too and
-   they are only held against its count */
+/* Counts the pixels that pass the software draw's tests and reports them to the visibility test
+   (graphics_visibility.c). Set answer to 1 when software supplies the test result.
+   Set it to 0 for a check against the backend's count. This includes a draw that the backend
+   skips because every triangle lies outside the rectangle. */
 static void port_target_drawn(unsigned long pixels, int answer)
 {
 	if (answer)

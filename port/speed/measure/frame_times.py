@@ -119,8 +119,11 @@ def quantile(values, part):
 
 
 def summary(name, parts, rows, looks):
-    """Summarise the selected frames, or return None if there are none.
-    Frame work excludes pacing. Processor use covers the interval from the first selected frame to the last."""
+    """Summarize the selected frames, or return None if there are none.
+    Frame work excludes the wait for the next presentation.
+    For processor use, take the first and last readings between the end of the first selected frame
+    and the end of the last. This includes time between separate groups of selected frames.
+    Processor use is None if fewer than two readings fall in that interval."""
     if not rows:
         return None
     count = float(len(rows))
@@ -151,7 +154,9 @@ def times_table(summaries):
 
 
 def plain_table(looks, windows, by):
-    """The table of a run that wrote no times: from its looks alone."""
+    """Build the table for a run without individual frame timings.
+    Use changes in the frame counter and processor times between readings.
+    Select windows by time because the readings give no draw counts."""
     windows = windows + (every_seconds(looks[0]["seconds"], looks[-1]["seconds"], by) if by else [])
     rows = []
     for w in windows or [Window("all", looks[0]["seconds"], looks[-1]["seconds"], None)]:

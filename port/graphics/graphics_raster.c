@@ -222,17 +222,24 @@ static __attribute__((noinline)) int port_raster_alike_holds(struct port_triangl
 	return holds;
 }
 
-/* HALO2_PORT_RASTER_HALF, off by default: a host with few processors draws
-   a scene of fewer pixels. 1: a draw with a depth test on a target of
-   PORT_RASTER_HALF_LEAST rows or more has its even rows worked out alone,
-   and each of their pixels goes to the row below too: the colour, the
-   depth and the stencil. So the target keeps its size and the game and the
-   textures made of it know nothing of it; what is drawn without a depth
-   test (the menus, the text, the display over the scene) and the small
-   targets keep every row, and so does a draw that does not go several
-   columns at a time. Not where the band walk is being checked, whose other
-   form draws every row. 2: every second column of those rows too, each
-   pixel in two columns of two rows (rows_of's APART). */
+/* HALO2_PORT_RASTER_HALF lets a host with few processors draw fewer
+   pixels without changing the target size seen by the game or its
+   textures. It is off by default.
+
+   Setting 1 draws even rows and copies each pixel's color, depth and
+   stencil to the row below. The target must have an even height of at
+   least PORT_RASTER_HALF_LEAST rows. The depth buffer must be at least
+   as tall as the target.
+
+   Setting 2 also draws only even columns and writes each pixel to two
+   columns of two rows (rows_of's APART). If the target width is odd or
+   the depth buffer is narrower than the target, it uses setting 1.
+
+   Both settings require a depth test and a walk that draws several
+   columns at a time. Small targets and draws without a depth test
+   (menus, text and the display over the scene) keep every row.
+   The band and wide walk checks also keep every row because the
+   other walk in the comparison draws every row. */
 #define PORT_RASTER_HALF_LEAST 400
 
 /* the least box (less one) whose stages are asked whether they step a
@@ -1087,7 +1094,12 @@ enum
 	PORT_DIFFERENT_COLOUR = 1, PORT_DIFFERENT_DEPTH = 2, PORT_DIFFERENT_PIXELS = 4, PORT_DIFFERENT_COUNTS = 8
 };
 
-/* Compare the wide result with the plain walk and leave the plain result in place. */
+/* Compare the wide walk with the plain walk and return a mask of
+   differences in color, depth and counters. Zero means they agree.
+   The caller compares the number of pixels written separately.
+   Restore the plain walk's pixels and counters. If a stage has a
+   single color, keep the wide walk's mip_weighed count because that
+   stage does not need to combine two texture levels. */
 static inline __attribute__((always_inline)) int port_wide_compare(struct port_band_draw const *draw,
 	struct port_band_rows const *rows, unsigned long plain_counts[PORT_WIDE_COUNTS])
 {

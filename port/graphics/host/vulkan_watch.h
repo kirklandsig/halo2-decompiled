@@ -356,7 +356,9 @@ void submissions_end(unsigned long submission);
 
 void check_outside_pass(char const *what);
 void enter_commands(char const *name);
-/* a command of the buffer that goes ahead is outside the frame's pass */
+/* Locks commands_lock and then watch_lock for a command in buffer c.
+   If this buffer runs before the frame's buffer, the command is outside the frame's pass.
+   Call leave_commands to restore the pass state and release both locks. */
 void enter_buffer(char const *name, VkCommandBuffer c);
 void leave_commands(void);
 VkResult submissions_let_go(void);

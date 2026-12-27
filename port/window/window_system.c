@@ -407,8 +407,11 @@ static int port_system_capture(int on)
 	return port_system_hold(on);
 }
 
-/* Covers the display without a frame or restores the window as it was, asking the window's thread
-   to do so if called from another thread. */
+/* Switch to full screen without a frame or restore the previous window.
+   Ask the window's thread to do this if the caller is on another thread.
+   Return 0 if that request fails or times out, or if entering full screen
+   requires bounds we cannot get. Otherwise return 1, even if the requested
+   mode is already on. */
 static int port_system_fullscreen(int on)
 {
 	if (port_system_elsewhere())
@@ -584,11 +587,14 @@ static void port_system_pump(void)
 	}
 }
 
-/* Whether the queue may hold a message (docs/scripts_and_counts.md, "Where the events'
-   time goes"): by the system's status of it, whose high half has the kinds that wait, read
-   without a turn of Wine's server. Once a second the answer is yes all the same: only an ask
-   of the queue tells the system that the program still answers, and the pointer's hold is
-   looked at then */
+/* Return 1 if the caller should check the message queue.
+   Return 0 if the window's own thread handles messages elsewhere.
+   Otherwise check while a frame press or pointer hold is pending and
+   at least once a second. Checking the queue tells Windows the program
+   still answers and gives us a chance to check the pointer's hold.
+   Between checks, the high half of the queue status tells us which
+   kinds of messages are waiting without a call to Wine's server.
+   See docs/scripts_and_counts.md, "Where the events' time goes". */
 #define PORT_SYSTEM_ALL_KINDS 0x04ffu
 static int port_system_has_messages(void)
 {

@@ -64,7 +64,10 @@ void aim_test_player(long port)
 	aim_test_stun(0, 0);
 }
 
-/* one of the game's updates has gone by: a key is kept until one has seen it */
+/* Advance the simulated game by one update. The window uses this count
+   to keep a short key press long enough for an update to see it.
+   The wait also depends on the number of reads and has a time limit
+   (window_player.c, port_window_kept). */
 void aim_test_update()
 {
 	g_test_time.game_time++;
@@ -142,7 +145,8 @@ unsigned long aim_test_locks()
 	return g_test_control.input_lock_mask;
 }
 
-/* what the scripts have seen the player do since this was last asked */
+/* Return the actions recorded for scripts since the last call or player
+   reset, whichever comes later. Clear the record for the next check. */
 unsigned long aim_test_seen()
 {
 	unsigned long seen = g_test_control.action_mask;

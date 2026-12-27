@@ -97,7 +97,9 @@ def off_line(a, b, p):
 
 
 def road_ahead(road, i, t, far):
-    """The road's place far ahead of the one a share t along its line from place i - 1 to i."""
+    """Return the point far units ahead along the road, measuring distance horizontally.
+    Start at fraction t of the segment from point i - 1 to point i. If t exceeds 1, start at point i.
+    Follow the remaining segments and stop at the end of the road."""
     a, b = road[i - 1], road[i]
     at = [a[k] + min(1.0, t) * (b[k] - a[k]) for k in range(3)]
     while True:

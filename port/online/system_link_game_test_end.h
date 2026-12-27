@@ -48,7 +48,9 @@ static bool to_the_lobby(void)
 	return g_session_lifecycle_state.state == _session_manager_state_pre_game;
 }
 
-/* Enters game two only if requested and the copy made it back through the menu to the lobby. */
+/* Returns true and sets game_number to 2 if a second game is requested
+   and this copy returns through the main menu to the lobby. Otherwise
+   it leaves the game number unchanged. */
 static bool start_second_game_if_ready(void)
 {
 	if (!port_link_test_setting_number("PORT_TEST_SECOND_GAME", 1) || !back_in_the_menu || !to_the_lobby())
@@ -324,8 +326,9 @@ static long players_with_units(void)
 	return count;
 }
 
-/* the copies that were there before: frames until the late one has walked, and
-   what they see of it */
+/* Checks on each original copy that the late client joins, gets a unit
+   and finishes its walk while the game continues. The host invites the
+   client, walks its own player and writes its samples for the client. */
 static void late_comer_arrives(const char *directory)
 {
 	bool hosting = this_is_the_host(), in_map = false;

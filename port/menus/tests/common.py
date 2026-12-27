@@ -50,8 +50,9 @@ def run_py(*args, env=None, timeout=120):
 
 
 def run_on_watch_clock(*args, env=None, timeout=600):
-    """run_py for a stand-in game with CLOCK_C: the watch's looks are its clock (watch_clock.py). TIMEOUT is for a run that
-    stands still for ever."""
+    """Run run.py through watch_clock.py with a stand-in game that uses CLOCK_C.
+    The runner advances the game's clock at each check and waits for the game to catch up.
+    TIMEOUT limits the run in real seconds in case it stalls."""
     return run_menu_script(os.path.join(MENUS, "tests", "watch_clock.py"), args, timeout, env)
 
 

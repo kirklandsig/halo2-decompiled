@@ -421,7 +421,9 @@ static const struct
 	{"fullscreen", mode_fullscreen}, {"fullscreen-start", mode_fullscreen_start},
 	{"fullscreen-key", mode_fullscreen_key}, {"answer", mode_answer}};
 
-/* a mode by its name and its words; false: no such name or too few words */
+/* Run the named mode with its arguments. Return true if the mode runs,
+   even if a check fails. Return false for an unknown mode or too few
+   arguments. The checks record their own failures in test_failures. */
 static bool run_mode(const char *mode, int words, char **word)
 {
 	for (unsigned i = 0; i < sizeof(g_modes) / sizeof(g_modes[0]); i++)

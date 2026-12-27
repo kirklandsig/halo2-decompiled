@@ -179,9 +179,10 @@ def deck_lines():
 
 @check
 def deck_fight():
-    """The unit that comes on board goes to the post and not down into the volume below; one of the crew that no line reaches
-    is not fired at; after a while a shot down the slope brings it up to where the unit sees it, and it is gone; then the unit
-    goes down until the volume's wait has passed, comes up again, and with nobody left the walk goes on."""
+    """Check the player's route and fight from boarding the ship to leaving it.
+    The player goes to the post first and holds fire while the crew member is out of sight below.
+    A shot down the slope draws the crew member up into view. The player kills the crew member,
+    goes down until the wait for the volume passes, then comes back up and continues the walk."""
     w, lv, eyes = go(read_lines(LINES), 480.0)
     rows, d = [r["what"] for r in lv.rows], lv.summary()["on board"]
     assert [p[0] for p in w.passed] == [9, 12] and w.foe_gone is not None and w.called is not None and eyes.named > 20, (
@@ -243,7 +244,8 @@ def deck_sight_and_throws():
     assert not lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0}) and lv.in_sight({"index": 5, "distance": 1.0, "height": 0.0})
     lv.deck = None
     assert lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0})
-    # On board the unit switches away from a weapon whose shots burst if the other has ammunition and its shots do not burst.
+    # Check which weapons the player identifies as firing shots that burst.
+    # On board the player switches away from such a weapon if the other has ammunition and its shots do not burst.
     lv.with_rounds, lv.most_loaded = {1, 2}, {1: 8, 2: 36}
     assert lv.bursting({"index": 1}) and not lv.bursting({"index": 2}) and not lv.bursting({"index": 3})
     lv.grenades, lv.threw_at, foe = 2, None, {"index": 5, "distance": 3.5, "shield": 1.0, "at": [0.0, 0.0, 0.0]}

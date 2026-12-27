@@ -140,7 +140,9 @@ static const struct { unsigned key; unsigned short digital; int analog; } switch
 };
 enum { SWITCH_KEYS = sizeof(switch_game_keys) / sizeof(switch_game_keys[0]) };
 
-/* Check one row of the key table and report the bits if the read fails. */
+/* Returns true if the game reads the buttons expected for this row.
+   If the read fails or the buttons differ, prints the input bits and
+   the game's digital button bits. */
 static bool switch_key_matches(HANDLE pad, int i)
 {
 	if (read_state(pad) && buttons_are(switch_game_keys[i].digital, switch_game_keys[i].analog, 0xff))
@@ -296,7 +298,9 @@ static void check_switch_motors(HANDLE pad)
 	TEST_CHECK("XInputSetState", "a stop is sent a few times and no more", one.motor_reports == stops && one.asked == 4);
 }
 
-/* one without a cable, whose player has measured the right stick alone */
+/* Checks wireless startup, lamps, buttons, sticks and motors. The player
+   calibrates only the right stick. After the pad disconnects with its
+   motors running, it must regain its port and lamps with the motors off. */
 static void check_switch_wireless()
 {
 	static XINPUT_FEEDBACK feedback;
@@ -654,6 +658,7 @@ static int run_switch_end(const char *mode, void *library)
 		return 0;
 	*heard = switch_heard;
 	_flushall();
+	/* Write to an invalid address to trigger the crash handler. */
 	*(volatile int *)16 = 1;
 	return 1;
 }

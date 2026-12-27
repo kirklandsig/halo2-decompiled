@@ -1,5 +1,6 @@
-// A surface that broke on the host. The message names it by three numbers, and the game follows the edges of the
-// surface that lies there in the map.
+// Tests that the game plays effects for a surface that breaks on the host only when the message matches the map.
+// The message gives the instance, the breakable index and the collision surface index.
+// The game needs the right surface because it follows that surface's edges.
 
 #include "../../../src/simulation_damage_events_apply.cpp"
 #include "../../../src/breakable_surface_groups.cpp"

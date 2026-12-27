@@ -35,8 +35,9 @@ def find_then(name):
 
 
 def timed_script(play, script):
-    """SCRIPT, or the timed one beside it (NAME-timed.txt) when its lines wait for screens or players. The presses are moved
-    and held by their seconds here, and other steps put after them."""
+    """Return SCRIPT unless it waits for screens or players. In that case return NAME-timed.txt
+    beside it, or refuse the run if that file is missing. The harness needs times in seconds
+    to delay and extend presses and schedule later steps. delayed_script writes the changes."""
     if not script or not any(s.get("wait") for s in play.read_script(script)[0]):
         return script
     timed = re.sub(r"\.txt$", "", script) + "-timed.txt"
@@ -60,7 +61,9 @@ def press_duration(step):
 
 
 def script_end(steps, hold=0.0):
-    """The second at which all the script's steps are over, counting each press until it comes up. 0 for no steps."""
+    """Return the last step's end time in seconds, or 0 for no steps.
+    Supply known step times and press durations in seconds. Count each press through its release,
+    allowing at least HOLD seconds for it."""
     def held(s):
         return max(press_duration(s), hold) if s["action"] == "press" else 0.0
     return max((s["time"] + held(s) for s in steps), default=0.0)

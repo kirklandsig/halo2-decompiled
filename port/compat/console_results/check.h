@@ -20,8 +20,9 @@ static void port_check(bool right, char const *what)
 #define PORT_UNOPTIMIZED(steps) (steps)
 #endif
 
-/* Whether each of COUNT numbers is the console's bit by bit, but for as many steps of its last digit as ALLOWED has for
-   this one number. A test that allows any says why. */
+/* Return true if all count pairs have the same sign and each pair differs by at most allowed[i] steps.
+   One step changes the float's bit pattern by one. An allowance of zero requires an exact match.
+   Each test that allows a difference says why. */
 static bool port_same(float const *ours, float const *console, int const *allowed, int count)
 {
 	bool same = true;

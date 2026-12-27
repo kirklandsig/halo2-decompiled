@@ -85,7 +85,8 @@ int port_code_whole(struct port_code_card const *card, void const *bytes, size_t
 void *port_code_read(struct port_code_card const *card, size_t *size);
 /* Replace the cache file with these bytes. Return 0 on failure and leave the old file in place. */
 int port_code_write(struct port_code_card const *card, void const *bytes, size_t size);
-/* Delete the cache file so the next run starts with an empty cache. */
+/* Try to delete the cache file so the next run starts with an empty cache.
+   Leave the file alone if caching is disabled or its path is unavailable. */
 void port_code_forget(void);
 
 #endif

@@ -31,11 +31,13 @@ static struct port_vulkan_image *port_vk_image_at(DWORD physical)
 	return NULL;
 }
 
-/* the images in use over any of the memory from physical on, BYTES of it (all
-   of a texture, as each of its faces and levels may lie over a target of its
-   own): one that is newer than the memory is copied there. written: the game
-   is about to write, and the memory counts as newer from here on. s: the
-   texture that is read, or NULL (for the notes). 0 when a copy failed */
+/* Copies newer pixels back to memory for every active image that overlaps the
+   requested range. Skips images with a shadow because the check keeps memory
+   up to date. Returns 1 if all required copies succeed.
+   The range starts at physical and covers bytes bytes. A texture can span
+   several targets because its faces and levels can each cover a different one.
+   If written is set, the game is about to write and memory counts as newer
+   from now on. For the notes, s is the texture being read or NULL. */
 static int port_vk_images_to_memory(DWORD physical, DWORD bytes, int why, int written, struct port_sampler const *s)
 {
 	int i;
@@ -261,7 +263,8 @@ static int port_vk_carry_gaps(DWORD start, DWORD end)
 	return 1;
 }
 
-/* an image filled over carried bytes, on the card, from the carry buffer */
+/* Fills gaps in the carry buffer from game memory and records a copy of the
+   whole image from the buffer to the card. Returns 1 if the copy is recorded. */
 static int port_vk_upload_carried(struct port_vulkan_image *image)
 {
 	DWORD start = image->physical, end = start + image->pitch * image->height;

@@ -266,9 +266,14 @@ static bool opens(const char *path)
 	return true;
 }
 
-/* Each search also sees the packages made for the previous checks.
-   The initial refusals are the empty folder, wrong kind, short patch and wrong sum.
-   Packs z1 through z7 add maps and one refusal each for z2, z4, z5 and z6. */
+/* Each search returns the packages from earlier checks too.
+   The first search gives the game eight distinct maps and four packages
+   to refuse for the empty folder, wrong kind, short patch and wrong sum.
+   The seven terms in LATER_MAPS count the maps from z1 through z7 in order.
+   A pack can supply usable records and still give the game a package to
+   refuse. There is one refusal each for z2, z4, z5 and z6.
+   The last two maps come from z8 and content itself. The last two
+   refusals come from z9 and the folder with the ZIP file. */
 enum
 {
 	INITIAL_REFUSALS = 4,

@@ -1052,7 +1052,9 @@ static void rule_kind_protected(int variant)
 	vkBindImageMemory(device, image, memory_of(needs.size, kind_of(needs.memoryTypeBits, PROTECTED, 0)), 0);
 }
 
-/* an image and a buffer side by side in one piece */
+/* Tests whether the stand-in reports an image and a buffer that share one allocation.
+   It reports this when the card's bufferImageGranularity exceeds one byte.
+   The buffer starts at the first aligned offset after the image. */
 static void rule_one_piece(int variant)
 {
 	VkDeviceMemory memory = 0;
@@ -1344,8 +1346,9 @@ static void rule_pool_kept(int variant)
 	printf("result %d\n", (int)sets_asked(2, 2));
 }
 
-/* a pipeline of 17 buffers of corners, for a pass that is gone, so
-   that no driver is given it */
+/* Tests a pipeline with 17 vertex input bindings. WATCH_LEAST allows only 16.
+   The test destroys the render pass first so the stand-in keeps the request
+   from reaching the driver. */
 static void rule_corners(int variant)
 {
 	VkVertexInputBindingDescription from[17];
@@ -1418,8 +1421,10 @@ static void rule_unbound(int variant)
 
 /* ---- passes ---- */
 
-/* a pass that keeps what an image in no layout holds; ACCESS: one ordered after a copy's write by the stage that writes
-   colours, which never makes such a write */
+/* Tests two invalid render passes. With access clear, the pass asks to load
+   the image's contents even though its initial layout is UNDEFINED.
+   With access set, the dependency assigns a transfer write to the color
+   attachment output stage, which cannot perform that write. */
 static void rule_pass(int access)
 {
 	VkRenderPass pass = 0;
@@ -1699,9 +1704,11 @@ static void rule_ended_inside(int variant)
 	pthread_join(thread, NULL);
 }
 
-/* A device that hangs is left where it is and another one opened, as the backend does. The new one has all of its room:
-   its samplers, and its window of the card's memory that the processor writes (WATCH_SEEN=1: a megabyte), of which each
-   of the two takes more than half */
+/* Tests whether a new device gets its full sampler and memory limits after the first device hangs.
+   The test leaves the first device open and opens another, as the backend does.
+   Each device requests 3000 samplers and 768 KiB of card memory the host can write.
+   WATCH_SEEN=1 gives each device 1 MiB of that memory. Each request uses more than
+   half its limit, so counting both devices together would exceed both limits. */
 static void rule_room_after_hang(int variant)
 {
 	static VkSampler samplers[3000];

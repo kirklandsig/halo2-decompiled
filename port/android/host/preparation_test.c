@@ -152,7 +152,8 @@ static void stuck_driver(void)
 	while (driver_answers != 1)
 		usleep(1000);
 
-	/* The next pause has everything written again. */
+	/* The pending save finishes when the driver answers.
+	   Check that the complete cache is still available at the next pause. */
 	port_android_keep_programs();
 	check_saved_cache();
 	puts("PASS a pause goes on without a driver that does not answer, and the screen is told of both");

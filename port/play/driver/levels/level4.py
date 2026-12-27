@@ -178,7 +178,9 @@ RIDES = {0: (0.85, (0.07, 0.26), (80, 45, 115, 25, 135)), 2: (0.7, (0.18, 0.0), 
 RIDE_SIZE = {0: 1.1, 1: 5.6, 2: 0.8, 3: 2.4, 4: 5.2, 6: 4.6, 7: 0.9}
 RIDE_FROM = 1043                            # from this goal on a vehicle is gone to,
 RIDE_BACK = 75.0                            # and this much of the road back for one
-# the level's weapons, as the third level's: the numbers of the types are each level's own
+# ARMS maps each goal to weapon routes, as in level 3. Each entry gives the waypoints and the
+# box (x0, x1, y0, y1) from which the unit can take that route.
+# Weapon type numbers are local to each level.
 ARMS_18 = ((((54.25, 6.85, -1.79),), (53.4, 56.0, 5.6, 8.4)), (((55.85, 7.45, -1.67),), (53.4, 56.0, 5.6, 8.4)))
 ARMS_19 = ((((61.45, 6.45, -1.57),), (60.4, 64.4, 5.2, 7.2)), (((62.65, 6.85, -1.57),), (60.4, 64.4, 5.2, 7.2)))
 ARMS_27 = ((((68.25, 16.25, -1.57),), (68.2, 70.0, 14.0, 19.4)),

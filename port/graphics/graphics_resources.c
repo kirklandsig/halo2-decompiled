@@ -371,8 +371,10 @@ void port_resource_wait_counts(unsigned long counts[3])
 
    The geometry cache asks about its blocks' vertex words through headers of type 0
    (fixup_group_is_busy), which give their start but no size. On the software path the wait can
-   cover just the first page. Such a test moves the whole epoch, and so does a test of any other
-   header without a known range in video memory. */
+   cover just the first page. Since the device cannot tell which memory the game may change,
+   it advances the memory epoch (graphics_target.h). The Vulkan backend then compares each
+   cached texture with its memory the next time it draws with it. The same rule applies to
+   any other header without a known range in video memory. */
 static void port_busy_memory(struct D3DResource const *resource)
 {
 	DWORD const within = PORT_VIDEO_PAGE - 1;   /* an address's bits within its page */
@@ -422,8 +424,8 @@ BOOL WINAPI port_D3DResource_IsBusy(struct D3DResource *resource)
 	return FALSE;
 }
 
-/* D3DResource_BlockUntilNotBusy(resource): the texture cache waits on an
-   entry before it lets it go; waits for every queued draw. */
+/* D3DResource_BlockUntilNotBusy waits for every queued draw and advances
+   the memory epoch. The texture cache calls it before releasing an entry. */
 PORT_GFX_CALL(D3DResource_BlockUntilNotBusy);
 void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 {

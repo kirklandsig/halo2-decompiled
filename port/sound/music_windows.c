@@ -173,7 +173,8 @@ static void *make_decoder(void)
     if (result < 0)
         return NULL;
     decoder = try_decoder();
-    /* Keep the first successful setup for this thread's lifetime. */
+    /* Keep the first COM setup for this thread's lifetime if the decoder
+       opens. Undo the setup if creation fails or COM was already set up. */
     if (!decoder || result != 0)
         undo();
     return decoder;

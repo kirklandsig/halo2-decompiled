@@ -19,8 +19,9 @@ class Flying:
 
     @staticmethod
     def along(line, i, pos, ahead):
-        """The place on a flight's line that lies ahead of the one nearest pos, on the stretch that ends
-        at place i or after it."""
+        """Return the point ahead units along the flight path from the nearest point on segment i - 1 to i.
+        For i equal to zero, start at the first point. Continue onto later segments as needed
+        and stop at the end of the path."""
         a, b = line[max(0, i - 1)], line[i]
         long = math.dist(a, b) or 1.0
         at = max(0.0, min(long, sum((p - q) * (e - q) for p, q, e in zip(pos, a, b)) / long)) + ahead
@@ -147,9 +148,10 @@ class Flying:
                    if far > 8.0 else 0.35, ticks, moved)
 
     def fly_line(self, seconds, tick, pos, r, ticks, moved):
-        """The seventh level's flight: the line itself is followed, not only its places, and lower or higher by what
-        the vehicle has been off it for a while, for it does not hold its height; at full speed into the hall, since
-        flown slowly it climbs."""
+        """Follow the seventh level's flight path between its waypoints and into the hall.
+        The vehicle drifts in height. Accumulate the difference from the path's height and aim
+        lower when the vehicle stays too high or higher when it stays too low.
+        Fly at full speed into the hall because the vehicle climbs at low speed."""
         line, last = r["line"], len(r["line"]) - 1
         if pos[0] > 104.5 and abs(pos[1]) < 10.0 and 23.2 < pos[2] < 36.0:
             self.passed(seconds, tick, pos, "in volume 54, the hall: a scene takes the unit out of the vehicle")

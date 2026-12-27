@@ -114,10 +114,15 @@ const char *port_window_library_unseen(void);
 /* its 2-D renderer (HALO2_PORT_WINDOW_RENDERER): the name while it draws the frames, NULL
    while the window's surface does */
 const char *port_window_library_renderer(void);
-/* For tests: from now on (ON, 1) each frame the renderer draws is read back before it goes
-   to the display. The last one's pixels (blue, green, red, a fourth byte; rows of width * 4
-   bytes, top first) and size, or NULL when none was read */
+/* Turns frame readback on (1) or off (0) for tests. Either call clears the recorded
+   size. While readback is on, the renderer reads each frame before it goes to
+   the display. */
 void port_window_library_keep_drawn(int on);
+/* Returns the last frame read back and writes its size to WIDTH and HEIGHT.
+   Returns NULL if no frame is available. Rows run top first, with width * 4
+   bytes per row. Each pixel holds blue, green, red and a fourth byte.
+   The renderer reuses this buffer. Copy the pixels before the next readback
+   if you need to keep them. */
 const unsigned char *port_window_library_drawn(unsigned *width, unsigned *height);
 
 /* ---- Windows's own backend (window_system.c) ---- */
@@ -164,8 +169,10 @@ void port_window_end(void);      /* the end at once: the system's own (a session
 /* the player's close, on any thread: 1 when it waits for a campaign level or a session with
    other machines to be left, which port_window_room_step then does; 0 to end at once */
 int port_window_close_waits(double now);
-/* how far that is. 0: no such close; it is asked for; or what the game has been asked to
-   leave */
+/* port_window_closing returns the stage of the player's close request.
+   It returns 0 when no close is pending. ASKED means the next frame still
+   has to handle the request. LEVEL and SESSION identify what the game
+   is leaving. */
 enum { PORT_WINDOW_CLOSING_ASKED = 1, PORT_WINDOW_CLOSING_LEVEL, PORT_WINDOW_CLOSING_SESSION };
 int port_window_closing(void);
 /* what the title says meanwhile; NULL with no close on its way */
@@ -196,9 +203,10 @@ int port_window_level_ticks(unsigned *ticks);
    window's own frame. Give 0 x 0 if the size is unknown.
 
    HALO2_PORT_WINDOW_SCALE=auto chooses the largest whole scale up to 16 that fits
-   the available space. Both automatic and explicit scales decrease as needed to
-   keep each dimension within 8,192 pixels. The scale never drops below 1.
-   Automatic scaling also uses 1 when either available dimension is unknown. */
+   the available space. Both automatic and explicit scales decrease until each
+   dimension fits within 8,192 pixels or the scale reaches 1. At scale 1 the
+   picture can still exceed a limit. Automatic scaling also uses 1 when either
+   available dimension is unknown. */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height);
 
 /* the picture's place for a frame in an area (HALO2_PORT_WIDESCREEN and

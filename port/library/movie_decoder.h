@@ -337,8 +337,10 @@ static int film_picture_decode(struct film_decoder *decoder, const uint8_t *byte
 	return 1;
 }
 
-/* Opens the sound decoder for the film's track.
-   The film signature in tag tells the decoder how its packets are laid out. */
+/* Opens the sound decoder for the film's track and returns 1 on success.
+   On failure, closes the decoder and returns 0.
+   The sound decoder reads the film signature from its settings bytes
+   to learn how the packets are laid out. */
 static int film_sound_open(struct film_decoder *decoder, uint32_t tag, unsigned rate, unsigned channels, int cosine)
 {
 	const struct library_codec *codec;

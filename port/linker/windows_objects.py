@@ -84,7 +84,9 @@ def windows_elf_name(name):
 
 
 def windows_coff_name(name):
-    """Returns the COFF spelling of a symbol from the Linux link. Names beginning with '?' stay unchanged."""
+    """Return the COFF spelling of a plain C name or a Microsoft C++ name from the Linux link.
+    Names beginning with '?' stay unchanged. Every other name gains an underscore.
+    Do not use this to reverse windows_elf_name for decorated C names."""
     return name if name.startswith("?") else "_" + name
 
 

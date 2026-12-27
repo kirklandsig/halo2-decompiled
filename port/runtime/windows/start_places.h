@@ -291,8 +291,8 @@ static char *port_format_thread_place(char *at, const struct port_thread_context
 	return at;
 }
 
-/* Writes one thread's instruction pointer, stack bounds and stack words,
-   or a message if the thread or its registers are unavailable.
+/* Writes one thread's instruction pointer, stack pointer, stack top and
+   stack words, or a message if the thread or its registers are unavailable.
    The faulting thread waits in the crash filter, so use its saved exception
    context. Any other thread goes on before its line is written. */
 static void port_thread_place(unsigned long id, const struct port_thread_context *crashed)
@@ -336,8 +336,9 @@ static unsigned long port_place_ids[PORT_PLACE_THREADS];
    The snapshot takes the heap's lock, so no thread may be held still meanwhile. */
 static long port_threads_list(unsigned long left_out)
 {
-	/* THREADENTRY32: its size, a count, the thread's id, its process's
-	   id, two priorities and flags */
+	/* THREADENTRY32 holds its size, a count, the thread ID, the process
+	   ID, two priorities and flags. The calling thread's information
+	   block holds the current process ID at offset 0x20. */
 	unsigned long entry[7], process, me = port_thread_id();
 	long count = 0;
 	void *snapshot;

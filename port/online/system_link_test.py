@@ -77,8 +77,10 @@ def options():
 
 
 def build(args, work, step):
-    """{True: the Windows program, False: the Linux one}, as far as the run needs
-    them; None when one is not built. Removes the old work folder even with --reuse."""
+    """Builds the test programs this run needs and returns their paths.
+    The dictionary uses True for Windows and False for Linux. It contains
+    only the requested programs. Returns None if any requested build fails.
+    The build replaces the old work folder even with --reuse."""
     programs = {}
     if args.mixed and os.path.exists(work):
         shutil.rmtree(work)

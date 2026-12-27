@@ -19,8 +19,8 @@ DEFAULTS = {
     # ---- the way
     "hints": 1,             # walk the levels' known ways (0: the search finds each way by itself)
     "ways": "",             # a file of ways that replaces the known ways for the volumes it names (read_ways)
-    "cell": 1.0,            # the search's cell
-    "avoid": ((20.7, -13.9, 2.5),),         # (x, y, radius) from the start: places the search keeps out of
+    "cell": 1.0,            # width of a search grid cell in world units
+    "avoid": ((20.7, -13.9, 2.5),),         # (x, y, radius) from the start. Avoid these cells unless they are goals.
     "jump": 43,             # from this goal on a blocked step is made again with a jump
     "face": 46,             # from this goal on the view is turned the way the walk goes
     "ride": 1,              # drive the vehicles on the way (0: skip the road's boarding rules)

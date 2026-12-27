@@ -18,7 +18,7 @@
                                 (right and down positive) until told again
        TIME wheel up|down       a notch of the wheel
        TIME release             every key and button up, the mouse still
-       TIME close               the window closed, as by its title bar
+       TIME close               request a close, as from the title bar
 
    TIME is seconds after the window opened (30, 12.5), or after the step before
    when it starts with a +. With an r after a whole number it counts the game's
@@ -117,7 +117,8 @@ void port_window_script_counts(struct port_window_script_counts *counts)
 
 /* ---- the file ---- */
 
-/* seconds (12.5) or a whole number of the game's reads (600r) */
+/* Parse a time into *when. Return 1 if the whole word gives seconds
+   (12.5) or a whole number of gamepad reads (600r), otherwise 0. */
 static int port_window_script_when(const char *word, struct port_window_when *when)
 {
 	char *end;
@@ -130,7 +131,9 @@ static int port_window_script_when(const char *word, struct port_window_when *wh
 	return *end == 0;
 }
 
-/* the mouse's speed: a number (strtod takes the words nan and inf too, which are none) */
+/* Parse a mouse speed in pixels per second into *speed. Return 1 if
+   the whole word is a number from -1e9 through 1e9, otherwise 0.
+   The range check also rejects nan and inf, which strtod accepts. */
 static int port_window_script_speed(const char *word, double *speed)
 {
 	char *end;

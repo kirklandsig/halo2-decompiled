@@ -1,5 +1,8 @@
-"""Input sequences for keys.py. Each entry gives the input names, script lines and a rule, or None to skip the check.
-BY_PAD uses gamepad lines. BOTH_HANDS gives keyboard and gamepad lines separately before the rule."""
+"""Supply input sequences for keys.py. Each entry gives the input names, script lines and a rule,
+or None to skip the check. BY_PAD uses gamepad lines. BOTH_HANDS gives keyboard and gamepad lines
+separately before the rule.
+For TAKES, Things.second_weapon sends the press and checks the left hand itself after each attempt.
+It does not call the rule in the entry."""
 
 from person import screens
 from person.body import CROUCH, STRIKE

@@ -256,7 +256,8 @@ static int port_library_display_went(void *data, union port_library_event *event
 }
 
 #ifdef PORT_APP
-/* in an app the library stays loaded when the game's image is gone, so it may keep no call of the image's */
+/* App builds skip both parts of the display guard. The library stays loaded
+   after the game's image is gone, so it must keep no callbacks into that image. */
 void port_library_keep_displays(void)
 {
 }

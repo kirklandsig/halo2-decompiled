@@ -151,8 +151,9 @@ def later_lists_by_level():
 
 @check
 def people_in_the_plan():
-    """Whoever stands near is a rock to the planner, but not in every third plan for a goal that has held the unit; nor
-    does that one keep to how deep a way may drop. The creatures of a swarm run about and are none."""
+    """Check how the planner treats nearby actors when the unit gets stuck at a goal.
+    It treats them as obstacles except for swarm creatures, which move around.
+    On every third attempt it ignores both the actors and the limit on how far the route can drop."""
     planner = NoPlanner(112)
     for held in range(6):
         d, _, _ = begun(112, 6031)
@@ -351,8 +352,8 @@ def down_the_shaft(looks):
 
 @check
 def shaft_gone_down_again():
-    """A unit that the piston has carried up again, after it had stood on that one's top, goes down the same shaft once
-    more. One still on its way up, one that has been on the shaft's floor and one that is long past do not."""
+    """Check that the driver retries the shaft when the unit stands on the piston and rides it back to the top.
+    It keeps the next goal if the unit is still rising, has reached the shaft floor or returns too late."""
     with made_up_level(SHAFTS):
         d, logs = down_the_shaft([(204, 2.62), (230, 3.4), (260, 5.01), (264, 5.01)])
         assert d.goal == "shaft" and [g for g, _ in d.s["passed"]] == ["first"], logs

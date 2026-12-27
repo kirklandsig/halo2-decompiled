@@ -345,7 +345,7 @@ def vehicle_tips_over_a_rock():
 
 def let_go(samples, stick=1.0, speed=4.5):
     """Apply the tipping rule to a sequence of vehicle readings.
-    Each sample gives the ticks since the previous reading and the vehicle's upward axis.
+    Each sample gives the ticks since the previous reading and the vertical component of the vehicle's upward axis.
     Return the list of decisions, the state the rule keeps and the final tick.
     True means the driver releases the stick for that sample."""
     d, _, _ = a_driver()
@@ -377,8 +377,10 @@ def tipping_told_from_a_slope():
 
 @check
 def vehicle_slows_before_a_lip():
-    """A lip that throws it up is come to at a slower stick, whole again behind it, with samples at a fight's
-    pace. Each lip lies on the road."""
+    """Check that the driver slows before a bump that can throw the vehicle into the air.
+    Near the bump the forward stick must be at SLOW_STICK and tips_at must be within the last
+    31 ticks to keep sampling at the rate used in a fight. The stick returns to full speed afterward.
+    Each marked bump must lie along the road."""
     k = nearest(ROAD, (-35.0, 802.7))
     w = ride(ROAD[k - 1], ROAD[k - 1], goal=1062)
     w.seat, seen = 1, []

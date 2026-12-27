@@ -244,7 +244,8 @@ class InsideCase:
         return dict((key, self.link.read_symbols(path)) for key, path in objects.items())
 
     def fields(self, defines=(), reuse=False):
-        """What the made-up header says of the record with no address, by its fields' names."""
+        """Infer the record's base address from the addresses in its field names.
+        Return the base addresses by record symbol, conflicting address reports, files examined and unread files."""
         return self.link.inside_fields([rel(self.header)] + [rel(self.folder / (n + ".cpp")) for n in self.texts],
                                        self.case.compile_cmd + list(defines), self.folder / "fields", 1, reuse)
 

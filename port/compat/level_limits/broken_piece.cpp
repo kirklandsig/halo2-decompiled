@@ -1,6 +1,8 @@
-// A hit on a surface of a level, or of a piece that stands in it. There are 256 bits for the level itself and eight for each
-// of 1,024 pieces. A surface that cannot break has the number 255, which is a bit of the 31st piece behind it, and behind
-// the last piece there is none. A blast takes the numbers from the level's own list, which can say anything.
+// Test which bit a hit clears and that a hit past the end of the table changes nothing.
+// The level has 256 bits of its own and eight for each of 1,024 pieces. A surface that cannot
+// break has number 255. On a piece, that number selects the last bit of the piece 31 places
+// farther along. The game still clears that bit if it exists. A blast gets its numbers from
+// the level's own list, which can contain any number.
 // @with src/breakable_surface_groups.cpp
 
 #include "../../../src/breakable_surface_destruction.cpp"

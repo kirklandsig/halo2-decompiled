@@ -237,9 +237,10 @@ static void port_joy_load_player_maps(void)
 		port_map_tell("HALO2_PORT_GAMEPAD_MAP_FILE", port_joy_file, strlen(port_joy_file), "Windows");
 }
 
-/* a model's fields from the first place that has any, or NULL. *CHOSEN: the
-   port's own settings have them (a launcher sets SDL's two for pads that
-   need none) */
+/* Return the model's map fields from the first source that supplies them,
+   or NULL if none does. Set *CHOSEN to 1 if the port's own settings
+   supply the map and to 0 otherwise. A launcher can set SDL's two
+   settings even for pads that need no map. */
 static const char *port_joy_find(unsigned long model, size_t *length, int *chosen)
 {
 	const char *fields = port_joy_text_map(port_setting("HALO2_PORT_GAMEPAD_MAP"), model, length);
@@ -262,8 +263,10 @@ static const char *port_joy_find(unsigned long model, size_t *length, int *chose
 	return fields;
 }
 
-/* the map of a model: its fields, or NULL with none. *CHOSEN: as above, or a
-   launcher's list keeps the pad from the game */
+/* Return the model's map fields or NULL if there is no map for the game.
+   Set *CHOSEN to 1 if the report reader must skip this model. Either the
+   port's own settings supply a map or a launcher's list keeps the pad
+   from the game. Otherwise set *CHOSEN to 0. */
 static const char *port_joy_map(unsigned long model, size_t *length, int *chosen)
 {
 	/* what was found for the last few models, since the search asks for the

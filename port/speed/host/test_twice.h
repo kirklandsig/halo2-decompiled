@@ -95,7 +95,10 @@ static int test_depth_differs(void)
    8 through 11 are texels, and 12 and 13 are R0 and R1. Bit 0x10
    selects alpha. Input 0x20 supplies 1, as does 0x30 for alpha.
    The output word names the destinations of C times D in bits 0 to 3,
-   A times B in bits 4 to 7 and their sum in bits 8 to 11. */
+   A times B in bits 4 to 7 and their sum in bits 8 to 11.
+   The low byte of PSCombinerCount gives the number of stages.
+   Bits 0x1000 and 0x10000 give each stage its own first and second
+   constants, respectively. */
 static void test_weighing_program(unsigned way)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;

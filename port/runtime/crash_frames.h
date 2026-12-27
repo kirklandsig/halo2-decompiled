@@ -107,8 +107,10 @@ static inline int port_linked_frames(const struct port_program_code *program, ui
 	return frames;
 }
 
-/* the first frame from the address AT up with enough others behind it. The stack of a thread may have fewer: then the first
-   with the most, but two at least; else 0 */
+/* Search upward from AT for the first chain of PORT_FRAMES_ENOUGH
+   linked frames. The count includes the first frame. If no chain is
+   that long, return the start of the first of the longest chains.
+   Return 0 if no chain has at least two frames. */
 static inline uint32_t port_search_frame(const struct port_program_code *program, uint32_t at)
 {
 	const uint32_t end = at + PORT_FRAME_SPAN;

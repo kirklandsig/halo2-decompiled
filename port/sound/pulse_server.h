@@ -134,8 +134,10 @@ static inline int pulse_await_stream(struct pulse_server *server)
     return 1;
 }
 
-/* Hands samples over as the server has room for them; 0 when the stream is
-   over. The last of them leave with the loop's next turns (pulse_send). */
+/* Hands samples to the library as the server makes room for them.
+   Returns 1 when the library accepts all BYTES. Returns 0 if a write or
+   the main loop fails, or if the connection or stream ends.
+   The next turns of the loop send the last samples (pulse_send). */
 static inline int pulse_write(struct pulse_server *server, const void *samples, size_t bytes)
 {
     const char *next = samples;

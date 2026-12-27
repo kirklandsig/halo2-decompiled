@@ -62,7 +62,8 @@ static int port_clip_before(float const a[PORT_CLIP_PARTS], float const b[PORT_C
 	return 0;
 }
 
-/* the corner ALONG of the way from FIRST to SECOND */
+/* Interpolates every component of a corner along an edge and writes it to out.
+   A fraction of 0 starts at first and 1 reaches second. */
 static void port_clip_between(float const first[PORT_CLIP_PARTS], float const second[PORT_CLIP_PARTS], float along,
 	float out[PORT_CLIP_PARTS])
 {

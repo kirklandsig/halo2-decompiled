@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Test the console program reader and input generator with synthetic data on a native Linux host."""
+"""Test the console program reader and comparison helpers with synthetic data on a native Linux host.
+
+check_program builds a small executable and supplies its instruction listing.
+check_inputs runs the C tests for input generation, argument placement, return
+values, memory layout and the scores used to choose a calling convention."""
 
 import struct
 import subprocess

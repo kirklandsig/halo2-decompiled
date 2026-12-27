@@ -278,7 +278,9 @@ unsigned long port_window_reads(void)
 	return reads;
 }
 
-/* ---- the lines of the log (lock held) ---- */
+/* ---- the lines of the log. port_window_counts_lines computes the frame
+   checksum before it takes the counts lock. It holds the lock while the
+   port_window_line_* functions print the report. ---- */
 
 /* how much a time grew since the last lines, for each of COUNT frames or reads, in parts of
    a second (1e3: milliseconds, 1e6: microseconds) */

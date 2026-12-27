@@ -315,10 +315,13 @@ struct __attribute__((aligned(32))) port_wide_places
 	DWORD z0[PORT_WIDE_MOST_LANES], z1[PORT_WIDE_MOST_LANES];
 };
 
-/* the lanes of OUT_OF, whose texels are not all inside their levels, each
-   coordinate through the address mode; the lanes of ODD (read by
-   themselves later) are given place 0. The answer: a bit for each texel
-   the border mode leaves out, eight a lane */
+/* Applies the texture address modes to the lanes marked in out_of.
+   These lanes have texels outside their levels. Lanes marked in odd
+   get zero coordinates because they are read separately later.
+   Returns eight bits per lane, starting at bit 8 * lane. A set bit
+   selects the border color for that texel. Within a lane, the low
+   bit of the texel index selects x0 or x1, the next selects y0 or y1,
+   and the third selects z0 or z1 for a volume. */
 static __attribute__((noinline)) unsigned long long port_wide_edges(struct port_plan_level const *const levels[],
 	struct port_wide_places *at, unsigned out_of, unsigned odd, int volume)
 {

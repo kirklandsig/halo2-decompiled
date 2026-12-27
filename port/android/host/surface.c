@@ -63,8 +63,10 @@ static struct surface
 
 static int failed(const char *call, VkResult code)
 {
-	/* Rotation or detach can invalidate the swapchain. Let the next
-	   frame reopen it. Other errors ask the app to stop the game. */
+	/* Report failures that require the app to stop the game. Always return
+	   zero so the caller can return it as its failure result.
+	   Rotation or detachment can invalidate the swapchain. In those two
+	   cases, let the next frame reopen it without reporting an error. */
 	if (code != VK_ERROR_OUT_OF_DATE_KHR && code != VK_ERROR_SURFACE_LOST_KHR)
 	{
 		__android_log_print(ANDROID_LOG_WARN, "halo2-port", "window: %s (%d)", call, code);

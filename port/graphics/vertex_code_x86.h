@@ -261,9 +261,9 @@ static void port_row_code_scalar(__m128 *group, int scalar_op)
 	{
 		__m128 part = group[(PORT_ROW_SCRATCH + i) * PORT_PROGRAM_GROUPS];
 		_mm_storeu_ps(parts[i], part);
-		/* a NaN these operations take in is said to
-		   port_row_code_run, as the lighting operation answers one
-		   with 0 where the number it should have been has another answer */
+		/* Set the invalid-operation flag for port_row_code_run if an input is NaN.
+		   Lighting can turn a NaN into zero before the output check sees it.
+		   The loops can give a different result for the original input. */
 		__asm__ volatile("minps %0, %0" : "+x"(part));
 	}
 	for (l = 0; l < 4; l++)
@@ -486,9 +486,11 @@ static int port_rc_scalar_move(struct port_row_writer *c, unsigned xmm)
 	return several;
 }
 
-/* the clamped reciprocal of C's first part into xmm; 1 to 3 are used. The size kept within the two bounds: below < least ?
-   least : size is the maximum with the bound first, above > most ? most : size the minimum with it first (each its
-   second operand for a NaN or two equal ones); the sign put back where 1 / c < 0 */
+/* Writes instructions to put the clamped reciprocal of C's first part in xmm.
+   The instructions use registers 1 through 3. They clamp the magnitude with a maximum
+   against the lower bound and a minimum against the upper bound. Each bound comes
+   first because both instructions keep the second operand for a NaN or a tie.
+   The result gets a negative sign only where the reciprocal is below zero. */
 static void port_rc_scalar_rcc(struct port_row_writer *c, unsigned xmm)
 {
 	port_rc_address(c, PORT_RC_LOAD, 1, &port_row_code_one);
@@ -607,8 +609,8 @@ static void port_rc_step(struct port_row_writer *c)
 /* Writes instructions to check the output parts a vertex uses for NaNs.
    A minimum with a NaN in either operand sets the processor's invalid-operation
    flag. port_row_code_run checks that flag to decide whether to rerun the block
-   in the loops. Each pair of parts uses a separate register so the checks can
-   run independently. */
+   in the loops. Successive pairs cycle through eight registers so checks on
+   different registers can run independently. */
 static void port_rc_look(struct port_row_writer *c)
 {
 	/* Match port_row_results in graphics_program_rows.c, followed by the two single parts. */

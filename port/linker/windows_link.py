@@ -88,7 +88,9 @@ class WindowsLink:
         self.paths = self.ports + self.entry + [copies.get(o, o) for o in self.games]
 
     def join_names(self):
-        """Joins the globals the Linux link joined to their records: a Windows object gives no sizes to decide by."""
+        """Give each global that names a field the address of that field inside its record.
+        Use the Linux link's choice of records and offsets because Windows objects lack
+        the symbol sizes needed to make that choice."""
         joined, link, source_of = inside.to_join(self.link.joined), self.link, self.files.source_of
         if not joined:
             return
@@ -157,7 +159,9 @@ class WindowsLink:
         return Image(library, file, missing, twice, self.namesake_words(homes))
 
     def check_program(self, file, places, homes, source_of):
-        """What the program holds of the names both sides define, for doubled.tsv, and each joined name at its place."""
+        """Record which file supplies each duplicate definition for doubled.tsv.
+        Check that each joined name has the expected offset in its record.
+        Add any misplaced names to link.not_joined."""
         link = self.link
         if link.windows_holds is None:
             link.windows_holds = collections.defaultdict(set)

@@ -1,5 +1,5 @@
-// A request to join a game, which anybody on the network can send to a host. It brings up to 16 players, and its
-// count can say 31.
+// Tests that the host's decoder rejects a join request for more than 16 players.
+// Anyone on the network can send a request. Its player count can reach 31.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/join_and_election_messages.cpp"
@@ -17,7 +17,7 @@ static bool takes(long count)
 	memset(packet, 0, sizeof(packet));
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	stream.mode = _bitstream_mode_writing;
-	/* what comes before the players may be empty */
+	/* Leave the fields before the player count at zero. */
 	stream.bit_position = k_message_identifier_bits + 2 * k_session_id_bits +
 		sizeof(message->request.nonce) * k_stream_bits_per_byte + k_member_identity_bits;
 	bitstream_write_number(&stream, count, k_session_count_bits);

@@ -1,4 +1,5 @@
-"""Check that the player's profile, settings and campaign survive a restart on the same drives."""
+"""Check that the player's profile, settings and campaign survive a restart on the same drives.
+For keyboard tests, translate menu commands from gamepad buttons to keys."""
 
 import struct
 

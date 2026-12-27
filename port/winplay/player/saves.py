@@ -78,7 +78,8 @@ class Saves:
         self.let_go(view, pad, now, "the game is saved")
         #   phase, at, tries            "quit", "menu" or "load", since when, and how often its presses were made
         #   out                         the reads in a row without the level
-        #   last, runs                  the game's time at the last read of the level loaded again, and since when it runs
+        #   last, runs                  the game time that a later reading must exceed, and the run second when
+        #                               a reading first exceeds it
         #   count, note                 the level's trigger volumes, by which it is known; the note in the report
         self.saving = {"phase": "quit", "at": second, "out": 0, "tries": 1, "note": note, "last": None,
                        "count": self.watch_value(VOLUME_COUNT_SPEC)}

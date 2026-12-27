@@ -150,8 +150,8 @@ def names_missing_images():
 
 @check
 def link_refusals():
-    """The option that lets a refused link go on, by the link's own last words. One that made no image for another reason has
-    none: its own words are told."""
+    """Check which option the harness suggests for each linker failure message.
+    For an unrelated failure the harness returns no option and reports the linker's own message."""
     with scratch_folder() as d:
         log = os.path.join(d, "link.log")
         for words, option in (

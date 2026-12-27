@@ -32,7 +32,8 @@ extern "C" {
 /* Shows a frame and handles the window's events, opening the window on the first valid frame if enabled.
    The presenting thread calls this once per frame it passes to the window. Rows run top first, with pitch
    bytes between row starts. The frame uses one of the device formats above and measures 1 to 8,192 pixels
-   on each axis. Pitch must cover at least four bytes per pixel.
+   on each axis. Pitch must cover at least four bytes per pixel. On Windows it
+   must also be a multiple of four bytes.
 
    HALO2_PORT_WINDOW_SCALE sets the window's initial scale. The keyboard and mouse act as a gamepad.
    After drawing, the window handles input, focus, resizing, the full-screen key and closing.
@@ -98,14 +99,19 @@ enum
 int PORT_WINDOW_CALL port_window_room(void);
 /* a part of the port was refused an allocation it cannot do without: any thread */
 void PORT_WINDOW_CALL port_window_room_refused(void);
-/* The graphics driver's own answer, for a host where its memory comes from another
-   place than the program's (the software driver of Linux under Wine). WHAT: whether
-   a piece of so many MB fits now (1 or 0), or that one is held back, or let go.
-   Called on the presenting thread.
+/* port_window_room_driver registers the graphics driver's callback for address
+   space checks. Pass NULL to remove it. The window calls it on the presenting
+   thread when the driver gets memory separately from the program, as the Linux
+   software driver does under Wine.
 
-   The device has to map what it asks for and look at the address: the software
-   driver finds a piece's addresses only then, and with none left it says success
-   all the same, the address being all bits set. */
+   WHAT selects the operation on a block of the given size in MB.
+   FITS returns 1 if the block fits now or 0 if it does not.
+   HOLD asks the driver to reserve the block. LET_GO asks it to release the
+   reserve. The window ignores the return value for these two operations.
+
+   The device must map the block and check its address. The software driver
+   assigns addresses only when it maps the block. When no addresses remain,
+   it still reports success and gives an address with every bit set. */
 enum
 {
 	PORT_WINDOW_ROOM_FITS = 0,
@@ -225,17 +231,18 @@ struct port_window_status
 	unsigned long handover_microseconds; /* the hand-over to the display (the surface's update, the renderer's
 	                                        present, the system's device context let go) */
 
-	/* ---- the events' time by where they were taken and by part, how often they were
-	   taken, and the messages by kind (docs/scripts_and_counts.md, "Where the events'
-	   time goes") ---- */
+	/* ---- event times by source and part, calls to the backend's pump (takings),
+	   and messages by kind. Each call counts even if it takes no messages.
+	   See docs/scripts_and_counts.md, "Where the events' time goes". ---- */
 	unsigned long event_part_microseconds[PORT_WINDOW_SOURCES][PORT_WINDOW_EVENT_PARTS];
 	unsigned long takings[PORT_WINDOW_SOURCES];
 	unsigned long messages[PORT_WINDOW_SOURCES][PORT_WINDOW_MESSAGE_KINDS];
 	unsigned long left_to_read; /* frames whose events were left to the game's next read, as it reads the window's
 	                               port every frame and the system's queue held nothing (Windows alone) */
 
-	/* ---- the stretches between two takings of the events, a frame's, a read's or an
-	   answer's (docs/desktops.md, "Answered within a long frame") ---- */
+	/* ---- time between calls to the event pump at a frame, a read or an answer.
+	   These measurements stay at zero when the window has its own event thread.
+	   See docs/desktops.md, "Answered within a long frame". ---- */
 	unsigned long unanswered_longest_microseconds; /* the longest */
 	unsigned long unanswered_half_seconds;         /* how many were half a second or more */
 

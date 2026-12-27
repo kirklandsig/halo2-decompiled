@@ -245,9 +245,11 @@ def the_lead_is_handed_on_by_the_games_rules():
 
 
 def lead_goes_to_a_guest(host, second, third, quitter):
-    """Three copies: the host makes the second copy, whose player joined last, the leader, which starts the game. Then
-    the QUITTER leaves it, the two others go on, and the copy that leads ends it. The seconds of the second copy's join,
-    of the quit, of the end, and of the leader's way back to the lobby."""
+    """Check that the host gives the lead to the second copy, which joins last and starts the game.
+    QUITTER leaves the game. The other two copies keep playing until the leader ends the game.
+    Return four times in seconds. The second copy's join counts from the start of its script.
+    The quit, the end of the game and the leader's return to the lobby each count from the start
+    of the level on the copy that makes the press."""
     joined, _ = third_joins_first(second, third)
     new_leader_starts(second, (host, third), host_hands_the_lead_on(host, joined))
     quits = in_game_seconds(quitter, CHOICE_DIALOG, "a-button", "leaves the game")

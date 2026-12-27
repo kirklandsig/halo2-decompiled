@@ -204,8 +204,9 @@ static void port_stop(const char *message)
 #include "runtime/reciprocal_blocks.h"
 #include "runtime/checks.h"
 
-/* Older Windows libraries lack exp2. Read the base at run time to
-   keep clang from turning this pow back into exp2. */
+/* Compute 2 raised to the given power for older Windows libraries
+   that lack exp2. Read the base at run time to keep clang from
+   turning this pow back into exp2. */
 #if !defined(__ELF__)
 double pow(double base, double power);
 double exp2(double power);

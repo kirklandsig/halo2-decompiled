@@ -29,9 +29,9 @@ class Retreat:
     # ---- where to
 
     def cover(self, pos):
-        """The way, in the world's places, to the nearest of the goal's known places out of the enemies' sight
-        (COVER) that a straight walk begins. None where there is none, or the enemies come too close to every
-        such way or its end."""
+        """Return a route in world coordinates to the nearest reachable cover in the goal's COVER list.
+        Consider routes whose starting area contains the unit, so it can walk straight to the first point.
+        Reject routes that pass too close to enemies or end too close to them. Return None if none remain."""
         s = self.s
         known = levels.COVER.get(self.goal, ()) if "goal" in s and "origin" in s else ()
         at = self.frame(pos) if known else None
@@ -50,8 +50,9 @@ class Retreat:
         return way[-1:] if len(way) == 2 and flat(pos, way[-1]) < flat(way[0], way[-1]) else way
 
     def shelter(self, goal, tick, pos, fw):
-        """During a wait: to the place in cover the goal has (SHELTER), and again after a fight has moved the unit off
-        it. True while it walks there; after twelve pushes that did not bring it there it stands where it is."""
+        """Walk to the goal's SHELTER during a wait. Return True while the walk is under way.
+        Try again if a fight moves the unit away. Stop after twelve pushes in one attempt.
+        An attempt more than 700 ticks old starts over."""
         s, way = self.s, levels.SHELTER.get(goal)
         if not way or "origin" not in s:
             return False
@@ -118,8 +119,8 @@ class Retreat:
         return levels.DASH[goal][1] if goal in levels.DASH else SHIELD_LOW
 
     def begin_retreat(self, seconds, tick, pos, fw, vitality):
-        """The way back chosen: to a known cover, or along the unit's own trail. False where there is none that
-        is better than to stay."""
+        """Start a retreat to known cover or back along the unit's trail and try the first step.
+        Return True when the retreat starts. Return False if staying put is at least as good."""
         s, cover = self.s, self.cover(pos)
         trail, i = s["trail"], self.back_to(pos, bool(cover))
         if i is None or flat(pos, cover[-1] if cover else trail[i]) <= 0.5:
@@ -202,8 +203,8 @@ class Retreat:
         return True
 
     def farther_back(self, seconds, tick, pos, fw, vitality):
-        """The unit is hit at the trail's place too: on to an older one. Not from a known cover: the trail leads out of
-        it."""
+        """Extend the retreat to an earlier point where the shield was full if the unit keeps taking damage.
+        Return True when the retreat extends. Stay in known cover because the trail leads out of it."""
         s, left = self.s, vitality.body + vitality.shield
         most = s["retreat_most"] = max(left, s.get("retreat_most", 0.0))
         if left >= most - HURTS or s.get("retreat_cover"):

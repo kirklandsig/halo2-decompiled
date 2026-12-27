@@ -21,7 +21,8 @@ from .endings import press_ctrl_c
 
 
 def unit_command(tag, *flags):
-    """The command of a unit the link makes in the tag's own folder, as the Windows program's are."""
+    """Return a compiler command for a source file generated in the tag's build folder.
+    Both the source and the object are in that folder, as they are for the Windows program."""
     return ["clang++"] + list(flags) + ["-c", "-o", str(tag / "keep" / "x.obj"), str(tag / "keep" / "x.cpp")]
 
 
@@ -164,7 +165,9 @@ def check_changed_meanwhile(link, out):
 
 
 def check_leftovers(link, out):
-    """What lies in a folder of objects for a file that is not in the tree any more goes; the rest and other folders stay."""
+    """Check that the linker deletes build files for sources that have left the tree.
+    It keeps the other build files and leaves subfolders alone.
+    Also check how it reports sources that appear only in the current tree or only in the previous link."""
     folder, faults = fresh(out / "leftovers"), []
     kept = ["a.o", "a.log", "a.cmd", "a.try0.o", "a_b.o", "port__link__a.o"]
     gone = ["b.o", "b.cmd", "b.cpp", "a-5b16cace.o.tmp", "port__link__b.o"]
@@ -533,8 +536,8 @@ def index_tree(link, out, name):
 
 
 def check_source_index(link, out):
-    """What a relink takes of the source's text from an earlier link's record: the same as from the text itself, and only of
-    the files whose text is the same. Each address mark is the next definition's alone."""
+    """Check that rebuilding the source index from a saved record gives the same results as a fresh scan.
+    Only files whose text is unchanged can reuse their entries. Each address mark belongs to the next definition alone."""
     with index_tree(link, out, "source-index") as tree:
         first = link.SourceIndex().scan(tree.record)
         tree.expect(not first.kept_files and tree.record.exists(), "a first scan: %d files from a record, record written: %s" % (
@@ -625,9 +628,10 @@ class Counted:
 
 
 def check_kept_or_built(link):
-    """Many compiles at once (kept_or_built): what is kept is asked on this thread, one after another, what is built is built on
-    others, and the answers keep the order; the largest file begins first; two pools share one link's room; none begins once
-    the link is stopped."""
+    """Check how kept_or_built divides work among threads and orders the results.
+    The calling thread checks for reuse one file at a time. Worker threads compile the remaining files.
+    The largest file starts first, but results come back in input order.
+    Two pools share the link's limit on simultaneous compilations. A stopped link starts no more work."""
     here, asked, made, faults = threading.get_ident(), [], [], []
 
     def keep(n):

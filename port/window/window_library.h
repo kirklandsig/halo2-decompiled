@@ -187,7 +187,9 @@ extern void *port_library_window; /* NULL until it is there */
 int port_library_on_wayland(void);
 /* whether it is one of the X server that runs inside a Wayland desktop */
 int port_library_on_xwayland(void);
-/* lets the held mouse go, with its pointer at a place in the window: 1, or 0 where the window did not hold it */
+/* Moves the captured pointer to (x, y) in the window and releases the mouse.
+   Returns 1 if the release succeeds. Returns 0 if the mouse is free, a required
+   call is missing or the release fails. */
 int port_library_let_go_at(int x, int y);
 /* takes the mouse again after that */
 void port_library_hold_again(void);

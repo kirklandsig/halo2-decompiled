@@ -354,7 +354,9 @@ static int file_microphone_open(const char *name)
 	return 0;
 }
 
-/* the blocks of the file that are due */
+/* Feeds the microphone the file blocks due by now. Each press of the
+   talk button starts the file over. Releasing it discards unsent blocks.
+   After the file ends, the microphone supplies silence until release. */
 static void file_microphone_run(int talking, unsigned int now)
 {
 	if (talking && !port_voice_file_talking)

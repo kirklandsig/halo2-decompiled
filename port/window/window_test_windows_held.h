@@ -113,9 +113,10 @@ static int held_loop_runs(void)
 }
 
 /* Return the number of pixels that differ from the scaled frame,
-   or -1 if the window cannot be read. With its own thread the window
-   has up to a minute to draw a matching frame. Otherwise it draws
-   nothing during the hold, so check once. The test ignores that result. */
+   or -1 if the window cannot be read. If the window has its own
+   thread, retry up to 600 times with 100 ms between comparisons
+   to give it time to draw. Otherwise it draws nothing during the
+   hold, so check once. The test ignores that result. */
 static int held_drawn(int width, int height, int scale)
 {
 	struct port_window_status status;
@@ -277,7 +278,7 @@ static void held_run(int menu, unsigned milliseconds, enum held_action work, uns
 		if (pause && held.begun && system_ticks() - held.from > 500)
 		{
 			test_sleep(pause);
-			for (i = 0; i < 6000 && !held.half; i++) /* the window's own thread has done its part by then */
+			for (i = 0; i < 6000 && !held.half; i++) /* Wait for held_player to finish the repaint checks. */
 				test_sleep(10);
 			held_last_shown = 0; /* the game's own pause, not the window's */
 			pause = 0;
@@ -355,14 +356,20 @@ static intptr_t TEST_SYSTEM_CALL held_wine_default(void *window, uint32_t messag
 	return answer;
 }
 
-/* the pointer held again: the window looks after it a few times a second */
+/* Keep presenting frames and reading the gamepad until the system
+   confines the pointer to the window again or a minute passes.
+   Return true if the pointer is confined at the final check.
+   The window checks the pointer a few times a second. */
 static int held_waits_for_pointer(void)
 {
 	HELD_TURNS_UNTIL(held_pointer());
 	return held_pointer();
 }
 
-/* the window has the mouse again, which its own thread takes when it comes to it */
+/* Keep presenting frames and reading the gamepad until the window
+   reports mouse capture again or a minute passes. Return true if
+   the last report shows capture. The window's own thread can take
+   the mouse after the game resumes. */
 static int held_captures(void)
 {
 	struct port_window_status status;

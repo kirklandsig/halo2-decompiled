@@ -123,10 +123,12 @@ static int port_stop_blank(long period)
 	return 0;
 }
 
-/* the time from one blank to the next, in nanoseconds: the rate the game asked for
-   (render_device_create_basic and render_device_configure pass g_video_refresh_rate: 60, or 50 for a 50 Hz
-   standard, video_settings_read); 60 when none. Read at every blank, so that a reset to another rate changes
-   the next one */
+/* Return the time between vertical blanks in nanoseconds. Use 60 Hz if
+   the requested rate is outside 24 to 240 Hz. Read the rate at every
+   blank so a reset changes the next interval.
+   render_device_create_basic and render_device_configure pass
+   g_video_refresh_rate, which video_settings_read sets to 60 or to
+   50 for a 50 Hz standard. */
 static long port_vblank_period(void)
 {
 	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
@@ -529,18 +531,22 @@ void WINAPI port_D3DDevice_Release(void)
 
 /* ---- presenting ---- */
 
-/* the presentation's pace, from the presentation block's interval:
-   render_device_configure asks for 1 or 2 blanks a frame (its modes 1 and 2, plus
-   0x80000000 when the settings let a late frame show at once), 0 (its
-   default mode: one blank), or the immediate value alone (its mode 0, and
-   render_device_create_basic's first device: no wait). D3DDevice_Swap waits for that
-   many blanks from the last paced swap. A late frame counts against the
-   current blank with the 0x80000000 bit, the next blank without it
-   (the call does not wait for that). The game
-   needs this pace: its loops (loading_progress_frame_draw, loading_screen_idle,
-   render_draw_and_present_frame) call main_time_wait_for_vblank, which waits only when
-   the game's target is more than one blank ahead of the count, then present;
-   without a pace they run as fast as the host allows. */
+/* Wait for the presentation interval to pass since the last paced swap.
+   Record the blank from which the next swap measures its interval.
+   If the frame is already due, return at once. Count it against the
+   current blank if bit 0x80000000 is set, or the next blank otherwise.
+
+   render_device_configure requests one or two blanks per frame in
+   modes 1 and 2. It adds 0x80000000 when the settings allow a late
+   frame to appear at once. Its default interval of 0 means one blank.
+   The immediate bit alone means no wait. Mode 0 and the first device
+   that render_device_create_basic creates use this setting.
+
+   loading_progress_frame_draw, loading_screen_idle and
+   render_draw_and_present_frame call main_time_wait_for_vblank before
+   presenting. That call waits only if the game's target is more than
+   one blank ahead of the count. Without a wait here, these loops can
+   run as fast as the host allows. */
 static void port_present_wait(void)
 {
 	DWORD interval = port_graphics.parameters.FullScreen_PresentationInterval;
@@ -651,9 +657,10 @@ void WINAPI port_D3DDevice_PersistDisplay(void)
 	port_graphics.persist_requests++;
 }
 
-/* D3DDevice_SetFlickerFilter(filter) and D3DDevice_SetSoftDisplayFilter (enable): back_buffer_swap
-   when the settings change (g_runtime_device_configuration.flicker_filter_level, 0 to 5, and
-   g_runtime_device_configuration.soft_picture_filter's byte). Kept. */
+/* Store the flicker filter level and the soft display filter setting.
+   When the settings change, back_buffer_swap passes
+   g_runtime_device_configuration.flicker_filter_level (0 to 5) and
+   the byte in g_runtime_device_configuration.soft_picture_filter. */
 PORT_GFX_CALL(D3DDevice_SetFlickerFilter);
 void WINAPI port_D3DDevice_SetFlickerFilter(DWORD filter)
 {
@@ -666,8 +673,8 @@ void WINAPI port_D3DDevice_SetSoftDisplayFilter(BOOL enable)
 	port_graphics.soft_picture_filter = enable;
 }
 
-/* D3DDevice_SetBackBufferScale(x, y): back_buffer_swap sets 1.0, 1.0 around
-   each Swap. Kept. */
+/* Store the horizontal and vertical scale of the back buffer.
+   back_buffer_swap sets both to 1.0 around each Swap. */
 PORT_GFX_CALL(D3DDevice_SetBackBufferScale);
 void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
 {
@@ -677,10 +684,10 @@ void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
 		port_passed_other(PORT_PASSED_SCALE);
 }
 
-/* D3DDevice_SetGammaRamp(flags, ramp): frame_apply_parameters builds a 0x300-byte
-   ramp (red, green, blue, 256 steps each) on its stack and passes it with
-   the immediate flag (graphics_setup.h). Copied (the caller's frame goes
-   away). */
+/* Copy the gamma ramp into the device because the caller's copy
+   goes away when it returns. frame_apply_parameters builds the
+   0x300-byte ramp on its stack and passes it with the immediate flag
+   (graphics_setup.h). Red, green and blue each have 256 steps. */
 PORT_GFX_CALL(D3DDevice_SetGammaRamp);
 void WINAPI port_D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp)
 {

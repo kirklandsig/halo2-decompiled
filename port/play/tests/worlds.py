@@ -226,7 +226,7 @@ class ToyWorld:
                 side, up = ToyAim.stretched(self.look, self.look_up)
                 self.yaw -= math.radians(100.0 * side / self.RATE)              # (common.py's EVEN_LOOK)
                 self.pitch = max(-1.48, min(1.48, self.pitch + math.radians(100.0 * up / self.RATE)))
-                # Test each axis against the walls before changing the position so the unit can slide.
+                # Try the full move first. If blocked, try x alone and then y alone so the unit can slide.
                 ahead, side = self.stick[1] * geometry.SPEED, -self.stick[0] * geometry.SPEED
                 vx = ahead * math.cos(self.yaw) - side * math.sin(self.yaw)
                 vy = ahead * math.sin(self.yaw) + side * math.cos(self.yaw)

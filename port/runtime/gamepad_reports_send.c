@@ -131,8 +131,9 @@ static void port_report_refused(struct port_report_pad *pad)
 		"not rumble\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
 }
 
-/* the next report of a pad's start-up or for its lamps: 1 while there is one,
-   or one to come */
+/* Send the next startup or lamp report if it is ready. Return 1 if
+   the pad needs this turn for startup or lamps, even if it has to wait.
+   Return 0 if the caller can send motor speeds. */
 static int port_report_begin(struct port_report_pad *pad, int port, long long now)
 {
 	long length;

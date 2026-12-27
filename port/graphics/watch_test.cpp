@@ -151,7 +151,8 @@ static void fill(D3DSurface *s, DWORD size, DWORD color)
 	D3DDevice_Clear(0, NULL, CLEAR_COLOR, color, 1.0f, 0);
 }
 
-/* a texture drawn across a small target; the pixel three quarters down */
+/* Draw the texture across a 64 by 64 target and return the RGB value
+   halfway across and three quarters down, at pixel (32, 48). */
 static DWORD read_at(D3DTexture *t, DWORD mode, float u, float v, float w, DWORD mip)
 {
 	float const xs[4] = { 0, 64, 64, 0 }, ys[4] = { 0, 0, 64, 64 };
@@ -690,8 +691,9 @@ static void lost_part(void)
 
 /* ---- again ---- */
 
-/* a rectangle at (x, y), 40 x 40, a texture's texels across it (u, v: how
-   many) or, with none, the vertex colour; at a depth */
+/* Draw a 40 by 40 rectangle at (x, y) and depth z.
+   The texture spans u texels across and v texels down.
+   If t is null, use the vertex color instead. */
 static void again_draw(D3DTexture *t, float u, float v, DWORD color, float x, float y, float z)
 {
 	float const xs[4] = { x, x + 40, x + 40, x }, ys[4] = { y, y, y + 40, y + 40 };
@@ -854,8 +856,8 @@ static void __cdecl count_blank(D3DVBLANKDATA *)
 	blanks_given++;
 }
 
-/* a rectangle of its own color, by a program no draw before it had where OTHER
-   is not 0 (a pipeline to make) */
+/* Draw a rectangle in the given color. A nonzero other changes the pixel
+   program so the backend has to create a pipeline for this draw. */
 static void stop_draw(DWORD color, DWORD other)
 {
 	static float const xs[4] = { 10, 60, 60, 10 }, ys[4] = { 10, 10, 60, 60 };
@@ -1114,8 +1116,9 @@ static DWORD hash_target(int i)
 	return checksum(&surfaces[i], targets[i].w, targets[i].h);
 }
 
-/* the memory filled with words of any kind, a surface over each of the places, and the textures the draws read
-   there */
+/* Build the surfaces and textures for the random draws in one block of memory.
+   Fill the block with random words. Some surfaces overlap, and textures can
+   read the same bytes as color or depth. */
 static void make_work(void)
 {
 	BYTE *block = (BYTE *)port_video_alloc(SHARED, 4096);

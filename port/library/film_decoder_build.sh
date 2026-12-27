@@ -170,7 +170,8 @@ run_make() {
 run_make build "$work/build/make.out" -j"$jobs"
 run_make "install step" "$work/build/install.out" install DESTDIR="$work/install"
 
-# On the desktop the file names include each library's major version.
+# Print the major version from the definition named by $2 in source header $1.
+# Print nothing if the definition is missing. Desktop library names include this number.
 major_version() {
     sed -n "s/^#define $2  *\\([0-9][0-9]*\\).*/\\1/p" "$work/source/$1" | head -n 1
 }

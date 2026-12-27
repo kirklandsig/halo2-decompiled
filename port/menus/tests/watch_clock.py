@@ -1,8 +1,9 @@
 """The clock of the stand-in games: the runner's watch moves it on, and nothing else does.
 
-A look of the watch takes LOOK_EVERY of this clock's time, however long a busy PC takes over it, and the watch looks again
-only when the game has done all that is due by then. So a check that names seconds means the same on every PC. The game's
-half is stand_ins.py's CLOCK_C: g_watch_clock, the milliseconds now and those the game waits for.
+Each look advances the clock by LOOK_EVERY seconds, however long the PC takes. The watch waits for the game
+to finish the work due by then, up to STANDS_STILL seconds of real time. This keeps checks that measure
+seconds independent of the PC's speed while the game keeps up. In stand_ins.py, CLOCK_C defines
+g_watch_clock. It holds the current time and the time the game waits for, both in milliseconds.
 
     python3 port/menus/tests/watch_clock.py PATH ...    # run.py with these words, on this clock (common.run_on_watch_clock)
 """

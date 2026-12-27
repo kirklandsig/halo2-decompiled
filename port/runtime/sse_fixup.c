@@ -58,15 +58,16 @@
    write succeeds. If the handler cannot complete the instruction, it
    passes the fault on as described below.
 
-   What goes on. Any other fault, and one that cannot be answered so, goes to
-   what handled faults before: on Linux the signal's handler that was in
-   place when the fix-up was put in (port/link.py's run image's report, a
-   test host's own), called directly by the fix-up. With the
-   default action, that action is put back and the instruction runs again,
-   so the process ends as it did without the fix-up. On Windows the
-   handler is the first vectored exception handler, and it lets every
-   exception it does not fix go on to the rest (the start-up's crash
-   report at the end, windows/start.c).
+   What happens to a fault the fix-up cannot handle. On Linux the fix-up
+   calls the previous signal handler directly. This can be the crash
+   report in port/link.py's run image or a test host's own handler.
+   If the previous action is the default or ignores the signal, the
+   fix-up sets the default action. A faulting instruction runs again
+   and the process ends. A signal sent by a program does not recur on
+   its own, so the fix-up sends it again.
+   On Windows the fix-up is the first vectored exception handler.
+   It passes every exception it cannot fix to the remaining handlers.
+   The startup code's crash report comes last (windows/start.c).
 
    Reports. Each of the first 64 places (instruction addresses) is written once to
    the standard error with the instruction, its address and the callers found on
@@ -680,10 +681,12 @@ static struct port_program_code port_sse_program(void)
 }
 #endif
 
-/* "; callers" and the callers along the frames (crash_frames.h: stack 0 for a
-   line that is no crash's). Every word is read through port_sse_read, so
-   frames that lead to memory that is not there end the walk and fault nowhere
-   (the stack overflow's report, below, walks a stack whose last page is gone) */
+/* Append "; callers" and the return addresses found by crash_frames.h.
+   Pass 0 for stack to follow only the frame pointer chain, as the SSE
+   and stack overflow reports do. Otherwise the search can also look
+   for frames on the stack. Every read goes through port_sse_read so
+   the search can stop safely at missing memory. The stack overflow
+   report can encounter a missing page at the end of the stack. */
 static void port_sse_put_callers(struct port_sse_line *line, uint32_t stack, uint32_t frame)
 {
 	const struct port_program_code program = port_sse_program();

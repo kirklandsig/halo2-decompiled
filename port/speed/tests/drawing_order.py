@@ -41,8 +41,9 @@ def hidden_blocks():
 
 
 def joined_draws():
-    """Small draws of one state joined in the queue, about half of all draws given by their corners, against the same
-    with every draw apart and written out. Without the queue, and under its check, nothing is joined."""
+    """Compare joined draws with separate draws that list every vertex in full.
+    The queue joins small draws with the same state. About half the draws in the
+    second run use vertex indices. With the queue off or in check mode, no draws join."""
     what = "small draws"
     runs = host_test(what + " joined", "joined_draws_test.c", [(60, form) for form in (
         "as set", "four", "eight by halves", "one", "one thread", "every second row",

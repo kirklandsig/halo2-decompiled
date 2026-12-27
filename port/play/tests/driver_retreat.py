@@ -294,9 +294,10 @@ def ahead(off):
 
 @check
 def run_on_the_last_stretch():
-    """The last stretch to volume 4 is run: from within 10 of it, no fight and no way back until the unit is there,
-    however low the shield gets, for 1,200 ticks, which is enough for a way of 60. No start farther off, nor with less
-    than 0.6 of the shield, or from a retreat with less than 0.95 of it."""
+    """Check that the unit runs the last stretch to volume 4 without fighting or retreating.
+    The run can start less than 10 horizontal units from the center of the volume. It requires
+    at least 0.6 shield, or 0.95 during a retreat. Once it starts, the run can continue even
+    with an empty shield for up to 1,200 ticks, enough to travel 60 units."""
     for off, shield, later, runs in ((6.0, 0.96, 0, True), (6.0, 0.96, 1100, True), (6.0, 0.96, 1250, False),
                                      (12.0, 0.96, 0, False), (6.0, 0.9, 0, False)):
         d, sent, log = fighter([Actor(1, 61, 3, (1.5, 0.0, 0.0), 3, 2.0)], hints=0)

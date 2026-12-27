@@ -1,5 +1,6 @@
 """Read screens, game state, input, player settings and sound from the running game's memory.
-Only Memory.poke writes to it.
+Start at Game.look() for the regular reading. Game.held(), Game.sticks() and Game.sounds() read on demand.
+Memory provides access to the process. Only Memory.poke writes to it.
 
 Game records use the console's layout. Sound records use the host's layout.
 evening_test.py checks offsets against the game headers and port/sound/state.h."""

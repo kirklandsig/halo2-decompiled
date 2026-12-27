@@ -204,8 +204,9 @@ void wait_that_hangs(char const *name, uint64_t t)
 int devices_opened;
 long device_submits;
 
-/* the open device's number in a setting that lists one for each device in turn, WATCH_LOST or WATCH_HANG: which of its
-   submissions is meant; 0: it has none */
+/* Returns the submission number that WATCH_LOST or WATCH_HANG selects for the open device.
+   The setting lists one number per device in opening order, separated by commas.
+   Returns zero if the setting gives no number for this device. */
 long submission_asked(char const *setting)
 {
 	char const *v = getenv(setting);

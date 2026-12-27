@@ -36,12 +36,13 @@
    For ordinary speech between players who have not muted each other, a listener
    who stays inside must hear the talker. One who stays outside must hear nothing.
 
-   By radio (PORT_TEST_RADIO 1, a game of teams) the talker of a round outside
-   holds the white button while it talks, and VOICE_RADIO_AROUND before and
-   after. The game then sends its voice to its whole team, however far away, and
-   to nobody else (voice_observer_update_talk_button 0x57620,
-   voice_observer_update_local_talkers 0x57360). Whom the game counts as one team
-   it says itself (voice_players_on_same_side 0x57270). Everybody starts on the
+   In a team game with PORT_TEST_RADIO 1, the talker holds the white button
+   during speech in each outside round and for VOICE_RADIO_AROUND before
+   and after. Beyond ordinary voice range, teammates must hear the talker
+   and other teams must hear nothing (voice_observer_update_talk_button
+   0x57620, voice_observer_update_local_talkers 0x57360). The test counts
+   nearby listeners under the ordinary voice rule. The game tells the test
+   which players share a team (voice_players_on_same_side 0x57270). Everybody starts on the
    first team, so with three machines or more the last client takes the second
    once the session has teams (radio_other_team). The lobby stops the countdown
    when there are more teams than the map's entry in the level tables takes, so

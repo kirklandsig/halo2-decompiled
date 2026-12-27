@@ -51,7 +51,9 @@ static const unsigned char *image_end() { return (const unsigned char *)etext; }
 #else
 extern "C" char __ImageBase[];
 static const unsigned char *image_start() { return (const unsigned char *)__ImageBase; }
-/* SizeOfImage, in the PE header the image starts with */
+/* Returns the address just past the Windows image.
+   At offset 0x3c from the image base is the offset of the PE header.
+   At offset 0x50 from that header is SizeOfImage, in bytes. */
 static const unsigned char *image_end()
 {
 	const unsigned char *base = image_start();

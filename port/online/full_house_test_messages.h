@@ -52,8 +52,9 @@ static void word_note(const s_event *event, const void *data, long started)
 	words[word_count++].event = *event;
 }
 
-/* the host looks at a message in its queue for every client, and again until all
-   have it: one line for each message */
+/* Records each queued announcement once on the host. The host checks the
+   same message for each client and checks again until all have it.
+   The data address and start time together identify the message. */
 static void word_waits(const s_replication_event_node *message)
 {
 	for (long i = word_count - 1; i >= 0; i--)

@@ -1,7 +1,8 @@
 """Test what happens when a sound host stops answering, fails or loses its device.
 Start with failing_host_runs for scripted calls and lost_device_runs for playback across a device loss.
-Each case supplies arguments, settings and a judge. The judge takes the completed run and the output name
-and returns a label and a list of problems. test_outputs.py starts the runs and calls the judges.
+Each case supplies arguments, settings and a judge. Cases from auto_waits_runs also name the output
+that becomes available. The judge takes the completed run and the output name and returns a label
+and a list of problems. test_outputs.py starts the runs and calls the judges.
 """
 from functools import partial
 import re

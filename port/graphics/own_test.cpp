@@ -150,8 +150,9 @@ static void use_own_program(void)
 	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
 }
 
-/* a rectangle at a place in the target, each stage's coordinates from 0 to
-   its picture's side */
+/* Draw a rectangle at (x, y) in the target. Each stage's texture
+   coordinates run from 0 to sides[s]. Use 1 for a swizzled picture
+   and the side length in texels for a linear picture. */
 static void rectangle(float x, float y, float width, float height, float const sides[4], DWORD const colors[4])
 {
 	D3DDevice_Begin(D3DPT_QUADLIST);

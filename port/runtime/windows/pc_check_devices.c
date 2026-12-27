@@ -330,8 +330,10 @@ static int pairs_of_halves(int left, int right, int grips)
 	return pairs;
 }
 
-/* the pads that the game reads by their own reports, KNOWN of each kind.
-   BESIDE: there is an Xbox pad too */
+/* Reports the gamepads the game reads directly from their device reports.
+   known gives the count of each kind. If beside is true, an Xbox pad is
+   also present. Warn that Windows may list the same pad twice. Otherwise
+   report the count of each kind. */
 static void tell_report_pads(const int known[PORT_HOST_PAD_KINDS], int beside)
 {
 	static const struct { const char *one, *all; } kinds[PORT_HOST_PAD_KINDS] = {

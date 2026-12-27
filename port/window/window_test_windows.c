@@ -67,10 +67,13 @@ static void test_check(const char *part, const char *what, int passed)
 	test_line(passed ? "PASS" : "FAIL", part, what);
 }
 
-/* The host's steady clock, by which the window counts its answers, titles and pauses, as the
-   port's objects ask for it: the link puts this in front of it (wine_test.py). After
-   test_clock_stop it stands still, and only test_sleep moves it, in no time of the PC's. A
-   part that has no other thread to wait for is then exact on a busy PC */
+/* Give the window a clock the test can control for timing answers,
+   titles and pauses. The linker routes the port's clock requests
+   through this wrapper (wine_test.py). It uses the host clock until
+   test_clock_stop freezes CLOCK_MONOTONIC. Other clocks still run.
+   Only test_sleep advances the frozen clock, without making the PC
+   wait. This gives exact timing on a busy PC when the test need not
+   wait for another thread. */
 int __real_port_host_clock_gettime(clockid_t clock, struct timespec *now);
 int __wrap_port_host_clock_gettime(clockid_t clock, struct timespec *now);
 static struct timespec test_clock_at;
@@ -366,9 +369,10 @@ static pthread_mutex_t settle_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t settle_told = PTHREAD_COND_INITIALIZER;
 static void pc_stamp(struct test_message *message);
 
-/* the call by which that thread waits for its next message. A repaint
-   can follow the posted messages, so the queue is settled when
-   nothing is found behind the test's own message */
+/* Wait for the window thread's next message. Consume each MESSAGE_SETTLE
+   request here and return the system's result for other messages, a
+   quit request or an error. A repaint can follow the posted messages.
+   Acknowledge the numbered request only when the queue is empty. */
 static int TEST_SYSTEM_CALL settling_wait(struct test_message *message, void *window, uint32_t first, uint32_t last)
 {
 	static unsigned long asked;

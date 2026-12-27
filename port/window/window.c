@@ -204,14 +204,15 @@ void port_window_on_switch(void)
 
 /* ---- the events ---- */
 
-/* The system's events taken, at SOURCE (PORT_WINDOW_AT_..., window.h): the backend's
-   pump, the script's steps, and then the gamepad's state from all of it.
+/* Handles system events and script steps at SOURCE (PORT_WINDOW_AT_..., window.h),
+   then updates the player's controls.
 
-   A frame's events are left to the game's next read when a read took them since the last
-   frame and the system's queue holds nothing now: the pump would take nothing, and the
-   read's own taking comes within the next frame (docs/scripts_and_counts.md, "Where the
-   events' time goes"). The mouse's speed is measured all the same, so every read's answer
-   is the same */
+   If a gamepad read handles events since the last frame, the next frame can skip
+   the backend's pump when the backend says it would take no messages. The queue
+   may be empty, or the window's own thread may handle the messages. The next
+   read can check again within the next frame (docs/scripts_and_counts.md,
+   "Where the events' time goes"). The frame still measures mouse speed so the
+   game gets the same result at each read. */
 static void port_window_events(int source)
 {
 	int pump = 1;

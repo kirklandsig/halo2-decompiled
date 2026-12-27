@@ -1,4 +1,8 @@
-"""Check the scripted player's choices and the made-up game's responses without a running game.
+"""Test the scripted player without running the game.
+
+Start with Actions for movement, weapons, vehicles and button presses.
+Readings checks how the player reads game memory, sends input and judges results.
+It also checks memory classifications and the result of the pace test.
 
 From port/longrun run python3 -B -m unittest tests.test_actions.
 """
@@ -193,7 +197,8 @@ class Readings(unittest.TestCase):
         self.assertEqual((first.screen, first.row, empty.screen, empty.row), (7, 3, None, None))
 
     def test_watched_object(self):
-        """The roof and switch readings follow the same object, even if its slot changes between reads."""
+        """Check that the roof and switch readings use the same address for the watched object.
+        The player's body has a separate address."""
         game = Lobby()
         game.watched, game.memory = 7, Mock()
         game.memory.word.return_value = 100

@@ -144,7 +144,7 @@ static void port_run_rounding(void const *at)
 
 static void port_calls_round(void)
 {
-	/* (without the marks of what has been rounded) */
+	/* Ignore the SSE exception flags when comparing rounding controls. */
 	unsigned const now[2] = { _mm_getcsr() & ~0x3fu, port_raster_x87_control() };
 	struct port_call_rounding *call;
 	if (!memcmp(now, port_rounding_sent, sizeof(now)))
@@ -175,7 +175,13 @@ static void port_calls_look(void)
 	}
 }
 
-/* ---- the device given to the second thread, and taken back ---- */
+/* ---- the device given to the second thread, and taken back ----
+
+   port_calls_give runs pending push words and saves the states the game
+   can read back. It saves the game's pointers and points the device at
+   its own copies. port_calls_look queues the contents of those copies
+   before a draw needs them. port_calls_finish waits for the queued calls
+   and restores the game's pointers, including changes made while queuing. */
 
 /* what the game reads back of the states it set: the tables as they are once every queued call has run */
 static struct
@@ -903,8 +909,11 @@ HRESULT WINAPI port_game_D3DDevice_EndVisibilityTest(DWORD index)
 	return S_OK;
 }
 
-/* a test's pixels: the game reads those of earlier pictures. A test ended since the device was given
-   to the second thread, and one whose count the card still has, wait for the queue */
+/* Returns the pixel count for a visibility test. The game reads results
+   from earlier pictures. While the second thread owns the device, the
+   game can read an available count directly if it has not ended that
+   test since the handoff. Otherwise it waits for the queued calls and
+   asks the device for the result. */
 HRESULT WINAPI port_game_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
 	if (port_calls_away && index < PORT_VISIBILITY_TESTS && !(port_calls_tests[index / 32] >> index % 32 & 1) &&

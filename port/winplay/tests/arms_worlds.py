@@ -132,7 +132,8 @@ class Field:
                                            triggers, trigger, 2 * triggers, barrels)})
 
     def lay(self, i, place, rounds=(0, 0), spent=0.0, kind=MAGAZINE, sort=arms.WEAPON_KIND, parent=0xffffffff, flags=1):
-        """Object I of the list put down at PLACE."""
+        """Build the object record at PLACE and its entry in slot I of the object list.
+        The parent can identify a carrier. A flags value of zero marks a free slot."""
         raw = bytearray(self.OBJECT_SIZE)
         struct.pack_into("<I", raw, 0, kind)
         struct.pack_into("<I", raw, arms.PARENT_AT, parent)

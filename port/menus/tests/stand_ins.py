@@ -260,7 +260,9 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
     struct time_globals { unsigned char active; char pad[7]; long tick; };
     static struct time_globals times;
     struct time_globals *g_game_time_globals;
-    /* The lobby's options screen lists settings by reference to the tag table. */
+    /* The lobby's options screen lists settings by reference to the tag table.
+       Each reference takes two words. The low 16 bits of the second word select the tag.
+       Here refs[1] selects tag 5 and refs[3] selects tag 6. */
     struct option_list { long id; long pad; long count; long *refs; };
     enum { OPTION_CATEGORY = 0xc9c };
     struct options_screen { char before[SCREEN_ID]; long id; char rest[OPTION_CATEGORY - SCREEN_ID - sizeof(long)];
@@ -363,11 +365,12 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
         return 0;
     }
 ''')
-# a stand-in game with a d-pad press that stays down: its window manager shows the main menu, and
-# its input globals count a d-pad up press down one a frame (a frame every
-# 0.3 s) while the press is down (from 1 s, for the hold given in seconds), as input_read_gamepads does; it writes the
-# most frames counted and the moves the menu would make (controller_button_is_repeating at slow frames).
-# MENUS_TEST_SAVES names a folder: a save comes there at 0.6 s, as the runtime makes one for a new profile, and goes at 3 s
+# This game shows the main menu and counts how many frames the up button stays down on the d-pad.
+# The hold starts at 1 s and lasts the number of seconds in MENUS_TEST_HOLD. The game samples the button
+# every 0.3 s, so the first sample during the hold is at 1.2 s. It counts frames as input_read_gamepads does.
+# It writes the highest count and the number of moves controller_button_is_repeating gives at slow frame rates.
+# If MENUS_TEST_SAVES names a folder, the game creates a save there at 0.6 s as the runtime does for a new
+# profile. It removes the save at 3 s.
 HELD_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent("""\
     /* a stand-in game for port/menus/test.py: a d-pad press held down */
     #include <stdio.h>
@@ -542,11 +545,13 @@ def build_game(d, text, tags=("menus",), defines=()):
     return images[0]
 
 
-# a stand-in game that follows its script file as the runtime does (the times in seconds, "+0" lines added while it
-# runs, a tap down until one read) and stands still for 2.5 seconds after the title's start and for a second after
-# each other press: a press that begins and ends while it stands still is never read. It ends by itself after
-# MENUS_TEST_SECONDS, and with MENUS_TEST_DIES at that second as a program that is killed. With MENUS_TEST_PICTURES it
-# draws into that file by its own clock, so a picture is there when the watch looks, however busy the PC is
+# This game follows a script as the runtime does. It reads times in seconds and accepts "+0" lines
+# added while it runs. It pauses for 2.5 seconds after Start on the title screen and for a second
+# after each other press. It misses a timed hold that begins and ends during a pause. A tap waits
+# until the game reads it once.
+# The game ends after MENUS_TEST_SECONDS. If it reaches MENUS_TEST_DIES, it kills itself at that second.
+# If MENUS_TEST_PICTURES names a file, the game draws into it by its own clock. This keeps a picture
+# ready when the watch looks, however busy the PC is.
 FOLLOW_SCRIPT_C = MENU_C + textwrap.dedent("""\
     #include <stdio.h>
     char port_graphics[0x10000];        /* the graphics device's record, with its count of frames */

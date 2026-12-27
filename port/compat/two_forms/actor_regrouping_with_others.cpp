@@ -10,8 +10,9 @@ s_record_pool *g_actors, *g_prop_references, *g_clumps, *g_joint_states;
 static long port_actors[2][sizeof(s_actor_view) / sizeof(long)];
 static long port_view[sizeof(s_prop_view_fields) / sizeof(long)];
 
-/* Without GAME_BUILD even NONE reaches this stub. Return the same tracking
-   record without dereferencing the address computed from the missing target. */
+/* Return the same tracking record for every target. Without GAME_BUILD
+   even NONE reaches this stub, so do not dereference the address
+   computed from the missing target. */
 s_prop_tracking_view *prop_view_get_from_node(s_prop_datum *) { return (s_prop_tracking_view *)port_view; }
 
 static void port_test(void)

@@ -1,4 +1,4 @@
-"""port/winplay/tests/test_saves.py: saving and resuming the game, copying profiles and checking the way files."""
+"""Test how the player saves and resumes a game and copies the profile drives."""
 
 import os
 

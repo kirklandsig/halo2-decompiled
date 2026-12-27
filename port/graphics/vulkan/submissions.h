@@ -35,9 +35,11 @@ static uint32_t port_vk_commands_end(VkCommandBuffer buffers[2])
 	return count;
 }
 
-/* gives the recorded commands to the host device and waits for them, and
-   for any the present or a ring's turn gave without a wait, then every ring is
-   free again */
+/* Submits the recorded commands and waits for all outstanding work, including
+   commands submitted without a wait at present or when a ring filled up.
+   Returns 1 when every ring is free to reuse, even if there was nothing to
+   submit or wait for. Returns 0 on failure. why selects the PORT_DRAIN_
+   counter that records the wait and its duration. */
 static int port_vk_flush(int why)
 {
 	char const *what;

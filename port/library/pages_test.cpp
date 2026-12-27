@@ -39,7 +39,8 @@ static void query_and_release(s_allocator_globals *g, void *block, long expected
 
 typedef long holder_storage[4];
 
-/* Install the game's holder if it fits and supplies its page counter and allocator. */
+/* Return the game's holder, or null if it does not fit or lacks a page counter.
+   Install the holder in g_network_heap only if it has an allocator. */
 static s_allocator_globals *install_holder(holder_storage &storage, byte *memory, long size, long **counter)
 {
 	s_allocator_globals *g = test_holder(storage, sizeof(storage), memory, size, counter);

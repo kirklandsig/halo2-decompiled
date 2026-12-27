@@ -406,8 +406,9 @@ def a_tap_the_poll_missed_is_held_to_the_row_before_it():
                   "pad": 1}]
         rows = press_rows(report, [(0.0, {"5.4": 0x2F}, {})], {}, steps, [], known=True, focus=focus)
         assert rows[0]["read"]["by"] == "runtime" and rows[0]["row as expected"] == expected, rows[0]
-    # its second is known less well than the runner's own, at which it made the tap: a row that moves between the two
-    # moved by it, but not one that moved well before the tap came, on a game that stood still meanwhile
+    # The runner knows when it makes the tap more precisely than when the harness logs it.
+    # With that time, the runner can credit the tap with a row change before the log entry.
+    # It looks back at most half a second, even if the game stands still much longer.
     steps = [{"line": 1, "note": "settings [0x2f 4/7]: a move", "action": "tap", "words": ["dpad-down"], "pad": 1}]
     for moved, made, expected in ((65.88, 65.83, "yes"), (65.88, None, "no"), (65.5, 65.45, "yes"), (65.3, 60.0, "no")):
         focus[-1][0] = moved

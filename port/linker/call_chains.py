@@ -52,9 +52,9 @@ class ImageCode:
         return self.addrs[i], self.dem.get(n, n), self.symbol_sources.get(n, "")
 
     def call_before(self, ret):
-        """Identify the call ending at ret. Return ('direct', target) for a call by displacement,
-        ('indirect', None) for a call through a register or memory, or None if no call into the image
-        is recognized.
+        """Identify the call ending at ret. Return ('direct', target) for a call by displacement
+        whose target lies in the image's code. Return ('indirect', None) for a call through a register
+        or memory. Its target is unknown. Return None if neither check succeeds.
 
         The longest call checked here occupies seven bytes. A direct call occupies five, so its opcode
         is at index 2. Indirect calls occupy 2, 3, 4, 6 or 7 bytes, so their opcodes are at indices

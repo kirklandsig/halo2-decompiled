@@ -178,11 +178,16 @@ def time_end(link, run):
 
 
 def check_time_end(case, link, out):
-    """The end of a run at the time limit (port/link/time_limit.c): a game file whose main registers an exit-time function and
-    then spins, or waits in a system call. The handler reports the time limit's signal, then the run ends itself through exit
-    with TIME_STATUS, the exit-time function runs and the static object's destructor does not; a graphics backend's end, where
-    the link has one, runs once and before it. Ctrl+C, which the run ignores and link.py takes, ends it the same way. The
-    control, without time_limit.c, ends at the handler with STOP_EXIT and runs neither."""
+    """Check that the time limit and Ctrl+C both end the run through exit with TIME_STATUS.
+    The game registers an exit function, then spins or waits in a system call. The game ignores
+    Ctrl+C and link.py handles it.
+
+    The handler reports the time limit's signal. The registered function runs and the static
+    object's destructor does not. If the program has a graphics backend, its shutdown function
+    runs once before the registered function.
+
+    The control has no time_limit.c. It stops in the handler with STOP_EXIT and runs neither
+    the registered function nor the destructor."""
     folder = fresh(out / "time-end")
     (folder / "graphics-end.c").write_text(TIMEEND_GRAPHICS)
     objects = [case.handler(folder)] + case.with_start(folder, case.compiled(folder, "game.cpp", TIMEEND_SOURCE))
@@ -284,9 +289,11 @@ class ThreadStacks:
 
 
 def check_thread_stack(link, thread_stacks):
-    """A thread the port's own code starts and that uses its 256 KB up: the runtime's line names it and the run image's report
-    follows, since every thread gets a stack for signals. Without port/link/thread_start.c, and with
-    HALO2_PORT_FAULT_STACK=0, the program ends by the fault with no fault or overflow report."""
+    """Check that the runtime reports a stack overflow and the run image reports SIGSEGV.
+    The port starts a thread that uses up its 256 KB stack. Each thread gets a separate stack
+    for signals so the handlers can report the fault.
+    Without port/link/thread_start.c or with HALO2_PORT_FAULT_STACK=0, the fault ends the
+    program without either report."""
     t, (started, given), theirs = thread_stacks, link.THREAD_LABELS, link.THREAD_LIBRARY_LABELS
     wrapped, plain, off = t.run("wrapped"), t.run("plain"), t.run("wrapped", HALO2_PORT_FAULT_STACK="0")
     faults = list(t.faults)
@@ -370,9 +377,11 @@ def check_census_words(link):
 
 
 def check_exit_faults(link, thread_stacks):
-    """An exit-time function that faults after the time limit, on time_limit.c's thread, in the program without
-    thread_start.c: a write through a null pointer, and a stack used up. The run image reports the fault, the runtime's line
-    the overflow, and the report's words say so."""
+    """Check the fault reports when an exit function writes through a null pointer or exhausts its stack.
+    After the time limit, the function runs on the thread that time_limit.c starts.
+    The program has no thread_start.c. The run image must report SIGSEGV in both cases.
+    Only the stack overflow must produce a runtime overflow report. The summary must say
+    that a fault ended the run during exit."""
     faults, notes = [], []
     for what, overflow in (("null", []), ("deep", [(False, 64)])):
         run = thread_stacks.run("plain", limit=2, PORT_TEST_EXIT_FAULT=what)

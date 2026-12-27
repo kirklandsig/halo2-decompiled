@@ -457,8 +457,11 @@ def run_watched(folder, programs, job):
 
 
 def watch_jobs(listed, waited, lost):
-    """every run whose settings are known before the first: (name, words, settings). LISTED, WAITED, LOST: files for the
-    shapes of the game's own passes, in the runs "own", "again-waited" and "listed-lost" each"""
+    """Return the runs whose settings are known before any test runs.
+    Each entry gives the run name, command arguments and watch settings.
+    Three runs save shapes for the game's own passes. "own" uses the file listed,
+    "again-waited" uses waited and "listed-lost" uses lost.
+    """
     jobs = [("inside", ["inside"], {}), ("carry", ["carry"], {}), ("two", ["two"], {}), ("hours", ["hours"], dict(ROOM_256)),
             ("days", ["days", WATCH_BLANKS], {}), ("days-headless", ["days", WATCH_BLANKS], None),
             ("kill", ["kill"], {}), ("kill-headless", ["kill"], None), ("full", ["full"], {}), ("room", ["room"], {}),

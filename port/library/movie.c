@@ -136,8 +136,9 @@ enum { film_handle_limit = 4 };
 static struct film *film_open[film_handle_limit];
 static pthread_mutex_t film_open_lock = PTHREAD_MUTEX_INITIALIZER;
 
-/* Replace a handle under the lock. NULL denotes a free slot.
-   Passing the same handle twice tests membership. */
+/* Replace the first slot that holds before while holding the lock.
+   Return 1 if a slot matches and 0 otherwise. NULL denotes a free slot.
+   Pass the same handle twice to test whether it is open. */
 static int film_replace_handle(struct film *before, struct film *film)
 {
     unsigned i;
@@ -677,7 +678,8 @@ static void film_end(struct film *film)
 
 /* ---- Game entry points ---- */
 
-/* The game supplies the record, index, packet buffers and sound slots.
+/* Register the game's memory callbacks for films opened from now on.
+   The player uses them for the record, index, packet buffers and sound slots.
    The decoder libraries allocate their own private data. Return 0 on success. */
 int __stdcall BinkSetMemory(film_allocate allocate, film_release release)
     __asm__("?BinkSetMemory@@Y" PORT_CC("G") "HP6" PORT_CC("G") "PAXK@ZP6" PORT_CC("G") "XPAX@Z@Z");
@@ -861,10 +863,12 @@ int __stdcall bink_is_frame_pending(void *movie)
     return 1;
 }
 
-/* Decode every intervening picture but display only the target.
+/* Decode through the target picture and leave it ready for bink_copy_decoded_frame.
+   Decode intervening pictures without showing them.
    Stop catch-up one picture short of the end so the next advance sets
    the number to the last picture, which the game tests for.
-   Return 1 if we skipped displaying any pictures, otherwise 0. */
+   Return 1 if decoding succeeds and skips showing at least one picture.
+   Return 0 otherwise, including when decoding fails. */
 int __stdcall bink_decode_current_frame(void *movie) __asm__("?bink_decode_current_frame@@Y" PORT_CC("G") "HPAX@Z");
 int __stdcall bink_decode_current_frame(void *movie)
 {

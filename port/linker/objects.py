@@ -454,7 +454,8 @@ def image_reader(image):
 
 
 def image_word_reader(read):
-    """Read little-endian 4-byte words through an existing image byte reader."""
+    """Return a function that reads a little-endian 4-byte word at an address.
+    It returns None if the image byte reader cannot supply the four bytes."""
     def word(addr):
         held = read(addr, 4)
         return None if held is None else struct.unpack("<I", held)[0]

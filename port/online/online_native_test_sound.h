@@ -13,7 +13,7 @@ enum { TEST_WAV_HEADER_BYTES = 44, SAMPLES_PER_MS = PORT_VOICE_CODEC_RATE / 1000
 /* what a run of the sound headset did */
 struct s_sound_run
 {
-	DWORD given;      /* frames the microphone gave */
+	DWORD given;      /* microphone frames in processed batches, including deliberately lost frames */
 	DWORD most;       /* the most gathered at once, including lost frames */
 	bool talking;     /* the far end took the talker as talking meanwhile */
 };
@@ -71,8 +71,10 @@ static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int millis
 	return run;
 }
 
-/* whether a word of the spoken file is in the heard one (its header skip bytes
-   long): so much alike at least, about as loud, and 60 to 500 ms later */
+/* Checks that a word in the spoken file comes through in the heard file
+   60 to 500 ms later, with a similarity score of at least alike_least
+   and about the same volume. Skip the first skip bytes of the heard file
+   to get past its header. Reports the measurements if the check fails. */
 static void sound_word(const char *spoken, const char *heard, int skip, int word, int alike_least, const char *what)
 {
 	int later = -1, alike = 0, loud = 0;
@@ -221,9 +223,12 @@ static void sound_of_the_second_controller(XHVEngine *engine)
 	sound_word(spoken, heard, TEST_WAV_HEADER_BYTES, 0, 80, "sound: and its earpiece plays the far talker");
 }
 
-/* a talker that the game has off this headset, which the speakers play
-   or nobody here is to hear: the frames come and the earpiece is silent.
-   Off another port's headset alone it is heard */
+/* Checks that turning off a talker's playback affects only the chosen
+   headset. The preceding test leaves the earpiece on port 1. Turning
+   playback off on port 0 leaves the talker audible on port 1. Turning
+   it off on port 1 silences the earpiece even though the frames arrive.
+   The game can do this to play the talker through the speakers or to
+   keep everyone here from hearing the talker. */
 static void sound_of_a_talker_off_the_headset(XHVEngine *engine)
 {
 	XUID five = test_talker(5);
@@ -352,10 +357,11 @@ static void sound_through_the_server(XHVEngine *engine)
 	check(run.given >= 85 && run.given <= 125, "sound: the server's microphone speaks without a push to talk, the words only");
 	sound_word(spoken, played, 0, 0, 80, "sound: through the server the first word is heard");
 	sound_word(spoken, played, 0, 1, 80, "sound: and the second one");
-	/* The headset's two threads (voice_sound.c) each ask the runtime first of all
-	   for a stack for a fault's report, 64 KB at least (port_host_fault_stack). The
-	   stand-in's calls run on them and wrote what each had. On Windows the thread's
-	   start keeps the room, and -1 says that the program has it */
+	/* Check that both headset threads have space for fault reports.
+	   On POSIX each thread in voice_sound.c first calls port_host_fault_stack.
+	   The stand-in logs the alternate stack size on each thread. Each needs
+	   at least 64 KB. On Windows the runtime reserves space when it starts
+	   a thread. A return value of -1 means that startup code is in use. */
 	unsigned long record_stack = 0, play_stack = 0;
 	int stack_lines = port_test_thread_stacks(stacks, &record_stack, &play_stack);
 	check(stack_lines == -1 || (stack_lines == 2 && record_stack >= 0x10000 && play_stack >= 0x10000),

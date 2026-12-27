@@ -31,7 +31,8 @@ def gamepad_script(args, folder):
 
 
 def run_settings(args, root, script, picture):
-    """What the program gets in its environment. The PC's own gamepads stay out of a scripted run unless it is asked for them."""
+    """Return the environment changes for this run.
+    A scripted run disables the PC's gamepads unless HALO2_PORT_GAMEPADS says otherwise."""
     env = dict(off_the_network(os.environ), HALO2_PORT_ROOT=str(root))
     if script is not None:
         env["HALO2_PORT_GAMEPAD_SCRIPT"] = str(script)

@@ -104,7 +104,9 @@ static int no_port_is_told(void)
 	return good;
 }
 
-/* Check the exact reads of a tap and both ways steering can end. */
+/* Check that the first read presses the directional pad, the next two
+   see A down and the pad is idle by the fifth read. Check that steering
+   ends both when its reads run out and when the script stops it. */
 static int reads_and_releases(void)
 {
 	struct menu_pad *pad = menu_pads;

@@ -290,8 +290,11 @@ class PlayedGame(object):
             self.spend(i)
 
     def look_as_it_changes(self, number):
-        """A look at the game while it changes to round NUMBER: it goes on by its state and its number, its start is
-        still the last round's, no player has a unit, and a part of the map is cleared."""
+        """Record one reading during the change to round NUMBER.
+        The new round number is in place and the requested state is active.
+        The current state and start tick still belong to the previous round.
+        No player has a unit, and the first three map places are empty.
+        After the reading, set the requested state back to finished."""
         self.put(self.ENGINE + ROUND_NUMBER, "<H", number)
         self.put(self.ENGINE + REQUESTED_ROUND_STATE, "<i", ROUND_ACTIVE)
         for i in range(self.players):
@@ -329,7 +332,10 @@ class PlayedGame(object):
                 self.seen.look(self, self.tick)
 
     def respawn_wait(self, i, own):
-        """Return the ticks until player I can return after a death, including any penalty for suicide."""
+        """Return the respawn delay in ticks for player I.
+        The individual delay includes any suicide penalty. A teammate's earlier return can shorten it.
+        In wave mode, use the first wave at least one second away, measured from the round's start.
+        Raise StopIteration if that wait exceeds MAX_WAVE_WAIT_TICKS."""
         second = int(TICKS)
         delay = self.does[RESPAWN_DELAY]
         penalty = self.does[SUICIDE_PENALTY] if own else 0

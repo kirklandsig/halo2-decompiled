@@ -3,8 +3,10 @@
    outputs_test_pulse.c and, for Windows, outputs_test_wave.c.
 
    Start with setup, which reads the settings and resets the playback clock.
-   Each write calls take to set the time when the last frame finishes.
-   ahead uses that time and the PC's clock to count the frames still to play.
+   Each write that schedules playback calls take to set the time when the
+   last frame finishes. A stuck Windows device accepts blocks without
+   scheduling them. ahead uses the finish time and the PC's clock to count
+   the frames still to play.
 
    The settings come from the environment.
 
@@ -265,8 +267,10 @@ static void finish(const char *what)
     frames_file = calls_file = NULL;
 }
 
-/* SOUND_STAND_IN_LOSE (above): what is lost and how, whether it has been,
-   until when the device is lost. */
+/* These settings simulate one device loss per run (SOUND_STAND_IN_LOSE above).
+   gone says the device is lost. gone_until gives its return time in
+   microseconds. It stays set after recovery so lost_now cannot trigger
+   another loss. */
 enum { lose_none, lose_write, lose_stuck, lose_absent };
 enum { deadline_digits = 20 };
 static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuck;

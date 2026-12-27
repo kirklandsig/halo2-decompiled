@@ -115,7 +115,8 @@ class Hunts:
         return True
 
     def note_hunt(self, h, o, second, r):
-        """What the push before did, of the hunt H for the enemy O."""
+        """Track progress toward enemy O in hunt H and record blocked pushes.
+        Start fresh progress counters when the target changes. Keep one report entry for the hunt."""
         if o["index"] != h["index"]:
             h["index"], h["blocked"], h["was"], h["best"], h["stale"] = o["index"], 0, None, o["distance"], 0
         elif o["distance"] <= h["best"] - HUNT_NEARER:

@@ -147,7 +147,7 @@ def build(folder, name, source, *flags):
 
 
 def runtime_without_allocation(folder):
-    """Check partitioning and printing when allocation fails.
+    """Check that partitioning and formatting work with malloc disabled.
     When the middle key is the minimum, both pointers of the empty lower
     partition must stay at or above the start of the array."""
     subprocess.run([build(folder, "runtime.c", RUNTIME)], check=True)

@@ -56,8 +56,9 @@ def pad_seconds(lines):
 # ---- the presses
 
 def paired(steps):
-    """The presses among the steps [(run second, script line, what)]: [(second down, second up or None, script line)], a
-    button's up with the most recent down of the same button."""
+    """Return the first pad's presses as [(second down, second up or None, script line)].
+    Each input step is (run second, script line, what). Match each up with the most recent down
+    of the same button. Skip taps and entries that start with a pad number."""
     got, held = [], {}
     for second, line, what in steps:
         words = what.split()

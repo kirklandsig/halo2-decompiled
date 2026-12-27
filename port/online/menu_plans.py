@@ -104,10 +104,12 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       to be that review (ResultsScreen), shown for SECONDS, then B, which
 #       there only closes it; the step ends with the lobby alone again
 #       (--review)
-#   ("make-guests",): on the sign-in screen, --make-guests more gamepads sign
-#       in, one after another, each with a new profile: A, the list's "create
-#       new profile", START on the name screen, and B on the new profile's edit
-#       menu (Planner.guests_step)
+#   ("make-guests",): try to create a profile for each of the --make-guests
+#       extra gamepads in turn (Planner.guests_step). Press A on the sign-in
+#       screen. Move up to "create new profile" if both its position and the
+#       focus are known. Otherwise take the item in focus. Close an empty
+#       list with B and skip that guest. For a new profile, press START on
+#       the name screen and B on the edit menu.
 #   ("guests",): in the lobby, each guest presses START and takes the
 #       profile in focus. Wait for Session.read_session_details to show that player
 #       before starting the next guest. If no profile is available,

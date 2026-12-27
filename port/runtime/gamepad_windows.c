@@ -24,8 +24,9 @@
    HALO2_PORT_GAMEPAD_LIBRARY selects another library by path or name,
    including a test stand-in. XInputGetState is required. XInputSetState
    and the joystick calls are optional.
-   HALO2_PORT_GAMEPADS=0 turns the backend off (as it turns the search off
-   on Linux), and a script (HALO2_PORT_GAMEPAD_SCRIPT) takes its place.
+   HALO2_PORT_GAMEPADS=0 turns the backend off. On Linux it turns the
+   search off. If HALO2_PORT_GAMEPAD_SCRIPT names a file, XInitDevices
+   tries the script and skips the backend even if the file cannot be read.
 
    The mapping. The game's side comes from the game's code and is told in
    host_input.h: eight digital buttons by bit, eight analog buttons by

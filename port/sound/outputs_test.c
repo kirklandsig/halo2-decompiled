@@ -21,8 +21,9 @@
                           and both rear channels hold 32000.
      steps STEP...        Exercise a host that fails or recovers.
        open, close        Open or close the output and print the time taken (ms).
-       write:MS           Write 480 numbered frames every 10 ms for MS ms.
-                          Numbering continues across steps and devices.
+       write:MS           Round MS up to a multiple of 10 ms. Try to write
+                          480 numbered frames every 10 ms. Numbering continues
+                          across steps and devices even if the output stops.
        behind             Print the delay in frames.
        sleep:MS           Wait MS ms. Both open and sleep print the channel count.
      Linux also accepts:

@@ -383,7 +383,9 @@ static void test_checked(unsigned long *checked, unsigned long *different)
 	different_before = different_now;
 }
 
-/* four vertices at once */
+/* Check that each vertex in a four-lane run matches the interpreter
+   bit for bit. Check that the plans include both scalar steps that run
+   on all four lanes at once and steps that run one lane at a time. */
 static void test_fours(void)
 {
 	static float inputs[4][PORT_VERTEX_REGISTERS][4];
@@ -424,7 +426,8 @@ static void test_fours(void)
 		"all lanes %lu, lane by lane %lu\n", TEST_PROGRAMS, refused, lanes, runs, different, wide, lane_steps);
 }
 
-/* one vertex at a time */
+/* Check that the interpreter compares every vertex run individually
+   and that all results match bit for bit. */
 static void test_alone(void)
 {
 	static float inputs[1][PORT_VERTEX_REGISTERS][4];
@@ -648,7 +651,8 @@ static void test_turns(void)
 		test_random_inputs(inputs, PORT_PROGRAM_BLOCK);
 		for (t = 0; t < 3; t++)
 			test_random_words(words[t], 8, 0);
-		/* the loops once, then the code three times round */
+			/* Run all three programs once through the loops. Repeat three
+			   times with generated code enabled where available. */
 		for (way = 0; way < 4; way++)
 		{
 			port_program_code_choose(way ? 1 : 0);
@@ -768,7 +772,10 @@ static void test_exponent_of_nothing(void)
 		port_program_code_again_count() == again);
 }
 
-/* A negative selection makes the next block read the setting again. */
+/* Check how HALO2_PORT_VERTEX_CODE selects the execution mode.
+   port_program_code_choose returns the previous mode. Passing -1 makes
+   the next mode lookup read the setting again. The first call clears
+   the saved mode so each call in the loop reads the value just set. */
 static void test_code_setting(void)
 {
 	char const *values[] = { NULL, "", "1", "other", "check", "0" };

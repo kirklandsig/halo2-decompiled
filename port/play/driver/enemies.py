@@ -164,7 +164,7 @@ class Enemies:
         return self.shield_now(1.0) >= 0.9 and tick - self.s.get("hit_at", -10000) > 150
 
     def alone(self, pos):
-        """Whether no enemy is on this floor as near as a fight begins."""
+        """Return True if no enemy is within fight_range and within 1.5 of the unit's height."""
         return not self.foes(pos, self.o["fight_range"], 1.5)
 
     def ambush(self, pos):
@@ -180,8 +180,9 @@ class Enemies:
     # ---- going to them
 
     def forget_spent(self, tick):
-        """At a stand where a script waits for a group to fall and hunt finds nobody: after IDLE ticks of it those left
-        alone (their places are in s["left_alone"]) are enemies again."""
+        """Let the unit hunt enemies in s["left_alone"] again after IDLE ticks without a hunt.
+        This lets it finish a group that a script waits for when it finds nobody else to pursue.
+        Restart the count if time goes backward or more than 60 ticks pass between calls."""
         s, (since, last) = self.s, self.s.get("hunt_idle") or (tick, tick)
         if not 0 <= tick - last <= 60:
             since = tick
@@ -199,16 +200,19 @@ class Enemies:
             s.pop("left_alone")
 
     def hunt_when_healed(self, seconds, tick, pos, fw, reach):
-        """hunt, but with a full or nearly full shield only. True while it walks."""
+        """Hunt only with a full or nearly full shield. Return True if the hunt takes this sample,
+        including the sample when the unit arrives. Otherwise count the time without a hunt."""
         if self.healed() and self.hunt(seconds, tick, pos, fw, reach):
             return True
         self.forget_spent(tick)
         return False
 
     def hunt(self, seconds, tick, pos, fw, reach):
-        """The walk at an enemy within reach, favoring those near, on the same floor and tried less often. Where a
-        script waits for a group to fall, the unit goes to the place the enemy stood when chosen, until there, the
-        enemy gone or HUNT_FOR over. True while it walks. The fight takes over when one is near."""
+        """Walk toward an enemy within reach when a script waits for a group to fall.
+        Favor nearby enemies on the same floor that the unit has tried less often.
+        Aim for the place where the chosen enemy stood. Choose again if the enemy no longer qualifies
+        or HUNT_FOR ticks have passed. A fight takes over when an enemy is near.
+        Return True while approaching and on arrival. Return False if there is nobody to pursue."""
         s, h, foes = self.s, self.s.get("hunted"), self.to_hunt(pos, reach)
         if h and (not 0 <= tick - h["t0"] <= HUNT_FOR or not any(a.record == h["who"] for a in foes)):
             self.reset_walk()

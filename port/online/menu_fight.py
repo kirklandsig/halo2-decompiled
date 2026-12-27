@@ -556,7 +556,7 @@ class Fighter:
         self.alive = False
         self.rounds = None          # the rounds its weapons hold
         self.target = None          # the enemy fought last: (its unit, where it stood)
-        self.fell = None            # where it was last seen and when it disappeared: (place, tick)
+        self.fell = None            # (last known world position of the enemy, tick when it disappeared)
         self.games = []             # a record of each game (begin)
         self.active = False
         self.quiet = 0              # the tick of the last fight within RANGE, or of this life's begin
@@ -873,8 +873,9 @@ class Fighter:
         return yaw, pitch, self.fires and off < math.atan2(0.28, d) + 0.03 and self.sees(foe) and d <= FAR
 
     def fight(self, foe, stay=False):
-        """The view on FOE and the trigger, and towards it (STAY: from
-        where the player stands)."""
+        """Aim at the enemy and strike or fire when possible.
+        A strike takes priority over a shot. Walk toward the enemy
+        until close unless stay is True."""
         self.way = None
         mine = self.players[self.me]
         away = distance(foe.at, mine.at)

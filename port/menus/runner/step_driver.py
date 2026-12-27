@@ -71,7 +71,9 @@ class StepDriver:
         self.stopped = False    # (the step {program stops} was made)
 
     def see(self, now, top, row, tick):
-        """The game's screen on top, its row with the focus and its tick."""
+        """Record when the top screen and focused row change and count observed tick changes.
+        The first tick and each drop in the tick count start a level. Remember the last menu observation
+        and whether the campaign pause screen stops the ticks. Resume normal waits when the ticks advance."""
         if top != self.top:
             self.top, self.top_at, self.turns_top = top, now, self.turns
         if row != self.row:
@@ -87,8 +89,9 @@ class StepDriver:
             self.turns_menus = self.turns
 
     def playing(self):
-        """Whether the last level that began is a game's: no screen of the menus was on top in it, but for the moment
-        the last one takes to go. (A copy back from a game is in the menus' own level.)"""
+        """Return True if the runner can treat the current level as a game for an in-game Start press.
+        Assume it can until the runner sees both a tick and a menu. Allow the last menu up to READY_GOES
+        observed tick changes after the level begins. A copy that returns from a game runs the menus' own level."""
         return self.tick is None or self.turns_menus is None or \
             self.turns_menus - self.turns_level <= READY_GOES
 
@@ -189,8 +192,11 @@ class StepDriver:
         self.lines[self.count] = step["line"]
 
     def shown(self, now, picture, presented=None):
-        """The newest picture: (its frame's number, whether it is black), or None for a run without one. PRESENTED: how
-        many frames the program has presented, where pictures are kept."""
+        """Update the waits for the level's first pictures and for a picture of the settled screen.
+        PICTURE is (frame number, whether the picture is black), or None for a run without one.
+        Without a picture, skip the initial frame wait. A black picture restarts the wait for a clear picture.
+        When pictures are kept, PRESENTED counts the frames the program has presented. Use it to set
+        the first frame the runner may keep for the next press."""
         number, black = picture or (None, False)
         if self.levels != self.levels_shown:
             self.levels_shown, self.frame_from, self.frames_at = self.levels, number or 0, None

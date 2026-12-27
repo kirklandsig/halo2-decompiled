@@ -209,8 +209,9 @@ class Stands:
         self._push(view, pad, now, second, r, "turn", held("right", ["%.2f" % x, "0"], reads), words, reads=reads, want=want)
 
     def look_there(self, view, pad, now, second, r, vols):
-        """The view kept on the place a "look" line names for one of the volumes VOLS, for some doors open only to a player
-        who looks at them; False with no such line."""
+        """Face the point named by the first matching "look" line in VOLS.
+        Some doors open only when the player looks at them. Return True if a line matches,
+        even if the unit already faces the point. Return False if no line matches."""
         looks = self.rules("looks")
         vol = next((v for v in vols if v in looks), None)
         if vol is None:

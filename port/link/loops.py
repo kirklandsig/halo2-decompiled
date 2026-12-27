@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""port/link/loops.py: the loops of 32-bit x86 objects that can never end
-by themselves.
+"""port/link/loops.py finds paths through 32-bit x86 loops that can repeat
+forever under the model below. The walk estimates the effects of some
+instructions, so its findings need review.
 
 The game waits for another thread by reading a flag without telling the
 compiler that the flag can change. It also ends three functions with an

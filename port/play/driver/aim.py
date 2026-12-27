@@ -130,8 +130,10 @@ class Aim:
         return tuple(slow)
 
     def still_turns(self, v, seconds, held, err, slow):
-        """What a push under way turns the view in the seconds left to it, in steps of a hundredth, and slower while the
-        target is within the cone: (degrees on each axis, how long each has been held after it)."""
+        """Predict the remaining turn from a push already in progress.
+        Return the turn in degrees on each axis and the hold time on each axis at the end of the push.
+        Divide the remaining time into equal steps of about a hundredth of a second, with at least one step.
+        Apply the estimated speed fractions while the target is within the cone."""
         got, held, n = [0.0, 0.0], list(held), max(1, int(seconds * 100.0 + 0.5))
         for _ in range(n):
             near = max(abs(err[0] - got[0]), abs(err[1] - got[1])) <= CONE

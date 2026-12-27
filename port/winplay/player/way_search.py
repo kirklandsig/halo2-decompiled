@@ -112,7 +112,7 @@ class WaySearch:
     # ---- what the steps have shown
 
     def stood_in(self, cell, floor):
-        """The floors by FLOOR that the unit has stood on in CELL."""
+        """Return the floors visited in CELL that are at most one floor above or below FLOOR, including FLOOR itself."""
         return [k for k in self.cols.get(cell, ()) if abs(k - floor) <= 1]
 
     def stand(self, point):

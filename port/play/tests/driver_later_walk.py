@@ -132,7 +132,7 @@ WAY = [WayPlace(0.0, 0.0, 0.0, "walk"), WayPlace(8.0, 0.0, 0.0, "walk")]
 
 
 def on_a_way(places=WAY, i=1, end="there", aim=None):
-    """A way as the driver keeps it, gone to its place i."""
+    """Build a route in the driver's format. Index i identifies the next point to reach."""
     return {"way": [WayPlace(*place) for place in places], "i": i, "best": None, "tried": 0, "end": end, "t": 100, "key": 1,
             "st": 0, "aim": aim}
 
@@ -280,8 +280,9 @@ def later_held_while_the_view_turns():
 
 @check
 def later_low_rim():
-    """Held before a low rim: hopped over where the way itself goes down behind it, not where the fall behind it is
-    none of the way's."""
+    """Check when the driver jumps over a low rim that blocks the unit.
+    It jumps if the planned route drops beyond the rim. It stays put if the route continues at the same height
+    but the floor ends."""
     for how, z, hops in (("drop", -3.4, 2), ("walk", 0.2, 0)):
         with made_up_level(UP):
             one = OneWay(pushes_only=True)
@@ -395,8 +396,9 @@ def later_leap():
 
 @check
 def later_leap_ends():
-    """In the air the unit is neither up nor lost; standing too low the wait begins again; and two looks alike at a
-    jump's top are no stand."""
+    """Check how the driver decides whether a jump succeeds or needs another attempt.
+    It waits for the unit to land before deciding. Landing too low restarts the wait.
+    Two samples at the same height near the top of a jump do not establish that the unit has landed."""
     with made_up_level(LEAP):
         w = AtWait("up", (1, 1200))
         assert w.step(1244, 1.5, 0.0, 1.7) == 1 and not w.d.s["passed"], w.d.s["passed"]
@@ -428,8 +430,9 @@ def later_rim_before_a_fall():
 
 @check
 def later_fall_begun_again():
-    """What a rim has cost a step counts for this try only: begun again later, from as near, it goes straight on for its
-    first 60 ticks, and not aside and over the rim as the try before did in the end."""
+    """Check that a new attempt starts with a straight walk toward the edge.
+    For the first 60 ticks the unit walks straight ahead even if it tries sidesteps and jumps at the same
+    distance on the previous attempt."""
     with made_up_level(RIM):
         w = AtWait("rim", (0, 100))
         for tick in (*range(100, 700, 4), *range(900, 960, 4)):
@@ -495,7 +498,9 @@ def later_jump_with_a_run_up():
 
 @check
 def projection_on_short_steps():
-    """A near-vertical step keeps the minimum length and a point past the end stops at that end."""
+    """Check the projection of the unit's position onto a route segment.
+    The calculation uses a minimum horizontal length of 1e-6 even for a shorter segment.
+    A position beyond the endpoint projects onto that endpoint."""
     d, _, _ = a_driver()
     w = {}
     b = WayPlace(5e-7, 0, 0, "walk")

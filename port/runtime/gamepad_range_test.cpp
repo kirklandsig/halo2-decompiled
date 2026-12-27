@@ -222,8 +222,8 @@ static double outside(double value, double one, double other)
 
 /* Results for one stick axis. came means every sample in the sweep arrives.
    ends means both extremes give the full stick value and push. rest means
-   the middle gives no push. even means the push never changes direction
-   as the device value increases. */
+   the middle gives no push. even means that as the device value increases,
+   the push never decreases on an X axis or increases on a Y axis. */
 struct sweep
 {
 	bool came, ends, rest, even;

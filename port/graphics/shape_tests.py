@@ -199,8 +199,9 @@ def run_levels_with_lists(exe):
     room = "%d,0" % LEVELS_ROOM
 
     def second_start(kept):
-        """the first level's shapes come from the list of a run with it alone, are given back while the others are there,
-        and are wanted once more at the end"""
+        """Save the first level's shapes and run two tests with that list.
+        "settled" requests only open pipelines. "listed" visits the other levels
+        so the device releases the first level's pipelines, then returns to it."""
         got = {"listing": run_levels(exe, "listing", ["levels", 1], on_list(kept))}
         # (and read by a start that makes the open shapes alone: none of the list's is one of its draws')
         settled_list = kept.with_suffix(".settled")
@@ -212,7 +213,8 @@ def run_levels_with_lists(exe):
         return got
 
     def half_a_list(kept):
-        """a list with only one of the two forms its materials are drawn in"""
+        """Save shapes from draws with full bitmaps alone.
+        Run again with small bitmaps first and full bitmaps later."""
         return {"half": run_levels(exe, "half", ["levels", 1, "whole"], on_list(kept)),
                 "halved": run_levels(exe, "halved", ["levels", 3], on_list(kept, VULKAN_PIPELINES=room))}
 
@@ -224,8 +226,9 @@ def run_levels_with_lists(exe):
                                      on_list(kept, SHAPES_WAIT="1", VULKAN_PIPELINES=room))}
 
     def half_a_level(kept):
-        """Save shapes for half the materials, then compare the first frame with and without that list.
-        Making both the open and settled forms of each saved shape first would leave no room for the rest."""
+        """Save shapes for half the materials. Compare how many pipelines the first frame's draws
+        build with and without that list. Making both the open and settled forms of each saved
+        shape first would leave no room for the rest."""
         few = on_list(kept, LEVEL_SHAPES_MOST=str(LEVELS_PLACES))
         run_levels(exe, "knowing", ["part", LEVELS_PLACES // 2], few)
         got = {"known": run_levels(exe, "known", ["part"], few),
@@ -347,7 +350,8 @@ def check_levels_listed(got, want, check):
 
 
 def check_levels_other(got, check):
-    """the pipelines given back while nothing is drawn, a trail's shapes, and room for few"""
+    """Check that idle frames release pipelines and that trails have pipelines ready before drawing.
+    With room for only a few pipelines, check that the least likely ones go first."""
     # columns of "quiet": used pipelines there before the presents alone, after them, given back in them, the running
     # count of picture mismatches and stale states
     quiet = numeric_rows(got["quiet"]["lines"], "quiet")
@@ -489,8 +493,9 @@ def run_own_all(exe, filler):
 
 
 def check_own_made(got, check):
-    """which passes' shapes were made ahead and which at their draws. Columns of "own": passes, their shapes put on the
-    list, made, taken by a draw, pipelines made at a draw"""
+    """Check which passes have pipelines ready before their draws and which build them at draw time.
+    The five "own" columns count passes, shapes added to the list, pipelines built ahead,
+    pipelines taken by a draw and pipelines built at a draw."""
     check(got["first"]["own"] == [OWN_USUAL] * 4 + [0], "first: a usual pass's shape not made ahead: %s" % got["first"]["own"])
     check(got["every"]["own"] == [OWN_PASSES] * 4 + [0], "every: a pass's shape not made ahead: %s" % got["every"]["own"])
     check(got["check"]["own"][0] == OWN_PASSES and got["check"]["own"][4] == 0, "check: a pipeline made at a draw")

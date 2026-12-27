@@ -7,9 +7,10 @@
    division by zero (arm_faults.c). It goes through the game's declarations.
    Start at main for the list of tests in the order they run.
 
-   On Linux a named pipe in the game's folder keeps a call under way: a read of
-   an empty pipe and a write to a full one wait, so each case is the same in
-   every run. */
+   On Linux a named pipe in the game's folder keeps a call under way.
+   A read waits for more bytes and a write waits for room. The tests
+   poll the pipe before closing the handle. If polling fails or times
+   out, they proceed without knowing whether the call is waiting. */
 
 #include "test.h"
 #include "test_root.h"
@@ -792,6 +793,10 @@ static void names()
 
 static volatile long g_clock_faults;
 
+/* Checks that the clock moves forward or stays still between readings.
+   Unsigned subtraction gives a small difference even when the counter
+   wraps to zero. A difference greater than half the counter's range
+   minus one counts as a backward step. */
 static unsigned long __stdcall clock_thread(void *parameter)
 {
 	(void)parameter;
@@ -836,8 +841,10 @@ static void clocks()
 
 static volatile long g_memory_faults;
 
-/* blocks with a mark of the thread's own at both ends: two threads given
-   one address would find each other's */
+/* Checks that each new block starts with zeros at both ends and keeps
+   the marks this thread writes there until it checks them again.
+   If another thread overwrites a mark before that check, the test
+   detects the shared storage. */
 static unsigned long __stdcall memory_thread(void *parameter)
 {
 	long self = (long)parameter;

@@ -95,7 +95,8 @@ PORT_W_INLINE wide_ivec PORT_W(hold)(wide_ivec at, wide_ivec last)
 #endif
 }
 
-/* four words of each lane, the lane's at PORT_W_OF, a word a vector */
+/* Load four words from PORT_W_OF(lane) for each lane. Put the first
+   word from every lane in out[0], the second in out[1], and so on. */
 #if PORT_WIDE_LANES == 8
 #define PORT_W_PAIR(lane) PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(_mm_loadu_ps(PORT_W_OF(lane))), \
 	_mm_loadu_ps(PORT_W_OF(lane + 4)), 1)
@@ -497,10 +498,13 @@ int PORT_W(levels)(struct port_pixel_plan const *plan, struct port_pixel_state c
 }
 
 #if PORT_WIDE_LANES == 8
-/* the draw's program as a list of steps (graphics_combiners_eight.c, "the program as a
-   list of steps") on the vectors V: the span's registers, then the values
-   the steps keep. Each kind of work goes on to the next step's by itself, so
-   a step is one jump and reads what it has, and no more */
+/* Run the draw's color program on eight pixels. V holds the span's
+   registers followed by the values that the steps keep.
+   Each step jumps directly to the operation named by its work field.
+   The operation reads only the operands it needs and stores its result
+   in V at the index given by into. OUT copies a result to the output.
+   END stops the program.
+   See graphics_combiners_eight.c, "the program as a list of steps". */
 static __attribute__((noinline)) void PORT_W(steps)(struct port_mix_do const *step, wide_vec *v, wide_vec *out)
 {
 #define PORT_DO_LABEL(name) &&name,
@@ -642,8 +646,10 @@ PORT_W_INLINE void PORT_W(load_inputs)(struct port_pixel_plan const *plan,
 		s[PORT_REG_FOG][3] = PORT_W(clamp)(in[24]);
 }
 
-/* a span's colours from its inputs and its levels; POINT with DOTS: the
-   draw has dot-product stages (port_wideN_dots) */
+/* Compute the span's colors from its inputs and texture levels.
+   Set DOTS for draws whose stages use earlier texels. PORT_W(dots)
+   uses POINT for the coordinates and their changes at each pixel.
+   Without POINT, dot-product lookups use level 0. */
 PORT_W_INLINE int PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state *state, wide_vec const *in, wide_vec const *lods, wide_vec const (*point)[3][4], int dots,
 	wide_vec *out)

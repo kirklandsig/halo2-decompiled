@@ -151,8 +151,9 @@ static HANDLE check_switch_comes(const long *anew)
 	return pad;
 }
 
-/* Pull each trigger alone and check its analog button. Always release
-   both axes, even when an earlier check ruled out further reads. */
+/* Checks each trigger separately and releases both axes.
+   Returns true if good is true and both triggers give the expected
+   analog buttons. If good is false, skips the reads and returns false. */
 static bool joypad_triggers(HANDLE pad, int id, int left_axis, int right_axis, bool good)
 {
 	fake_joypad &one = g_joypads[id];

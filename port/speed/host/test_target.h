@@ -61,7 +61,10 @@ static DWORD test_levels_in_memory(struct port_sampler *s, unsigned unit)
 	return offset;
 }
 
-/* the near and the far plane of the game's own draws */
+/* Sets the near and far planes used by the game's draws.
+   The pixel test moves the near plane closer by 1/1024 of its distance.
+   This allows for rounding when a pixel's W is calculated at the edge
+   of a triangle clipped to the near plane, as in graphics_pixel.c. */
 static void test_near_and_far(struct port_pixel_state *p)
 {
 	p->depth_near = 10.0f;

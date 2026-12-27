@@ -108,9 +108,9 @@ static stage_kind const kinds[4] = {
 	{ 1, D3DTEXF_LINEAR, D3DTEXF_POINT, D3DTEXF_POINT, D3DTADDRESS_WRAP, 0 }
 };
 
-/* the last of the materials have their programs put together from parts,
-   a step each: the first part is named by the material, the second has two
-   ways nobody names */
+/* Returns true for the last four materials, whose programs have two parts
+   of one step each. The material selects the first part's block. The second
+   part has two possible blocks, so the backend tries both. */
 static bool of_parts(int m) { return m >= MATERIALS - 4; }
 
 static void material_program(int level, int m, int way, D3DPIXELSHADERDEF *p)
@@ -353,8 +353,8 @@ static inline __attribute__((always_inline)) cell_corners corners_of_cell(int ce
 }
 
 /* Draw one material as a rectangle in its cell. Set the states common to all passes first,
-   then the pass's own states. When small is set, a small bitmap stands in for a bitmap
-   whose smaller levels are still loading from disk. */
+   then the pass's own states. When small is set, use the small bitmap in place of the
+   six-level bitmap to simulate loading the full bitmap from disk. */
 static void material_draw(int level, int m, int way, int cell, int small)
 {
 	stage_kind const &kind = kinds[m % 4];

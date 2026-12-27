@@ -45,7 +45,8 @@ def weapon_kinds(watcher, obj):
 
 
 def weapon_charge(watcher, obj):
-    """The charge left in the weapon at OBJ, counted as rounds; None for one with a magazine."""
+    """Return the charge left in the weapon at OBJ as a number of rounds.
+    Return None if the weapon has a magazine, a required reading is unavailable or the fraction used is outside 0 to 1."""
     magazines = definition_field(watcher, weapon_kind(watcher, obj), DEFINITION_MAGAZINES, "<i")
     raw = watcher.read_at(obj + WEAPON_USED, 4) if magazines == (0,) else None
     used = -1.0 if raw is None else struct.unpack("<f", raw)[0]

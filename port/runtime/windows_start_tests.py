@@ -406,11 +406,11 @@ def new_thread_problems(lines, errors):
 
 
 def request_places_problems(lines, requests):
-    """What is wrong with the threads' places a start-up test run wrote
-    at its requests (start_watch.h, port_requests): a list for each request, in
-    order, each with its line before and after, their counts the lines',
-    every line in its form, the main thread once in each, and the test's
-    marked thread's word in each."""
+    """Return problems in the thread lists that port_requests in start_watch.h
+    writes on request. Each request must have one list in request order.
+    The counts at the start and end must match the number of thread lines.
+    Each line must match THREAD_LINE. Each list must include the main thread
+    exactly once and contain the word the test leaves on the marked thread's stack."""
     problems, lists, now = [], [], None
     for line in lines:
         head = REQUEST_THREADS_HEAD.match(line)
@@ -641,7 +641,8 @@ def start_trace_problems(calls, library):
 # window open until the player presses Enter.
 # "told" reports a failure. "advised" reports something the player can
 # improve after a successful run. "stopped" follows a Ctrl+C that ends
-# the game. "other build" exits without saying anything.
+# the game. For "other build", the test expects status 2, no launcher
+# greeting and no keys typed.
 ALONE_WAIT = "Press Enter to close this window."
 ALONE_SAYS = "Halo 2, the native port."
 ALONE_PLACE = "its folder"  # a setting's value: the folder the copy is in

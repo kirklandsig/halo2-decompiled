@@ -8,7 +8,10 @@ Only consider products in one expression. Keep sums built across statements in s
 
 Rank factors by byte offset within the same structure or array, or by the order of the first
 stores to separate variables. A larger offset or later store ranks higher. Compare the first
-factors of two products, then the second if the first comparison is inconclusive.
+factors of two products, then the second factors if the first comparison is inconclusive.
+If neither comparison settles the order, compare each product's first factor with the other's
+second factor. A product ranks higher if at least one of these comparisons favors it and
+neither favors the other product.
 
 Move t1 to the end only if t3 ranks above t1. Further rules depend on the products.
 

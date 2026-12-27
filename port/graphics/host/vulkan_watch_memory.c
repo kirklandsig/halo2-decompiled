@@ -137,8 +137,9 @@ static struct object *object_place(struct object *o, VkDeviceMemory m, VkDeviceS
 		report("%s %s that does not fit in its memory", A_KIND(o->kind), what);
 	if (!o->needed)
 		report("%s %s put into memory before its requirements were asked", A_KIND(o->kind), what);
-	/* Check images for overlap. If the card's buffer-image granularity exceeds one byte,
-	   report any allocation shared by an image and a buffer. */
+	/* Check for overlap with other live images in this allocation.
+	   If the card's buffer-image granularity exceeds one byte, report an allocation
+	   used for both an image and a buffer, even if the earlier object is gone. */
 	if (o->kind == IMAGE && k->bound_images)
 	{
 		struct object *other;

@@ -34,7 +34,9 @@ PROGRAMS = {"plain": ("levels_test", [], ()),
 
 
 def build_program(name, objs, log):
-    """one of PROGRAMS: its path, or None. The tests' own objects are there already"""
+    """Build one variant from PROGRAMS and return its executable path or None on failure.
+    Recompile the listed device files with the variant's options and replace their
+    objects in the link. The test's own object must already exist."""
     test, options, files = PROGRAMS[name]
     for n in files:
         source, made = (GRAPHICS / (n + ".c")).relative_to(ROOT), OUT / ("code_%s_%s.o" % (name, n))
@@ -139,7 +141,9 @@ class CodeRuns:
         self.check(got["hashes"] and got["hashes"] == first["hashes"], "%s: another picture" % name)
 
     def turns(self):
-        """first and second starts in turns: the pipelines compiled, and the time each start took"""
+        """Check three pairs of starts, deleting the cache before each pair.
+        Return the number of pipelines compiled on the first start of the last pair
+        and two lists of times in seconds, one for first starts and one for second starts."""
         times, home = ([], []), self.root("turns")
         for turn in range(3):
             (home / CODE_FILE).unlink(missing_ok=True)

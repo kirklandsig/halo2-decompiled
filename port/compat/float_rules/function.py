@@ -149,7 +149,8 @@ class Function:
                 self.block[i] = to
 
     def leads_past(self, start, to):
-        """Is there a path from block start to the function's end, or round to start again, without block to"""
+        """Return true if a path avoids block to and reaches the function's end or returns to start.
+        A path back to start must pass through at least one other block."""
         if (start, to, "past") not in self.known:
             successors = {}
             for b, before in enumerate(self.predecessors()):

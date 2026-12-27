@@ -50,7 +50,7 @@ static void bytes_of(unsigned char *out, size_t size, struct port_code_card cons
 		out[i] = (unsigned char)((i * 31 + seed) >> (i & 3));
 }
 
-/* a file's bytes; -1 with none of that name */
+/* Return the file size in bytes, or -1 if stat fails. */
 static long size_of(char const *name)
 {
 	struct stat what;

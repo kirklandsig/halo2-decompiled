@@ -96,7 +96,8 @@ def say_ending(link, status):
 
 def finish(link):
     """Write summary.txt and results.json and return link.py's exit status.
-    With --short, a started run and a zero link status, print only the path to the summary and its line count."""
+    With --short and a zero link status, print only the summary path and line count
+    if the linker tried to start the Linux program."""
     left_out_fails = say_left_out(link)
     missing_fails, status = end_status(link, left_out_fails)
     say_ending(link, status)

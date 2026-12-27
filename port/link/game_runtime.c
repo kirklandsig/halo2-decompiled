@@ -16,10 +16,12 @@
    bytes, and the PC's library may count on 16. Each function aligns the stack
    before it calls.
 
-   Its arguments stay where the game put them, and the compiler does not know
-   that they are not aligned: 16 bytes of them or more (two doubles, four
-   pointers) it would hand on in one move that faults at such an address. A
-   function with so many reads them one by one (PORT_GAME_READ).
+   The incoming arguments stay on the game's stack. The compiler assumes
+   they are aligned. With 16 bytes or more of fixed arguments (two doubles
+   or four pointers), it can copy them in one move that faults on a
+   misaligned stack. These functions read each fixed argument separately
+   with PORT_GAME_READ. Functions with variable arguments pass those
+   arguments on as a list.
 
    The comments say what the game relies on. check_runtime in
    port/linker/tests/linux_names.py tests the calls the compiler makes, from a

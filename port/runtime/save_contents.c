@@ -69,6 +69,7 @@ char *port_folder_names(const char *folder)
 }
 
 /* Log each folder and message pair once, up to 64 pairs in all.
+   Compare the first 31 bytes of the folder name and the message pointer.
    The game asks for its saves repeatedly. */
 void port_save_say(const char *folder, const char *what)
 {
@@ -139,8 +140,10 @@ static int port_file_may_have_nonzero_bytes(const char *path)
 	return found;
 }
 
-/* the size and the last bytes of a save's campaign, which are the signature
-   of the rest: 1, 0 when it has none, or -1 where it cannot be read just now */
+/* Read the campaign's size and stored signature without verifying the
+   signature. Return 1 if both are available, 0 if the file is missing,
+   too short or lacks a full signature, or -1 on a read or open error
+   other than a missing file. */
 static int port_save_campaign_mark(const char *folder, long long *size, unsigned char mark[PORT_SAVE_SIGNATURE])
 {
 	/* (its second name first: a whole file that is still to take its own) */

@@ -66,7 +66,9 @@ static int const port_paths_off[][k_path_results] =
 	{ 0, 0, 1, 1, 2, 2, 0, 0, 0, 0, 0, 0, 0 }
 };
 
-/* point2f_set supplies the tangent directions. The fixed angles decide between corners on the same side. */
+/* point2f_set stores the two tangent directions. For corners on the same side, the angle
+   function always returns 0.25 radians. This gives the right corner the smaller total turn.
+   The angle function ignores its inputs, so normalize2d can leave them unchanged. */
 inline void point2f_set(point2f *point, real x, real y)
 {
 	point->x = x;

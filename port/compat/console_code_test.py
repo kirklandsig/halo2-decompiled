@@ -81,7 +81,9 @@ class Signature:
         self.arguments = arguments.replace("v", "")
 
     def one(self, nothing=""):
-        """the next type; the letter that stands for no result at all comes from a constructor's name"""
+        """Read the next type from the decorated name and return its type code.
+        A digit refers to a type already read. The caller supplies the marker
+        for a constructor's missing return type in nothing."""
         start, letter = self.at, self.text[self.at]
         self.at += 1
         if letter == nothing:
@@ -188,8 +190,12 @@ def table(console, chosen):
 
 
 def answers(built, program, console, chosen, inputs, show):
-    """{function: (how often its answer changed from one input to the next, how many answers are not the console's or a
-    number of WHY_NOT, how many inputs there was time for)}, and what the test had to tell"""
+    """Build and run the comparison. Return a dictionary of results and a list of diagnostic lines.
+
+    Each function name maps to three numbers. The first counts changes in the hash
+    of the port's result and the words it changed during the calling convention trials.
+    The second counts differences on fresh inputs or gives a negative code from WHY_NOT.
+    The third counts the fresh inputs the test had time to try."""
     with tempfile.TemporaryDirectory(prefix="console-code-") as folder:
         (Path(folder) / "functions.h").write_text(table(console, chosen))
         library = folder + "/test.so"

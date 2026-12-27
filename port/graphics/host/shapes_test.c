@@ -51,8 +51,10 @@ static void record_of(int number, unsigned char out[TEST_BYTES])
 	memcpy(out, &number, sizeof(number));
 }
 
-/* Reads up to room records, adds the count records in add and returns the number read.
-   Stores each record's number in got, or -1 if its bytes do not match that number. */
+/* Reads up to room records, appends the count records in add and returns the number read.
+   Supply each record only once in add, in order of first use.
+   Provide space in got for room numbers. Each holds the record's number or -1
+   if its bytes do not match that number. */
 static int run(int const *add, int count, int *got, int room)
 {
 	int read = port_shapes_open(TEST_BYTES, room), i;
@@ -200,8 +202,9 @@ static void repeated_headers(void)
 		good && same(got, count, first, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
-/* Checks that a list with a different record size starts over and unrelated files are left alone.
-   The first list is the one repeated_headers left. */
+/* Checks that a list with a different record size starts over.
+   For unrelated files, checks that the reader returns no records and the file
+   keeps its original length. The first list comes from repeated_headers. */
 static void other_files(void)
 {
 	int count, n;

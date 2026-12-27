@@ -159,7 +159,10 @@ static void port_frame_notes_busy(struct port_notes *file)
 		"moved the whole memory's epoch\t%llu, %llu, %llu, %llu\n", busy[0], busy[1], busy[2], busy[3]);
 }
 
-/* the textures' images, and the room for them */
+/* Report how Vulkan stores textures and how much room they take.
+   An image can store color channels as bytes or as four floats.
+   In the counts for "fours", one image texel holds the bytes of four
+   neighboring texture texels for a filtered read. */
 static void port_frame_notes_textures(struct port_notes *file)
 {
 	{
@@ -596,7 +599,9 @@ static void port_frame_notes_checked_pixels(struct port_notes *file, unsigned lo
 /* the visibility tests (graphics_visibility.c) */
 static void port_frame_notes_visibility(struct port_notes *file, unsigned long const v[PORT_VISIBILITY_COUNTS])
 {
-	/* in port_visibility_counts' order (graphics_test_calls.h); the last two are with the frames left out */
+	/* Group the counts by tests, comparisons and backend queries.
+	   graphics_test_calls.h gives the array order. port_frame_notes_waits
+	   reports the last two counts alongside the skipped frames. */
 	PORT_NOTE(file, "visibility tests ended, results read, ended with no clear before\t%lu, %lu, %lu\n", v[0], v[1],
 		v[7]);
 	PORT_NOTE(file, "visibility results whose backend and software counts differed (the check), the largest "

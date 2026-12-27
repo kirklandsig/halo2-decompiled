@@ -1,5 +1,8 @@
-/* Check the texture stages prepared for drawing, the queue and the state report.
-   The bitmap tag and its entries are made here in device memory. */
+/* Test texture stages, queued draws and copies, and the state report.
+   Start with main for the checks on saved pixel inputs, texture levels,
+   bitmap and picture headers, depth ramps, memory ranges and rounding.
+   bitmap_headers builds the bitmap tag and its entries in device memory.
+   check_ramp examines each pass that port_own_passes visits. */
 #define _GNU_SOURCE
 #include "../graphics_level_internal.h"
 #include "../graphics_plan.h"

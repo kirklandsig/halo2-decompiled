@@ -390,10 +390,13 @@ void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
     sound_unlock();
 }
 
-/* A flush that lets the envelope fall first, for sound_stream_flush, which
-   always gives time zero and both flags. The packets are given back when the
-   fall is over, or at the next mix when there is none, and the game hears of
-   them at its work call. The release uses the same step as the attack
+/* Schedules a flush that lets the envelope fall while queued packets play.
+   sound_stream_flush always supplies time zero and both flags.
+   Packets that finish during the fall complete normally. The flush ends
+   when the queue empties or the fall ends, whichever comes first.
+   Any packets left at the end of the fall come back as failed. With
+   no fall, the next mix returns them. The game's work call delivers
+   pending callbacks. The release uses the same time step as the attack
    in modulation.c (sound_stream_set_envelope). */
 ENTRY(IDirectSoundStream_FlushEx, 16);
 void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWORD flags)

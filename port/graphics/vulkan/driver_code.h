@@ -186,9 +186,11 @@ static void port_vk_code_answered(void)
 
 #endif
 
-/* the thread that writes: it waits for a pipeline, then a rest for those that
-   come right behind it, writes what the object holds, and begins again. At the
-   device's end it writes at once what is not written yet, or nothing, and ends */
+/* Saves the pipeline cache in batches on a separate thread. After the first
+   new pipeline, it waits so that the same save can include more pipelines.
+   On Android a pause request ends that wait early.
+   When port_vk_code_ends is 1, the writer tries to save pending changes
+   before it exits. When it is 2, the writer exits without another save. */
 static void *port_vk_code_main(void *unused)
 {
 	(void)unused;
@@ -239,7 +241,10 @@ static void *port_vk_code_main(void *unused)
 	return NULL;
 }
 
-/* a pipeline was made with the object (any thread) */
+/* Counts a new pipeline and starts or wakes the cache writer as needed.
+   Any thread can call this after it makes a pipeline with the cache.
+   For the first PORT_VK_CODE_TRIES pipelines, it checks an idle cache
+   for data beyond the header. It tries to start the writer only once. */
 static void port_vk_code_more(void)
 {
 	size_t size = 0;

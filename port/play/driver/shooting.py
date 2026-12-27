@@ -124,8 +124,9 @@ class Shooting:
             f.update(left_at=(a.record, left), worked=0, at_it=0)
 
     def count_burst(self, f, tick):
-        """A burst holds the trigger HOLD ticks, and samples come closer than that: each counts for the
-        ticks since the last one."""
+        """Count this firing sample in f["bursts"] and update the counters that measure full bursts.
+        A full burst holds the trigger for HOLD ticks. Samples can come closer together, so each adds
+        only the fraction of a burst since the previous sample, up to one full burst."""
         s = self.s
         full = min(HOLD, max(0, tick - f.get("burst", -1000))) / HOLD
         for k in ("at_it", "on_it", "worked", "dry"):

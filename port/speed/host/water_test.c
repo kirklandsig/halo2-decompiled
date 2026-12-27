@@ -252,7 +252,9 @@ static void test_corners(struct port_triangle t[2], struct test_pass const *pass
 		}
 }
 
-/* the byte of a pixel's part: MORE, a byte, and a number of which what is below 0 counts as 0 */
+/* Convert a color component to a byte. Treat negative values as zero,
+   multiply by 255 and add MORE. Round to the nearest integer and
+   limit the result to 255. */
 static DWORD test_byte(double number, unsigned more)
 {
 	double const byte = more + 255.0 * (number > 0.0 ? number : 0.0);

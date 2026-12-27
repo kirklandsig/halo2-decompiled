@@ -221,8 +221,10 @@ static void check_wait_for_memory(void)
 		result == 0 && g_pumps == updates && g_kicks > 0 && waited >= requested_ns - tolerance_ns);
 }
 
-/* the physics library's own measurement of the rate: of ten short tries it
-   takes the lowest, which a thread that is held up can make too low */
+/* Check that the physics library measures the console's clock rate.
+   The library takes the lowest of ten short measurements. A delay in
+   the thread can make that rate too low. Repeat the calibration up to
+   200 times and keep the highest rate until it reaches the lower limit. */
 static void check_physics_rate(void)
 {
 	unsigned __int64 most = 0;

@@ -71,8 +71,10 @@ class Beside:
         return (self.f.of_the_source(i) or self.f.steps.get(i, ("",))[0] == "from") and i not in self.sources
 
     def joined(self, i):
-        """what a variable is behind the arms of a branch that set it (by its name: a number of its own behind it, or cond for a
-        choice of the source. The others are fields that clang keeps out of memory)"""
+        """Return true if line i selects the value of a source variable where branches meet.
+        Skip stores that clang combines. A variable's name ends in a number after a period, or
+        starts with cond for a choice in the source. The other names stand for record fields
+        that clang keeps out of memory."""
         kind, m = self.f.steps.get(i, ("", None))
         return kind in ("phi", "choice") and i not in self.f.merged and VARIABLE.search(plain(m.group(1)))
 
@@ -265,7 +267,10 @@ class Beside:
                                               for k, m in enumerate(map(LOADED.match, f.lines[i:]), i))
 
     def variables_of_the_unit(self):
-        """more variables that only the float unit uses beside them and that are worked out there"""
+        """Find more variables for the float unit to compute. All their local uses must be on
+        the float unit or convert the value to double. For arithmetic, check that the expression
+        needs no value held only in SSE. For a variable set by branches, check that the float
+        unit supplies at least one of the incoming values."""
         f, widens = self.f, lambda u: self.f.steps.get(u, ("",))[0] == "widen"
         # one that starts from none of SSE
         variables = self.shared | {i for i in f.steps if self.arithmetic(i) and not self.once(i) and i not in self.on}

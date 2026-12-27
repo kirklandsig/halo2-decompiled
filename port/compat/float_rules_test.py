@@ -50,8 +50,9 @@ class FloatRules(unittest.TestCase):
 
     def test_a_step_between_two_choices_leaves_both(self):
         """Check that a multiplication keeps the choices that supply both operands.
-        For x * x, the separate choice of y can still move into the product that uses it.
-        For x * y, both choices must stay because neither operand is independent of them."""
+        When %s multiplies %mul by itself, the choice of %mul1 can still move into %b.
+        When %s multiplies %mul by %mul1, both choices must stay because the product
+        has no independent operand."""
         for last in ("%mul, %mul", "%mul, %mul1"):
             lines = ["define void @two(float %y, float %z, float %k, float %l, i1 %c, i1 %d) {",
                      "  %mul = select i1 %c, float %k, float 1.000000e+00", "  %mul1 = select i1 %d, float %l, float 1.000000e+00",

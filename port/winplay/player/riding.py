@@ -34,7 +34,10 @@ FLY_OUT = 2.0                   # it is got out of this near the way's end
 FLY_EXIT_RADIUS_FACTOR = 1.5    # allow a wider horizontal approach when low enough
 FLY_EXIT_HEIGHT = 1.1           # maximum height above the last waypoint for that approach
 FLY_ASK = 6.0                   # seconds in a seat with nothing asked for until a flight of the way file's is begun
-FLY_AWAY = 20.0                 # this near its end the flight is over; on foot from there the way file's way is walked
+# Within this horizontal distance of the end, skip boarding if the start is farther from the end.
+# After getting out, count the flight as complete within this distance if the last waypoint is current.
+# The unit continues on foot along the route in the way file.
+FLY_AWAY = 20.0
 FLY_TOLD = 2.0                  # seconds between two rows about a flight
 FLY_FAR, FLY_MID = 20.0, 8.0    # at the last two places, full ahead this far off, then less, and less again
 
@@ -146,8 +149,10 @@ class Riding:
             self.retreat_step(view, pad, now, second, r) or self.board_step(view, pad, now, second, r, to))
 
     def board_step(self, view, pad, now, second, r, vol=None):
-        """On foot, with a "fly" line for the volume gone for (or for VOL): to a vehicle of its "board" line and into its
-        seat. False when there is none, or the flight is over."""
+        """Try to board a vehicle for the flight to VOL or, by default, the current target volume.
+        Use the vehicle locations on the "board" line. Return True while approaching a seat, turning,
+        pressing the action button or waiting between attempts. Return False if there is no flight
+        to take or no eligible vehicle left to try."""
         vol = self.index if vol is None else vol
         way, u, push = self.fly_way(vol), r["unit centre"], (view, pad, now, second, r)
         if not way or vol in self.flown or flat(u, way[-1]) <= FLY_AWAY < flat(way[0], way[-1]):
@@ -243,8 +248,11 @@ class Riding:
         return True
 
     def begin_flight(self, seat, at, second, r):
-        """The unit sits in a vehicle: the flight to the volume gone for, or the one the seat was taken for, or, after a set
-        back into a seat, the one an "onward" line leads to. False while there is time for the scripts to ask for one."""
+        """Set up the flight for a seated unit. Return True when the flight record is ready.
+        Try the requested volume first, then the volume the unit boarded for. If neither is known,
+        return False while waiting for a script request. Then try an "onward" destination, as when
+        a reset puts the unit back in a seat. If no route applies, record the current position
+        so fly_step() gets the unit out."""
         _, requested = self.target or (None, None)
         vol = requested
         way = self.fly_way(vol)

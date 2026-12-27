@@ -40,8 +40,10 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad)
 }
 
 /* Finds a port for a pad that has none. The caller holds the lock.
-   A virtual pad first tries the lowest port held by a real pad that
-   has sent no input in that port since it claimed it. */
+   A virtual pad first tries the lowest port held by a real pad with
+   no input recorded for that port. A real pad that reclaims its
+   remembered port keeps its input history. A new claimant that gets
+   a port through port_gamepad_claim clears that history. */
 static void port_evdev_play(struct port_evdev_pad *pad)
 {
 	int i, silent = -1;

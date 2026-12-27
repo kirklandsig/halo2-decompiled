@@ -79,8 +79,9 @@ LEVEL_TRACK_GAP = 6.0           # two places of the unit's track this far apart 
 # Ignore vehicles more than MOVER_HIGH above or below the unit when deciding whether to dodge.
 MOVER_EVERY, MOVER_FAR, MOVER_FAST, MOVER_HIGH = 0.25, 30.0, 3.0, 2.0
 MOVER_WARY, WARY_READS = 16.0, 8    # with one so near the unit walks by shorter pushes: it steps aside only between two
-STAND_FAR, STAND_NOBODY, STAND_FARTHER = 60.0, 150.0, 3.0   # nobody found for so long: enemies so many times farther off are
-                                                            # gone for; and for so long: back to the checkpoint
+STAND_FAR, STAND_NOBODY, STAND_FARTHER = 60.0, 150.0, 3.0   # After STAND_FAR seconds without finding an enemy,
+                                                            # multiply the search distance and route length limits by
+                                                            # STAND_FARTHER. After STAND_NOBODY seconds, return to the checkpoint.
 
 # ---- the fight
 

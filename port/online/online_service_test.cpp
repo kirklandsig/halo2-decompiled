@@ -10,11 +10,11 @@
    results are those it gives when the service cannot be reached. The checks name
    the game's functions that read the answers.
 
-   The stand-ins record each online service call they answer
-   (online_offline.cpp's PORT_CALLED and online_accounts.cpp's PORT_NATIVE_CALLED;
-   online_service_calls.h names them). So a step
-   also fails when the game made a call that is not expected of it, or left one
-   out.
+   The stand-ins record online service calls except startup and cleanup.
+   PORT_CALLED in online_offline.cpp and PORT_NATIVE_CALLED in
+   online_accounts.cpp keep the record. online_service_calls.h names
+   the calls. A step fails if the record contains an unexpected call
+   or lacks an expected one.
 
    The start-up and the frame are system_link_test_network.h's. In a frame the
    network's update (network_update_services 0x8df50) runs that of the online tasks

@@ -144,8 +144,11 @@ def judge_team_scoring(ended):
 
 
 def judge_map_between_rounds(ended):
-    """Setting 0xb (game_engine_clear_map_for_round): with it every thing at the map's places goes after a round and is
-    made anew, else they all stay."""
+    """Check whether objects at the same map locations survive between rounds.
+    Compare each occupied location's object number at the end of one round
+    with its number at the start of the next. With setting 0xb on,
+    game_engine_clear_map_for_round replaces every object. With it off,
+    every object stays."""
     nothing, stood, stayed = (0, -1), 0, 0      # (past the map's places the table is zeros)
     for before, after in zip(ended.rounds, ended.rounds[1:]):
         for thing, now in zip(before.get("went", ()), after.get("came", ())):

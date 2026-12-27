@@ -45,9 +45,10 @@ int port_save_directory(const char *root, const char *folder_name, char *path, s
 
 int port_save_same_name(const WCHAR *a, const WCHAR *b);
 size_t port_save_name_length(const WCHAR *name);
-/* The file FILE_NAME of a save's folder with these bytes, on the disk now, as
-   the game has its own files: else a power cut could leave the save's data
-   without its name. 0, or -1 with errno set and no such file */
+/* Write and flush FILE_NAME in the save's folder. A power cut could
+   otherwise leave the save's data on disk without its name.
+   Return 0 on success or -1 with errno set on failure. If the file
+   opens but the write, flush or close fails, try to remove it. */
 int port_save_file_make(const char *folder, const char *file_name, const void *bytes, size_t size);
 /* Of two saves with one name, whether the name stands for the one in FOLDER_A:
    the one that the game has had longer, else the first by folder name; under

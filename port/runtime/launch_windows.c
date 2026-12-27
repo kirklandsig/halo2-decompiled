@@ -5,11 +5,11 @@
    as a process of its own with its lines in log.txt beside the program, and
    waits for it in the text window:
 
-   1. the look (HALO2_PORT_DATA_CHECK): the program finds the player's copy of
-      the game or asks for it (port/link/first_start.c), looks at it
-      before the game starts, prints its folder and ends. What is wrong is
-      said before the game starts;
-   2. the game, with that folder.
+   1. check_game_files starts the program with HALO2_PORT_DATA_CHECK set.
+      The program finds the player's copy or asks for it
+      (port/link/first_start.c). It checks the files, prints the folder
+      name and exits. The launcher reports problems before the game starts.
+   2. The launcher starts the game with that folder.
 
    It is a process beside the game because the game does not always have the
    last word: a graphics driver or Windows can end it in the middle of
@@ -442,7 +442,10 @@ static enum told ask_for_help(void)
 	return TOLD_WRONG;
 }
 
-/* why the game, or the look before it, ended */
+/* Explains why the game or the file check ended.
+   Returns TOLD_NOTHING for a normal exit or a close that needs no advice,
+   TOLD_ADVICE for a close the log attributes to exhausted address space,
+   or TOLD_WRONG for a failure or an expired time limit. */
 static enum told say_end(unsigned long status)
 {
 	static const struct
@@ -528,9 +531,9 @@ static int was_silent(void)
 		log_lines(LOG_LOST_SOUND, 0) > log_lines(LOG_SOUND_BACK, 0);
 }
 
-/* what the game's own lines say of the window, the player's files, the graphics
-   card, the disk, the sound and the settings; a player who could have it better
-   is told so */
+/* Reports what the window and log say about the game's display, files,
+   graphics, disk, sound and settings. Returns TOLD_ADVICE if the player
+   gets advice or a warning, or TOLD_NOTHING for routine information alone. */
 static enum told say_game(void)
 {
 	static char line[LINE];
@@ -602,7 +605,9 @@ static void read_found(void)
 		fclose(file);
 }
 
-/* the program's look at the player's copy: 1 when the game may start */
+/* Checks the player's copy in a separate process and reports any problems.
+   Returns 1 if the game may start, even if some files are missing.
+   Returns 0 if the launcher must stop. */
 static int look(void)
 {
 	unsigned long status = 0;

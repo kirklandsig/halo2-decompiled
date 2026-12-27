@@ -202,7 +202,9 @@ static void walk_game(void)
 	}
 }
 
-/* Finish the keyboard update and clear the ports for the next walk. */
+/* Finish the keyboard update, close the game's handles and disconnect
+   the gamepads. A keyboard alone can remain on a port. The next walk
+   calls reset_ports to clear it. */
 static void walk_ends(void)
 {
 	DWORD in, out;
@@ -483,7 +485,10 @@ static void check_words(HANDLE pad)
 	reads(pad, found, 2);
 }
 
-/* a film's end that hides a loading: the game reads nothing for over a second */
+/* Check which presses reach the game when a film hides a load and the
+   game reads nothing for over a second. Film mode is still on from
+   check_film. A completed tap is lost, but a held button stays down.
+   Turn film mode off and check that the same pause preserves a tap. */
 static void check_film_loading(HANDLE pad)
 {
 	char found[16];

@@ -21,7 +21,8 @@ void __fastcall object_placement_set_defaults(void *, long definition, long, s_e
 }
 long __stdcall object_new_from_placement(void *) { return NONE; }
 
-/* Returns the number of the weapon that a character with so many gets. All are of a common kind but the best one. */
+/* Returns the position of the chosen weapon in a list of count weapons, or NONE if the game chooses none.
+   Positions start at zero. The weapon at best outranks the others. If best is NONE, all weapons tie. */
 static long weapon_of(long count, long best)
 {
 	s_tag_reference *weapons = (s_tag_reference *)memory_before_a_wall(count * sizeof(s_tag_reference));

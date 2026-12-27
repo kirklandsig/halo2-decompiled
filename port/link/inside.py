@@ -761,8 +761,9 @@ class Planner:
         """Build the Row for a pair and assign each join to one record.
         Follow nested joins to the outermost record that takes the name.
         A pair can count as joined even if judged apart when the name
-        reaches that record through another join. Rows that need no
-        separate change have no record_home.
+        reaches that record through another join. A joined row has no
+        record_home if another join already makes the change. Only joined
+        rows with a record_home require an edit to an object.
         """
         home, carry, align = r.homes[0] if r.homes else None, [], 1
         if t in taken and taken[t] is not r and (verdict == JOINED or r in holders(t, taken)):

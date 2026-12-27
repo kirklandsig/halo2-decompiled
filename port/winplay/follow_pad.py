@@ -126,7 +126,9 @@ class FollowPad:
         return list(range(first, first + len(lines)))
 
     def add_round(self, shift):
-        """The next round of the second script, from script second SHIFT."""
+        """Append the next round of the second script starting at script second SHIFT.
+        Wait for the runtime's note for the last action line before adding another round.
+        If that action is a press, wait for its release."""
         self.rounds, self.shift = self.rounds + 1, shift
         lines = round_lines(self.then_raws, shift, self.rounds, self.then["rounds"])
         first = self.append(lines)

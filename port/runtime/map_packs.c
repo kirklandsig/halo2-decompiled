@@ -14,11 +14,13 @@
    Start at port_packs_search. It searches both content folders and hands each
    pack to port_pack_look (map_pack_records.c), which finds its records.
 
-   The log says what was found. After a line on all the packs comes a line
-   "fault: pack 3: ..." for each one with a map that cannot be played: what is
-   wrong and what to do. A player sees these after the game (launch_windows.c,
-   linux/play.sh), and before it from the check of the PC, which has the program
-   look at the packs too (HALO2_PORT_DATA_CHECK). */
+   The log starts with a summary. For each pack with a fault, a line such
+   as "fault: pack 3: ..." gives the highest-priority fault and tells the
+   player what to do. This includes folders with missing files, maps that
+   cannot be played and maps with no room in the menu.
+   A player sees these lines after the game (launch_windows.c, linux/play.sh)
+   and before it when the PC check asks the program to look at the packs
+   (HALO2_PORT_DATA_CHECK). */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -415,8 +417,12 @@ static void port_packs_elsewhere(struct port_packs *found)
 	port_line_end(&found->faults, &line);
 }
 
-/* looks through both places anew: beside the maps folder of the player's copy of the game, and on the port's drive t:.
-   Without a folder for packs in either the log hears nothing, but for one in a wrong place */
+/* Searches both "content" folders and replaces the shared list of packages.
+   One folder is beside the maps folder of the player's copy of the game.
+   The other is on the port's drive t:.
+   A search for a saved map copy writes no report. Other searches report
+   what they find. If neither folder exists, they report only a misplaced
+   "content" folder that contains a pack or an archive. */
 static void port_packs_search(enum port_packs_asker asker)
 {
 	struct port_packs *found = (struct port_packs *)calloc(1, sizeof(*found)), *before;

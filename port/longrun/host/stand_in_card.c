@@ -48,8 +48,8 @@ CALL(int) TerminateProcess(void *process, unsigned status);
 static unsigned long end_after_ms;
 static char end_folder[600];
 
-/* What lies there from before (a program that ended in a save leaves its
-   file) does not count for up to LEFT_MOST names kept when the watch is asked for. */
+/* Ignore up to MAX_LEFTOVER_NAMES unfinished saves already in the folder
+   when the watch starts. A program that ends during a save leaves its file behind. */
 #define LEFT_MOST 16
 static char left_there[LEFT_MOST][300];
 static int left_count;
@@ -72,7 +72,7 @@ static int is_new(const char *name, int keep)
 
 /* Return 1 if the folder contains a save in progress whose name is not
    already on the list of files left behind. With keep set, record such
-   names up to LEFT_MOST so later checks ignore them. */
+   names up to MAX_LEFTOVER_NAMES so later checks ignore them. */
 static int being_written(int keep)
 {
 	int found = 0;

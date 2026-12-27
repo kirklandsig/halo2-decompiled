@@ -3,16 +3,19 @@
    the game's built-in vertex program and render_view_set_constants's
    window registers. test.py copies the program from the game's source.
 
-   test.py runs the test on the software rasteriser, on Vulkan and with
-   both drawing each frame for comparison.
+   Start at main at the end of the file. It sets up the device and calls
+   first_frame through seventh_frame in order. test.py runs the test on
+   the software rasterizer, on Vulkan and with both drawing each frame
+   for comparison.
 
    Frames 1 to 4 test primitive coverage, colour masks, clipping and writes
    through a lock. The test keeps its own copy of the expected pixels.
    test.py also checks the file of frame 4 against that copy.
 
    Frame 5 has triangles at arbitrary positions with flat and interpolated
-   colours. There is no expected picture. The test prints the back buffer's
-   checksum as "drawn 5 <checksum>" for comparison across runs.
+   colors. There is no expected picture. Use "drawn 5 <checksum>" to
+   compare the back buffer across runs. The "frame 5" line comes from
+   the test's copy, which contains only the clear color for this frame.
 
    Frame 6 mixes device calls with words the game writes into the push buffer.
    Frame 7 tests vertex streams with and without indices, then a vertex
@@ -611,7 +614,9 @@ static void second_frame(void)
 	TEST_CHECK("draw", "the second frame, byte for byte", shown_holds_expected());
 }
 
-/* frame 3: the game reads what was drawn (a lock) and writes into it; a draw after that keeps the game's pixels */
+/* Frame 3 checks that a lock exposes the first frame's pixels and that a
+   later draw preserves the game's writes outside the quad. Then lines_by_rule
+   clears the back buffer and checks line coverage. The test presents the lines. */
 static void third_frame(void)
 {
 	TEST_CHECK("draw", "the back buffer's memory holds what was drawn into it (since the flip, the first frame's), "
@@ -928,7 +933,8 @@ static void draw_two_streams(void)
 		g_attributes[10 + i].offset = kinds[i].byte_offset;
 	}
 	D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)g_attributes, 2, (D3DSTREAM_INPUT *)g_streams);
-	/* The base belongs to each different vertex, once. */
+	/* Add the base of 12 once to each index. The six indices select vertices
+	   12, 13, 14, 12, 14 and 15, so two vertices occur twice. */
 	D3DDevice_SetIndices(NULL, 12);
 	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, 6, list);
 	D3DDevice_SetIndices(NULL, 0);

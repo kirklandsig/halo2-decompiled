@@ -6,8 +6,9 @@ port/link.py asks two questions about both Linux (ELF) and Windows (COFF) object
   references from the entry points and the root sections. lacking checks the missing names
   against missing_known.tsv.
 
-- Which definition wins when the game and the port both define a name? choose normally prefers the game's
-  definition. It keeps the port's if switching would expose another missing name or doubled_known.tsv
+- Which definition wins when the game and the port both define a name? choose always takes the game's
+  definition over a port placeholder. For other names it honors choices supplied by another link first.
+  Otherwise it takes the game's definition unless that exposes another missing name or doubled_known.tsv
   explicitly gives the name to the port. set_aside turns the unwanted definition into a reference in a
   copy of the object.
 

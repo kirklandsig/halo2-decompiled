@@ -59,8 +59,9 @@ def swarm(*places):
 
 @check
 def swarm_is_fired_at():
-    """At arm's length too, where another enemy is struck, and with no grenade however many there are. With nothing to
-    fire it is struck, but not gone up to."""
+    """Check that the driver shoots swarm creatures even at arm's length, where it strikes other enemies.
+    It never throws a grenade at a swarm, however many creatures are together. With no ammunition
+    it strikes a creature within reach but does not approach one for a blow."""
     for foes, rounds, does, never in ((swarm((1.0, 0.0, 0.0)), 60, "down right-trigger", "b-button"),
                                       ([ENEMY._replace(place=(1.0, 0.0, 0.0))], 60, "b-button", "trigger"),
                                       (swarm((1.0, 0.0, 0.0)), 0, "b-button", "trigger"),

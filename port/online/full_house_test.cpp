@@ -315,7 +315,9 @@ static bool ready_to_play(void)
 	return g_session_lifecycle_state.state == _session_manager_state_in_game && map_is_loaded();
 }
 
-/* frames until the map is loaded and the game is on */
+/* Runs frames for up to limit milliseconds while the map loads and
+   the session enters the game. Returns true if both are ready and
+   connects all local gamepads in that case. */
 static bool into_the_map(unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds();
@@ -445,10 +447,11 @@ static char result_character(word c)
 	return c > ' ' && c < 127 ? (char)c : '_';
 }
 
-/* the results of the game as this copy's results screen shows them: a line
-   for each player with its identifier, name, score, place, the four
-   numbers of its row, its medals, and how often it killed each of the
-   others in the rows' order; and one for each team of a game of teams */
+/* Writes this copy's results screen and checks numeric team scores
+   against the points recorded across all rounds when the score is known.
+   Each player gets a line with the identifier, name, score, place,
+   four statistics, medals and kills against each player in row order.
+   Team games also have one line per team. */
 static void write_results(const char *directory)
 {
 	static char text[0x4000];

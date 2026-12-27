@@ -149,8 +149,8 @@ static inline __attribute__((always_inline)) __m128i PORT_W(row_picks)(__m128i a
 #endif
 
 /* Load the two adjacent texels at each offset and group them by corner.
-   Each load reads four words. The caller must provide readable space
-   for two extra words before or after a pair.
+   Each load reads four words. The caller must provide two extra readable
+   words after each even lane's pair and before each odd lane's pair.
    Keep both rows of offsets in memory so the compiler loads each offset
    directly instead of extracting it from a vector in two steps. */
 PORT_W_INLINE void PORT_W(load_pairs)(uint32_t const *texels, int (*offsets)[2][8], __m256 words[4])
@@ -170,13 +170,16 @@ PORT_W_INLINE void PORT_W(load_pairs)(uint32_t const *texels, int (*offsets)[2][
 	}
 }
 
-/* the texels eight pixels of one level weigh, a corner a vector (WORDS: x0
-   y0, x1 y0, x0 y1, x1 y1): X0 and X1 their columns, Y0 and Y1 their rows,
-   counted on past the level's side where it wraps. A column and the next
-   are side by side in the tile whatever block they are in, so each
-   pixel's two pairs are two loads (a lane whose X1 is its X0, held at the
-   level's edge, gets the texel after it: its weight is 0). 0: the tile
-   cannot hold the span's blocks */
+/* Read four texels per pixel from the tile for eight pixels at one level.
+   Return 1 with one vector per corner in WORDS, in the order (X0, Y0),
+   (X1, Y0), (X0, Y1), (X1, Y1). Return 0 if the tile cannot hold all
+   the blocks the span needs.
+
+   X0 and X1 are columns. Y0 and Y1 are rows. Where the level wraps,
+   these coordinates continue past its edge. The tile keeps adjacent
+   columns together even across blocks, so each pixel needs only two
+   loads. When the edge holds X1 at X0, the load still reads the next
+   texel. The caller gives that texel zero weight. */
 static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct port_plan_level const *l,
 	int kind, struct port_wide_tile *p, __m256i x0, __m256i x1, __m256i y0, __m256i y1, __m256 words[4])
 {
@@ -331,11 +334,14 @@ static inline __attribute__((always_inline)) void PORT_W(kept_beside)(struct por
 	PORT_W(load_pairs)(texels, &from, words);
 }
 
-/* Read a cached level when all lanes share Y0 and share Y1, and their
-   first columns fit in one run of eight. Load two overlapping runs per
-   row, one for each column of the pairs, then shuffle into lane order.
-   The level has 32 spare texels after its last row for loads near the end.
-   Return 0 if the lanes need other rows or columns. */
+/* Read pairs of texels from a cached level for eight lanes.
+   All lanes must share Y0 and share Y1. The run of eight starts at
+   the smaller of the first columns of lanes 0 and 7. Every lane's
+   first column must lie in that run. Return 0 if either test fails.
+
+   Load two overlapping runs per row, one for each column of the pairs,
+   then shuffle into lane order and return 1. The level has 32 spare
+   texels after its last row for loads near the end. */
 static inline __attribute__((always_inline)) int PORT_W(kept_rows)(struct port_kept_level const *k,
 	__m256i x0, __m256i y0, __m256i y1, __m256 words[4])
 {

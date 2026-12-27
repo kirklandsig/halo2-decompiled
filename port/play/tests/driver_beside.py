@@ -213,7 +213,7 @@ def driver_lines_of_the_log():
 
 @check
 def script_read_once():
-    """A run changes the same copy of the script it checked."""
+    """Check that a dry run with the driver opens the original script only once."""
     path = run.find_script("tutorial")
     with patch("builtins.open", wraps=open) as opened:
         code, _ = capture(["--script", "tutorial", "--drive", "--dry-run"])

@@ -349,8 +349,9 @@ static void port_small_size_shown(unsigned long tenths, char *text, size_t size)
 	snprintf(text, size, "%lu.%lu MB", tenths / 10, tenths % 10);
 }
 
-/* the folder itself, or the nearest one above it that is there: where it
-   would be made */
+/* Find a path to use for checking the disk where the folder would be made.
+   Start with the folder itself and try its parents until stat succeeds.
+   If none succeeds, leave the last path tried in nearest. */
 static void port_nearest_folder(const char *folder, char *nearest, size_t size)
 {
 	struct stat status;
@@ -394,7 +395,8 @@ static int port_copies_room(char shown[2][PORT_PATH_SIZE], uint64_t wants[2], ui
 	return 0;
 }
 
-/* counts the copies as fitting where the room cannot be told */
+/* Return 1 if each disk has room for all the map copies it may still
+   need to hold. Also return 1 if the available space is unknown. */
 int port_copies_fit(void)
 {
 	char shown[2][PORT_PATH_SIZE];

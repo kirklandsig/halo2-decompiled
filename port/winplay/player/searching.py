@@ -191,8 +191,10 @@ class Searching:
         return way
 
     def fine_way(self, second, r):
-        """The finer grid's way, as (the unit's cell, the cells), while the unit is in its cells; else None. It begins once
-        the unit is near a box on another floor, and ends when it has no way left or has gone on too long."""
+        """Return (the unit's cell, the route of cells) for the fine search, or None if no fine route applies.
+        Start near a box whose goal floors exclude floor zero, the starting floor of the wide search.
+        Use the wide search while the unit is outside the fine grid. End the fine search when it runs
+        out of routes or time."""
         u, floors = r["unit centre"], self.search.floors
         if self.fine is None and not self.fine_over and self.fine_cell > 0 and floors and 0 not in floors and \
                 flat(u, self.centre) <= FINE_BEGIN + 0.5 * math.hypot(self.extents[0], self.extents[1]):

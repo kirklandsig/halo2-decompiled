@@ -276,10 +276,15 @@ static int port_light_mean(DWORD inputs, DWORD outputs)
 	return added && weights == (halved ? one : one_half);
 }
 
-/* Whether the pixel program averages. The game's blurs do, over and over on the same picture: the glow, the depth of
-   field, the rays of a light, a shadow's soft edge. A mean often lies halfway between two steps of a color and has to
-   go down (PORT_RASTER_NUDGE). Half precision moves it by up to 64 times the nudge, up as often as down, and a picture
-   grows brighter with each pass. So such a program is worked out in full precision too. */
+/* Return 1 if any stage has the weights and destination of an average.
+   This also catches some stages that select a product or use dot products.
+   The shader uses full precision for all programs that pass this test.
+
+   The game repeatedly blurs the same picture for glow, depth of field,
+   light rays and soft shadow edges. An average often falls halfway between
+   two color steps and must round down (PORT_RASTER_NUDGE). Half precision
+   can move it by up to 64 times the nudge, up as often as down. The picture
+   then grows brighter with each pass. */
 static int port_light_averages(struct port_shader_key const *key)
 {
 	DWORD const stages = port_shader_stage_count(key);

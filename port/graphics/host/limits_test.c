@@ -613,10 +613,11 @@ static void test_no_drawing_threads(void)
 	unsetenv("HALO2_PORT_RASTER_THREADS");
 }
 
-/* Checks that the device prints each message address at most once and gives
-   one warning when its table fills. Four threads wait for each other before
-   each of the first hundred messages. Each then sends the whole list three
-   times from its own starting point.
+/* Check that the device prints each message at most once and gives one
+   warning when its table fills. The device recognizes a repeated message
+   by its address. Four threads wait for each other before each of the first
+   hundred messages. Each then sends the whole list three times from its
+   own starting point.
    Repeat in child processes that inherit the parent's table of earlier notes.
    Each run gives the threads another chance to overlap and expose a missing lock. */
 #define TEST_NOTES 300
@@ -724,7 +725,10 @@ static size_t test_file(char const *name, char *bytes, size_t room)
 /* Each bit of the recorder child's exit status stands for one successful check. */
 enum { TABLE_WRITTEN = 1, OLD_TABLE_KEPT = 2, TEMP_FILE_GONE = 4, WRITE_ERROR_REPORTED = 8 };
 
-/* Write 300 rows at device release, then try a longer table whose first write the disk refuses.
+/* Test whether the recorder preserves the previous table when a write fails.
+   Return the bits above for the checks that pass.
+   Write 300 rows at device release. Then try a longer table and refuse the
+   first write to the temporary file named by beside.
    The child runs before the parent opens its first device. */
 static int test_record_run(char const *name, char const *beside)
 {

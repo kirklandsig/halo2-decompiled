@@ -53,8 +53,8 @@ class Plugs:
         yield from self.close_the_window()
 
     def strange_gamepad(self, pad):
-        """Bring a gamepad with no player on it to the main menu. The menu is the first player's: no press of the other does
-        anything."""
+        """Check that a gamepad with no signed-in player cannot change the first player's main menu.
+        Leave input set to the gamepad. The caller must set at_keyboard to True to use the keyboard again."""
         self.at_keyboard = False
         yield from self.arrives(pad, "the menus")
         before = self.game.seen()

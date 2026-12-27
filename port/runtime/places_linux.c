@@ -104,8 +104,8 @@ static void port_start_again(char **argv, int attempts, char *holder)
 		personality((unsigned long)persona);
 }
 
-/* A restart via /proc/self/exe gives the process the name "exe". Restore
-   the program name before any thread can inherit it. */
+/* Restore the program's name before any thread can inherit the process
+   name. A restart through /proc/self/exe gives the process the name "exe". */
 static void port_name_again(void)
 {
 	char place[1024];

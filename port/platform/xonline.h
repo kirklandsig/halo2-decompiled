@@ -510,13 +510,17 @@ typedef struct port_xonline_feedback_params
    XOnlineLogonTaskGetResults, XOnlineTaskContinue, XOnlineTaskClose):
    the machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
    port/online/online_host.h), and with none every answer is the offline
-   one below. A sign-in with one of them gets a task (online_logon_add_user
-   keeps it as g_online_logon_task_index) that gives XONLINETASK_S_RUNNING
-   from both calls (online_task_get_logon_status 0x6cd50: status 0, the
-   online task screen waits) until the first XOnlineTaskContinue after a second ends it with
-   XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE (status 4): online_logon_task_update
-   0x6c2a0 marks it failed and the profile's sign_in_failed 0x24ba33
-   runs, as when a console cannot reach the service. Status 1 (connected)
+   one below. A sign-in with a local account gets a task when a slot
+   and an output pointer are available. online_logon_add_user keeps
+   its index in g_online_logon_task_index. XOnlineTaskContinue and
+   XOnlineLogonTaskGetResults both return XONLINETASK_S_RUNNING while
+   the task runs. The online task screen waits on status 0 from
+   online_task_get_logon_status (0x6cd50).
+   The first XOnlineTaskContinue after one second ends the task.
+   Both calls then return XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE
+   (status 4). online_logon_task_update (0x6c2a0) marks the task
+   as failed and the profile's sign_in_failed (0x24ba33) runs, as
+   when a console cannot reach the service. Status 1 (connected)
    is never given, so nobody is signed in and the rest stays as it is
    offline. Every other call answers as below.
 

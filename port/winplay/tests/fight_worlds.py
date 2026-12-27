@@ -218,9 +218,12 @@ class SquadWorld(FightWorld):
 
 
 class RuleWorld(ClimbWorld):
-    """ClimbWorld whose look stick turns the view by the game's own rule (look.py) with settings made up here, slowed near the
-    enemy; whose enemy walks round in a circle; and where a shot tells only on the enemy's own width. LATE: the camera is a
-    picture's, renewed each LATE seconds only; the look itself is in the control record (RECORD: it can be read)."""
+    """Simulate aiming at an enemy that walks in a circle.
+    The look stick follows the game's rule in look.py with test settings. The view turns more slowly
+    near the enemy. A shot hits if both aim errors fit within the angle that 0.25 world units spans
+    at the enemy's distance, plus half a degree.
+    With LATE set, the camera direction updates only every LATE seconds, when a picture is drawn.
+    With RECORD true, the control record also gives the current view direction."""
 
     CURVE, SIDE, UP, SPEED, AID = [0.0, 0.1, 0.25, 0.5, 1.0], [0.8, 0.5, 2.0], [0.5, 1.5], [120.0, 60.0], [0.4, 0.0]
 

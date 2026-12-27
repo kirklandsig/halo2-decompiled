@@ -186,8 +186,10 @@ def from_zero(plain):
     """Return the faults in the reference runs that start from zero.
     PLAIN maps each choice of Vulkan or software to its exit status and output lines.
     Each reference run must finish because two incomplete runs can give identical
-    empty results. Three checks apply only to Vulkan. The software run can fail
-    those checks, and the runs near the edge must give the same results."""
+    empty results. A Vulkan run must pass if the backend starts.
+    Three checks apply only to Vulkan, so the software run may finish with
+    status 0 or 1. We do not check which tests fail in that run. Runs near
+    the edge must match its status and results."""
     unfit = []
     for vulkan, (status, lines) in plain.items():
         if vulkan and not vulkan_there(plain):

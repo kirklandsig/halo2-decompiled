@@ -132,10 +132,14 @@ static void port_test_node(int index, short index_or_type, unsigned char flags, 
 	*(long *)(n + 8) = next;
 	*(long *)(n + 0x10) = value;
 }
-/* Writes one script's thread, the second record: script 5, which sleeps until tick 100 at
-   game time 40. Its one frame is at node 2, a call of function 3 whose one argument is a
-   call of function 3 and so on, six deep, the last with the value 7. Each call's name is
-   the node before it. Then the three scripts. */
+/* Set up a sleeping script thread and three scripts for the sampler.
+   The thread occupies the second record. It names script 5, which is outside
+   the scenario's three scripts. The sampler must report the thread but find
+   no script body for 5.
+   Game time is 40 and the thread sleeps until tick 100. Its only frame points
+   to node 2. This starts six nested calls to function 3. Each call takes the
+   next call as its only argument. The last takes the value 7. The node before
+   each call holds its name. */
 static void port_test_scripts(void)
 {
 	port_test_thread_pool.size = 0x418;

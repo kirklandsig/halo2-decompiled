@@ -166,7 +166,9 @@ def parse_sample(row):
 
 
 def read_samples(path):
-    """The samples write_samples kept, or none."""
+    """Return the samples saved by write_samples in file order.
+    Keep the available fields of a short row and give extra fields names starting with extra0.
+    Return an empty list if the file cannot be read or any number cannot be parsed."""
     try:
         with open(path) as f:
             rows = [line.rstrip("\n").split("\t") for line in f][1:]

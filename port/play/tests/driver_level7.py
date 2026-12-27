@@ -344,9 +344,11 @@ def places_that_are_run_through():
 
 @check
 def ramp_of_the_last_building():
-    """Wait behind the corner for at least 120 ticks, then leave once squads 109 and 110 are gone and the
-    shield has recovered. Leave after 1,200 ticks regardless. A setback restarts the wait. Skip it on the ramp. From
-    the floor before it the unit goes back to the corner first, by a known way."""
+    """Check when the unit leaves cover behind the corner to climb the ramp.
+    After 120 ticks it can leave if squads 109 and 110 are gone and the shield has recovered.
+    After 1,200 ticks it can leave the corner regardless of the squads or shield.
+    A setback restarts the wait. The unit skips the wait on the ramp.
+    From the floor before the ramp it follows a known route back to the corner even after the timeout."""
     w = Waits(4067)
     for tick, squads, shield, z, held in ((5000, (109, 110), 1.0, 28.0, True), (5100, (), 1.0, 28.0, True),
                                           (5130, (), 1.0, 28.0, False), (5130, (), 0.5, 28.0, True),
@@ -365,8 +367,8 @@ def ramp_of_the_last_building():
 
 @check
 def way_back_to_the_ramps_corner():
-    """Check that a hit near the foot of the ramp sends the unit back behind the corner.
-    The driver clears its progress up the ramp once. Later samples keep its progress on the route
+    """Check how the driver switches from climbing the ramp to returning to cover behind the corner.
+    It clears its progress up the ramp once. Later samples keep its progress on the route
     back to the corner."""
     w = Waits(4067, walk_way=(4067, ()), known_point=0, known_line=0, vitality=Vitality(1, 1, 1.0, 0.5))
     assert w.wait(4067, (155.5, -8.0, 28.4), 5000) and w.stood, "it waits"
@@ -398,8 +400,10 @@ def scene_before_the_flight():
 
 @check
 def lift_in_the_core():
-    """Beside it until it is down, then onto its plate, and the action button at its control, looked at, every 120 ticks
-    until it goes up, with a step up to it before the second press; the way up to it again from below."""
+    """Check how the unit boards and starts the core lift.
+    It waits beside the lift until it comes down, then moves onto the plate and looks at the control.
+    It presses the action button every 120 ticks until the lift rises. It steps toward the control
+    before the second press. If the unit is back below the lift, the driver returns to the approach route."""
     w = Waits("ride7")
     w.slow_look(looks=1)
     at = level7.CORE_LIFT

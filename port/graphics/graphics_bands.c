@@ -39,11 +39,11 @@
    the number */
 static unsigned port_pipe_flight = 64;
 
-/* the bands of a few drawing threads. When a draw's bands wait for the whole
-   of an earlier one, the frame goes on when that one's last band is done, so
-   the bands must be small beside a thread's share: with 16 for four threads
-   half of a screen 480 rows high was two threads' last bands. With 32, each
-   block of 16 rows of such a screen is a band of its own */
+/* Use at least 32 bands so each thread can take small shares of a draw.
+   A draw that waits for an entire earlier draw cannot start until the
+   last band of that draw finishes. A screen 480 rows high has 30 blocks
+   of 16 rows. With 16 bands, 14 bands get two blocks each. With 32 bands,
+   each block has a band of its own. */
 #define PORT_PIPE_BANDS_LEAST 32
 
 /* A band's ring holds draw numbers in queue order. TAIL is the next draw
@@ -163,8 +163,9 @@ static int port_pipe_ahead(void)
 	return port_pipe_ahead_value;
 }
 
-/* the memory of a draw's list of its triangles' corners, grown as it needs;
-   none where the walk goes without, or memory is short */
+/* Return space for the draw's list of triangle corners. Grow the slot's
+   allocation if necessary. Return NULL if the draw needs no list or
+   the allocation fails. */
 static struct port_raster_corners *port_pipe_list_of(struct port_pipe_draw *d, unsigned count)
 {
 	size_t const bytes = port_raster_list_bytes(count);
@@ -256,7 +257,8 @@ static unsigned port_pipe_prepare_some(unsigned limit)
 	unsigned did = 0;
 	if (!port_pipe_ahead())
 		return 0;
-	/* (a draw set up is handed over before the next is) */
+	/* Give priority to handing out ready draws. If another thread is
+	   already doing that, this thread can keep preparing draws. */
 	while (did < limit && port_pipe_prepare_next())
 	{
 		did++;
@@ -389,8 +391,9 @@ static void port_pipe_count_done(struct port_pipe_draw *d)
 	d->plan = NULL;
 }
 
-/* the draws that are done, in their order, from the first not counted yet
-   (the queue's lock held) */
+/* Count completed draws and free their slots in queue order. Start with
+   the first draw not yet counted and stop at the first unfinished draw.
+   The caller holds the queue lock. */
 static void port_pipe_retire_locked(void)
 {
 	int any = 0;
@@ -725,8 +728,9 @@ static unsigned port_pipe_find_met(struct port_pipe_draw *d, unsigned long numbe
 	return mets;
 }
 
-/* draw NUMBER marked in the places of the draws it meets that are not done
-   yet: they count it down (port_pipe_done) */
+/* Register draw NUMBER as a follower of each unfinished draw in MET.
+   BLOCKED counts how many of those draws must finish before NUMBER
+   can run. Each one decrements BLOCKED in port_pipe_done. */
 static void port_pipe_wait_for(struct port_pipe_draw *d, unsigned long number, unsigned long const *met, unsigned mets)
 {
 	unsigned const place = (unsigned)(number % port_pipe_flight);

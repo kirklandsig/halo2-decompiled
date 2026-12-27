@@ -16,6 +16,15 @@
    convert its texel to bytes go through port_dot_vector. */
 
 /* Map each lane's texel to a three-component vector.
+   Mapping 0 uses red, green and blue unchanged. Mapping 1 maps byte
+   128 to 0 and 255 to 1. Mappings 2 and 3 read signed bytes. For a
+   signed byte b, they give (b + 0.5) / 127.5 and b / 127 respectively.
+
+   Mappings 4 through 7 form two 16-bit numbers, alpha above red and
+   green above blue. Mapping 4 divides each by 65535 and sets z to 1.
+   The others divide signed numbers by 32767 and choose the nonnegative
+   z that gives unit length, or 0 if x and y alone exceed that length.
+
    ODD combines the exception masks from earlier stages. A texture
    that always reads lanes separately does not by itself set any bits.
    For mappings that convert to bytes, redo the marked lanes with

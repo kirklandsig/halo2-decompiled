@@ -54,8 +54,10 @@ LOOK_VIEW_BACK, LOOK_VIEW_NEAR = 3.0, 0.6   # or this near a place the unit had 
 WAIT_GONE = 3                   # new reads of the scripts in a row without the volume's test: the wait has passed
 BACK_SETTLE = 30.0              # so long after a set back a unit found out of the box was moved by it, not carried
 FRAME_WAIT = 10.0               # seconds waited for a settled read of the player's start before the first push
-# A level's clock falls to this or less as the level begins, which the scripts can show later than its volumes, and again as its
-# opening scene ends. Such a fall is no set back until a walk has moved the unit so much a read: no stick moves it in a scene
+# A clock drop to PLAY_FROM or below can mark the start of a level or the end of its opening scene.
+# The scripts can show a new level later than the volume count does. Before any wait passes or a walk
+# moves the unit at least WALKED per read, such a drop resets the player without recording a death.
+# The stick cannot move the unit during a scene.
 PLAY_FROM, WALKED = 150, 0.05
 # After a set back the unit stands longer after each one in a row to the same checkpoint, with extra time for its shield.
 # A hit ends the stand.
@@ -257,7 +259,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         return why is not None
 
     def errand_step(self, view, pad, now, second, r):
-        """What stands in the way is struck down, and a weapon fetched, before the walk goes on."""
+        """Try to clear a marked obstacle before looking for a weapon.
+        Skip weapon pickups while inside the volume. Return True if an errand takes this turn."""
         return bool(self.ways and self.ways["cuts"]) and self.cut_step(view, pad, now, second, r) or \
             self.state != "inside" and (self.arm_step(view, pad, now, second, r) or self.fetch_step(view, pad, now, second, r))
 
@@ -618,8 +621,9 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.blocked = self.no_gain = 0
 
     def live_row(self, path):
-        """What writes each row to the file at PATH, to be read while the run goes: the run second, the unit's body and
-        shield, each weapon's rounds loaded and to spare, with a star at the one in hand, and the row's words."""
+        """Return a function that appends one report row to PATH for reading during the run.
+        Each row gives the run time in seconds, the unit's body and shield, the loaded and spare
+        rounds for each weapon, and the row's message. A star marks the weapon in hand."""
         def write(row):
             v, hand = self.vital, self.in_hand()
             body = "-" if v is None or v["body"] is None else "%.2f/%.2f" % (v["body"], v["shield"])

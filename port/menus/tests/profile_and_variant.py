@@ -43,9 +43,10 @@ from tests.made_up import PlayedLevel
 
 @check
 def the_settings_readings_are_where_the_source_keeps_them():
-    """The offsets of the measurements against the source's records (clang, the console's layout), its table of a
-    variant's settings against the source's own, and its speeds, layouts and actions against the code that makes the
-    gamepad preferences of a profile."""
+    """Check the runner's field offsets, variant settings and gamepad preferences against the game's source.
+    Clang gives the field offsets for the console's record layout.
+    Compare the variant fields with the game's settings table.
+    Compare look speeds, button layouts and actions with the code that applies a player's profile."""
     settings = variant_setting_fields()
     for setting, field in FIELDS.items():
         assert settings[setting] == field, "setting 0x%x is %s, not %s" % (setting, settings[setting], field)
@@ -90,8 +91,9 @@ def the_settings_readings_are_where_the_source_keeps_them():
 
 @check
 def a_level_shows_what_each_setting_does():
-    """The measurement on a made-up level: every setting is right on a game that does what the profile asks, whatever it
-    asks, and a setting that is kept and does nothing is named, and it alone except for the stick layout."""
+    """Check that the runner accepts a simulated level that follows the player's profile.
+    If a saved setting has no effect, the runner must report only that setting.
+    A wrong stick layout can also change the measured look speeds."""
     asked = [{}, {"sticks": 1, "buttons": 2, "speed": 8, "inverted": True, "auto level": True, "vibration off": True},
              {"sticks": 2, "buttons": 1, "speed": 1}, {"sticks": 3, "buttons": 3, "speed": 10, "inverted": True}]
     for settings in asked:
@@ -194,8 +196,10 @@ def automatic_subtitles_use_the_loaded_maps_language():
 
 @check
 def a_variant_is_held_to_the_one_that_was_kept():
-    """A variant's readings: every setting its type offers must change unless the shared pages are left alone, and the
-    running game must have the kept one, in the same run and in a later one on the same saves (settings.json)."""
+    """Check which variant settings change and whether the running game uses the saved variant.
+    The runner accepts changes to every offered setting or to every setting outside the shared pages
+    with all shared settings unchanged.
+    Check the saved variant in the same run and in a later run that uses the same saves and settings.json."""
     def variant(engine, change=()):
         raw = bytearray(VARIANT_SIZE)
         struct.pack_into("<i", raw, VARIANT_ENGINE, engine)

@@ -471,7 +471,9 @@ static void others(void)
 
 /* ---- nobody: a session's description names an address that is no other machine's ---- */
 
-/* what a lookup of a machine with this address sends to its probes' port here */
+/* Starts a quality-of-service lookup of host and returns the number of
+   datagrams read from socket s that are long enough to hold a header.
+   The socket listens on the other copy's probe port. */
 static int probes_to(const BYTE *host, int s)
 {
 	XNKID kid;

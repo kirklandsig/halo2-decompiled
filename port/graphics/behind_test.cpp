@@ -13,8 +13,9 @@
    the checksums from pass 1 and sleeps briefly between frames. The next
    present must wait for the copy queued by the previous one. The file
    writer accepts a copy only when idle, so this may take several frames.
-   A wait of at least 10 ms ends the pass. Without one the test fails, even
-   if the drawing thread simply kept up. watch_tests.py checks the saved
+   After the first present, a wait of at least 10 ms ends the pass.
+   Without such a wait the test fails, even if the drawing thread simply
+   kept up. watch_tests.py checks the saved
    frame against its checksum, using the first frame of pass 2 for the
    window and any frame of pass 2 for the file.
 

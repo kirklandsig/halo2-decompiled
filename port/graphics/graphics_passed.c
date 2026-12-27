@@ -32,10 +32,12 @@
    arguments. It ends with the frame notes' counts of unsupported formats,
    texture modes, push words and vertex operations.
 
-   The rules are this file's own account of the other files, so
-   port/graphics/test.py holds them against the source: a state a rule calls
-   read must be named where the drawing code reads the tables, and one it calls
-   not read must not be.
+   The rules describe how the other files use the states.
+   port/graphics/test.py checks named rules against references to the
+   state tables in those files. It expects a reference for a state
+   classified as read and none for a state classified as ignored.
+   The check also matches writes. It skips HOW_PROGRAM because the
+   setter copies those words into the pixel program by number.
 
    The list is written when the program ends. A run that is stopped (a function
    the port does not have, a fault, a signal) runs no exit-time function, so a
@@ -70,7 +72,7 @@ enum
 	HOW_ADDRESS,     /* read: wrap, mirror, clamp, border */
 	HOW_FILTER,      /* read: point, linear, the filter along a slant */
 	HOW_MIP,         /* read: none, point, linear */
-	HOW_KILL,        /* read: 0, or 4 for a texel of alpha 0 */
+	HOW_KILL,        /* 0 disables the test. 4 discards pixels whose filtered alpha rounds to byte 0. */
 	HOW_PROGRAM,     /* a word of the pixel program set as a state: goes into the program */
 	HOW_FIXED,       /* not read; the rule's value is what the device does anyway */
 	HOW_OWN,         /* not read; a stage's own number is what the device does anyway */
@@ -709,8 +711,9 @@ void port_passed_others(unsigned long counts[3])
 	counts[2] = port_passed.constant_modes;
 }
 
-/* for the tests: the draws with fog on that read the fog register, and of them
-   those whose vertex program wrote no fog output */
+/* Returns two counts for the tests. The first counts draws with fog on
+   that read the fog register. The second counts those draws for which
+   at least one vertex lacks fog output since the previous draw. */
 void port_passed_fog(unsigned long counts[2])
 {
 	counts[0] = port_passed.draws_fog;

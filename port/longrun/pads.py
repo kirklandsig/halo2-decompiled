@@ -4,10 +4,14 @@
 The port finds, reads and loses them by its own code for each system: LinuxPads are devices for the Linux program,
 WindowsPads a gamepad library for the Windows one. Each class says what the program needs to find them.
 
-do() takes the lines of the runtime's gamepad script (port/runtime/docs/gamepad_script.md): "+0 pad 2 tap a-button",
-"+1 press start-button 0.5", "+0 stick left 0 1", "down", "up", "release", "unplug", "plug". A tap is held for TAP or
-STEP seconds, below. A press lasts for its own duration. If Pads.read can tell that the game has yet to read the
-button, the player waits up to LONGEST more seconds before releasing it. Otherwise it releases the button on time.
+do() schedules a subset of the runtime's gamepad commands (port/runtime/docs/gamepad_script.md).
+Each line begins with a delay in seconds from the previous line, or from now for the first line.
+The leading "+" is optional. Examples include "+0 pad 2 tap a-button", "+1 press start-button 0.5"
+and "+0 stick left 0 1". It also accepts down, up, release, unplug and plug.
+A tap lasts STEP seconds on the direction pad and TAP seconds elsewhere. A press lasts for the
+given duration or half a second by default. If Pads.read can tell that the game has yet to read
+the button, the player waits up to LONGEST more seconds before releasing it. Otherwise it releases
+the button on time.
 A press reaches the game through the port's own threads, with their delays.
 """
 

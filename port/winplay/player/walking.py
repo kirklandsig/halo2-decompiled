@@ -164,7 +164,9 @@ class Walking(WayWalk):
         return to is not None and seconds <= 0.0
 
     def go_through(self, vol, count, through, second, r):
-        """The way on to volume VOL is begun from the box of volume THROUGH; False when there is none here."""
+        """Try to join the onward way from volume THROUGH to volume VOL.
+        Return True if the unit joins it. Keep THROUGH as the source volume even if the wait passes
+        before the unit is seen inside its box."""
         self.begin_way(vol, count, second, r, on=True)
         if self.kept is not None:
             self.kept["through"] = through
@@ -356,7 +358,7 @@ class Walking(WayWalk):
 
     def detour_place(self, d):
         """Return the next place to rejoin the saved portion of the route in D.
-        Skip jump legs and places too close to obstacles. Return None when no candidate remains."""
+        Skip crouched jumps, leaps and places too close to obstacles. Return None when no candidate remains."""
         while d["tries"] < len(DETOUR_ON):
             along, want = 0.0, DETOUR_ON[d["tries"]]
             d["tries"] += 1

@@ -95,8 +95,10 @@ static void test_texture(unsigned which)
 	test_fill(which, test_fill_pattern(which));
 }
 
-/* the draw just made with a moved read: stage 1 of mode 17 and stage 2 of
-   mode 9, both on stage 0's texel, with their own coordinates */
+/* Changes the draw so stage 2 reads a texture at coordinates calculated
+   from stage 0's texel. Stages 1 and 2 each take a dot product of that
+   texel with their own coordinates. Stage 1 saves the first result
+   (mode 17). Stage 2 uses both results as its coordinates (mode 9). */
 static void test_move(void)
 {
 	static float const none[] = { 1.0e9f, -3.0e12f };

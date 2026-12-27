@@ -53,9 +53,10 @@ def wide_reads(halves=False):
         return
     lines = [r.line for r in runs]
     here = lines[0] != "wide_reads: no eight lanes here"
-    # Totals across four runs, in output order:
-    # draws, spans, blocks, swizzled, rows, pairs, cube maps, cached levels, rebuilt levels, stale levels,
-    # volume spans, pixels past a border, wrong
+    # Totals across four runs in output order
+    # draws, spans, blocks, swizzled, rows, pairs, cube maps,
+    # spans with cached texels at the first lane's integer level index,
+    # rebuilt levels, stale levels, volume spans, pixels past a border, wrong
     sums = [sum(x) for x in zip(*(r.numbers for r in runs))]
     check(what + ": the same bits and counts as the reads that take any lanes",
           all(r.code == 0 for r in runs) and (not here or (sums[0] == 20000 and sums[-1] == 0)), lines)

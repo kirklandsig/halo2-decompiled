@@ -15,7 +15,7 @@ class BothHands:
     about and fit there, as (place, tick of the look)."""
 
     def left_hand(self, tick, reads, makes):
-        """Reads what the left hand holds, and tells of a change."""
+        """Record what the left hand holds. Log when it gains a weapon or becomes empty."""
         s, before = self.s, self.s.get("left")
         s["left"] = makes.get(watches.weapon_held(reads, watches.LEFT))
         if bool(s["left"]) != bool(before):

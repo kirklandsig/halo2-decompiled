@@ -216,6 +216,7 @@ def copy_objects(link):
         for row in link.replaced:
             if row[3] == link.file_of(key) and row[5].startswith("replaced"):
                 row[5] = "not replaced: objcopy could not copy the game file's object"
+    # The report uses "V" for every definition made weak here, including functions.
     for key, names in renames.weak.items():
         update_symbols(key, lambda n, t, s: (n, "V" if n in names and t in STRONG_TYPES else t, s))
     for key in tables if renames.data else ():

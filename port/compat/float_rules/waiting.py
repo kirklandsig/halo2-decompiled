@@ -22,7 +22,8 @@ def find_expression_end(f, i):
 
 def resolve_stack(f, on, values, across_blocks, memory, whole):
     """Add to memory the values that cannot wait on the stack while other values are used or discarded.
-    ACROSS_BLOCKS: those of the values that another basic block uses."""
+    Pass values in order of increasing line number. across_blocks contains the values that another
+    basic block uses."""
     last_local_use = {i: max((u for u in f.reads(i) if f.used_in_block(i, u)), default=i) for i in values}
     # a variable that an arm works on in place (t *= x) and that is live behind it lies at the bottom on every path
     carried = carried_on(f, on, memory) if whole else set()
@@ -57,8 +58,10 @@ def find_unrounded_uses(f, on, memory, copied, lasts):
     direct = set()
 
     def opens_sum(i, u):
-        """whether line u is the square of the value that was made last, line i, in a sum of squares: the console begins with
-        it, wherever it stands in the source"""
+        """Return true if line u fits the pattern for the first square in a sum of squares.
+        The console starts with the last value computed, wherever its square appears in the source.
+        The rule looks for two uses of that value as the operands of u. It does not check the
+        operation itself."""
         squared = u in on and f.operands(u) == [f.steps[i][1].group(1)] * 2
         return squared and not any(f.stores[i + 1:u]) and all(
             find_expression_end(f, k) == find_expression_end(f, u)

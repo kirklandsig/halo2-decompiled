@@ -18,12 +18,18 @@ image-run.elf, or a Windows image with its .map beside it. The state's first
 object gives the address of the program's class table. This can rule out a
 program and says how far Windows may have moved it.
 
-Every word of the state that is the start of one of the program's functions,
-variables or class tables is listed by its name and by the table of the state
-it is in, and held to saved_known.tsv, which says why each known one does no
-harm. Exit status: 0 when all are known, 1 when one is not, 2 when there is
-nothing to read, or the class table does not fit the program. Nothing else of the save is
-printed. Standard library only.
+The report lists words that match the start of a function, variable or class
+table in the program. It gives each name, its location in the state's tables
+and the number of matches. It checks the names against saved_known.tsv,
+which explains why each known address does no harm.
+
+The summary also gives the state's size and base address. It counts other
+words that fall in the program's loaded address ranges without printing
+their values.
+
+The exit status is 0 if all names are known, 1 if any name is new and 2 if
+there is nothing to read or the class table does not fit the program.
+The script uses only the standard library.
 
 Start at main. It reads the save with saved and the executable with program.
 Then moved uses the first object's class table to adjust the program's

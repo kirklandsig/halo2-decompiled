@@ -51,8 +51,9 @@ class Saves:
         return False
 
     def save_by_goal(self, seconds, tick, reads, pos, goal):
-        """The save before each goal that the save_at option names, 60 ticks after the way to it is open.
-        True when it is begun."""
+        """Start a save requested by save_at and return True when it begins.
+        Wait at least 60 ticks after the way to the goal opens. If the last known checkpoint is too old,
+        keep trying at this goal and up to SAVE_LATE goals beyond it."""
         s, (due, due_index) = self.s, self.s.get("save_due") or (None, None)
         if due is not None and not due_index <= s["goal"] <= due_index + SAVE_LATE:
             due = s["save_due"] = None

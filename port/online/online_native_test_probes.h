@@ -156,9 +156,15 @@ static void qos_of_the_service(void)
 		"both released, each once");
 }
 
-/* the tables' ends: 8 listeners, one a key; 32 lookups at once, the
-   game's own pool of handles (qos_attempts_initialize 0x7b3e0); 64 targets a
-   lookup. One past each is refused, and room given back is used again */
+/* Check that eight listeners can run at once, one per key. A ninth
+   can start only after another listener stops.
+
+   qos_most_lookups checks the same limit and reuse behavior for 32
+   simultaneous lookups. This matches the game's pool of handles
+   (qos_attempts_initialize 0x7b3e0).
+   qos_most_targets checks that a lookup accepts 64 targets and
+   refuses 65. It also checks that a request for 20 probes sends 16
+   to the last target. */
 static void qos_most_listeners(void)
 {
 	XNKID listened[9];

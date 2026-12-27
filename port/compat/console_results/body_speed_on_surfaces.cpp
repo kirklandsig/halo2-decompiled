@@ -169,7 +169,8 @@ static unsigned long const port_limit_bodies[][32] =
 	  0x320f19c1, 0xb185e5a6, 0x30097b1a, 0x00010002, 0x32c01fcc, 0x323e7ea3, 0x30b8944a, 0x00010002 }
 };
 
-/* Run all four cases of the first rows and report how many of these rows differ from the console. */
+/* Run all four cases for each of the first rows requested by the caller.
+   Count a row as wrong if any velocity component or packed property word differs from the console's. */
 static void port_check_surface_rows(unsigned long const (*bodies)[32], int rows, char const *description, char const *what)
 {
 	int wrong = 0;

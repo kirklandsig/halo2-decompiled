@@ -279,7 +279,8 @@ static inline __attribute__((always_inline)) DWORD surface_size_word(DWORD width
 	return ((pitch - 1) << PITCH_SHIFT) | ((height - 1) << HEIGHT_SHIFT) | (width - 1);
 }
 
-/* Build a surface header at the given device address. Supply the complete Format word. */
+/* Fill in the header at `surface` for pixels at device address `data`.
+   Supply the complete Format word. */
 static inline void surface_at(D3DSurface *surface, DWORD data, DWORD format, DWORD wide, DWORD high)
 {
 	memset(surface, 0, sizeof(*surface));

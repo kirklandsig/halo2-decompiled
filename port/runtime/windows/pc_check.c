@@ -162,7 +162,9 @@ static void drain_pipe(int pipe, struct part_output *out)
 	}
 }
 
-/* Collect the part's output and return 0 on exit or 1 if its own timer is ten seconds overdue. */
+/* Collect the part's output and return 0 when the parent gets its exit status.
+   Return 1 if the parent still has no exit status after the part's time limit
+   plus ten seconds. */
 static int collect_output(void *process, int pipe, struct part_output *out, unsigned long *status, int seconds)
 {
 	struct timespec began;
@@ -398,8 +400,8 @@ static void *start_once(void *argument)
 }
 
 /* Runs nine more memory checks in parallel and reports how many of the ten
-   starts succeed. Each process has its own memory layout. The caller already
-   reports the first start and passes a nonzero first if it succeeds.
+   starts succeed. Each process has its own memory layout. The caller reports
+   the first start and passes 1 for first on success or 0 on failure.
    Only the first failure of the ten gets a full report. */
 static void ten_starts(const struct part *part, int first)
 {

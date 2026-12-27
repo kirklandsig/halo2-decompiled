@@ -117,7 +117,11 @@ int port_host_rename(const char *from, const char *to);
 #define rename(from, to) port_host_rename(from, to)
 /* remove is unlink (below): the port's host code removes no folder so */
 #define remove(path) port_host_unlink(path)
-/* strtok_r: the C library has no reentrant form under this name */
+/* Returns the next word in text, or NULL when no words remain. It skips
+   separators and replaces the separator after a word with a zero byte.
+   Pass the string on the first call. Pass NULL and the same next pointer
+   to resume where the last call stopped. The C library has no reentrant
+   form under this name. */
 char *port_host_strtok_r(char *text, const char *separators, char **next);
 #define strtok_r port_host_strtok_r
 
@@ -201,11 +205,12 @@ int *__cdecl _errno(void);
    of stderr differs between C libraries) */
 int __cdecl _write(int handle, const void *data, unsigned int size);
 void port_host_error_text(const char *text);
-/* The lines to the standard error held back while the log's middle is taken
-   out (log_limit.c), as flockfile does it on Linux: 1 when they are, 0 when
-   another thread had them for two seconds. Every text for stderr above waits
-   for it, as long at most, so nothing that stopped in the middle of a line
-   can stop the next one for good */
+/* Locks standard error while log_limit.c removes the middle of the log,
+   as flockfile does on Linux. Returns 1 with the lock held or 0 after
+   waiting two seconds. Call port_host_errors_free only if you got the lock.
+   Each writer to stderr above waits for the same lock. If the wait times
+   out, it writes anyway so a thread that stops in the middle of a line
+   cannot block all later lines. */
 int port_host_errors_hold(void);
 void port_host_errors_free(void);
 
@@ -231,15 +236,18 @@ typedef unsigned short mode_t;
 #define SEEK_CUR 1
 #define SEEK_END 2
 
-/* a host path as the system's wide calls take it, in a buffer of size
-   16-bit words: 0, or -1 with errno ENAMETOOLONG. The bytes are in the
-   process's code page, which is UTF-8 with the start-up's manifest
-   (windows/start_image.h) on Windows 10 version 1903 and later. A path too long
-   for the system's plain form (260 characters with its end, 248 for a
-   folder's), or with a part the plain form reads as something else (a
-   device's name such as "aux" or "nul.map", a dot or a space at the end),
-   comes back whole in the form the system takes as it is, with "\\?\" in
-   front. A name alone, with no folder ("NUL"), is never changed */
+/* Converts a host path to the wide form Windows accepts. The buffer
+   holds size 16-bit words. Returns 0 on success or -1 with errno set
+   to ENAMETOOLONG. The input uses the process's code page. The startup
+   manifest (windows/start_image.h) selects UTF-8 on Windows 10 version
+   1903 and later.
+   The plain Windows form allows 260 characters including the end of
+   the string, or 248 for a folder. The port leaves extra room and uses
+   the "\\?\" prefix for full drive and network paths of 240 characters
+   or more. It also uses the prefix for parts Windows would otherwise
+   read differently, such as "aux", "nul.map" or a name that ends in
+   a dot or space. It makes a relative path such as "maps/nul.map"
+   absolute first. A name alone, such as "NUL", stays unchanged. */
 #define PORT_HOST_WIDE_SIZE 1100
 int port_host_wide_name(const char *path, unsigned short *wide, int size);
 
@@ -529,8 +537,12 @@ void port_host_set_thread_value(long slot, void *value);
 long port_host_sysconf(int name);
 #define sysconf port_host_sysconf
 
-/* the host's virtual memory (VirtualAllocEx and the rest on the process
-   itself); protections are the console's PAGE_ words, which are Windows's */
+/* Allocates, frees or changes the protection of virtual memory in this
+   process through VirtualAllocEx, VirtualFreeEx and VirtualProtectEx.
+   The console and Windows use the same PAGE_ protection values.
+   Allocation returns the address or NULL with errno set to ENOMEM.
+   Free and protect return 0 on success or -1 on failure. A failed
+   protect sets errno to EINVAL. */
 void *port_host_virtual_alloc(void *address, size_t size, unsigned long type, unsigned long protection);
 int port_host_virtual_free(void *address, size_t size, unsigned long type);
 int port_host_virtual_protect(void *address, size_t size, unsigned long protection);
@@ -557,13 +569,15 @@ int port_host_program_folder(char *folder, size_t size);
    environment names (L"TEMP": it may have been opened inside a ZIP file) */
 int port_host_program_inside(const unsigned short *variable);
 
-/* memory that can be seen at more than one address (for host_memory.h's
-   twin views): a block of the page file's memory, size bytes, zero-filled
-   (NULL with errno set); a view of the whole block at an address, which
-   Windows takes only at a multiple of 64 KB (the address, or NULL with
-   errno EEXIST when anything already sits in the range, EINVAL when the
-   address is not on such a boundary, ENOMEM otherwise); a view taken away;
-   the block's handle closed (its memory lives on while a view shows it) */
+/* These calls let host_memory.h show the same memory at two addresses.
+   port_host_shared_new creates a zero-filled block of size bytes backed
+   by the page file. It returns the block's handle or NULL with errno set.
+   port_host_shared_map maps the whole block at the requested address.
+   It returns that address or NULL on failure. errno is EINVAL for a
+   zero size or an address outside a 64 KB boundary, EEXIST if the range
+   is occupied, and ENOMEM otherwise.
+   port_host_shared_unmap removes one view. port_host_shared_close closes
+   the block's handle. The memory lives on while any view remains. */
 #define PORT_HOST_SHARED_UNIT 0x10000u
 void *port_host_shared_new(size_t size);
 void *port_host_shared_map(void *block, void *address, size_t size);

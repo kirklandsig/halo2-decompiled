@@ -103,8 +103,9 @@ class Platform:
         return None if x < 1072.0 else 1072.5 <= x <= 1077.45 and (637.9 if reach > 0.6 else 637.4) <= y <= 643.0
 
     def crew(self, low, high):
-        """Those alive on the platform between two heights of its body's frame, as (record, squad, body
-        and shield, place there)."""
+        """Return enemies on the platform at heights from low inclusive to high exclusive in the body's frame.
+        Include enemies whose combined body and shield strength is positive or unknown.
+        Each entry gives the record, squad, combined strength or None, and position in the body's frame."""
         got = []
         for a in self.foes():
             q = self.body_frame(a.place) if a.left is None or a.left > 0.0 else None
@@ -155,7 +156,10 @@ class Platform:
 
     def at_rim(self, seconds, tick, pos, fw):
         """Move to the rim, fight from there if needed, then cross to the upper floor.
-        Return False while the platform is out of reach or has stood still for fewer than 120 ticks."""
+        Return True while handling these steps. The platform must stand still for at least 120 ticks.
+        The landing must be no more than 0.8 above the unit or 5.0 below it.
+        The unit must be within ACROSS of the landing or within 1.6 of LEDGE horizontally.
+        Return False if any of these requirements fails."""
         s, at = self.s, self.body_frame(pos)
         if not 0 <= tick - s.get("crew_said", -10 ** 6) < 150:
             s["crew_said"] = tick

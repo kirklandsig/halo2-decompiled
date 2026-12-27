@@ -617,10 +617,14 @@ class Session:
                 self.options = address
 
     def read_session_details(self, copy):
-        """{"members", "players", "type", "teams": the session's, or None
-        each while there is no live session; "local": whether each of the machine's
-        four controllers is signed in and has a local session user index}, or None
-        when the copy cannot be read."""
+        """Return the session details and the status of the four local controllers.
+        The fields "members", "players", "type" and "teams" are None when
+        there is no live session. Each entry in "local" says whether that
+        controller is signed in and has a local session user index.
+
+        Return None if the required addresses or process are unavailable
+        or a read raises an error. A read that returns fewer than four
+        bytes supplies zero for that word."""
         where = copy.memory()
         if self.address is None or self.slots is None or where is None:
             return None

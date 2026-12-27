@@ -243,8 +243,11 @@ static void port_shapes_open_for_append(void)
 		port_shapes_end_file();
 }
 
-/* the file written again from the records kept: beside it, then put in its place, so that a run stopped here leaves the
-   one or the other. It is then open to add to */
+/* Rewrite the list from the records kept in memory. Write a separate file
+   beside the original and replace the original only when the new file is
+   complete. An interruption then leaves either the old list or the new one.
+   After replacement, try to reopen the list for appends. If the rewrite
+   or reopening fails, the records in memory remain available without appends. */
 static void port_shapes_write_again(struct port_shapes_place const *places)
 {
 	char beside[sizeof(port_shapes_path) + 8];

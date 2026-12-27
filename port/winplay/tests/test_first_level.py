@@ -176,7 +176,8 @@ def device_blocked():
 
 
 def volume_others(n):
-    """The other volumes' columns for a VolumeWorld with N more volumes: volume 0 the main one, volume K its (K-1)th more."""
+    """Return the reading columns for the main volume and N extra volumes in a VolumeWorld.
+    Volume 0 uses the main columns. Volume 1 uses world.more[0], and volume K uses world.more[K - 1]."""
     roles = ("volume object", "volume forward", "volume up", "volume position", "volume extents")
     got = {0: {role: VOLUME_COLS[role] for role in roles}}
     first_extra = VOLUME_COLS["hint global"] + 1

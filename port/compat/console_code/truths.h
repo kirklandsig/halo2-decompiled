@@ -7,8 +7,10 @@ static int compare_with_best_way(struct function const *f, struct trial const *i
 	return compare(f, &best.way, input, &kinds);
 }
 
-/* Treat a byte as a bool only if both sides agree for 0 and 1 and fail to agree for the other values tried.
-   Clang may look at the lowest bit alone, so the odd ones may also all agree. Several samples help
+/* Return 1 if the byte behaves like a bool. Both sides must agree for 0 and 1
+   and disagree for every other even value tried. For the other odd values,
+   they must either always agree or always disagree. Clang may look at the
+   lowest bit alone, so all the odd values can agree. Several samples help
    rule out bytes of a float. */
 static int is_truth(struct function const *f, struct trial *input, unsigned char *byte)
 {

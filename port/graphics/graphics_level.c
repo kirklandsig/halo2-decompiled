@@ -54,8 +54,8 @@ volatile port_game_address port_level_globals __attribute__((weak)) = 0;    /* g
 #define PORT_LEVEL_STEP_BYTES 32
 #define PORT_LEVEL_ENTRIES 8192          /* the most different passes kept */
 #define PORT_LEVEL_SLOTS 16384           /* the table they are found by */
-#define PORT_LEVEL_FAR 4                 /* the steps from the likeliest way of drawing a pass that few draws are off it */
-#define PORT_LEVEL_FARTHEST 8            /* and those that none seen was */
+#define PORT_LEVEL_FAR 4                 /* Ranks this high come last. Few observed draws reach this rank. */
+#define PORT_LEVEL_FARTHEST 8            /* Discard ranks this high. No observed draw reaches this rank. */
 
 /* one different pass: what its shape is made of */
 struct port_level_entry
@@ -707,7 +707,10 @@ static void port_level_walk(void)
 	}
 }
 
-/* the passes kept in the ways tried for each layer, the likeliest first: how many, in room for four a pass */
+/* Fill turns with pairs of material passes and layer states, most likely
+   first. The caller supplies room for four pairs per pass.
+   Return the number of pairs kept after dropping ranks at or above
+   PORT_LEVEL_FARTHEST. Trails are separate. */
 static unsigned port_level_turns_of(struct port_level_turn *turns)
 {
 	unsigned count = 0, i, k;

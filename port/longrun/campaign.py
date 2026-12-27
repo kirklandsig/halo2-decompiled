@@ -22,8 +22,10 @@ word FAULT where the game did not do what its code says:
 DIED marks a change from a player unit to no unit in the campaign after tick 60.
 It helps distinguish a return after a death from one the game script requests.
 
---leave: at that second of the run the player saves and leaves, and the game is closed. kept.tsv then says what the
-profile must hold; --kept names it to a later run that starts from those saves (run.py --keep-saves, --saves-from).
+--leave takes control from the level driver at the given second. Zero disables it.
+In the campaign the player asks to save and leave. Outside the campaign it waits for the profile write
+before asking the game to close. kept.tsv records what the profile must hold. Use --kept to give that
+file to a later run that starts from those saves (run.py --keep-saves, --saves-from).
 
 OUT (default: beside the driver's log) gets progress.tsv. Maps get letters in order seen, with A reserved for --kept's map.
 """

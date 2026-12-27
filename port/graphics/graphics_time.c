@@ -149,9 +149,12 @@ static int port_time_part_now(struct port_time_line const *line)
 	return i ? line->stack[i - 1] : PORT_TIME_GAME;
 }
 
-/* the time since the last look at the clock to the part it belongs to. (The second thread in no part
-   runs small calls or has nothing to do: that is no part of a frame.) The two threads never add to
-   the same sum at once: the parts are the device's, which has one owner at a time */
+/* Charge the time since the last clock reading to the current part and
+   return the new reading in nanoseconds. Always advance the thread's clock.
+   Outside timed parts the second thread runs small calls or has nothing
+   to do, so that time does not count toward a frame.
+   The two threads never add to the same sum at once because only one
+   thread owns the device at a time. */
 static uint64_t port_time_look(struct port_time_line *line)
 {
 	uint64_t const now = port_monotonic_ns(), took = now - line->last;

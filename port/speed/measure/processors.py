@@ -1,4 +1,4 @@
-"""Which of the host's processors a run is held to."""
+"""Measure processor use and host load. Choose processors for a run and reserve them where possible."""
 import fcntl
 import glob
 import os

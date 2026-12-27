@@ -449,7 +449,9 @@ static void port_window_map_change(struct port_window_map *map, const struct por
 	}
 }
 
-/* one line read into the map; 0 when it is none for the keyboard of this system */
+/* Applies one line to the map. Returns 1 if the line is for this system's
+   keyboard, even if no pair is usable. Returns 0 for other lines.
+   A whole map clears the previous map before the pairs are checked. */
 static int port_window_map_line(struct port_window_map *map, const char *text, size_t length, unsigned own_key)
 {
 	struct port_window_piece line = port_window_trimmed(text, length), rest = line, first, name;

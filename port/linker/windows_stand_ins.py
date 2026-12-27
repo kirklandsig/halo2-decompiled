@@ -81,8 +81,9 @@ def windows_port_missing(image_name, rows):
 
 
 def windows_missing_line(names, allowed):
-    """The summary's line for the names the port's own files refer to that a Windows image lacks: the step failed (link.py's
-    MISSING_STATUS), or let go on by --allow-missing."""
+    """Return a summary line for missing Windows symbols that files under port/ reference.
+    If allowed is true, --allow-missing lets the step continue. Otherwise the line reports
+    that the Windows run is skipped and link.py exits with MISSING_STATUS."""
     return "%s: %d name%s the port's own files refer to missing from the Windows image (each on a line " \
            "above): %s%s" % (
                "windows link: names missing (%s lets the step go on)" % MISSING_FLAG if allowed else

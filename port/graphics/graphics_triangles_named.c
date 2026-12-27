@@ -133,8 +133,11 @@ static inline __attribute__((always_inline)) int port_corner_in_range(float z, f
 		port_depth_bound_distance(z, w, 0, (float)PORT_DEPTH_MAX) >= 0.0f;
 }
 
-/* every vertex looked at, and stepped where no cut touches it; the marks of all
-   of them together */
+/* Marks each vertex and returns the bitwise OR of all the marks.
+   Saves the original x and y in port_corner_from for culling and clipping.
+   Where no cut is needed, rounds x and y in place to the raster grid
+   and marks the sides of the rectangle the rounded position lies past.
+   Also checks the texture coordinates the draw reads. */
 static unsigned port_corner_look(struct port_corner_draw *draw)
 {
 	/* the bounds of x, y, z and w in two compares of four: a number that is
@@ -231,8 +234,9 @@ static unsigned port_corner_add(struct port_corner_draw *draw, struct port_trian
 	return draw->used++;
 }
 
-/* the triangle of three vertices through the device's cuts and its cull, what is
-   left of it kept; 0 where the draw is the long way's */
+/* Clips and culls one triangle and adds the surviving pieces to the list.
+   Returns 1 even if no piece survives. Returns 0 if the caller must
+   use ordinary assembly for the whole draw. */
 static __attribute__((noinline)) int port_corner_cut(struct port_corner_draw *draw, unsigned a, unsigned b, unsigned c)
 {
 	unsigned const vertex[3] = { a, b, c };
@@ -276,8 +280,10 @@ static inline __attribute__((always_inline)) void port_corner_put(struct port_co
 	corner[2] = order ? order[c] : c;
 }
 
-/* one triangle, its corners by their numbers in the draw's order; 0 where the
-   draw is the long way's */
+/* Tests one triangle for clipping and culling and keeps what survives.
+   The three arguments give positions in the draw's order.
+   Returns 1 even if the triangle drops out. Returns 0 if the caller
+   must use ordinary assembly for the whole draw. */
 static inline __attribute__((always_inline)) int port_corner_one(struct port_corner_draw *draw, unsigned a, unsigned b,
 	unsigned c)
 {
@@ -317,7 +323,8 @@ static inline unsigned port_corner_word(unsigned char const *at)
 	return word;
 }
 
-/* Each word holds four marks. A single marked corner sends the group to the clipping tests. */
+/* Returns 1 if any corner in the group has PORT_CORNER_CUT set.
+   Each word holds four marks. Rectangle marks alone do not require clipping. */
 static inline __attribute__((always_inline)) int port_four_need_cut(unsigned a, unsigned b, unsigned c)
 {
 	return ((a | b | c) & PORT_CORNER_FOUR(PORT_CORNER_CUT)) != 0;
@@ -356,8 +363,10 @@ static inline __attribute__((always_inline)) unsigned port_corner_four(struct po
 	return 15u & ~(drops | none);
 }
 
-/* the four's count, and of those kept the ones that lie past a side: SIDES, the
-   three corners' marks in common, a byte a triangle */
+/* Adds the surviving triangles to draw->left and counts those wholly
+   past one side of the rectangle in draw->past.
+   Bit i of keep says whether triangle i survives. Byte i of sides
+   holds the side marks common to all three of its corners. */
 static inline __attribute__((always_inline)) void port_corner_kept(struct port_corner_draw *draw, unsigned keep,
 	unsigned sides)
 {
@@ -502,8 +511,9 @@ static void port_corner_inside_list(struct port_corner_draw *draw)
 
 /* ---- a draw ---- */
 
-/* the triangles of each kind of primitive (port_assemble's loops); 0 where the
-   draw is the long way's */
+/* Builds the triangle list in the same order as port_assemble for each
+   kind of primitive. Returns 1 on success. Returns 0 if the caller must
+   use ordinary assembly for the whole draw. */
 static int port_corner_triangles(struct port_corner_draw *draw, D3DPRIMITIVETYPE primitive)
 {
 	unsigned i;

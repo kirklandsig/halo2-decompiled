@@ -432,7 +432,8 @@ def check_hostfp_build(link, out):
 
 
 def windows_commands_of(link, mode, out):
-    """windows_port_c_commands' answer with --host-fp as mode says, and the commands as their owners wrote them."""
+    """Return the Windows compiler commands for the requested --host-fp mode and the commands used for comparison.
+    The comparison uses the probe's compiler layer and port commands. For the runtime, it replaces warning flags with -w."""
     probe = link.load_probe()
     runtime, options, layer = probe.load_runtime_test(), options_with(link, host_fp=mode), str(out / "hostfp-layer.obj")
     return link.windows_port_c_commands(options, probe, runtime, layer), {

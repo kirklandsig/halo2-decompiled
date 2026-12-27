@@ -50,8 +50,10 @@ class Progress:
         self.gain_at = second
 
     def note_gain(self, r, second, threads):
-        """What counts as getting on: a wait passed, a script that does another thing, a place further along the way than any
-        before, or a new place."""
+        """Update the time of the unit's last progress.
+        A change in the recorded waits, walks, levels, resets or script activity starts a new record of places.
+        While the unit is busy, restart the timer without clearing that record. Otherwise count a new place
+        or fewer places left on a route to the same volume as progress."""
         u = r.get("unit centre")
         script, _ = self.stand_for or self.target or (None, None)
         doing = repr(sorted((t.function, repr(t.expression)) for t in threads or [] if script is not None and t.script == script))

@@ -1,4 +1,6 @@
-"""Compile the game, its generated inline units, the port and the startup code for Windows.
+"""Compile the game, the port and the startup code for Windows.
+Also compile the source files that the Linux link generates to make the compiler emit
+copies of inline functions that other files call. These files are the inline units.
 Start at WindowsFiles.make for the build order. WindowsFiles.kept checks whether an earlier
 object can be used again with --reuse."""
 

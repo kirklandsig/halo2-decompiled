@@ -1,5 +1,5 @@
-// Tests that the game still finds a path over a lift among the first 2,000 placed objects when the level reports more.
-// The collection routine returns the full count but has room to store only the first 2,000 object indices.
+// Tests that the game still binds a path node to a lift among the first 2,000 placed objects when the level reports
+// more. The collection routine returns the full count but has room to store only the first 2,000 object indices.
 
 #include "../../../src/path_node_bindings.cpp"
 #include "../network_limits/limits.h"

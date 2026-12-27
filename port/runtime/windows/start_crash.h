@@ -41,9 +41,10 @@ struct port_crash
 #define PORT_CRASH_STATUS 3
 #define PORT_ACCESS_VIOLATION 0xc0000005ul
 
-/* whether an access violation is the run of a place that holds no code. The
-   system says so (8) where memory has its no-run mark on; without it, the
-   address is the instruction's own */
+/* Returns true if the access violation looks like an attempt to run
+   memory that holds no code. Windows reports 8 when it blocks execution.
+   Without that protection, we infer the same cause if the address
+   accessed is the address of the faulting instruction. */
 static int port_crash_ran(const struct port_exception *exception)
 {
 	return exception->did == 8 || exception->place == exception->address;
@@ -74,7 +75,7 @@ static __attribute__((noinline)) void port_crash_line(const struct port_crash *c
 		at = port_text(at, port_crash_ran(exception) ? "; running " : exception->did ? "; writing " : "; reading ");
 		at = port_hex(at, exception->place);
 	}
-	/* the callers, most recent first */
+	/* Possible return addresses, nearest the stack pointer first. */
 	at = port_callers(at, stack, stack_limit, stack_upper);
 	*at = 0;
 	port_say(text);
@@ -107,8 +108,9 @@ static void port_log_crash(const struct port_crash *crash, unsigned long stack_l
 	port_crash_line(crash, stack_limit, stack_upper);
 }
 
-/* a stack overflow: the exception's code, and how long the
-   report's thread may take over the line before the places */
+/* A stack overflow adds five seconds to the wait for the report thread
+   because it also writes the first crash line. One wait covers both
+   that line and any list of threads. */
 #define PORT_STACK_OVERFLOW 0xc00000fdul
 #define PORT_OVERFLOW_SECONDS 5
 /* the stack of the report's own thread: the line and the list of threads
@@ -304,11 +306,12 @@ static void port_crash_in_words(const struct port_crash *crash, unsigned long st
 	port_say(text);
 }
 
-/* the report's own thread: after a stack overflow the line and the
-   motors, which the faulting thread has no room for; then the threads'
-   places, the motors once more (a thread of the game's may have set them
-   going since) and the end, as the filter ends the program after a crash
-   with no list */
+/* Finishes the crash report and ends the process.
+   After a stack overflow, this thread writes the first line and stops
+   the motors because the faulting thread has too little stack space.
+   If asked to list the threads, it stops the motors after the list too.
+   A game thread may have started them again. It then writes the same
+   final explanation as the filter does when it needs no list. */
 static long __stdcall port_crash_report_thread(void *argument)
 {
 	struct port_crash_report *report = (struct port_crash_report *)argument;
@@ -460,8 +463,10 @@ struct port_memory_place
 #define PORT_PAGE_NO_ACCESS 0x01ul
 #define PORT_PAGE_GUARD 0x100ul
 
-/* the calling thread's room: the stack guarantee, and the guard page
-   where the room's place is committed already */
+/* Asks Windows to reserve stack space for handling an overflow on the
+   calling thread. Skip stacks smaller than PORT_STACK_ROOM_LEAST.
+   If the page just above the reserved space is already committed and
+   accessible, mark it as a guard page unless it already is one. */
 void __cdecl port_windows_stack_room(void)
 {
 	struct port_memory_place place;

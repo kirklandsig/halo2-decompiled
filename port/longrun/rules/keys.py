@@ -22,7 +22,8 @@ def goes(ahead, left):
     def rule(before, seen, after):
         forward, sideways = ways(before, after)
         far = forward * ahead + sideways * left
-        # Movement in the requested direction must exceed the sideways drift relative to that direction.
+        # Check that the player moves farther in the requested direction than across it.
+        # Set one of ahead and left to 1 or -1 and the other to zero.
         return None if far > 0.15 and far > abs(forward * left) + abs(sideways * ahead) else \
             "went %.2f ahead and %.2f to the left" % (forward, sideways)
     return rule

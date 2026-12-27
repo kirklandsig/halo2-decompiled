@@ -1,4 +1,5 @@
-"""Check saved routes against the player's level file without running the game.
+"""Check the main routes in a way file against the player's level file without running the game.
+Check the routes on way lines. Skip alternate routes on or lines.
 
 Report legs the planner cannot follow closely, points near or beyond floor edges and the nearest
 approach to each nearby weapon. Identify level objects by number."""

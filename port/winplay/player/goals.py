@@ -340,8 +340,10 @@ class Goals:
                 "tests": ["global %d %s %d" % t for t in rule["tests"]]}
 
     def too_early(self, script, vol, second):
-        """Whether the way file says ("after") that a wait for volume VOL is not to be gone for yet, whatever others are. Not
-        for a volume the player has passed, for a second script may ask for it with the globals set back by then."""
+        """Return True while an "after" rule defers this wait and lets the player pursue other waits.
+        The delay ends when the global tests pass or the time limit expires.
+        Ignore the rule for a volume the player has passed. Another script may ask for it after
+        the globals reset."""
         rule = self.ways["afters"].get(vol) if self.ways and not self.ways_off else None
         if rule is None or vol in self.went or vol in [v for _, v in self.passed] or self.past_by_way(vol):
             return False

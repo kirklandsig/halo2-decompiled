@@ -151,7 +151,9 @@ int __cdecl _findclose(intptr_t handle);
    - Other programs. A virus scanner, an indexer or a backup may hold a file
      for a moment after it was written, or have it mapped, and a delete, a
      rename, an open or a cut then fails though nothing is wrong. Those are
-     tried again, four times in 71 ms at most.
+     tried up to four more times. Each retry loop asks Windows to wait
+     a total of up to 71 ms. A rename and an attempt to put the old file
+     back have separate retry loops.
    - Status. The C library in the system folder reads a file's size from
      its folder's entry, which Windows brings up to date only when the file
      is closed: the size of a file being written comes back old. The size,
@@ -608,12 +610,13 @@ int port_host_disk_fills_room(int handle)
 		system[0] == 'F' && system[1] == 'A' && system[2] == 'T';
 }
 
-/* one try at a delete: by POSIX's rule (the name is free at once, whoever
-   has the file open), else by the older call, which every file system has
-   and which refuses a read-only file, so that mark is taken off first; the
-   attributes as they were are then in *unmarked, for a caller that gives
-   up. 1 when the file is deleted, 0 (the last error set) when not, -1 for a
-   folder */
+/* Tries to delete a file. Returns 1 on success, 0 on failure with the
+   last error set, or -1 for a folder that is not a link.
+   First try the POSIX rule, which frees the name at once even if someone
+   has the file open. Otherwise use the older call that every file system
+   supports. It refuses read-only files. If we clear the read-only mark,
+   we save the original attributes in *unmarked so the caller can restore
+   them if it gives up. */
 static int port_delete_once(const unsigned short *wide, unsigned long *unmarked)
 {
 	unsigned long words = PORT_DELETE_WORDS;
@@ -1029,8 +1032,9 @@ struct port_new_name
    success or the system's error on failure.
    An open file can move within its own folder. This call moves the old
    file aside and puts the new one in its place. If the second move fails,
-   it tries to put the old file back. If it succeeds, the call tries to
-   delete the old file and ignores any error from that delete.
+   the call tries to put the old file back. If the second move succeeds,
+   the call tries to delete the old file and ignores any error from that
+   delete.
    The exclusive names lock keeps this layer's opens and status checks
    out during the moves. Another program can see the gap.
    If the program stops between moves, or restoration or deletion fails,

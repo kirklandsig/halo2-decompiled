@@ -99,9 +99,10 @@ LEVEL_LINE_RE = re.compile(r"^\s*(?P<time>level\d*|\+?[0-9.]+[rt]?)\s+(?:pad\s+\
 
 
 def level_offsets(path):
-    """Return ({line: seconds since level start}, last level mark's line number or None).
-    Each level mark resets the elapsed time to zero. Accumulate successive +SECONDS steps
-    until an absolute time or a time in reads or ticks ends the sequence."""
+    """Return ({line: seconds since level start}, last line timed with level or levelN or None).
+    Any action timed with level or levelN resets the elapsed time to zero.
+    Add successive +SECONDS steps until an absolute time or a time in reads or ticks ends the sequence.
+    Skip lines with other timing words, including now and screen waits."""
     offsets, mark, total = {}, None, None
     with open(path) as f:
         for number, raw in enumerate(f, 1):

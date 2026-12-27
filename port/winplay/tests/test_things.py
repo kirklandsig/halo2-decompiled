@@ -397,7 +397,8 @@ class LaterWorld(FlyWorld):
 
 
 def later_ways():
-    """The lines for that world: the goal before the flight leads on to it."""
+    """Return the way file rules that lead the player from volume 9 to the flight for volume 12.
+    LaterWorld hides the wait for volume 12 until the player boards."""
     ways = way_text(FLY_LINES, "way.txt")
     return dict(ways, goals=[[9], [12]], once={9}, onwards={9: (12, 0.0)}, boards={12: ways["boards"][9]}, flies={12: ways["flies"][9]},
                 ways={9: [[1.0, 0.0, 0.0], [2.0, 1.0, 0.0]], 12: [[2.0, 1.0, 0.0], [2.6, 1.0, 0.0]]})
@@ -408,7 +409,8 @@ LATER_BOXES = {9: ((2.0, 1.0, 0.8), 0.0, (1.0, 1.0, 2.0), common.VOLUME_NONE), 1
 
 @check
 def level_flight_unasked():
-    """Without the "onward" line that flight is not begun."""
+    """Check that without the "onward" line the player passes volume 9 and never boards.
+    The script does not ask for volume 12 until the player boards."""
     z, _ = fly(LaterWorld, dict(later_ways(), onwards={}), LATER_BOXES, 100.0)
     assert [q[0] for q in z.passed] == [9] and z.taken is None, (z.taken, z.passed)
 

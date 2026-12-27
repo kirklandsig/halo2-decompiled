@@ -32,11 +32,13 @@ def stand_world_run(limit=400.0, waits=(9, "machine", 15), also=(42, 12), **worl
 
 @check
 def level_stand():
-    """--answer-level's stand: once script 40's volume 9 has passed, the player stands while that script waits on a far
-    machine (which moves only while the player stays put), though script 42's volume 12 is waited for nearer; then script
-    40's next volume (15) comes before script 42's; the stand in the report. A script that waits for a script global only is
-    stood for LEVEL_STAND_GLOBAL seconds, then another's volume is walked to. Without the stand (LEVEL_STAND_MOST at 0) the
-    answer walks to volume 12 and the machine stops."""
+    """Check when --answer-level keeps the player still for the script whose volume the player just entered.
+    After volume 9, script 40 waits for a distant machine that moves only while the player stays put.
+    The player waits for it, then visits script 40's volume 15 before script 42's nearer volume 12.
+    Check that the report records the stop.
+    If the script waits only for a global, the player waits LEVEL_STAND_GLOBAL seconds before walking
+    to the other script's volume. With LEVEL_STAND_MOST set to zero, the player walks to volume 12
+    and the machine stops."""
     w, a = stand_world_run(seconds=20.0)
     lv = a.level
     s = lv.summary()
@@ -89,11 +91,14 @@ def level_stand():
 
 @check
 def level_answer():
-    """--answer-level: once the volume answer has seen another level, the level's waits are read from its script threads (a
-    test of function 33 or 34 on a constant volume, inside the innermost frame's expression of a thread with a sleep until
-    among its frames. A thread sleeping in a block whose later statements test volumes is no wait). The answer waits out
-    the opening scene (the camera far from the player's unit), takes the nearest of the waited volumes (a far one waits
-    all the while), walks straight into its box, stands there until its script stops testing it, and answers the next."""
+    """Check that --answer-level visits the nearest volume a script waits for after the volume answer sees another level.
+    The player waits through the opening scene, when the camera is far from the player's unit.
+    The player walks straight into the nearest box and stays until its script stops testing it.
+    The player then visits the next box. A distant volume has a wait throughout the run.
+
+    In this test the innermost frame's expression calls function 33 or 34 on a constant volume index.
+    The thread must also have a sleep-until call among its frames. A thread asleep in a block does
+    not qualify just because later statements in the block test volumes."""
     default, _ = level_world_run(limit=0.0)
     assert default.boxes == LevelWorld([0.0, 0.0, 1.6], DEFAULT_BOXES, ()).boxes, default.boxes
     boxes = {**DEFAULT_BOXES, 14: ((40.0, 40.0, 0.8), 0.0, (2.0, 2.0, 2.0), VOLUME_NONE)}
@@ -290,8 +295,9 @@ def level_out_no_way():
 
 @check
 def way_fall_joined():
-    """A unit that falls off the side of a way that climbs goes on from the place behind at its height. A place ahead at that
-    height further off than 2.0 and than the one behind (beyond a wall) changes nothing; a near one ahead is gone on from."""
+    """Check where the player rejoins a climbing way after falling off its side.
+    Among places at the player's height, the player prefers a place ahead. A closer place behind
+    wins if the place ahead is more than WAY_AHEAD units away, as it is beyond the wall here."""
     lv, pushes = still_answer(), []
     lv._push = lambda *args, **kw: pushes.append(kw.get("kept"))
     climb = [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [2.0, 0.0, 1.5], [3.0, 0.0, 2.0], [4.0, 0.0, 2.5]]

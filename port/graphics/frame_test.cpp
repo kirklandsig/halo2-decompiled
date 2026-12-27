@@ -701,7 +701,8 @@ static void a_second_device(void)
 /* the totals and shutdown, then one frame on a second device */
 static void totals_and_release(void)
 {
-	/* Frames four and five each issue two sets of 256 clears. Require over 500 of each kind. */
+	/* Frame four issues two sets of 256 color clears. Frame five does the same for depth.
+	   Require over 500 of each on Vulkan. On software alone, only the depth count has this minimum. */
 	enum { CLEAR_THRESHOLD = 500 };
 	counts total = read_counts();
 	printf("counts software_clears %lu backend_clears %lu uncleared %lu uploads %lu downloads %lu frames_written %lu "

@@ -25,9 +25,11 @@ from winplay.tests.fight_worlds import FightWatcher, FightWorld, FireWorld, Unit
 
 @check
 def level_way_first():
-    """A wait the way file has a way for, with a place of the way near the unit, goes before another script's nearer wait
-    that has none, and the answer says so once. The nearer wait goes first when only a way linked before the wait's own
-    way is near the unit. Of two waits with ways, the one whose way leads to the other's goes first."""
+    """Check when a recorded way gives a script's wait priority over a nearer wait.
+    If the unit is near a place on the wait's own way and the nearer wait has no way, the player
+    chooses the recorded way and reports that choice once. If the unit is near only a way that
+    leads into it, the nearer wait wins. When both waits have nearby ways, the player takes the
+    way that leads into the other one first."""
     boxes = {9: ((2.5, -1.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),
              12: ((-3.0, 4.0, 0.8), 0.0, (1.2, 1.2, 2.0), VOLUME_NONE)}
     places = [[0.5, 0.5, 0.0], [-1.0, 2.0, 0.0], [-2.5, 3.5, 0.0]]
@@ -253,8 +255,9 @@ def level_onward_chain():
 
 @check
 def level_onward_moving_floor():
-    """Volume 9's box is on a floor that goes 2.0 down and up again in 30 s, low as the unit comes onto it, with a wall at its
-    end until it is up: the way on is joined there and walked off it."""
+    """Check that the player joins the next way on the moving floor at volume 9 and walks off it.
+    The floor is at its lowest when the unit steps onto it. It rises 2.0 units and returns to
+    the bottom in 30 seconds. A wall blocks the exit until the floor is within 0.5 of the top."""
     class ArmWorld(DoorWorld):
         came = None
 
@@ -407,7 +410,8 @@ class LateWorld(LevelWorld):
 
 
 def with_look_record(watcher):
-    """The WATCHER class with the look's record, by its world's view, where the world has one."""
+    """Return a watcher subclass that reads the world's current yaw and pitch independently of the camera.
+    Its LOOK_VIEW reading gives both angles in radians, or None if the world disables the record."""
     class Looks(watcher):
         def value(self, spec):
             if spec[0] == aim.LOOK_VIEW:

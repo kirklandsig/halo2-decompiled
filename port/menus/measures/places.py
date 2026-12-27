@@ -30,8 +30,9 @@ MapPlace = collections.namedtuple("MapPlace", "index kind seconds names stands w
 PLACES_WATCH, PLACES_SLOW = 150.0, 220.0
 # how far from its time a wait may run out: the count is in whole seconds
 CAME_SLACK = 3.0
-# what each value of a kind's setting puts there, by its place in that list:
-# a number, NOTHING, or ANY of those before it; a value not named leaves the map's own
+# CHOICES maps each placement kind and setting value to an index in the multiplayer rules' object list.
+# NOTHING leaves the place empty. ANY allows any numbered choice for that kind.
+# A setting value missing from the table keeps the map's choice.
 NOTHING, ANY = "nothing", "any"
 _LIGHT, _HEAVY = {1: 0, 2: 0, 3: 1, 4: 6, 5: 5, 6: ANY, 7: NOTHING}, {1: 2, 2: 3, 3: ANY, 4: NOTHING}
 _STATION = {1: 7, 2: 9, 3: 8, 4: 10, 5: ANY, 6: NOTHING}

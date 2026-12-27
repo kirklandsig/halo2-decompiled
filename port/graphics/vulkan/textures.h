@@ -480,11 +480,12 @@ static int port_vk_texture_to_staging(struct port_vulkan_texture const *texture,
 	return 1;
 }
 
-/* The commands to fill a texture in; NULL when they could not be begun. A fill
-   cannot be made inside a pass, and in a frame with many new textures each
-   would end the pass. So it goes into the commands that run before the frame's
-   (port_vk_ahead), unless the frame's may read the texture as it was. read: the
-   last draw that did */
+/* Returns the command buffer for the texture upload, or NULL if recording cannot begin.
+   read is the last draw that read the old pixels. If that draw is already
+   fully submitted, the upload can run before the current commands (port_vk_ahead).
+   Otherwise end the current render pass and record the upload after the earlier reads.
+   An upload cannot run inside a pass. Recording uploads ahead keeps each new
+   texture in a frame from ending a pass. */
 static VkCommandBuffer port_vk_fill_commands(uint64_t read)
 {
 	if (read < port_vk_draws_given_last)

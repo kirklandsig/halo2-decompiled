@@ -27,8 +27,9 @@ void port_copies_start(void);
 
 /* ---- its length ---- */
 
-/* On reopening a short copy, restore the length the game sees. Leave the
-   actual length visible if the header shows that the map itself is incomplete. */
+/* Restore the length the game sees when it reopens a short copy.
+   Leave the actual length visible if the first three header words cannot
+   be read or if the header shows that the map itself is incomplete. */
 void port_copy_promise(struct port_file *file);
 /* Called by SetEndOfFile. Return 1 if the runtime records the requested
    length without extending the file, 0 if the caller must resize it. */

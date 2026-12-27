@@ -152,8 +152,9 @@ final class GameFiles {
         return map ? Fault.NO_LIST : packed ? Fault.PACKED : null;
     }
 
-    // Reject an incomplete inventory before the launcher gives up the
-    // previous selection and the copy worker removes its partial files.
+    // Add up the file sizes. Reject an unknown size or a total that exceeds
+    // Long.MAX_VALUE before the launcher gives up the previous selection
+    // and the copy worker removes its partial files.
     private void addUp() throws IOException {
         for (Entry file : files.values()) {
             if (file.bytes < 0 || file.bytes > Long.MAX_VALUE - total)

@@ -4,13 +4,17 @@
    initializes the rows, fills the inputs, runs port_rows_steps and collects each group's
    vertices with port_rows_results.
 
-   Each part of each register is a row (graphics_program_internal.h): a host register for each group of four vertices,
-   one vertex a lane, so that each step's operand fetch, test and switch are paid once for a block. Each step of the
-   program is planned once (port_program_plan_rows): the row each part of each operand reads, its sign, the parts of each
-   result that something takes, the rows each result goes to, and which rows need a value to start with. The plan is kept
-   until a program is loaded or another one selected. A block then runs by the program's own machine code, made from the
-   plan (graphics_program_code.c), or step by step by the loops here where the host takes no code, or where the code gives
-   a block back.
+   Each part of a register occupies one row (graphics_program_internal.h). Each group of four vertices uses
+   one host register in that row, with one vertex per lane. The loops fetch the operands, test the step
+   and choose the operation once per block.
+
+   port_program_plan_rows records which rows each operand reads, its sign, which parts of each result
+   are used and where they go. It also records which rows need initial values. The loops reuse this plan
+   until the game loads a program or selects another one.
+
+   graphics_program_code.c compiles the plan and caches the machine code and row layout. A cache hit
+   restores the layout without rebuilding the steps. The loops build the steps if they need them.
+   They run the block when machine code is unavailable or rejects the block.
 
    Each vertex comes out the same, bit for bit, as alone and from the words' interpreter (graphics_program.c): the
    operations are port_program_run_steps's, in the same order on each lane. The loops write the vector result, the
@@ -282,9 +286,12 @@ static PORT_ROWS_INLINE void port_rows_constant(struct port_row_step const *s, p
 		}
 }
 
-/* the dot products. The NaN each sum keeps is the words' interpreter's: each product A's first, the first sum the
-   first product's, then the next product's (and for the fourth part the fourth product's) over the sum so far, the sum
-   so far over B's fourth part */
+/* Computes the dot product for each vertex and copies it to all four result parts.
+   When both operands are NaNs, the order matches the interpreter in graphics_program.c.
+   Each product keeps A's NaN. The first sum keeps the first product's NaN.
+   The third product takes precedence over that sum.
+   DOT4 gives the fourth product precedence over the sum so far.
+   DOT_POINT gives the sum so far precedence over B's fourth part. */
 static PORT_ROWS_INLINE void port_rows_dot(struct port_row_step const *s, port_row *rows, int groups, port_row vector[4])
 {
 	__m128 const sa = s->sign[0], sb = s->sign[1];

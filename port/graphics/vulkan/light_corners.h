@@ -115,10 +115,13 @@ PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, stru
 	return 1;
 }
 
-/* one triangle: each corner's place times its w, for the card to divide (1
-   where the three w are the same, or one is no w to divide by, as in the exact
-   way), then its colours, places and fog factor. Returns where it lies (one
-   without three w to divide by is not cut, as its corners do not hold them) */
+/* Writes one triangle and returns its depth classification from port_vk_light_end.
+   Each corner holds its position multiplied by w for the card to divide,
+   followed by its colors, texture coordinates and fog factor.
+   As in the exact path, all three corners use 1 in place of w if the three
+   values are equal or any value is not positive. In that case a triangle
+   that crosses the far plane returns PORT_VK_WITHIN. The caller cannot
+   clip it because the recorded corners lack the original w values. */
 static inline int port_vk_record_light(struct port_pixel_state const *pixel, struct port_vk_corners const *from, float *out)
 {
 	__m128 const w = from->w, turned = _mm_shuffle_ps(w, w, _MM_SHUFFLE(3, 0, 2, 1));

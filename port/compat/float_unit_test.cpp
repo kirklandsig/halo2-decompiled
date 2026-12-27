@@ -50,7 +50,8 @@ T inverse_root(float *o, float a) { float s = 1.0f / (float)sqrt(a); o[8] *= s; 
 T derived_variable(float *o, float a, float b, float c) { float s = (float)sqrt(a); float t = s * b; o[0] = t + c; o[1] = t * c; o[2] = t; }
 T rotation_row(float *o, float const *b, float a, float e) { float s = (float)sin(a), c = (float)cos(a); o[8] = o[8] * c + b[0] * e - b[3] * s; o[9] = o[9] * c + b[1] * e - b[4] * s; o[10] = o[10] * c + b[2] * e - b[5] * s; }
 
-/* beside a variable of SSE */
+/* These patterns combine an x87 result with a value that SSE can calculate.
+   They vary how often the expression uses that value. */
 T times_sse(float *o, float a, float b, float c) { float s = (float)sin(a); float m = b * c; o[0] = s * m; o[1] = m; }
 T sum_with_sse(float *o, float const *b, float a) { float s = (float)sin(a); float m = b[0] * b[1] + b[2]; o[0] = s * b[3] + m * b[7]; o[1] = s * b[4] + m * b[8]; }
 T sum_with_sse_once(float *o, float const *b, float a) { float s = (float)sin(a); float m = b[0] * b[1] + b[2]; o[0] = s * b[3] + m * b[7]; }
@@ -191,7 +192,9 @@ R two_returns(float a, float b, float c) { if (a > b) return (float)sqrt(a) * b;
 R sums_in_two_returns(float a, float b, float c) { if (a > b) return a * b + c; return a * c - b; }
 R variable_of_arms_returned(float a, float b, float c) { float t; if (a > b) t = a * b + c; else t = a * c - b; return t; }
 
-/* a variable that an arm works on in place lies at the bottom of the unit; another above it has to go first, or is stored */
+/* These patterns test how the x87 register stack handles a variable that a branch changes in place.
+   The variable sits at the bottom of the stack. The compiler must use up a value above it
+   first or store that value in memory. */
 T two_shrunk_to_a_limit(float *o, float const *v, float a, float b) { float t = v[0] * a + b, u = v[1] * a - b; if (t * t + u * u > v[2]) { float f = v[3] / (t * t + u * u); t *= f; u *= f; } o[0] += t; o[1] += u; }
 T shrunk_by_its_size(float *o, float const *v, float a, float b) { float t = (v[0] * a - v[1] * b) * v[2]; float m = (float)fabs(t); if (m > v[3]) { float f = v[3] / m; t *= f; o[5] *= f; } o[0] += t; }
 T two_shrunk_in_a_loop(float *o, float const *v, float a, float b) { do { float t = v[0] * a + b, u = v[1] * a - b; if (t * t + u * u > v[2]) { float f = v[3] / (t * t + u * u); t *= f; u *= f; } o[0] += t; o[1] += u; o += 2; v += 4; } while (v[1] > 1.0f && o[8] > 0.5f); }
@@ -208,8 +211,10 @@ T field_summed_in_a_loop(v3 *o, float const *v, float a, float b) { o->i = 0.0f;
 T two_fields_summed_in_a_loop(v3 *o, float const *v, float a, float b) { for (int i = 0; i < 12; i += 2) { o->i += v[i] * a; o->j += v[i + 1] * b; } }
 T variable_stored_in_a_loop(v3 *o, float const *v, float a, float b) { float t = b; for (int i = 0; i < 12; i += 2) { t = t * a + v[i]; o->i = t; } o->j = t * b; }
 
-/* a variable that two roots ask for is one of SSE if it starts from there. A divisor written out divides each time
-   if the numerator needs working out too */
+/* These patterns test which calculations the two roots share and when division repeats.
+   A value shared by the roots stays in SSE if it comes from SSE arithmetic.
+   When the source repeats the divisor expression and each numerator also needs arithmetic,
+   the compiler divides each time. */
 T variable_for_two_roots(float *o, float a, float b, float c, float e) { float v = b - 3.5f; float x = 0.0f - e, y = v * 2.0f; float q = y * y - x * a * 4.0f; o[0] = (0.0f - y - (float)sqrt(q)) / c; o[1] = ((float)sqrt(q) - y) / c; o[2] = x; }
 T roots_of_an_equation(float *o, float a, float b, float c, float e) { float v = b - 3.5f; float x = 0.0f - e, y = v * 2.0f; float q = y * y - x * a * 4.0f; float f = (0.0f - y - (float)sqrt(q)) / (x * 2.0f); float h = ((float)sqrt(q) - y) / (x * 2.0f); float t; if (f >= 0.0f && (0.0f > h || h > f)) t = f; else t = 0.0f > h ? 0.0f : h; o[0] = t; }
 T by_a_divisor_written_out(float *o, float a, float b, float c) { o[0] = (b - c) / (a * 2.0f); o[1] = (c - a) / (a * 2.0f); }
@@ -242,9 +247,10 @@ T products_and_a_distance(float *o, float const *v) { rows const *m = (rows cons
 T two_products_and_a_number(float *o, float const *v, float a, float b) { rows const *m = (rows const *)v; o[0] = m->i.i * a + m->i.j * b + m->i.k; }
 T products_of_a_difference(float *o, float const *v) { v3 d; away((v3 const *)v, (v3 const *)(v + 3), &d); o[0] = dot(&d, (v3 const *)(v + 6)); }
 
-/* behind a branch the float unit reads a field from memory that the function has stored, also where clang hands the stored
-   number on; without one the number is still SSE's. What is made of a call's result is stored, so rounded, when another call
-   follows */
+/* These patterns test when a stored field or a value calculated from a call result gets rounded.
+   After a branch, x87 reads the field from memory even when clang passes the stored value
+   directly to the next calculation. Without the branch, the value stays in SSE.
+   A value calculated from a call result goes to memory and rounds before another call. */
 T fields_brought_to_length_one(s_fields *p, float a, float b) { p->x = p->x * a + b; p->y = p->y * a - b; float f = (float)(1.0f / sqrt(p->x * p->x + p->y * p->y)); p->x *= f; p->y *= f; }
 T fields_brought_to_length_one_if(s_fields *p, float a, float b) { p->x = p->x * a + b; p->y = p->y * a - b; float s = p->x * p->x + p->y * p->y; if (s > 0.0f) { float f = (float)(1.0f / sqrt(s)); p->x *= f; p->y *= f; } }
 T results_of_two_calls(float *o, float a, float b, float c) { float x = callee(a) * 30.0f; other_call(); float y = callee(b) * 30.0f; float d = x - y; o[0] = d; if (d > 0.0f) o[1] = (c - y) / d; }

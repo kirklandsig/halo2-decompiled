@@ -1,5 +1,6 @@
-// A part of an object, called a node, that a shot hit or a grenade sticks to. The eight bits of a message can say 255,
-// and an object has as many nodes as its model.
+// Tests what happens when a message names a part of an object, called a node, that the object lacks.
+// A grenade does not attach. A shot's impact effect still plays without a node.
+// The message has eight bits for a node number and can name 255. The object's model determines how many nodes it has.
 
 #include "../../../src/simulation_item_events.cpp"
 #include "../../../src/projectile_object_impact_event.cpp"

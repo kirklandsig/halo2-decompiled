@@ -59,7 +59,9 @@ def take_lock(lock, refusal):
 
 
 def cache_lock(folder):
-    """Takes a kept cache's lock: no two runs use one cache at once."""
+    """Take a kept cache's lock and return its path so runs can avoid sharing a cache.
+    Refuse the lock if its PID identifies another live process.
+    A second run can remove a new lock before the first run writes its PID."""
     return take_lock(folder + ".lock",
                      "--cache %s is in use by process %%d; two runs at once need caches of their own" %
                      os.path.basename(folder))

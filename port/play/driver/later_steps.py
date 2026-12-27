@@ -45,8 +45,10 @@ class LaterSteps:
     # ---- a control
 
     def use_control(self, seconds, tick, reads, pos, fw, key, about, front, on_plate):
-        """To a control, and the action button held before it. on_plate: it is used from a lift's plate
-        that the unit stands on."""
+        """Approach a control and hold the action button in front of it.
+        about gives either a position or a list of script object numbers. For a list of numbers,
+        choose the nearest control. With on_plate, the unit uses the control from a lift platform
+        it stands on."""
         s, place = self.s, self.nearest_control(seconds, tick, reads, pos, key.goal,
                                                 about) if isinstance(about[0], int) else about
         if place is None:
@@ -182,8 +184,8 @@ class LaterSteps:
         return tick - since < WAITS_FOR_OTHER
 
     def leap(self, tick, pos, fw, place, front):
-        """From the first place, stood on, to the other: a jump crouched in the air, tried again after a fall short; or
-        from what the unit stands on already, higher than the first place and nearer."""
+        """Walk to front and jump toward place. Crouch in the air and try again if the jump falls short.
+        Jump from the current position if the unit already stands higher than front and closer to place."""
         s = self.s
         s["later_moves"] = True
         if 0 <= tick - s.get("leapt_at", -1000) <= 70:
@@ -221,8 +223,9 @@ class LaterSteps:
             self.step_to(pos, fw, back, max(3, min(12, int(flat(pos, back) / 0.05))), tick, pace=0.6)
 
     def keep_aboard(self, tick, reads, pos, fw, ship, far):
-        """On a ship's sunken ring: round its tower, not through it, to where that is between the unit and the
-        enemies."""
+        """Walk around the ship's sunken ring to put the tower between the unit and nearby enemies.
+        Take short turns around the tower to avoid walking through it. Without enemies, keep the
+        current direction from the tower and move to distance far from its center."""
         at = triple(reads.get(middle_specs(ship).middle))
         if not at:
             return
@@ -255,7 +258,10 @@ class LaterSteps:
         return True
 
     def hunted(self, tick, pos, reach):
-        """The enemy gone to, kept in s["later_foe"] as a Hunted until its time is over; or None."""
+        """Return the enemy to pursue, or None if no eligible enemy is in reach.
+        Keep its record number, starting tick and chosen position in s["later_foe"] as a Hunted.
+        Choose again if the enemy moves more than six units from that position or leaves the search.
+        After HUNT_FOR ticks of pursuit, leave the enemy alone for LEFT_FOR ticks."""
         s, left, h = self.s, self.s.setdefault("later_left", {}), self.s.get("later_foe")
         foes = [a for a in self.foes(pos, reach) if not 0 <= tick - left.get(a.record, -10000) < LEFT_FOR]
         a = next((a for a in foes if h and a.record == h.record), None)

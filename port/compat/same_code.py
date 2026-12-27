@@ -305,7 +305,9 @@ def changed_files(tree, sources):
 
 
 def by_code(side, single):
-    """Replace references to names in SINGLE by their code. Within SINGLE itself, use one common name for them."""
+    """Compare references to names that occur on only one side by what those names stand for.
+    SINGLE contains those names. First give them all the same name when they refer to one another.
+    Then replace references to them from shared names with their bytes, sizes and references."""
     def replaced(name, stands_for):
         return frozenset((code, size, tuple((at, how, stands_for.get(target, target), added)
                                             for at, how, target, added in places)) for code, size, places in side[name])

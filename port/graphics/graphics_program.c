@@ -207,8 +207,9 @@ static void port_write(float destination[4], float const value[4], DWORD mask)
 
 /* Return the reciprocal with its magnitude limited to the range in the
    public descriptions, about 5.42e-20 to 1.88e19. Negate the magnitude
-   only if the reciprocal compares less than zero. A reciprocal of
-   negative zero therefore gives the positive lower limit. */
+   only if the reciprocal compares less than zero. An input of negative
+   zero gives the negative upper limit. If the reciprocal itself is
+   negative zero, the result is the positive lower limit. */
 static float port_rcc(float x)
 {
 	float r = 1.0f / x;

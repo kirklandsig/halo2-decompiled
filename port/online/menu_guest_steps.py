@@ -119,7 +119,9 @@ class GuestSteps:
                 self.guest_tap(t, "start-button", "the name, again", "named", presses + 1)
 
     def guest_closes(self, t, screens, history, settled, make, home):
-        """Back on the screen it came from."""
+        """Finish this guest's turn when the original screen settles
+        and both the profile list and the edit menu are gone.
+        Retry B up to PRESSES total presses, then keep waiting."""
         _, _, at, presses = self.guest
         if home in screens and PROFILE_LIST not in screens and EDIT_SCREEN not in screens and settled:
             self.guest_done(t, "made" if make else "no profile left")

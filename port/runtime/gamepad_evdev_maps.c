@@ -97,8 +97,9 @@ static void port_evdev_maps_add_line(struct port_evdev_maps *maps, const char *l
 	maps->count++;
 }
 
-/* Every line of a TEXT: the value of the variable NAME, or what the file has that
-   it names. Of the port's own settings the player hears when no line is right */
+/* Adds the Linux mappings in TEXT from the variable NAME or the file it
+   names. For the port's own settings, warn the player unless at least one
+   line passes the checks or has an unmet condition. */
 static void port_evdev_maps_add_text(const char *name, const char *text)
 {
 	const int own = strncmp(name, "HALO2_", 6) == 0;
@@ -378,8 +379,10 @@ static int port_evdev_stick_axes(const struct port_evdev_description *descriptio
 	return axes;
 }
 
-/* by the maker: the Switch Pro Controller by radio, where the kernel is older
-   than its driver, and an Xbox One pad's first program by radio */
+/* Returns a built-in mapping for a recognized vendor and control layout,
+   or NULL if neither layout fits. The two wireless layouts cover a Switch
+   Pro Controller on a kernel that predates its driver and an Xbox One
+   controller with its original firmware. */
 static const char *port_evdev_maker_map(const struct port_evdev_description *description, int last)
 {
 	const unsigned vendor = description->who.id.vendor;

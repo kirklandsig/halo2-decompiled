@@ -11,8 +11,10 @@
    The host rejects places where a kill volume can kill the player's unit.
    The game checks one volume per tick. The test checks every active volume
    before it accepts a place beside or in front of a vehicle.
-   The place must also be at least PLACE_APART from every player who stays
-   put and from every place already assigned in this pass. */
+   The place must also be at least PLACE_APART from every player outside
+   the group selected to move and from every place already assigned in
+   this pass. The search ignores the current positions of all players
+   selected to move, even if one of them fails to get a place. */
 static const real PLACE_APART = 2.0f;	/* as VOICE_APART */
 
 /* what became of a place: taken, or why it was refused */

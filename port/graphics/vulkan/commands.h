@@ -84,8 +84,12 @@ static VkResult port_vk_wait_fence(int at)
    Even if the card lacks memory for the new submission, wait for earlier work.
    The caller releases the resources it uses unless the device hangs.
    Returns the wait error if the wait fails. Otherwise it returns the result of
-   resetting the fence or submitting the commands. *what describes the operation
-   that failed. A device already marked as hung returns VK_TIMEOUT immediately. */
+   resetting the fence or submitting the commands. If either operation fails,
+   *what describes that failure even if the wait for earlier work also fails.
+   After a successful submission, *what describes a wait failure.
+   A device already marked as hung returns VK_TIMEOUT immediately.
+   Without an idle fence, a device that is not hung returns VK_SUCCESS immediately.
+   Neither immediate return changes *what. */
 static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *commands, char const **what)
 {
 	VkFence fences[PORT_VULKAN_SUBMITS + 1];
@@ -203,8 +207,9 @@ static int port_vk_begin_buffer(VkCommandBuffer commands)
 
 static void port_vk_queries_reset(void);
 
-/* the frame's command buffer begun, where it is not being recorded already; 0
-   where it cannot be. Every command is recorded after this */
+/* Returns 1 when the frame's command buffer is ready to record commands and 0 on failure.
+   If recording is already in progress, it continues. Otherwise this waits for any
+   previous use of the buffer to finish before starting a new recording. */
 static int port_vk_begin(void)
 {
 	if (port_vk_recording)

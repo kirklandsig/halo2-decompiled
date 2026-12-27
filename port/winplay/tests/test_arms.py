@@ -218,9 +218,10 @@ def level_charge():
 
 @check
 def level_charge_kinds():
-    """One of a kind the unit has beside the weapon it would give up is left, for the game gives no second one; one of the kind
-    it would give up is changed for it. The same for one whose definition names the held one's as its kind. One that no player
-    may take is left, and counted."""
+    """Check which weapons the unit picks up when it already carries one of the same kind.
+    The game gives the unit no second weapon of a kind it keeps. The unit can replace the weapon
+    it gives up with another of that kind. Test both a direct match and a match through the other
+    kind named in the weapon definition. The unit skips and counts weapons no player may take."""
     for beside, given_up in (({"same": 10}, {"same": 11}),
                              ({"like": ChargeWatcher.HELD[10]}, {"like": ChargeWatcher.HELD[11]})):
         w, _, gone = charge_run(**beside)
@@ -428,9 +429,11 @@ def level_fetch_same_kind():
 
 @check
 def level_fetch_when():
-    """When a way to a weapon is asked for: from within FETCH_BY with the shield low too, from further off only with it full;
-    with an enemy near only close by and with the shield full; not for one that the way passes close by further on; and close
-    by for FETCH_BY_MORE rounds more than the held one with least."""
+    """Check when the unit asks for a route to a weapon.
+    With a low shield, the unit must be within FETCH_BY of the weapon. With an enemy nearby,
+    the unit must also have a full shield. It skips the detour if the next part of its route
+    passes close to the weapon. For a nearby weapon, FETCH_BY_MORE rounds above the lowest
+    count among the weapons it carries are enough."""
     beside = BesideAWeapon()
     w, lv = beside.world, beside.answer
     near, off = 9.0 - pickups.FETCH_BY + 0.2, 9.0 - pickups.FETCH_BY - 0.5

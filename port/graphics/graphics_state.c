@@ -178,12 +178,14 @@ void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
 		port_graphics.has_pixel_shader_program = 0;
 }
 
-/* D3DDevice_SetPixelShaderProgram(definition): combiner_program_set,
-   shader_state_apply_pixel_program, pixel_shader_apply and others pass a 0xf0-byte definition
-   (often on their stack, or the shared g_render_pixel_shader_definition they fill again for the
-   next draw), or null. Copied, so later changes to the caller's words do not reach the draws
-   already made; its final combiner constants become the final combiner's (graphics_pixel_colour.c runs
-   the program per pixel). */
+/* D3DDevice_SetPixelShaderProgram copies the pixel program and its final
+   combiner constants into the device. NULL disables the program.
+   Pending commands run first.
+   combiner_program_set, shader_state_apply_pixel_program, pixel_shader_apply
+   and other callers supply a 0xf0-byte definition. They often use the stack
+   or reuse g_render_pixel_shader_definition for the next draw. The copy
+   keeps later changes from affecting earlier draws.
+   graphics_pixel_colour.c runs the program for each pixel. */
 PORT_GFX_CALL(D3DDevice_SetPixelShaderProgram);
 void WINAPI port_D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF const *program)
 {
@@ -317,14 +319,19 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
 	*(DWORD *)(device + PORT_DEVICE_CLIP_FLAGS) |= flags;
 }
 
-/* D3DDevice_SetTexture(stage, texture) and D3DDevice_SetPalette(stage, palette): stages 0
-   to 3 (texture_stages_apply and texture_stages_apply_all set textures;
-   render_device_initialize and lightmap_palettes_load set g_default_palette.palette on all four stages,
-   lightmap_palette_select sets a map's); nothing read back. Kept,
-   without a reference (the game keeps its own; one it releases while it is set stays
-   until the stage gets another, port_resource_unset of graphics_resources.c); the pixel
-   stage reads the texture at the pixel's level of detail, and a palette texture through the
-   stage's palette (graphics_texel_reads.c). */
+/* D3DDevice_SetTexture and D3DDevice_SetPalette bind a texture or palette
+   to stage 0 through 3. The device keeps the pointer without taking a
+   reference. The game keeps its own reference and reads neither binding back.
+   If the game releases a resource while it is bound, the resource stays
+   alive. When a binding changes, port_resource_unset in graphics_resources.c
+   can free the old resource if no reference or binding remains and it is
+   not a frame buffer.
+   texture_stages_apply and texture_stages_apply_all set the textures.
+   render_device_initialize and lightmap_palettes_load set
+   g_default_palette.palette on all four stages. lightmap_palette_select
+   sets a map's palette.
+   graphics_texel_reads.c reads the texture at the pixel's level of detail.
+   For a texture with a palette, it uses the palette bound to that stage. */
 PORT_GFX_CALL(D3DDevice_SetTexture);
 void WINAPI port_D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *texture)
 {

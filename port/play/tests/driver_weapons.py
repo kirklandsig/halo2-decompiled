@@ -1,6 +1,7 @@
-"""Check how the driver counts ammunition and finds another weapon.
+"""Check how the driver counts ammunition, uses a blade, reloads and finds another weapon.
 Start with weapons_are_read for carried weapons and LyingAbout for weapons on the ground.
-The checks for trips to weapon racks start at racks_when."""
+See blade_by_need for weapon changes, loaded_in_a_lull for reloads and racks_when for trips to racks.
+The checks for object positions and the log of nearby objects start at position_limits."""
 import math
 import struct
 from unittest.mock import patch
@@ -109,8 +110,8 @@ class LyingAbout:
 
 @check
 def weapons_that_lie_about():
-    """What the driver takes for a weapon that lies about, and what is left in it: rounds, or hundredths of a charge.
-    None for a blade or one that somebody carries."""
+    """Check which weapons the driver lists on the ground and how much ammunition each has.
+    It counts rounds or hundredths of a charge. It omits blades and weapons that somebody carries."""
     there = LyingAbout(((3.0, 0.0, 0.0), 90, 30, 0.0, 0), ((4.0, 0.0, 0.0), 0, 0, 0.0, 0),
                        ((5.0, 0.0, 0.0), 7, 7, 0.25, 1), ((2.0, 0.0, 0.0), 0, 0, 0.0, 2))
     d, _, _ = fighter([])
@@ -165,9 +166,11 @@ def blade_by_need():
 
 @check
 def loaded_in_a_lull():
-    """The weapon in hand, of 36 rounds a magazine, is loaded once it has fewer than 18 in it, rounds left and nobody near;
-    once in 150 ticks. Not a full one or one with nothing left, in a fight with one farther off or after a hit, in a run, on
-    a trip to another weapon, at a vehicle, while the button is held at a control, or on the later levels."""
+    """Check when the driver reloads a weapon with a 36-round magazine.
+    It needs fewer than 18 rounds loaded, spare rounds and no enemy nearby. It reloads at most once
+    every 150 ticks. It waits during a fight even with a distant enemy, after a hit, during a run,
+    on a trip to another weapon, at a vehicle or while holding the same button at a control.
+    It skips these reloads on later levels."""
     there, near = LyingAbout(), Actor(3, 60, 3, (6.0, 0.0, 0.0), 0, 2.0)
     for left, loaded, more, presses in (
             (90, 17, {}, 1), (90, 0, {}, 1), (90, 18, {}, 0), (0, 5, {}, 0), (90, 5, {"actors": [near]}, 0),
@@ -397,7 +400,8 @@ def racks_when():
 
 @check
 def rack_gone_to():
-    """By the way's places to it, the dry weapon into the hand, the action button, and back by the places it came by."""
+    """Check that the driver follows the waypoints to the rack and records the return route in reverse order.
+    At the rack it switches to the empty weapon before pressing the action button."""
     d, sent, log = near_the_racks()
     tick, at, went = 1000, in_world(d, DOORWAY), []
     assert d.take(tick, at, AHEAD)

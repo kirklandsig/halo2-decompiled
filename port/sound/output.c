@@ -141,8 +141,8 @@ static unsigned ask_speakers(const struct output_entry *output)
     return output->speakers ? output->speakers() : 0;
 }
 
-/* Returns true if the server accepts the connection but fails to answer
-   the speaker query in time. Reports this once per process. When auto has
+/* Returns true if the speaker query times out and reports the timeout
+   once per process. The connection may still be starting. When auto has
    other outputs to try, it checks first because opening a silent server
    can hold up the search for the others. */
 static int turn_from(const struct output_entry *output, unsigned speakers)
@@ -155,9 +155,10 @@ static int turn_from(const struct output_entry *output, unsigned speakers)
     return 1;
 }
 
-/* Where the queue looks while auto waits for a host: the first output of the
-   table that opens takes the queue over. From then on only that one is looked
-   for, also when it is lost later. */
+/* Tries the outputs in table order while the queue waits for a host
+   in auto mode. Returns 1 when an output opens and takes over the queue,
+   or 0 if none opens. Later retries use only the output that opens,
+   even if the device goes away. */
 static int open_any(void)
 {
     for (unsigned i = 0; i < output_count; ++i) {
@@ -221,8 +222,11 @@ static void open_wanted(const char *wanted)
     }
 }
 
-/* The queue to the output NAME ("auto": any), or NULL for silence. Says what
-   it came to, but for an output that was asked for by name and is there. */
+/* Returns a queue for the named output or, for "auto", any available
+   output. Returns NULL for silence. If the host takes too long to answer,
+   the queue can start in silence and play when the host opens.
+   Report the automatic choice, an unknown or unavailable output, or a
+   timeout. A named output that opens needs no choice report. */
 static const struct sound_sink *open_host(const char *name)
 {
     const struct sound_sink *later; /* a queue for a host that has not answered yet, or NULL */

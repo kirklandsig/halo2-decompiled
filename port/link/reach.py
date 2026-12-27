@@ -565,12 +565,18 @@ def same_call(name, defined, other):
 
 
 def disagreements(files):
-    """The names files disagree about, files being [(source, shared_names'
-    answer)] in the link's order: [(kind, name, the file the name is held to,
-    what it says, what others say, [those files])]. A function is held to the
-    first file that defines it, or that declares it when none does; a global
-    is listed when a file declares it larger than its definition (a smaller
-    one is a view of its first part; two definitions are duplicates.tsv's)."""
+    """Return the conflicting function signatures and oversized declarations of globals.
+    Pass (source, shared_names result) pairs in link order.
+
+    Compare each function signature with the first definition. If no file
+    defines the function, use the first declaration instead.
+    Report a global only when a declaration is larger than the first definition.
+    A smaller declaration can describe the first part of the variable.
+    The check for duplicate definitions reports them in duplicates.tsv.
+
+    Each row gives the kind of conflict, the name, the reference file,
+    its signature or size, the conflicting signature or size, and the list
+    of files that use the conflicting one."""
     first_function, global_definition = {}, {}
     for source, (functions, variables) in files:
         for name, (defined, signature) in functions.items():

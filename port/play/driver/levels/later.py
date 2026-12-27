@@ -8,12 +8,18 @@ number and its thousand (5000 for the eighth level, 6000 for the ninth and so on
 or a wait told in its "waits":
   ("wait", condition...)            stand, or go to the enemies that are left, until one of the conditions holds
   ("hold", condition...)            stand still for it: on a ship or a carrier that moves
-  ("use", (x, y, z), condition...)  go to a control and hold the action button before it until one holds
-                                    (or the numbers of its script objects: the nearest of them, where it is by then; and
-                                    before the conditions the side to use it from, (x, y) from its middle)
+  ("use", target, condition...)     go to a control and hold the action button until a condition holds
+                                    Give (x, y, z) with a floating-point x for a fixed position.
+                                    An integer first item makes the target a list of script object numbers.
+                                    The driver uses the nearest control at its current position.
+                                    An optional (x, y) before the conditions gives the offset from the
+                                    control's center to the side from which to use it.
   ("stand", (x, y, z), condition...)  go there and wait there, or go to the enemies near it
   ("aboard", (n, r), condition...)  keep r from the middle of the object n, which moves, away from the enemies
-  ("fall", (x, y, z), condition...)   walk straight toward it from 3 away (or a fourth number), even over an edge
+  ("fall", (x, y, z), condition...)   approach the target, then walk straight toward it even over an edge
+                                      The approach radius is 3 unless a fourth number sets it.
+                                      Use the planner while the horizontal distance exceeds that radius
+                                      by more than 0.4 or the height difference exceeds 1.5.
   ("leap", (x, y, z), (x, y, z), condition...)  jump to the first place from the second
   ("spring", (x, y, z), (x, y, z), (x, y, z), condition...)  the same with a run-up from the second place, off the
                                     edge at the third
@@ -52,9 +58,10 @@ Each entry in "switches" gives the trigger volume, the structure the unit leaves
 
 
 def plug(control, device, hole):
-    """The tenth level's way down, over and over: one of the four controls on a piston lets it fall into its shaft,
-    where it breaks the plug. The way on is after it, while it is down: it stays there as long as somebody is in the
-    shaft, and fills the hole again when it has gone up."""
+    """Return the steps to release a piston, wait for it to descend and follow it down the shaft in level 10.
+    control is the first of four consecutive control numbers. device tracks the piston and hole gives
+    the point to walk toward. Any of the four controls releases the piston, which breaks the plug.
+    It stays down while someone is in the shaft. When it rises, it fills the hole again."""
     down = ("below", hole[2] - 2.0, hole, 6.0)      # (elsewhere it has fallen beside the way)
     return (("use", tuple(range(control, control + 4)), ("device", device, 0.5), down),
             ("wait", ("device", device, 0.97), ("ticks", 200), down), ("fall", hole, down, ("again", device)))

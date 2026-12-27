@@ -141,9 +141,12 @@ static struct
 	/* the session's end is told and not answered yet; the window was hidden by then */
 	int session_ends, hidden_in_time;
 } made_up;
-/* Guards made_up between the checks and the window's thread. Never held while the backend's
-   procedure is called, which calls back into here. A check looks without it, once that thread
-   has handled every message (tell, later). */
+/* Guards made_up when the checks and the window thread share it. Release the lock
+   before calling the backend's window procedure because it calls back into this code.
+   A check can read the result without the lock once the window thread finishes the
+   work in question. Unless it times out, tell waits for the message it sends.
+   With a separate window thread, later waits for both queues to empty and the
+   thread to wait for another message. */
 static pthread_mutex_t made_up_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* two more things of the window's thread, under the queue's lock: it stands in a hook that does
@@ -443,10 +446,13 @@ static int PORT_SYSTEM_CALL my_metric(int index)
 	return index == METRIC_DISPLAY_WIDTH ? display_place.right :
 		index == METRIC_DISPLAY_HEIGHT ? display_place.bottom : 0;
 }
-/* The work area, and the three helps for the keyboard. Each help is its size, then its flags
-   (1: the player uses it; 4: its shortcut works; 8: that asks first); the filter keys' has four
-   times after them. Refused are other parameters, a wrong size, and a help that is set (the odd
-   numbers) in the player's profile too. */
+/* Reads the main display's work area or reads or sets the flags for Sticky Keys,
+   Toggle Keys or Filter Keys. Returns 1 on success. Returns 0 for an unknown
+   request, a keyboard setting of the wrong size or a request to save a change
+   in the player's profile. Requests to set flags have odd numbers.
+   Each keyboard setting starts with its size and flags. Bit 1 enables the feature,
+   bit 4 enables its shortcut and bit 8 makes the shortcut ask first.
+   Four timing values follow the flags for Filter Keys. */
 static int PORT_SYSTEM_CALL my_parameter(uint32_t what, uint32_t number, void *value, uint32_t update)
 {
 	const int help = what == GET_STICKY_KEYS || what == SET_STICKY_KEYS ? STICKY_KEYS :
@@ -816,8 +822,9 @@ static void shortcut_checks(void)
 	check("shortcuts", "and has them after the game too", memcmp(made_up.helps, used, sizeof(used)) == 0);
 	memcpy(made_up.helps, usual, sizeof(usual));
 
-	/* Start pressed while crouched. The system keeps the escape and opens its menu, but the
-	   game gets start all the same, and pauses. */
+	/* Check that the backend reports one Escape press and release for Start
+	   while the player holds Control to crouch. The system takes the Escape
+	   press to open its Start menu. */
 	go(1);
 	downs = key_downs[USB_ESCAPE];
 	ups = key_ups[USB_ESCAPE];

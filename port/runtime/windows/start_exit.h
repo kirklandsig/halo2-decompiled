@@ -72,8 +72,9 @@ void __cdecl exit(int status)
 		for (;;)
 			SleepEx(0xfffffffful, 0);
 	port_exit_status = status;
-	/* Nested exits share one watchdog. Wait until it runs because Wine
-	   can fault if the process exits while a thread is starting. */
+	/* Nested exits share one watchdog. If it starts, wait up to two
+	   seconds for it to signal that it runs. Wine can fault if the
+	   process exits while a thread is starting. */
 	if (!__atomic_exchange_n(&port_exit_limit_begun, 1, __ATOMIC_SEQ_CST))
 		port_begin_and_wait(port_exit_limit, 0, &port_exit_limit_running);
 	/* the graphics backend before any exit-time function, as on Linux

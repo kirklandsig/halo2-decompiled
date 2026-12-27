@@ -71,7 +71,8 @@ static void a_newer_file_waits()
 	signed_file(g_one, g_waiting, 2);
 }
 
-/* a save with its second name, and a newer one that never got that far */
+/* Make a save with a complete copy in .port-whole and a still newer
+   copy in a numbered .port-new file. */
 static void two_newer_files_wait()
 {
 	copied_save(g_one, 1);
@@ -126,7 +127,8 @@ static void a_new_name_waits()
 	signed_file(g_two, g_waiting, 2);
 }
 
-/* the same begun for a save whose own first file still waits */
+/* Begin renaming a save whose first profile still waits in a numbered
+   file. The new folder has a profile filled with zeros. */
 static void a_new_name_for_a_waiting_file()
 {
 	a_first_file_waits();
@@ -221,8 +223,11 @@ static void describe_u(char *text)
 	}
 }
 
-/* Whether two descriptions tell of the same saves. On Windows GOT may have files that WANTED lacks: an unfinished save is
-   removed a day after its folder was changed, and there the test cannot date a folder back. */
+/* Return true if the descriptions match. On Windows, the list of saves
+   in got must begin with the list in wanted. Each expected path and
+   number must occur in the remaining text. Extra entries are allowed.
+   The game removes an unfinished save a day after its folder changes,
+   and the test cannot set a folder's time back on Windows. */
 static bool same_saves(const char *wanted, const char *got)
 {
 #ifndef __ELF__

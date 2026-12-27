@@ -112,8 +112,10 @@ static struct port_library_renderer_info port_library_renderer_tells(void)
 	return info;
 }
 
-/* the hand-over waits for the display's refresh, where the renderer can; else a note says that it does not. A Wayland
-   window that opens without the focus waits from its first focus on (port_library_refresh_wait) */
+/* Enables the wait for the display's refresh and reports whether the renderer
+   accepts it. If the renderer cannot wait, a note says so.
+   On Wayland, if the window opens without focus and SDL can change the wait,
+   port_library_refresh_wait turns it off until the window gains focus. */
 static void port_library_wait_for_refresh(void)
 {
 	struct port_library_mode mode;
@@ -581,9 +583,10 @@ static int port_library_draw_surface(const unsigned char *pixels, unsigned width
 	return updated;
 }
 
-/* The surface took a frame, or did not. One it does not take now and then, as the window changes its size, is no
-   matter; but a window that takes none for PORT_LIBRARY_SURFACE_QUIET seconds stands still, and one line has to say
-   why */
+/* Reports the first time the surface fails to show any frame for
+   PORT_LIBRARY_SURFACE_QUIET seconds. An occasional failure during a resize
+   does no harm. A lasting failure leaves the picture still, so the log
+   gives the library's error once. */
 #define PORT_LIBRARY_SURFACE_QUIET 1.0
 static void port_library_surface_took(int took)
 {

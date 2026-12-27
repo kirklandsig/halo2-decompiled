@@ -124,8 +124,8 @@ static void check(char const *what, D3DSurface *back, DWORD clockwise, DWORD oth
 		(unsigned long)other);
 }
 
-/* the next back buffer cleared, and the states of a case; case_ended shows
-   it and lets it go */
+/* Set up the drawing state for one case and return the cleared back buffer.
+   Pass the buffer to case_ended to display it and release it. */
 static D3DSurface *case_begun(D3DSurface *depth, int cull, int front, int on)
 {
 	D3DSurface *back = NULL;

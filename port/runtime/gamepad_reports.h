@@ -241,8 +241,9 @@ void *port_report_open_file(const char *name, unsigned long access, unsigned lon
    new reports. When it supplies a state again, it can try to reclaim
    its port. The caller holds the sending and turn locks. */
 int port_report_is_silent(struct port_report_pad *pad, long long now);
-/* whether a pad was plugged in a moment ago and has said nothing yet. The turn
-   lock and the table's held */
+/* Return 1 if the pad is open, still within its startup time limit
+   and has supplied neither a game state nor a report that its wireless
+   adapter has no pad. The caller holds the turn and table locks. */
 int port_report_begins(const struct port_report_pad *pad);
 
 /* gamepad_reports_send.c: the pad was pulled out or switched off: it is sent
@@ -261,10 +262,11 @@ void port_report_forget_presses(struct port_report_pad *pad);
 
 /* gamepad_reports_halves.c: the record that has a pad's port */
 struct port_report_pad *port_report_front(struct port_report_pad *pad);
-/* Save this half's input and try to pair it if it is alone. Return NULL
-   if it still has no partner. Otherwise combine both halves in STATE and
-   return the record that holds their port. Each control belongs to just
-   one half, so a bitwise OR combines their values. */
+/* Save this half's input and try to pair it if it is alone. The caller
+   holds the turn lock. Return NULL if the half still has no partner.
+   Otherwise combine both halves in STATE and return the record that
+   holds their port. Each control belongs to just one half, so a bitwise
+   OR combines their values. */
 struct port_report_pad *port_report_join(struct port_report_pad *pad, struct port_report_state *state);
 /* Clear the remembered pairing at both ends. Each path has at most one
    partner. Call this when a table entry changes hands or a half takes

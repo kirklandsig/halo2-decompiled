@@ -100,8 +100,10 @@ static void aim_tilt(double right, double down)
 	aim_picture();
 }
 
-/* A phone's tilt turns the view under the mouse's rules, but for the inversion
-   of the game's menu, and leaves the player the help with the aim. */
+/* Check how phone tilt turns the view and what scripts see.
+   Zoom, pauses and script restrictions affect tilt as they affect
+   mouse motion. The game's vertical inversion setting has no effect
+   on tilt. A player who aims by tilt alone keeps aim assist. */
 static void aim_tilting(int port)
 {
 	aim_tilt(200, 100);
@@ -131,7 +133,9 @@ static void aim_tilting(int port)
 	aim_test_player(port);
 }
 
-/* the setting is off */
+/* Check that with direct mouse aiming off, the mouse moves the right
+   stick and sends no separate turn to the game or its scripts.
+   Phone tilt still turns the view and the player keeps aim assist. */
 static void aim_not_asked_for()
 {
 	TEST_CHECK("aim", "not asked for: nobody aims with the mouse", !port_mouse_aims(0));
@@ -201,7 +205,9 @@ static void aim_given_once()
 		aim_turned(0, 0));
 }
 
-/* when the game blocks some or all turns */
+/* Check that a pause discards mouse motion and a script can block
+   all turns or just selected directions. Check that the script keeps
+   its button lock and can detect a turn once the locks are clear. */
 static void aim_not_allowed()
 {
 	aim_test_pause(true);

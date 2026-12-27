@@ -144,9 +144,9 @@ class Waits:
                                "expression": text[:WAIT_TEXT]})
 
     def squad_first(self, threads, choices, second, r):
-        """Try to start a stand for a squad to die before pursuing distant volume waits.
-        Return True if the stand starts. Give it priority only once per reset, when no choice is nearby
-        or has a nearby way and none requires a structure change or lacks a box."""
+        """Try to wait for a squad to die before pursuing distant volume waits.
+        Return True if the stand starts. Give it priority only once per reset.
+        Skip it when goals apply or a choice is nearby, has a nearby way, requires a structure change or lacks a box."""
         if self.living_first or not choices or any(
                 c.no_way == 0 or c.row is not None or c.no_box or c.far <= WAY_ELSE for c in choices):
             return False
@@ -197,7 +197,8 @@ class Waits:
         self.stand_doing = doing
 
     def stand_over(self, script, mine, tests, second, r):
-        """Why the stand for SCRIPT, whose threads are MINE, is of no more use; or None."""
+        """Return a reason to end the stand for SCRIPT, or None if none of these checks ends it.
+        MINE contains the threads of that script."""
         _, since = self.stand_for
         stood = second - since
         if not mine:
@@ -239,7 +240,7 @@ class Waits:
         if next_goal_waits:
             return "script %d waits for volume %d, the next of the way file's goals" % next_goal_waits[0]
         if early and self.too_early(*early[0], second):
-            # (what that line waits for is done by fights: the enemies near are gone for)
+            # End the stand so the player can fight nearby enemies while the goal is still deferred.
             return "script %d waits for volume %d, a goal the way file says is too early yet" % early[0]
         rank, _, _, row = change or (None, None, None, None)
         if rank is not None and rank == at + 1:
@@ -263,7 +264,8 @@ class Waits:
             self.begin_hunt(second, r["unit centre"])
 
     def waits_by_way(self, tests, second, r):
-        """The waits still to be gone for that the way file has a way to near the unit."""
+        """Return waits the player can pursue now that have a nearby route in the way file.
+        Keep only unfinished goals if goals apply. Skip waits already passed, set aside or deferred."""
         u = r.get("unit centre") if r else None
         return [(script, vol) for script, vol in self.goal_waits(tests) if u is not None and self.waiting((script, vol)) and
                 self.way_near(vol, self.watch_value(VOLUME_COUNT_SPEC), u) is not None and

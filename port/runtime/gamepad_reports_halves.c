@@ -1,10 +1,15 @@
-/* port/runtime/gamepad_reports_halves.c: a gamepad in two halves on Windows.
-   Each of Nintendo's Joy-Con is a device of its own, with a thread of its
-   own, and the game needs both sticks. So a left and a right half play as one
-   gamepad. New halves pair in the order of the system's list, returning halves
-   with their last partners. A half alone waits, in no port. The left one's
-   record has the port and the presses that are looked at. When a half goes, the
-   game sees its gamepad go, and the other half waits again. */
+/* port/runtime/gamepad_reports_halves.c pairs a left and a right Joy-Con
+   as one Windows gamepad. Each half has its own device and reader thread.
+   The game needs both sticks.
+   
+   New halves pair in table order. Returning halves prefer their previous
+   partners but can pair with new halves. To join two halves that remember
+   different partners, hold L and R on them at the same time.
+   
+   A lone half waits without a port. The left half's record holds the
+   pair's port and the presses used to check for duplicate pads. When
+   either half leaves, the game loses the gamepad and the other half
+   waits again. */
 
 #ifdef _WIN32
 
@@ -39,7 +44,9 @@ static int port_report_bumper(const struct port_report_pad *pad)
 	return pad->share.analog[pad->half == PORT_REPORT_LEFT_HALF ? PORT_ANALOG_WHITE : PORT_ANALOG_BLACK] != 0;
 }
 
-/* whether a half has not told yet which one it is. Table locked */
+/* Return 1 if any newly opened half is still waiting for its first
+   game state within the startup time limit. The caller holds the
+   table lock. */
 static int port_report_half_begins(void)
 {
 	const struct port_report_pad *pad;
@@ -49,8 +56,9 @@ static int port_report_half_begins(void)
 	return 0;
 }
 
-/* how many new halves of one side wait in the places before END, which are in
-   the order of the system's list. Table locked */
+/* Count waiting halves of SIDE in table slots before END. Count only
+   halves with neither a current nor a remembered partner.
+   The caller holds the table lock. */
 static int port_report_new_halves(enum port_report_half side, const struct port_report_pad *end)
 {
 	const struct port_report_pad *other;

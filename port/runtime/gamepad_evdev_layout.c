@@ -336,8 +336,7 @@ static void port_evdev_sync_axes(struct port_evdev_pad *pad)
 	{
 		const int code = pad->binds[j].code;
 		int hat;
-		/* (a stream that is not a device answers none of the calls, and
-		   keeps what it has) */
+
 		if (pad->binds[j].input == PORT_BIND_AXIS && !pad->silent && ioctl(pad->fd, EVIOCGABS(code), &info) >= 0)
 			port_map_abs(pad, code, info.value);
 		for (hat = 0; hat < 2 && pad->binds[j].input == PORT_BIND_HAT; hat++)

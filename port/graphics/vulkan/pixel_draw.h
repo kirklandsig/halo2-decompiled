@@ -157,7 +157,9 @@ static int port_vk_draw_covers(struct port_vk_draw const *draw)
 			pixel->depth_height == target->height && pixel->depth_pitch == target->pitch));
 }
 
-/* the images of a draw into the stencil bytes: the depth buffer's own, with or without its test, and theirs */
+/* Prepares a draw that writes the depth buffer's stencil bytes as color.
+   The draw uses the depth image even when the depth test is off.
+   Its separate stencil image becomes the color target. */
 static int port_vk_draw_stencils(struct port_vk_draw *draw)
 {
 	int const reason = draw->pixel->depth ? port_vk_draw_depth(draw) : 0;

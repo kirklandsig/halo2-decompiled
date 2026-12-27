@@ -228,9 +228,10 @@ def read_words(read, names):
 
 
 def black_presses(presses):
-    """The presses that left a black picture. A level fades in from black, and the newest picture before the first step
-    in it can be of that fade: a press that took the last screen away for a level is held to the picture after the next
-    press instead, when there is one."""
+    """Return the presses that leave a black picture.
+    A level fades in from black, so the picture before its first step can still show the fade.
+    If a press clears the last screen and leaves a black picture, excuse it only when the next press
+    has a picture that is not black."""
     def is_black(r):
         frame = r.get("frame") or {}
         return frame.get("lit", 0) * BLACK_PART < frame.get("pixels", 0)

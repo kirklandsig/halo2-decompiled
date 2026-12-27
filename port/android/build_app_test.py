@@ -11,7 +11,7 @@ import link
 
 
 def check_targets(folder):
-    """Both compilers must accept the oldest Android version in the manifest."""
+    """Check that Clang and D8 target the minimum Android API level in the manifest."""
     manifest = ElementTree.parse(build_app.APP / "AndroidManifest.xml")
     minimum = manifest.find("uses-sdk").get("{http://schemas.android.com/apk/res/android}minSdkVersion")
     run = Mock()
@@ -25,7 +25,9 @@ def check_targets(folder):
 
 
 def check_segments():
-    """Split flags and file padding must not hide a writable page that also contains code."""
+    """Check that the library checker accepts separate pages and rejects
+    a page shared by code and writable data. The code segment has separate
+    R and E flags and occupies more space in memory than in the file."""
     code = "AArch64\nLOAD 0 0x4000 0 0x100 0x5000 R E 0x4000\n"
     data = "LOAD 0 0xc000 0 0x100 0x100 RW 0x4000\n"
     with patch.object(subprocess, "check_output", side_effect=[code + data, ""]):

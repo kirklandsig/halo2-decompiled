@@ -120,8 +120,10 @@ class Checkpoint(Rule):
         return super().later_sample(seconds, tick, reads, scripts, pos, fw)
 
     def note_carried(self, tick, pos):
-        """When something last carried the unit: a lift, a fall, or a car, whose ride ends every way back. So does a lift or a
-        fall: the driver looks at its trail from above only, and would go on trying to reach a place under its feet."""
+        """Record the tick when a change in height or speed suggests a lift, a fall or a car ride.
+        Discard the trail after a fast ride. Outside a retreat, also discard it when the unit rises or falls
+        too far from its last recorded place. The driver follows the trail by horizontal distance alone
+        and could keep trying to reach a place under its feet."""
         s = self.s
         newest = (s.get("trail") or [pos])[-1]
         if not s.get("retreat") and abs(pos[2] - newest[2]) > max(OFF_TRAIL, flat(pos, newest)):

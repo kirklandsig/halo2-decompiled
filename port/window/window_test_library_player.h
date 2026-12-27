@@ -414,7 +414,9 @@ static void part_mouse_plugged_in(void)
 	check("late-mouse", "the focus back, with the pointer elsewhere: the mouse is taken once", library.taken == taken + 3);
 }
 
-/* The mouse is let go, and cannot be taken just then. A mouse that nobody holds tells its motions again. */
+/* Check that the next mouse motion restores capture after one failed
+   attempt to recapture a mouse that was plugged in again. Once the
+   window releases the mouse, the library reports its motion again. */
 static void part_mouse_plugged_in_fails_once(void)
 {
 	driver_name = "wayland";

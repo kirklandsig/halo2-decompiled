@@ -115,8 +115,9 @@ int clock_gettime_32(clockid_t clock, struct old_time *time)
 
 /* ---- the waits until a time ---- */
 
-/* Converts a wait's deadline from the advanced steady clock back to the host's clock.
-   Some calls do not say which clock they use, so it leaves dates alone by recognizing how far ahead they are. */
+/* Convert a deadline on the advanced steady clock back to the host's clock.
+   Some calls do not identify their clock. Treat a deadline at least a year
+   beyond the advanced steady clock as a calendar date and leave it unchanged. */
 static struct timespec taken_back(const struct timespec *time)
 {
 	const int seconds = __atomic_load_n(&ahead, __ATOMIC_ACQUIRE);

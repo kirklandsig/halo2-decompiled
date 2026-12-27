@@ -33,9 +33,9 @@ import test_wine_folder  # noqa: E402  (port/test_wine_folder.py)
 # program the system's Ctrl+C ended (the window's close gives the same)
 WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
-# how often a mode is run in all when a check failed while the
-# display Wine's programs share read no size, and the test program's line
-# for each time it did (wine_checks)
+# Limit the total runs of a mode when a check fails and the program logs
+# a display problem. MOMENT_RE matches the lines that qualify a run for
+# another try. WineModes.every explains when the program writes them.
 WINE_TRIES = 3
 MOMENT_RE = re.compile(r"^MOMENT display ", re.M)
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm", "user32", "gdi32", "imm32")

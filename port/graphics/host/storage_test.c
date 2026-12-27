@@ -153,7 +153,10 @@ static void *read_program(void *arg)
 	return NULL;
 }
 
-/* Touch the first entry before inserting a third key with the same hash. */
+/* Check that concurrent cache hits return the right programs and that
+   a new entry replaces the older of two entries with the same hash.
+   Read the first entry again before inserting the third key so the
+   second entry gives way to the cached fallback. */
 static void test_replacement(void)
 {
 	struct port_mix_key a = {{1}, 1}, b = {{2}, 1}, c = {{3}, 1};

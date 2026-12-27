@@ -14,7 +14,9 @@ from runner.scripts import expected_row, expected_screen, level_offsets, read_st
 READY_LEAST, READY_MOST = 5.0, 600.0        # how long a press may be told to wait for its screen, in seconds
 # so many presses made without their screen or row end the run: nothing after them can go right
 READY_FAILS = 2
-# a run ends so many seconds after the last step of its group: on the screen its path ends on, or on whatever is there
+# After the group's last step, wait at least READY_END seconds for a normal finish.
+# The expected final screen must stay on top for READY_END_SCREEN seconds unless any screen is allowed.
+# End the run after READY_END_MOST seconds even if the expected screen never appears.
 READY_END, READY_END_MOST = 12.0, 60.0
 READY_ROOM = 900.0                          # more seconds for the time limit, since the runner ends the run
 MIN_REPORTED_WAIT_SECONDS = 0.05

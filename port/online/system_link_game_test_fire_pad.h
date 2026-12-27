@@ -5,7 +5,9 @@
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
 
-/* Keeps the direction to the nearest aim point far enough away to define a direction. */
+/* Returns true and updates best and forward if the aim point is more
+   than 0.01 away and closer than the previous best. A negative best
+   means there is no previous aim point. On false both outputs stay put. */
 static bool nearer_aim(const real *from, const real *to, real &best, vector3f &forward)
 {
 	real dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] + FIRE_AIM - from[2];
@@ -43,7 +45,8 @@ static void aim_at_target(long own, long local_index, long *target)
 		player_control_point_view(local_index, &forward);
 }
 
-/* says which vehicles the map has, and which of them the shooters use */
+/* Lists the vehicles found on this copy and marks the ones the shooter
+   can choose from at the start of the first cycle. */
 static void list_the_vehicles(void)
 {
 	long all[MAXIMUM_VEHICLES], armed[MAXIMUM_VEHICLES];

@@ -146,9 +146,12 @@ class Walk:
         return False
 
     def push_lasts(self, last):
-        """The ticks from the start of a push until it is judged and the next one made. A jump up to a landing gets 50 at
-        least. In a run the next push takes over from the last one, or the unit would stand half of the time, and on
-        the way to a goal of HURRY it follows as soon as the last one has ended."""
+        """Return the ticks from the start of a push until the driver judges it and can make the next one.
+        Normally allow ten extra ticks. Allow at least 50 ticks in all for a jump up to a landing.
+        On a known route, an ordinary push in a run gives way to the next one after at most RUN_NEXT
+        ticks, or the unit would stand half the time. At a HURRY goal outside a run, the next push
+        follows as soon as the ordinary push ends. Neither shortcut applies to careful pushes or
+        fine adjustments."""
         if last.get("up"):
             return max(50, last["n"] + 10)
         if last["why"] == "hint" and not (last.get("careful") or last.get("aim")):
@@ -341,8 +344,9 @@ class Walk:
         return False
 
     def after_jump(self, way, pos, tick, last):
-        """At a place to be jumped up to: on once the unit is up, else back to the place before for another run at
-        it, twelve times at most."""
+        """Advance along the route after a successful jump or return to the previous waypoint for another run-up.
+        Every twelfth failed jump with a run-up resets the failure count for jumps and marks the route
+        as blocked. A successful jump leaves the jump failure count unchanged."""
         s = self.s
         if s["known_point"] >= len(way) or len(way[s["known_point"]]) <= 3:
             return
@@ -465,8 +469,10 @@ class Walk:
         return True
 
     def rejoin(self, lines, pos, tick, goal, away):
-        """Resume at an earlier waypoint or on another route up to three times per goal.
-        Require a gain of at least 0.5. Penalize the current waypoint even if the attempt fails."""
+        """Return True when the walk resumes at an earlier waypoint or on another route.
+        Allow up to three such changes per goal. The new waypoint's distance, including the height
+        penalty and any penalty for earlier attempts, must be at least 0.5 less than the horizontal
+        distance to the current waypoint. Penalize the current waypoint even if the attempt fails."""
         s = self.s
         if any(w is None for w in lines) or s.setdefault("rejoins", {}).get(goal, 0) >= 3:
             return False

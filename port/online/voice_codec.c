@@ -127,8 +127,9 @@ static void make_shape(int index, struct shape *shape)
 	}
 }
 
-/* a shape's samples, of energy about 1; a pitch period shorter than the
-   half repeats it */
+/* Builds a half frame of samples from the shape's pulses. Their energy
+   totals about 1 before any repeats. If the pitch period is shorter than
+   the half frame, the function adds a scaled copy one period later. */
 static void shape_samples(int index, int lag, float pitch_gain, float *out)
 {
 	static const float scale = 0.4472136f;   /* 1 over the root of SHAPE_PULSES */
@@ -755,8 +756,10 @@ static int within(int value, int least, int most)
 	return value < least ? least : value > most ? most : value;
 }
 
-/* the next half's period and gains, from its bits; the second half's period
-   and shape gain are counted from the first's. Its shape and sign, as coded */
+/* Reads one half frame and returns its shape index and sign packed in
+   one byte. It stores the pitch period and both gains in the decoder
+   and writes the shape gain index to *gain_index. The second half gives
+   the changes in period and shape gain index from the first half. */
 static int read_half(struct port_voice_decoder *decoder, const unsigned char *frame, int *at, int second, int *gain_index)
 {
 	int lag = (int)get_bits(frame, at, second ? 4 : 7), gain;

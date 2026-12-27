@@ -112,8 +112,9 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	return port_vk_make_asked(&info, out);
 }
 
-/* a pipeline on the colour pass with no blend, writing the colour parts
-   the mask names */
+/* Creates a pipeline for the color pass without blending. The mask selects
+   the color channels to write. Returns 1 with the pipeline in *out or
+   0 with *out set to VK_NULL_HANDLE. */
 static int port_vk_make_pipeline(VkShaderModule vertex, VkShaderModule fragment, VkPipelineLayout layout,
 	uint32_t vectors, VkFlags write, VkPipeline *out)
 {

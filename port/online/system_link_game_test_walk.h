@@ -268,11 +268,13 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
 	return true;
 }
 
-/* Checks that a player who stands still on foot for the last 31 samples
-   has ground within half a unit below it. At 30 frames a second the samples
-   span one second. Call this just after the frames in the map, while the
-   world still matches the last sample. If the sample buffer fills earlier,
-   the check uses the last recorded positions against the world at the end.
+/* Checks that a player who stays still and ends on foot has ground within
+   half a unit below it. All 31 of the last samples must show a unit within
+   0.05 of its final position. Only the last sample decides whether it sits
+   in a vehicle. At 30 frames a second the samples span one second.
+   Call this just after the frames in the map, while the world still matches
+   the last sample. If the sample buffer fills earlier, the check uses the
+   last recorded positions against the world at the end.
    A player can stop just past the top of a jump and stay there. The walking
    checks miss this (docs/system_link_game.md, "What can stop a game or a player").
    The actions include a step after each jump, so a player still hanging here
@@ -408,14 +410,14 @@ static long seated_samples(const s_host_samples *samples, long player_index, rea
 	return count;
 }
 
-/* how well this copy's samples of a player agree with the host's. Each of them
-   is held against the host's samples of the same quarter second, before and
-   after, and the nearest place counts. common: how many of this copy's samples
-   have one of the host's to compare; near: how many of those are within 0.25;
-   worst: the farthest of all */
+/* Compares this copy's positions for one player with the host's.
+   For each sample with a unit, find the closest position the host records
+   for that player's unit within eight ticks before or after the sample.
+   common counts samples with a match. near counts matches at most 0.25
+   apart. worst is the greatest distance among the matches. */
 static void compare_with_host(long player_index, long *common, long *near, real *worst)
 {
-	const long window = 8;	/* ticks: a quarter of a second */
+	const long window = 8;	/* ticks on either side, about 0.27 seconds each way */
 	*common = 0;
 	*near = 0;
 	*worst = 0.0f;

@@ -2,6 +2,8 @@
    Start with main for the checks on queue families, queries, deadlines, texture limits,
    image storage, pixel differences, allocation, drawing and shader preparation.
    The Python runner also checks which pixel the stencil report names.
+   It sets HALO2_PORT_VULKAN_TEXTURE_ROOM to "5,4099". The minimum
+   is 8 slots, and the low 12 bits of the megabyte count give 3 MB.
 
    Run with python3 -B port/graphics/host/vulkan_test.py. Include the backend
    here so the tests can supply driver calls and inspect its private state. */
@@ -288,7 +290,10 @@ static void test_carry_split(void)
 	port_vk_carried.count = 0;
 }
 
-/* Force the float decoder by using a volume. A white texel maps to each channel's divisor. */
+/* Check that the texture key records signed channels, that each channel
+   uses its own divisor and that the upload includes every volume slice.
+   The volume forces the float decoder. A white texel maps to each
+   channel's divisor. */
 static void test_texture_keys(void)
 {
 	DWORD white = 0xffffffffu;

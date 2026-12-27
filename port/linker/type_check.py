@@ -76,8 +76,9 @@ def function_clashes(link):
 
 
 def function_site(index, name, source, what):
-    """Find the function's file and line, preferring a definition in the source over a declaration there.
-    For a definition, also try headers. Line 0 means the search found no location."""
+    """Estimate the function's location from its name. In the source file, try a definition
+    by qualified name, then a definition or declaration by short name. A short name can
+    match another symbol. For a definition, also try headers. Line 0 means no location was found."""
     ident = name.split("::")[-1]
     names = (name,) if name == ident else (name, ident)
     line = next((d.line for key in names for d in index.defs.get(key, ())

@@ -34,10 +34,12 @@ enum
 	FIRE_CYCLES = 16	/* so many are kept: eight minutes of them */
 };
 
-/* how far from the vehicle the others stand: 8, or, where no way out is clear
-   that near (a turret on a platform), the first of 12 and 16 that has one. A
-   shorter move of a client's player would not hold: docs/system_link_game.md, "The host's
-   moves of a client's player" */
+/* The host looks for a clear shot at distances of 8, 12 and 16, in that
+   order. A turret on a platform may need the extra distance. If no clear
+   row meets the placement rules, the host tries straight ahead at 8,
+   then any row with ground under its center that meets the rules.
+   A shorter move of a client's player would not hold. See
+   docs/system_link_game.md, "The host's moves of a client's player". */
 static const real FIRE_AHEAD[] = {8.0f, 12.0f, 16.0f};
 enum { FIRE_DISTANCES = sizeof(FIRE_AHEAD) / sizeof(FIRE_AHEAD[0]) };
 static const real FIRE_APART = 2.0f;	/* and how far apart */

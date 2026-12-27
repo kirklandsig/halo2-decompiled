@@ -16,8 +16,8 @@
            full disk. The list of an earlier run must stay as it was, with no
            half of a new one beside it
 
-   Every run prints the same three pixels of the scene (the line "note
-   pixel"), which test.py compares: counting changes no pixel. */
+   Every run prints three pixels on the "note pixel" line. test.py checks
+   that counting leaves those three pixels unchanged. */
 
 #include "test_drawing.h"
 
@@ -248,7 +248,9 @@ static void states_never_set(void)
 	D3DDevice_SetRenderState((D3DRENDERSTATETYPE)0x60, 0);
 }
 
-/* a reader's value, and the reader's switch */
+/* Check that the device counts an unknown blend factor when it is set
+   and counts draws under that factor only while blending is on.
+   Check that a draw reads the blend color only with a constant factor. */
 static void values_and_switches(void)
 {
 	/* 0x309 is just past the recognised range 0x300 to 0x308.
@@ -279,7 +281,10 @@ static void values_and_switches(void)
 	TEST_CHECK("passed", "and read by one with a constant factor", port_passed_unset_of(-1, D3DRS_BLENDCOLOR) == 1);
 }
 
-/* a stage's states */
+/* Check that an ignored color key counts against a draw only when
+   the draw reads that stage's texture. Also check how the device
+   counts coordinate choices, unknown address modes and reads of
+   unset stage states. */
 static void stage_states(void)
 {
 	/* a colour key: the texel's own colour is drawn, not the key's answer */

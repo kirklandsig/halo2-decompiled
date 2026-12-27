@@ -48,7 +48,7 @@ enum port_scalar_operation
 	PORT_SCALAR_OVER,                /* one over C's x, in every part; */
 	PORT_SCALAR_OVER_HELD,           /* the same held within the console's range (port_rcc) */
 	PORT_SCALAR_OVER_ROOT,           /* one over the square root of C's x without its sign, in every part */
-	PORT_SCALAR_POWER,               /* 2 to the power of C's x: of its whole part, its fraction, of all of it, 1 */
+	PORT_SCALAR_POWER,               /* for X = C's x, the parts are 2^floor(X), X - floor(X), 2^X and 1 */
 	PORT_SCALAR_LOGARITHM,           /* C's x without its sign to the base 2: the exponent, the mantissa, the logarithm, 1 */
 	PORT_SCALAR_LIGHT                /* 1, the diffuse and the specular light by C's x, y and w, 1 */
 };

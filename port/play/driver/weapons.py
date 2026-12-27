@@ -181,9 +181,10 @@ class Weapons:
         return s.get("on_deck") is not None and s.get("bursting") not in (None, -1, s.get("weapon"))
 
     def look_for_weapons(self, tick, reads):
-        """In s["weapons_lying"] those that lie about with something in them, as (place, tick of this look), while the
-        unit is in want of one, and in s["beside"] those of them that fit its left hand while that is free. On the
-        later levels port/winplay's rule for weapons looks for them."""
+        """Record nearby weapons worth taking as (place, tick of this search).
+        Fill s["weapons_lying"] when the unit needs a replacement. Fill s["beside"] with weapons
+        that fit the left hand on either kind of search. begin_take_left checks that the hand is free
+        before starting a trip. On later levels, port/winplay handles the search."""
         s = self.s
         wants = self.dry() or self.spare(tick)
         if s.get("later") or s.get("take") or not (wants or self.wants_left(tick)) or \
@@ -333,8 +334,9 @@ class Weapons:
                                                for k in range(1, steps + 1))
 
     def go_and_take(self, t, tick, pos, fw):
-        """The walk to the weapon, and the action button held 30 ticks there, three tries a little apart; one try for
-        the left hand, for the button that takes it changes weapons where it takes none. True while it goes on."""
+        """Walk to the weapon and try to pick it up. Return True while the trip continues.
+        Hold X for 30 ticks at up to three nearby spots. For the left hand, hold Y for 25 ticks
+        and try only once. Y switches weapons if it picks up nothing."""
         s, pend = self.s, self.s.get("pending")
         if pend and tick < pend["t0"] + pend["n"] + 5:
             return True
@@ -387,7 +389,8 @@ class Weapons:
             vain[last] = vain.get(last, 0) + 1
 
     def end_take(self, t, pos, tick):
-        """The trip is over: from a weapon that the level keeps back by the places it was come to by."""
+        """Clear the pickup trip and schedule the walk back if the trip has a return route.
+        Start at the nearest waypoint on the route back from the level's weapon supply."""
         self.s.pop("take", None)
         back = list(t.get("back") or ())
         if back:

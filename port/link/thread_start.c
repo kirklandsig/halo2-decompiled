@@ -116,9 +116,10 @@ static unsigned int port_link_thread_open_faults(void)
 	return blocked ? blocked | PORT_LINK_THREAD_OPENED : 0;
 }
 
-/* The main thread's row, which start.cpp's main asks for. The runtime's constructor
-   has run by then, so the row says whether it gave the thread a stack for signals.
-   The signals the thread blocks are left as they are. */
+/* Record the main thread and whether it has an alternate signal stack.
+   The main function in start.cpp calls this after the runtime's constructor
+   runs. The runtime can keep a stack that is already in place.
+   Leave the thread's blocked signals unchanged. */
 void port_link_thread_main(void)
 {
 	stack_t now;

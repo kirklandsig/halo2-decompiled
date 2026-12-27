@@ -25,10 +25,14 @@ UNIT, VEHICLE, WEAPON = 0, 1, 2             # sorts of an object
 STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines and crates
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
 WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (vehicle_seat_can_take_unit)
-# a weapon's: the share of its charge that is spent, and its rounds, two numbers; and in its definition
-# (include/weapon_definition.h) its flags and the one of a weapon that another can be held beside; the magazines, the
-# triggers and the barrels, a count and a place each; the most rounds that a magazine holds loaded; a trigger's
-# behavior and its barrel, and the behaviors of one shot a pull; and a barrel's size and its recovery time in seconds
+# The weapon record holds the fraction of charge spent and two round counts.
+# The weapon definition (include/weapon_definition.h) holds the following fields.
+# FLAGS locates the flags. PAIRS marks a weapon the player can hold alongside another.
+# PARTS locates the count and address of each of the magazine, trigger and barrel lists.
+# LOADED locates the maximum number of loaded rounds in a magazine record.
+# BEHAVIOR locates the trigger behavior and the barrel number that follows it.
+# ONE_SHOT lists the behaviors that fire once per pull.
+# BARREL gives the size of a barrel record. RECOVERY locates its recovery time in seconds.
 CHARGE_SPENT, ROUNDS = 0x184, 0x22a
 FLAGS, PAIRS = 0x12c, 1 << 22
 PARTS, LOADED = 0x2c0, 0xa

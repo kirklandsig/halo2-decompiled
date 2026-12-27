@@ -14,7 +14,8 @@ WALK = ("pending", "search", "inside_since", "straight_fail", "no_way_said", "tr
 
 
 def ready_after_load(pos, prev_tick, tick):
-    """Return True once the unit has a position and two ticks show play advancing after a load."""
+    """Return True when the unit has a position and two tick readings show play advancing after a load.
+    The earlier tick must exceed 200. The later tick must advance by fewer than 300 ticks."""
     return pos is not None and prev_tick is not None and tick is not None and 200 < prev_tick < tick < prev_tick + 300
 
 

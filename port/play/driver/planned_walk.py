@@ -85,8 +85,11 @@ class PlannedWalk:
         self.later_stop()
 
     def way_planned(self, seconds, tick, pos, w):
-        """The planner's answer taken into the way: False while there is none, or again no floor for the same goal and
-        structure, or one for a place that a car has carried the unit away from meanwhile."""
+        """Read the planner's answer into w and return True when the caller can handle it this sample.
+        Return False while waiting. Discard the request if it times out or the answer arrives after
+        the unit moves too far from the starting point, as a car can carry it away.
+        If the planner again finds no floor for the same goal and structure, keep the answer but
+        return False. The caller handles it on the next sample."""
         s, key, structure = self.s, w["key"], w["st"]
         got = s["planner"].got(w["ask"])
         if got is not None and flat(pos, w["asked_from"]) > CARRIED_OFF:
@@ -113,9 +116,12 @@ class PlannedWalk:
         return True
 
     def no_floor(self, seconds, tick, reads, pos, w):
-        """The unit is off the level's floors: in the air, or held there by a scene, and the plan is asked
-        for again. Where it lies 900 ticks beside a ship or a wreck, from where no way leads out, it goes
-        back to the checkpoint; not where it only looks for a way to an enemy, while it waits on a car."""
+        """Retry the route when the planner finds no floor under the unit.
+        The unit may be in the air or a scene may hold it there. If it stays within half a unit
+        of the same spot for more than 900 ticks, try the last checkpoint. This can happen beside
+        a ship or a wreck with no way out.
+        Restart the timer after a gap of more than 200 ticks, during a scene or while seeking an
+        enemy, as the unit may be waiting on a car."""
         s, at = self.s, self.s.get("floorless")
         if not at or at[1] > tick or math.dist(at[0], pos) > 0.5 or tick - at[2] > 200 or self.scene_plays(reads) or \
                 is_foe(w["key"]):

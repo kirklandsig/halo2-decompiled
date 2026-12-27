@@ -18,12 +18,14 @@
    answers. It skips and counts pixels too close to a point sample's texel
    edge, a change in the comparison result or a rounding step.
 
-   Every fourth draw is a wild one: places without number or without end, very
-   far ones, a fourth coordinate that goes through 0, different filters near
-   and far, and the first map as the draw's own depth buffer, tested and now
-   and then written. The rule says nothing of those; the checksum printed takes
-   in every pixel of every draw and each such depth buffer, so all the ways of
-   drawing must print the same line.
+   Every fourth draw is a wild draw. It can use NaN, infinite or very large
+   coordinates, or a fourth coordinate that stays at zero or crosses zero.
+   Its magnification and minification filters can differ. In two of the
+   eight cases, the draw also uses the first map as its depth buffer if
+   the map is stored in rows. It tests the depth and sometimes writes it.
+   The reference calculation does not cover wild draws. The checksum
+   includes every pixel of every draw and every shared depth buffer, so
+   all ways of drawing must print the same line.
 
    Prints "shadow_maps: <draws> draws, <pixels> pixels, <passed> passed over,
    <lit> of them partly lit, <border> past an edge with a border, <wrong>
@@ -52,7 +54,7 @@ struct test_draw
 {
 	DWORD target[TEST_WIDTH * TEST_HEIGHT];
 	DWORD expected[TEST_WIDTH * TEST_HEIGHT];
-	BYTE known[TEST_WIDTH * TEST_HEIGHT];   /* Bit 1 marks a known result. Bit 2 marks red strictly between 0 and 1. Bit 4 marks a border read. */
+	BYTE known[TEST_WIDTH * TEST_HEIGHT];   /* Mask values are 1 for a known result, 2 for red strictly between 0 and 1, and 4 for a border read. */
 	int wild;
 	size_t depth;                /* the bytes of its depth buffer, at the start of its room */
 };
@@ -278,8 +280,11 @@ static void test_corners(struct port_triangle t[2], struct test_map const maps[3
 	}
 }
 
-/* what a pixel must be by the rule, from the maps that give its colour and
-   its alpha; the answer is what test_draw's known says of it */
+/* Computes the expected pixel from the color and alpha maps.
+   Returns zero if a sample, comparison or rounding decision is too
+   close to a boundary to check. In that case ignore *EXPECTED.
+   Otherwise *EXPECTED holds the packed pixel and the return value
+   contains the flags described in test_draw.known. */
 static BYTE test_expected(struct test_map const *of[2], double x, double y, DWORD *expected)
 {
 	double answer[2][4], parts[4];

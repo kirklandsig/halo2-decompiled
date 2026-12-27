@@ -227,8 +227,9 @@ void PORT_HOST_CALL port_gamepad_touch(int port, int touch)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-/* the presses that are over and that the game has not had: none from now on
-   (port_gamepad_film); a button still down stays so. Lock held */
+/* Clears all queued presses on both sources of every port for film playback.
+   A held button still counts because its current state stays unchanged.
+   The caller holds the input lock. */
 static void port_input_forget(void)
 {
 	int port, i;
@@ -578,14 +579,14 @@ static void port_input_register_exit(void)
 
 /* ---- who is player one ----
 
-   The game remembers for each of its ports which profile was played there
-   last, and offers that one first. The window opens before the game looks for its
-   gamepads, so the keyboard has the first port and a gamepad one behind it: a
-   player alone who took up the other of the two would be offered no profile. On a
-   console the player chooses the port; here the first press at the title does,
-   of start or A, which open it: whoever makes it, the keyboard or a gamepad, is
-   the game's first gamepad from then on, and the one that was first takes that
-   one's place.
+   The game remembers the last profile used on each port and offers it first.
+   Either the keyboard or a gamepad can get the first port. A player who
+   switches between them could lose the offer of that profile.
+
+   On the console the player chooses the port. Here the first press of Start
+   or A at the title chooses player one. If the keyboard or gamepad that
+   sends the press is in another seat, it trades places with the one in
+   the first seat. The new order stays in effect.
 
    Until then the game reads the others as still, since it must not see the
    press where it came. Any other button chooses nothing (a click into the window
@@ -787,7 +788,8 @@ BOOL WINAPI port_XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insert
 }
 
 /* Returns the game's port number, or -1 for an invalid device handle.
-   The handle stores the port number plus one. */
+   The handle table stores the port number plus one in the device's
+   object field. */
 static int port_device_seat(HANDLE device)
 {
 	void *object = port_handle_object(device, PORT_HANDLE_DEVICE);

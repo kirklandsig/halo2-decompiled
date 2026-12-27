@@ -75,14 +75,23 @@ class Registers:
         self.code, self.known = code, {}
 
     def taken_by(self, start):
-        """the registers that a function reads before it writes them; none for one that calls itself on the way"""
+        """Return the mask of registers the function can read before writing them.
+        A lookup for a function still under analysis returns zero to break the recursion.
+        The completed analysis replaces that temporary answer.
+        """
         if start not in self.known:
             self.known[start] = 0
             self.known[start] = self.work_out(self.code.get(start, ()))
         return self.known[start]
 
     def work_out(self, code):
-        """what the code needs at its start: from the end backwards, until nothing changes any more"""
+        """Return the mask of registers needed on entry to the function.
+
+        needed[i] holds the registers needed before instruction i. Combine the needs
+        of all possible next instructions, remove the registers this instruction
+        writes, and add the ones it reads. Scan backward until no mask changes
+        because a jump can lead back to an earlier instruction.
+        """
         places = {address: i for i, (address, _, _) in enumerate(code)}
         for_itself = pushes_for_itself(code)
         steps = [(0, 0, (i + 1,)) if i in for_itself else self.step(word, operands, places, i)

@@ -109,8 +109,10 @@ struct port_script_step
 	int resolved;    /* its time is known: at */
 	double at;       /* seconds after the script's start, reads, ticks or
 	                    levels */
-	int anchor;      /* not resolved yet: the step whose making sets the
-	                    time (its index), offset later in this clock */
+	int anchor;      /* Index of the earlier step, or -1 for none.
+	                    A relative time uses its scheduled time on the
+	                    same clock or its completion time on another.
+	                    A screen or player wait can start once it finishes. */
 	double offset;
 	/* a step that waits for a screen or for players: its time is the
 	   game's read that finds them, known only then */

@@ -86,7 +86,9 @@ static inline __attribute__((always_inline)) DWORD test_select_product(DWORD out
 	return (output & ~0xf00u) | (destination << 8) | TEST_SELECT_PRODUCT;
 }
 
-/* a random draw whose program mostly chooses between two products by R0's alpha; whether it does */
+/* Builds a random draw and gives each RGB and alpha output a chance to
+   select one of two products using R0's alpha. Returns true if any output
+   selects a product. BY_HIGHEST selects the high bit instead of the low bit. */
 static unsigned test_choosing_draw(unsigned by_highest)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;

@@ -128,8 +128,8 @@ static void set_voice(LPDIRECTSOUNDBUFFER b)
     CHECK(IDirectSoundBuffer_SetFilter, !memcmp(&test_buffer_voice(b)->filter, &filter, sizeof(filter)));
 }
 
-/* A source's settings count from the commit on, but for the one that asks for
-   it at once. */
+/* Checks when the source settings take effect. The Doppler factor changes
+   immediately. The other settings wait for CommitDeferredSettings. */
 static void set_source(LPDIRECTSOUND sound, LPDIRECTSOUNDBUFFER b)
 {
     DSI3DL2BUFFER environment = {};

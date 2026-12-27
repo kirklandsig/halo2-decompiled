@@ -85,9 +85,11 @@ static unsigned long port_window_title_handed(int source)
 	return port_window_frames_handed() + (source == PORT_WINDOW_AT_FRAME);
 }
 
-/* With a close on its way (1) the title says once what the game still does before it ends,
-   and nothing else after that. An answer within a long frame gives it too: the picture says
-   nothing then */
+/* Return 1 while a close is pending so no other title replaces the
+   closing message. Try once to show what the game still has to do,
+   even if the backend rejects the title. An answer during a long
+   frame can make this attempt too, when the picture gives no news.
+   Return 0 when no close is pending. */
 static int port_window_title_closing(void)
 {
 	const char *words = port_window_closing_words();

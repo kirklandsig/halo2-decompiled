@@ -186,9 +186,12 @@ class LinkRun:
         interrupts, send one to the link, which ends the run as at its time limit.
         For a Windows game or no game yet, signal the link's process group.
 
-        On the second request, repeat the interrupt if the link or the Windows
-        game's group received the first one. Otherwise send the group a termination
-        signal. Further requests also send the group a termination signal."""
+        On the second request, repeat the interrupt if the first request
+        targeted the link alone or its group for a Windows game.
+        A Windows game on Wine's own desktop may be outside that group.
+        If the first request targeted the game alone or found no game,
+        send the link's group a termination signal. Further requests also
+        send the group a termination signal."""
         self.handled = count
         first = count == 1
         game = running_game(self.link.pid, self.out) if first else None

@@ -112,7 +112,7 @@ def goal_now(driver):
 
 
 def stand_still(driver, *more):
-    """What waits in the script dropped, both sticks let go, and then the lines MORE."""
+    """Cancel pending script commands, release both sticks and then send the commands in MORE."""
     driver.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", *more])
 
 

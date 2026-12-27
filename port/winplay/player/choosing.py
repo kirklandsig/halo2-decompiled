@@ -108,8 +108,10 @@ class Choosing:
         return Choice(0 if near or self.goals() else 1, w.rank, far is None, far or 0.0, w.script, w.volume, box, w.row)
 
     def left_alone_again(self, wanted, second, r):
-        """Return a single choice in a list for the first skipped wait that can be retried, or None.
-        The caller tries this when no other wait is near. The wait needs a route in the way file."""
+        """Return a list with the first skipped wait eligible for another try, or None.
+        The wait needs a route in the way file. With goals, the caller tries this only when
+        there are no choices. Without goals, no choice may have a nearby route or a box
+        within WAY_ELSE of the unit."""
         for w in wanted:
             wait = (w.script, w.volume)
             if wait not in self.left or wait in self.passed or self.again.get(wait, 0) >= WAY_AGAIN or \
@@ -233,7 +235,10 @@ class Choosing:
             self.hop["out"] = True
 
     def nothing_to_go_for(self, view, pad, now, second, r, threads, tests, choices, late):
-        """No wait can be gone for: the way walked on, a squad's end stood for, or the unit kept where it is safe."""
+        """Choose what to do when the player cannot start another wait.
+        Leave rejected choices for the next turn. Otherwise continue the current route if possible.
+        While an "after" rule delays a wait, hunt nearby enemies or look for them.
+        With no delayed wait, seek safety, try the route again or wait for a squad to die."""
         if choices:
             return
         if self.kept is not None and "through" in self.kept and self.follow_through(view, pad, now, second, r):

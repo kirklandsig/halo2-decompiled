@@ -296,8 +296,9 @@ void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons,
 unsigned port_evdev_down(const struct port_evdev_pad *pad);
 /* looks at what a pad's last report has pressed */
 void port_evdev_look(struct port_evdev_pad *pad);
-/* gives a port to each program's pad with a press that no real pad has shared
-   in time; whether a press is still looked at */
+/* Tries to claim a port for each virtual pad that has none once its press
+   goes unmatched by a physical pad long enough. Returns 1 if any press
+   still awaits a match, or 0 otherwise. */
 int port_evdev_settle(void);
 
 /* ---- gamepad_evdev_halves.c ---- */
@@ -311,8 +312,9 @@ int port_evdev_edge_button(const struct port_evdev_pad *pad, int code);
 /* Assigns port to the gamepad and its other half, if present.
    Pass -1 to clear the assignment. */
 void port_evdev_put(struct port_evdev_pad *pad, int port);
-/* who a gamepad is, by which its port knows it again; of two halves always the
-   same one. NULL for a stream that is no device */
+/* Returns the identity used to recognize a gamepad when it reconnects.
+   A pair uses the right half's identity. A whole pad or an unpaired half
+   uses its own. Returns NULL for a stream that is not a device. */
 const struct port_evdev_identity *port_evdev_who(const struct port_evdev_pad *pad);
 /* puts the state of the other HALF to a half's */
 void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4]);

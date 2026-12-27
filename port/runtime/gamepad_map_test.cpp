@@ -233,7 +233,9 @@ static bool report(int fd, HANDLE pad, DWORD *counter)
 	return next_state(pad, counter);
 }
 
-/* waits for the game to see the next device change, at most two seconds */
+/* Returns true when the game reports a device change and puts the port
+   masks in *insertions and *removals. Tries up to 2000 times and sleeps
+   one millisecond after each unsuccessful try. */
 static bool device_change(DWORD *insertions, DWORD *removals)
 {
 	for (long i = 0; i < 2000; i++)
@@ -345,7 +347,10 @@ static bool triggers(BYTE left, BYTE right)
 
 enum { PORTS_1_AND_2 = (1u << 1) | (1u << 2) };
 
-/* waits until the pads of these ports are gone from the game, at most two seconds */
+/* Returns true when the game reports removals from exactly the ports
+   in the mask, one bit per port. A removal from any other port makes
+   the check fail. Tries up to 2000 times and sleeps one millisecond
+   when the game reports no change. */
 static bool take_out(DWORD ports)
 {
 	DWORD insertions, removals;

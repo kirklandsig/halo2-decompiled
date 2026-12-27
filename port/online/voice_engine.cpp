@@ -4,6 +4,10 @@
    itself is the host side's (online_host.h, "the headset" and "the speakers").
    port/platform/xhv.h says what the game needs of each answer.
 
+   Start with XHVEngine::DoWork for local chat, headset changes and voice
+   mail. For a frame from another PC, follow SubmitIncomingVoicePacket
+   into port_voice_take to see how the engine puts frames in order.
+
    A frame is 10 bytes for 20 ms of talk: the one size that the game queues
    (voice_channels_add_packet 0x56130), and it sends them whole. The first byte
    is the engine's running number for the port, which comes round at 256. The
@@ -140,10 +144,14 @@ static port_voice_remote *port_voice_find(const XUID *xuid)
    each talker the number that is played next.
    - A frame with that number is played at once, and then those that waited for
      it, as far as they follow each other.
-   - A frame that comes early waits. When it has waited for
-     port_voice_wait_milliseconds, or less than port_voice_left_least
-     milliseconds of the talk are left to play, the missing numbers are given up,
-     and the host side is told of each within the talker's allowance.
+   - An early frame waits for the missing frames before it. If its number
+     falls beyond the queue's 16 places, the engine first advances through
+     the oldest places until the frame fits. It plays any frames there
+     and gives up the missing numbers.
+   - The engine also gives up missing numbers when a frame has waited
+     port_voice_wait_milliseconds or active playback has less than
+     port_voice_left_least milliseconds left. It tells the host side
+     about each missing number within the talker's allowance.
    - A frame whose place has gone is dropped.
    - The first frame, the first after port_voice_silence_milliseconds without
      one, and one too far from the expected number begin a new run. Numbers do
@@ -302,9 +310,10 @@ static void port_voice_take(port_voice_remote *entry, unsigned char number, cons
    Playing. DoWork hands a buffer's frames to the host side, one every 20 ms, for
    the port's headset, or for the speakers when the game forces it
    (voice_play_voice_mail 0x538e0: the player chose them or cannot talk).
-   VoiceMailStopped (0x55680) comes at the end or from VoiceMailStop. A buffer in
-   another format fails, as offline, and the game then never marks the port as
-   playing. */
+   The engine calls VoiceMailStopped (0x55680) when playback ends, when
+   VoiceMailStop stops it or when another playback replaces it. A buffer
+   in another format fails, as it does offline. The game then never marks
+   the port as playing. */
 
 /* the recording ends: the header goes in and the game hears how long and
    how big it is */
@@ -337,7 +346,11 @@ static void port_voice_mail_finish(DWORD port)
 		port_voice.callback->VoiceMailDataReady(port, count * PORT_VOICE_FRAME_MILLISECONDS, port_voice_mail_header + data);
 }
 
-/* the frames of a buffer in the port's own format: false for any other */
+/* Finds the voice mail frames in the port's own format. Returns true
+   with *frames pointing into the caller's buffer and *count set to the
+   number of complete frames. If the data chunk extends past the buffer,
+   only the complete frames in the buffer count. Returns false for
+   another format or if it cannot find the data chunk. */
 static bool port_voice_mail_read(const BYTE *data, DWORD size, const BYTE **frames, DWORD *count)
 {
 	if (size < port_voice_mail_header || memcmp(data, "RIFF", 4) || memcmp(data + 8, "WAVE", 4) || memcmp(data + 12, "fmt ", 4))
@@ -485,8 +498,10 @@ HRESULT __stdcall XHVEngine::GetLocalTalkerStatus(DWORD port, XHV_LOCAL_TALKER_S
 /* ---- the talkers of other PCs ----
    The game registers each player elsewhere that can talk, by the player's index
    as the id (voice_update_remote_talker 0x54410), after it has looked for the id
-   in the list, which gives the ids back whole. Registering fails when as many are
-   there as the game asked for, 15; unregistering never does. */
+   in the list, which gives the ids back whole. Registering a talker
+   already on the list succeeds. Adding a new one fails when the list
+   reaches the limit the game requests, 15 in mode 2, or the engine's
+   limit of 30. Unregistering always succeeds. */
 
 HRESULT __stdcall XHVEngine::GetRemoteTalkers(DWORD *count, XUID *talkers)
 {

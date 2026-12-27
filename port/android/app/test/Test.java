@@ -179,8 +179,8 @@ public class Test {
         assert GameFiles.installed(game).packs().size() == 2;
     }
 
-    // Space left after the reserve can be negative. A reported size
-    // near the long limit must never turn the shortfall negative too.
+    // Check that a file size near Long.MAX_VALUE cannot make the shortfall negative.
+    // Subtracting the reserve can leave less than zero bytes available.
     private static void checkSpaceOverflow(Copy copy) throws IOException {
         Folder huge = new Folder();
         huge.files.put("content/one/patch.lvl", new byte[] {1});
@@ -294,9 +294,9 @@ public class Test {
         System.out.println("PASS map packs with the game's files, added later and kept");
     }
 
-    // A pack with several maps has a second file for later versions of the
-    // game. Every file of it comes along. One that is there already and is
-    // added again is the same afterwards.
+    // Check that adding the same packs twice preserves the file names and sizes
+    // of the pack with five maps and leaves the pack count unchanged on the second pass.
+    // The pack includes patch_v3.lvl for later versions of the game.
     private static void severalMaps(Copy copy, File game) throws IOException {
         String[] names = {"patch.lvl", "patch_v3.lvl", "ContentImage.xbx", "contentmeta.xbx",
                 "First.map", "second.map", "third.map", "fourth.map", "fifth.map"};
@@ -355,8 +355,9 @@ public class Test {
         System.out.println("PASS packs where the game finds them, and why a folder is left out");
     }
 
-    // Every place of a stick goes on as the pad gives it, near the middle too.
-    // The game takes its dead zone away, and a second one would cost it speed.
+    // Check that all four stick axes preserve every signed 16-bit value
+    // after the pad reverses the Y axes. The game applies its own dead zone.
+    // A second dead zone would reduce the range of speeds near the center.
     private static void stickPlaces(Pad pad) {
         for (int number = -32768; number <= 32767; number++) {
             float place = number / (number < 0 ? 32768f : 32767f);
@@ -415,7 +416,8 @@ public class Test {
         assert Bridge.start("/game/🎮", "/saves", settings) == 0;
     }
 
-    // Check the settings of a player who tilts the phone before the first choice and after one, and return the chosen ones.
+    // Check the default tilt settings and the report text before and after a choice.
+    // Return the settings for aiming while zoomed at speed 2.5 with vertical motion reversed.
     private static String[] tiltSettings() {
         TiltChoice tilt = new TiltChoice();
         assert Arrays.equals(tilt.settings(), new String[] {"HALO2_PORT_TILT_AIM", "off", "HALO2_PORT_TILT_AIM_SPEED", "1.0",

@@ -1,5 +1,12 @@
-/* port/graphics/graphics_plan.h: what the files of the software drawing's pixel
-   stage share with each other and with no one else:
+/* port/graphics/graphics_plan.h defines the data and operations shared by the
+   software renderer's pixel stage and the texture decoder.
+
+   Start with struct port_pixel_plan. It holds the work done once per draw.
+   Follow stages for the color program and textures for the texture reads.
+   See struct port_plan_band for the registers and checks each drawing
+   thread keeps for its band.
+
+   The files that use these definitions are
 
      graphics_pixel.c       a draw's state, and a pixel's texture stages, tests and
                             blend step by step, one pixel at a time: the plain
@@ -456,8 +463,9 @@ struct port_plan_texture
 	int own;
 	/* the parts whose bytes are signed numbers, as a pair's may be (a bit each) */
 	int signs;
-	/* the parts a later stage's dot product or the alpha kill reads of
-	   this stage's texel (a bit each), whatever the combiners read */
+	/* One bit per texel component needed for a later stage's dot product,
+	   the water's shifted texture lookup or the alpha kill test.
+	   These components are needed even if the combiners ignore them. */
 	int fed;
 	/* the address modes past the clamp and the wrap on a power of two: 1,
 	   the border along u; 2, along v; 8, along a volume's w; 4, one the

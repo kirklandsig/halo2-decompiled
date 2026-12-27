@@ -285,9 +285,11 @@ IN_LIBRARY = [(0xf000061a, 0x7f0ff000, dict(gs=0, eax=0x10, ebx=0xf0001000, esi=
 
 @check
 def fault_in_host_library():
-    """The host's record of a fault that ends the process by a signal is read as counts and places and holds none of the
-    process's memory: where the faulting thread's instruction, the address at fault and the stack pointer lie (here in a host
-    library's code, on a thread whose stack ran out), and which of the threads it was."""
+    """Check how the report identifies the thread whose fault ends the process and locates three addresses.
+    The instruction is in a host library. The thread runs out of stack space. Its stack pointer
+    and the address at fault both lie just below the stack, outside any mapped range.
+    The record gives counts and locations and keeps none of the process's memory.
+    The host's own pages count separately."""
     with FaultStage() as s:
         got, text = s.words([(0xf0012345, 0x7effffe0), (0x402000, 0x7f080000), (0x20000100, 0x7f090000), (0xf0000010, 0x7f0a0000)],
                             1, 0x7effffdc)

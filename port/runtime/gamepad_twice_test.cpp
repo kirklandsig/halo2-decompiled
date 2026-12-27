@@ -4,8 +4,9 @@
    come through a socket, or it is a pseudo-terminal (pty) in the folder that the backend
    searches, and this test answers what the backend asks of it by ioctl
    (test.py has the linker's --wrap hand those calls over, HOST_IOCTL). The
-   test chooses the time that each event carries, so no result depends on how
-   busy the PC is.
+   test sets each event's timestamp, so a busy PC cannot change the time
+   between two presses in the event records. The test still gives the
+   backend a limited time to report each change.
 
    Start at main for the order of the checks. The first run tests the
    device search, then uses timed presses to tell a copy from another
@@ -202,8 +203,8 @@ static void both(stand_in *pad, stand_in *copy, long when, long later)
 
 static const char *const g_call = "port_evdev_attach";
 
-/* the folders of the devices and of the kernel's list of them; the first is
-   the one that is searched */
+/* Creates the device folders under ROOT and tells the backend to search
+   ROOT/dev/input. ROOT/sys/class/input holds the kernel's list of devices. */
 static void made_folders(const char *root)
 {
 	static const char *const folders[] = {"/dev", "/dev/input", "/sys", "/sys/class", "/sys/class/input"};
@@ -461,8 +462,10 @@ static void check_kept_after_another(stand_in *in_port[4])
 	told(0, 1, 3000);
 }
 
-/* a program's pad that plays, a friend's, and last the one that the program's is a copy of. The friend presses a few
-   times just when the player does */
+/* Checks that the real pad takes its copy's port and the friend's pad
+   keeps its own. The copy plays first. The friend's pad connects next,
+   then the real pad. The friend presses at the same time as the player
+   for a few rounds. */
 static void check_friend(void)
 {
 	stand_in *asleep = make(0x045e, 0x0b20), *copy = make(0x28de, 0x11ff), *friends = make(0x045e, 0x0b13), *pad = make(0x045e, 0x0b20);

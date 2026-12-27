@@ -114,8 +114,11 @@ def symbols(program):
 
 
 def plain(name):
-    """A function's name as the source has it. The compiler writes ?name@@... or _name@8, and the link one of its
-    LINK_NAME_CHARS (port/linker/link_copies.py) for each @, "~" as a rule."""
+    """Extract the function name from a compiler or linker symbol.
+    The compiler writes names such as ?name@@... and _name@8. The linker can replace each @
+    with a character from LINK_NAME_CHARS in port/linker/link_copies.py.
+    For names starting with ?, recognize @, a period, ~ or # as the separator.
+    For other names, strip leading underscores and split at @, ~ or #."""
     found = re.match(r"\?+(\w+)[@.~#]", name)
     return found.group(1) if found else re.split("[@~#]", name.lstrip("_"))[0]
 

@@ -95,7 +95,8 @@ def planner_for(games, lobby, plan):
 
 
 def tap_through(planner, screens):
-    """The planner asked twice a second until it is past its first step or gives up, 400 s at most; the second then."""
+    """Run the planner twice a second until it finishes its first step, gives up or reaches 400 seconds.
+    Return the simulated time of the next poll, half a second after the last call."""
     t = 0.0
     while planner.index == 0 and planner.stopped is None and t < 400:
         planner.step(t, screens if len(planner.game.stack) == 1 else ("another",), [])

@@ -270,8 +270,10 @@ static void shader_step(struct shader_read const *s, uint32_t op, uint32_t const
 	}
 }
 
-/* WATCH_LEAST accepts only Shader (1) and InputAttachment (40).
-   For capabilities tied to a device feature, check that the backend enabled it. */
+/* Check whether the shader can use a SPIR-V capability on this device.
+   If the capability requires a device feature, check that the backend enabled it.
+   WATCH_LEAST accepts only Shader (1) and InputAttachment (40).
+   Subgroup capabilities require Vulkan 1.1 or later. */
 static void shader_capability(uint32_t capability)
 {
 	static struct { uint32_t capability; int feature; } const features[] = { { 2, F_GEOMETRY }, { 3, F_TESSELLATION },

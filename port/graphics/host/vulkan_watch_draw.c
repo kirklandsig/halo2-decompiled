@@ -435,7 +435,9 @@ static int check_buffer_descriptor(uint32_t type, VkDescriptorBufferInfo const *
 	return 1;
 }
 
-/* Check every write and refuse the whole update if any set or resource is gone. */
+/* Check every write. Return 1 to allow the update or 0 to refuse the whole update
+   if a set or resource is gone. Errors in usage, layout or byte range alone do not
+   prevent the update. */
 static int check_descriptor_writes(uint32_t n, VkWriteDescriptorSet const *w)
 {
 	uint32_t k;

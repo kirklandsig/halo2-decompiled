@@ -119,8 +119,9 @@ def armoured_is_no_creature():
 
 @check
 def armoured_passed():
-    """With something in hand it is run past too, on the way to a volume, once nobody else is near to fight. The pair of the
-    twelfth level's last hall is known as armoured at its goals, and stays so whatever harm it comes to."""
+    """Check that a unit with ammunition runs past an armored enemy on its way to a volume
+    once no other enemy is nearby. At the goals in the last hall of level 12, the driver
+    recognizes the armored pair and keeps that designation even after they take damage."""
     f = Fight()
     d, goal = f.unit, min(armoured.KNOWN)
     pair = Actor(5, armoured.KNOWN[goal][0], 3, (1.0, 0.0, 0.0), 3, 0.8)

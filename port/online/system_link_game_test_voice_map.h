@@ -430,9 +430,11 @@ static void voice_frame(long own, bool placing)
 
 /* ---- what the turns must show ---- */
 
-/* Counts whole turns by talker and distance. For each group, heard counts
-   turns when this copy hears the talker, shown counts turns when the game
-   marks the talker as speaking, and silent counts turns when neither happens.
+/* Counts whole turns by talker and distance. A turn counts as heard if
+   this copy receives more than nine in ten expected voice frames. It counts
+   as shown if the game marks the talker as speaking in more than half the
+   game frames during speech. It counts as silent only if this copy hears
+   no frames and the game never marks the talker as speaking during speech.
    The changed and swapped frame counts also include incomplete turns. */
 struct s_voice_sum
 {
@@ -613,7 +615,9 @@ static void voice_report(long own, bool placed)
 	for (long k = 0; k < voice_turn_count; k++)
 	{
 		const s_voice_turn *turn = &voice_turns[k];
-		/* not cut short by the end of the frames, and with 20 frames a second */
+		/* A whole turn needs an average of at least 20 game frames per second
+   of scheduled speech and at least one frame a second or more after
+   speech ends. */
 		bool whole = turn->frames * 1000 >= (VOICE_TALK_TO - VOICE_TALK_FROM) * 20 && turn->quiet > 0;
 		if (!turn->begun)
 			continue;

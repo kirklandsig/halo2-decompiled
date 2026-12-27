@@ -210,8 +210,8 @@ def third_level_route_joins():
 
 @check
 def lines_from_the_racks():
-    """From every rack of volume 17's room, a goal behind or two, a line leads on through the
-    doorway and not the wall."""
+    """Check that the routes to goals 41 and 40 come close to every rack in the room at volume 17.
+    For goal 40 the nearest route must also pass through the doorway to avoid the wall."""
     for way in level3.ROWS_17 + level3.ROWS_17S:
         def distance_to_rack(line):
             """Return the shortest horizontal distance from a waypoint to this rack."""

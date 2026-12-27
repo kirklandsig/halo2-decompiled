@@ -219,8 +219,10 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
 struct stand_in_position { uint32_t kind, samples, unused; };
 enum { position_in_samples = 2 };
 
-/* This device gives blocks back before the sound reaches the headset.
-   The position counts only the frames already heard. */
+/* Reports how many frames the listener has heard with a headset delay.
+   The device gives blocks back before their sound reaches the headset.
+   Returns answer_bad if the delay is zero, the device or record size is
+   wrong, or the caller asks for a position in units other than samples. */
 unsigned __stdcall stand_in_position(void *device, struct stand_in_position *time, unsigned size)
 {
     unsigned long later = headset_ms();

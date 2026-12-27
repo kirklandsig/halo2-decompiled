@@ -67,9 +67,11 @@ static bool voice_is_off(long player)
 	return (voice_get_session_player_flags(player) >> _voice_player_turned_off_bit & 1) != 0;
 }
 
-/* Makes a controller's mute list: that player, or nobody (NONE). The game reads
-   it in its next frame, and only for a player signed in with an account, so the
-   player is one until the caller calls mute_list_read after that frame */
+/* Sets the controller's mute list to contain just player, or clears it
+   if player is NONE. The game reads the list in the next frame only
+   if the local player has a signed-in account. This function sets the
+   local controller's account flag. The caller must call mute_list_read
+   for the same controller after that frame to clear the flag. */
 static void mute_list(long player, long controller = 0)
 {
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();

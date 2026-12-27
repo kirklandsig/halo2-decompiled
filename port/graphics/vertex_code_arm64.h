@@ -156,7 +156,8 @@ static int port_state_row(int row)
 	return row >= PORT_ROW_POSITION && row < PORT_ROW_POSITION + 4 ? PORT_ROW_OUTPUT + row - PORT_ROW_POSITION : row;
 }
 
-/* an operand's part, its place among the rows as the plan has it (bytes) */
+/* Returns the value number for one part of an operand, with its sign reversed if requested.
+   The plan gives the part's location as a byte offset from the start of the rows. */
 static int port_step_part(struct port_state const *s, unsigned short const place, int const negated,
 	int const constant[4])
 {
@@ -740,7 +741,9 @@ static uint32_t port_a64_of(int op)
 	}
 }
 
-/* a value's instructions, and its register */
+/* Writes the instructions for value k and records which register holds it.
+   Each operand stays in a register until the instruction can safely reuse it.
+   A call loads all its live results, so the result entries need no instructions of their own. */
 static void port_value_emit(int k)
 {
 	struct port_values *p = &port_values;

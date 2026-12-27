@@ -166,7 +166,8 @@ class Asked:
 
 
 def heard(player, game):
-    """The player's lines go to the made-up game too."""
+    """Replace the player's say method so it also sends each line to the made-up game.
+    Return the same player."""
     say = player.say
 
     def send_lines(*lines):

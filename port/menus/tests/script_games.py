@@ -27,10 +27,11 @@ class LobbyRules:
     type and the game options, and then the switch to a campaign (c_squad_setting_list). X is refused wherever the
     lobby's focus is: it can interrupt the session's countdown (session_lobby_interrupt_countdown).
 
-    A gamepad that is not signed in gets its own sign-in by A (c_session_lobby_screen::handle_event), which starts
-    nothing. It is signed in from its first press on a profile's choice or name until its B on the lobby
-    (session_lobby_back_pressed) or the sign-out dialog's first choice. A signed-in one's A or start is refused, and
-    after its move or its B nobody knows the lobby's focus.
+    On another gamepad, A opens sign-in if the pad is signed out (c_session_lobby_screen::handle_event).
+    This starts no game. The rules count the pad as signed in from its first press on the profile list or
+    name keyboard until B on the lobby (session_lobby_back_pressed) or the first choice in the sign-out dialog.
+    The rules refuse A or Start on the lobby from a signed-in pad. A move from that pad makes the lobby
+    focus unknown. B on the lobby from any other pad makes the focus unknown even if the pad is signed out.
 
     MEANT: the script starts a game on purpose, so A on the start entry is no problem."""
 

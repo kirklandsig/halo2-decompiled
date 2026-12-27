@@ -36,6 +36,7 @@ FREE = dict(offer=body.FREE_SEAT, target=5)
 ON_ITS_BACK = dict(offer=body.TURN_OVER, target=5, watched=5, roof=-0.9)
 OTHER_OFFER = 1
 # Each row gives a name, a rule and the readings before, during and after a successful press.
+# A rule returns None for success or a message explaining the failure.
 # The last tuple gives alternative final readings the rule must reject with a default reading during the press.
 RULES = (
     ("W", rules.goes(1, 0), {}, {}, dict(place=(0, 1, 0)), ({}, dict(place=(0, -1, 0)), dict(place=(1, .2, 0)))),

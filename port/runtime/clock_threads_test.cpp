@@ -97,9 +97,12 @@ static __int64 time_stamp(void)
 	return (__int64)(((unsigned __int64)high << 32) | low);
 }
 
-/* The runtime puts a call in the instruction's place (port_time_stamp_in_place). That has to leave everything but edx and
-   eax as it was: checked are four registers, the carry, a value on the x87 unit's stack and a vector. The words the block
-   uses are no locals, since the compiler may find those by a register that the block changes */
+/* Return true if the time stamp read preserves the four registers tested,
+   the carry flag, a value on the x87 stack and a vector.
+   The runtime replaces rdtsc with a call to port_time_stamp_in_place.
+   That call must preserve everything except edx and eax.
+   The assembly uses static storage because the compiler may use a register
+   that the block changes to address a local variable. */
 static unsigned long before[4] = { 0x11111111, 0x22222222, 0x33333333, 0x44444444 }, after[4], carry, one;
 static float vector[4] = { 1.5f, -2.25f, 1.0e10f, -0.0f }, kept[4];
 
@@ -244,8 +247,9 @@ static long fill_queue(HANDLE thread)
 	return expected;
 }
 
-/* Wait up to 10 seconds for the worker to finish all the tasks.
-   Check the completed task count and the sum of the task values.
+/* Poll the worker's completed task count and check it and the sum of the task values.
+   Stop polling when all tasks are done or 10 seconds have elapsed.
+   Each poll waits for the count mutex without a time limit.
    Call SwitchToThread between polls as the game does when it checks
    a task's done flag. */
 static void wait_for_queue(long expected)
@@ -279,7 +283,10 @@ static void test_refused_releases(HANDLE small)
 	TEST_CHECK("ReleaseMutex", "reports a release without ownership", GetLastError() != 0);
 }
 
-/* a thread that takes tasks out of a queue, as the game's worker does */
+/* Check that the worker processes the queued tasks and that the mutex
+   protects a counter both threads increment. Also check thread IDs,
+   refused releases and handle closure. The worker function takes tasks
+   from the queue as the game's worker does. */
 static void test_queue()
 {
 	DWORD main_id = GetCurrentThreadId();

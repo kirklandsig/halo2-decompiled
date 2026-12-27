@@ -89,9 +89,11 @@ class Disk:
         apply_changes(self.entries, changes)
 
     def take(self, call, number, first, second, path, to, data):
-        """Apply one record. For a campaign or profile, first and second are
-        the last save begun and the last one reported complete, cleared to
-        zero before deletion. For a write they are the offset and byte count."""
+        """Apply one record. For a campaign or profile, first is the number
+        of the last save begun. Second is the number of the last save
+        reported complete. Before deletion, only second becomes zero.
+        The file may then be missing, but it must be whole if it survives.
+        For a write, first and second are the offset and byte count."""
         if call in self.told:
             self.told[call] = (first, second)
         elif call == "open":

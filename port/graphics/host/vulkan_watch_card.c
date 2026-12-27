@@ -235,7 +235,9 @@ static struct cards
 	struct card cards[CARDS_MOST];
 } card_lists[CARD_LISTS];
 
-/* the devices that the settings name now: at the start, once one was lost, or some time after that */
+/* Fill the instance's device list from WATCH_CARDS. After the first device loss, use
+   WATCH_CARDS_LOST if set. WATCH_CARDS_BACK gives a delay in milliseconds from that loss,
+   followed by a colon and the list to use once the delay expires. */
 static void cards_read(struct cards *list)
 {
 	static struct { char const *name; uint32_t type, device; } const types[] = {
@@ -664,7 +666,8 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 			queue.queueFamilyIndex = 0;
 			info.pQueueCreateInfos = &queue;
 		}
-		/* the least card has the first feature alone, which every card has, and no extension */
+		/* Under WATCH_LEAST, report any request for an extension or for a feature
+   beyond the first one. Every card has that first feature. */
 		if (option_least && i->pEnabledFeatures)
 		{
 			VkBool32 const *asked = i->pEnabledFeatures;

@@ -37,9 +37,15 @@
 /* null in a test's program without map_packs.c */
 #pragma weak port_map_pack_start
 
-/* A save creates its folder and writes several files on a worker thread.
-   Wait through short gaps between writes. Stop admitting new writers
-   after a second and bound the whole wait in case the disk stalls. */
+/* Wait at shutdown for writes to finish. A save creates its folder and
+   writes several files on a worker thread, so allow short gaps between
+   writes. When no writes remain and saves have been quiet long enough,
+   stop waiting. If no save has finished yet, no quiet period is needed.
+
+   Shut out other writers when the wait ends or after one second,
+   whichever comes first. The thread ending the program may still write.
+   Once other writers are shut out, wait only for work already in progress.
+   Limit the whole wait to three seconds in case the disk stalls. */
 #define PORT_WRITING_QUIET_MS 250
 #define PORT_WRITING_NEW_MS 1000
 #define PORT_WRITING_MOST_MS 3000

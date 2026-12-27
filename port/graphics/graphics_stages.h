@@ -258,16 +258,19 @@ void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const
 
 /* ---- what the raster stage asks of the pixel stage (graphics_plan.c, graphics_wide.c) ---- */
 
-/* the inputs a draw's spans read, as port_pixel_plan_wide answers them after its
-   first bit: the first colour, the second, and each stage's third coordinate (a
-   bit a stage from this one up) */
+/* port_pixel_plan_wide returns 0 if the plan shades one pixel at a time.
+   Otherwise it sets bit 0 and marks the inputs the span reads. V0 and V1
+   mark the first and second colors. Shift PORT_WIDE_READS_R left by the
+   stage number to test for that stage's third texture coordinate. */
 #define PORT_WIDE_READS_V0 2u
 #define PORT_WIDE_READS_V1 4u
 #define PORT_WIDE_READS_R 16u
 /* a pixel's alpha where a texel's alpha of 0 leaves the pixel out: a value that
    is NaN, of a kind no sum, product or bound ever makes */
 #define PORT_PIXEL_LEFT_OUT 0x7fa05a5au
-/* port_pixel_plan_near's bits for a cube map's stages, so much further up */
+/* port_pixel_plan_near marks stages that can use texture level 0 throughout
+   the box, including its edges. A flat texture uses bit stage. A cube map
+   uses bit stage + PORT_LOD_NEAR_CUBES. For a clear bit, decide per pixel. */
 #define PORT_LOD_NEAR_CUBES 8
 /* a span's levels of detail are a vector a stage, and after the four stages'
    three more a stage for those that take several reads: each lane's count (a

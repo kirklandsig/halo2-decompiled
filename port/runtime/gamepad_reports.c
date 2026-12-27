@@ -169,11 +169,12 @@ int port_report_begins(const struct port_report_pad *pad)
 	return !pad->spoke && port_report_is_new(pad);
 }
 
-/* Whether a pad that comes before this one in the system's list has its port
-   still to come. Pads that are there together, as at the program's start, are
-   ready in any order, and each player is to have the same number at every
-   start. (One that waits in line may be silent until its next press, so nobody
-   waits for it longer than for a new one) */
+/* Return 1 if an earlier table entry is still starting or waiting for
+   a port within its startup time limit. An empty table fills in discovery
+   order. A returning pad can reclaim its old slot.
+   Readers become ready in any order, so waiting helps keep player numbers
+   stable across starts. A pad in line may stay silent until its next
+   press, so it gets the same time limit as a new pad. */
 static int port_report_is_early(const struct port_report_pad *pad)
 {
 	const struct port_report_pad *other;
@@ -232,7 +233,9 @@ static void port_report_publish(struct port_report_pad *pad, const struct port_r
 			pad->model >> 16, pad->model & 0xffff);
 }
 
-/* a pad out of its port, if it has one; the lock held */
+/* Disconnect the pad if it has a port and record when it left.
+   Keep last_port so the pad can try to reclaim it.
+   The caller holds port_report_lock. */
 static void port_report_leaves(struct port_report_pad *pad)
 {
 	if (pad->port < 0)
@@ -441,7 +444,11 @@ static struct port_report_pad *port_report_place(const char *name)
 	return NULL;
 }
 
-/* a record for a pad that is not read yet, or NULL */
+/* Prepare a table entry for a pad before opening it. Return NULL if
+   the path already has a reader or no slot is available.
+   A returning path keeps its previous port, remembered partner and
+   evidence that it is distinct from the library's pads. Clear that
+   history when a different path takes the slot. */
 static struct port_report_pad *port_report_new(const struct port_host_pad *found, const struct port_report_kind *kind, int swap_xy)
 {
 	struct port_report_pad *pad;

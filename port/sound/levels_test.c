@@ -55,7 +55,7 @@ ENTRY(IDirectSound_Release, 4);
 enum { rate = sound_output_rate, after_ms = 100, rooms_frames = rate / 10 };
 enum { full = 0, silent = -10000 }; /* levels, in hundredths of a decibel */
 
-/* Every sound here: whole samples of 16 bits, one channel. */
+/* The five playback modes use 16-bit mono samples. */
 static WAVEFORMATEX mono = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
 
 /* "voice" and "stream": each work call's milliseconds on the test clock, and

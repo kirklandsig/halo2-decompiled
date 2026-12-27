@@ -329,11 +329,16 @@ static int test_cached_texel_matches(struct port_sampler const *s)
 	return kept && kept->texels && memcmp(kept->texels, s->bits, 4) == 0;
 }
 
-/* a level that draws keep reading while the time stands still, as a loading
-   screen's: it is worked out once four reads some way apart have counted, and
-   not by reads that follow each other at once; it still follows a write told
-   of; and memory draws wrote is a texture's again when none has for long. The
-   ways that went wrong */
+/* Check that the cache can recognize repeated reads of a level while
+   port_kept_now stays fixed, as on a loading screen. Return the number
+   of failed checks, including any change to port_kept_now.
+
+   Each draw advances port_kept_beats. The cache builds a level after
+   four reads spaced at least PORT_KEPT_APART beats apart. Reads on
+   consecutive draws must not suffice. A reported change must update
+   the cached texels. A draw that writes the memory must prevent caching
+   until the write is old enough. Check this again after the beat counter
+   advances by more than half its range. */
 static unsigned long test_beats(void)
 {
 	static BYTE __attribute__((aligned(16))) bytes[64 * 64 * 4];
@@ -612,7 +617,8 @@ enum { TEST_CUBES = PORT_FLAT_PAIRS + 1, TEST_WAYS };
    eight pixels at once. The third can use cached levels.
    TAKEN counts successful eight-pixel reads by kind and cube map
    spans that can try them. For non-cube textures with a flat read
-   available, *KEPT counts spans whose first lane uses a cached level. */
+   available, *KEPT counts spans where the level selected by the
+   first lane's integer level index has cached texels. */
 TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct port_plan_texture *t, unsigned long taken[TEST_WAYS],
 	unsigned long *kept)
 {

@@ -223,8 +223,9 @@ static void voice_speakers_run_dry(XHVEngine *engine)
 	engine->SetPlaybackPriority(talker, PORT_VOICE_SPEAKERS, (XHV_PLAYBACK_PRIORITY)-1);
 }
 
-/* Checks the initial burst and one more frame per frame interval.
-   Allow one extra frame at the clock boundary. */
+/* Returns true if the decoder uses its full initial allowance of 512
+   frames and stays within its limit. It earns one more frame per frame
+   interval. Allow one extra frame at the clock boundary. */
 static bool within_decoder_allowance(unsigned int frames, unsigned int elapsed_ms)
 {
 	const unsigned int burst = 512;
@@ -624,11 +625,12 @@ static void voice_comes_back(XHVEngine *engine, DWORD given)
 		SUCCEEDED(engine->SetPlaybackPriority(five, 0, 0)), "voice: mask, mix bins and priority are taken");
 }
 
-/* the speakers, port 4: the game turns a talker on them with priority 0 and off
-   with -1, and gives the talker's mix bins for them (voice_talker_apply_routes
-   0x57eb0, voice_talker_set_speaker_mix 0x58590); the host side passes both on to
-   the sound device's voice source and feeds it the talker's frames of speech,
-   decoded (here the tests' stand-in for the voice source records the calls) */
+/* Checks how the game sends a talker's speech to the speakers on port 4.
+   Priority 0 turns the talker on and -1 turns the talker off. Each mix
+   bin pairs a speaker channel with a volume in hundredths of a decibel
+   (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590).
+   The host passes both settings and the decoded speech to the sound
+   device's voice source. A stand-in records the calls here. */
 static void voice_on_the_speakers(XHVEngine *engine)
 {
 	XUID twelve = test_talker(12);

@@ -90,8 +90,9 @@ def web_of_the_top_floor():
 
 @check
 def parts_are_cut_from_outside():
-    """Each stand is at arm's length of its mark, and on its outer side from where that has jumped to: the throw is
-    outward, within 60 degrees, to the wall. A way over the floor ends there."""
+    """Check that the unit can reach each stand and strike the part from there.
+    Assume the part jumps 0.9 units toward the center. From that point the direction to the stand
+    must be within 60 degrees of straight out toward the wall, so the throw sends the unit outward."""
     d = Waits("cut7").d
     for part, (x, y) in ((378, (0.0, -14.95)), (379, (-12.95, 7.48)), (380, (12.95, 7.48))):
         out, jumped = math.atan2(y, x), (x * (1 - 0.9 / math.hypot(x, y)), y * (1 - 0.9 / math.hypot(x, y)))
@@ -165,8 +166,9 @@ def floor_that_swings():
 
 @check
 def blade_is_fetched_and_a_part_is_struck():
-    """Once the lift has stopped: a blade first, then to the part, and blows at it by the trigger and the button in
-    turn; none while the floor swings, nor while the part is proof against harm, nor once it is cut."""
+    """Check that the unit gets a blade after the lift stops and alternates trigger and button blows at the part.
+    The driver waits while the floor swings (global 36 set and global 30 clear) or the part cannot take damage.
+    It stops striking a cut part. Global 3 tells it that all three cuts are complete."""
     objects, mark = Objects((93, 0x100, 0), (378, 0x101, 1)), (0.0, -15.0, 94.5)
     objects.set(0, 93, mark, 0.0)
     w = Top("cut7", objects, globals={3: 0, 30: 0, 36: 0}, devices={372: 0.5})
@@ -362,8 +364,9 @@ def down_the_cores_ramp():
 
 @check
 def landing_under_the_core():
-    """The higher places of its known ways are on it, allowing 0.2 either way on each axis. A fight's step ends
-    on it, not over its inner side."""
+    """Check that route points at height 11 or above lie on the landing under the core.
+    Allow 0.2 units either way on each horizontal axis. During a fight the driver accepts a step
+    along the landing and rejects one over its inner edge."""
     near = [(i, j) for i in (-0.2, 0.0, 0.2) for j in (-0.2, 0.0, 0.2)]
     for goal in (4050, 4051, 4053):
         for x, y, z in levels.WAYS[goal]:
@@ -377,8 +380,8 @@ def landing_under_the_core():
 
 @check
 def flight_of_the_seventh_level():
-    """From the seat on along its places, the nose on the next one, and over in the hall's volume; back a place once the
-    vehicle has stood twice."""
+    """Check that the flight ends in the hall and that two stops make the driver turn back a waypoint.
+    The simulation moves the vehicle toward the current waypoint and points its nose there."""
     d, _, logs = a_driver()
     d.begin_level(1.0, 100, ORIGIN, "scene7", "a check")
     sent = []
@@ -406,8 +409,8 @@ def flight_of_the_seventh_level():
 
 @check
 def place_ahead_on_a_line():
-    """Check that the driver aims four units ahead of the nearest point on the current flight segment.
-    The distance carries over a bend and stops at the end of the route."""
+    """Check how along finds a point ahead of the nearest point on the current flight segment.
+    These cases ask for four units. The distance carries over a bend and stops at the end of the route."""
     d, line = Waits("fly7").d, ((0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (10.0, 10.0, 0.0))
     for i, at, to in ((1, (2.0, 0.0, 5.0), (6.0, 0.0, 0.0)), (1, (8.0, 0.0, 5.0), (10.0, 2.0, 0.0)),
                       (2, (10.0, 9.0, 0.0), (10.0, 10.0, 0.0))):

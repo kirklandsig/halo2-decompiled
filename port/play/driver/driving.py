@@ -283,9 +283,10 @@ class Driving:
         return not tip["over"]
 
     def gets_out(self, tick, pos, r, seat, at, stick, ticks, moved):
-        """Out of a vehicle that was held too often, or lies on its side (it is turned back up then, and entered
-        again), and before the gap at the last tunnel's end, through which none goes: the move stick, or None
-        while the unit gets out."""
+        """Return the move stick setting, or None while the unit gets out of the vehicle.
+        Leave a vehicle that gets stuck too often or stays on its side. The unit can turn a tipped
+        vehicle upright and get back in. Leave before the gap at the last tunnel's end because
+        no vehicle fits through it. Reverse first if the vehicle could roll into the gap and block it."""
         gap = self.goal == 1065 and at[1] > level4.LAST_GAP
         if gap and 0 <= tick - r.get("gap_at", -1000) < 75:
             return None

@@ -80,8 +80,8 @@ static int port_vk_queries_ready(void)
 }
 
 static void port_vk_queries_finished(void);
-/* whether every query of the pool holds a count not read yet, the
-   finished ones read first */
+/* Returns 1 if every pool slot is still in use after reading the finished queries.
+   A slot stays in use from reservation until its result is read. */
 static int port_vk_queries_full(void)
 {
 	if (port_vk_query_used - port_vk_query_done >= PORT_VULKAN_QUERIES)

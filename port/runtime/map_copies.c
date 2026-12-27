@@ -7,7 +7,12 @@
 
    - as the game starts: which of the copies it may find;
    - their length, 1.5 GB in all, which some disks would write out as zeros;
-   - their way to the disk, a flush at a time beside the game. */
+   - their way to the disk, a flush at a time beside the game.
+
+   Start at port_copies_start for the startup checks. For file lengths,
+   see port_copy_promise when the game opens a copy and
+   port_copy_length_promised when it sets the length. For writes, start
+   at port_behind_add. port_behind_flush handles the game's own flush. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -110,10 +115,11 @@ static int port_copy_header(const char *path, char *host_path, char *header)
 	return good;
 }
 
-/* Invalidates copies whose headers differ from their source maps' headers apart from the path and time of last use.
+/* Invalidates copies whose headers differ from their source maps' headers
+   apart from the path and time of last use. Keeps the copy if either header
+   cannot be read in full or lacks the "daeh" signature.
    The game identifies a cached map by its path alone (cache_file_find).
-   A player can replace a map at the same path with one in another language.
-   Keeps the copy if either header cannot be read. */
+   A player can replace a map at the same path with one in another language. */
 static void port_copies_compare(void)
 {
 	static char copy[PORT_COPY_HEADER], map[PORT_COPY_HEADER];
@@ -322,7 +328,9 @@ static void *port_flusher(void *unused)
 	return NULL;
 }
 
-/* under the lock: whether the thread is there; the first call begins it */
+/* Returns 1 if the background flush thread is running.
+   The first call tries to start it. Later calls do not retry a failed start.
+   The caller holds port_flusher_lock. */
 static int port_flusher_runs(void)
 {
 	pthread_t thread;
@@ -339,8 +347,8 @@ static int port_flusher_runs(void)
 	return port_flusher_state > 0;
 }
 
-/* under the lock: waits until the thread is done with FILE, however long it
-   takes */
+/* Waits without a time limit for the background flush of FILE to finish.
+   The caller holds port_flusher_lock. */
 static void port_flusher_finish(struct port_file *file)
 {
 	while (port_flusher_file == file)

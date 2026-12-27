@@ -1,7 +1,9 @@
 """port/winplay/tests/test_fight.py checks how the automated player fights in a simulated level.
 Start with level_fight for a fight from start to finish. level_vitality checks health, shields and deaths.
 level_load covers weapons, level_backing covers enemies that strike at close range, level_throw covers
-grenades and level_aside covers vehicles that try to ram the player."""
+grenades and level_aside covers vehicles that try to ram the player.
+For report entries with missing times, see wait_without_entry and fight_endings.
+For how the player converts gamepad reads to game ticks, see steps_in_ticks."""
 
 import copy
 import os
@@ -525,7 +527,8 @@ def level_aside():
     assert abs(when - 8.0 / 6.0) < 1e-6 and abs(aside - 0.5) < 1e-6, (when, aside)
     assert lv.coming([8.0, -2.5, 0.0], 10.0) is None and lv.coming([-3.0, 0.0, 0.0], 10.0) is None and \
         lv.coming([8.0, 0.5, 5.0], 10.0) is None and lv.coming([8.0, 0.5, 0.0], 12.0) is None
-    # on a run way with a vehicle near: short pushes with the stick kept over, a step aside between any two of them
+    # With a vehicle nearby, the unit keeps the stick over across several pushes on a running route.
+    # Check that at least one push is short enough to let the unit step aside soon.
     way = stand_in_ways({
         12: [[2.4, 2.6, 0.0], [1.0, 4.0, 0.0], [-1.0, 5.2, 0.0], [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0],
              [-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0], [-10.4, 8.8, 0.0], [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]}, runs={12})

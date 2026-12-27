@@ -26,7 +26,7 @@ def output_of(command, text=None):
 
 def elf_type(path):
     """Return the ELF type or None for an unreadable file or missing signature.
-    A truncated header with the ELF signature raises struct.error."""
+    If the signature is present but the type field is incomplete or missing, raise struct.error."""
     try:
         with open(path, "rb") as f:
             head = f.read(ELF_TYPE_OFFSET + ELF_TYPE.size)

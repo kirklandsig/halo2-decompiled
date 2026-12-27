@@ -154,8 +154,10 @@ struct report_step_result
 	bool sticks, triggers;
 };
 
-/* Send a different pattern on each axis and check both sticks and triggers from the same read.
-   Multiplying by 257 spreads a byte over the full 16-bit range. The game takes up as positive. */
+/* Checks both sticks and triggers in one read. The four stick axes follow
+   different patterns. The triggers repeat the left stick's X and Y values.
+   Multiplying by 257 spreads a byte over the full 16-bit range.
+   The game takes up as positive. */
 static report_step_result read_report_step(HANDLE pad, int number, int value)
 {
 	const int lx = value, ly = 255 - value, rx = value ^ 0x55, ry = value ^ 0xaa;
@@ -857,8 +859,9 @@ static int run_playstation_busy(const char *, void *library)
 
 /* ---- the end ---- */
 
-/* the stand-in tells of a pad's motors, once they run: the crash report's stop
-   is the only report left */
+/* Checks that the crash report stops both motors and prints the test result.
+   The test installs this callback once the motors run. The stop is the
+   only motor report it expects before the program ends. */
 static void __cdecl report_way_out_heard(int number, int strong, int weak)
 {
 	TEST_CHECK("port_windows_gamepads_motors_off", "the crash report stops a PlayStation pad's motors before the program ends",

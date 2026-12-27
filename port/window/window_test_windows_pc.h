@@ -61,8 +61,10 @@ static uint32_t TEST_SYSTEM_CALL pc_first_density(void)
 	return pc.refused ? 0 : pc.first_density;
 }
 
-/* the frame is as Wine's window has it, whatever the density; the density
-   asked for is kept */
+/* Adjust the rectangle for Wine's window frame and return 1 on success.
+   Return 0 if the test refuses the call or Wine cannot adjust the rectangle.
+   Unless the test refuses the call, record the requested density.
+   Wine uses the same frame at every density. */
 static int TEST_SYSTEM_CALL pc_adjust(struct test_rect *rect, uint32_t style, int menu, uint32_t extended,
 	uint32_t density)
 {
@@ -910,9 +912,11 @@ static void mode_session_end(void)
    Simulate the foreground window, the console and the clock. Count how
    often the game asks to return to the front.
 
-   In "front" the console appears after the game opens. In "owner" a
-   terminal window owns the console. In "key" the player presses a key
-   in the game first. In "late" the console appears after 30 seconds. */
+   In "front" the console comes to the front after the game opens.
+   In "owner" a terminal window owns the console and comes to the front.
+   In "key" the player presses a key in the game before the console
+   comes to the front. In "late" the test advances the clock by 30
+   seconds before it puts the console in front. */
 static struct
 {
 	void *front, *text, *owner;

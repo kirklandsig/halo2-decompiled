@@ -320,13 +320,14 @@ EVENTS_RE = re.compile(r"^port window: the events by part since the last line: a
                        r"asked [\d.]+, found empty [\d.]+, messages handled [\d.]+, the window kept [\d.]+, the "
                        r"gamepad state [\d.]+, the title [\d.]+ ms a frame \(messages \d+ input, \d+ window, \d+ "
                        r"other\); at the reads \((\d+) takings\) ")
-# the frame rate in the window's lines of counts ("N frames shown (R a
-# second over the last K)") and the rate mode's own account of the same
-# frames (window_test_counts.h, mode_rate)
+# Read the window's frame rate from "N frames shown (R a second over
+# the last K)". RATE_NOTE_RE in test.py reads the test program's timing
+# for the same frames (window_test_counts.h, mode_rate).
 RATE_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
-# the frame's line in the counts ("frame N, T s after the window opened:
-# W x H, L of P pixels not black, checksum C") and the summary mode's own
-# account of each frame (window_test_counts.h, mode_summary)
+# Read the window's line for one frame ("frame N, T s after the window
+# opened: W x H, L of P pixels not black, checksum C"). SUMMARY_NOTE_RE
+# in test.py reads the test program's description of each frame
+# (window_test_counts.h, mode_summary).
 FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window opened: (\d+) x (\d+), "
                       r"(\d+) of (\d+) pixels not black, checksum ([0-9a-f]{8})$")
 

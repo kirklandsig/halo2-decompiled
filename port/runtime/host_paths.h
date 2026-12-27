@@ -38,10 +38,12 @@ extern "C" {
    removed. A successful path lookup does not guarantee that the folder
    exists. A missing file stays missing.
 
-   0, or -1 with errno and the console's last error set: EINVAL with no path or
-   no room for the answer, ENOENT for an empty path, ENAMETOOLONG when the host
-   path does not fit, and the host's own error when it cannot list a folder
-   that may have the name in another case. Any thread may call it. */
+   Return 0 on success or -1 with errno and the console's last error set.
+   EINVAL means either pointer is NULL or size is zero. ENOENT means the
+   path is empty. ENAMETOOLONG means a component exceeds 255 bytes or the
+   host path does not fit. If the host cannot list a folder to look for
+   another spelling of the name, its own error applies.
+   Any thread may call this function. */
 int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size);
 
 /* The milliseconds since the last file or folder of a save was done; 0

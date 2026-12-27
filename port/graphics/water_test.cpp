@@ -163,10 +163,11 @@ static void fill_textures(void)
 
 /* ---- part one: single reads against the rule ----
 
-   A rectangle has one place at all its corners and stage 0's texture one pair
-   all over, so its pixel can be worked out here. Stage 0 reads a pair, or, as
-   the game's water does while a level is new, a compressed texture or one of
-   whole colours. */
+   All four corners of the rectangle have the same texture coordinates.
+   Every texel of stage 0 supplies the same pair of bytes, so the test can
+   calculate the expected pixel. Stage 0 reads a texture of byte pairs.
+   It also tries compressed textures and textures of whole colors, as the
+   game's water does when a level is new. */
 
 /* how far a byte pushes: its part of a colour (over 255, or signed over
    127.5) times 255 / 256 */
@@ -336,8 +337,9 @@ static DWORD const drawn_formats[KINDS] = { IN_ROWS, IN_ROWS_NO_ALPHA, SWIZZLED,
 static D3DTexture *noise;                   /* random words, in rows */
 static D3DTexture *written[KINDS], *drawn_into[KINDS];
 
-/* makes them all, with the noise in its own texture (k of -1) and in the
-   written ones */
+/* Create the noise texture and two textures for each format.
+   Write the same random words into the noise texture (k == -1) and each
+   written texture. Leave the other textures for draw_noise to fill. */
 static void make_noise_textures(void)
 {
 	D3DLOCKED_RECT locked;

@@ -239,7 +239,10 @@ static s_hits_manner hits_manner(void)
 	return fires;
 }
 
-/* the next meeting under way after one (NULL: the first), or NULL */
+/* Return the next meeting this copy still watches, or NULL if none remains.
+   Pass NULL to start with the first. A meeting starts when this copy accepts
+   the plan, before the first shot is due. It ends HITS_AFTER milliseconds
+   after the firing period ends. */
 static s_hits_seen *hits_now(s_hits_seen *after = NULL)
 {
 	s_hits_seen *seen = after ? after + 1 : hits_seen + (hits_count > HITS_PAIRS ? hits_count - HITS_PAIRS : 0);
@@ -500,8 +503,9 @@ static void hits_frame(void)
 		s_hits_plan plan;
 		char file[1024];
 		hits_plan_file(file);
-		/* told by its time: the numbers begin anew when somebody left or came
-		   back, and the file still holds the last plan from before */
+		/* Identify a new plan by the time its first shot is due. When a player
+		   leaves or returns, plan numbers can repeat and the file can still
+		   hold the last plan from before. */
 		if (port_link_test_read(file, &plan, sizeof(plan)) == sizeof(plan) && plan.from != hits_plan.from)
 		{
 			hits_plan = plan;

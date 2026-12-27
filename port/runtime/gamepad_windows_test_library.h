@@ -529,7 +529,7 @@ static int fake_switch_write(int which, const unsigned char *data, unsigned long
 }
 
 /* Builds a short report from the pad's buttons, direction pad and sticks.
-   The sticks use 16 bits each. Down is positive.
+   Each stick axis uses 16 bits. Down is positive.
    The first eight entries in numbers map the bits of keys[0] to button
    masks in report[1]. The next eight map the bits of keys[2]. A zero
    leaves that bit out. The low four bits of keys[2] index ways, which

@@ -322,7 +322,9 @@ static uint32_t my_number(void *window)
 	return 1;
 }
 static const char *driver_name = "made-up";
-/* (as in the real library, the environment's word goes before a setting) */
+/* Return the video driver name. As in the real library, a nonempty
+   SDL_VIDEODRIVER takes precedence over the driver hint. If neither
+   gives a name, return the test's driver_name. */
 static const char *my_driver(void)
 {
 	const char *asked = getenv("SDL_VIDEODRIVER");

@@ -83,12 +83,14 @@ static void __cdecl sit(int, char **, char **list)
 }
 __attribute__((section(".preinit_array"), used)) static void (__cdecl *const g_first)(int, char **, char **) = sit;
 
-/* a host that does not let the program choose its layout, as in some
-   containers (the link gives the runtime this function; test.py). With
-   PORT_TEST_FIXED_LAYOUT the layout stays the fixed one, which has the
-   system's libraries in none of the places: laid out anew, a start in a dozen
-   has one in the second view's, and a run that is to lack the first view's
-   alone would lack both */
+/* Control whether the runtime can change the process's memory layout.
+   test.py links this function in place of personality. Queries still
+   go to the system.
+   PORT_TEST_NO_PERSONALITY refuses changes, as some containers do.
+   PORT_TEST_FIXED_LAYOUT keeps the layout fixed so the system's libraries
+   stay clear of all three ranges. With a random layout, a library occupies
+   the second view about once in twelve starts. A test that occupies only
+   the first view could then lose both. */
 extern "C" int __cdecl __real_personality(unsigned long persona);
 extern "C" int __cdecl __wrap_personality(unsigned long persona)
 {
@@ -204,7 +206,8 @@ void (__stdcall *const port_test_sits_first)(void *, unsigned long, void *) = si
 
 /* ---- the checks ---- */
 
-/* "WHO sits there", as port_host_place_holder says it, with a WHO */
+/* Return true if the text ends in " sits there" and has at least one
+   character before that suffix, as port_host_place_holder requires. */
 static bool says_who(const char *text)
 {
 	static const char end[] = " sits there";

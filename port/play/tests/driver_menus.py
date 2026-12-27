@@ -258,8 +258,10 @@ def film_that_takes_no_button():
 
 @check
 def film_taps_wait():
-    """The next tap waits until the game has read the last one. Nothing is pressed once the menus are behind (a film at
-    the campaign's end), or without the menus by their screens."""
+    """Check that the driver waits for the game to read a film skip tap before sending another.
+    An unreported tap expires after MENU_LOST seconds. These samples end before that limit.
+    The driver sends no taps after the menus are done, as at the end of the campaign, or when
+    navigation by screen is off."""
     for made, taps in ((0, 1), (99, 5)):
         drive = load_drive()
         d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=new"]))

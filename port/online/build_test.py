@@ -52,11 +52,12 @@ native, Windows-specific and network card tests under <tag>/windows/. Add --wine
     python3 port/online/build_test.py --windows --wine    # and run the tests under Wine
     python3 port/online/build_test.py --windows --wine --windows-library ucrtbase
 
-Native builds check that host objects never refer to a stdcall name
-defined by the game side. Otherwise a host call such as closing a socket
-could resolve to the port's own function. On Windows the system library
-could also supply a second definition. host-names.txt lists each host
-object's references.
+Native builds check the objects in HOST_SOURCES for references to stdcall
+names that the game side defines. The Windows build also checks the sound
+server and the Windows host test. host-names.txt lists the references
+of the objects checked. A shared name could make a host call such as
+closing a socket reach the port's own function. On Windows the system
+library could also supply a second definition.
 """
 import argparse
 import importlib.util

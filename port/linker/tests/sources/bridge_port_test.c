@@ -20,10 +20,13 @@ unsigned long __attribute__((stdcall)) bridge_cpp(unsigned long a, char const *b
 {
 	return a * 256 + (unsigned char)b[2];
 }
-/* the other way round: this file releases a block by the Microsoft name of operator
-   delete, as port/library's page allocator does in a link with Microsoft names,
-   and defines the game's operator delete
-   as port/link/game_runtime.c does, by its prefix and the Linux name */
+/* Test that a call by the Microsoft name reaches the game's operator delete.
+   The game records 0x50 for delete and 0x60 for delete[]. It adds 1 for a
+   nonnull block. The caller returns that record so the test can tell which
+   function ran.
+   The page allocator in port/library calls delete by its Microsoft name in
+   a link with Microsoft names. This file defines the game's delete as
+   port/link/game_runtime.c does, with its prefix and the Linux name. */
 static unsigned long bridge_released;
 void port_game__ZdlPv(void *block) { bridge_released = 0x50 + (block != 0); }
 extern void bridge_ms_delete(void *block) __asm__("??3@YAXPAX@Z");

@@ -1,5 +1,5 @@
-// The search tree of a level's surfaces: a stream of commands that comes with the level. Some of them set one of four
-// values, and a walk down the tree has to have room for all. These walks look for the surfaces in a box and in a sphere.
+// Tests that box and sphere searches find the same surfaces when the level's search tree sets any of four values.
+// The level supplies the tree as a stream of commands. Each search needs room for all four values.
 
 #include "../../../src/havok_surface_tree_queries.cpp"
 #include "tree_values.h"

@@ -1,5 +1,6 @@
-// The state of a running game, which the host sends to a machine that joins. The packed data begins with the size
-// that it unpacks to, and only the size of the game's own state fits.
+// Tests that a machine joining a running game accepts only the right size of game state from the host.
+// The packed data starts with the size it expands to. The test also checks that the decoder rejects
+// a block that ends early.
 // @with port/library/blocks.c port/library/checksum.c
 
 #include "../../../src/simulation_world_and_updates.cpp"
@@ -43,7 +44,8 @@ static void pack_bits(unsigned long value, long count)
 		packed[packed_bits / 8] |= (value >> i & 1) << packed_bits % 8;
 }
 
-/* A fixed code starts with its high bit. */
+/* Writes a code from the compression format's fixed table. These codes go into the block
+   high bit first. Ordinary fields go in low bit first. */
 static void pack_code(unsigned long code, long count)
 {
 	while (count--)
@@ -57,8 +59,9 @@ static void pack_big_endian_32(unsigned long value)
 		pack_bits(value >> (8 * i), 8);
 }
 
-/* Builds a packed block that expands to the requested number of bytes, all zero. The size comes first.
-   The block gives 1 to 258 zeros directly, then repeats the last zero in groups of 258. */
+/* Builds a block of packed zeros and returns its packed size in bytes.
+   The block starts with the requested number of unpacked bytes. It gives 1 to 258 zeros
+   directly, then repeats the last zero in groups of 258. */
 static long pack_zeros(long size)
 {
 	enum { REPEAT_LENGTH = 258 };

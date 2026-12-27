@@ -127,8 +127,9 @@ def level_pace_learnt():
 
 @check
 def level_rest_grows():
-    """Set backs in a row to the same save stand longer each time, up to a most. One to a save made after a structure change
-    keeps that change, one before it forgets it."""
+    """Check that the player rests longer after each consecutive return to the same checkpoint.
+    The rest lasts at most BACK_REST_MOST seconds. A different checkpoint starts the count over.
+    The player remembers structure changes made before the checkpoint and forgets later ones."""
     lv = still_answer()
 
     def back(second, to):

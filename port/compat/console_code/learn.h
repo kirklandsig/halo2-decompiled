@@ -115,8 +115,10 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 	return found;
 }
 
-/* A single wild index can lead the call astray where making every word small does not help either.
-   Find one that takes the call past the fault when it alone is small. */
+/* Look for a single word that needs to be a small index. Making every word small
+   can fail even when changing just one works. Return 1 and keep the change if
+   the call finishes or faults at a different address. A timeout does not count.
+   Return 0 if no change works. */
 static int learn_index(struct function const *f, unsigned number)
 {
 	int at;

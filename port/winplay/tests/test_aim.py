@@ -62,8 +62,9 @@ def level_climb():
 
 
 class SpunWorld(ClimbWorld):
-    """ClimbWorld (its weapon lifting nothing) whose look stick, right over, turns the view 2.1 times as fast from its seventh
-    read in a row on."""
+    """Simulate a weapon with no climb and a look stick that speeds up during a long horizontal turn.
+    Each read counts the horizontal stick setting before it applies new commands. After six consecutive
+    readings at full horizontal deflection, either axis at full deflection turns 2.1 times as fast."""
 
     def __init__(self, *args, **world):
         ClimbWorld.__init__(self, *args, climb=0.0, **world)
@@ -83,8 +84,8 @@ def level_spin():
     The turn speeds up and can pass 180 degrees. The rule gives later reads more weight and can recognize
     a long turn even when the shortest angle points the other way.
 
-    In a separate calculation, the rule brings an enemy 138 degrees off target within 40 degrees in at
-    most two turns. Without the rule the view still swings past it after eleven turns."""
+    In a separate calculation, the rule brings an enemy 138 degrees off target to less than 40 degrees
+    off target in at most two turns. Without the rule, the calculation reaches its limit of eleven turns."""
     w, lv = fire_world_run(watcher=FightWatcher, kind=SpunWorld, foe_until=1e9, fight=True, foe=(-1.4, 0.3, 1.0),
                            turn=-10.0, shield=0.03, body=0.01, limit=120.0)
     turns = [q for q in lv.rows if "the fight, a turn" in q["what"]]
@@ -237,7 +238,9 @@ def level_look_pulls():
 
 
 def pull_times(sent):
-    """When the trigger went down, by pushes made 0.1 s apart that each drop what still waits of the one before."""
+    """Return the times the trigger goes down, in seconds from the first push.
+    Each push cancels pending commands from the previous push. Ignore commands due at or after
+    the next push, 0.1 seconds later. Another down command while the trigger is held adds no pull."""
     pulled, is_down = [], False
     for k, steps in enumerate(sent):
         assert steps[0] == ("drop", []), steps

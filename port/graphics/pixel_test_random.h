@@ -206,13 +206,14 @@ static inline __attribute__((always_inline)) float grid_quad_y(int quad)
 	return 8.0f + 78.0f * (float)(quad / 8);
 }
 
-/* Random texels blended over a random ground, in 40 quads: the 15 source factors, then the 15 destination factors, each
-   beside the usual one of the other side (the source's alpha, one less it), then the five operations with both factors
-   one, and the five again with the usual two. The last quad writes no alpha.
+/* Test every blend factor and operation by drawing 40 quads of random texels over a random background.
+   The first 15 vary the source factor and keep the destination factor at one minus source alpha.
+   The next 15 vary the destination factor and keep the source factor at source alpha.
+   The next five try each operation with both factors set to one. The last five repeat the operations
+   with source alpha and one minus source alpha. The last quad leaves the destination alpha unchanged.
 
-   The sources are read through the linear filter off the texel grid, so that they lie between the steps of a byte.
-   Each quad is drawn twice, the second time over a part of the first, so that a pixel blends with what the draw before
-   left */
+   The linear filter samples between texel centers so source values can fall between byte values.
+   A second draw covers part of each quad so it blends with the result of the first draw. */
 static void draw_blends(void)
 {
 	static DWORD const factors[] = {

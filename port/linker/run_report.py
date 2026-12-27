@@ -134,7 +134,9 @@ class Report:
         return calls[-1] if calls else None
 
     def say_end(self):
-        """What ended the run: a missing function, a fault, a signal, the time limit, Ctrl+C or its own exit."""
+        """Report a missing function, a fault, a signal, the time limit, Ctrl+C or the program's own exit.
+        Without a fault report, this method treats a missing status as a timeout or interrupt.
+        A failed start also leaves status unset, but leaves run.ended empty."""
         run, last = self.run, self.say_missing()
         self.overflows = runtime_overflows(run.err)
         for o in self.overflows:

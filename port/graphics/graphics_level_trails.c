@@ -15,7 +15,9 @@
 struct port_level_trail port_level_trails[PORT_LEVEL_TRAILS];
 int port_level_trail_count;
 
-/* Byte offsets in s_contrail_definition, including its embedded shader. */
+/* The first five values are byte offsets in s_contrail_definition,
+   including its embedded shader. TRAIL_BYTES is the size of the record.
+   TRAIL_TEXTURED is the shader mode that this file handles. */
 enum
 {
 	TRAIL_BITMAP = 0x34,
@@ -46,7 +48,9 @@ static DWORD const port_trail_blends[][3] = {
 	[TRAIL_INVERSE_CONSTANT] = {PORT_BLEND_INV_CONSTANT_COLOR, D3DBLEND_CONSTANTCOLOR, D3DBLENDOP_ADD}
 };
 
-/* Keep one copy of each trail shape that contrail_set_shader can draw. */
+/* Keep distinct shapes for textured trails drawn by contrail_set_shader.
+   Try bitmap 0 and one other bitmap with different channel precision.
+   Keep at most PORT_LEVEL_TRAILS shapes across all trail tags. */
 void port_level_trail_keep(DWORD data)
 {
 	unsigned char const *t = port_level_at(data, TRAIL_BYTES);

@@ -177,9 +177,12 @@ static bool g_twice;
 static volatile long g_exit_begun;
 static volatile long g_heard;
 
-/* the stand-in library calls this after each motor speed it is sent once
-   the motors run. Its first call is the start-up's stop; any later one is
-   the runtime's own stop at exit (after the closing) */
+/* Checks when the startup code first stops the motors. A second Ctrl+C
+   must stop them after the test's exit handler starts. Closing the console
+   must stop them before it starts.
+   Once the motors run, the library calls this function after each speed
+   command. Ignore later calls because the runtime also stops the motors
+   at exit after the console closes. */
 static void __cdecl event_heard(unsigned long number, unsigned short left, unsigned short right)
 {
 	if (g_heard)

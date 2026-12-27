@@ -485,7 +485,10 @@ PORT_W_INLINE unsigned long PORT_W(finish_shaded)(struct port_raster_wide const 
 	return PORT_W(finish)(w, column, row, depth, lanes, adjacent, out);
 }
 
-/* a span of one triangle's pixels, from their edges to the target */
+/* Compute the inputs for one triangle's span, shade it and write the
+   surviving pixels. Return the number of pixels that count toward
+   visibility. Set ADJACENT for consecutive columns. Use out_apart
+   for a full span of even columns two apart. */
 static __attribute__((noinline)) unsigned long PORT_W(out)(struct port_raster_wide const *w,
 	struct PORT_W(waiting) const *p, unsigned lanes, int adjacent)
 {
@@ -548,9 +551,10 @@ static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_rast
 }
 
 /* Draw COUNT full groups starting at COLUMN in ROW and return the number
-   of pixels written. The texture stages read by rows. The draw has no
-   depth or stencil test, so the loop skips the usual work of computing
-   edges and storing and reading back pixel positions for each group.
+   of pixels written. The texture stages read by rows. The caller knows
+   that every pixel in these groups is covered. The draw has no depth
+   or stencil test. The loop can advance by a whole group without
+   checking edges or testing individual pixels.
 
    When every stage reads all four parts and none is gray, unscaled reads
    take all four together (port_wide_even.plain in graphics_wide.c).
@@ -701,9 +705,10 @@ static __attribute__((noinline)) unsigned long PORT_W(out_still)(struct port_ras
 	return PORT_W(finish)(w, p->column, p->row, p->depth, PORT_WIDE_LANES, 1, out);
 }
 
-/* the pixels that wait for the draw's next triangle, sent out (the first
-   vector of them; those past it move up): the lanes past them hold the
-   first one's numbers */
+/* Shade and finish up to one span of pixels waiting from this draw's
+   triangles. Return the number of pixels that count toward visibility.
+   Move any remaining pixels to the front of the queue. If the span
+   is short, fill unused lanes with the first pixel's values. */
 static __attribute__((noinline)) unsigned long PORT_W(carry_out)(struct port_raster_wide const *w)
 {
 	struct port_raster_carry *carry = w->carry;

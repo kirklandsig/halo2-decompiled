@@ -311,8 +311,10 @@ static void port_shader_image_types(struct port_spirv *s, uint32_t component, ui
 	}
 }
 
-/* the stages' textures, and what their texel reads need. For reads by hand a cube map's six faces or a volume's
-   slices are layers of a flat image */
+/* Declare the texture samplers and the types and constants used to read texels.
+   For manual filtering, the six faces of a cube map or the slices of a volume
+   form layers of a 2D image. With PORT_FIXED_FOURS, each texel holds its own
+   bytes and those of three neighbors. */
 void port_fragment_textures(struct port_fragment *f)
 {
 	struct port_shader_key const *key = f->key;

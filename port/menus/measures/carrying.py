@@ -210,8 +210,10 @@ def drop_thing(probe, units):
 
 
 def step_aside(probe, got, me, place, walkers):
-    """Another player of this screen who stands on the goal at PLACE, where ME is to go, walks off it: one step of it;
-    WALKERS has whoever does so."""
+    """Move other local players away from the goal at PLACE so ME can reach it.
+    Each call advances them one step. Keep WALKERS between calls. It maps
+    gamepad numbers to walkers and drops each walker once the player clears
+    the goal. Stop any remaining walkers when the approach ends."""
     level = Level(probe)
     for i, p in got["players"].items():
         theirs = level.carried(p["unit"]) if i != me and 0 <= p["local"] < PADS and p["unit"] != -1 else None

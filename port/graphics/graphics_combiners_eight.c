@@ -533,7 +533,10 @@ static void port_mix_order(struct port_mix *m, int at)
 	m->steps[m->step_count++].part = -1;
 }
 
-/* a step's operands */
+/* Write the indices of the values this step reads into of and return
+   their count. An output step reads one value. BIT reads the rounded
+   alpha, the bit mask and zero for the comparison. PICK reads the
+   mask and both products. Other calculations read two values. */
 static int port_mix_operands(struct port_mix const *m, struct port_mix_step const *step, int of[3])
 {
 	struct port_mix_value const *v = &m->v[step->value];
@@ -803,8 +806,9 @@ static unsigned port_mix_write_list(struct port_mix *m, struct port_mix_do *step
 	return m->failed ? 0 : (unsigned)((size_t)(list.at - steps) * sizeof(*steps));
 }
 
-/* the lists, one a plan (the pool's plans in order, then the one plan of a
-   draw drawn at once), as the regions of the code are */
+/* Each plan has its own instruction list. port_plan_place selects the
+   list by the same index as the machine code region. The pool's plans
+   come first. The last list serves a draw outside the queue. */
 static struct port_mix_do port_mix_lists[PORT_PLAN_POOL + 1][PORT_MIX_DO_MOST];
 
 #if PORT_CODE_HOST
@@ -1093,10 +1097,11 @@ static int port_mix_pool(struct port_mix *m, unsigned char *region)
 	return 1;
 }
 
-/* the code into REGION, its numbers before it: how many bytes from the
-   region's start, and where the code STARTs; 0 when it does not fit. TWICE:
-   in SSE4.1's steps, for four pixels, run on the registers' first halves and
-   then on their second ones */
+/* Write the constants and machine code into region. Set *start to the
+   byte offset of the first instruction. Return the total bytes used,
+   including the constants and padding, or 0 if the program does not fit.
+   When twice is set, emit SSE4.1 code for four pixels. The caller runs
+   it on the first half of each register and then on the second half. */
 static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, size_t bytes, unsigned *start, int twice)
 {
 	int i;
@@ -1217,8 +1222,12 @@ struct port_mix_made
 	unsigned bytes, start, reads[PORT_TEXTURE_STAGES], colours;
 };
 
-/* backwards through the steps: when each value is read next; the inputs'
-   places, and which parts of them are read */
+/* Record when each value is read so the writers can reuse registers
+   and memory slots. Walk backward so each step's after[k] names the
+   next step that reads operand k. At the end, each value's next names
+   its first use. PORT_MIX_NEVER means there is no such use.
+   Set each input's home and record which texture components and
+   color registers the program reads. */
 static void port_mix_lives(struct port_mix *m, struct port_mix_made *made)
 {
 	int i, k;

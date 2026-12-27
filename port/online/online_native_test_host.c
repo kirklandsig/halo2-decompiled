@@ -158,8 +158,11 @@ void PORT_TEST_CALL port_test_server_clock(int own)
 	port_test_streams = 0;
 }
 
-/* moves the clock of the stand-in sound server's streams on, and waits for them: 0 when they all came. After once in
-   vain none is waited for */
+/* Advance the stand-in sound server's clock by the given number of
+   milliseconds. Return 0 when exactly port_test_streams streams have
+   finished all work due. Other streams may still be working. If the
+   count does not match within a minute, return -1 and stop waiting
+   for streams on later calls to port_test_sleep. */
 static int port_test_streams_go_on(int milliseconds)
 {
 	int (*go_on)(int, int);
@@ -171,8 +174,10 @@ static int port_test_streams_go_on(int milliseconds)
 	return -1;
 }
 
-/* waits until so many streams are open, 0 when they are; from here on port_test_sleep
-   returns when they have handled all that is due */
+/* Wait for exactly the requested number of streams to finish all work
+   due. Return 0 when the count matches. On the test clock, each later
+   call to port_test_sleep waits for the same count. If a wait times
+   out, later calls stop waiting. Return -1 if this first wait times out. */
 int PORT_TEST_CALL port_test_server_streams(int streams)
 {
 	port_test_streams = streams;
@@ -205,9 +210,11 @@ void PORT_TEST_CALL port_test_sleep(int milliseconds)
 static const int port_test_words[2][2] = { { 400, 1300 }, { 2200, 3000 } };
 #define PORT_TEST_SPEECH 3600
 
-/* a voice made of pulses and three resonances, as a throat and a mouth
-   make one, moving between vowels; two words with a pause between them.
-   A 16-bit file of one channel, made at 8000 samples a second and marked with rate. 0 when written */
+/* Write a 16-bit mono WAV file with two spoken words and a pause
+   between them. Generate the samples at 8000 samples per second.
+   Use rate only in the file header. Pulses and three resonances
+   imitate the throat and mouth as the voice moves between vowels.
+   Return 0 on success or -1 if opening or closing the file fails. */
 int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 {
 	static const double vowels[4][3] = { { 730, 1090, 2440 }, { 270, 2290, 3010 }, { 300, 870, 2240 }, { 530, 1840, 2480 } };
@@ -347,9 +354,12 @@ int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int sk
 	return 0;
 }
 
-/* the pitch of what is said in a sound file, in hertz: the middle one of
-   those found in loud 60 ms pieces. The period of a piece is the shortest time
-   after which it is nearly as alike as it ever gets. 0 when no pitch is found */
+/* Return the median pitch in hertz of the loud 60 ms pieces of speech.
+   Skip the first skip bytes of the file. Compare each piece with
+   delayed copies of itself. Use the first peak above 85 percent of
+   the best match to estimate the period. Ignore pieces whose best
+   correlation is 0.3 or less. Return 0 if the file cannot be opened
+   or no pitch is found. */
 int PORT_TEST_CALL port_test_pitch(const char *name, int skip)
 {
 	static short b[PORT_TEST_RATE * 12];

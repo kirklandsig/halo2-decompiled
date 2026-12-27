@@ -96,8 +96,9 @@ class LevelState:
             seen["vit"] = now
 
     def globals(self, seconds, tick, reads, pos):
-        """The scripts' globals, in s["globals"] by number (a boolean: its low byte), and the
-        structure that is loaded."""
+        """Save the low byte of each watched script global in s["globals"] by number.
+        Log changes to these values, the loaded structure and the flag count.
+        Keep the tick when global 21 becomes true for the third level's stand before volume 13."""
         s, seen = self.s, self.s.setdefault("told", {})
         was = self.script_global(21)
         read = dict((n, reads.get(watches.global_spec(n))) for n in watches.GLOBALS)

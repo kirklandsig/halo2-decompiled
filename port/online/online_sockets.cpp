@@ -19,7 +19,9 @@ const int port_console_ipv6 = 0x17;
 const int port_console_ipv4_size = 0x10;
 const int port_console_ipv6_size = 0x1c;
 
-/* the host's form of an address the game gave; false for one that is neither */
+/* Converts a console socket address to the host's form. Returns true
+   for an IPv4 or IPv6 address of at least the required size. Otherwise
+   it clears the output and returns false. */
 static bool port_address_from_console(const struct sockaddr *address, int length, port_net_address *plain)
 {
 	const BYTE *bytes = (const BYTE *)address;
@@ -382,19 +384,25 @@ long __stdcall socket(int family, int type, int protocol)
 }
 
 /* ---- a port that is taken ----
-   A port of the game's that the host will not give (another copy with the
-   same base has it, or another program): network_link_open 0x92bf0 closes
-   the ports it had and leaves the link closed until the transport starts
-   anew (network_link_on_transport_startup 0x8e090), and the game shows nothing
-   but an empty list. So the link reads as down while the port is taken, as with
-   no cable: the game says so in its menus, and starts its transport, and with
-   it the link, once the port is free. The port is tried again every
-   port_taken_again milliseconds. The first look after the failure still says
-   up: the game may have started its transport before its first look
-   (transport_layer_create 0x8d690), and it stops only what it has seen up. When
-   the port chooses its base and none is free, the link is down from the first
-   look on and never up for a moment: a player who chose System Link in such a
-   moment got into its screens and had a lobby that nobody finds. */
+   port_is_taken returns true when a port conflict should keep the link
+   down. Another copy with the same base or another program may hold
+   a port the game needs.
+
+   On a bind failure, network_link_open 0x92bf0 closes the ports it has.
+   The link stays closed until the transport starts again
+   (network_link_on_transport_startup 0x8e090). The game shows an empty
+   list. Reporting the link as down makes the menus show the same warning
+   as an unplugged cable. The game restarts the transport and the link
+   when the port is free. The port retries every port_taken_again
+   milliseconds.
+
+   The first poll after a bind failure still reports the link as up.
+   transport_layer_create 0x8d690 may start the transport before the
+   first poll. The game stops it only after it sees the link up.
+
+   If the port chooses its own base and finds none free, the link stays
+   down from the first poll. Even a momentary report that the link is up
+   lets a player enter System Link and create a lobby nobody can find. */
 const unsigned port_taken_again = 1000;
 static port_net_address port_taken;               /* family 0: none is */
 static bool port_taken_shown;
@@ -617,11 +625,14 @@ static int port_judge_datagram(long s, const port_net_frame *frame, int size, co
 	return PORT_NET_TRACE_RECEIVE;
 }
 
-/* The next datagram that is for the game (port_judge_datagram); on the game's
-   non-blocking sockets WSAEWOULDBLOCK when there is none, or when enough was
-   read at once (port_read_budget_of). transport_endpoint_receive_from 0xb5060
-   passes a 0x1c-byte buffer for the sender and its size, and reads the size
-   back to tell IPv4 (0x10) from IPv6 (0x1c). */
+/* Reads the next datagram that port_judge_datagram accepts for the game.
+   Returns the byte count on success or -1 on failure. On the game's
+   nonblocking sockets, WSAGetLastError reports WSAEWOULDBLOCK when
+   no datagram is waiting or the socket reaches its read limit
+   (port_read_budget_of).
+   transport_endpoint_receive_from 0xb5060 supplies a 0x1c-byte buffer
+   for the sender and passes its size. It reads the size back to tell
+   IPv4 (0x10) from IPv6 (0x1c). */
 int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct sockaddr *from, int *from_length)
 {
 	if (flags || (from && !from_length))

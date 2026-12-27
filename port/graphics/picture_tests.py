@@ -446,8 +446,11 @@ def run_combine_test(objs, log, report):
 
 
 def run_division_test(objs, log, report):
-    """division_test.cpp in each of DIVISION_MODES; returns 0 when every run makes the software path's picture of every
-    kind of read, all of them drawn by the backend"""
+    """Run division_test.cpp and compare each kind of texture read with the headless run.
+    Skip unavailable Vulkan modes. Return 0 if all remaining runs finish successfully
+    and match the reference pictures. Each Vulkan run must draw on the backend and
+    leave no draws to the software path. The checked run must compare at least
+    DIVISION_KINDS frames and find no differences."""
     exe = build_test(DIVISION_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % DIVISION_TEST)

@@ -104,7 +104,9 @@ static void load_level(int level)
 	level_there(build(level));
 }
 
-/* COUNT frames of materials FROM to TO, each in its own cell */
+/* Draw and present COUNT frames. Draw each material from FROM up to but
+   excluding TO in its own cell. With SMALL set, use the small substitute
+   for the bitmap whose smaller levels are still loading. */
 static void some_frames(int level, int from, int to, int small, int count)
 {
 	for (int n = 0; n < count; n++)
@@ -752,11 +754,13 @@ static void grey_textures(int count, int width, int height)
 	}
 }
 
-/* Run with room for eight textures, in blocks of 4 MB. Eight of 1 MB lie in
-   three blocks, the first of which has the one texel of a stage without a
-   texture too. Eight of 2 MB, each a piece of its own, take their places in
-   the table and leave an empty block behind them. Then a target comes whose
-   image and buffer take 4 MB each */
+/* Check that the backend frees an empty block before it drops any texture
+   the current view uses.
+   The texture table holds eight entries. Eight 1 MB textures occupy three
+   4 MB blocks. The first block also holds the single texel for a stage
+   without a texture. Eight 2 MB textures replace them in the table.
+   Each has its own allocation, leaving an empty block available.
+   The new target needs 4 MB for its image and 4 MB for its buffer. */
 static void emptied_part(void)
 {
 	enum { TEXTURES = 8, SIDE = 1024 };
@@ -923,8 +927,9 @@ static void plain_states(D3DPIXELSHADERDEF *program, bool blue)
 	show_register(program, 0, VERTEX_COLOR_REGISTER);
 }
 
-/* the picture's own depth buffer read as colors: a larger one than those here, so the card wants more of the buffer
-   that takes a depth buffer's parts apart */
+/* Read the picture's depth buffer as a color texture. It is larger than
+   the fog coverage buffers, so the card needs more space in the buffer
+   it uses to separate depth and stencil values. */
 static void read_large_depth(D3DPIXELSHADERDEF *program)
 {
 	static D3DTexture words;

@@ -74,8 +74,10 @@ static float port_vk_past_from(float const numbers[PORT_LOD_FIELDS], int *never)
 	return kept[slot].from;
 }
 
-/* a draw's recording: its stages and, for the wide form, what its
-   triangles share */
+/* Prepares the texture stage masks and resets the triangle counts for one draw.
+   Enables the wide writer only if requested and both x87 and SSE round to nearest.
+   For that writer, it also computes the shared plane mask, texture levels and
+   thresholds for counting triangles that read past level 0. */
 static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_pixel_state const *pixel,
 	int shape_depth, int wide)
 {

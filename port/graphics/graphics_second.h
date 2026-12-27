@@ -50,7 +50,9 @@ int port_second_here(void);
 
 /* ---- the game's calls (graphics_calls.c) ---- */
 
-/* the calls of this picture may be queued: its first clear is done, and the card draws */
+/* A nonzero value lets the game queue calls for this picture.
+   The first clear is done, Vulkan is on, push recording is off
+   and the second thread is ready. */
 extern int port_calls_open;
 /* (graphics_test_calls.h) port_calls_away: the device is the second thread's now; port_calls_finish:
    every queued call run, and the device the game's thread's again. Only that thread can wait */

@@ -171,9 +171,10 @@ static int __stdcall port_again_event(unsigned long event)
 	return 1;
 }
 
-/* the second process has ended by Ctrl+C: the same one starts the thread
-   above in this process, which must run before this ends (a second at
-   most: the program can end itself with that status too) */
+/* Wait up to one second for the parent's console event handler to start.
+   When Ctrl+C ends the child, it also starts a handler thread in the
+   parent. That thread must run before the parent exits. Limit the wait
+   because the child can also return the Ctrl+C exit status on its own. */
 static void port_again_await_event(void)
 {
 	const int64_t millisecond = -10000;

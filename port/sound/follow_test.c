@@ -18,9 +18,11 @@
                    one that plays all of it MS later (a wireless one), at the same pace
      asleep:A      the PC sleeps for an hour in the first write from second A on: the clock
                    counts it, and nothing plays meanwhile
-     stands:A:MS   the card stands still for so long from then on, as a busy PC's sound
-                   server does, while the frames go on coming. For MUTE ms after that it says
-                   that it holds nothing, as ALSA's way to a sound server can
+     stands:A:MS   the card stops playing for MS milliseconds starting with the first
+                   write at or after second A. Frames keep arriving, as they can when
+                   a PC's sound server is busy. The card reports that it holds nothing
+                   during the stop and for MUTE milliseconds afterward, as ALSA can
+                   when it passes sound to a server
      retry         how long a closed device waits for its next try, by a coarse clock
      answer        a host that starts just as the game's wait for it ends, by the same clock
 
@@ -206,8 +208,8 @@ static int settling(uint64_t since)
     return now_us >= since && now_us < since + settle_s * 1000000ull;
 }
 
-/* Until the queue's thread is asleep past now, or has taken every whole
-   period and waits for more; the time it then wakes (0: at the next frames). */
+/* Waits until the queue's thread sleeps or needs more frames for a full period.
+   Returns the time when the thread wakes, or zero if it waits for more frames. */
 static uint64_t settled(void)
 {
     for (;;) {

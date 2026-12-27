@@ -62,7 +62,9 @@ void sound_music_prepare(void)
 
 int16_t (*sound_music_room(struct sound_music_pairs *sound, unsigned count))[2]
 {
-    /* room for one at least: a decoder may have nothing to give yet, which is no failure */
+    /* A decoder may have no pairs ready yet. For a zero request, allocate
+       one pair if there is no buffer. Otherwise the returned pointer may
+       be just past the buffer. Either result counts as success. */
     if (!sound->pairs || count > sound->capacity - sound->count) {
         unsigned capacity = sound->count + count + !count;
         void *grown = count < additional_pairs_limit ? realloc(sound->pairs, capacity * sizeof(*sound->pairs)) : NULL;
@@ -263,8 +265,10 @@ static void whole_block(struct sound_music *m, const uint8_t *block, unsigned by
     add_silence(m, pairs < silent_most ? (unsigned)pairs : silent_most);
 }
 
-/* A part of block NUMBER, of SIZE bytes in all, that begins at AT. A part
-   that does not follow the one before it leaves the block out. */
+/* Assembles fragments of block NUMBER and sends each complete decoder
+   block to whole_block. SIZE is the total size in bytes. AT is the
+   fragment's byte offset. A fragment at offset zero starts a new block.
+   Discard the block if a later fragment does not follow the previous one. */
 static void block_part(struct sound_music *m, unsigned number, unsigned long size, unsigned long at,
                        const uint8_t *part, unsigned bytes)
 {

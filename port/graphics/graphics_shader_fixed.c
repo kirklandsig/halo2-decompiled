@@ -19,7 +19,9 @@ static uint32_t port_fixed_variable(struct port_spirv *s, uint32_t type, uint32_
 	return id;
 }
 
-/* the function's first words, and its last with the whole module */
+/* port_fixed_begin starts the shader function and opens its first block.
+   port_fixed_end emits the return and function end, then returns the complete
+   module and writes its length in words to *count. */
 static void port_fixed_begin(struct port_spirv *s, uint32_t function)
 {
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);

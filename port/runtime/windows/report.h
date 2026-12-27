@@ -23,9 +23,9 @@
 	"fedora arch windows wine program window sound music picture graphics online name report saves copy folder address " \
 	"this the and of for file files log line lines settings on in is it no not workgroup"
 
-/* call once before the check changes a setting for its parts: notes the names
-   that must not come through, and the player's settings. OWN is the program's
-   folder, SAVES the one of the saves */
+/* Records the names to hide in the report and the player's settings.
+   Call once before the PC check changes settings for the individual tests.
+   OWN is the program's folder. SAVES is the folder for saved games. */
 void port_report_begin(const char *own, const char *saves);
 
 /* Reads the build name from the file at PATH and puts it in NAME.

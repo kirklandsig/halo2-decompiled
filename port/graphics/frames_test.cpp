@@ -276,7 +276,10 @@ static int heavy_frames(void)
 	return test_end();
 }
 
-/* watch_tests.py's runs with the setting at 5: 23 plain frames */
+/* Present 23 frames and print the expected checksum of each one.
+   watch_tests.py asks for one frame in five. Before drawing a numbered frame,
+   check that the front buffer holds the last drawn frame. Report the number
+   drawn and skipped, and check that more frames are skipped than drawn. */
 static int plain_frames(void)
 {
 	char const *number = getenv("HALO2_PORT_FRAME_NUMBER");
@@ -842,8 +845,10 @@ static void more_tests_than_places(void)
 	TEST_CHECK("frames", "300 tests in one frame, more than the backend's pool has places, give each its own count", own);
 }
 
-/* the count of a finished test, read while the host still draws the heavy frame after it: against the time that
-   frame then takes */
+/* Check that reading a finished visibility count does not wait for the next heavy frame.
+   Compare the total read time over five trials with the time left to finish those frames.
+   On Vulkan the reads must take less than 5 ms in all or less than a quarter of the
+   remaining drawing time. The printed times are averages per trial. */
 static void finished_count_read_at_once(void)
 {
 	bool const vulkan = port_vulkan_on();

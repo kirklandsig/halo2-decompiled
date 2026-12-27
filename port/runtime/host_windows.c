@@ -492,8 +492,10 @@ done:
 	return letters;
 }
 
-/* a folder's name from the system in the program's own letters; -1 where
-   Windows uses the default character, but best-fit substitutions can pass */
+/* Converts a Windows folder name to the process's code page and removes
+   trailing separators except at a drive root. Returns 0 on success or
+   -1 if the result is empty, the conversion fails or Windows uses its
+   default character. A best-fit substitution can still pass. */
 static int port_host_folder_given(const unsigned short *name, char *folder, size_t size)
 {
 	int lost = 0;
@@ -852,8 +854,9 @@ const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *li
 			for (i = 0; i < PORT_WAVE_CALLS; i++)
 			{
 				port_library_call call = GetProcAddress(loaded, port_wave_names[i].name);
-				/* a function's address into its place: bytes, since C has no
-				   conversion between the two kinds of pointer */
+				/* Copy the function pointer into the field at this offset.
+				   Each field has its own function type. The loop uses the
+				   same byte copy for all of them. */
 				memcpy((char *)calls + port_wave_names[i].offset, &call, sizeof(call));
 				if (call)
 					continue;
@@ -873,9 +876,10 @@ const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *li
 
 /* ---- math ---- */
 
-/* 2 to the power x: the floor of x by scaling and the rest through exp;
-   an exponent whose floor is outside (-2000, 2000), or NaN,
-   is left to exp */
+/* Returns 2 raised to the power x. For a floor strictly between -2000
+   and 2000, ldexp applies the whole power and exp handles the fraction.
+   The bound keeps the conversion of the floor to int in range.
+   For other exponents, including NaN, exp handles the whole calculation. */
 double port_host_exp2(double x)
 {
 	const double ln2 = 0.693147180559945309417;

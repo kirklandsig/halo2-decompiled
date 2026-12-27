@@ -120,8 +120,10 @@ struct port_pixel_state
 	/* for a cube map, the dot-product reads and several reads along the
 	   slant: each stage's four coordinates at the pixel
 	   being drawn and their changes across one pixel in x and in y, from
-	   the triangle's planes (port_pixel_lods_at sets them; point_set is 0
-	   for a triangle without planes, whose reads take level 0) */
+	   the triangle's planes. port_pixel_lods_at sets them. Without planes,
+	   point_set is 0. Cube maps and dot-product reads use level 0.
+	   A flat texture that allows several reads along the slant gets one
+	   read at the triangle's level. */
 	float point[PORT_TEXTURE_STAGES][3][4];
 	int point_set;
 	/* fog: D3DRS_FOGENABLE is on and the program reads the fog register,
@@ -297,7 +299,7 @@ struct port_lod_planes
 {
 	float q[5];                                   /* port_triangle_depth_plane's */
 	float p[PORT_TEXTURE_STAGES][4][3];           /* each coordinate over w: at the first corner, across x, across y */
-	DWORD stages;                                 /* a bit per flat stage with its level worked out per pixel */
+	DWORD stages;                                 /* a bit per stage whose level port_pixel_lods_at calculates */
 	DWORD needs;                                  /* a bit per stage whose coordinates a cube map or dot-product
 	                                                 read needs at the pixel (port_pixel_lookup_needs),
 	                                                 or that takes several reads along the slant */
@@ -323,12 +325,15 @@ static inline float port_floorf(float x)
 		return x;
 	return f > x ? f - 1.0f : f;
 }
-/* a stage's eight numbers for its level of detail: the texel scale in u
-   and v (the size, or 1 for a linear texture), the level bias (0 for a
-   stage that is off), the last level, the largest level read, and three
-   switches as 1 or 0: the stage reads its levels, it holds the largest
-   level past 0, the mip filter weighs two levels. The backend hands the
-   same eight numbers to its shader. */
+/* Fill in the eight numbers that determine a stage's level of detail.
+   The first two convert u and v to texels. They are the width and height,
+   or both 1 for a linear texture. Next come the level bias (0 if the
+   stage is off), the last level number and the first allowed level number.
+   The last three numbers are switches, each 1 or 0. The first says
+   whether the stage reads mip levels. The second says whether it does
+   so with a first allowed level above 0, which forces minification.
+   The third says whether the mip filter blends two levels.
+   The backend passes the same eight numbers to its shader. */
 void port_stage_lod_numbers(struct port_sampler const *sampler, float numbers[8]);
 /* a stage's level of detail from rho (the larger of the squared texture
    coordinate changes across a pixel in x and in y, in texels of level 0),

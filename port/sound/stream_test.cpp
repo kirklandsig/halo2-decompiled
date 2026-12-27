@@ -5,8 +5,9 @@
 #include "checks.h"
 
 /* This bit marks an unpaused stream as playing while it has packets or
-   waits for more. Once the last packet finishes, Discontinuity tells
-   the device that no more packets follow (stream.c). */
+   waits for more. Discontinuity marks the end of the current batch.
+   The bit clears when that batch runs out. A new packet removes the
+   mark (stream.c). */
 static const DWORD stream_playing = 1ul << 16;
 
 struct completions {

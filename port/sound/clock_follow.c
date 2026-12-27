@@ -82,9 +82,11 @@ static void end_window(struct clock_follow *f, unsigned lead)
         return;
     }
     double level_error = level - f->level, distance = fabs(level_error);
-    /* Start correcting after two windows beyond the starting threshold
-       on the same side of the target. Slow the correction as the distance
-       approaches half that threshold. Stop below that point. */
+    /* Start correcting when two successive checks find the level beyond
+       the starting threshold on the same side of the target. A window
+       that suggests a jump in device delay skips this check.
+       Slow the correction as the distance approaches half the threshold.
+       Stop below that point. */
     if (!f->active) {
         int direction = distance <= start_threshold ? 0 : level_error > 0 ? 1 : -1;
         if (!direction || (direction > 0) != (f->strikes > 0))

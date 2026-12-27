@@ -275,8 +275,9 @@ def a_vehicle_is_tried_from_every_side():
 
 @check
 def the_seat_a_player_is_offered_is_read():
-    """What the game offers a player, out of a made-up record: a seat that steers, one that does not, another thing, and
-    nothing; and the record, the list of seats and the flag are where the source has them."""
+    """Check that offered() distinguishes a driver's seat from a seat that cannot steer.
+    It must return None for a different interaction or a missing vehicle.
+    Check the interaction record, seat list and can_steer bit against the game's source."""
     game = PlayedGame(SLAYER, {})
     game.names.update({CONTROL: 0x110, OBJECTS: 0x114, TAGS: 0x118})
     # Object 0x21 points to a vehicle with tag 5. Its two seats differ in the can_steer flag.

@@ -93,10 +93,13 @@ static long find_the_house(long *listed)
 	return first;
 }
 
-/* finds the session and asks to join it with every local user: how the
-   join stands (_session_join_result_*, include/session_states.h), still pending
-   after 20 s if it has not ended, or NONE when the session was not on the list
-   within 15 s; found and took are the milliseconds of the two steps */
+/* Finds the session and asks to join it with every local user.
+   Returns the join result (_session_join_result_*, include/session_states.h),
+   which may still be pending after 20 seconds. Returns NONE if the session
+   is missing when the search ends. The search waits up to 15 seconds for
+   both the target and the expected number of sessions. found gives the
+   search time in milliseconds. took gives the join time in milliseconds,
+   or 0 if the copy makes no attempt to join. */
 static long try_to_join(unsigned int *found, unsigned int *took)
 {
 	*took = 0;

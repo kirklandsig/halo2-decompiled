@@ -281,8 +281,10 @@ static void a_crowd(void)
 	check(still_peer(victim.member_in, &victim.member, &victim.kid), "outsiders: the member the game knows kept its place");
 }
 
-/* the most read at once: with more there always, the game's loop
-   (network_link_receive, until nothing comes) ends; then it reads on */
+/* Checks that the per-frame read limit lets the game's receive loop
+   finish even while datagrams keep arriving. network_link_receive
+   reads until the socket reports WSAEWOULDBLOCK. The next frame's
+   link poll lets the game read the waiting datagrams again. */
 static void a_flood(void)
 {
 	char buffer[64];

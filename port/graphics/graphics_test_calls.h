@@ -316,10 +316,16 @@ void __cdecl port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTextu
    with the device's states and textures set as the game would for each, until it answers 0.
    The states are restored. Returns the material ways counted before the calls */
 int __cdecl port_level_passes(int (__cdecl *pass)(struct port_level_pass const *, void *), void *context);
-/* the same for the passes the game's own code draws, which no material
-   names: those of the menus, of the levels, or both (when), up to a rank
-   (0 drawn in nearly every run, 1 the rest); their layer is
-   PORT_LEVEL_OWN. How many calls, including the one that answers 0 */
+/* port_own_passes visits the passes the game draws without a material.
+   when selects the menus, the levels or both. It visits passes in order
+   of increasing rank through most_rank. Rank 0 covers passes drawn in
+   nearly every run. Rank 1 covers the rest. Their layer is PORT_LEVEL_OWN.
+   It sets the device for each call to pass and restores the original
+   state afterward. The callback must not call port_own_passes again.
+   It returns the number of calls, including the call that returns 0 to stop.
+
+   port_own_count returns the number of passes through most_rank across
+   both menus and levels, without calling a callback. */
 #define PORT_OWN_MENUS 1
 #define PORT_OWN_LEVELS 2
 #define PORT_OWN_ALWAYS 3
@@ -388,9 +394,13 @@ void __cdecl port_vulkan_texture_four_counts(unsigned long long counts[2]);
    the backend has room for, the highest slot reached plus one, the most bytes of
    their images, those let go to make room for another */
 void __cdecl port_vulkan_texture_room_counts(unsigned long long counts[4]);
-/* the pixel stage's draws next to each other with the same state made as one: the draw commands
-   given to the card, the draws added to the one before them, and those draws' triangles; and, for
-   the test (merge_test.cpp), whether it is done, set, and what it was before */
+/* port_vulkan_merge_counts reports how the pixel stage combines consecutive
+   draws with the same state. In order, it counts draw commands sent to the
+   card, draws added to the preceding draw and triangles in the added draws.
+
+   port_vulkan_merge_choose enables merging when merging is nonzero and
+   disables it otherwise. It returns the previous setting so merge_test.cpp
+   can restore it. */
 void __cdecl port_vulkan_merge_counts(unsigned long long counts[3]);
 int __cdecl port_vulkan_merge_choose(int merging);
 /* 1 where the pixel stage's shaders read the triangle's flat
@@ -413,9 +423,12 @@ int __cdecl port_vulkan_lost(void);
 int __cdecl port_vulkan_on_other_card(void);
 void __cdecl port_vulkan_again(void);
 void __cdecl port_vulkan_loss_counts(unsigned long counts[3]);
-/* the shapes of earlier runs (vulkan/shapes_ahead.h): read from the list, made
-   ahead by the threads, of them taken by a draw, then shapes from any list
-   waited for by a draw, and pipelines a draw made itself */
+/* Reports five counts for pipeline preparation (vulkan/shapes_ahead.h).
+   [0] Shapes read from the list of earlier runs.
+   [1] Shapes from that list the worker threads prepare in advance.
+   [2] Prepared shapes from that list that a draw uses.
+   [3] Shapes from any list that a draw waits for.
+   [4] Attempts to build a pipeline at a draw, including failed attempts. */
 void __cdecl port_vulkan_shapes_counts(unsigned long counts[5]);
 /* a level's shapes worked out from its materials and made ahead, some after its first frame */
 struct port_vulkan_level_counts
@@ -428,7 +441,7 @@ struct port_vulkan_level_counts
 	unsigned long made, in_time; /* made ahead, and of them before the game went on */
 	unsigned long walk, waited;  /* microseconds: the materials gone through, all of it */
 	unsigned long met, taken;    /* the shapes a draw then wanted that were on the list, and found made */
-	unsigned long own;           /* pipelines the level's draws made themselves */
+	unsigned long own;           /* attempts to build pipelines at draws in this level, including failures */
 	unsigned long stood;         /* shapes drawn with an open one until their own was made */
 	unsigned long standing;      /* and those still drawn so */
 	unsigned long unused;        /* made for an earlier level and given back undrawn */
@@ -454,9 +467,11 @@ void __cdecl port_vulkan_own_counts(unsigned long counts[3]);
    again after they went; those there now that a draw used, and those made
    ahead that none has asked for yet */
 void __cdecl port_vulkan_pipeline_counts(unsigned long counts[5]);
-/* whether the state sent last names a pipeline that was given back: never */
+/* Returns 1 if the last draw state sent to the card still names a released
+   pipeline. The test expects 0. */
 int __cdecl port_vulkan_state_stale(void);
-/* of a level's shapes no draw took yet, those there though a likelier one was given back: none */
+/* Counts unused shapes the backend still holds after releasing a shape
+   the level is more likely to draw. The test expects 0. */
 int __cdecl port_vulkan_out_of_turn(void);
 /* what the backend counted of its pixel stage: pixel_counts.h names each place */
 void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);

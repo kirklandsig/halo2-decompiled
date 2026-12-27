@@ -204,7 +204,10 @@ static bool page_at(HANDLE file, DWORD position, DWORD asked, DWORD count)
 	return SetFilePointer(file, (LONG)position, NULL, FILE_BEGIN) == position && ReadFile(file, g_page, asked, &done, NULL) && done == count;
 }
 
-/* on a disk that writes empty room out, as a stick does, only what was written goes to it */
+/* Check that the game sees the full length of a map copy without asking
+   the disk to allocate it all. A memory stick can write out the empty
+   space when a file grows. Check that unwritten bytes read as zeros,
+   reads stop at the end and the copy keeps its length when reopened. */
 static void copy_on_a_stick()
 {
 	static char piece[0x80000];
@@ -446,10 +449,10 @@ static void copy_ahead_of_its_disk()
 	DeleteFileA("z:\\test\\copy.bin");
 }
 
-/* Checks how the game learns of a failed background flush when it calls
-   FlushFileBuffers while that flush is still running. The header write
-   fails once unless a write already reports the failure. In that case
-   both later writes succeed. */
+/* Check how the game learns of a failed background flush when it calls
+   FlushFileBuffers while that flush is still running. If a map write
+   fails first, the later flush failure costs no further writes. Both
+   header writes succeed. Otherwise only the first header write fails. */
 static void flush_beside_a_failing_one(bool write_fails)
 {
 	HANDLE file = open_copy(FILE_FLAG_NO_BUFFERING);
@@ -639,8 +642,10 @@ static void copy_gives_way_to_the_game()
 	DWORD begun = GetTickCount();
 	write_a_copy_that_flushes(copy);
 	alone = GetTickCount() - begun;
-	/* the game waits, on a disk that takes almost as long as a write waits at most. One that comes back sooner than
-	   either has gone on for the game. (A busy PC may hold it up for longer than that: with many tries) */
+	/* Check that the write returns while its flush is still running and
+	   before the normal wait limit. The game is waiting for the file
+	   thread. The flush takes just under that limit. Retry because a busy
+	   PC can delay the write past the limit. */
 	bool went_on = false;
 	for (int i = 0; i < 60 && !went_on; i++)
 	{

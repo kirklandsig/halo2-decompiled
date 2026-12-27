@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """port/runtime/linux/folder.py: puts the game for a Linux PC in a folder.
 
-The folder a player gets is port/link/player_folder.py's, with a build of its
-own. This one puts a program that is there into a folder, with the scripts as
-they are: port/runtime/linux/test.py tries them so.
+This script packages an existing program for the tests in
+port/runtime/linux/test.py. It copies the scripts from this folder and
+puts the program's build name in play.sh if it has one.
+port/link/player_folder.py builds the program itself for distribution.
 
     python3 port/runtime/linux/folder.py FOLDER PROGRAM
 

@@ -100,7 +100,9 @@ void *port_handle_hold_any(HANDLE handle, enum port_handle_kind *kind);
 void port_handle_drop(HANDLE handle);
 /* frees a handle of any kind; FALSE (last error set) for a bad one */
 BOOL port_handle_close(HANDLE handle);
-/* frees a handle only if it is of that kind */
+/* Closes a handle of the requested kind. PORT_HANDLE_FREE accepts any
+   open kind. Returns TRUE on success or FALSE with the last error set
+   for an invalid handle or a handle of the wrong kind. */
 BOOL port_handle_close_kind(HANDLE handle, enum port_handle_kind kind);
 
 /* ---- console paths (paths.c) ---- */

@@ -133,7 +133,8 @@ class Stretches(Rule):
             self.later_stop()
 
     def later_hunt(self, seconds, tick, reads, pos, fw, *reach):
-        # The usual driver hunts during a wait. At a HOLD_OUT goal the unit returns to cover and stays there.
+        # At a HOLD_OUT goal, send the unit back to cover and return True while it approaches.
+        # Return False once it arrives so the caller stops the unit. Elsewhere the driver hunts as usual during a wait.
         goal = goal_now(self)
         if goal not in HOLD_OUT:
             return super().later_hunt(seconds, tick, reads, pos, fw, *reach)

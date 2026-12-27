@@ -324,14 +324,16 @@ static void port_library_take_loose(double now)
 	port_library.mouse_place(&port_library_mouse.x, &port_library_mouse.y);
 }
 
-/* Records mouse motion and returns 1 if it passes this check. On Wayland the
-   first motion after a capture, after a change of the window or after a mouse
-   was plugged in normally fails the check. The library can report the
-   pointer's new position as a motion of hundreds of pixels, for example when
-   a keyboard and mouse reconnect together, as with a switch between two PCs.
-   The view would jump.
-   If another attempt to capture the mouse fails, this motion passes the
-   check and the next motion triggers another attempt. */
+/* Records mouse motion and returns 1 if the event handler may use it.
+   The handler still discards motion while it waits for the pointer's new
+   position after a window or display change.
+   On Wayland this function normally returns 0 for the first motion after
+   capture, a window change or a mouse connection. The library can report
+   the pointer's new position as a motion of hundreds of pixels. This can
+   happen when a switch between two PCs reconnects a keyboard and mouse
+   together. The view would jump.
+   If another attempt to capture the mouse fails, this function returns 1
+   and tries again on the next motion. */
 #define PORT_LIBRARY_PAUSE 0.1 /* seconds without a motion, before a mouse can have been plugged in */
 static int port_library_motion_came(double now)
 {

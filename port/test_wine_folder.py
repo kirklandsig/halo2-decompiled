@@ -16,7 +16,8 @@ import subprocess
 
 
 def callers_prefix():
-    """The Wine folder that programs start in without a word on it"""
+    """Return the caller's Wine prefix as a Path.
+    Use WINEPREFIX if set and nonempty. Otherwise use ~/.wine."""
     return pathlib.Path(os.environ.get("WINEPREFIX") or os.path.expanduser("~/.wine"))
 
 

@@ -262,7 +262,9 @@ def run_through_the_hall():
 
 @check
 def weapon_of_the_yard():
-    """Not from the ledge over it; by the ledge's end, or straight from its own floor."""
+    """Check how the driver approaches the weapon in the yard.
+    It chooses no route from the ledge above the weapon. Near the end of the ledge it goes around the end.
+    On the weapon's floor it walks straight toward the weapon."""
     d = on_level5(2024, rounds=(15, 0), arms={})
     for at, first in (((821.3, 789.24, -19.46), None), ((807.5, 786.9, -18.8), (807.85, 786.25)),
                       ((812.0, 784.6, -20.0), (811.0, 785.3))):
@@ -323,7 +325,9 @@ def off_the_ledges_curb():
 
 @check
 def platform_is_found():
-    """In the pool, with where its body is and how long it has stood; and off it again once it is gone."""
+    """Check how the driver finds the platform in the object pool and tracks its body and time at rest.
+    It keeps the last reading through a brief gap and clears the platform after a long gap.
+    The platform can be found without its body. Inactive entries and other object types do not count."""
     p = Aboard()
     d = p.d
     p.stands_at((1070.0, 620.0, -11.0))

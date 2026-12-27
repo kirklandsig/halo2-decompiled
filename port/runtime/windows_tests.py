@@ -749,8 +749,10 @@ def build_pc_check(whole, windows_dlls):
 
 
 def run_parts(build, whole, families, with_host, with_start):
-    """Builds the tests one after another and runs them beside one another, the start's after all its programs are built.
-    The report has them in their order."""
+    """Builds the initial test programs in sequence and runs tests in parallel.
+    Each family can start as soon as its program is built. The startup tests
+    wait for all their initial programs. Some runs link another program.
+    The report lists the results in the order the tests were submitted."""
     family_pool = concurrent.futures.ThreadPoolExecutor(4)
     host_pool = concurrent.futures.ThreadPoolExecutor(3)
     pool_at_start = concurrent.futures.ThreadPoolExecutor(4)

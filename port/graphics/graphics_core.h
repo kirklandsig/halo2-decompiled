@@ -252,14 +252,19 @@ DWORD *port_push_reserve(DWORD words);
    space past the limit. Returns 1 on success and 0 if allocation fails. */
 int port_push_create(void);
 void port_push_destroy(void);
-/* the push words the game wrote itself (graphics_push.c): those written
-   since the device last read them, up to the push pointer, are run
-   before calls that need them. After a space
-   request or a new buffer the reading goes on from the pointer. The
-   attribute table the game passes with its vertex program (vertex_shader_build_inputs's)
-   lays out the inline vertex array. With a second thread for the
-   drawing the words go into its queue (graphics_second.h), which runs
-   them by port_push_words. */
+/* port_push_run processes the words the game writes between the last
+   read and the current push pointer. Call it before a device call that
+   needs those words. It runs them through port_push_words or sends
+   them to the drawing thread's queue for port_push_words to run.
+   See graphics_push.c and graphics_second.h.
+
+   After a space request or a new buffer, port_push_resync resumes
+   reading at the current push pointer. It also calls or queues
+   port_push_vertex_anew, which discards any partial inline vertex.
+
+   port_inline_attributes keeps the table the game passes with its
+   vertex program. The table from vertex_shader_build_inputs describes
+   the layout of the inline vertex array. NULL leaves the table in place. */
 void port_push_run(void);
 void port_push_words(DWORD const *words, DWORD count);
 void port_push_resync(void);
@@ -299,7 +304,11 @@ int port_own_file(char *out, size_t room, char const *name);
    before the replacement. Returns 1 on success. If the rename fails,
    tries to remove the temporary file and returns 0. */
 int port_file_replace(char const *written, char const *path);
-/* sums over bytes, going on from the one given: FNV-1a, a byte at a time, and a faster one of its kind, eight at a time */
+/* Both functions continue from the supplied hash. port_hash32 uses
+   FNV-1a one byte at a time. port_hash64 uses a faster variant that
+   mixes eight bytes at a time, then each remaining byte. Each call
+   starts a new group of eight, so splitting the input between calls
+   can change the 64-bit result. */
 #define PORT_HASH32 2166136261u
 #define PORT_HASH64 0xcbf29ce484222325ull
 uint32_t port_hash32(uint32_t hash, void const *bytes, size_t count);

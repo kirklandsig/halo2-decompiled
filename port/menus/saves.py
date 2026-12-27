@@ -28,9 +28,10 @@ right; the game does not take any other.
   saves.py harm FROM TO KIND     copy FROM to TO and damage the save in the
                                  last folder by name (see HARMS)
 
-It never prints a save's name: a save is a letter here, the same one wherever
-the name is the same. Exit status 1 when a save is damaged, or when a program
-ended at some step would lose one.
+It never prints a save's name. The same name always gets the same letter
+within a run. The judge command returns 1 if any save is incomplete or
+damaged. The steps and watch commands return 1 if stopping the game at
+any observed step or state would lose a save.
 """
 
 import argparse

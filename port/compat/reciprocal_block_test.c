@@ -248,7 +248,9 @@ static int leaves_the_rest(const struct registers *in, const struct registers *n
 		none->flags == real->flags && none->control == real->control && same_unit(none->unit, real->unit);
 }
 
-/* whether all calls of one routine give the right words and nothing else */
+/* Return true if every call gives the expected result, preserves the
+   rest of the processor state except the x87 pointers and takes the
+   selected path. Only the table path must overwrite the stack mark. */
 static int test_routine(const struct routine *routine, int table)
 {
 	static struct registers in, none, real;

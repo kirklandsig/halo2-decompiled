@@ -299,10 +299,11 @@ static int port_vk_level_known(struct port_vk_shape_record const *record, int ex
 	return known;
 }
 
-/* One of the game's own passes when a level has come, whether the file or
-   port_vk_own_pass put it on the list: made with the level's and before them, and
-   again where it was given back since. (One that is not on the list, for want of
-   room, is made as one of the level's) */
+/* Gives one of the game's own passes priority over the new level's predicted
+   passes. It reuses an entry from the file or port_vk_own_pass and schedules
+   another build if the backend has released the pipeline.
+   If the pass had no room on the original list, it can take a place on the
+   level's list. Returns 1 to continue even when that list is full. */
 static int port_vk_own_again(struct port_level_pass const *pass, void *unused)
 {
 	struct port_vk_shape_record record;
@@ -616,8 +617,10 @@ static int port_vk_level_begin(uint64_t from)
 	return port_vk_level_now.told && port_vk_level_hurry();
 }
 
-/* the wait for them, the backend's lock free: the window goes on showing the
-   last frame */
+/* Waits for the level's priority pipelines with the backend's lock free.
+   The time limit starts at from, before the game builds the list.
+   The window keeps showing the last frame and can handle events while
+   the game waits. */
 static void port_vk_level_wait(uint64_t from, int any)
 {
 	uint64_t const end = from + (uint64_t)(port_vk_level_seconds * 1e9);

@@ -214,8 +214,9 @@ static int port_vk_fixed_power(DWORD size)
 	return !(size & (size - 1)) && size < 65536;
 }
 
-/* a flat texture read at the stage's own coordinates: the most reads a
-   pixel takes along its slant (graphics_samplers.c's port_pixel_spreads) */
+/* Returns the most samples a pixel takes along the slant of a flat texture
+   at the stage's own coordinates (graphics_samplers.c's port_pixel_spreads).
+   Other modes take one sample here. */
 static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 {
 	return mode == 1 && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
@@ -229,8 +230,9 @@ PORT_VK_INLINE int port_vk_cube_mode(DWORD mode)
 
 /* Returns the PORT_FIXED_ bits for one texture stage in the shader key (graphics_shader.h).
    These encode flags and modes from port_vk_pixel_uniforms. Texture sizes stay in the uniform buffer.
-   bytes means the stage reads an image of bytes. fours gives the divisors for an image of fours,
-   or NULL. by_hand means the lighter shader reads the texels itself.
+   bytes means the stage reads the texel's channels as bytes. With fours, each texel holds
+   its own bytes and those of three neighbors. fours gives the channel divisors for that
+   image or is NULL for other images. by_hand means the lighter shader reads the texels itself.
 
    Omit settings the shader never uses so draws that need the same shader share a key.
    With one level and matching filters, the mip filter, bias and other level settings have no effect.

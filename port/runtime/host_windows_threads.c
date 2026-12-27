@@ -598,8 +598,10 @@ int pthread_detach(pthread_t thread)
 	if (!record)
 		return 0; /* detached from its start */
 	AcquireSRWLockExclusive(&port_threads_lock);
-	/* a thread that has ended: its record and handle go now; one that
-	   runs keeps both, and closes them at its end (port_thread_run) */
+	/* If the thread has recorded its routine's result, free the record
+	   and close the handle here. The thread itself may still be running.
+	   Otherwise port_thread_run frees the record and closes the handle
+	   when the routine returns. */
 	handle = NULL;
 	if (record->finished)
 	{

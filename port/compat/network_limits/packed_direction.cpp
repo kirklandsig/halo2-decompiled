@@ -1,5 +1,6 @@
-// A direction in a message is a number of 17 bits: one of the 20 faces of a solid, and a place on it. The bits can
-// name 32 faces.
+// Tests that the direction reader and the direction and length reader give the same unit vector.
+// The 17 bits name a face of a solid and a point on that face. The solid has 20 faces, but the bits
+// can name 32. Both readers must use the last point on face 19 for faces 20 through 31.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/direction_dequantization.cpp"

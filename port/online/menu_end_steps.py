@@ -159,7 +159,9 @@ class EndSteps:
             self.end_moves += 1
 
     def end_view_timeout(self, t, at, what, warning=""):
-        """Stop the plan if the view has been unreadable for CHANGE_WAIT seconds."""
+        """Stop the plan if the view is unreadable and CHANGE_WAIT seconds
+        have passed since the time given by at. A successful read does not
+        restart the clock."""
         if t - at >= CHANGE_WAIT:
             self.give_up(t, "%s was not read from the copy's memory in %d s%s" % (what, CHANGE_WAIT, warning))
 

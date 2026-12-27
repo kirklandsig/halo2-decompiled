@@ -493,8 +493,12 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.join = ["sent", screens, t]
 
     def join_answered(self, t, screens, history, at):
-        """What came of the A pressed AT: a lobby, the found game's or one of this
-        copy's own, or a message on the main menu."""
+        """Decide whether the A press at time at joined the other game.
+        In a lobby, look for XNetCreateKey in the log starting one second
+        before the press. Without that call, count the join as successful.
+        With it, this copy created its own game. Back out and retry unless
+        the attempt limit is reached. A message on the main menu counts
+        against the separate failure limit."""
         if LOBBY_SCREEN not in screens:
             if "c_dialog_ok_screen" in screens and "c_main_menu_screen" in screens:
                 self.join_failures += 1

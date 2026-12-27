@@ -44,7 +44,7 @@ NO_NEARER = 90                  # so many ticks on a straight walk without comin
 NEARER_BY = 0.25                # this: it lies behind a rim, and is given up,
 AT_WEAPON = 1.0                 # but not from so near, where the unit reaches for it
 FIRST_NEAR = 4.0                # one so near is fetched before the fight goes on,
-FIRST_TICKS = 150               # for so long at most, twice as long with nothing in hand
+FIRST_TICKS = 150               # ticks a pickup already underway takes priority over a fight, twice as many with nothing in hand
 
 # Where the level keeps the unit
 STILL_STEPS = ("hold", "aboard")    # these steps of a level's list keep it where it is, or on what carries it,
@@ -72,7 +72,7 @@ def loose(driver, reads, sort, size):
 
 
 def lying(driver, reads):
-    """The weapons that lie about, but for blades, each a Weapon."""
+    """Return a list of loose weapons as Weapon records. Skip blades and weapons whose definitions cannot be read."""
     table = reads.get(driver.parts.watches.DEFINITIONS)
     if not isinstance(table, int):
         return []
@@ -272,8 +272,9 @@ class Arms(Rule):
         return got
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
-        # (over a planned way to one that is not in reach of a straight walk, but not while the level wants the unit to stand
-        # still, to use something or to board what is in reach: boarding.py's car_since)
+        # Plan a route to the chosen weapon if the unit cannot walk straight to it. take handles direct pickups.
+        # Keep the usual walk when the level requires the unit to stand still, use something or board a car
+        # within reach. boarding.py records the start of a boarding attempt in car_since.
         s, step = self.s, step_of(self, goal)
         w = s.get("loose")
         if w and (step in WALK_STEPS or step == "board" and not s.get("car_since")) and (self.dry() or scant(self, tick, pos)):

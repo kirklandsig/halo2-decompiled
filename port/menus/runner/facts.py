@@ -72,8 +72,9 @@ def bits_words(bits):
 
 
 def read_option_rows(mem, screen, tags):
-    """Return (category, setting indices) in screen order, or None if the list is unavailable.
-    A row with a missing or unreadable descriptor has None for its setting index."""
+    """Return (category, setting indices) in screen order.
+    Return None for the whole list if it is unavailable or a row's tag index cannot be read.
+    Keep the row with None for its setting if the index is 0xffffffff or the tag data cannot be read."""
     category = read_word(mem, screen + OPTION_CATEGORY)
     refs_list = read_word(mem, screen + OPTION_LIST)
     if category is None or not refs_list or tags is None:

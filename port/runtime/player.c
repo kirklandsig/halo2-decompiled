@@ -55,7 +55,7 @@ enum port_player_lines
 {
 	PORT_LINES_READ,   /* somebody may read them: left alone */
 	PORT_LINES_MEMORY, /* nobody does: kept in memory so far */
-	PORT_LINES_FILE    /* and in the log since */
+	PORT_LINES_FILE    /* one thread is moving the lines to the log, or they go there already */
 };
 static enum port_player_lines port_player_lines;
 
@@ -188,8 +188,9 @@ static int port_player_open(const char **name)
 	return file;
 }
 
-/* the lines in the memory from a place on, into another file; 0 when they
-   cannot be read */
+/* Copy the lines from memory to file starting at *at. Advance *at by
+   the number of bytes read. Return 1 at the end of the input and 0 on
+   a read error. A write error can lose lines without changing the result. */
 static int port_player_copy(int memory, int file, off_t *at)
 {
 	char block[512];

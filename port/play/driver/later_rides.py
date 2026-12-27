@@ -62,8 +62,8 @@ class LaterRides:
     # ---- flying vehicles
 
     def later_air(self, seconds, tick, reads, pos, fw):
-        """In the seat of a flying vehicle that the goal's present step is about: its flight, before every rule of the
-        walk, the fight and the roads. True while it sits there."""
+        """Handle the current step if the unit occupies the pilot's seat and the step is take, fly or land.
+        Return True when this takes the sample, so the driver skips walking, fighting and driving."""
         seat = self.s.get("seat")
         if not seat or seat["seat"] or self.step_name() not in ("take", "fly", "land"):
             return False

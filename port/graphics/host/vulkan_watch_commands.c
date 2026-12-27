@@ -217,8 +217,9 @@ static void check_barrier_layout(struct object const *image, uint32_t layout)
 		report("a barrier to layout %u of an image that was not made for it (uses %x)", layout, image->usage);
 }
 
-/* Check one image barrier and return 0 if the image is gone.
-   A change from an undefined layout discards the image's contents even before we check the next barrier. */
+/* Check one image barrier. Return 1 if the image still exists and 0 if it is gone.
+   Other errors do not stop the command. A change from an undefined layout discards
+   the image's contents before we check the next barrier. */
 static int check_image_barrier(VkFlags src, VkFlags dst, VkImageMemoryBarrier const *barrier)
 {
 	VkImageSubresourceRange const *range = &barrier->subresourceRange;
@@ -244,7 +245,8 @@ static int check_image_barrier(VkFlags src, VkFlags dst, VkImageMemoryBarrier co
 	return 1;
 }
 
-/* Check every barrier against its stages and return 0 if any buffer or image is gone. */
+/* Check every barrier against its stages. Return 1 if no buffer or image is gone
+   and 0 otherwise. Other errors do not stop the command. */
 static int check_barriers(VkFlags src, VkFlags dst, struct pipeline_barriers const *barriers)
 {
 	uint32_t k;

@@ -83,11 +83,16 @@ static struct port_kept_write
 	BYTE const *from, *to;
 	unsigned long at;
 } port_kept_writes[PORT_KEPT_WRITES];
-/* what is counted, for the queue's notes: how often a level was asked for, found
-   right at the time or compared and found unchanged (and the level's bytes); worked out; found changed;
-   found stale (the check's); and left to the memory: as draws write it or its
-   kind is not kept, as it is read too seldom, for want of room, as it keeps
-   changing, or while another thread is at it */
+/* These counters record how the cache answers requests for texture levels.
+   RIGHT counts copies already marked current. COMPARED counts copies that
+   match memory, and COMPARED_BYTES counts their source bytes.
+   WORKED_OUT counts decodes. CHANGED counts mismatches. STALE counts
+   mismatches that check mode finds in copies still marked current.
+
+   LEFT counts requests that bypass the cache because it is off, the level
+   is ineligible, the lookup fails or a write overlaps the level.
+   Separate counters cover too few reads, too little room, frequent changes
+   and requests that find another thread checking the level. */
 enum port_kept_told
 {
 	PORT_TOLD_ASKED, PORT_TOLD_RIGHT, PORT_TOLD_COMPARED, PORT_TOLD_COMPARED_BYTES, PORT_TOLD_WORKED_OUT,

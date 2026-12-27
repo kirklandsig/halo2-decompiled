@@ -68,7 +68,9 @@ class Region(menu_fight.Mesh):
                        [f[k] * up[0] + l[k] * up[1] + u[k] * up[2] for k in range(3)])
 
     def share(self, surface_groups):
-        """menu_fight lays the surfaces out here: hand on those that touch the region, cropped to its four sides."""
+        """Clip the surfaces that touch the region to its four sides and pass them to menu_fight.
+        Raise deep surfaces by whole layers so the mesh reader can keep their heights apart.
+        Then restore the original floor heights and layer origin."""
         if callable(self.region):
             ends = list(zip(*(self.frame.into(c) for corners, _ in self.placed(surface_groups) for c in corners)))
             self.region = self.region(tuple(f(e) for e in ends for f in (min, max)) or None)

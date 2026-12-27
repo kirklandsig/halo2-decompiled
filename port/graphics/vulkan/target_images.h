@@ -106,8 +106,9 @@ static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageVi
 	return vkCreateImageView(port_vk_device, info, NULL, view);
 }
 
-/* its view; a depth buffer's second one, of the depths alone, which the early depth test reads; and the framebuffer of
-   the pass that draws into this image alone */
+/* Creates the image view and the framebuffer for a pass that draws into this image alone.
+   If the early depth test reads the depth buffer, it also creates a view of the depths alone.
+   Returns 1 if it creates all the views and the framebuffer. */
 static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t format)
 {
 	VkImageViewCreateInfo view;
@@ -377,7 +378,9 @@ PORT_VK_INLINE void port_vk_upload_regions(struct port_vulkan_image *image, uint
 	port_target_counts.uploads++;
 }
 
-/* the memory's pixels to the image */
+/* Records an upload of the whole image and returns 1 on success.
+   If the carry buffer holds newer pixels, use it directly when possible.
+   Otherwise bring those pixels back to game memory before filling the staging buffer. */
 static int port_vk_upload(struct port_vulkan_image *image)
 {
 	VkBufferImageCopy region[2];
@@ -427,6 +430,7 @@ enum
 static unsigned long long port_vk_memory_compares[PORT_COMPARED_COUNTS];
 
 /* In check mode, uploads the game's changes to the target since the last comparison with its shadow.
+   Returns 1 if nothing changed or the upload is recorded.
    Only the rectangle enclosing the changed color pixels goes to the image, so the rest keeps what Vulkan drew.
    Any depth or stencil change needs a full upload. */
 static int port_vk_upload_changes(struct port_vulkan_image *image)

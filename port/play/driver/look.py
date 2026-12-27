@@ -9,7 +9,8 @@ import math
 import struct
 
 SETTINGS = "g_globals_tag->0xf4->"
-# (the threshold; then a time and a factor for each axis)
+# COUNT gives the number of points on the response curve.
+# RAMPS gives the threshold, yaw time and yaw factor, then the pitch time and pitch factor.
 COUNT, RAMPS = SETTINGS + "0x74:2", (SETTINGS + "0x48:float3", SETTINGS + "0x54:float2")
 POINTS = 16                                             # so many of the curve's values are read, four at a time
 CURVE = [SETTINGS + "0x78->0x%x:float4" % (16 * i) for i in range(POINTS // 4)]

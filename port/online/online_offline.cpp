@@ -532,11 +532,13 @@ HRESULT __stdcall XOnlineGetServiceInfo(DWORD service, XONLINE_SERVICE_INFO *inf
    three kinds, so the game's own answer is 0 as well */
 DWORD __stdcall XOnlineGetNatType(void) { PORT_CALLED(XOnlineGetNatType); return 0; }
 
-/* online_friend_state_get_flags 0x8cf00, online_friend_get_presence_status 0x8d230,
-   online_presence_get_flags 0x8c280 and online_title_is_this_title 0x8c540:
-   each asks about a friend's, a presence record's or a message's title,
-   none of which exists offline, so FALSE (the flags then leave out "this
-   game"); a native service will compare with the game's own title */
+/* Returns FALSE for every title ID in both builds. The flags then leave
+   out "this game". A native service would compare the supplied title ID
+   with the game's own ID.
+   online_friend_state_get_flags 0x8cf00, online_friend_get_presence_status
+   0x8d230, online_presence_get_flags 0x8c280 and online_title_is_this_title
+   0x8c540 ask about a friend's, a presence record's or a message's title.
+   None of those records exists offline. */
 BOOL __stdcall XOnlineTitleIdIsSameTitle(DWORD title_id) { PORT_CALLED(XOnlineTitleIdIsSameTitle); (void)title_id; return FALSE; }
 
 /* tasks: none ever starts (with the switch on, only a sign-in task of

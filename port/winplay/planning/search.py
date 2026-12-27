@@ -1,5 +1,9 @@
 """Find a low-cost route over the level's floors to a point or into a trigger volume.
 
+Start with Planner.answer. It sends sight requests to Surfaces.sees. For a route, plan searches one region,
+search finds a path through floor cells and places combines short walking steps. If the route falls short,
+by_way tries to join a saved route when the caller supplies one.
+
 A single distant surface can span millions of grid columns. Laying out a whole campaign level can take 10 GB.
 Clip surfaces to a region around the start and goal, then try a wider region if the route falls short."""
 
@@ -96,8 +100,9 @@ class Planner(Surfaces):
             self.part(low, high)
 
     def goals(self, req, up):
-        """Return (candidate floor cells, target point or box centre).
-        For a box, prefer cells that put the unit's centre at least INSIDE from each side."""
+        """Return (candidate floor cells, target point or box center).
+        For a box, prefer cells that put the unit's center at least INSIDE from all four sides
+        along the box's local x and y axes. The center must also lie inside the box vertically."""
         w, box = self.ways, req.get("box")
         if not box:
             place = w.place([req["to"][0], req["to"][1], req["to"][2] - up + GOAL_FLOOR_OFFSET])
@@ -230,7 +235,9 @@ class Planner(Surfaces):
                       for q, how in ((w.point(p), how) for p, how in self.places(way))]
 
     def plan(self, req, got, a):
-        """One search over the part laid out: GOT filled in."""
+        """Search the current grid from A and store the route or the reason for failure in GOT.
+        A partial route ends at the best place the search reaches. Places marked as blocked in REQ
+        cost extra on this search and later searches over the same structure."""
         w = self.ways
         start = w.place(a)
         up = a[2] - w.height(start) if start else UNIT_UP

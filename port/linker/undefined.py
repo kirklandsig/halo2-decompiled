@@ -164,7 +164,10 @@ class Grouping:
         return None
 
     def in_functions_csv(self, qualified, ident):
-        """By the retail address in the name or in the source's @retail line, or by a library function's name."""
+        """Return the missing name's group and explanation from functions.csv, or None if undecided.
+        Look up the retail address in the name or the source's @retail line. For game and Havok
+        entries, check whether the source was built, exists or is missing. Other owners point
+        to the platform. If the address lookup fails, a library name can still identify the platform."""
         m = ADDR_NAME_RE.search(ident)
         address = m.group(1) if m else self.index.retail.get(qualified, "")
         if address and address.zfill(8) in self.by_address:

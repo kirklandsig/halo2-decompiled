@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check the compiler layer's source scans and test drivers without running a 32-bit program.
 
+Start at SourceTests for the source scans and at DriverTests for the test drivers.
+
     python3 port/compat/tools_test.py
 
 The host tests need clang and the native C and C++ libraries. The stack fill check also uses objdump.

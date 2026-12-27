@@ -1,6 +1,7 @@
 /* port/graphics/faults_test.cpp: tests of drawing rules whose effects are hard to see in a game.
-   The command-line argument selects one test. test.py runs all of them on the software path
-   and all but room, wrap and half on Vulkan too.
+   The command-line argument selects one test. Start at main. Its parts table names the
+   function for each test. set_for selects settings before the device starts.
+   test.py runs all the tests on the software path and all but room, wrap and half on Vulkan too.
 
    filter   a filter of 3 weighs four texels where a texture is magnified
    kill     alpha kill leaves a pixel untouched when the texel has zero alpha
@@ -21,7 +22,7 @@
    strips   a strip of quads is its quads, however its corners are given
    larger   blue drawn into a depth buffer's memory while a larger one there does the depth test
    border   the lighter way's draws into the stencil bytes have a texture's border color
-   counted  with the check such a draw's reads past level 0 are counted once
+   counted  with the check on, each triangle that samples past texture level 0 counts once
 
    Each check prints a line of test.h's; a line "note ..." has the counts. */
 
@@ -847,7 +848,9 @@ static bool rewrite_busy_texture(D3DTexture *texture, DWORD original, DWORD repl
 	return unlike(original) == 0;
 }
 
-/* Return true if queued draws keep the original color when the bound texture is released and replaced. */
+/* Return true if queued draws keep the original color after the texture is released and replaced.
+   The caller must have the texture bound to stage 0 with the texture sample selected for display.
+   The function unbinds and releases that texture and gives the caller the new one in texture. */
 static bool replace_busy_texture(D3DTexture *&texture, DWORD original, DWORD replacement)
 {
 	fill_busy_texture(texture, original);
@@ -1284,8 +1287,9 @@ static long words_unlike(D3DSurface *surface, DWORD wide, DWORD high, pixel_rect
 	return wrong;
 }
 
-/* The target has the size of the depth buffer that was there, but the draw's own depth buffer is larger and has longer
-   rows: the pixels go where the target has them */
+/* Check that blue writes follow the color target's row length.
+   The target reuses the small depth buffer's memory and dimensions.
+   The draw uses a larger depth buffer in the same memory, with longer rows. */
 static void larger_part(void)
 {
 	enum { WIDE = 320, HIGH = 240 };
@@ -1332,7 +1336,8 @@ static bool coverage_is(D3DTexture *t, float from, float to, DWORD byte)
 	return words_unlike(depth, WIDTH, HEIGHT, drawn, 0xffffff00 | byte, 0xffffff07) == 0;
 }
 
-/* A texture of pairs in rows, which the card holds as floats, read beside its edge */
+/* Check that sampling outside the texture writes the border color's blue byte to the stencil.
+   The texture stores pairs of bytes in rows. The card holds them as floats. */
 static void border_part(void)
 {
 	D3DFORMAT const PAIRS_IN_ROWS = (D3DFORMAT)0x17;

@@ -254,7 +254,8 @@ int main(int argc, char **argv)
 		card_in_the_menus();
 		no_answer();
 	}
-	/* (the program ends here with the thread still kept, as a player may quit then) */
+	/* The default run ends while the background thread still waits for
+	   the card list. A player can quit while that thread is waiting. */
 	printf("%d of %d checks pass\n", passed, checks);
 	fflush(stdout);
 	return passed != checks;

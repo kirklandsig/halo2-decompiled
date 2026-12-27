@@ -80,7 +80,8 @@ static void test_compare(struct test_memory const *m)
 		fprintf(stderr, "half_rows: %u words of the target and the depth buffer wrong%s\n", bad, half ? "" : " (a whole draw)");
 }
 
-/* the draw of memory M again, as it was made up */
+/* Restores the triangles and drawing state saved in M for the next call
+   to test_make. */
 static void test_again(struct test_memory const *m)
 {
 	memcpy(test_triangles, m->triangles, sizeof(test_triangles));

@@ -25,7 +25,9 @@ HERE = Path(__file__).resolve().parent
 
 
 def reciprocal_setting(folder):
-    """An inherited setting must reach neither comparison, and only the explicit table request turns it on."""
+    """Check that the test removes the inherited reciprocal table setting.
+    Both comparisons need a clean environment. Check that the runtime uses
+    the table only when the setting explicitly says "table"."""
     test = reciprocal_test
     source = test.ASKS + """
 #include <stdlib.h>

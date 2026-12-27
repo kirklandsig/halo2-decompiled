@@ -208,9 +208,10 @@ def level_door_hunt():
 
 @check
 def level_door_holders():
-    """Who else holds a door is told as the game tells it: a unit other than the player's whose sphere meets the door's and
-    that is not marked dead, whatever is left of its body. One with nothing left of it is an enemy to the fight only while
-    it is to be struck."""
+    """Check which other units hold a door open and which ones the player fights.
+    The game counts a unit if its sphere touches or overlaps the door's sphere and its death
+    flag is clear. The player's own unit is excluded. A unit with zero health can still hold
+    the door open. The player treats it as an enemy only while it is marked for a finishing blow."""
     # (index, kind, where, its sphere, its body, its team, marked dead)
     units = [(1, 0, 0.5, 0.5, 1.0, 0, 0), (2, 0, 1.9, 0.5, 0.0, 3, 0), (3, 0, 0.6, 0.5, 0.0, 3, 4), (4, 0, 2.1, 0.5, 1.0, 3, 0),
              (6, 1, 2.8, 1.5, 1.0, 1, 0)]

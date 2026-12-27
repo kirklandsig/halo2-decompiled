@@ -87,7 +87,10 @@ class LaterPlay:
         self.s["watch_more"], self.later_devices = tuple(want), sorted(devices)
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
-        """One sample in one of these levels."""
+        """Start a later level or update its readings and pass the sample to Goals.play.
+        A change in the volume count starts the level once the tick, position and facing are available.
+        On the first update after loading the driver, refresh the watches and discard any old planner
+        and its route because the waits and planner may have changed."""
         s, count = self.s, reads.get(watches.VOLUMES)
         if s.get("later") != count:
             if None not in (pos, tick, fw):
@@ -170,8 +173,10 @@ class LaterPlay:
         return isinstance(v, int) and bool(v >> 8 & 0xff)
 
     def to_volume(self, seconds, tick, reads, pos, fw, goal):
-        """The walk to a volume and the stand in it. A volume just before the level's end counts with the first tick,
-        as do those the level names "at once". An unread volume counts as passed."""
+        """Walk to the goal's volume and stay inside for INSIDE ticks.
+        The last volume before the level ends and those marked "at once" count on entry.
+        While a scene plays, the scene itself completes the last volume. For other volumes,
+        stop any active route and wait. Outside a scene, an unread volume counts as passed."""
         s, level = self.s, self.later_level()
         last, at_once, volume = goal == level["goals"][-2], goal in level.get("at once", ()), box(reads, goal % 1000)
         if at_once and self.taken_away(seconds, tick, pos, goal, volume):
@@ -225,7 +230,9 @@ class LaterPlay:
         return at[goal]
 
     def one_step(self, seconds, tick, reads, pos, fw, goal):
-        """One sample of the step that a wait is at."""
+        """Check whether the current step ends before performing its action.
+        If a condition ends the step, leave the next action for another sample.
+        Otherwise carry out the action named by the step."""
         s, level, (n, since) = self.s, self.later_level(), self.step_now(goal, tick)
         steps = level["waits"][goal]
         what, about, front, edge, conditions = step_parts(steps[n])

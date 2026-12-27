@@ -52,8 +52,10 @@ static void test_nearest_wins(void)
 		"visible pixels; another depth draws none", drawn_as_expected());
 }
 
-/* Across a quad 1/w is weighed, not w: a quad from w 1000 at its left edge to 9000 at its right crosses a flat one at
-   3000 three quarters of the way (one quarter if w itself were weighed) */
+/* Check depth interpolation across a quad, clipping at both depth planes and the depth words read back.
+   The test interpolates 1/w across the screen. A quad with w from 1000 at the left edge to 9000 at the
+   right crosses a flat quad at w 3000 three quarters of the way across. Interpolating w itself would
+   put the crossing one quarter of the way across. */
 static void test_depth_across_quads(void)
 {
 	unsigned bytes = g_width * g_height * 4;

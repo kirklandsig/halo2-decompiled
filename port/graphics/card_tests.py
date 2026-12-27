@@ -1,6 +1,7 @@
 """Test the Vulkan backend on simulated cards and a real driver without its card.
 Start with run_least_test and run_made_test for picture comparisons.
-run_cardless_test checks which pipelines the real driver builds without drawing.
+run_cardless_test checks that the real driver builds enough pipelines without
+drawing. It records how long the slowest pipeline takes to build.
 run_light_test checks shading choices. run_told_test checks what the player
 sees when Vulkan cannot start. run_layer_test checks validation messages.
 run_rules_test checks the rules that the stand-in for the Vulkan loader enforces.

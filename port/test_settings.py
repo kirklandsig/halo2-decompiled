@@ -132,7 +132,9 @@ def program(words, folder=None):
 
 
 def fault(environment=None):
-    """what is wrong with the root an environment (this script's) names, or None"""
+    """Return an error message if the test root is missing or outside both
+    the build and temporary folders. Return None otherwise.
+    By default, check this script's environment."""
     root = os.fspath((os.environ if environment is None else environment).get(ROOT_SETTING, ""))
     if not root:
         return "no %s" % ROOT_SETTING

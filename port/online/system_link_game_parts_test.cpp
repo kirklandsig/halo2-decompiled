@@ -586,7 +586,9 @@ static void aim_choices(void)
 	g_object_headers = g_player_records = NULL;
 }
 
-/* Exercise turn boundaries, including radio before speech and the quiet tail. */
+/* Checks lobby headsets, the speaker queue, voice turns and what listeners
+   hear in the map. The timing checks cover the radio before speech and
+   the quiet part at the end of a turn. */
 static void voice_checks(void)
 {
 	begin_as("(host) ");

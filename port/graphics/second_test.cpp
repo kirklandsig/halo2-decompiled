@@ -607,8 +607,10 @@ static void round_down(bool down)
 #endif
 }
 
-/* a slanted picture with the game's thread rounding down. The second one must too. The runs outside
-   SECOND_ROUNDED compare its sum with the run's without a second thread */
+/* Draw slanted triangles while the game's thread rounds down.
+   The drawing thread must round down too. Except for the modes in
+   SECOND_ROUNDED, second_tests.py compares this picture's checksum
+   with the checksum from the run with the second thread off. */
 static void rounded_picture(void)
 {
 	static DWORD pixels[WIDTH * HEIGHT];

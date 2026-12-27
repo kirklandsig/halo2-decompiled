@@ -151,8 +151,9 @@ void port_shader_division_of(struct port_shader_key const *key, struct port_spir
 
 /* ---- single steps ---- */
 
-/* an id for a number worked out: in half precision where that is good enough
-   (the lighter way's colours alone) */
+/* Allocate an ID for an instruction's result. When the lighter shader allows
+   reduced precision for colors or texels, mark non-Boolean results so the
+   card may use half precision. */
 static inline uint32_t port_result(struct port_spirv *s, uint32_t type)
 {
 	uint32_t id = port_new_id(s);
@@ -316,9 +317,11 @@ uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
 
 /* ---- what the vertex shader passes to the fragment shader (graphics_shader_vertex.c) ---- */
 
-/* The vertex shader reads 24 rows from the corners' buffer (PORT_PIXEL_TRIANGLE_FLOATS in
-   graphics_shader.h). Row 0 supplies the position. Rows 1 through 23 correspond to fragment
-   inputs 0 through 22. Each row holds four floats.
+/* The full vertex shader interface uses 24 rows from the corners' buffer
+   (PORT_PIXEL_TRIANGLE_FLOATS in graphics_shader.h). Each row holds four floats.
+   Row 0 supplies the position. Rows 1 through 23 correspond to fragment inputs
+   0 through 22. With port_shader_few, the vertex shader skips the flat rows
+   and passes the record's first vector index so the fragment shader can read them.
 
    Rows from the current corner:
     0       Position adjusted for the device's window coordinates (vulkan/pixel_draw.h).
@@ -394,7 +397,8 @@ struct port_fragment
 	   precision */
 	uint32_t light_types[3];
 	int colours_relaxed, texels_relaxed;
-	/* and the place a flat read's level is taken from, where that is not its own (0) */
+	/* Coordinates for choosing a flat texture's mip level before water displaces
+	   the sample. A zero first ID means to use the sampling coordinates. */
 	uint32_t level_place[2];
 	/* the variables of the interface: the vertex shader's outputs (0: read
 	   from the corners' buffer or unused), the record's first vector index in place of the flat ones, the

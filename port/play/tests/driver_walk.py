@@ -44,9 +44,11 @@ def walks_go_where_they_are_aimed():
 
 @check
 def pushes_of_a_run():
-    """In a run the next push takes over while the last one is still on, so that the unit does not stand between two; on
-    a calm walk it waits until the last one has ended, and on the way to a goal of HURRY no longer than that. A jump is
-    allowed to end in all of them. A run goes on sideways where a calm walk turns the view first."""
+    """Check when the driver starts the next push and whether it turns before moving sideways.
+    In a run, pushes overlap so the unit keeps moving. On a normal walk, the driver waits 10 ticks
+    after the push ends. For goals in HURRY, it starts the next push as soon as the last one ends.
+    A jump gets time to finish in all three cases. A running unit moves sideways where a walking
+    unit turns first."""
     way = [(0.0, 0.0, 0.0), (20.0, 0.0, 0.0)]
     for runs, jumped, again in ((True, False, 12), (False, False, 24), (True, True, 30), (False, True, 24)):
         d, sent, _ = on_way(way, known_point=1, **({"rush": 1000} if runs else {}))
@@ -249,8 +251,9 @@ def way_taken_again():
 
 @check
 def way_with_two_lines():
-    """A second way onto a known way: from the save north of volume 2's room the line that begins there, from the walk
-    south of it the way's own."""
+    """Check which route the driver takes to volume 2.
+    From the save north of the room, it takes the alternate route that starts there.
+    From the walkway south of the room, it takes the main route."""
     for start, line, first in (((42.4, -28.4, -4.0), 1, (41.4, -28.9)), ((39.6, -41.1, -4.0), 0, None)):
         d, sent, logs = fighter([], face=-1)
         d.approach(2, FAR_BOX_2, start, AHEAD, 100, 1.0)
@@ -294,8 +297,9 @@ def way_beside_a_stair():
 
 @check
 def way_back_up_a_platform():
-    """Fallen off volume 39's platform on the way to 18: by the line that goes back to the jump up to it, and on the
-    platform by the way itself."""
+    """Check how the driver reaches volume 18 from volume 39's platform.
+    If the unit falls off, it takes the alternate route back to the jump onto the platform.
+    On the platform, it stays on the main route."""
     for start, line, fallen in (((25.0, -62.0, -2.5), 0, False), ((31.4, -62.5, -4.0), 1, True)):
         d, log = beside_the_way(18, known_point=4, known_fails=0, known_line=0)
         d.approach(18, BOX_18, start, AHEAD, 400, 6.5)
@@ -305,8 +309,9 @@ def way_back_up_a_platform():
 
 @check
 def way_after_the_search():
-    """A known way given up for the search is tried again after 1,200 ticks of it, its line chosen again; given up once
-    more, the search goes on with what it had found."""
+    """Check that the driver retries an abandoned route after 1,200 ticks of searching.
+    It saves the search and chooses a route to the goal again. If it abandons that route too,
+    it resumes the search with what it has already found."""
     at = (20.0, -42.0, -6.2)
     d, log = beside_the_way(17, known_over=True, known_point=7, detours=2, known_line=0)
     search = d.s["search"] = d.new_search(at)

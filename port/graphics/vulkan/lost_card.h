@@ -15,8 +15,11 @@
    target that is drawn in every frame is whole at the next one, but one the game
    drew once and only reads after that has what its memory held before the draw.
 
-   Which card, and when. A driver that is not there yet is asked for again after 1,
-   2, 4, 8 and then every 15 seconds, for as long as the game runs.
+   Which card, and when. If the driver is unavailable, the backend keeps
+   trying for as long as the game runs. The usual delays are 1, 2, 4 and
+   8 seconds, then 15 seconds between tries. Repeated failures to reopen
+   the device on the game thread increase the delay to as much as five
+   minutes (port_vk_answers_wrong).
 
    - For the first ten seconds only the card that was lost is taken, so that one
      whose driver is just being replaced does not lose its place to a slower one.
@@ -578,8 +581,9 @@ static void port_vk_leave_other_card(void)
 
 /* Restores Vulkan drawing after a successful opening and records the recovery.
    TAKE identifies the first card or a replacement. BACK means a replacement
-   was drawing until now. If the replacement draws, the next check for the
-   first card is due after PORT_VK_AGAIN_REST. */
+   was drawing until now. If a replacement draws, the backend checks the
+   first card again after PORT_VK_AGAIN_REST unless port_vk_first_card_bad
+   tells it to keep the replacement. */
 static void port_vk_opened_again(int take, int back, long long now)
 {
 	port_vk_was_on_other_card = port_vk_on_other_card;

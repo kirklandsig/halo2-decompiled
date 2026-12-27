@@ -46,10 +46,12 @@ int PORT_HOST_CALL port_host_player_unread(void);
 /* Decide whether to end the program when the requested game window
    cannot open (HALO2_PORT_WINDOW=1). WHY gives the reason as part of
    a sentence.
-   HALO2_PORT_WINDOW_NEEDED=0 always lets the game continue. Any other
-   nonempty value requires a window. The start files set it to 1.
+   HALO2_PORT_WINDOW_NEEDED=0 always lets the game continue.
+   On Linux and Windows any other nonempty value requires a window.
    Without a setting, the program ends if nobody reads standard error,
    since the player has no way to see the game.
+   On the Mac the program ends only when the setting is exactly "1".
+   The start files set it to 1.
    Before ending with status 4, tell the player why. On Windows the
    program can wait up to ten minutes for the message window to close.
    Otherwise return and let the game run without a window, as tests do.

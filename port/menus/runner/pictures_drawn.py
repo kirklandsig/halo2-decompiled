@@ -106,9 +106,10 @@ def frame_at(rows, second):
 
 
 def frame_rate(rows, after=0.0):
-    """Count the frames from the second AFTER on, the seconds they took and the longest time between two looks that
-    saw a new one. Return None with less than ten seconds. ROWS are looks at the count of frames, some ten a second on Linux
-    and one on Windows, so the time between two frames is not in them."""
+    """Return the frame count, elapsed seconds and longest gap between observed increases from AFTER onward.
+    Include the first and last observations as gap boundaries even if the count never increases.
+    Return None for less than ten seconds of observations. ROWS samples the frame count about ten times
+    a second on Linux and once a second on Windows. These samples cannot give the time between individual frames."""
     rows = [row for row in rows if row[0] >= after]
     if not rows or rows[-1][0] - rows[0][0] < 10:
         return None

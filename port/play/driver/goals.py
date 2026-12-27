@@ -112,8 +112,9 @@ class Goals:
         s["view"] = view and tuple(half_turn(math.degrees(v)) for v in view)
 
     def waits_for_set_back(self, seconds, tick):
-        """While the pause screen is up that brings the level back to its checkpoint, nothing is sent: it would
-        take that one's presses."""
+        """Return True while the driver waits for a requested checkpoint restore.
+        Hold back commands because the pause screen would take the button presses.
+        If the restore has not happened after MENU_UP seconds, clear the request and resume play."""
         s = self.s
         if not s.get("going_back"):
             return False
@@ -162,8 +163,8 @@ class Goals:
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
         if runs and s.get("vitality"):
             self.record_trail(pos, s["vitality"].shield)        # (the way back from where the run ends)
-        # (a retreat strikes first at one at the unit's side after a recent hit. While the hit is recent
-        # the fight has first turn with any within step_away)
+        # After a recent hit during a retreat, give the fight first turn if an enemy is within 1.5.
+        # If a fight is already active, use step_away instead.
         side = self.o["step_away"] if (s.get("fight") or {}).get("on") else 1.5
         if not runs and s.get("retreat") is not None and hit and any(math.dist(a.place, pos) <= side for a in foes) and \
                 self.fight(seconds, tick, pos, fw, True):
@@ -309,8 +310,9 @@ class Goals:
         return tick
 
     def passed_by_script(self, seconds, tick, pos, goal):
-        """A goal whose script shows that it is past its wait: the unit may have been driven out of the volume again
-        before the walk counted it."""
+        """Mark the goal passed and return True if its script or global shows the wait is over.
+        The unit may have been driven out of the volume before the walk counted it.
+        Return False if neither reading establishes that the wait is over."""
         last = self.passed_at()
         since = None if last is None else tick - last
         why = self.script_is_past(goal, since)

@@ -135,13 +135,15 @@ class Boarding(Rule):
         return super().fight(seconds, tick, pos, fw, *more, **named)
 
     def shield(self, seconds, tick, pos, fw):
-        # (the way back leads through the same guards, and the car is gone when the unit comes again)
+        # Cancel the shield retreat and return False so the driver can keep boarding or striking from the car.
+        # A retreat leads through the same guards, and the car is gone by the time the unit returns.
         if car_first(self, tick, pos) or step_now(self) and self.s.get("seat"):
             return no_way_back(self)
         return super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
-        # (after a set back before the hall it stands until its shield is full, as anywhere)
+        # Cancel the wait after a checkpoint restore and return False while boarding takes priority.
+        # Before the hall the driver waits for a full shield as usual.
         if car_first(self, tick, pos):
             self.s.pop("restored", None)
             return False

@@ -74,7 +74,9 @@ class Runs:
         return True
 
     def past_strong_ones(self, seconds, tick, pos, goal):
-        """Past those whom nothing from the front harms (ARMOURED), once none of them stands in the way."""
+        """Start a timed run past nearby enemies that attacks from the front cannot hurt (ARMOURED).
+        Return True when the run starts. Wait until none of them blocks the path toward the next
+        known waypoint ahead of the unit."""
         s = self.s
         if goal not in levels.ARMOURED or "origin" not in s or s.get("take") or tick - s.get("rushed", -10000) < 60 or \
                 self.shield_now() < 0.7:

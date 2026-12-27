@@ -44,8 +44,8 @@ static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
 static int port_net_base_error;           /* not 0: the port chooses its base, and none was free */
 static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was absent or invalid */
 static unsigned int port_net_looked;      /* the number of the last look at the cards (port_net_look) */
-static int port_net_address_missed;       /* no interface held it at the last look */
-static time_t port_net_address_missed_time;   /* and at none since this one */
+static int port_net_address_missed;       /* The wait before giving up the address is in progress. */
+static time_t port_net_address_missed_time;   /* The first check that starts this wait, in seconds. */
 static int port_net_address_kept;         /* port_net_keep's */
 static int port_net_named_count;          /* the addresses of PORT_ONLINE_BROADCAST */
 static unsigned char port_net_named[PORT_NET_NAMED_MAX][4];

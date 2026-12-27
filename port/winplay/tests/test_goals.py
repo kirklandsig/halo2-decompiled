@@ -30,8 +30,9 @@ def way_text(text, name="ways.txt"):
 
 
 def goal_run(goals, boxes=None, limit=200.0, **kw):
-    """GOAL_BOXES and more BOXES with a way file of these GOALS and of the lines after them: the world, the level answer, the
-    volumes gone for."""
+    """Run the level player with the given goals and return the world, the level answer and the volume
+    indices the player pursues in order. The goals argument can include more way file lines after the
+    goals line. Entries in boxes add to or replace entries in GOAL_BOXES."""
     ways = way_text("level 30\nstart 0 0 1.6 0\ngoals %s\n" % goals)
     w, a = level_world_run(limit=limit, boxes={**GOAL_BOXES, **(boxes or {})}, ways=ways, **kw)
     return w, a.level, [h["index"] for h in a.level.summary()["hops"]]
@@ -186,10 +187,12 @@ def level_goal_too_early():
 
 @check
 def level_saved_wait():
-    """A wait the game's save has passed already. A run begun (or set back) past volume 9's wait, its script waiting for the
-    end of a squad that only comes once the unit is at the end of the way on (an "onward" line): the volume whose box holds
-    the unit counts as passed, the way on is walked, and the squad's end and the next volume follow. Outside that box,
-    without the line, or with a script waiting for the volume, nothing is counted."""
+    """Check how the player recognizes a wait that a save already passed.
+    The run starts or resumes inside volume 9 after its script moves on to waiting for a squad to die.
+    The player counts volume 9 as passed and follows its "onward" route. The squad appears only at the
+    end of that route. Once the squad dies, the player continues to the next volume.
+    The player cannot infer a pass outside the box, without the "onward" line or while a script still
+    waits for the volume."""
     class BehindWorld(SquadWorld):
         """The squad behind a door: none of its units is there until the player's unit has been at the way's end."""
 
@@ -236,8 +239,9 @@ AFTER_BOXES = {9: DEFAULT_BOXES[9], 12: ((0.5, -1.5, 0.8), 0.0, (0.4, 0.4, 2.0),
 
 
 def after_run(limit=200.0, most=300.0, kind=LateWorld, **more):
-    """A level whose scripts wait for volume 9 and, in vain, for 12, which is nearer, by a way file whose "after" line has 12
-    too early until global 3 is set, MOST seconds at most (None: no way file): the world, the level answer, its summary."""
+    """Run a level with script waits for volume 9 and the nearer volume 12. Return the world, the level
+    answer and its summary. The wait for 12 never passes. The "after" rule delays pursuit of 12 until
+    global 3 becomes nonzero or most seconds pass. Set most to None to run without a way file."""
     ways = None
     if most is not None:
         ways = stand_in_ways({}, afters={12: {"tests": [(3, "not", 0)], "most": most}})
@@ -248,9 +252,10 @@ def after_run(limit=200.0, most=300.0, kind=LateWorld, **more):
 
 @check
 def level_after():
-    """A way file's line "after V  global ..": the wait for V is not gone for until the level's globals read so, however near
-    its box is; every other wait is meanwhile (a hold would stop them), and it is gone for once its most seconds are over.
-    Without the line the nearer wait is gone for first."""
+    """Check that an "after" rule delays pursuit of a volume even when its box is the nearest.
+    The player can pursue other waits during the delay. A hold would stop those too.
+    The delay ends when the script globals meet the condition or the time limit expires.
+    Without the rule the player goes to the nearer volume first."""
     w, lv, s = after_run()
     early, hops = s["way file"]["too early"], s["hops"]
     assert [h["index"] for h in hops] == [9, 12] and w.passed and w.passed[0][1] < 100.0 and \

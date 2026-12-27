@@ -35,7 +35,8 @@
 #define PORT_SLOW_MS 60                  /* a frame's milliseconds, unset */
 #define PORT_SLOW_LINES 24               /* lines at once */
 #define PORT_SLOW_EVERY 4                /* seconds until there is one more */
-#define PORT_SLOW_LEAST 1500000u         /* what took less (ns) is not named */
+#define PORT_SLOW_LEAST 1500000u         /* Minimum time in nanoseconds to name a cause or wait reason.
+                                           Always name the game's longest wait when reporting its waits. */
 
 /* the limit in nanoseconds; 0 off; -1 not read yet */
 static long long volatile port_slow_limit = -1;
@@ -371,7 +372,8 @@ static void port_steady_frame(struct port_slow_frame const *f);
 /* Check the finished frame against earlier frames and track the frame rate.
    graphics_time.c calls this at the end of each measured frame. Add slow
    frames to the exit report and log them as the line limit allows.
-   Clear the backend counts and wait reasons for the next frame. */
+   Clear the backend counts and recorded waits for the next frame.
+   Keep the pending reason until the next wait for the card. */
 void port_slow_frame(struct port_slow_frame *f)
 {
 	uint64_t const before = port_slow.usual;

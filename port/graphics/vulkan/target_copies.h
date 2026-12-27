@@ -121,7 +121,8 @@ PORT_VK_INLINE void port_vk_copy_read(struct port_vulkan_texture *texture, uint6
 	texture->used_at = draw;
 }
 
-/* Returns 1 if another stage of this draw already copied this image into the texture. */
+/* Returns 1 if another stage of this draw already checked or made this copy of the image.
+   An unchanged depth image can use a copy from an earlier draw. */
 static inline __attribute__((always_inline)) int port_vk_copy_used_by_draw(struct port_vulkan_texture const *texture,
 	struct port_vulkan_image const *held, uint64_t draw)
 {

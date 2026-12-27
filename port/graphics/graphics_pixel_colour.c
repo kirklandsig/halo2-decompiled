@@ -135,10 +135,15 @@ struct port_rgb_out
 	DWORD outputs;
 };
 
-/* the colour half on four-wide vectors (the colour's three parts in the
-   first three; the fourth is worked out and never kept). Each part goes
-   through separate single-precision steps in the same order as alpha
-   (no step joins two, none is reordered). */
+/* Compute the RGB results that this stage needs and save them for
+   port_combiner_write_rgb. AB and CD can each be a product by channel
+   or a dot product repeated in all three channels. The third result
+   is their sum or the one that R0's alpha selects.
+   Compute that result before scaling and clamping the products.
+   The first three lanes of each vector hold red, green and blue.
+   The fourth is calculated and discarded. Each channel follows the
+   same separate single-precision steps as alpha, in the same order.
+   No two steps are combined. */
 static void port_combiner_rgb(float const registers[16][4], DWORD inputs, DWORD outputs, int mux_msb,
 	struct port_rgb_out *out)
 {

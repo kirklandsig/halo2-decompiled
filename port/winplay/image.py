@@ -178,7 +178,9 @@ def file_key(name):
 
 
 def names_missing_text(stop, missing):
-    """The report's line that ties a crash to such names: the faulting place, or a caller, is in a file that refers to one."""
+    """Return a list with one report line if a crash location refers to an undefined symbol.
+    Check the file at the fault first, then the callers in stack order. Stop at the first file
+    that refers to any of the missing symbols. Return an empty list if there is no match or no crash."""
     if not missing or stop.get("kind") != "crash":
         return []
     by = {}

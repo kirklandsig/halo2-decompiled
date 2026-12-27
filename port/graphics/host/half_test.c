@@ -30,7 +30,9 @@
 /* SPIR-V's numbers: the instruction that marks an id, and the mark for half precision */
 enum { DECORATE = 71, RELAXED_PRECISION = 0, WORDS_BEFORE = 5 };
 
-/* the nearest 16-bit float */
+/* Round zero or a value in the normal range of a 16-bit float to the
+   nearest such float. The significand has 11 bits, including the leading 1.
+   This test does not model overflow or the spacing of subnormal values. */
 static float half_of(float value)
 {
 	int exponent;

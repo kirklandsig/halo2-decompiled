@@ -1,5 +1,6 @@
-// A player's action in a game that all machines play in step. It names up to three objects by all their 32 bits, and the game
-// looks each up in its table of objects. It names the player aimed at by a place, and the game looks up who is there.
+// Tests which object and player indexes the game accepts in a player's action when all machines play in step.
+// The message gives all 32 bits of up to three object indexes. The game checks that each slot fits in its table.
+// For the player aimed at, the message gives only the slot. The game reads the player's identifier from that slot.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/simulation_update_encoding.cpp"

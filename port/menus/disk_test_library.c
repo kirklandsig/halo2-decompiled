@@ -250,8 +250,10 @@ static ssize_t room_for(int file, size_t size, off64_t at)
 	return room < (off64_t)size ? (ssize_t)room : (ssize_t)size;
 }
 
-/* Only write needs the current offset, and only on a full disk. pwrite64
-   uses its supplied offset without moving the file position. */
+/* Write the requested bytes. On a full disk, write only what fits in the
+   space already allocated to the file. Only write needs to look up the
+   current offset, and only on a full disk. pwrite64 uses its supplied
+   offset without moving the file position. */
 ssize_t write(int file, const void *bytes, size_t size)
 {
 	const char *place = written_place(file);

@@ -170,7 +170,8 @@ def summarise_session(copy):
 
 
 def describe_profile(planner):
-    """Which saved profile a plan took, and how the game took that."""
+    """Describe the profile the plan takes without entering a new name.
+    Include its source when known, any retry and any automatic sign-in attempt."""
     out, item = "a saved profile of the drive, taken from the title's list with no name asked", planner.profile_item
     if item and item["index"] is not None:
         by_name = "" if planner.profile_name is None else ", by its name after %d move%s" % (

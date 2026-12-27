@@ -38,7 +38,8 @@ static s_structure_instance_definition piece;
 static s_structure_geometry_instance pieces[PIECES];
 static short piece_numbers[PIECES];
 
-/* Gives slots to the surfaces of a level with so many in the structure, and so many in each of its pieces. */
+/* Return the number of network slots the game assigns. The structure has in_structure
+   breakable surfaces. Each of its piece_count pieces has in_piece breakable surfaces. */
 static long slots_of(long in_structure, long piece_count, long in_piece)
 {
 	structure.surface_count = in_structure;

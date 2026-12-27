@@ -163,7 +163,9 @@ class Boarding:
         walker.patient = False
 
     def choose(self, mine):
-        """Whether there is a vehicle to go to from the place MINE."""
+        """Choose a vehicle near MINE that is still at its spawn point and is not on the refused list.
+        Favor vehicles at the player's height. Reset the approach and return True if a vehicle is found.
+        Otherwise set self.vehicle to None and return False."""
         places = [Vehicle(self.level, p.index) for p in self.level.places(CHOICES)
                   if p.stands is not None and p.index not in self.refused]
         places = [v for v in places if v.is_vehicle() and math.dist(self.level.place(v.first), v.home) < 1]
@@ -179,7 +181,9 @@ class Boarding:
         self.vehicle = self.side = None
 
     def come_nearer(self, mine, there):
-        """One look on the way from MINE to the vehicle, which is THERE."""
+        """Guide the player from MINE toward the vehicle at THERE for one step.
+        Try a seat when the game offers the driver's seat or the vehicle blocks the approach.
+        Give up on the vehicle if the player makes no progress for NO_NEARER seconds."""
         probe, walker = self.probe, self.walker
         far, bearing = math.dist(there[:2], mine[:2]), math.atan2(mine[1] - there[1], mine[0] - there[0])
         self.nearest = min(self.nearest, math.dist(there, mine))
@@ -358,9 +362,10 @@ class DrivenAway:
         return comes_back(wait, begun, self.far > 10, self.free_since, one.abandonment_seconds)
 
     def await_next(self, wait, seconds, late):
-        """Watch until replacement or the real-time deadline LATE, allowing 20 game seconds past the expected tick.
-        If WAIT gives no expected tick, watch 12 seconds past the longer of the map's delay SECONDS
-        and the abandonment delay."""
+        """Watch for the first change of object at the spawn point, even if the point becomes empty.
+        Stop at the real-time deadline LATE or 20 game seconds past the expected tick, whichever comes first.
+        If WAIT gives no expected tick, allow 12 game seconds past the longer of the map's delay SECONDS
+        and the abandonment delay, still subject to LATE."""
         while self.first_change is None and self.probe.now < late:
             due = self.due(wait)
             if due is None:

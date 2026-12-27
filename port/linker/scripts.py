@@ -136,8 +136,10 @@ def script_readers(read_mem, addrs):
 def read_scripts(read_mem, addrs):
     """Reads the game's clock and script threads using read_mem(address, size) and the global addresses in addrs.
     Returns (game time, thread rows). Game time can be available with no rows and is None if unreadable.
-    Each row is a Thread. Its id holds the salt in the high 16 bits and the pool index in the low 16 bits, script the
-    script's index and sleep its sleep_until.
+    Each row is a Thread. Its id holds the pool slot in the low 16 bits and the salt in the high 16 bits.
+    The salt changes when the pool reuses a slot, so the old and new threads have different IDs.
+    script holds the script index. sleep holds sleep_until, an absolute game tick, zero if the thread
+    can run now, or a negative state described by sleep_words.
     Frames run innermost first. Each is ('function', index, evaluator address), ('script', index) or ('value',).
     An innermost function frame also holds its expression as a fourth item."""
     u32, s32, evaluator = script_readers(read_mem, addrs)

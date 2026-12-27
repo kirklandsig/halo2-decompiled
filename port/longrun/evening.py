@@ -33,7 +33,8 @@ DEFAULT_SESSION_SECONDS = 90 * 60
 
 
 class Evening(Plans, Plugs, Player):
-    """The player with a whole session before it. Timed plans start no new round after LENGTH seconds."""
+    """Run the player's plan for one session. After LENGTH seconds the evening plan starts
+    no new lap. The other timed plans start no new game. A lap can include several games."""
 
     def __init__(self, game, pad_file, folder, length):
         super().__init__(game, pad_file, folder)

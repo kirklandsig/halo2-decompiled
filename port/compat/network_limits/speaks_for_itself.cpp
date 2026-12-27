@@ -66,7 +66,8 @@ static c_network_game_session *session_of_three(long state, long own)
 	return session;
 }
 
-/* Whether the host passes on a request in this machine's name that comes from the sender. */
+/* Returns true if the host passes exactly one join request to its listener.
+   The request names machine number, but the sender's address identifies sender. */
 static bool host_takes_request_for(byte number)
 {
 	static c_counting_listener listener;

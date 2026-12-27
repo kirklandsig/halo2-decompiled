@@ -33,8 +33,10 @@ static unsigned __attribute__((stdcall, used)) other_pixel(unsigned red, unsigne
 	return pixel(red, green, blue) + (red + green + blue == 0);
 }
 
-/* The same color if a number is not far below zero. The console's function takes that number in xmm0, and the list below
-   says eax, so every way is tried. Those that leave xmm0 alone have to fail, whatever an earlier call had there. */
+/* Check that the runner finds the float argument in xmm0 even though the table says eax.
+   Both functions return their pixel value when the float exceeds -1000 and zero otherwise.
+   The wrong register forces the runner to try other ways to pass the arguments.
+   A choice that leaves xmm0 unset must fail even if an earlier call left a value there. */
 static unsigned __attribute__((stdcall, used)) guarded_pixel(float guard, unsigned red, unsigned green, unsigned blue)
 {
 	return guard > -1000.0f ? pixel(red, green, blue) : 0;

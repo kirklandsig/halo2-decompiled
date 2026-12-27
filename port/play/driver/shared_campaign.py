@@ -101,8 +101,11 @@ class SharedCampaign:
         return ((0.0, 0.0), 1) if self.look is None else self.stick_for(side, up)
 
     def flight(self, tick):
-        """For the others: "on" while the first one flies, "over" for some time after it has got out, None
-        otherwise. (The seventh level's scene puts two players into their vehicles in one tick.)"""
+        """Tell the followers whether the leader is still flying or has landed.
+        For FLIGHT_SIGNAL_TICKS after the last flight sample, return "on" while seated and "over" on foot.
+        Return None outside that interval or when the leader is about to board on level six.
+        On level seven, return "on" as soon as the leader is seated at a flight goal.
+        The scene puts two players into their vehicles in one tick."""
         since = self.s.get("in_flight")
         if self.level == 7 and self.s.get("seat") and self.goal in level7.IN_FLIGHT:
             return "on"

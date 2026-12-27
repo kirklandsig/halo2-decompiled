@@ -405,7 +405,8 @@ def level_plan():
 
 @check
 def level_plan_round_things():
-    """What stands on the leg that held the unit is read, told and kept clear of by the next plan."""
+    """Check that the player reports the crate on the blocked part of the route.
+    The next request asks the planner to avoid that crate. It leaves out the distant crate."""
     def among_things(lv):
         lv.watcher = CrateWatcher(lv.watcher, ((2.0, 0.3), (2.0, 9.0)))
     asked, w, lv = pocket_run([INTO_THE_WALL, POCKET_WAY], among_things)
@@ -474,7 +475,8 @@ def level_plan_asked():
 
 @check
 def level_plan_to_enemy():
-    """An enemy that a stand waits for, beyond the leash of the straight pushes, is gone to by a planned way."""
+    """Check that the player follows a planned route to an enemy beyond the limit for direct pursuit.
+    The script waits for the enemy squad to die."""
     planner = WaysStub([{"way": None}, {"way": [[3.0, 8.0, 1.0, "walk"], [3.0, 13.0, 1.0, "walk"]]}])
     with put_back():
         change(LEVEL_HUNT_LEASH=5.0)
@@ -546,8 +548,10 @@ def level_detour():
 
 @check
 def level_detour_again():
-    """Held a second time further on there is a second detour from there. With no way to the first place asked for one further
-    on is asked for, and with none at all the volume itself, once."""
+    """Check how the player handles a second obstacle and failed requests for detours.
+    At a second obstacle the player takes another detour. If the planner cannot reach the first point
+    requested, the player asks for a point farther along the route. If every detour fails, the player
+    asks once for a route to the volume itself."""
     def past_both(request, number):
         if number == 1 or "to" not in request:
             return round_first_wall(request, number)

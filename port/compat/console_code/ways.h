@@ -88,9 +88,11 @@ static struct trial *trial_at(struct trial *tests, unsigned index)
 	return (struct trial *)((char *)tests + index * trial_size());
 }
 
-/* Scores a possible way of calling the console function against the port's results and keeps the best so far.
-   Exact matches count twice as much as large differences or failed calls cost. The limit on misses rises
-   as the trials proceed. Only assignments that finish all the trials can win. */
+/* Score a possible way of calling the console function against the port's results and keep the best so far.
+   An exact match earns two points. A close match earns none. A large difference
+   or a failed console call costs one point. Skip inputs on which the port fails.
+   The limit on misses rises as the trials proceed. Only assignments that finish
+   all the trials can win. */
 static void score(struct function const *f, struct trial *tests, struct way *console)
 {
 	int i;
@@ -145,8 +147,10 @@ struct search
 	int all_used;
 };
 
-/* Try passing arguments from i onward. The bits of taken mark the integer and vector registers
-   already in use. on_stack counts the arguments assigned to stack slots. */
+/* Try each allowed way to pass or omit the arguments from i onward.
+   The bits of taken mark the integer and vector registers already in use.
+   on_stack counts the arguments assigned to stack slots. spare is the number
+   of arguments the search may still leave out. */
 static void try_ways(struct search const *s, struct way *console, int i, unsigned taken, int on_stack, int spare)
 {
 	struct function const *f = s->f;

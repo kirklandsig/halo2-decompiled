@@ -244,12 +244,14 @@ def winrequest_image():
 
 
 def winrequest_lines(number, base, sp=0x0032f000):
-    """A request's list as the Windows start-up writes it, for the made-up image at base: the main thread in port_test_wait,
-    whose stack holds, from the stack pointer up: a word, the frame pointer the port function saved beside its return address
-    into port_test_present, a stale return address (its call goes to main), the return address into the game's
-    port_test_frame, that function's frame (the next frame's address and the return address into port_test_loop), and
-    port_test_loop's (into main); and a thread outside the image with one word. The stack pointer's value moves the chain's
-    addresses with it."""
+    """Return the thread list that Windows startup writes for a request, with the test image loaded at base.
+    The main thread is in port_test_wait. Its callers, in order, are port_test_present, port_test_frame,
+    port_test_loop and main. A second thread is outside the image and has one stack word.
+
+    The main stack starts with one word, then a saved frame pointer beside the return address into port_test_present.
+    The next return address is stale. Its call goes to main. The reader must skip it to find the return address
+    into port_test_frame. That function's frame holds the next frame pointer and the return address into port_test_loop.
+    The frame for port_test_loop leads back to main. Changing sp moves the stack addresses in the chain with it."""
     words = [0x11111111, sp + 0x20, base + 0x58, 0, base + 0x98, base + 0x68, 0, 0,
              sp + 0x30, base + 0x78, 0, 0, sp + 0x40, base + 0x88, 0, 0, 0, 0]
     return [

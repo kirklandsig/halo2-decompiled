@@ -291,7 +291,8 @@ def frames_kept(plan, kept):
 
 
 def frames_of_last_run(plan):
-    """The same for --report-only, from that list and the frames that are still there."""
+    """Return counts for the readable frame pictures still on disk for --report-only.
+    Get each frame's time and the reason it was kept from frames.tsv when available."""
     known, folder = {r["frame"]: r for r in outcome.read_tsv(plan.file("frames.tsv"))}, plan.file("frames")
     out = []
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
@@ -312,9 +313,10 @@ def counted(number, second, path, why):
 
 
 def last_settings(plan):
-    """Returns the previous run's settings and script steps for --report-only.
-    Prefers followed.txt, then script.txt, over the original script. Falls back to the current plan if the
-    settings file cannot be opened."""
+    """Return the saved settings and the first available script's steps for --report-only.
+    Look for followed.txt, then script.txt, then the original script. Return an empty list if none exists.
+    A reused run folder can still contain a script copy from an earlier run.
+    Fall back to the current plan if the settings file cannot be opened."""
     try:
         with open(plan.file("settings.json")) as f:
             settings = json.load(f)

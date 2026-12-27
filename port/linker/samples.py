@@ -25,9 +25,10 @@ from .scripts import read_scripts, script_globals
 from .watches import WATCH_LABEL_RE, watch_text, watched_row, WatchList
 
 
-# At each sample link.py stops the game with SIGSTOP, copies the thread registers and stacks,
-# reads game memory and resumes the game with SIGCONT. Under strace it skips the stop because
-# strace would intercept it. A running thread then gives no instruction pointer.
+# At each sample link.py tries to stop the game with SIGSTOP before it copies the thread
+# registers and stacks and reads game memory. If it sends SIGSTOP, it sends SIGCONT afterward.
+# It skips the stop under strace because strace would intercept it. It also takes the sample
+# if it cannot send SIGSTOP. A running thread gives no instruction pointer.
 #
 # Find callers after the game resumes. Search the first SAMPLE_STACK_BYTES for a chain of frames,
 # then follow it through the rest of the copy, up to SAMPLE_STACK_COPY bytes in all.

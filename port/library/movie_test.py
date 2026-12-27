@@ -188,7 +188,8 @@ def frame_index_offset(revision, tracks):
 
 
 def first_frame_offset(revision, tracks, frames):
-    """The index holds one offset per frame and one more for the end of the film."""
+    """Return the byte offset of the first frame.
+    The index holds one offset per frame and one more for the end of the film."""
     return frame_index_offset(revision, tracks) + (frames + 1) * INDEX_WORD_BYTES
 
 
@@ -399,12 +400,14 @@ def within(what, values, least, most):
 
 
 def tone_frequency(coefficient):
-    """A cosine coefficient counts half cycles over the transform length."""
+    """Return the tone's frequency in hertz.
+    A cosine coefficient counts half cycles over the transform length."""
     return coefficient * SOUND_RATE / (2 * TRANSFORM_LENGTH)
 
 
 def tone(samples, rate):
-    """(cycles a second, size) of a steady tone, and its largest step from one sample to the next"""
+    """Return the frequency in hertz, half the peak-to-peak amplitude and the largest step between samples.
+    Measure the middle of the recording, skipping two transform lengths at the start and one at the end."""
     middle = samples[2 * TRANSFORM_LENGTH:len(samples) - TRANSFORM_LENGTH]
     crossings = [i for i in range(1, len(middle)) if middle[i - 1] < 0 <= middle[i]]
     size = (max(middle) - min(middle)) / 2

@@ -187,8 +187,9 @@ class ScriptReader:
         return game_time
 
     def spans(self):
-        """Returns when each script thread was first and last seen and how often it appeared in the samples.
-        Each thread ID and script index pair gives [script, kind, first second, last second, sample count]."""
+        """Return one row for each pair of thread ID and script index, sorted by first second and then script index.
+        Each row is [script, kind, first second, last second, sample count]. The thread ID groups
+        the samples but does not appear in the row."""
         seen = {}
         for sample in self.sampler.samples:
             second, *_ = sample

@@ -17,17 +17,19 @@
 # choose selects the game copy and sets defaults. The command after
 # trap ':' TERM runs the game. The case below it handles the exit status.
 #
-# Use the copy named on the command line first. Otherwise a nonempty
-# HALO2_PORT_DRIVE_D in the environment takes precedence over the settings
-# file unless its value is ask or HALO2_PORT_FILE_FIRST lists it.
-# If neither supplies a copy, try this folder when it contains maps.
-# Otherwise the program uses the last copy or asks for one.
+# COPY replaces HALO2_PORT_DRIVE_D in the environment. Without COPY,
+# keep a nonempty value from the environment. If there is none, choose
+# this folder when it contains maps. Otherwise ask the program to use
+# the last copy or ask the player for one.
 #
-# COPY on the command line overrides HALO2_PORT_DRIVE_D in the environment
-# and the settings file. For defaults such as the window, graphics card
-# and sound, choose keeps a nonempty environment value. It lists the
-# defaults it supplies in HALO2_PORT_FILE_FIRST so the program gives the
-# player's settings file precedence over them.
+# The program gives the settings file precedence over HALO2_PORT_DRIVE_D
+# when its value is ask or HALO2_PORT_FILE_FIRST lists its name.
+# COPY leaves that list intact, so a name already on it still counts.
+#
+# For the game copy and other defaults such as the window, graphics
+# card and sound, choose keeps a nonempty environment value. It adds
+# each name it sets to HALO2_PORT_FILE_FIRST so the player's settings
+# file takes precedence over those defaults.
 #
 # With nobody reading its lines it tries a message window. When the program
 # cannot start, or has no window to open, check-pc.sh says why. After a game

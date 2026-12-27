@@ -830,7 +830,10 @@ static void textures_let_go(void)
 	TEST_CHECK("merge", "and none is let go while a draw not finished yet may read it", after.lets[3] == 0);
 }
 
-/* the pictures that go wrong with the last bits of a texel's place */
+/* Check that the sampled squares and tiny triangles draw as expected.
+   Small rounding errors can change which texel a pixel reads.
+   When the software comparison is on, require it to check each scene
+   and report no differences. */
 static void squares_and_triangles(void)
 {
 	unsigned long before[8], after[8];

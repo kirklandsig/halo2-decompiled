@@ -35,12 +35,14 @@ typedef struct port_xhv_runtime_params
 
 /* ---- voice masks ------------------------------------------------------ */
 
-/* c_voice_xhv holds four of them from +0x14 to +0x54: 0x10 bytes, four
-   floats. The game never reads one field alone (it sets all four to the
-   same value in voice_xhv_reset_masks, 0x556a0, and copies whole masks),
-   so the field order has no effect; it follows that function's store
-   order, which writes the fields at +0x0c, +0x08, +0x04, +0x00 in the
-   order its source names them. */
+/* c_voice_xhv holds four masks from +0x14 to +0x54. Each mask holds
+   four floats in 0x10 bytes. The game copies whole masks and sets all
+   four fields to the same value in voice_xhv_reset_masks (0x556a0).
+   Neither operation depends on field order. The native engine reads
+   pitch and whisper separately, so their positions matter.
+   The layout follows the stores in voice_xhv_reset_masks, which writes
+   the fields at +0x0c, +0x08, +0x04, +0x00 in the order its source
+   names them. */
 typedef struct port_xhv_voice_mask
 {
 	float fSpecEnergyWeight; /* +0x00 */

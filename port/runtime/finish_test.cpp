@@ -14,9 +14,10 @@
    - exit: through exit;
    - again: through exit, while the thread saves one file after another
      without end;
-   - copy: through exit, while the thread writes a file that is open for
-     reading and writing, as the game's copies of its maps are, and no
-     save: nothing to wait for;
+   - copy: through exit, while the thread repeatedly writes a file open
+     for reading and writing, as the game's map copies are. Shutdown can
+     wait for a write in progress. It need not wait for a pause between
+     saves because the thread writes no save.
    - stuck: through exit, while a save's file is open and nobody goes on
      with it, as on a disk that hangs;
    - late: through exit, and nothing was written before: an exit-time

@@ -751,7 +751,7 @@ static int best_address(unsigned char *address)
 	return port_net_best_address(&list, address);
 }
 
-/* whether one of them holds an address */
+/* Returns true if the current list of network adapters includes address. */
 static int holds_address(const unsigned char *address)
 {
 	struct port_net_card_list list;
@@ -865,8 +865,9 @@ static void test_adapters(void)
 #define SPOKEN "windows-test-spoken.wav"
 #define HEARD "windows-test-heard.raw"
 
-/* a sound file of a steady 1000, after 44 bytes the stand-in passes over:
-   whether it could be made */
+/* Writes the test microphone's input file. Every sample is 1000.
+   The microphone stand-in skips the first 44 bytes.
+   Returns true if the file opens and closes successfully. */
 static int write_spoken(void)
 {
 	static const unsigned char header[44];

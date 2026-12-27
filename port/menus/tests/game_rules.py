@@ -45,8 +45,9 @@ from tests.made_up import (
 
 @check
 def the_games_readings_are_where_the_source_keeps_them():
-    """The offsets of a game's globals against the source's records (clang, the console's layout) and its tables of what
-    a setting's values give against the source's own code."""
+    """Check the runner's memory offsets and setting tables against the game's source.
+    Clang gives the offsets of fields in the console's record layout. The game's code gives the weapon
+    choices, starting weapons, shield strengths and handicap factors."""
     choices, starts = weapon_choices(ROOT), start_choices(ROOT)
     assert sorted(choices) == list(range(1, 19)) and choices[1] == -1, choices
     assert sorted(starts) == list(range(3, 21)) and sorted(starts.values()) == list(range(18)), starts
@@ -168,8 +169,8 @@ def judge_setup(engine, variant, change=None, teams=None, waits=False, **setting
 
 @check
 def a_running_game_shows_what_its_variant_sets():
-    """{game holds NAME} on a made-up game: each thing the variant sets for its players and its round is found right
-    when the game has it so, and is named, and it alone, when the game has it another way."""
+    """Check that {game holds NAME} accepts a simulated game that follows its variant.
+    When one player or round setting differs, the runner must report only that setting."""
     wrong = judge_setup(SLAYER, {})
     assert wrong == [], wrong
     assert judge_setup(SLAYER, {}, shields=(1.0, 1.0)) == ["shields"]
@@ -332,8 +333,10 @@ def the_hills_points_go_to_whom_its_settings_say():
 
 @check
 def a_vehicle_driven_away_is_replaced_by_the_games_rule():
-    """{game drives N}: when the next vehicle must come, by the wait, by who is near and by how long the old one was
-    left behind; and a place read out of a stand-in's memory, against the source."""
+    """Check when {game drives N} expects a replacement vehicle.
+    The time depends on the respawn delay, nearby players and how long the old vehicle sits abandoned.
+    Also check how the runner reads a vehicle's starting place and seats from simulated memory.
+    Compare the field offsets and replacement rules with the game's source."""
     for wait, begun, off, free, left, due in ((50, 300, True, 900, 0, 1800), (50, 300, True, 2400, 0, 2400),
                                               (25, 300, True, 900, 0, 1050), (50, 300, True, 900, 10, 1230),
                                               (50, 300, False, 900, 10, 1800), (-1, None, True, 900, 10, None),
@@ -675,8 +678,8 @@ def check_team_results():
     """Check how a team game ends and how individual scores combine."""
     assert [team_score(way, (3, 1)) for way in (0, 1, 2)] == [4, 1, 3] and [
         team_score(way, (-1, 0)) for way in (0, 1, 2)] == [-1, 0, 0]
-    # (both on one side from the start: the game goes on, so what ended it is the pause screen; of two sides one must
-    # not go)
+    # A game can start with both players on one team and keep going.
+    # Ending it from the pause screen counts as "menu". For "left", a team must leave during play.
     for sides, asked, right in (((0, 0), "menu", True), ((0, 0), "left", False), ((0, 1), "menu", True)):
         game = PlayedGame(SLAYER, {TIME_LIMIT: 300, 0x5b: 1}, teams=sides)
         game.run(5)
@@ -704,8 +707,8 @@ def check_hill_timing():
 
 @check
 def a_game_is_held_to_its_variant():
-    """The look at a made-up game finds why the game ended, and a time, rounds, a wait or lives that are not as
-    the variant sets them is named, and it alone."""
+    """Check that the runner identifies why a simulated game ends and reports only the rules it breaks.
+    Cover round times and map resets, deaths, lives, respawn delays, team scores and hill moves."""
     check_timed_rounds()
     check_deaths_and_respawns()
     check_team_results()
@@ -726,9 +729,10 @@ def check_respawn_queue():
 
 @check
 def who_may_come_back_and_when_is_held_to_the_variant():
-    """The wait for the next life with teams, by setting 0x19 (with the first of the side, in waves, each for itself),
-    and how many of a side may play at once, by 0x5a and 0x6f: each against the source, a game that keeps to it, and one
-    that does something else."""
+    """Check when teammates can respawn and how many can play at once.
+    Setting 0x19 lets players return with the first teammate, in waves or independently.
+    Settings 0x5a and 0x6f control the player limit and team balance.
+    Compare the rules with the game's source and simulate games that follow or break them."""
     shared = read_shared_rules()
     assert "if (game_engine_is_team_variant()) mode = g_current_game->team_respawn_mode;" in shared
     assert "CHECK_OFFSET(s_current_game, team_respawn_mode, 0x%x);" % (

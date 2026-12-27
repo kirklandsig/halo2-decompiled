@@ -162,8 +162,10 @@ class Boarding:
                                                 for _, kind, place, why in barred[:8]) if barred else ""))
 
     def choose_vehicle(self, tick, reads, pos):
-        """The vehicle to go to, looked for every 30 ticks, sooner while its own rolls: a nearby one driven before,
-        else the nearest that stands. Lets go and resets the walk on choosing one. As s["board"], or None."""
+        """Choose a vehicle, release the controls, reset the walk and return the attempt stored in s["board"].
+        Prefer a nearby vehicle the unit has driven before. Otherwise choose the nearest one at rest.
+        Search every 30 ticks, or every six while all the nearby vehicles it has driven are rolling.
+        Return None between searches, while waiting for one to stop or when none qualifies."""
         s = self.s
         if 0 <= tick - s.get("board_look", -1000) < 30:
             return None
@@ -286,9 +288,10 @@ class Boarding:
     # ---- back for one
 
     def fetch(self, tick, reads, pos):
-        """On foot on the fourth level's road with the shield up and no recent hit: back to a vehicle nobody drives,
-        RIDE_BACK of road at most, and to one that has carried the unit before any other; each once in AGAIN ticks.
-        True when a walk to one begins."""
+        """Start a walk back along the road to an undriven vehicle. Return True when the walk begins.
+        The unit must be on foot on the fourth level's road with its shield up and no recent hit.
+        Go back at most RIDE_BACK along the road. Prefer a vehicle the unit has driven before.
+        Wait more than AGAIN ticks before fetching the same vehicle again."""
         s = self.s
         if not self.o["ride"] or self.level != 4 or s["goal"] < level4.GOALS.index(level4.RIDE_FROM) or \
                 self.goal == 1065 or \
@@ -317,7 +320,9 @@ class Boarding:
 
     @staticmethod
     def on_road(q, most):
-        """The index of the road's place nearest to one, or None where the road is more than most off."""
+        """Return the index of the road point nearest q.
+        Return None if the nearer adjoining segment is more than most away horizontally
+        or the road point differs from q in height by more than 2.0."""
         road = level4.ROAD
         k = nearest_road_point(road, q)
         _, _, line = adjacent_segment(road, q, k)

@@ -1,8 +1,9 @@
 /* port/runtime/saves_test_folder.h tests how the game handles damaged,
    unfinished and copied saves in the "broken" mode of saves_test.cpp.
-   Start with broken() for the order of the checks. They cover listing
-   and recovery, creating and deleting saves beside damaged ones,
-   duplicate and unusually long names, and save dates on Linux. */
+   Start with broken() for the order of the checks. They cover damaged
+   name files, unfinished profiles, interrupted renames, creating and
+   deleting saves beside damaged ones, and save dates on Linux.
+   See saves_test_names.h for duplicate names and the longest name. */
 
 static void strange_neighbours()
 {

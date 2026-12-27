@@ -107,7 +107,9 @@ def started_image(cmd, cwd, env, first=None):
 
 
 def stack_limiter(limit):
-    """What sets a program's own stack limit, in bytes, before it starts; None for link.py's."""
+    """Return a function that sets the child's soft stack limit before the program starts.
+    The limit is in bytes and cannot exceed the hard limit. If limit is None, return None
+    so the child inherits link.py's stack limit."""
     if limit is None:
         return None
     hard = resource.getrlimit(resource.RLIMIT_STACK)[1]

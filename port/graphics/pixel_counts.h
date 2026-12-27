@@ -26,8 +26,11 @@ enum port_vulkan_pixel_count
 	   four, and more; then, of the first two, those that the software path
 	   blended with the target's in the frame (PORT_CLOSE_BLEND) */
 	PORT_VKP_NEAR, PORT_VKP_SMALL, PORT_VKP_FAR, PORT_VKP_NEAR_BLENDED, PORT_VKP_SMALL_BLENDED,
-	/* frames with more than a few pixels apart, each by one step at most; depth
-	   buffers apart by one depth step at most, their stencils the same */
+	/* Count color frames whose differing pixels are all within one step
+	   per byte and number more than width * height / 10000 + 1, using
+	   integer division. Smaller nonzero counts go to frames_near.
+	   Count depth buffers with at least one difference, all depths
+	   within one step and all stencils equal. */
 	PORT_VKP_FRAMES_ONE_STEP, PORT_VKP_DEPTH_ONE_STEP,
 	/* the depths more than a step apart, each under the first of these that the
 	   software path marked at the pixel (port_close_map, graphics_raster.h):

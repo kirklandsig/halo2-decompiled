@@ -1,5 +1,6 @@
-"""Through the menus to a level: each press once its screen is up. Films in front of the screens are ended
-where the game lets one."""
+"""Press the buttons that take the players through the menus into a campaign level.
+Start with press_menus. It chooses press_alone for one player or press_shared for split-screen play.
+Each press waits for its screen. The caller checks pass_film first to skip films when the game allows it."""
 import collections
 import struct
 

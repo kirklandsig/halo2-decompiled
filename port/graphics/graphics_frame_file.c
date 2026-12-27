@@ -305,11 +305,14 @@ static struct
 
 enum { PORT_FRAME_QUEUE_OFF, PORT_FRAME_QUEUE_ON, PORT_FRAME_QUEUE_CHECK };
 
-/* HALO2_PORT_FRAME_FILE_QUEUE: unset or 1, the copy in the queue; 0,
-   the wait and the memory; check, the copy in the queue, and then the
-   device waits for every queued draw and compares the copy with the
-   target's memory, which is that frame until the next draw (compared and
-   different counted for the notes) */
+/* Choose how the software path copies a frame for the writer.
+   With HALO2_PORT_FRAME_FILE_QUEUE unset or set to 1, the drawing
+   queue makes the copy. With 0, the presenting thread waits for all
+   queued draws and reads the target's memory directly.
+   With check, the queue makes the copy. The presenting thread then
+   waits for all queued draws and compares the copy with the target's
+   memory before the next draw changes it. The notes count comparisons
+   and differences. */
 static int port_frame_queue_mode(void)
 {
 	static int mode = -1;

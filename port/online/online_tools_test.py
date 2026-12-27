@@ -1,4 +1,8 @@
-"""Check the menu runner and the home network relay with made-up screens, memory and packets.
+"""Check the menu runner, the home network relay and the host test program.
+
+Start with OnlineTools for the relay, menu choices and fighting tests.
+These tests use made-up screens, memory and packets. HostChecks tests
+how the host program restarts in a private network and checks warnings.
 
 Run python3 port/online/online_tools_test.py without a game or network.
 """

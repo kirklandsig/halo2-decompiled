@@ -156,7 +156,8 @@ static void lag_most(void)
 		"lag: and it keeps datagrams again");
 }
 
-/* a setting that does not read whole, and none */
+/* Check that an invalid or missing PORT_ONLINE_LAG leaves delivery
+   to the host. The datagram arrives without the delay queue counting it. */
 static void lag_not_set(void)
 {
 	port_net_lag before, after;

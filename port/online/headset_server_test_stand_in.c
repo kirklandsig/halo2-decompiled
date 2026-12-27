@@ -19,9 +19,10 @@ static double now(void)
 	return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
 }
 
-/* Where the server is. It comes once both threads have asked for it in vain, goes once
-   both streams have handled a second, and is back once both have found it gone. The
-   microphone's and the earpiece's threads ask and count at the same moments */
+/* The server changes state as the microphone and earpiece threads make progress.
+   It appears after both threads fail to connect. It goes away after each stream
+   handles at least a second of sound. It returns after both threads notice
+   that it is gone. The threads can reach each point at different times. */
 enum { not_there, there, went, back };
 static pthread_mutex_t server_lock = PTHREAD_MUTEX_INITIALIZER;
 static int server;

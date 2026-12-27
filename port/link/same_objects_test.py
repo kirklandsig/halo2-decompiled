@@ -23,10 +23,11 @@ and the order of functions and variables in the two objects.
 
 The test first checks itself against a small game with known changes.
 
-The test recompiles a file when its text or a header it finds changes. It follows forced includes and
-nested #include directives with names in quotes or angle brackets, even inside conditional blocks.
-It does not expand macros in include names. A change to the compile command affects every file in
-that build. Both commands set __LINE__ to 0 so that lines can move.
+The test recompiles a file when its text or a header it finds changes. For both builds it takes the
+include paths and forced headers from each tree's game build command. It follows nested #include
+directives with names in quotes or angle brackets, even inside conditional blocks. It does not expand
+macros in include names. A change to the compile command affects every file in that build.
+Both commands set __LINE__ to 0 so that lines can move.
 
 Only the console's compiler can settle whether a function matches. Even a rewrite that produces identical
 bytes on the console can produce different code here. Use tools/check.py to check those functions.
@@ -92,7 +93,8 @@ class Tree:
         self.read = {}
 
     def text(self, name):
-        """(the digest of a file's text, the files it includes), or None where there is no such file"""
+        """Return the digest of the file's text and the list of files it includes.
+        Return None if the file cannot be read."""
         if name not in self.read:
             try:
                 data = (self.root / name).read_bytes()

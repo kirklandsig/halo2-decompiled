@@ -535,9 +535,9 @@ static long blanks_of_frames(int frames)
 	return g_vblank_calls - before;
 }
 
-/* Returns true if six frames at this interval take at least least and
-   at most most vertical blanks on any try. Each try starts with an
-   extra frame that ends on a blank before counting begins. */
+/* Returns true if any try presents six frames at this interval in a number
+   of vertical blanks between least and most, inclusive. Each try starts
+   with an extra frame so counting begins on a vertical blank. */
 static bool six_frames_take(DWORD interval, long least, long most)
 {
 	D3DPRESENT_PARAMETERS parameters = wide_parameters();
@@ -644,7 +644,8 @@ static void push_batches(void)
 	TEST_CHECK("D3DDevice_FlushVertexCache", "returns", true);
 }
 
-/* exposure_update */
+/* Check that the push buffer calls the callback once with the supplied
+   context, as exposure_update requires. */
 static void push_callback_runs(void)
 {
 	D3DDevice_InsertCallback(D3DCALLBACK_WRITE, push_callback, 0x1234);

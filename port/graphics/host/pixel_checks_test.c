@@ -1,5 +1,6 @@
 /* This standalone host test checks how the software renderer grows the gamma
-   correction buffer, predicts zero alpha and reports pixel comparisons.
+   correction buffer, predicts zero alpha, wraps texture coordinates and
+   reports pixel comparisons.
    Build on Linux with Clang, -std=gnu99 -O2 -ffunction-sections
    -fdata-sections -Wl,--gc-sections -Iport/platform and -lm. */
 
@@ -159,7 +160,11 @@ static void test_reports(void)
 	free(got);
 }
 
-/* The two checks count draws independently. A new byte difference advances only the plan report. */
+/* Check that the two reports count draws independently. A new byte
+   difference triggers only the plan report.
+   Run this after test_reports. The last draw reports are at 10 draws
+   for the plan and 8 for generated code. Counts of 509 and 507 put
+   both reports one draw short of their next 500-draw interval. */
 static void test_report_intervals(void)
 {
 	char *got = NULL;

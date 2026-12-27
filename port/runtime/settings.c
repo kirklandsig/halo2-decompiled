@@ -28,7 +28,7 @@
    It adds their names to HALO2_PORT_FILE_FIRST so a restart
    can still tell where they came from. port_settings_say reports errors
    once logging is ready. It prints up to 20 errors and counts the rest, and
-   it says so when a settings.txt lies beside the program, which is not read.
+   it warns if a different settings.txt lies beside the program.
    settings.py and linux/play.sh also read the player's file.
 
    Once the game has its folders to itself, port_settings_start creates
@@ -432,7 +432,8 @@ static void port_letter_add(struct port_text *text, unsigned long letter)
 	port_text_add(text, bytes, (size_t)count);
 }
 
-/* the file's text as UTF-8 without a mark, and how the file has it */
+/* Appends the file's text as UTF-8 without a byte order mark.
+   Returns the original encoding and whether the file has a mark. */
 static enum port_letters port_letters_read(const char *bytes, size_t length, struct port_text *text)
 {
 	const unsigned char *b = (const unsigned char *)bytes;
@@ -620,7 +621,11 @@ void port_settings_say(void)
 		port_settings_tell();
 }
 
-/* where a setting's value comes from */
+/* Returns the source to show in a settings report.
+   An environment value takes precedence unless PORT_FILE_FIRST lists
+   the name. Otherwise any assignment with a value counts as coming
+   from the file, even if a later line clears it. port_settings_give
+   uses only the last assignment when loading the setting. */
 enum port_setting_from port_settings_from(const char *name)
 {
 	const struct port_setting_value *entry;

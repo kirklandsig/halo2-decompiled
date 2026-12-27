@@ -1,5 +1,6 @@
-// A group of 32 surfaces that can break, such as the panes of a window. A map has room for eight groups, and the
-// message names one by a number of 16 bits, which can also lie below zero.
+// Tests that the reader accepts only breakable surface groups 0 through 7.
+// Each group holds 32 surfaces, such as window panes. A map has room for eight groups.
+// The message uses a signed 16-bit number, so it can also name a negative group.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/simulation_unit_events.cpp"

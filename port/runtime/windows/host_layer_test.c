@@ -79,7 +79,8 @@ unsigned int __stdcall port_library_wave_open(void **device, unsigned int which,
 	return 7;
 }
 
-/* the library's entry point: reason 1 is the load into a program */
+/* Save the loading thread's error mode when the library loads into
+   a program (reason 1). Always return 1 for success. */
 int __stdcall port_library_entry(void *library, unsigned long reason, void *reserved)
 {
 	(void)library;
@@ -1643,8 +1644,9 @@ static void test_old_renames(const char *root)
 		close(fd);
 	TEST_CHECK("rename", "that fails half way there leaves both files as they were", good && holds(path, "new") &&
 		holds(other, "newer"));
-	/* the same when another program holds the old file as it is put back:
-	   the rename's first four calls go through */
+	/* Check that rename retries when another program holds the old file
+	   as rename tries to put it back. The simulated hold skips the first
+	   four attempts. The fourth fails because the disk is full. */
 	fd = open(path, O_RDONLY | O_CLOEXEC);
 	port_strict_full = port_strict_hold = 1;
 	port_strict_let = 4;
@@ -2257,9 +2259,13 @@ static void test_mutex(void)
 }
 
 #ifdef _WIN32
-/* the thread id the mutexes and conditions use: the system's current-thread-id call (looked up by name; it reads the
-   id in user mode), the same id as the current thread's handle gives (that call asks the system: under Wine a
-   request to the Wine server), on the main thread and 8 more, each its own */
+/* Check that the mutexes and conditions use the ID that each thread's
+   own handle gives. The main thread and eight other threads must all
+   have different IDs. Time both ways of getting the ID and a mutex
+   lock and unlock pair.
+   The host layer looks up GetCurrentThreadId by name. It reads the ID
+   in user mode. GetThreadId asks the system for the ID of a handle.
+   Under Wine that request goes to the Wine server. */
 static void test_thread_ids(void)
 {
 	struct thread_ids ids[9];

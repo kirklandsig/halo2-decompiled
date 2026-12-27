@@ -195,8 +195,9 @@ static void port_pixel_begin_kill(struct port_pixel_state *state)
    depth word nearer, before the surface everywhere. There the depth word is
    the pixel's w, and the offset is added to that w as it is tested and written
    (graphics_raster.c's loops and the backend's shader, the depth clip planes
-   tested on the pixel's own w); the slope is not read on w, where the game
-   sets none */
+   tested on the pixel's own w). This function reads both the offset and
+   the slope for either depth mode. Both must be finite. Only the z
+   calculation uses the slope. The game sets it to 0 for w. */
 static void port_pixel_begin_offset(struct port_pixel_state *state)
 {
 	float units, slope;
@@ -236,8 +237,9 @@ static void port_pixel_begin_depth(struct port_pixel_state *state)
 		   own w, from the triangle's plane, can come out a last bit before it
 		   right at the cut, and not the same bit in both paths. The pixels are
 		   tested against a plane a 1024th nearer, which none of them reaches
-		   either way (the far plane, where nothing is cut, is tested as it
-		   is) */
+		   either way. The far plane needs no such adjustment because no
+		   triangle is cut there. The clamp on w can still raise the far
+		   limit as shown above. */
 		state->depth_near_test = near_plane - near_plane * (1.0f / 1024.0f);
 	}
 }
@@ -450,16 +452,21 @@ static float port_dot_product(struct port_pixel_state const *state, DWORD stage,
 	return place[0] * vector[0] + place[1] * vector[1] + place[2] * vector[2];
 }
 
-/* a dot-product stage (modes 17, 9, 11 and 12): its product, and the PLACE at which it
-   reads its own texture; 0 when it reads none. TEXEL is what the earlier stage it
-   names has read, THIRD what the stage that stage 3 names has.
-   Mode 17 keeps the product for the stages after it and gives no colour (the
-   register stays 0); mode 9 reads a flat texture at stage 1's and its own product;
-   mode 11 reads a cube map at the three products of stages 1, 2 and 3, stage 3's
-   ahead of its turn; mode 12 reads one at the eye's reflection about that vector,
-   the eye being the fourth coordinates of the three stages: twice the vector times
-   its product with the eye over its own length squared, less the eye. Each read is
-   at its own level of detail at the pixel (port_lookup_lod) */
+/* Save this stage's dot product and calculate where to read its texture.
+   Return 1 with the coordinates in PLACE if the caller should read it.
+   Return 0 for mode 17 or a sampler that is off.
+   TEXEL is the input texel selected by this stage. THIRD is the input
+   texel selected by stage 3. Both come from earlier texture stages.
+   Mode 17 saves the product for later stages and leaves its color
+   register at 0. Mode 9 uses stage 1's product and its own as the two
+   coordinates of a flat texture.
+   Mode 11 uses the products of stages 1, 2 and 3 as a cube map direction.
+   It computes stage 3's product early using THIRD.
+   Mode 12 reflects the eye vector about that direction to read a cube map.
+   The eye vector holds the fourth coordinates of stages 1, 2 and 3.
+   For direction n and eye vector e, the reflection is
+   2 * n * dot(n, e) / dot(n, n) - e. A zero direction gives -e.
+   port_lookup_lod calculates each read's level of detail at the pixel. */
 static int port_dot_place(struct port_pixel_state const *state, DWORD stage, float const texture[4][4], float const texel[4],
 	float const third[4], struct port_dots *dots, float place[3])
 {

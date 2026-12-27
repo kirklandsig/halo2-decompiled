@@ -161,7 +161,9 @@ static int count_temporary_names(const char *folder)
 	return count;
 }
 
-/* overwrites and deletes one.bin and two.bin in folder */
+/* Tests whether open files can be replaced and deleted, checks for
+   temporary names left behind and times repeated small file operations.
+   This test overwrites and deletes one.bin and two.bin in folder. */
 static void look_at_files(const char *folder)
 {
 	char one[PATH_ROOM + 40], two[PATH_ROOM + 40], back[16];
@@ -382,7 +384,8 @@ static void check_saves_location(int kind)
 		look_at_own_folder();
 }
 
-/* Report temporary names in an existing saves folder before creating any files. */
+/* Reports temporary names in an existing saves folder before the check
+   creates its test files there. */
 static void check_leftover_files(const char *root, int kind)
 {
 	unsigned long left = names_left(root, 0);

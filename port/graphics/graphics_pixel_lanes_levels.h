@@ -188,8 +188,16 @@ PORT_W_INLINE int PORT_W(reuse_lod)(struct port_plan_texture const *t, struct po
 	return 0;
 }
 
-/* Space the reads along the longer side and return the squared length for level selection.
-   Use the shorter side or the longer side divided by MOST, whichever is larger. */
+/* Choose the sample count and direction for each lane and return the
+   squared length used to select its texture level.
+   Take one sample if the longer side covers at most one texel.
+   Otherwise increase the count until the longer side divided by the
+   count fits within the shorter side or the count reaches MOST.
+   SPREAD holds the integer count followed by the changes in u and v
+   along the longer side. Both changes are zero for a single sample.
+   Mark lanes with a NaN in RHO in *ODD.
+   For level selection, use the shorter side or the longer side
+   divided by MOST, whichever is larger. */
 PORT_W_INLINE wide_vec PORT_W(plan_spread)(struct PORT_W(footprint) const *f, wide_vec rho, int most,
 	wide_vec spread[3], wide_ivec *odd)
 {

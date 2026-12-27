@@ -32,7 +32,7 @@ static int g_list_ends;                   /* or not beyond this many of its name
 static void *g_ending_list;               /* the list being read of such a folder, */
 static int g_names_left;                  /* and how many names it still gives */
 static bool g_hold_names;                 /* another program is in the way of each rename to savename.port */
-static int g_let_renames = -1;            /* renames that still work before one is in the way of all (-1: they all work) */
+static int g_let_renames = -1;            /* save rename attempts this limit still lets through to the host (-1 means no limit) */
 static bool g_break_in_place;             /* each write into a save's own file fails in the middle */
 static double g_scanned_until;            /* block read-only opens and renames of .port-new files until this time */
 static bool g_fail_flush, g_server;       /* report a disk error or an unsupported flush, respectively */

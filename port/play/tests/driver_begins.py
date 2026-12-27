@@ -338,9 +338,10 @@ def looks_over():
 
 @check
 def looks_left_to_the_script():
-    """A script whose look pushes have begun, or a thread not read, is left to its own pushes. With the menus by their
-    screens the driver's own lines, after these in the file, were made long before: there the push's second tells
-    whether it is still to come."""
+    """Check when the driver leaves the look tests to the script.
+    It does so if the first push has run or it cannot read the thread or the line number.
+    When the driver uses the menu screens, its menu commands run early but come later in the file.
+    It uses the time of the first push to decide whether it can still take over."""
     for made, threads in ((1, BETWEEN), (0, None), (None, BETWEEN)):
         d, sent = at_the_looks(made)
         d.level2(301.0, 110, {}, ORIGIN, AHEAD, threads)
@@ -376,8 +377,10 @@ def opening_scenes_skipped():
 
 @check
 def third_level_begins():
-    """The next level's volumes read while the tick is still the level before's: the drop to its opening scene is not
-    the play's start, the one at the scene's end is; a level read from its first ticks on has only the second."""
+    """Check that play starts when the tick count drops at the end of the opening scene.
+    The driver can see the new level's volumes while the clock still shows the previous level's tick.
+    In that case it also sees a drop when the scene starts. If it first reads the new level's own
+    ticks, it sees only the drop at the end."""
     drive = load_drive()
     for ticks, begins in (((7064, 7064, 1, 40, 6392, 3), 5), ((7064, 7066, 1, 40, 6392, 3), 5),
                           ((27, 60, 6401, 12), 3)):
@@ -445,7 +448,7 @@ def third_level_ends():
         dz.sample(sec, tick, {watches.VOLUMES: count})
     assert not sent and level3.GOALS[dz.s["goal"]] == "end" and not any("set back" in l for l in logs), logs
     assert len([l for l in logs if "after the third level" in l]) == 3, logs
-    # (but for its closing scene, which the A button skips: pressed from 300 ticks on, every 150; not with skip=0)
+    # Check the closing scene with skipping on and off.
     for opts, presses in (([], 2), (["skip=0"], 0)):
         dz, sent, _ = at_third_level_end(opts)
         for sec, tick, count in ((10.0, 9200, third), (11.0, 9310, third), (12.0, 9400, third), (13.0, 9470, third),

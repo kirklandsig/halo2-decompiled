@@ -1,4 +1,6 @@
-"""Check individual decisions of the level player with a single reading or gamepad push."""
+"""Check individual decisions the level player makes from a reading or a gamepad push.
+Start with search_stair_progress for movement and level_hit_record for combat.
+See script_nested_calls for script reading and device_axis_feedback for gamepad feedback."""
 
 import math
 import struct

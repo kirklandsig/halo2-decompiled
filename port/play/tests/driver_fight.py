@@ -55,7 +55,7 @@ def fight_begins_and_ends():
     d.s["hit_at"] = 215
     assert d.fight(9.6, 220, ORIGIN, AHEAD) and "a fight begins" in " ".join(log[-2:]), log[-2:]
     d.fight_end(230, "the test")
-    # one of a later game time, the level set back since, is forgotten
+    # A return to an earlier tick clears the fight and hit recorded after that tick.
     d.s["fight"].update({"on": True, "since": 5000, "said": 5040})
     d.s["hit_at"] = 5050
     d.s["actors"] = [Actor(0, 60, 3, (0.0, 6.0, 0.25))]
@@ -503,7 +503,8 @@ def feet_relative_to_yaw():
 
 @check
 def hunt_after_half_a_unit():
-    """An enemy left alone becomes a target again only after moving more than half a unit."""
+    """Check how far an ignored enemy must move to become a target again.
+    Half a unit is too little. A move of 0.51 units is enough."""
     enemy = Actor(0, 60, 3, AHEAD)
     d, _, _ = fighter([enemy])
     assert d.to_hunt(ORIGIN, 5) == [enemy]

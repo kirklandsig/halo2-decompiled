@@ -135,8 +135,10 @@ class WindowsThread:
 
 
 class ThreadPlaces:
-    """The threads' places a Windows start-up writes at its time limit or at a crash, in words: rows, run.txt's, one a thread,
-    and note, the summary's part. text: the program's standard error; code, the program's WindowsCode."""
+    """Report where the Windows program's threads are at a crash or the time limit.
+    text is the program's standard error. code is its WindowsCode instance.
+    rows holds the entries for run.txt, one per thread plus any errors.
+    note() returns the text for the run summary."""
 
     def __init__(self, text, code):
         self.code = code
@@ -178,7 +180,8 @@ class ThreadPlaces:
             "no stack words (%s)" % thread.no_words if thread.no_words else "no stack words asked")))
 
     def check_counts(self):
-        """A row where the lines are not as many as the ones before and after them say."""
+        """Add a warning row unless the opening and closing counts agree with both the number
+        of thread lines and the number we can parse. Require exactly one opening and one closing line."""
         said = int(self.heads[0][1]) if self.heads else None
         ended = int(self.ends[0]) if self.ends else None
         if len(self.heads) == len(self.ends) == 1 and said == ended == self.lines == len(self.threads):
@@ -251,7 +254,10 @@ class WindowsPlaceRequests:
         return True
 
     def answer(self, last=False):
-        """How the request that is out stands (see the class); with last its wait ends now. False when none is out."""
+        """Check for an answer to the current request. With last set, end the wait now.
+        Return None while waiting. Once the request file disappears, return the newest
+        complete list if one is available. Return False if there is no request, the file
+        disappears without an answer or the wait ends with the file still present."""
         if self.until is None:
             return False
         gone = not self.file.exists()

@@ -151,15 +151,14 @@ static void port_script_sleep_until(double at)
 		;
 }
 
-/* The most ticks the game can have run in SECONDS of the host's time, by the
-   rule of its frames (src/game_time.cpp,
-   game_time_compute_frame_ticks). They are the sum of:
-   - its pace: its ticks a second times its speed scale, or 30 where the
-     globals give none;
-   - one, for the part of a tick that a frame carries to the next;
-   - the most one frame runs, twice the scale held to 1..5, since the frame
-     may have begun before the last look.
-   In a network game or a cutscene a frame can run more. */
+/* Estimate the most ticks the game can run in SECONDS of host time.
+   Follow game_time_compute_frame_ticks in src/game_time.cpp.
+   - Multiply the elapsed time by the game's ticks per second and speed
+     scale. Use 30 ticks per second if either value is missing or zero.
+   - Add one tick for the fraction a frame carries into the next.
+   - Allow one extra frame because it may begin before the last look.
+     Its limit is twice the speed scale clamped to the range 1 to 5.
+   In a network game or a cutscene a frame can run more ticks. */
 static double port_script_ticks_within(const unsigned char *globals, double seconds)
 {
 	short per_second = __atomic_load_n((const short *)(globals + PORT_SCRIPT_GAME_RATE), __ATOMIC_RELAXED);
@@ -560,8 +559,9 @@ static void port_script_say_front(const struct port_script_front *front, char *t
 			front->ready ? "" : ", opening or closing");
 }
 
-/* a screen of a maybe that did not come: its line's steps count as made now,
-   and the next line may count its time from them */
+/* Skip the optional "maybe" line at AT when the next required screen
+   appears first. Mark every step on the line complete now, including
+   both steps of a press. The next line can count its time from here. */
 static void port_script_pass_over(struct port_script *script, int at, double now, int screen)
 {
 	int line = script->steps[at].line;

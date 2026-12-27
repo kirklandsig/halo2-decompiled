@@ -41,8 +41,10 @@ static int show_frame(unsigned width, unsigned height, unsigned pitch, unsigned 
 	return shown;
 }
 
-/* Read a Windows pixel. GetPixel returns all ones on failure.
-   Keep the colour packed until we know whether it lies in a black bar. */
+/* Store the packed color in *pixel and return true if GetPixel succeeds.
+   On failure GetPixel stores all ones in the result and this function
+   returns false. Keep the color packed until we know whether the pixel
+   lies in a black bar. */
 static inline __attribute__((always_inline)) int read_window_pixel(void *dc, unsigned x, unsigned y, uint32_t *pixel)
 {
 	*pixel = system_get_pixel(dc, (int)x, (int)y);
@@ -384,7 +386,8 @@ static long compare_filtered(unsigned width, unsigned height, unsigned pitch, do
 	return wrong;
 }
 
-/* Allow for the frame of the given style when sizing the window's interior. */
+/* Resize the inside of the window to width by height without moving it.
+   Allow for the window frame that the given style adds. */
 static void resize_inside(int width, int height, uint32_t style)
 {
 	struct test_rect outer = {0, 0, width, height};

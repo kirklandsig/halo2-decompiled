@@ -8,12 +8,14 @@
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_KILL_VOLUMES_H
 
 /* ---- the place survey ----
-   Most maps have no kill volume near a vehicle. The survey says where there is
-   one, and so on which map and beside which vehicle the rule for kill volumes can
-   be tested. The host makes it once a game, as the first seats are asked for: of
-   all vehicles, or in the vehicle fire of the armed ones. It puts nobody. It
-   looks at the places beside a vehicle (put_beside_vehicle's table) and at the
-   ways out in front of it that have ground (next_grounded_way) */
+   The survey finds maps and vehicles where the host can test the rule
+   against placing players in kill volumes. Most maps have no kill volume
+   near a vehicle.
+   The host runs the survey once per game when players first try to get
+   seats. It checks all vehicles for the seat test and only the armed
+   vehicles available for the vehicle fire test. It moves no players.
+   It checks the places beside each vehicle in put_beside_vehicle's table
+   and the rows in front that have ground at the center (next_grounded_way). */
 static bool places_surveyed;
 
 /* Lengths of the trigger box along its forward, left and up axes. */

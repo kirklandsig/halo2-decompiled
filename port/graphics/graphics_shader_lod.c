@@ -89,7 +89,9 @@ uint32_t port_shader_lod_of(struct port_fragment *f, DWORD stage, uint32_t rho)
 #define LOD_SEL(condition, a, b) port_select(s, (condition), (a), (b))
 #include "graphics_lod.h"
 
-/* Unpack one coordinate plane and emit the value and its changes in x and y at the pixel. */
+/* Unpack one coordinate plane and emit its value and changes in x and y at the pixel.
+   The planes start at fragment input 10. Each stage has four planes of three
+   floats each. The floats run across four-component input vectors without padding. */
 static void port_shader_lod_value(struct port_fragment *f, DWORD stage, int component,
 	uint32_t across, uint32_t down, uint32_t w, uint32_t value[3])
 {

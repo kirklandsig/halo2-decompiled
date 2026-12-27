@@ -382,8 +382,10 @@ static void port_target_present_drawn(void)
 	int copied = 0;
 	if (!port_back_buffer_target(&target))
 		return;
-	/* after frames left out, the drawn frame before them goes to the frame file and the window first, waited for if
-	   need be */
+	/* After skipped frames, collect the pending Vulkan copy first if the
+	   file or window needs it. Wait if necessary. On the software path,
+	   port_window_frame_queued shows the old window copy or drops it
+	   if the new frame needs the same slot. */
 	if (port_presents_left_out && port_vulkan_on() && (port_frame_file_awaits() || port_window_answering > 0))
 		port_window_frame(&target, 1);
 	port_presents_left_out = 0;

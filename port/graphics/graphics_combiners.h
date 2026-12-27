@@ -48,7 +48,9 @@ static inline void port_code_u32_le(struct port_code *c, uint32_t value)
    compares cached eight-pixel programs and their descriptions with a fresh build. */
 enum { PORT_PIXEL_CODE_CHECK = 2, PORT_PIXEL_WIDE_CHECK = 2 };
 
-/* Check that every write has a product or sum and all register indices fit.
+/* Return 1 if the stage computes the products and sums its writes need,
+   each destination fits and each unknown input reads a valid slot.
+   The plan supplies the input parts and write source codes.
    The eight-pixel compiler keeps only the writable registers and has fewer destinations. */
 static inline __attribute__((always_inline)) int port_code_stage_valid(
 	struct port_plan_stage const *st, unsigned destinations)

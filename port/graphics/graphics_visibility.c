@@ -25,11 +25,16 @@
    with "not there yet" a flare would keep its brightness for good where the card is a few
    frames behind, as the game tests a slot again just as its count comes.
 
-   A frame left out (HALO2_PORT_DRAW_FRAMES, graphics_frames.c) draws nothing for its
-   tests, so they are answered with the last count known for the slot. While frames are
-   left out unless HALO2_PORT_VISIBILITY_WAIT=1, or with HALO2_PORT_VISIBILITY_WAIT=0,
-   no read waits either: a count not there
-   yet is answered so too, and goes to the slot when it comes.
+   A skipped frame (HALO2_PORT_DRAW_FRAMES, graphics_frames.c) draws nothing
+   for its tests. A read uses the slot's last known count, with the water
+   exception below.
+
+   For a drawn test whose count is still pending, reads normally wait
+   unless the device is set to skip frames. HALO2_PORT_VISIBILITY_WAIT=1
+   makes reads wait even in that mode. HALO2_PORT_VISIBILITY_WAIT=0
+   turns waiting off. If a read does not wait and the count is still
+   missing, it uses the same rule as a skipped test. The count goes to
+   the slot when it arrives.
 
    The water's answer weighs more than a flare's: where it is 0 the game does not draw the
    water (water_test_visibility). A last known count of 0, from before the player turned to
@@ -393,14 +398,16 @@ static inline void port_visibility_copy_result(struct port_visibility_test const
 		*timestamp = test->frame;
 }
 
-/* Returns S_OK with the number of pixels that pass, or zero pixels for
-   an index with no completed test or pending count. An index outside
-   the table gets E_FAIL.
-   A skipped test or a read that cannot wait for a pending count gets
-   the slot's guess and the number of frames presented at the read.
-   Other reads get the frame count at the end of the test. This holds
-   even if a wait leaves queries outstanding and the answer comes from
-   a nonzero software count or, failing that, the slot's guess.
+/* Returns S_OK with the number of pixels that pass the visibility test.
+   An unused index gives zero pixels. An index outside the table gets E_FAIL.
+
+   A skipped test gets the slot's guess and the number of frames presented
+   at the read. The same applies when a read does not wait and the count
+   is still missing after checking for finished draws and queries.
+
+   Other reads get the frame count at the end of the test. If a wait
+   leaves queries outstanding, the answer is the software count when
+   it is nonzero and the slot's guess otherwise.
    The game requests the timestamp but ignores its value. */
 PORT_GFX_CALL(D3DDevice_GetVisibilityTestResult);
 HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)

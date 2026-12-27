@@ -1,6 +1,10 @@
-/* port/runtime/clock_threads.c: the tick count, the performance counter,
-   debug output, and threads, mutexes, semaphores and waits, on the host's
-   clock and POSIX threads.
+/* port/runtime/clock_threads.c provides the game's clocks, debug output,
+   threads, mutexes, semaphores and waits using the host's clock and POSIX
+   threads.
+
+   Start with port_GetTickCount for the clock. Follow port_CreateThread
+   into port_thread_start to see how a worker runs and signals completion.
+   port_WaitForSingleObject selects the wait for each type of handle.
 
    What the callers rely on:
    - GetTickCount: milliseconds that only move forward and wrap at 32 bits;

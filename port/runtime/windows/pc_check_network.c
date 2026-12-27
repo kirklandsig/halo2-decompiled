@@ -88,7 +88,8 @@ static uintptr_t __stdcall no_socket(int family, int type, int protocol)
 
 /* ---- the game's ports ---- */
 
-/* the game's seven, less the base that moves them (online_host.c) */
+/* The game adds its port base to each of the seven port numbers from
+   FIRST_PORT through LAST_PORT (online_host.c). */
 #define FIRST_PORT 1000
 #define LAST_PORT 1006
 

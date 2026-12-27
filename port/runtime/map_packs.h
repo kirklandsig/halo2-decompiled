@@ -125,7 +125,8 @@ struct port_packs
 	struct port_package *packages;
 	int count, room;
 	enum port_packs_asker asker;
-	int packs, refused;               /* how many packs there are, and how many the game is to refuse */
+	int packs, refused;               /* total packs and packs that need an extra package for the game to refuse.
+                                      The game still gets their qualifying maps. */
 	int maps, good, hidden, no_place; /* the maps passed to the game, and what becomes of them */
 	int placed;                       /* how many of the menu's free places they take */
 	struct port_shared_map shared[SHARED_MAPS];

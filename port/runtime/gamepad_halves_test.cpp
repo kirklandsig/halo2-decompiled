@@ -249,8 +249,9 @@ static int single_port_number(DWORD mask)
 
 /* Checks that the two halves take over the port of a program's copy
    once the backend recognizes it. The copy plays first. Then the test
-   alternates presses on the left and right halves and sends a matching
-   press on the copy each time. */
+   alternates between Up on the left half and A on the right half.
+   The copy sends A each time. The backend matches presses by their
+   timing, so the buttons can differ. */
 static void check_copy(void)
 {
 	plug_in(&g_pads[3], &g_whole);

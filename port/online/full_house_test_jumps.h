@@ -1,12 +1,17 @@
 /* port: who jumps on a copy's screen, in the full house. full_house_test.cpp
    includes this file and nothing else does.
 
-   At each change of tick a copy looks where it draws every player on foot, and how far
-   along the ground that is from the place before. A run is 0.08 a tick at the
-   most, so a longer step (JUMP_STEP) is a jump. A vehicle that somebody drives
-   can be much faster. Of one it is the change that counts: how far its way in
-   this tick is from its way in the tick before. That is little, but where it
-   bumps into something or is put right.
+   Each time the tick changes, a copy checks how far each player on foot
+   moves across the screen's world along the ground. A player runs at most
+   0.08 units per tick. The test counts a jump above 0.25 units per tick
+   (JUMP_STEP).
+
+   A vehicle can travel much faster. The test compares its horizontal
+   motion per tick with that of the previous interval. A change of at least
+   0.2 units per tick (JUMP_VEHICLE) counts as a jump. This can happen when
+   the vehicle hits something or the game corrects its position.
+   Both checks use the average motion per tick when several ticks pass
+   between looks. They skip intervals longer than JUMP_TICKS.
 
    How the game puts them right: a client moves another's player at once when
    it is more than 0.2 off (0.8 when dying, 1.5 for a lethal hit), and draws the way there smoothly
@@ -14,10 +19,12 @@
    simulation_object_move_at_once 0xaab40). A vehicle it moves at once too, and
    draws where it is.
 
-   DIR/NAME-jumps has a line for each jump. The last line counts comparisons
-   for players on foot on other machines, players on foot on this machine,
-   drivers on other machines and drivers on this machine, in that order.
-   A comparison counts once even if several ticks pass between looks. */
+   DIR/NAME-jumps has a line for each jump. A separate line with zero
+   distance marks a player the test moves on purpose. The last line counts
+   comparisons for players on foot on other machines, players on foot on
+   this machine, drivers on other machines and drivers on this machine,
+   in that order. A comparison counts once even if several ticks pass
+   between looks. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_JUMPS_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_JUMPS_H
 

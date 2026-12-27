@@ -19,8 +19,9 @@ struct call
 
 /* Call the function at call->at and save all three possible results.
    The byte offsets below follow struct call. Push the stack arguments in reverse
-   order and load the registers before the call. After the call or a fault,
-   restore the x87 control word 0x27f for 53-bit precision with all exceptions masked. */
+   order and load the registers before the call. On return, restore the x87
+   control word 0x27f for 53-bit precision with all exceptions masked.
+   After a fault or timeout, calls restores it instead. */
 void __attribute__((naked, cdecl)) make_call(struct call *call)
 {
 	__asm__("push %ebp\n mov %esp, %ebp\n push %ebx\n push %esi\n push %edi\n"

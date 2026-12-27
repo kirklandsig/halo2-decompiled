@@ -319,9 +319,13 @@ static int port_window_smooth_room(unsigned across)
 	return 1;
 }
 
-/* a row of the picture from the two lines it lies between, the lower one's
-   weight in 256ths (0: the upper one alone). Each colour is rounded to its
-   byte */
+/* Blends two lines into one picture row and rounds each color to a byte.
+   WEIGHT is the lower line's share in 256ths. Zero selects the upper line alone.
+
+   The horizontal blend leaves eight fractional bits per color. Add 128 to
+   round each color, using 0x00800080 to round blue and red together.
+   A second blend adds eight more fractional bits, so add 32768 before
+   shifting right by 16. */
 static void port_window_smooth_row(unsigned *to, const unsigned *upper, const unsigned *lower, unsigned weight,
 	unsigned across)
 {
@@ -383,9 +387,11 @@ static int port_window_draw_smooth(unsigned char *area, size_t area_pitch, const
 
 /* ---- drawing by the nearest pixel ---- */
 
-/* The byte offset in a frame's row of each picture column's pixel, kept from one frame to the
-   next while the sizes stay; NULL when there is no memory for them. The sums stay within 32
-   bits: a frame has 8192 pixels across at most, and a picture 16384 */
+/* Returns the byte offset in a frame row for each picture column. Reuses the
+   offsets while both widths stay the same. Returns NULL if allocation fails.
+   For a frame up to 8,192 pixels wide and a picture up to 16,384 pixels wide,
+   the calculations fit in 32 bits. This function does not limit the picture
+   width. */
 static const unsigned *port_window_columns(unsigned frame_width, unsigned picture_width)
 {
 	static unsigned *columns;

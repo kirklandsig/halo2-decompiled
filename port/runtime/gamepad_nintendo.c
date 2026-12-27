@@ -122,14 +122,16 @@ static enum port_report_half port_joy_con_half(const struct port_report_pad *pad
 	return sits == 1 ? PORT_REPORT_LEFT_HALF : sits == 2 ? PORT_REPORT_RIGHT_HALF : PORT_REPORT_WHOLE;
 }
 
-/* whether a pad cannot play before this step is answered: a silent one, the
-   grip's, whose half is not known, and a half without its full reports */
+/* Return 1 if startup must wait for an answer to this step.
+   The initial greeting and the charging grip's request to identify
+   its half require answers. A Joy-Con also needs full reports to play. */
 static int port_switch_needs(const struct port_report_pad *pad, int step)
 {
 	return step == PORT_SWITCH_GREET || step == PORT_SWITCH_WHICH || (step == PORT_SWITCH_FULL && pad->kind->half);
 }
 
-/* the step behind one that is over; only the grip is asked which half it has */
+/* Return the next startup step. Skip the request to identify the
+   attached half unless the device is a charging grip. */
 static int port_switch_next(const struct port_report_pad *pad, int step)
 {
 	return step + 1 == PORT_SWITCH_WHICH && pad->model != PORT_HOST_JOY_CON_GRIP ? PORT_SWITCH_MAKERS : step + 1;
@@ -282,9 +284,10 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
    cable command. Ignore replies to other startup commands.
 
    Save the side in the grip or the requested stick calibration before
-   marking the step complete. Ignore a short answer to either request
-   or calibration for the wrong address or length. After startup, a
-   reply to 0x30 confirms the lamp setting. */
+   marking the step complete. Ignore a short answer to either request.
+   For calibration, check that the low two bytes of the address and
+   the data length match the request. After startup, a reply to 0x30
+   confirms the lamp setting. */
 static void port_switch_answer(struct port_report_pad *pad, unsigned what, const unsigned char *more, unsigned long size)
 {
 	struct port_switch_pad *begun = &pad->begun;

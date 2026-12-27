@@ -29,7 +29,7 @@ void __cdecl test_real_clock(void);
    of them into OUT, with two shorts per frame. */
 DWORD __cdecl test_samples(const WAVEFORMATEX *wave, const BYTE *data, DWORD size, short *out, DWORD count);
 void __cdecl test_watch_free(void *address);
-int __cdecl test_freed(void); /* how often that was given back since */
+int __cdecl test_freed(void); /* 1 if the address has been freed since test_watch_free, 0 otherwise */
 int __cdecl test_device_references(void);
 int __cdecl test_buffer_count(void);
 int __cdecl test_stream_count(void);

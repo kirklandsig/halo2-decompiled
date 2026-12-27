@@ -2,10 +2,13 @@
    their buttons and axes as the kernel's own drivers do, on the Linux backend
    (gamepad_evdev.c), and devices that look like a gamepad and are none.
 
-   Which code each kind gives a button is worked out from the lines that the
-   open-source library SDL has for these pads (their "b" and "a" count the
-   codes a device has) and from the kernel's rule for counted buttons: n is
-   BTN_A + n - 1, or BTN_TRIGGER + n - 1 on a joystick.
+   The expected button codes come from the mappings in the open-source
+   library SDL and the kernel's rule for numbered buttons. SDL counts
+   the button codes and axis codes a device has from zero. Its first
+   button is b0 and its first axis is a0. The kernel numbers consecutive
+   buttons from one. Button n has code BTN_A + n - 1, or BTN_TRIGGER
+   + n - 1 on a joystick. For example, the joystick mapping assigns
+   X to b0, so the test expects BTN_TRIGGER to give X.
    The devices are stand-ins (test_stand_in_pads.h).
 
    The window library's own list of pads is a stand-in too. This test's

@@ -96,7 +96,8 @@ class Vitals:
         self.track = []                         # its places, TRACK_STEP apart: {"at", "full", "second"}
 
     def read_vitals(self, second):
-        """The units read again, when it is time."""
+        """Update the player's health, nearby units, attackers, hit records and retreat path when a reading is due.
+        If the current unit cannot be found, keep checking its previous handle for attackers for STRIKE_AFTER seconds."""
         w = self.program()
         if w is None or self.vital_at is not None and second - self.vital_at < self.vitals_every():
             return
@@ -232,7 +233,9 @@ class Vitals:
                 "speed": round(m.get("speed", 0.0), 1), "after": self.last_passed()}
 
     def read_strikes(self, w, me, second, after):
-        """The last that hurt the unit at ME, by the game's own record; AFTER: the player has no unit any more."""
+        """Record the attackers of the unit at ME, most recent first.
+        AFTER is true when the current unit cannot be found and ME comes from its previous handle.
+        In that case, save the reading even if the attacker list is empty."""
         raw, vitality = (w.read_at(me + UNIT_STRIKES, 4 * UNIT_STRIKE_SIZE), read_vitality(w, me)) \
             if me else (None, None)
         if raw is None or vitality is None:

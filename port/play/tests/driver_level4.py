@@ -111,7 +111,7 @@ def fourth_level_begins():
 
 
 def moves(sent):
-    """Return True if any command pushes the left stick away from centre."""
+    """Return True if an immediate command pushes the left stick away from center."""
     return any(line.startswith("+0 stick left") and line != "+0 stick left 0 0" for line in sent)
 
 

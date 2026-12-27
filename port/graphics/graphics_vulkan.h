@@ -5,8 +5,11 @@
 
 #include "graphics_target.h"
 
-/* what the processor puts into a depth buffer for a word: a clear's
-   value, and a floating-point buffer's copy from the memory */
+/* Returns the depth fraction for a clear or a copy from memory.
+   Pass the depth in the low 24 bits. For a packed depth and stencil
+   word, shift it right by eight first. A floating-point buffer uses
+   depth divided by 2^24. A fixed-point buffer uses depth divided by
+   the largest 24-bit depth, rounded to a float. */
 float port_vulkan_depth_fraction(DWORD depth, int float_depth);
 /* Returns the reciprocal depth for draws that test w in the lighter way.
    Zero maps to 1. The largest word maps to 0 and stands for everything
@@ -40,16 +43,20 @@ char const *port_vulkan_depth_format_name(void);
    as newer from here on (with the check the memory is never behind, and
    what the game writes is found by comparing) */
 void port_vulkan_memory_access(DWORD physical, int why);
-/* the same for BYTES from the address on (a texture with all its faces
-   and levels, a container, a target): every active image over any of them, not
-   the one over the first byte alone. written: the memory counts as newer
-   than each from here on; not written (a texture read): an image stays as
-   new as the memory, so the next draw into it needs no copy back */
+/* Copies newer pixels and carried bytes back to memory for the range
+   of bytes starting at physical. This covers every active image that
+   overlaps the range, including later faces and levels of a texture.
+   The range can also cover a container or a target.
+   Set written if the caller may write. Memory then counts as newer
+   than each affected image. A texture read leaves each memory_newer
+   flag unchanged. An image already in step needs no upload on its
+   next draw. */
 void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written);
-/* brings the target's image up to date with the memory when the memory is
-   newer, and gives the host device the recorded commands. With the check it
-   waits for them and compares the image with the memory, byte for byte. 0
-   when there is no image or a step failed */
+/* Updates the target's image from newer pixels in memory and submits
+   the recorded commands. Returns 0 if the image is missing or the
+   update, submission or required wait fails. Otherwise returns 1.
+   With the check on, it waits and tries to compare the image with
+   memory byte for byte. The comparison does not affect the result. */
 int port_vulkan_settle(struct port_target const *target);
 /* brings the target's image up to date with the memory (what the game or
    the software path wrote there since) and waits for the host device, with
@@ -152,14 +159,17 @@ int port_vulkan_give(void);
 int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
 	DWORD *height, DWORD *format, unsigned long *frame);
 void port_vulkan_window_shown(void);
-/* a draw through the pixel stage by the drawing backend (graphics_vulkan.c):
-   its shader, its textures as host images, the blend, depth and stencil
-   tests as the pipeline's state, its constants in a uniform buffer; on the
-   target's image and the depth buffer's. 0 when the backend did not draw
-   it (the caller draws it in memory, after port_vulkan_memory_range on
-   the target and the depth buffer), 1 when it did, 2 when it did and the
-   check wants the same draw in memory too (then port_vulkan_software_drew
-   after it) */
+/* Draws triangles through the Vulkan pixel stage (graphics_vulkan.c).
+   The shader reads textures from host images and constants from a
+   uniform buffer. The pipeline controls blending and the depth and
+   stencil tests on the target and depth images.
+   Returns 0 if Vulkan leaves the draw to software. Before drawing in
+   memory, call port_vulkan_memory_range for each texture read, including
+   all its faces and levels, with written set to 0. Call it with written
+   set to 1 for the target and any depth or stencil buffer in use.
+   Returns 1 if Vulkan draws the triangles. Returns 2 if Vulkan draws
+   them and the check also requires the same draw in memory. Call
+   port_vulkan_software_drew after that software draw. */
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
 /* the same draw from its vertices and its triangles' places in

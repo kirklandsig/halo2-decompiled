@@ -261,8 +261,9 @@ static void events_parts(const struct port_window_status *a, const struct port_w
 		parts[i] = (unsigned long)(b->event_part_nanoseconds[source][i] - a->event_part_nanoseconds[source][i]) * 1e-9;
 }
 
-/* the same parts in whole microseconds agree with them: within a
-   microsecond each, both being cut from the same sums */
+/* Return true if the nanosecond and microsecond counters give elapsed
+   times within one microsecond of each other for every source and part
+   of event handling. Both counters come from the same sums. */
 static int events_parts_agree(const struct port_window_status *a, const struct port_window_status *b)
 {
 	int source, i;
@@ -410,7 +411,9 @@ static int events_begin(void)
 	return 1;
 }
 
-/* the game's rhythm, a frame and then a read, with nothing waiting: most frames leave their taking to the read */
+/* Check message counts and handling times when each frame is followed
+   by a gamepad read and no input is waiting. Most frames should leave
+   the check for messages to the next read. */
 static void events_in_rhythm(void)
 {
 	enum { FRAMES = 80 };

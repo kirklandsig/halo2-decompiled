@@ -103,7 +103,9 @@ class Pickups:
     # ---- one near is walked up to
 
     def arm_wanted(self, second, r):
-        """Whether the unit has next to no rounds, and nothing better to do than to take a weapon that lies near."""
+        """Return True when the unit can look for a weapon to pick up directly.
+        Ammunition is low enough if the unit has at most ARMS_FEW rounds in all or at most
+        ARMS_LEAST in any one weapon. A retreat or a planned walk to a weapon takes priority."""
         held = self.held_arms()
         if not self.fight_on or not held or r.get("unit centre") is None or self.vital is None or not self.playing() or \
                 self.retreat is not None or self.going_back(second):

@@ -136,8 +136,9 @@ def wrong_for(host, client, end, late=LATE):
     """Return the total time the client disagrees with the host and a list of delays, both in seconds.
     Allow CLOCK_SKEW_MS for an early client reading and LATE seconds for a late one.
     Start counting disagreement LATE seconds after the first host reading.
-    For each client change after its first reading, record the delay from the latest matching host
-    change within the clock allowance. Skip unmatched changes and count an early match as zero delay."""
+    For each client change after its first reading, find the latest host change to the same value.
+    It can be up to CLOCK_SKEW_MS after the client change or any time before it.
+    Skip unmatched changes and count an early match as zero delay."""
     late, wrong, behind = int(late * 1000), 0, []
     # Allow for clocks ahead of the host at the start and network delay at the end.
     spans = [(at - CLOCK_SKEW_MS, (host[i + 1][0] if i + 1 < len(host) else end) + late, value) for i, (at, value) in enumerate(host)]
@@ -430,8 +431,9 @@ class MachineWay:
 
 
 def settled_lower(its, k, away_by, early):
-    """Whether a crate that lies elsewhere on a copy came there before the one below
-    it: not far off, and lying still (or EARLY, the round has just begun)."""
+    """Return True if the crate is less than SANK from the leader's position
+    and lies still, or is that close while the round is just starting.
+    This allows for a crate that arrives before the one below it."""
     return away_by < SANK and (early or max(math.dist(its[k][1], row[1]) for row in its[max(0, k - 3):k + 4]) < 0.1)
 
 
@@ -601,12 +603,13 @@ def own_players(exchange, names, later):
 
 
 def same_jumps(exchange, names, later=""):
-    """Who jumps on whose screen, on foot or with a vehicle. One that also
-    jumps where the player is somebody's own (a teleporter, a push, a bump)
-    really moved so, one's own player when it does so on another copy too, and
-    one that the test had moved; the rest is what the network between the
-    copies does. Told, and wrong only when a copy's list is missing or unfinished: how much there
-    may be depends on the network."""
+    """Report jumps on foot and in vehicles that appear to come from network delays.
+    Return False only if a copy's jump list is missing or unfinished.
+    The number of jumps depends on the network.
+
+    Skip moves the test makes. For a local player, skip a jump if any other
+    copy sees the same jump. For a remote player, skip it if the player's
+    own copy sees it too. A teleporter, a push or a bump can cause a real jump."""
     lists = lists_of(exchange, names, "-jumps" + later, jumps_of)
     if not lists:
         return False
@@ -826,10 +829,12 @@ class Fights:
 
 
 def shots_beside(kinds):
-    """Return True if at most a fraction BENT of the mouse rounds aimed beside the target hit.
-    The rifle's spread can cause a few hits. Aim assistance can make more than half the rounds
-    hit, but mouse players get no assistance. If nobody tries this with a mouse, report that
-    the run does not test it and return True."""
+    """Return True if the leader records at most BENT damage events per round
+    when mouse players aim beside the target. The test estimates hits by
+    counting each observation in which the victim loses shield or health or dies.
+    The rifle's spread can cause a few hits. Aim assistance can make more than
+    half the rounds hit, but mouse players get no assistance. If nobody tries
+    this with a mouse, report that the run does not test it and return True."""
     missed = [fights for (shooter, _, _), fights in kinds.items() if shooter.endswith("the mouse")]
     rounds, hurts = sum(fights.rounds for fights in missed), sum(fights.hurts for fights in missed)
     if hurts > rounds * BENT:

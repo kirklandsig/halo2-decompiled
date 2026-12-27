@@ -1,4 +1,8 @@
-"""What the checks share: the names of the package under test, the compiler's commands and the test's folder."""
+"""Provide the shared tools and test folder for checks of port/link.py.
+
+Case holds one compiler's commands. Case.run supplies each check with the Case attributes
+named by its parameters and returns the failure count. Package lets checks look up names
+across linker modules and temporarily replace them in every module that uses them."""
 
 import contextlib
 import functools

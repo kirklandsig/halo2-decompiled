@@ -5,10 +5,11 @@
    test_rumble.h. test.py names an empty folder for the search
    (HALO2_PORT_INPUT_DIR), so that it finds nothing of the PC's own.
 
-   A second run ("unreadable", HALO2_PORT_TEST_MODE) has two devices that a
-   plain user may not read (on ARM64, files with mode 000): a gamepad, and a
-   keyboard that claims a gamepad's button too. test.py looks in the log that the
-   first is named, once, and the second is not.
+   A second run ("unreadable", HALO2_PORT_TEST_MODE) checks which unreadable
+   devices the backend names in the log. It supplies a gamepad, a keyboard
+   that also claims a gamepad button, and forty other devices. On ARM64
+   these are files with mode 000. test.py checks that the log names the
+   gamepad once and names none of the others.
 
    A third ("no-files") starts the backend while the program can open no more
    files. test.py reads that the log says why no gamepad plays.
@@ -119,6 +120,11 @@ static void made_other_devices(const char *input)
 	}
 }
 
+/* Checks that an unreadable gamepad gets no port. The key masks give
+   the gamepad its buttons and the keyboard its typing keys and BTN_A.
+   The shared button tests whether the backend mistakes a keyboard for
+   a gamepad. The axis masks in made_device give the gamepad six axes
+   and two direction pad axes. The keyboard has none. */
 static int run_unreadable()
 {
 #ifdef PORT_ARM64_32
@@ -322,8 +328,11 @@ static void check_other_codes()
 	next_state(g_pad, &g_counter);
 }
 
-/* the kernel dropped events: what follows up to the next report is skipped,
-   then the state is read again (a device; a pipe keeps it) */
+/* Checks how the backend handles dropped events and an event split
+   across two writes. After SYN_DROPPED it ignores events through the
+   next report. It then reads the current state from a real device.
+   With a pipe it keeps the last state, so the skipped press must
+   leave A released. */
 static void check_broken_streams()
 {
 	send_event(g_stream, EV_SYN, SYN_DROPPED, 0);

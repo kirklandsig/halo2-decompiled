@@ -1,4 +1,6 @@
 /* Generate the same input for the port and console functions and run either one.
+   Start at make_input to see how a trial is built and at run to see how it is used.
+   find_port_way determines where the port expects its arguments.
    Each pointer argument and global variable gets a block of words. Pointers found
    inside those blocks get blocks of their own (learn.h).
    Part of test.c. */
@@ -222,9 +224,10 @@ static void find_port_way(struct function const *f)
 	port_way.from_unit = 1;
 }
 
-/* Pass NULL for console to call the port, or a proposed calling convention to call the console.
-   On success, working_trial holds the updated input and *result holds the return word, or zero for pointers and void.
-   Return 0 on a fault or timeout. */
+/* Run one function on a copy of the input. Return 1 if the call finishes normally
+   or 0 on a fault or timeout.
+   Pass NULL for console to call the port, or a proposed calling convention to call the console.
+   On success, working_trial holds the updated input and *result holds the return word, or zero for pointers and void. */
 static int run(struct function const *f, struct way const *console, struct trial const *input, unsigned *result)
 {
 	struct way const *way = console ? console : &port_way;

@@ -225,11 +225,11 @@ def begin(view):
 
 
 def sample(view):
-    """link.py's call after each sample."""
+    """Pass each sample from link.py to Beside, which updates the driver and gives it the game readings."""
     BESIDE[0].sample(view)
 
 
 def end(view):
-    """link.py's call once the run has ended."""
+    """Close the driver's log when link.py ends the run."""
     if BESIDE:
         BESIDE[0].log.close()

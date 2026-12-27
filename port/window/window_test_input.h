@@ -504,7 +504,10 @@ static bool keys_add(unsigned int signature, bool in_run)
 	return true;
 }
 
-/* the steps that both scripts have: every read of the two ports the same. READS counts them */
+/* Compare the two ports on every read while the scripts play their
+   matching steps. mirrored is the number of matching script steps.
+   reads counts pairs of reads, one from each port. Stop after those
+   steps and three consecutive pairs with nothing held, or at 600 pairs. */
 static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &reads)
 {
 	struct port_window_status status;
@@ -1009,10 +1012,10 @@ static void mode_beside_four()
 }
 
 /* Check that HALO2_PORT_WINDOW_PLAYER=first lets the keyboard and the
-   first gamepad control one player, whichever connects first. A wheel
-   notch must last two reads even when the gamepad changes between reads.
-   When the gamepad disconnects, the game asks for it. A key reconnects
-   the port. Moving the mouse alone leaves it empty. */
+   first gamepad control one player when the keyboard connects first.
+   A wheel notch must last two reads even when the gamepad changes
+   between reads. When the gamepad disconnects, the game asks for it.
+   A key reconnects the port. Moving the mouse alone leaves it empty. */
 static void mode_beside_first()
 {
 	start_input();

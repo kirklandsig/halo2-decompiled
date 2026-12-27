@@ -34,10 +34,12 @@ struct port_raster_corners
    scan eight masks per cache line without reading the triangles.
 
    port_raster_list_bands uses the box's rows unless it can test coverage
-   more closely. A triangle with no covered pixels gets a bit only if
-   texture counts are enabled and a sampler is on. The band of the box's
-   first row then counts it. Setup counts triangles weighed through 1/w
-   separately, so even band 0 can skip triangles by their masks. */
+   more closely. When the test finds no covered pixels, the triangle gets
+   a bit only if texture counts are enabled and a sampler is on. The band
+   of the box's first row then counts it. Without a coverage test, a band
+   can visit a triangle that covers no pixels. Setup counts triangles
+   weighted by 1/w separately, so even band 0 can skip triangles by
+   their masks. */
 static inline __attribute__((always_inline)) unsigned long long *port_raster_list_masks(
 	struct port_raster_corners const *list, unsigned count)
 {

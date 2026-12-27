@@ -391,10 +391,11 @@ static bool late_asked;
 static bool samples_by_clock;
 
 /* Returns the file name for this game. For the first game it returns
-   name itself. For later games it appends the game number, such as "-2"
-   for the second game, to the first 48 characters of name or the whole
-   name if shorter. The resulting string stays valid until the fourth
-   subsequent call that appends a game number. */
+   name itself, which stays valid as long as the caller's string does.
+   For later games it appends the game number, such as "-2" for the
+   second game, to the first 48 characters of name or the whole name
+   if shorter. This copy stays valid until the fourth subsequent call
+   that appends a game number. */
 static const char *numbered(const char *name)
 {
 	static char buffer[4][64];

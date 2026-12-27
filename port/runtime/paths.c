@@ -30,8 +30,9 @@
      want of a descriptor or memory, or the disk fails, the mapping fails
      with that error, since a name not found then would tell the game a
      file is missing that is there;
-   - a drive's folder is made on first use, except for a named d: or
-     a start that only looks;
+   - the port tries to create a drive's folder on first use. It skips
+     this for a d: named by HALO2_PORT_DRIVE_D and during the data check.
+     The path can still be mapped if the folder cannot be created;
    - a map pack's files on t: are where the player has put them (map_packs.c).
 
    port_host_path is also the port's C call for this mapping

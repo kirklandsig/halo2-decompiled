@@ -226,10 +226,11 @@ static void port_system_check_shifts(void)
 	port_window_on_key(left ? PORT_SYSTEM_KEY_RIGHT_SHIFT : PORT_SYSTEM_KEY_LEFT_SHIFT, 0);
 }
 
-/* the shift keys that are down as the window gets the keys (the focus
-   gained, the system's loop over): the game has neither until its next
-   press, but the system says nothing of the first of two let go, whichever
-   of them the window saw pressed */
+/* Record which Shift keys Windows reports as down without sending
+   presses to the game. Do this when the window gains focus or a Windows
+   loop ends. The game waits for a new press. We need to track both keys
+   because Windows can omit the first release when both are down, even
+   if the window saw only one press. */
 static void port_system_shifts_now(void)
 {
 	port_system_input.shifts[0] = port_system_is_down(PORT_SYSTEM_LEFT_SHIFT);
@@ -448,8 +449,9 @@ static int port_system_inside(struct port_system_rect *rect)
 	return 1;
 }
 
-/* a window with no inside gives the pointer the whole desktop: held in no
-   room at all it could not reach the window's frame to make it larger */
+/* Confine the pointer to the inside of the window.
+   If there is no room inside, let the pointer move across the desktop
+   so the player can reach the frame and enlarge the window. */
 static void port_system_clip_to_window(void)
 {
 	struct port_system_rect rect;

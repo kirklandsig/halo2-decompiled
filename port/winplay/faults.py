@@ -110,7 +110,7 @@ class Places:
         return self.rows[i][1], address - self.keys[i]
 
     def learn(self, addresses):
-        """The readable names of these addresses, asked for at once."""
+        """Look up readable names for these addresses in one batch and save them for where()."""
         names = set(r[0] for r in map(self.raw, addresses) if r)
         self.plain.update(plain_names(sorted(names - set(self.plain))))
 

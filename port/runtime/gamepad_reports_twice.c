@@ -1,16 +1,16 @@
-/* port/runtime/gamepad_reports_twice.c: one pad on Windows that is there twice.
-   A program that shows a pad of gamepad_reports.c to Windows as an Xbox pad
-   leaves the pad itself in the list, unless it hides it. One pad would
-   then play for two players. The two are told apart by their presses: an
-   Xbox pad that is this one has a press within a moment of each press here,
-   with its sticks where these are.
-   - A pad that comes while a gamepad of the library plays has no port until
-     a press of its own that no such gamepad shares. So a second player's
-     PlayStation pad plays from its first button on, and one that is shown
-     twice never does.
-   - A pad that had a port and comes back has it again at once, unless such a
-     gamepad came while it was away: one that was there all along is no copy
-     of it, which would have gone with it.
+/* port/runtime/gamepad_reports_twice.c checks whether Windows shows
+   the same pad twice. Another program can present a pad as an Xbox pad
+   through the Windows gamepad library while gamepad_reports.c still
+   reads the pad's own reports. One pad could then play for two players.
+   Compare the timing of button presses and the positions of the sticks
+   to tell whether the library pad is a copy.
+   - When a library pad is already playing, a new pad waits for a press
+     that no library pad shares. After the comparison it can claim a port
+     and send its current state. A short press may already be over.
+   - A returning pad can try to reclaim its port immediately if it has
+     already shown that it is separate or if no library pad has arrived
+     since it left. A library pad that stayed connected the whole time
+     cannot be a copy that would have gone away with it.
    - A pad that has a port keeps it when such a gamepad comes: that may be a
      friend's. A copy gains about as many presses as the pad, with much
      the same delay each time, and its sticks follow the pad's sticks.

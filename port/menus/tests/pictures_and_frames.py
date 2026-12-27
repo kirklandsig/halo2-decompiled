@@ -118,9 +118,10 @@ def the_frame_counter_and_sample_fields_keep_their_meaning():
 
 @check
 def the_frames_of_a_press_are_counted_to_its_finished_screen():
-    """Frames with a known answer: a screen that goes for four frames while the next one opens for six, a move of the
-    focus on a screen that stays, a screen that comes and goes by itself before the one the next press finds, and
-    presses with nothing to count."""
+    """Check the frame count from a press through the first frame presented after the target screen settles.
+    One screen closes for four frames while the next opens for six.
+    Other cases cover a focus change on the same screen, a temporary screen before the next press
+    and presses for which the runner cannot give a count."""
     still, new, between = (0x6, 0, 0), (0x13, 0, 0), (0xb6, 0, 0)
     opening = [(0x13, 320, 250)] * 4 + [(0x13, 320, 0)] * 2
     samples = made_up_frames([still] * 10 + opening + [new] * 10)

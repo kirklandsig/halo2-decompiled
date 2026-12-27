@@ -15,7 +15,8 @@ enum
 	port_picture_limit = 1000,
 
 	port_copy_states = _cache_copy_state_end + 1,
-	/* Expect 17 steps outside the data copy. Each piece takes one request and one completion. */
+	/* Expect ten steps from open_map through begin_data and seven from flush_data through end.
+	   Each piece takes one request and one completion between these two groups. */
 	port_other_steps = 17,
 	port_expected_steps = 2 * port_map_pieces + port_other_steps
 };

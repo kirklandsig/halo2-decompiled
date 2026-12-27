@@ -381,9 +381,10 @@ static void port_package_fill(struct port_packs *found, struct port_pack *pack, 
 		LINE_ADD(line, " No match on it can begin.");
 }
 
-/* Give the game a package for this map unless another pack already supplies it.
-   A record without a map file qualifies only in patch.lvl and gives way to
-   the first record with that file. */
+/* Give the game one package per map number. An earlier record with the
+   same number can come from this pack or another pack.
+   A record without a map file qualifies only in patch.lvl and gives way
+   to the first record with that file. */
 static void port_pack_record(struct port_packs *found, struct port_pack *pack, long at)
 {
 	const unsigned long map = port_word_at(pack->bytes + at + PATCH_MAP_ID);

@@ -418,10 +418,12 @@ def session_player_records_in_the_consoles_layout():
 
 @check
 def the_row_with_the_focus_from_a_stand_in_memory():
-    """read_focus gives the row and the rows from the list's own data: the datum the focused item shows, not the item's
-    place on the screen (a list longer than its screen moves its data under its items), with the pool's unused entries
-    left out; a button's place among the buttons; no row for an empty list or a screen without one; and nothing (no
-    reading) for a focus that is on another screen or a datum the pool no longer holds."""
+    """Check how read_focus finds the selected row and counts the rows on the top screen.
+    A scrolling list moves records under the visible items. The selected row comes from the record
+    the focused item shows. Unused records do not count. For buttons, only other buttons count.
+    An item with no assigned record gives row zero and the list's row count.
+    A screen with no focused list item or button gives row zero and no count.
+    A focus on another screen or a record the pool no longer holds gives no reading."""
     SCREEN, LIST, ITEM, BUTTON, TEXT = 0, 1, 2, 3, 6
     mem = FakeMemory()
     base, screen, lst, pool, data, bits, other = 0x1000, 0x4000, 0x5000, 0x7000, 0x8000, 0x9000, 0xb000

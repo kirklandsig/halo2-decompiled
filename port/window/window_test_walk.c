@@ -242,9 +242,12 @@ static void frame_of(unsigned density, int *side, int *top)
 	*top = (int)(FRAME_TOP * density / USUAL);
 }
 
-/* The window has come to a place: what the system tells it. On a display of another density it
-   first hears of that, with the place that keeps its size to the eye. The window may move there
-   at once and so bring this about again, three times at the most. */
+/* Send a move message and, if size_too is set, a size message.
+   If the display density changes and the window is not minimized, first
+   send the new density and a suggested rectangle. Unless the window is
+   maximized, scale the rectangle to keep the same apparent size.
+   The window can move there at once and trigger another density change.
+   Allow at most three nested density messages. */
 static void placed(int size_too)
 {
 	int now, kind;
@@ -937,8 +940,10 @@ static void size_by_border(void)
 	high = (int)((int64_t)inside.bottom * USUAL / pc.density);
 }
 
-/* The second display gone: the system brings what was on it over to the first, and cuts the
-   pointer's room to the desktop there is. */
+/* Disconnect the second display and move the window to the first if
+   no part of it overlaps that display. Also move a window maximized
+   on the second display, even if its frame overlaps the first.
+   Limit the pointer to the remaining desktop. */
 static void unplug(void)
 {
 	/* A maximised frame on the second display can extend onto the first.

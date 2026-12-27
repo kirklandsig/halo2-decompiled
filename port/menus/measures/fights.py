@@ -200,7 +200,11 @@ class Fight:
         raise NotImplementedError
 
     def run(self):
-        """The fight, a generator of waits, and its verdicts."""
+        """Run the fight and report its verdicts through the probe.
+        Count deaths, choose the nearest eligible target, read both players,
+        move into range and attack. Yield waits between readings until the
+        fight ends or time runs out. Stop the walkers and release the fire
+        button before the final wait and the verdicts."""
         probe, most = self.probe, self.probe.now + PROBE_MOST - 20
         while not self.is_over() and probe.now < most:
             got, me = read_game(probe.mem, probe.at), player_at(probe)

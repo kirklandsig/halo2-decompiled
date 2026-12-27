@@ -315,9 +315,11 @@ static int port_vk_textures_release(int all)
 	return any;
 }
 
-/* Whether so many bytes of images are too many. oldest: the texture that would
-   go. Above the hard limit, age does not matter. Above the lower limit alone,
-   only a texture unread for ten seconds with presents can go */
+/* Returns 1 if the proposed total of image bytes calls for eviction.
+   Above the hard limit, age does not matter. Above the lower limit alone,
+   the oldest candidate must pass two tests. Its last read must be at or
+   before the next-to-last present with draws. It must also be at or before
+   the first present of the tenth previous second with a present. */
 static int port_vk_texture_over(size_t bytes, struct port_vulkan_texture const *oldest)
 {
 	size_t const soft_limit_bytes = port_vk_texture_megabytes ? port_vk_texture_megabytes << 20 :

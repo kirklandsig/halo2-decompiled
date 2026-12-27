@@ -77,8 +77,8 @@ def judge_type(look):
                  len(got["things"]) == values[0x2b])]
     if engine not in (CTF, ASSAULT):
         return []
-    # (ctf_slot_is_active: with 1 the flag is that of one side that plays, and the bombs those of all the others that
-    # do)
+    # In ONE_SIDED mode, one participating team has a flag in Capture the Flag.
+    # In Assault, every participating team except one has a bomb (ctf_slot_is_active).
     what, setting, one_sides = (("flags", 0x32, "one side's") if engine == CTF
                                 else ("bombs", 0x3b, "one for each side but the first"))
     value, sides = values[setting], set(player["team"] for player in look.players.values())

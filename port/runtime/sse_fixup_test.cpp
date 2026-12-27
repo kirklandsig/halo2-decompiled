@@ -935,7 +935,10 @@ static void fault_left(void)
 	__asm__ __volatile__("movaps 0x11, %%xmm1" : : : "xmm1", "memory");
 }
 
-/* put in place when the program started */
+/* Check that the SSE fix-up works when main begins and counts only
+   unaligned moves. On Linux, also check the main thread's alternate
+   stack. On Windows, check for the startup code that requests room
+   for a crash report. */
 static void test_in_place()
 {
 	unsigned char result[16];
@@ -1141,7 +1144,9 @@ static void test_handler_order()
 	TEST_CHECK("port_sse_fixup_install", "a second call leaves it in front (1)", port_sse_fixup_install() == 1);
 }
 
-/* what goes on to the catcher */
+/* Check that a multiply and a load from unmapped memory each reach
+   the catcher once. The multiply must leave xmm0 unchanged.
+   The fix-up must count neither instruction. */
 static void test_goes_on()
 {
 	long caught = g_caught;
@@ -1198,7 +1203,8 @@ static void test_refusing_pages()
 	}
 }
 
-/* the switch */
+/* Check that HALO2_PORT_SSE_FIXUP=0 sends an unaligned load to the
+   catcher and that setting it to 1 restores the fix-up. */
 static void test_switch()
 {
 	unsigned char result[16];
@@ -1310,8 +1316,12 @@ static void test_alternate_stacks()
 		ran && g_host_stacks.given == 0 && (g_host_stacks.after.flags & TEST_SS_DISABLE));
 }
 
-/* a stack overflow, in a child process each: the runtime's line (on the standard error, which test.py reads), then
-   the end it had */
+/* Check how each child ends after a stack overflow. On the main,
+   game and host threads, the default action must end the child by
+   SIGSEGV. The test's handler must run on the alternate stack.
+   Without that stack, the host thread's overflow must end the child
+   by SIGSEGV without a report. test.py uses output_checks.py to
+   compare the reports on standard error with the expected counts. */
 static void test_stack_overflows()
 {
 	static const char *const places[3] = {"the main thread", "a game thread", "a host thread"};

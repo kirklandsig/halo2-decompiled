@@ -137,8 +137,9 @@ def level_cover():
 
 @check
 def level_retreat_track():
-    """A retreat leaves out the loops that the retreats before it made. With rounds left it goes before a weapon on the floor,
-    and none begins while one has just failed."""
+    """Check that the retreat path skips loops left by earlier retreats.
+    With a low shield and ammunition left, the unit retreats before fetching a weapon.
+    After a failed retreat, it waits before trying again."""
     lv = quiet_answer()
     xs = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 5.1, 4.1, 3.1, 4.0, 5.0, 6.1, 7.0, 8.0]
     lv.track = [{"at": [x, 0.0, 1.0], "full": x == 0.0, "second": 1.0} for x in xs]

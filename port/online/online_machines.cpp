@@ -3,6 +3,11 @@
    secure addresses, the copies heard, and the ways a datagram takes to one or
    to everybody; and the game's calls for all these.
 
+   Start with XNetXnAddrToInAddr to see how the game gets a peer's
+   secure address. Follow port_associate to see how the port remembers
+   the peer. port_ways chooses where to send a datagram to that peer.
+   port_everybody chooses where to send a broadcast.
+
    What the game does with them:
    - it registers a key for each session (transport_security_create_key
      0x7a8a0, transport_security_register_key 0x7a920);
@@ -105,8 +110,8 @@ typedef char port_xnaddr_size[sizeof(XNADDR) == 0x24 ? 1 : -1];
    (transport_store_hardware_address 0x7ae70 keeps it; the game builds
    identifiers from it and finds itself in session lists by it), so it must
    differ between any two copies of the port that can reach each other. Returns
-   false (and a zero address) when the port has no host address; base_out gets
-   the base either way. */
+   false and clears the address when the port has no host address.
+   If base_out is nonnull, it receives the base either way. */
 const int port_address_name = 0xa;         /* abEnet */
 
 /* wPortOnline and abEnet, which follow each other: the base and the name,
@@ -192,9 +197,11 @@ DWORD port_loopback(void)
      So the same holds for a datagram under the name of a peer that the game
      asked for, whatever else its sender's console address says.
 
-   An association that went with its key still takes what the game sends to
-   it for port_association_parting milliseconds, and does nothing else: only
-   port_find_parting finds it. A copy that leaves a session releases the key first
+   When an association loses its last key, the port keeps its address
+   for outgoing datagrams for up to port_association_parting milliseconds.
+   If another association in the same slot loses its last key, its record
+   replaces the first one. Only port_find_parting finds these records.
+   A copy that leaves a session releases the key first
    (network_session_close 0x5a520). Only in its next frame does the observer
    see that the peer is not connected, close the connection with a word to the
    peer and flush that word (0x76f50, 0x784a0). Were the word refused, a host
@@ -414,12 +421,14 @@ static bool port_is_here(int place)
 	return place == PORT_NET_PLACE_OWN || place == PORT_NET_PLACE_NEAR || place == PORT_NET_PLACE_NAMED;
 }
 
-/* A datagram of another copy came from this host address: true when the
-   copy has no entry there yet. Only a machine here, near this PC or named
-   in the settings is kept: what is sent to one goes to the address
-   the datagram came from. One address has as many places as a PC
-   can have copies with ports of their own choice, or somebody could have
-   each answer sent to it 32 times */
+/* Records another copy at the IPv4 address its datagram comes from.
+   Returns true only when it adds an entry. It updates the time on an
+   existing entry and returns false. It also returns false if this machine
+   has no address, the sender names no machine or names this copy, or the
+   source address is neither local, nearby nor listed in the settings.
+   Replies go to the source address. Each address gets as many entries
+   as a PC can have copies that choose their own ports. Otherwise someone
+   could have each answer sent to the same address 32 times. */
 bool port_heard(const XNADDR *sender, const port_net_address *from)
 {
 	XNADDR own;
@@ -614,8 +623,10 @@ void port_machines_end(void)
 
 /* ---- keys ---------------------------------------------------------------
    transport_security_create_key 0x7a8a0 creates a key for a session it
-   hosts (even on failure it tries to register both, so a failure clears
-   both) and on success sets the identifier's top four bits itself.
+   hosts. On success it sets the identifier's top four bits itself.
+   It tries to register the identifier and key even if creation fails,
+   so XNetCreateKey clears both if it cannot get random bytes.
+   If either pointer is null, XNetCreateKey fails without writing either.
    transport_security_register_key
    0x7a920 registers it, or a peer's, and keeps it only on 0;
    online_result_register 0xb3a70 does the same. No caller reads

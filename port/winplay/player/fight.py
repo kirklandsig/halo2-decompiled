@@ -64,7 +64,7 @@ COVER_CLOSE = 2.0               # with a place out of sight near, an enemy this 
 
 
 def range_word(away):
-    """The distance classes by which the report tells what bursts took."""
+    """Return the distance label the report uses to group damage from bursts."""
     return "under 2" if away < 2.0 else "2 to 4" if away < 4.0 else "4 to 6" if away < 6.0 else "over 6"
 
 
@@ -164,12 +164,13 @@ class Fight:
                 "answering": None if self.target is None else list(self.target)}
         if len(self.fights) < FIGHTS_KEPT:
             self.fights.append(note)
-        # (from the target on, what is kept of the one that is aimed at)
-        #   from, note                  when it began, and its note in the report
-        #   target                      the index of the enemy aimed at, None between two
-        #   dry, told at                the bursts in a row that took nothing from it, and when one last did
-        #   fired                       {index, total, weapon, second, ...}: the last burst or blow, until it is judged
-        #   tilts, charges, missed      the pushes up or down for it, the walks up to it, and whether a blow missed it
+        # The fight keeps these records across pushes.
+        #   from, note                  when the fight began and its note in the report
+        #   target                      the current enemy's index, or None between targets
+        #   dry, tilts, charges         consecutive counted misses, vertical adjustments and approaches to this target
+        #   told at                     when any attack in this fight last counted as effective
+        #   fired                       {index, total, weapon, second, ...} for the attack awaiting judgment
+        #   missed                      whether a blow has missed during this fight, even against an earlier target
         #   expected pitch error        weapon index and remaining pitch error in degrees if firing causes no recoil
         #   struck                      index and strength of the enemy last struck at
         #   finish                      since when one that is down is finished off
@@ -308,7 +309,9 @@ class Fight:
                        o["shield"] <= FINISH_SHIELD), key=lambda o: (o["body"], o["distance"]))
 
     def finishing(self, foes, second):
-        """Whether an enemy whose shield is down is finished before the unit goes back: it would have a whole one again."""
+        """Return True to delay retreat and try to finish a nearby enemy whose shield is down.
+        The enemy could regain its full shield during the retreat. Allow up to FINISH_MOST seconds
+        from the first such chance in this fight while the unit has at least FINISH_BODY left."""
         f, v = self.fight, self.vital
         if f is None or v is None or v["body"] < FINISH_BODY or not self.shield_down(foes):
             return False
@@ -490,7 +493,9 @@ class Fight:
                                   " and a burst" if len(steps) > 1 else "", o["distance"], o["body"], o["shield"]), notes=2)
 
     def charge(self, view, pad, now, second, r, s):
-        """With no rounds left: up to the enemy, to strike it. One that some pushes do not reach is left alone."""
+        """Walk toward the enemy to strike it when all weapons are empty.
+        Return True after a walking push. Return False and leave the enemy alone for a while
+        if the unit has used up its approaches."""
         f, o, u = self.fight, s.enemy, r["unit centre"]
         f["charges"] += 1
         if f["charges"] > LEVEL_ARMS_PUSHES:

@@ -43,10 +43,13 @@
    PORT_TEST_VARIANT       the kind of game, 0 to 6
    PORT_TEST_TIME_LIMIT    the game's time limit in seconds, 0 for none (the
                            kind's own)
-   PORT_TEST_ACTIONS       what the gamepads do after the first ten seconds, the
-                           walk: 0 they walk on, 1 the eight pressure-sensitive buttons in turn
-                           (pad_actions), 2 one way without end, 3 the varied
-                           cycle (_actions.h), 4 the vehicle fire (_fire.h)
+   PORT_TEST_ACTIONS       what the gamepads do after the first ten seconds of walking
+                           0 keeps the players walking unless the voice test or
+                           scheduled talk holds them in place
+                           1 uses the eight pressure-sensitive buttons in turn
+                           (pad_actions), 2 moves in one direction without end,
+                           3 runs the varied cycle (_actions.h), 4 tests vehicle
+                           fire (_fire.h)
    PORT_TEST_KILL_EDGE     with the vehicle fire: a vehicle is moved to the edge
                            of a place that kills (_kill_volumes.h)
    PORT_TEST_END_GAME      0 skips step 7 and what follows. It also skips the
@@ -71,21 +74,22 @@
                            word: 1 the last client, 2 the host (_end.h)
    PORT_TEST_KEEP_SAMPLES  a client leaves its samples in DIR too
 
-   The files in DIR; those of a second game end in "-2":
-   hosting                 the host hosts
-   joined                  a client's join has ended, well or not
-   NAME-voice-ready        a client's game has every member's player
-   voice-lobby             the host: all are to talk now
-   host-loaded, NAME-loaded   a copy's map is loaded
-   host-samples, NAME-samples   where a copy had the players in each frame
-   host-fire               what the host saw of the vehicle fire
-   vanished                a machine goes
-   NAME-late-ready         a client is ready for the late one
-   late-now                the host: the late one may come
-   late-in-map, late-walked   how far the late one is
+   The copies share these files in DIR. CLIENT stands for "client",
+   "client2" or "client3". Files for the second game end in "-2".
+   hosting                 the host has a session
+   joined                  a client's join ends, whether it succeeds or fails
+   CLIENT-voice-ready      a client's game has every member's player
+   voice-lobby             the host tells everyone to talk
+   host-loaded, CLIENT-loaded   a copy has the map loaded
+   host-samples, CLIENT-samples   a copy's player positions in each frame
+   host-fire               what the host sees of the vehicle fire
+   vanished                a machine leaves without warning
+   CLIENT-late-ready       a client is ready for the late client
+   late-now                the host invites the late client
+   late-in-map, late-walked   how far the late client gets
    late-samples            the host's samples of that walk
    ending                  the host ends the game
-   NAME-done               a client is at its end */
+   CLIENT-done             a client finishes */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -413,7 +417,9 @@ static void play_client_games(const char *directory)
 		to_the_map(directory, 60000);
 }
 
-/* Runs one client and always signals completion so the host can stop waiting. */
+/* Runs one client and tells the host when it finishes, even if the menu
+   or search fails. A client that leaves without warning sends the same
+   signal in vanish before it exits. */
 static void client(const char *directory)
 {
 	sprintf(who_buffer, "(%.16s) ", client_name);

@@ -159,8 +159,9 @@ SOUTH_ROW = ((18.7, -46.4, -4.0), (19.2, -48.0, -4.0), (19.4, -48.65, -4.0), (19
 ROWS_17 = (RACK_17, NORTH_ROW[:-1], NORTH_ROW, WEST_17)
 ROWS_17S = (SOUTH_ROW[:2] + ((19.7, -48.6, -4.0),), SOUTH_ROW[:-1], SOUTH_ROW)
 OUT_17 = [*reversed(DOOR_17), *PAST_41]
-# Other ways onto a known way: (places, the index of the way's place they lead to). The walk takes the line with
-# the place nearest the unit.
+# Each alternative gives (approach waypoints, index where they join the main route).
+# The driver first chooses the route with the nearest waypoint. While following it, the driver
+# keeps that route unless the unit falls to the height of another one.
 LEADS = {2: [([(42.3, -28.5), (41.4, -28.9), (39.9, -29.3), (41.95, -32.9), (43.6, -35.8)], 7),
              ([(45.4, -47.2), (43.4, -44.7), (43.3, -42.3)], 4)],
          # (from the south end of volume 17's floor, a dead end, back north)

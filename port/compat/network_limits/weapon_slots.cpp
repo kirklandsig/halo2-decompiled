@@ -1,5 +1,6 @@
-// The weapons that a unit is to hold, which the host sends. Each hand's slot comes in three bits, which reach 6, and a unit
-// has four.
+// Tests that the reader rejects a weapon slot the unit lacks and an update missing its last bit.
+// The host sends three bits for each hand. They can name slot 6, but a unit has only four slots.
+// The last bit says whether a camouflage update follows.
 // @with src/bitstream_reading_and_writing.cpp
 
 #include "../../../src/simulation_unit_entity_update.cpp"

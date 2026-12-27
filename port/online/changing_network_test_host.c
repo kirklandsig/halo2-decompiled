@@ -64,9 +64,10 @@ void CALL cn_sleep(int milliseconds) { usleep((useconds_t)milliseconds * 1000); 
 int CALL cn_system(const char *command) { return system(command); }
 void CALL cn_setenv(const char *name, const char *value) { setenv(name, value, 1); }
 
-/* The system's list of its cards, in front of the C library's. After
-   cn_slow_cards it comes so many milliseconds late, as while other programs
-   change the network, and each time the game's own thread asks is counted */
+/* The test intercepts getifaddrs to simulate a slow network card list
+   while other programs change the network. cn_slow_cards resets the
+   count and sets how many milliseconds each caller waits before the
+   C library runs. Only calls from the game's main thread count. */
 static volatile int list_takes, asked_by_game;
 
 void CALL cn_slow_cards(int milliseconds)

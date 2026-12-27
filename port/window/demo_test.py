@@ -59,7 +59,10 @@ def dummy_dry_run(data):
 
 
 def demo_checks(log):
-    """demo.py without building or running the game: what its dry run says it would set, and what it reads"""
+    """Run the demo.py checks and return their results without building or running the game.
+    Check the dry run, options, graphics devices, sound and physics settings.
+    Use stand-ins to check how a run starts and ends, what it keeps and what its log reports.
+    Also check Windows runs and the folder for a Windows player."""
     checks = []
     env = demo_environment()
     data = OUT / "demo-data"
@@ -904,8 +907,8 @@ def check_queue_dry_runs(log, data, quiet):
 
 
 def demo_sound_own_queue(log, data, quiet):
-    """a host output whose own default is measured for
-    the whole game (the name whole_game_queue_ms in its host_output.c):
-    demo.py then leaves the queue unset, for the Windows image too
-    (no dry spell under Wine through the default)"""
+    """Check that demo.py leaves the queue unset when the host output supplies a default
+    measured for the whole game. This also applies to the Windows program because the
+    measured default keeps the sound from running out under Wine.
+    Check the whole_game_queue_ms name in host_output.c, the queue choices and the dry runs."""
     return check_queue_source() + check_queue_choices() + check_queue_dry_runs(log, data, quiet)

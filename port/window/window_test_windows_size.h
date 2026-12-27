@@ -50,7 +50,10 @@ static int present_until_match(unsigned width, unsigned height, unsigned seed, u
 	}
 }
 
-/* Wine can briefly report another program's size, so read the display at each poll. */
+/* Present frames until the window covers its display exactly.
+   Return the sum of the waits in milliseconds or -1 on timeout.
+   Read the display at each poll because Wine can briefly report
+   another program's size. */
 static int present_until_over(unsigned width, unsigned height, unsigned seed, unsigned most)
 {
 	return present_until_match(width, height, seed, most, over_display, NULL);
@@ -124,7 +127,8 @@ static int check_opening(const char *part, enum opening_result result)
 	return result == WINDOW_FOUND;
 }
 
-/* Open the window and report the failed step, if any. */
+/* Open the window and return true if the first frame appears and the
+   test finds the window. Report which step fails otherwise. */
 static int open_sized_window(const char *part, unsigned width, unsigned height)
 {
 	return check_opening(part, show_and_find_window(width, height));
@@ -316,10 +320,12 @@ static unsigned expected_scale(int room_width, int room_height, unsigned width, 
 	return 1;
 }
 
-/* HALO2_PORT_WINDOW_SCALE=auto centres the window at the largest whole
-   scale that fits the work area, or the main display if that is unknown.
-   The 320 x 248 picture makes the window border matter. At scale 3 the
-   picture alone takes 744 of the 768 available rows. */
+/* Check that HALO2_PORT_WINDOW_SCALE=auto centers the window at the
+   largest whole scale that fits the work area. Use the main display
+   if the work area is unknown.
+   The 320 x 248 picture takes 744 rows at scale 3. For example, if
+   768 rows are available, the window frame must fit in the remaining
+   24 rows for that scale to work. */
 static void mode_scale_auto(void)
 {
 	struct port_window_status status;
@@ -840,7 +846,8 @@ static void display_not_named(void)
 	switch_off();
 }
 
-/* and the desktop window's rectangle failing: the metrics */
+/* Check that full screen uses the screen metrics when the monitor
+   lookup still fails and the desktop rectangle also becomes unavailable. */
 static void display_without_desktop(void)
 {
 	int ok;
@@ -877,8 +884,10 @@ static void display_all_failing(void)
 		status.fullscreen == 1);
 }
 
-/* the readings back: the display's own size, once it has held (timed
-   by the system's clock from just before the first frame that sees it) */
+/* Check that the window fits the display exactly once after the readings
+   return and stay stable. Start the system clock measurement just before
+   the first frame that sees the restored readings. Then leave full screen
+   and check that the window returns to its original size and position. */
 static void display_readings_back(void)
 {
 	struct port_window_status status;

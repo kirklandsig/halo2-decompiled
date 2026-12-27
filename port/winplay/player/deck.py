@@ -176,7 +176,7 @@ class Deck:
         #                               whether it went there for a wait
         #   waits, released, side       whether a script waits for the volume, whether ordinary play has control again,
         #                               and which side the unit takes toward the roof
-        #   throws, threw               the grenades thrown at one group, and when the last one was
+        #   throws, threw               the number of grenades or shots in this call and the time of the last one
         self.deck = {"since": second, "on at": second, "phase": "post", "note": note, "walk": None, "calls": 0,
                      "post at": NEVER, "fought": NEVER, "called": None, "released": False, "waits": True, "up": None,
                      "roofed": NEVER, "foot at": None}
@@ -380,7 +380,9 @@ class Deck:
         return [[x, y * side, z] for x, y, z in lines["post"][:-1]] + end
 
     def join_line(self, name, at):
-        """The walk along the deck line NAME, from the place of it to join."""
+        """Return a new walk along deck line NAME with its starting point chosen from AT.
+        Favor nearby points that the unit can climb to. Skip to the next point if the unit
+        is already alongside the leg and closer to its end than the length of the leg."""
         places = self.deck_places(name, at)
         low = [j for j in range(len(places)) if places[j][2] - at[2] <= DECK_CLIMB] or range(len(places))
         k = min(low, key=lambda j: flat(at, places[j]) + 2.0 * abs(at[2] - places[j][2]))

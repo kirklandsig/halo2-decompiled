@@ -662,9 +662,12 @@ static void test_code_runs(BYTE *code)
 #endif
 }
 
-/* another thread calls the first function all the while; this one writes new functions through the rest of the
-   block, the first function's page among them, and runs each, in rounds (the same places written again with other
-   numbers) */
+/* Checks that one thread can keep running a function while another writes
+   and runs new functions elsewhere in the block, even on the same page.
+   test_code_runs must first write the function that returns 0x12345678
+   at the start of the block. Each round rewrites the other functions
+   at the same addresses with new return values. Both threads must get
+   the numbers they expect. */
 static void test_code_beside(BYTE *code)
 {
 	g_runner.call = (written_number)code;

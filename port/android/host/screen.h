@@ -26,7 +26,8 @@ port_driver_answers port_android_screen_driver;
 
 /* As port_show, or -1 if the driver keeps an earlier frame longer than PORT_APP_PAUSE_MS. */
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame);
-/* Wait up to the given number of milliseconds for the frames the driver holds.
+/* Wait up to the given number of milliseconds for the submitted frame
+   commands to finish. Their fences do not tell us when presentation ends.
    Return 0 on timeout and 1 otherwise, including when the driver reports an error. */
 int port_surface_idle(unsigned milliseconds);
 /* Release all resources used to show frames in the window.

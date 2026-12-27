@@ -170,8 +170,10 @@ def level_row_back():
 
 @check
 def level_row_back_from_save():
-    """A run from a kept save has seen no change of its own: the row is one back until the script of the waves is done, unless
-    the unit is by the places of the way file's way to its volume. A wait that the index answers already asks for no row."""
+    """Check when a player who resumes a save can follow a route back to another structure.
+    The player has seen no structure change since resuming. It waits for the waves script to ask for
+    a structure unless it is already near the recorded route to the return volume.
+    If the current structure already satisfies the wait, the player requests no change."""
     def asked(index, row, wants=0):
         """The volumes gone for with the structure index at INDEX, a table of one ROW and a script that WANTS an index."""
         lv.structure_now, lv.structure_rows = lambda: index, lambda: [dict(zip(("row", "volume", "from", "to"), row))]

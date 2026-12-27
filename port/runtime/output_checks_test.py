@@ -107,7 +107,9 @@ class PowerCut(unittest.TestCase):
         self.take("write", handle=2, data=b"x")
         for model in power_cut.KINDS:
             with self.subTest(model=model):
-                # With both names present, b has only three distinct outcomes.
+                # Disk.disks pairs the files' outcomes by position.
+                # With both names present, a has four distinct outcomes and
+                # b has three, so b repeats its last outcome in the fourth image.
                 images = [image for image in self.disk.disks(model) if "b" in image]
                 self.assertEqual(images, [{"a": b"abc", "b": b""},
                                           {"a": b"abc\0\0", "b": b"\0"},

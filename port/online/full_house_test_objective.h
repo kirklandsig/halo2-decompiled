@@ -245,9 +245,10 @@ static bool objective_may_take(long player, const s_game_engine_object_entry *th
 	return objective_kind == KIND_FLAG ? !own : own && !(g_ctf_objective_table->flags[thing->objective_slot] & k_ctf_slot_planted_flag);
 }
 
-/* where the player has to take what it carries: a flag to its own team's
-   place, a bomb to another team's. another: a flag too, for with the one flag
-   that is no team's the host tries both */
+/* Returns true if it finds a goal for the carrier and writes its position
+   to place. A flag normally goes to the player's own goal. A bomb goes
+   to another team's goal. For a neutral flag the host tries both choices.
+   Pass true for another to try another team's goal for the flag. */
 static bool objective_goal(long player, real *place, bool another)
 {
 	long own = game_engine_find_team_designator(objective_team(player));
@@ -291,9 +292,10 @@ static real objective_distance(const real *at, const s_game_engine_object_entry 
 	return separation(at, place.n);
 }
 
-/* the thing that a player at a place fights for, or NONE: one it could take
-   whose reach, and the margin beside it, has the place in it. apart: how far it
-   is, 1 at the end of the reach */
+/* Returns the list index of the first free item the player can take
+   at a distance less than the pickup radius plus margin, or NONE.
+   On success, if apart is supplied, it receives the distance divided
+   by the pickup radius. A value of 1 is the edge of normal reach. */
 static long objective_fights(long player, const real *at, real margin, real *apart)
 {
 	s_game_engine_object_entry *things;
@@ -549,9 +551,10 @@ static bool objective_put(long player, const real *target)
 	return true;
 }
 
-/* puts one player at the target: the next, after the last one that was put,
-   whom takes accepts (what is for it alone). The turn goes round, so every
-   machine's players get theirs */
+/* Moves the next eligible player to the target if possible. The search
+   starts after the last player moved and wraps around so every machine's
+   players get a turn. If supplied, takes must return true for the player.
+   It receives the player number and the caller's value of what. */
 static void objective_put_somebody(const real *target, bool (*takes)(long player, long what), long what)
 {
 	static long last;

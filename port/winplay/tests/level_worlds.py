@@ -219,11 +219,16 @@ def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, also
 
 
 class StandWorld(LevelWorld):
-    """LevelWorld whose script 40 may wait on a far machine between its volume waits (a step "machine" in WAITS): a thread
-    under a sleep until whose condition is function 18 on function 257 of object name 467, the machine's position at 0.1 or
-    under. The machine moves only while the player stays within STAY of where that wait began (the game updates
-    it only while its cluster is active); it gets there after SECONDS of that. MOVES counts the reads the player spent away
-    during the wait."""
+    """Simulate script 40 waiting for a machine, a script global or a change of structure between volume waits.
+    A "machine" step normally waits for the position of object 467 to fall to 0.1 or less.
+    The sleep condition uses function 18 to compare the result of function 257 with 0.1.
+    The game updates the distant machine only while its cluster is active. Here the machine moves
+    only while the player stays within STAY of the starting point of the wait. If FACING is set,
+    the player must also face within 50 degrees of it. The machine takes SECONDS of movement.
+    MOVES counts the reads the player spends too far away.
+
+    With ON_GLOBAL true, a "machine" step waits for a script global instead. That wait and a
+    "structure" step both pass when the player enters the other script's volume, given by ALSO."""
 
     def __init__(self, start, boxes, waits, seconds=6.0, stay=1.0, facing=None, on_global=False, **world):
         LevelWorld.__init__(self, start, boxes, waits, **world)
@@ -470,9 +475,12 @@ class BackWorld(LevelWorld):
 
 
 class SaveWorld(BackWorld):
-    """BackWorld whose level can be saved and quit: the pause screen's presses (saves.SAVE_QUIT) leave the level 5 s after
-    their last (its trigger volumes are then the menu's), the two of saves.SAVE_AGAIN bring it back 10 s after theirs, 300
-    ticks before it was left, the unit where it stood. DEAF: that many quits do nothing (a scene's)."""
+    """Simulate saving a level, quitting to the menu and resuming play.
+    When play receives the full saves.SAVE_QUIT sequence, it schedules the menu for 5 seconds later.
+    The trigger volume count then changes to the menu's count. The two saves.SAVE_AGAIN taps
+    schedule the return for 10 seconds later. The unit stays where it stood and the game clock
+    resumes 300 ticks before the time of departure.
+    DEAF gives the number of initial quit requests to ignore, as during a scene."""
 
     def __init__(self, *args, deaf=0, menu=0.0, **world):
         BackWorld.__init__(self, *args, **world)

@@ -218,7 +218,8 @@ class Top:
         return way[::-1]
 
     def walk_web(self, name, place, near, seconds, tick, pos, fw):
-        """The walk over the floor to within near of a place. True once it is there."""
+        """Walk toward place in world coordinates. Return True within near units horizontally.
+        Keep the route in the still floor's coordinates and move its points with the swinging floor."""
         w, here = self.s.get("web"), self.swung(pos, True)
         if w is None or w["name"] != name or not 0 <= tick - w["t0"] < 1500 or \
                 min(flat(here, p) for p in w["way"]) > 3.5:
@@ -372,8 +373,9 @@ class Top:
         return True
 
     def take_blade(self, seconds, tick, pos, fw):
-        """To the nearest of the blades that lie there, and the action button held over it; to
-        another after four presses."""
+        """Walk to the nearest available blade and hold the action button over it.
+        Keep trying that blade at least 60 ticks apart. Four presses with gaps under 200 ticks
+        rule it out for 1500 ticks. If that rules out every blade, allow all of them again."""
         s = self.s
         gone = s.setdefault("blades_gone", {})
         there = [b for b in BLADES if not 0 <= tick - gone.get(b, -10000) < 1500] or list(BLADES)

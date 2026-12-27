@@ -439,7 +439,7 @@ def outlives_its_limit():
 @check
 def stopped_from_outside():
     """The harness stopped (SIGTERM) while a run goes: the program is gone, and the scratch folders with it."""
-    # (an answer's own guard must not take the stop for a fault)
+    # The player's handlers catch Exception. A request to stop must pass through them.
     assert not issubclass(image.Stopped, Exception)
     with Stage() as stage:
         argv = [sys.executable, os.path.join(HERE, "run.py")] + stage.argv("--no-data", "--name", "stopped")

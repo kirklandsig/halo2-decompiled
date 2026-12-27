@@ -37,8 +37,9 @@ def campaign_script(play):
 
 
 def campaign_run(stage, name, step, *options):
-    """One run of the harness by port/play's campaign script with OPTIONS, whose program tells of the script's step STEP: (the
-    script's steps, those of the copy that the run read)."""
+    """Run the harness with port/play's campaign script and OPTIONS.
+    The stand-in reports the script line at index STEP in the parsed steps.
+    Return the original steps and the steps in the copy the run reads."""
     play = paths.load_play()
     script, steps, _ = campaign_script(play)
     with open(script) as f:
@@ -371,9 +372,10 @@ def menu_press_limits():
 
 @check
 def presses_noted():
-    """The presses of a run's lines: a button's down with its next up (one still down at the end has none), each at the
-    runtime's own second, however late its note was read, for the soonest read ones give where that clock began. And the frames
-    drawn while one was down."""
+    """Check how the harness pairs button presses with releases and counts frames during each press.
+    A button still down at the end has no release time. The harness uses the smallest difference
+    between read time and runtime time among nearby notes to estimate the clock offset.
+    This limits the effect of late notes as the clocks drift."""
     lines = [(100.0, "port windows: start-up done; calling main")] + [
         (second, "port runtime: gamepad script: " + said) for second, said in (
             (120.5, "20.00 s (line 9): start-button down"), (123.5, "23.00 s (line 9): start-button up"),

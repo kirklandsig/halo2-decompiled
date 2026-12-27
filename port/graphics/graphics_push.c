@@ -104,10 +104,11 @@ DWORD *port_push_reserve(DWORD words)
 	return PORT_LOAD(DWORD *, device->push);
 }
 
-/* Direct3D_SetPushBufferSize(size, segment size): render_device_initialize, once,
-   with 0x100000 and 0x8000 before it creates the device. The game reads
-   the segment size back (D3D::CDevice::m_PushSegmentSize) and needs
-   nothing else; the buffer of the next device created gets the size. */
+/* Direct3D_SetPushBufferSize sets the buffer size for the next device and
+   updates the segment size immediately if it is nonzero. The game reads
+   the segment size back through D3D::CDevice::m_PushSegmentSize.
+   That is all it needs from this call. render_device_initialize calls it
+   once with 0x100000 and 0x8000 before it creates the device. */
 PORT_GFX_EXPORT(Direct3D_SetPushBufferSize, "_Direct3D_SetPushBufferSize@8");
 void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 {
@@ -127,10 +128,11 @@ static inline __attribute__((always_inline)) DWORD *port_push_request(DWORD word
 	return room;
 }
 
-/* D3DDevice_MakeSpace(): immediate_primitive_end and immediate_draw_line_strip call it
-   when the push pointer has reached the limit, write two words at the pointer it returns
-   and store the pointer past them back into the device. So it returns room for at least a
-   segment's words. */
+/* D3DDevice_MakeSpace returns room for at least one segment of words.
+   It returns NULL if the device or buffer is absent or allocation fails.
+   immediate_primitive_end and immediate_draw_line_strip call it when the
+   push pointer reaches the limit. They write two words at the returned
+   pointer and store the pointer past them back into the device. */
 PORT_GFX_EXPORT(D3DDevice_MakeSpace, "_D3DDevice_MakeSpace@0");
 DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 {
@@ -171,9 +173,9 @@ void WINAPI port_D3DDevice_EndPush(DWORD *push)
 	port_push_run();
 }
 
-/* D3D::SetFence(flags): immediate_primitive_end asks for one (flags 1) when the
-   device's flag word had 0x1000 set; no caller reads the result. A fence
-   is a number that grows by one each time. */
+/* D3D::SetFence increments the fence counter and returns its new value.
+   It ignores flags. immediate_primitive_end passes 1 when the device's
+   flag word has 0x1000 set. No caller reads the result. */
 DWORD __stdcall port_SetFence(DWORD flags)
 {
 	(void)flags;
@@ -421,7 +423,10 @@ static void port_push_method(DWORD method, DWORD value)
 	}
 }
 
-/* TOTAL words, run one after another */
+/* Reads and runs commands in order from a block of total words.
+   If a command asks for more values than remain, it uses the remaining values.
+   An unsupported header ends the block. The reader counts that header
+   and all remaining words as skipped. */
 void port_push_words(DWORD const *word, DWORD total)
 {
 	DWORD const *const end = word + total;

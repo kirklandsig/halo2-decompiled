@@ -118,7 +118,8 @@ class KeptObject:
         return True
 
     def keep(self, rule):
-        """Keeps the object that the command has just made, with RULE, clang's list of the files that it read."""
+        """Cache the new object and the input files listed in clang's make rule.
+        Skip the object if an input is recent enough to have changed after clang read it."""
         files = read_by(rule)
         if any(os.stat(path).st_mtime >= self.began - INPUT_MTIME_MARGIN_SECONDS for path in files):
             return      # one may have changed after clang had read it

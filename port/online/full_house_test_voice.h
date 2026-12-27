@@ -61,8 +61,8 @@ struct s_house_turn
 	long talker[2];
 	port_voice_heard mark[2];
 	unsigned int sure_since[2];	/* the talker has been surely in reach since then, or 0 */
-	unsigned int sure[2];	/* milliseconds of its talk */
-	unsigned int maybe[2];
+	unsigned int sure[2];	/* milliseconds of speech after the talker stays surely in reach long enough */
+	unsigned int maybe[2];	/* milliseconds when speech may arrive, including quiet time */
 	unsigned int last;
 	bool radio;		/* the talkers hold the white button (a game of teams, every second turn) */
 	bool cut[2];		/* the talker was dead at some point in the turn */

@@ -77,12 +77,13 @@ static unsigned long port_vk_query_serial[PORT_VULKAN_QUERIES];
    (port_vulkan_queries_look reads them as their commands finish) */
 static uint64_t port_vk_query_number[PORT_VULKAN_QUERIES];
 static uint64_t port_vk_query_done;
-/* the counts themselves, copied by the host device into memory
-   the processor reads, at the end of the commands that hold the queries
-   (port_vk_queries_copy); the queries whose copy is recorded. Asking the
-   host's driver for a finished query's result can wait all the same:
-   llvmpipe's call returns only once everything it was given is drawn.
-   NULL: no such buffer, the driver is asked */
+/* The device copies query counts into memory the processor can read at the
+   end of the commands that contain the queries (port_vk_queries_copy).
+   If port_vk_query_bytes is NULL, the processor asks the driver instead.
+   Even a finished query can make that call wait. llvmpipe returns only
+   after it draws everything it has received.
+   port_vk_query_copied is the next query number to consider for copying.
+   It advances even when there is no buffer. */
 static VkBuffer port_vk_query_buffer;
 static VkDeviceMemory port_vk_query_memory;
 static unsigned char *port_vk_query_bytes;

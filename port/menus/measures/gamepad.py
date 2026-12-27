@@ -53,8 +53,10 @@ def motor_speed(probe):
 
 
 def aim_view(probe, look, pitch):
-    """Brings the view to PITCH degrees with the LOOK's stick (its name, and which way of it is up), gently: a tick's
-    step stays small."""
+    """Aim the view toward PITCH degrees unless it is already within four degrees.
+    LOOK gives the stick name and the direction that moves the view up.
+    Use half stick travel to keep each tick's movement small. Release the
+    stick when the view reaches or passes the target or after 150 ticks."""
     side = 1 if pitch > probe.pitch() else -1
     if abs(probe.pitch() - pitch) > 4:
         probe.pad_line("stick %s 0 %g" % (look[0], 0.5 * side * look[1]))

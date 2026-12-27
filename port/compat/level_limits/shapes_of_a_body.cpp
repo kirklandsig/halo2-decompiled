@@ -67,9 +67,9 @@ c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, l
 		listed += shapes[i] == (c_havok_reference_counted *)&made;
 }
 
-/* Returns the number of shapes in the new list for a body with count shapes.
-   Returns NONE if the number of shapes in the list differs from the number the game makes
-   or if the builder skips a key or visits children out of order. */
+/* Counts entries in the new list that point to the shared sweep shape.
+   Returns NONE unless that count matches both the number of shapes the game makes
+   and the number of consecutive child keys seen in order starting at zero. */
 static long shapes_of(long count)
 {
 	static c_test_list list;

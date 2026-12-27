@@ -271,8 +271,7 @@ static void port_library_checks(void)
 	port_check(abort_behavior != 0, "ucrtbase.dll has _set_abort_behavior");
 	if (!abort_behavior)
 		return;
-	/* The program imports ucrtbase.dll, so LoadLibraryA returns the DLL that start-up configures.
-	   A zero mask reads its abort setting without changing it. */
+
 	setting = abort_behavior(0, 0);
 	port_check((setting & 2) == 0, "ucrtbase.dll's abort reports no fault to the system");
 	port_check((setting & 1) != 0, "ucrtbase.dll's abort still writes its message");
@@ -870,8 +869,11 @@ static int mode_library_window(void)
 	return port_interrupt_and_wait();
 }
 
-/* A window whose close button ends the program as the game's does. Then one that does not answer it, and one with an
-   exit-time function that does not finish either: for windows/run_program.py. */
+/* These four modes test how windows/run_program.py closes a window.
+   window-open and window-short handle a close request as the game does.
+   They wait up to 60 and 15 seconds, respectively.
+   window-deaf and window-stuck ignore the request. In window-stuck,
+   an exit-time function also fails to finish in time. */
 static int mode_window_open(void)
 {
 	return port_window_run(0, 60) ? 21 : 1;

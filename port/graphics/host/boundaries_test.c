@@ -1,6 +1,8 @@
-/* port/graphics/host/boundaries_test.c: where a vertex ends, which texture
-   levels fit, when a queued draw needs a copy of its own inputs,
-   strip winding, nonfinite corners and visibility counts. */
+/* port/graphics/host/boundaries_test.c checks boundary cases in the graphics device.
+   Start at main for the tests in order. They cover minimum push buffer capacity,
+   queue counter wraparound, where a vertex ends, which texture levels fit and
+   when a queued draw must copy its inputs. They also check triangle strip winding,
+   nonfinite vertex coordinates and visibility counts. */
 #define _GNU_SOURCE
 #include <stdlib.h>
 #include <string.h>

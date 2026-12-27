@@ -157,7 +157,8 @@ static void speed_drain_alone(void)
 
 static int speed_draining;
 
-/* the ring emptied by the writer's thread, or by the thread that ends the run */
+/* Try to write the available samples from the ring. The writer thread
+   and the thread that ends the run must take turns. */
 static void speed_drain(void)
 {
 	unsigned tries = 0;

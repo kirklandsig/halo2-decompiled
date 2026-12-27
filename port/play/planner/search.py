@@ -1,5 +1,7 @@
-"""Find a route over one structure's floors. Exclude shut doors and penalise routes near falls
-or places where the unit got stuck."""
+"""Find routes over one structure's floors and map the ground around a point.
+Start with Search.way to find a route. It excludes shut doors and adds a cost near falls
+and places where the unit got stuck. Search.smooth replaces stretches of the route with
+straight walks. Grid.ground marks floors, walls and falls on a local map."""
 import heapq
 import math
 

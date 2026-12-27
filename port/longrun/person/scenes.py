@@ -101,7 +101,7 @@ class Scenes:
 
     def past_own_scene(self, kept, seconds):
         """Resume from the save made at the start of the cutscene.
-        Wait for the scene to end, then check that play continues for SECONDS."""
+        Wait for the scene to end. After SECONDS, check that the tick has advanced and no scene is playing."""
         yield from self.to_level(kept)
         yield from self.in_level()
         if not (yield from self.until(lambda: not self.game.scene, 60)):

@@ -27,7 +27,7 @@ static bool takes(long territory)
 	memset(packet, 0, sizeof(packet));
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	stream.mode = _bitstream_mode_writing;
-	stream.bit_position = k_match_update_field_count + HOLDERS_FLAG_BITS;  /* Skip the absent fields. */
+	stream.bit_position = k_match_update_field_count + HOLDERS_FLAG_BITS;  /* Skip the absent fields. The next bit marks player 0's update as present. */
 	bitstream_write_number(&stream, 1, 1);
 	bitstream_write_number(&stream, territory + 1, k_territory_index_bits);
 	start_reading(&stream, packet, sizeof(packet), 0);

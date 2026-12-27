@@ -311,9 +311,9 @@ void port_places_tried(int count, const char *holder)
 }
 
 /* Reads the retry count and the description of what blocked the first
-   start from PORT_AGAIN_SETTING. Returns 1 if the setting is present
-   and 0 otherwise. Removes it from the environment so a program we
-   start keeps its own count. */
+   start from PORT_AGAIN_SETTING. Returns 0 if the setting is absent
+   or empty. Otherwise it removes the setting from the environment
+   so a program we start keeps its own count, and returns 1. */
 int port_places_before(void)
 {
 	const char *before = port_setting(PORT_AGAIN_SETTING);
@@ -723,8 +723,10 @@ static void port_twin_say_refused(int error)
 	port_place_say(line);
 }
 
-/* what lies between an address and the unit it is in, which a view of the
-   block has in front; and the whole length of such a view */
+/* port_twin_lead returns the number of bytes from the start of the
+   host's mapping unit to the requested address. The view starts at
+   that boundary. port_twin_size includes these extra bytes and rounds
+   the total up to a whole number of console pages. */
 static uintptr_t port_twin_lead(uintptr_t address)
 {
 	return address & (PORT_HOST_UNIT - 1);

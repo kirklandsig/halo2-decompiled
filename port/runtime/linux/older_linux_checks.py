@@ -89,7 +89,9 @@ int main(void)
 
 
 def check_library_version(image):
-    """Require a glibc version in the runtime build and check it against the oldest supported systems."""
+    """Return a description of the glibc requirement and a pass flag.
+    The flag is True only if the program names a glibc version and
+    the newest version it names is at most 2.NEWEST_LIBRARY."""
     version = library_asked(image, default=None)
     if version is None:
         return "a program with the whole runtime has no C library version", False

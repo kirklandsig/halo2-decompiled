@@ -198,7 +198,9 @@ static bool copied_by_windows()
 enum { MOST_NAMES = 24, NAME_SIZE = 80 };
 typedef char t_names[MOST_NAMES][NAME_SIZE];
 
-/* The names that match a pattern in alphabetical order: how many. */
+/* Store matching names in alphabetical order and return the number stored.
+   Skip names that start with a dot. Keep the first MOST_NAMES matches
+   that pass this test. */
 static int names_of(const char *pattern, t_names names)
 {
 	WIN32_FIND_DATA data;

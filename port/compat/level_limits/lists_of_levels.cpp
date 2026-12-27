@@ -1,5 +1,5 @@
-// The menu's lists of levels, which come from the menu's own level. The game has room for 20 levels of a campaign and for
-// 50 maps.
+// Tests how many entries the game accepts when the menu's own level supplies too many.
+// The game sends up to 20 campaign levels to the sorter and requests records for up to 50 multiplayer maps.
 
 #include "../../../src/level_catalog.cpp"
 #include "../network_limits/limits.h"

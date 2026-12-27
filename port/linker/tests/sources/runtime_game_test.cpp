@@ -791,8 +791,9 @@ static void t_new_delete(void)
 	LINUX_CHECK(l_new, b != 0 && c != 0 && b != c);
 	LINUX_CALL(l_delete, operator delete(b));
 	LINUX_CALL(l_delete, operator delete(c));
-	/* more than the address space holds: null from both, where the host's
-	   plain operator new would end the program */
+	/* Request all but 16 bytes of the 32-bit address space. The process
+	   already occupies more than that, so both calls must return null.
+	   The host's plain operator new would end the program. */
 	LINUX_CALL(l_new_array, huge = new char[v_huge]);
 	LINUX_CHECK(l_new_array, huge == 0 && port_test_host_new_array(v_huge) == 0);
 	LINUX_CALL(l_new, b = operator new(v_huge));

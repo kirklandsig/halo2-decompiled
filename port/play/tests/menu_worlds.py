@@ -1,4 +1,6 @@
-"""No checks: made-up menus, which answer the driver's presses as the game's do."""
+"""Simulate how the game's menus respond to the driver's button presses. This file contains no checks.
+Start with Screens for one player, SlowScreens for delayed menu frames and SharedScreens for
+players with separate gamepads."""
 import struct
 
 from driver import watches

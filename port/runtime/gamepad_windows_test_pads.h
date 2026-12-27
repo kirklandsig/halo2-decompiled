@@ -107,7 +107,7 @@ struct fake_switch_pad
 	volatile long quiet;           /* block all reports while the pad remains connected */
 	volatile long device_type;     /* 0 whole pad or empty grip side, 1 left half, 2 right half, higher for other contents */
 	volatile unsigned char keys[3]; /* the bytes of its full report */
-	volatile unsigned short place[4]; /* the sticks: 12 bits each, right and up positive */
+	volatile unsigned short place[4]; /* Each stick axis uses 12 bits. Right and up are positive. */
 	volatile unsigned char makers[18], players[22]; /* factory and player stick calibration data */
 
 	/* The library records these. The test can also start a pad in full mode. */

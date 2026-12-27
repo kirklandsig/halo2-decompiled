@@ -131,9 +131,12 @@ static int port_log_write_last(const char *bytes, size_t size, long long beginni
    descriptor's one position. That is set back to the end of the first part, the
    line on what is left out and the last part are written there, and the rest is
    cut off.
-   The port's lines are held meanwhile: one written just before the end is cut
-   off would go with it. A line that does not ask for their lock (a crash's, the
-   last ones of the Windows start-up) waits in port_log_settle instead. */
+   The standard error lock holds back writers during the cut. A line written
+   just before the file is shortened could otherwise disappear. On Windows
+   a writer proceeds if it cannot get the lock within two seconds.
+   Crash reports and the final messages from Windows startup use
+   port_log_settle instead. It prevents new cuts and waits up to two
+   seconds for a cut in progress. */
 static void port_log_cut(void)
 {
 	static long long left_out;

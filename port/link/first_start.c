@@ -202,7 +202,8 @@ static int on_the_disk(int fd)
 	return fsync(fd) == 0 || errno == EINVAL || errno == EBADF;
 }
 
-/* a new file in the old one's place, so a full disk leaves the old one */
+/* Saves the chosen game folder in data-folder.txt beside the saves.
+   Writes a temporary file first so a full disk leaves the old choice intact. */
 static void remember(const struct game_copy *copy)
 {
 	char path[NAME + 32], part[NAME + 40], text[NAME + 80];

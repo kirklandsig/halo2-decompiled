@@ -252,7 +252,10 @@ static void answer_events()
 		"themselves", after_frame == 0 && after_read == 0);
 }
 
-/* a frame of 2.5 s, the answer called every 20 ms, with a key and mouse button let go */
+/* Check that answers process events when due during a 2.5 s frame.
+   Call port_window_answer every 20 ms. Check that the title reports the
+   frame count without counting answers as frames, then shows the loading
+   message. The next gamepad read must see the key and mouse button released. */
 static void answer_long_frame()
 {
 	struct port_window_status status;

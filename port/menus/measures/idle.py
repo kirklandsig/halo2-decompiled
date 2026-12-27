@@ -69,7 +69,8 @@ class IdleFilm:
         return read_word(self.probe.mem, movie + CURRENT_PICTURE), read_word(self.probe.mem, movie + PICTURE_COUNT)
 
     def look_before(self):
-        """Keeps what there is while no film is shown."""
+        """Record the idle time, music setting, screen and selected row before the film starts.
+        While music is on, update the estimate of when silence begins."""
         self.idle_before, self.music_before = self.idle(), self.music()
         self.front_before = self.probe.front and self.probe.front()
         if self.music_before:

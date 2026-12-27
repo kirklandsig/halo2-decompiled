@@ -1,7 +1,8 @@
 /* Compare console and port functions on identical generated inputs. Count differences
    in their return values and the memory they change.
    console_code_test.py generates functions.h and loads this library into the port.
-   Its constructor runs the comparisons and exits before the game starts. */
+   Start at the constructor start for setup and differences for one comparison.
+   Each function runs in its own process. The constructor exits before the game starts. */
 
 #define _GNU_SOURCE
 #include <errno.h>

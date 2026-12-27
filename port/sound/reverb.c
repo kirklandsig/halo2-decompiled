@@ -25,12 +25,14 @@ enum { sides = 2, behind = 1, rows = 2, outputs = rows * sides };
    gives back is made of that. */
 static const unsigned diffuser_delay[diffusers] = {31, 79, 151, 293};
 
-/* The early reflections are a group: the first at the delay the game sets
-   for them, the others up to the late field's start, whose delay the game
-   counts from the first. Each output has four of its own (in parts of that
-   time), equally loud, which have the early level together; with one of the
-   four turned over they add up at the lowest tones to what they are at the
-   others. */
+/* Each output gets four early reflections of equal strength. The first
+   front reflections start at the delay the game sets. The game counts
+   the delay to the late field from there. The table gives each reflection's
+   position as a fraction of that interval.
+   Each reflection gets half the early gain, so their powers add up to
+   the requested power when the reflections are unrelated. Reversing one
+   sign gives the requested gain at zero frequency too. At other frequencies
+   the delays affect how the reflections add up. */
 enum { taps = 4 };
 static const double tap_place[outputs][taps] = {
     {0, .23, .49, .83}, {0, .31, .59, .74}, {.07, .38, .66, .91}, {.13, .27, .53, .97}};

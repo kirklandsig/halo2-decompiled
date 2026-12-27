@@ -54,7 +54,8 @@ void __stdcall object_request_deletion(long) {}
 void __fastcall havok_recover_pending_islands() {}
 void __fastcall havok_memory_relieve_pressure(void) {}
 
-/* Fill the world with count bodies, including crates crates, and try to make room for another body.
+/* Fill the world with count bodies and try to make room for another body.
+   The first crates bodies belong to crates. The rest belong to machines.
    Return the number of bodies left, even if none can go. */
 static long left_of(long count, long crates)
 {

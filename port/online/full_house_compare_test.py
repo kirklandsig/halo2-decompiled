@@ -74,8 +74,10 @@ CASES = (
 
 
 def judged_right(good, change):
-    """Whether the comparison says of the changed list what it should; what
-    it printed."""
+    """Compare the host's objective list with a changed copy.
+    Return a pair. The first value is true if the verdict matches good,
+    including when the test expects a disagreement. The second is the
+    text the comparison prints."""
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
         notes = game()

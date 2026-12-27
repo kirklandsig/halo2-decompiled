@@ -22,8 +22,9 @@
 
 /* Replace this process with /bin/sh running the neighboring play.sh
    if HALO2_PORT_DRIVE_D is unset or empty. Pass on the arguments after
-   the program name. Return if the setting names a copy of the game or
-   the script cannot be started.
+   the program name. Return if the setting has any nonempty value or
+   the script cannot be started. Even "ask" counts because play.sh
+   can set it before it starts the program again.
 
    The startup function in memory.c must call this first. A separate
    constructor of the same priority leaves the order up to the linker.

@@ -35,7 +35,8 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
 
     def do(self, inputs, lines, rule, by_pad=()):
         """Run the key script LINES and optional gamepad script BY_PAD together.
-        Apply RULE to the readings before, during and after the press. Record the result under INPUTS."""
+        Apply RULE to the readings before the input, the samples collected by watched and the final reading.
+        For a held E, sampling starts after the release command. Record the result under INPUTS."""
         before = Reading(self.game)
         if not before.there:
             raise GaveUp("the player has no body as %s is pressed" % inputs)
@@ -81,7 +82,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         return [r for r in seen if r.there]
 
     def judged(self, inputs, wrong):
-        """A press counted, and what was wrong with it."""
+        """Record the input and its result. Report a fault if WRONG describes a failure."""
         self.tried.append((inputs, wrong))
         if wrong:
             self.fault("%s: %s" % (inputs, wrong))

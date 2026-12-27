@@ -319,7 +319,7 @@ unsigned short port_raster_x87_control(void);
 #define PORT_CLOSE_ALPHA 1u        /* the alpha within a step of the alpha test's reference */
 #define PORT_CLOSE_CLIP 2u         /* the depth within a step of the near plane's test */
 #define PORT_CLOSE_DEPTH 4u        /* the depth a step from the depth it was compared with */
-#define PORT_CLOSE_ALPHA_FOUR 8u   /* the alpha within four steps of the reference */
+#define PORT_CLOSE_ALPHA_FOUR 8u   /* the alpha two to four steps from the reference */
 #define PORT_CLOSE_FAR 16u         /* the depth within a step of the far plane */
 #define PORT_CLOSE_BLEND 32u       /* blended with the target's pixel: the host device blends in steps of its own */
 extern unsigned char *port_close_map;

@@ -315,7 +315,7 @@ static long check_object = NONE;
 static real check_eye[3];
 static real check_facing[3];
 static s_seat_marker_test check_open_nearest;
-static real check_max_relative_speed;	/* the most that the unit's and the vehicle's speeds were apart */
+static real check_max_relative_speed;	/* the greatest speed of the unit relative to the vehicle during this try */
 /* and in this game: */
 static long checks_printed_sat;	/* the tries with a seat that were told of; three are, to compare */
 static long game_refused_tries;	/* the tries with no seat in which the game let the player into none in any frame */

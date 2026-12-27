@@ -307,7 +307,9 @@ def checks_in_output(output, status):
 
 
 def run_faults_test(objs, log, report):
-    """faults_test.cpp, a run for each of FAULTS_PARTS; returns 0 when every check of every part passes"""
+    """Run faults_test.cpp once for each part listed in FAULTS_PARTS.
+    Skip the Vulkan results if no part reports a Vulkan backend.
+    Return 0 if every remaining part finishes with all its checks passing."""
     exe = build_test(FAULTS_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % FAULTS_TEST)
@@ -590,8 +592,9 @@ def failures(name, checks):
 
 
 def run_calls_test(objs, log, report):
-    """the screens of the device's names, and device_test.cpp, which must have a check for each; returns 0 when every
-    name is the game's and every check passes"""
+    """Check the device's exports against the game's source and declarations, then run device_test.cpp.
+    Return 0 if every name occurs in the game's source or headers, every symbol matches,
+    the test checks exactly the exported names and it finishes with all checks passing."""
     device = [str(OUT / "obj" / (src.stem + ".o")) for src in sorted(GRAPHICS.glob("*.c"))]
     exports, unused, mismatched = screen_exports(device, log)
     data = [name for name in exports if name in DATA_NAMES or "m_PushSegmentSize" in name]

@@ -1,9 +1,12 @@
-/* Tests the log that graphics_slow.c writes for unusually slow frames
-   and a frame rate that stays low. Start with main for the checks.
+/* Test the slow frame log in graphics_slow.c and the frame measurements
+   in graphics_time.c. Start with main for the checks.
    test_said runs a case in a child process and collects its log through exit.
 
-   The tests check which frames get a line, how the log describes and orders
-   the causes, how often lines appear and what the final summary says. */
+   The log tests check unusually slow frames and a frame rate that stays low.
+   They check which frames get a line, how the log describes and orders
+   the causes, how often lines appear and what the final summary says.
+   The timing tests check the counts for each frame, which part accounts
+   for a nested wait and how the clocks distinguish work from sleep. */
 
 #define _GNU_SOURCE
 #include <stdint.h>

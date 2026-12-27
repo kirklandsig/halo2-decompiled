@@ -4,8 +4,9 @@
 #include "../../../src/sound_permutation_timing.cpp"
 #include "check.h"
 
-/* Checks that the byte offset for resuming playback counts only whole blocks on every channel.
-   The format sets the samples and bytes per block. The type sets the channel count. */
+/* Check that the byte offset for resuming playback counts only whole blocks on every channel.
+   The format sets the samples and bytes per block. The channel types in table order are
+   mono, stereo and WMA. A compressed WMA stream counts as one channel. */
 static void port_test(void)
 {
 	static struct { long samples_per_block, bytes_per_block; } const formats[] =

@@ -135,7 +135,10 @@ static void test_counts(unsigned long to[6])
 	to[5] = port_pixel_counts.guard_cut;
 }
 
-/* the device's way with a draw's list, to the cull: the triangles left, in *AT */
+/* Assembles the expanded vertex list, clips it for the depth mode and
+   culls the triangles. Returns the number left and sets *AT to the
+   buffer that holds them, A or B. The caller clips them to the guard
+   lines. */
 static unsigned test_device(D3DPRIMITIVETYPE kind, struct port_vertex_out const *list, unsigned count,
 	struct port_pixel_state const *pixel, float near, struct port_triangle a[512], struct port_triangle b[4096],
 	struct port_triangle **at)
@@ -260,8 +263,12 @@ static int test_nowhere(struct test_draw const *d)
 	return 0;
 }
 
-/* the triangles port_assemble_named made against the device's, NOW, whose places
-   are stepped as the device steps them; *PAST: how many lie past a side */
+/* Returns true if the named triangles match the device's triangles in
+   NOW byte for byte and in order. Rounds the x and y coordinates in NOW
+   to the device's 1/256-pixel grid unless FAULT is 1. FAULT 2 swaps two
+   corners of the eighth named triangle for the comparison.
+   Adds to *PAST the number of device triangles that lie wholly more
+   than a pixel beyond one side of the rectangle. */
 static int test_same_triangles(struct test_draw const *d, struct port_triangle *now, struct port_named_triangles const *named,
 	int fault, unsigned *past)
 {

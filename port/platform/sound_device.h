@@ -73,7 +73,10 @@ typedef WAVEFORMATEX *LPWAVEFORMATEX;
 
 /* ---- mix bins ---- */
 
-/* 8 bytes: sound_mixbins_add writes [pairs + count * 8] and +4 */
+/* A mix bin is a destination for sound, such as a speaker or an input
+   buffer. Each pair names a bin and sets the volume sent to it.
+   A pair takes 8 bytes. sound_mixbins_add writes [pairs + count * 8]
+   and +4. */
 typedef struct port_dsmixbinvolumepair
 {
 	DWORD dwMixBin;

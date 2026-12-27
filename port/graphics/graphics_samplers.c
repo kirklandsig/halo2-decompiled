@@ -177,8 +177,9 @@ struct port_mip_layout
 	DWORD face_bytes, first_offset, packed_offset;
 };
 
-/* Fill one level and advance the packed offset. Return 0 at the last
-   texel, a missing level or the end of a cube face. */
+/* Fills the next level, advances the packed offset and returns 1.
+   Returns 0 if the previous level is already one texel, the next level
+   is missing or empty, or it would extend past the end of a cube face. */
 static inline __attribute__((always_inline)) int port_next_mip(struct port_mip_layout *layout,
 	struct D3DPixelContainer const *texture, DWORD i, struct port_sampler_level const *previous,
 	struct port_sampler_level *mip)

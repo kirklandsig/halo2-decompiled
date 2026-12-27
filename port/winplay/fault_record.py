@@ -30,9 +30,10 @@ SIGNAL_ADDRESS_32, SIGNAL_ADDRESS_64 = 12, 16  # byte offsets in the signal note
 FILE_HEADER_WORDS = 2           # mapping count and page size
 FILE_MAPPING_WORDS = 3          # start, end and offset in pages
 SEGMENT_VALUES_SHOWN = 4
-# The host always keeps some of its own pages. Entry TABLE_CALL_PAGE in the process's startup table gives the address
-# of the page used for system calls. Count ranges that start there or up to HOST_PAGES bytes below it as host pages.
-# In a 64-bit process, also count the old system call page at HOST_OLD_PAGE.
+# The host always keeps some of its own pages. Use entry TABLE_CALL_PAGE in the process's startup table
+# to find the page used for system calls. Without that address, count no ranges as host pages.
+# Count ranges that start at that address or up to 65536 bytes below it. For a 64-bit process,
+# also count a range that starts at the old system call page, HOST_OLD_PAGE.
 TABLE_CALL_PAGE, HOST_PAGES, HOST_OLD_PAGE = 33, 0x10000, 0xffffffffff600000
 # Register names follow the host's order in each thread's status note.
 # MACHINES maps a machine number to (register offset, thread ID offset, format, names, IP register, SP register).
@@ -213,7 +214,9 @@ def segment_words(out, threads, signal):
 
 
 def register_words(regs, at):
-    """Where each general register points."""
+    """Return a report line for the general registers, or an empty list if none are present.
+    Show values below SMALL as numbers and describe where mapped addresses point.
+    Withhold other values because they may contain process data."""
     words = []
     for n in GENERAL:
         v = regs.get(n)

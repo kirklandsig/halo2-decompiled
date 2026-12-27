@@ -300,7 +300,9 @@ static void early_returns(room_scene *scene)
     b->StopEx(0, 0);
 }
 
-/* The late field by itself, then with more diffusion and density. */
+/* Plays the lingering echo of a room with its early reflections turned off.
+   The second run increases diffusion, density and decay time and changes
+   how quickly high frequencies fade. */
 static void late_field(room_scene *scene)
 {
     LPDIRECTSOUNDBUFFER b = scene->b;

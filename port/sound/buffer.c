@@ -228,8 +228,11 @@ void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
     sound_unlock();
 }
 
-/* sound_driver_trigger_impulse seeks to byte zero after rewriting the impulse, so a new
-   sound starts there. */
+/* Moves the playback cursor to the requested byte position or the end
+   of the buffer, whichever comes first. Clears the previous sound's
+   filter history and starts the next sound without a glide.
+   sound_driver_trigger_impulse seeks to byte zero after rewriting
+   the impulse so the new sound starts there. */
 ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
 void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD position)
 {
@@ -241,7 +244,10 @@ void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD p
     sound_unlock();
 }
 
-/* sound_driver_channel_update compares the inline bin pairs with the next routing request. */
+/* Writes the number of routes and their bin and volume pairs into the
+   output record. The rest of the record is zero.
+   sound_driver_channel_update compares the pairs in the record with
+   the next routing request. */
 ENTRY(IDirectSoundBuffer_GetVoiceProperties, 8);
 void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER b, DSVOICEPROPS *out)
 {
@@ -331,7 +337,10 @@ void WINAPI IDirectSoundBuffer_SetMinDistance(LPDIRECTSOUNDBUFFER b, float value
     SPATIAL_WRITE(b, spatial, minimum, value, apply);
 }
 
-/* sound_driver_voice_create_buffer disables rolloff on newly allocated voices. */
+/* Sets the source's own rolloff factor, which takes precedence over
+   the listener's factor. The change takes effect at the next commit
+   or at once with DS3D_IMMEDIATE.
+   sound_driver_voice_create_buffer disables rolloff on new voices. */
 ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
 void WINAPI IDirectSoundBuffer_SetRolloffFactor(LPDIRECTSOUNDBUFFER b, float factor, DWORD apply)
 {

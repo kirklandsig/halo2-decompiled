@@ -77,17 +77,19 @@ WeaponSpecs = collections.namedtuple("WeaponSpecs", "handle rounds spent")
 
 
 def weapon_specs(i):
-    """Of the unit's weapon i of four its handle, the first magazine's rounds (left and loaded, a short
-    each: src/weapons.cpp) and the share of an energy weapon's charge that is spent (0 for one with a
-    magazine, 1 for a spent one)."""
+    """Return the watches for weapon slot i of the unit's four slots.
+    Look up each watch in reads to get the handle, the first magazine's rounds and the fraction of
+    charge spent. The round count packs two 16-bit counts, reserve first and loaded second
+    (src/weapons.cpp). The fraction is 0 for a weapon with a magazine and 1 for a spent energy weapon."""
     name = "wp%d" % i
     weapon = object_spec(name)
     return WeaponSpecs("%s=%s0x%x" % (name, UNIT, 0x218 + 4 * i), weapon + "0x22a", weapon + "0x184:float")
 
 
 def magazine_specs(i):
-    """Of that weapon its definition's number, how many magazines the definition has, and the most
-    rounds loaded of the first."""
+    """Return three watches for the weapon in slot i.
+    Look them up in reads to get the weapon definition number, its magazine count and the maximum
+    number of rounds the first magazine holds."""
     return ["wd%d=%s0x0" % (i, object_spec("wp%d" % i))] + [
         "g_tag_instances->8+[wd%d&0xffff]*16->%s" % (i, w) for w in ("0x2c0", "0x2c4->0xa:2")]
 
@@ -203,7 +205,8 @@ def other_specs(pad):
 
 
 # devices by their script object number: doors, lifts and controls that a goal waits for or the log tells of. 467 is
-# the third level's control
+# the third level's control. The device group watch at 0x718 reads the value of group 151.
+# Each group occupies 12 bytes and its value starts at byte 4.
 DEVICE = object_spec("d467")
 DEVICE_VALUE = DEVICE + "0x140:float2"
 DEVICES_WATCHED = (101, 215, 221, 222, 228, 229, 238, 242, 356, 359, 367, 370, 372, 385, 392,

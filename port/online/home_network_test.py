@@ -283,7 +283,8 @@ def copy_wine_folder(folder):
 
 
 def wine_folders(args):
-    """A copy of the Wine prefix for each Windows copy; False with why not."""
+    """Prepare a Wine prefix for each Windows copy. Return True on success.
+    If Wine is unavailable, print the reason and return False."""
     wine, _, why_not = whole_game.wine_command()
     if not wine:
         print("home network test: Wine cannot be used: %s" % why_not)

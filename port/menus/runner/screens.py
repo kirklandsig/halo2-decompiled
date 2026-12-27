@@ -122,7 +122,8 @@ def read_screens(mem, base):
 
 
 def read_page(mem, base):
-    """The page a results screen on top shows, 1 to 6, or None."""
+    """Return the page number, 1 to 6, if the first screen found from the top is a results screen.
+    Skip empty windows and unreadable window pointers. Return None if no such page can be read."""
     for _, off in WINDOWS:
         screen = read_word(mem, base + off)
         if screen:

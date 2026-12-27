@@ -96,8 +96,8 @@ def answers_of_the_process():
 
 @check
 def floors_laid_out_ahead():
-    """Structures laid out ahead by a process of its own, once each, and only with memory free; and a planner that wants
-    floors while another process is at them waits for that one's file."""
+    """Check that a background process builds each structure's floor grid at most once and only with enough free memory.
+    If another process is already building the grid, the planner waits for its file and reuses it."""
     folder, early = made_up_map("planner-ahead")
     asked, free = None, client.memory_free
     try:
@@ -193,7 +193,8 @@ def by_hand(grid, boxes=None, doors=()):
 
 
 def found_way(grid, start, goal, doors=()):
-    """(the columns of the way from one column to within 0.5 of another, its places once it is smoothed)."""
+    """Return the route's grid positions and the world positions of the smoothed route.
+    The route must reach a position within 0.5 horizontally and 1.0 vertically of the goal."""
     search = Search(grid, doors)
     found, whole, _ = search.way(start, off_point(grid.point(goal), 0.5))
     assert whole, found
@@ -391,8 +392,8 @@ def region_of_a_structure():
 
 @check
 def surfaces_in_a_region():
-    """A region that asks for it is given what the structure's own surfaces take up, each where its matrix puts it; and
-    a surface far wider than the region is cut to it."""
+    """Check that the planner finds the bounds of the structure's surfaces after applying their transformations.
+    It passes those bounds to the region function and clips an oversized surface to the region."""
     square = ([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 4.0, 1.0], [0.0, 4.0, 1.0]], [0.0, 0.0, 1.0])
     seen = []
 

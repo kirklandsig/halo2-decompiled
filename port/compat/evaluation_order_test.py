@@ -102,7 +102,8 @@ class Node:
 
 
 def read_tree(text):
-    """The syntax tree in clang's printed form. A place is printed only as far as it differs from the one before it."""
+    """Build a tree of Node objects from clang's text and return its root.
+    Restore the file and line where clang prints only what changes from the previous location."""
     root = Node("TranslationUnitDecl", None, "", "", 0)
     stack, file, line = [(-1, root)], "", 0
     for raw in text.split("\n"):
@@ -666,8 +667,9 @@ def shown(places):
 
 
 def files_with_every_header(files):
-    """Return the files whose scans should include header declarations.
-    Pick the file that adds the most uncovered headers each time until all are covered."""
+    """Return the files whose scans should include function bodies from headers.
+    Every scan reads the declarations in its headers. Pick the file that adds the most
+    uncovered headers each time until all are covered."""
     named = {}
 
     def included(path):

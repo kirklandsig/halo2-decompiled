@@ -114,8 +114,10 @@ BLOCK long points(real const *matrix, long count, real const *source, real *dest
 {
 #include IN(points)
 }
-/* The assembly reads its arguments from the __fastcall registers and stack
-   and ends with ret 4. It needs a naked wrapper. The replacement does not. */
+/* Multiply matrices a and b and store the product in result.
+   The assembly reads its arguments from the __fastcall registers and stack
+   and ends with ret 4. It needs a naked wrapper so the compiler leaves the
+   stack setup and return to the assembly. The replacement needs no such wrapper. */
 #if CALLED
 BLOCK long product(real const *a, real const *b, real *result)
 #else

@@ -34,9 +34,11 @@ def arms_dry():
 
 @check
 def arms_loose():
-    """With its weapons all but dry the driver is given the nearest weapon worth the way that nobody carries, by the game's
-    own list, in place of the falls it remembers; a fight fought with nothing waits for one close by; one gone to is not
-    gone to again at once; and with plenty of rounds left, or on an earlier level, nothing changes."""
+    """Check how the driver finds a weapon when ammunition runs low.
+    It searches the game's list of uncarried weapons instead of relying on where it remembers
+    weapons falling. It chooses the nearest worthwhile weapon and skips recent attempts.
+    An empty-handed unit postpones a fight for a nearby weapon. With plenty of ammunition
+    or on an earlier level, the driver keeps its usual behavior."""
     field = Field()
     field.lay_ten()
     d, reads = field.unit(), field.reads
@@ -127,9 +129,10 @@ def arms_choice():
 
 @check
 def arms_few_rounds():
-    """With a few rounds left the unit fetches a weapon too, the poorer one into its hand first: where nobody is at it, or
-    before the fight goes on where one lies close by, for so long at most; not while it is hit, one a way off. What is
-    left is fired from close by only."""
+    """Check when a unit with a few rounds left fetches another weapon.
+    It switches to the weapon with fewer rounds before the pickup if necessary.
+    Under fire it goes only for a nearby weapon. Once the pickup begins, it can postpone
+    fighting for up to FIRST_TICKS ticks. It saves its remaining shots for close range."""
     field = Field()
     # None means no pickup begins. Otherwise switch to the poorer weapon first only if needed.
     for rounds, hit, x, expected_switch in (

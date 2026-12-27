@@ -624,7 +624,11 @@ static inline __attribute__((always_inline)) void port_span_product(port_vec con
 	}
 }
 
-/* port_plan_stage_run's steps, part by part */
+/* Run one combiner stage for four pixels, one color component at a time.
+   Compute the products AB and CD that the stage needs. Each component
+   can take their sum or use a bit of each pixel's R0 alpha to choose
+   between them. Scale the results and write only the register components
+   selected by the plan. port_plan_stage_run does this for one pixel. */
 static inline __attribute__((always_inline)) void port_span_stage_run(struct port_pixel_plan const *plan,
 	struct port_plan_stage const *st, port_vec (*s)[4])
 {

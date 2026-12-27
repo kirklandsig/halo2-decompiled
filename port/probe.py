@@ -679,8 +679,9 @@ def load_runtime_test():
 
 
 def coff_names(tools, objects, run, step=200):
-    """Map each object to a pair of collections. The first maps each defined
-    name to its nm type letter. The second is the set of undefined names.
+    """Return two collections for each object. The first maps names defined
+    in code, initialized data, uninitialized data or read-only data to their
+    nm type letters (T, D, B or R). The second holds names marked U.
 
     Read up to step objects per nm call. Starting nm takes far longer than
     reading one object's names. The -A option puts the object's path at

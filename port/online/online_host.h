@@ -342,9 +342,10 @@ int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room);
 
 /* A worse link than the host's own. PORT_ONLINE_LAG is
    "DELAY,JITTER,LOSS" (the last one or two may be left out, as 0): this
-   copy gets every datagram DELAY milliseconds and a random part of JITTER
-   milliseconds after it came, so a datagram can overtake an earlier one,
-   and LOSS in a thousand not at all. With the same setting on every copy
+   copy drops LOSS datagrams per thousand on average. For each one it
+   keeps, the delay starts when the port reads it from the host socket.
+   The delay is DELAY milliseconds plus a random number from 0 to JITTER
+   milliseconds. A datagram can therefore overtake an earlier one. With the same setting on every copy
    the way there and back takes twice the delay. Without it, or with a
    value that does not read whole, nothing is kept back. Stream
    connections are not touched.

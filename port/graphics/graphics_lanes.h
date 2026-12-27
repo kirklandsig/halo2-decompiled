@@ -66,7 +66,8 @@ typedef unsigned PORT_W(uvec) __attribute__((vector_size(4 * PORT_WIDE_LANES)));
 /* one number in every lane */
 #define port_w_splat(x) ((wide_vec)PORT_M(set1_ps)(x))
 #define port_w_splati(x) ((wide_ivec)PORT_M(set1_epi32)((int)(x)))
-/* to whole numbers: cut toward 0, and to the nearest */
+/* port_w_whole truncates toward zero. port_w_nearest uses the current
+   rounding mode, normally to the nearest integer. */
 #define port_w_whole(v) ((wide_ivec)PORT_M(cvttps_epi32)((PORT_W_FLOATS)(v)))
 #define port_w_nearest(v) ((wide_ivec)PORT_M(cvtps_epi32)((PORT_W_FLOATS)(v)))
 #define port_w_float(v) ((wide_vec)PORT_M(cvtepi32_ps)((PORT_W_WHOLES)(v)))

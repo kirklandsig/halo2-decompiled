@@ -286,7 +286,8 @@ static void the_saves()
 		is_there("u:\\Halo\\savename.port") && is_there("u:\\00000005"));
 }
 
-/* nothing of these is a disk's fault: no line */
+/* Checks that a missing map and a folder that already exists give the
+   usual errors. Neither failure should produce a drive warning. */
 static void no_fault_of_a_disk()
 {
 	TEST_CHECK("CreateFileA", "a missing map fails as a missing file", test_open("d:\\none.map", GENERIC_READ, OPEN_EXISTING) ==
@@ -432,8 +433,11 @@ static void __cdecl room_ended()
 	printf("PASS XLaunchNewImage the page for making room ends the program\n");
 }
 
-/* the page as the game asks for it (xbox_open_system_menu, src/xbox_image_launch.cpp):
-   the drive, and how many blocks of 16 KB it wants there */
+/* Requests the dashboard page for making room for saves, as
+   xbox_open_system_menu does in src/xbox_image_launch.cpp.
+   The request gives the drive and the number of 16 KB blocks needed.
+   When the game has as many saves as it can list, it leaves both
+   parameters at zero. */
 static void ask_for_room(const char *mode)
 {
 	static LAUNCH_DATA data;

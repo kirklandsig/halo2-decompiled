@@ -65,9 +65,10 @@
      port_strict_lacked counts lookups of that call. A nonzero
      port_strict_time supplies the time returned by the fallback clock.
 
-   port_strict_refused counts the names refused for their form, so the test
-   sees that no call was given one. Built only for Windows, only by
-   port/runtime/test.py. */
+   port_strict_refused counts paths that strict_name rejects. The test
+   checks that this count stays zero. The separate check for a share's
+   final backslash does not count toward it. Built only for Windows,
+   only by port/runtime/test.py. */
 
 #ifdef _WIN32
 
@@ -315,9 +316,12 @@ struct strict_rename
 	unsigned short name[1];
 };
 
-/* the rename by POSIX's rule, made with the plain calls: the old file moved
-   aside, the new one in, the old one deleted, all behind the names' lock.
-   Moving aside replaces any file at the destination's ".strict" name. */
+/* Simulates a POSIX rename with ordinary Windows calls. Returns 1 if
+   the source moves to the destination, or 0 with the last error set.
+   Under the names lock, move the old destination aside, move the source
+   into place and delete the old file. If the second move fails, try to
+   restore the old destination. Moving aside replaces any file at the
+   destination's ".strict" name. */
 static int strict_rename(void *file, const struct strict_rename *rename_info, unsigned long size)
 {
 	static const unsigned char after[] = ".strict";

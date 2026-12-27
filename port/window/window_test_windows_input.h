@@ -277,8 +277,9 @@ static void mode_script(void)
 /* Run the same keyboard and mouse script as the Linux test. Write one
    STATE line per gamepad read. Stop once all steps have run and 40
    consecutive reads show nothing held, or after 1400 reads.
-   wine_test.py compares the steps timed by read count with the Linux
-   run and checks the final press, timed in seconds, separately. */
+   When Linux results are available, wine_test.py compares the two
+   runs through the last step timed by read count. It always checks
+   the final press, timed in seconds, separately. */
 static void mode_keys(void)
 {
 	struct port_window_status status;

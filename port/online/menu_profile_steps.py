@@ -134,7 +134,11 @@ class ProfileSteps:
         self.profile = ["chosen", screens, t, 1]
 
     def after_profile(self, t, screens):
-        """What follows A on an item of the list."""
+        """Decide whether A starts a new profile, takes a saved one or opens
+        a dialog. The name screen means a new profile. A dialog after the
+        online task screen belongs to automatic sign-in. Any other dialog
+        stops the plan. If the list closes without either screen or a dialog,
+        the plan counts the profile as saved."""
         dialog = any(n in screens for n in PROFILE_DIALOGS)
         sign_in_tried = any(PROFILE_TASK in shown for when, shown in self.copy.screen_log if when >= self.profile[2])
         if PROFILE_NAME in screens:
@@ -153,7 +157,8 @@ class ProfileSteps:
                                      "none saved)")
 
     def saved_profile_taken(self, t, sign_in_tried, not_new):
-        """The step's end, unless it was to take a new profile."""
+        """Record the saved profile and whether the game tries automatic sign-in.
+        Stop the plan if it requires a new profile. Otherwise advance one step."""
         self.profile_taken, self.profile_sign_in_tried, self.profile = ("kept", t), sign_in_tried, None
         if self.profile_want == "new":
             self.give_up(t, not_new)
@@ -255,9 +260,10 @@ class ProfileSteps:
                 ", ".join(screens) or "no screen"))
 
     def profile_down(self, t, screens):
-        """The list of profiles with the focus on its first item: one move
-        down and A as one tap of the two (menu_pad.c: A goes down at the read
-        after the move's), onto the first saved profile."""
+        """Try the item below the first one, where the first saved profile
+        appears if there is one. The focus starts on the first item.
+        Send down and A as one tap. menu_pad.c presses A on the gamepad
+        read immediately after the move."""
         self.tap(t, "dpad-down a-button", "step %d, the list of profiles: the item under the first" % (self.index + 1))
         self.profile_moved = True
         self.profile = ["chosen", screens, t, 1]

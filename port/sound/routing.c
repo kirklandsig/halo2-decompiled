@@ -85,9 +85,11 @@ static struct sound_pair spatial_gains(const struct source_settings *source, dou
     return (struct sound_pair){gain * sqrt((1 - pan) / 2), gain * sqrt((1 + pan) / 2)};
 }
 
-/* What each side of two speakers takes of a bin. A rear bin's share is for a
-   voice that has no bin in front, such as a room's rear returns.
-   front_and_rear has it for a voice that does. The low frequency and the
+/* Returns the share of a bin that goes to each front speaker.
+   On two speakers, a mono voice with both front and rear corners uses
+   the scales from front_and_rear and sends each corner to its side
+   at full strength after scaling. Other rear bins, including a room's
+   rear returns, use the rear shares below. The low frequency and the
    impulse go to both sides at half their level. */
 static struct sound_pair fold(DWORD bin)
 {
@@ -215,12 +217,13 @@ static struct sound_pair *own_speaker(struct sound_mix *mix, DWORD bin, struct s
     return NULL;
 }
 
-/* Adds a block to what an input buffer takes in, for its direct path and for
-   its way to the rooms. Most sounds bring the same block for both (DIRECT ==
-   ROOM), and while all do, the two sums would be the same to the bit, so only
-   the direct one is kept. The first sound that brings two copies it into the
-   other, the whole of it, as both are zero past this block's frames. From
-   there on the block has two sums. */
+/* Adds a block to an input buffer's direct and room sums.
+   Most sounds supply the same block for both paths (DIRECT == ROOM).
+   While all do, the sums are identical bit for bit, so we keep only
+   the direct sum. When the first sound supplies different blocks,
+   copy the direct sum into the room sum before adding either block.
+   We can copy the whole array because both sums are zero beyond the
+   frames in this mix. Keep separate sums for the rest of the mix. */
 void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
                    unsigned frames, const struct path_gain *gain, enum output_side ch)
 {

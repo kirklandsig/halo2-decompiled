@@ -5,8 +5,9 @@
 
 #define MINIMUM_WORD_BLOCKS 40
 
-/* so many seconds of one level, in decibels, or of the zeros that a muted headset
-   gives (0): how many of the blocks were taken for speech */
+/* Return the number of blocks the microphone classifies as speech.
+   Feed it the given level in decibels for the given number of seconds.
+   A level of 0 supplies silent samples, as a muted headset does. */
 static int heard(int seconds, int level)
 {
 	short samples[BLOCK];

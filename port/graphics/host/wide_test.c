@@ -1,6 +1,7 @@
-/* Tests how the Vulkan backend writes triangle records and sets the
-   depth of their corners. Start with main for the comparisons on random
-   draws and test_corners_depth for the check at each pixel.
+/* Tests how the Vulkan backend writes triangle records, sets corner
+   depth and selects shader keys for alpha tests. Start with main for
+   the list of checks, test_random_draws for the record comparisons
+   and test_corners_depth for the check at each pixel.
 
    The test compares records written from SSE registers by port_vk_record_wide
    in vulkan/corners_wide.h with records written one number at a time.
@@ -484,7 +485,8 @@ static void test_light_corners(struct test_draw *draw, float depth_far, struct t
 	}
 }
 
-/* the wide form's floats and count held against those of one number at a time; the first five faults are told */
+/* Compare the wide and scalar records and their counts of triangles past level 0.
+   Report the first five count differences and the first five triangles with different floats. */
 static void test_compare_ways(struct test_draw const *draw, long number, float *const way[TEST_RECORD_WAYS],
 	unsigned long counts[TEST_RECORD_WAYS][TEST_RECORD_COUNTS], struct test_tally *tally)
 {

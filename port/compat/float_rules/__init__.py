@@ -25,21 +25,26 @@ where it is made to its last use, and an edge leads from one block to another:
   function returns has one place in memory.
   SSE handles numbers loaded once for several uses and parts of a local variable that the function writes and
   reads back. A variable on the float unit can still start from these numbers.
-- a variable that nothing but the float unit reads is SSE's all the same if it starts from a value that SSE has at hand. What
-  lies in memory does not count, the float unit reads it from there: a number loaded for several uses, a variable that the
-  arms of a branch set, a result that has been stored. So it is with what is stored, or set in an arm, and has a value of the
-  float unit in it. A result that goes through a field of a record is a variable, though clang takes the record apart; and
-  if the source then copies the record as a whole, its fields are read from memory;
+- SSE computes a variable if its expression starts from a value already available in SSE. This holds even
+  when only the float unit reads the variable.
+  The float unit can read some inputs directly from memory. These include a number loaded for several uses,
+  a variable set by the arms of a branch and a result already stored. Such inputs do not by themselves
+  force the expression into SSE. A store or a branch can also put a result from the float unit in memory.
+  A result that passes through a record field counts as a variable even when clang splits the record into
+  separate values. If the source then copies the whole record, the float unit reads its fields from memory.
 - a comparison is made on the float unit, with both its sides, if one of them is a result of the unit or the source compares
   doubles (a - b > 0.0); and a step in double, (real)(1.0 / x), is worked out there, though clang does both in float;
-- a value waits on the float unit for its next use while nothing but the unit reads it. The unit is a stack. A value is
-  stored instead, and so rounded, when a call of another function lies between, when SSE or a loop reads it, when one that
-  was put there before it has to go first, used up or thrown away (of three that take turns the third is stored), or when
-  two branches on its way have an arm that does without it. A variable that an arm works on in place (t *= x) lies at the
-  bottom on every path and does not count, nor does an arm that gives the variable another value. A step right behind the
-  store that begins with the value still finds it unrounded, but for a comparison, and a sum of squares begins with the
-  square of the value made last. The rules treat a function defined in a class or marked inline as part of its caller if
-  it makes no calls or calls only functions already treated this way. Functions in float_returns.txt stay calls.
+- A value can wait on the float unit until its next use if only that unit reads it. A call in between,
+  a read by SSE or a read in a loop makes the unit store the value and round it.
+- The float unit is a stack. It stores a value if an older value below it must be used up or discarded
+  first. When three values take turns, the unit stores the third. It also stores a value if two branches
+  on its path each have an arm that does without it. A variable that an arm updates in place (t *= x)
+  stays at the bottom of the stack on every path and does not count. An arm that assigns the variable
+  a new value does not count either.
+- An operation immediately after a store can still start with the unrounded value. A comparison cannot.
+  A sum of squares starts with the square of the last value computed.
+- The rules treat a function defined in a class or marked inline as part of its caller if it makes no
+  calls or calls only functions already treated this way. Functions in float_returns.txt stay calls.
   A value can wait through a vector square root (sqrtss) unless it also has to survive a branch.
   The console calls fmod, pow, acos and asin where they appear, and they take from the unit only what the same basic
   block has made. It computes a square root or sine with an instruction where the only user of the result needs it;

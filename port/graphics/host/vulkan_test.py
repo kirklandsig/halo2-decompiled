@@ -22,6 +22,8 @@ def main():
         sys.exit(why)
 
     # The test includes the backend and supplies two calls to exercise failure and count requests.
+    # The texture room check below uses 5 slots and 4099 MB. The backend
+    # raises the slot count to 8 and keeps the low 12 bits of 4099, giving 3 MB.
     objects = sorted(obj for obj in (folder / "obj").glob("*.o") if obj.name != "graphics_graphics_vulkan.o")
     program = folder / "vulkan_test"
     subprocess.run([*card_tests.LAYER_CC, "-I", folder / "platform", GRAPHICS / "host/vulkan_test.c",

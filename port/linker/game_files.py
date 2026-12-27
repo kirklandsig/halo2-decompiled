@@ -76,9 +76,12 @@ def game_compile(objdir, syntax_cmd, compile_cmd, reuse):
 
 
 def compile_files(link):
-    """Compiles the requested game files, and the port's own from the first new object in input order: the largest port
-    files take as long as many small game files. With nothing of an earlier link here the source's names are read in a process
-    beside the compilers, begun before the first thread."""
+    """Compile the requested game files and the port's own files.
+    Start the port build alongside the game compilers at the first newly built game object in input order.
+    The largest port files take as long as many small game files. If all available game objects come from
+    an earlier build, build the port files afterward. Skip them if there are no game objects.
+    Unless reuse is on and the saved source index matches the scanner, start a separate process to
+    read the source names before starting any compiler threads."""
     args, record = link.args, link.out / SOURCE_RECORD
     delete_leftovers(link.out / "obj", game_names(link.files))
     delete_leftovers(link.out / "obj" / "port", port_names())

@@ -15,10 +15,11 @@ TOUCHES = {CTF: 0x34, ASSAULT: 0x5c}
 
 
 def bring_home(probe, seconds):
-    """The player at the step's gamepad, who carries the other side's flag, brings it to its own goal: a point for it,
-    and the flag is home again; in a game with a flag for each side, with setting 0x35 and its own flag away,
-    there is none, however long it
-    stands there (SECONDS)."""
+    """Guide the player at this step's gamepad to the player's team goal with the opposing flag.
+    Check that the carrier earns one point and the captured flag goes home.
+    In a two-flag game, setting 0x35 blocks scoring while the carrier's
+    team flag is away. In that case, wait up to SECONDS at the goal and
+    check that the carrier keeps the captured flag and earns no point."""
     me, walker, level, began = player_at(probe), Walker(probe, probe.pad), Level(probe), probe.tick
     got, most = read_game(probe.mem, probe.at), probe.now + WALK_MOST - 30
     values, _ = settings_of(got)

@@ -435,7 +435,10 @@ class FrameTest:
     # ---- what a run must show by itself ----
 
     def window(self, run):
-        """the window (port/window), which the device hands each frame"""
+        """Check whether the window receives frames when enabled and stays idle when disabled.
+        With the window off, the device must leave the library unloaded and skip the window calls.
+        With it on, check the driver, the calls and how far the display trails the presented frames.
+        Report the window check as skipped if the window fails to open."""
         # "window <state> <frames shown> <width> <height> <scale> <library loaded>" (test.h): 0 off, 1 open, 2 failed
         state = run.numbers("window", 6)
         # the calls of the window's answer from the draws, made and left out
@@ -503,9 +506,12 @@ class FrameTest:
             "FAILS (%r, frame %d)" % (waits, number)))
 
     def visibility(self, run):
-        """pixel_test.cpp's two visibility tests: ended, then read in the other order, 2,800 and 60,800 pixels, none waiting
-        for a query. A test may end with its count still to come: the draws in the software path's queue, or the card's
-        queries not read yet"""
+        """Check the log for the two visibility tests in pixel_test_depth.h.
+        The tests end in order 13, 23. The game calls read them in reverse order.
+        Each read gives the test index, pixel count and number of outstanding queries.
+        Expect 2,800 pixels for index 23 and 60,800 for index 13, with no queries outstanding.
+        A test can end before its count arrives. The software queue may still hold its draws,
+        or the device may still have queries to read from the card."""
         try:
             rows = [line.split("\t") for line in run.visibility_log.read_text().splitlines()[1:]]
         except OSError:
@@ -777,9 +783,11 @@ class FrameTest:
                       "read from the subgroup's first lane (%d lanes)" % plain[1] if plain[0] else "from each lane", named), counts)
 
     def busy_own(self, counts):
-        """The draws after a busy test of one texture: the compares left out, made, the kept textures marked, then the busy
-        tests of a texture's own memory, of type 0 and of any other kind. On Vulkan the other texture's next compare is left
-        out and the tested one marked; the headless device keeps no copies and marks nothing"""
+        """Check that a busy test marks the tested texture on Vulkan and lets the other
+        texture skip its next comparison. The headless device keeps no copies and marks none.
+        The first three counts are comparisons skipped, comparisons made and cached textures marked.
+        The last three count busy tests of the texture's own memory, tests of type 0 and tests
+        of other types."""
         plain, headless = counts.get("vulkan"), [mode for mode in counts if not mode.startswith("vulkan")]
         self.told(plain and plain[0] == 1 and plain[2] >= 1 and all(
             each and each[3:] == [1, 1, 0] and (mode not in headless or each[2] == 0) for mode, each in counts.items()),

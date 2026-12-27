@@ -92,7 +92,8 @@ def names_of_a_program():
 def memory_of_a_run():
     """Check that the test runner can read a variable across a program restart and write it afterward.
     The program restarts itself as the port does to set up its memory layout.
-    It waits for a byte from the test and signals when it has restarted.
+    It waits for a byte from the test before calling execv. It signals after
+    setting port_own to 5. The same signal can occur if execv fails.
     After the program exits, a read must raise GameEnded and ending it again must be harmless."""
     program = compiled("again", r"""
 #include <unistd.h>

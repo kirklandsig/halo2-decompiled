@@ -1,7 +1,10 @@
 /* port/graphics/graphics_shader_vertex.c builds the vertex shader shared by all exact shapes.
    It reads a corner and its triangle's record from the corners' buffer (graphics_shader.h).
-   Row 0 gives the position. Rows 1 to 23 supply fragment inputs 0 to 22, one vector of four floats each
-   (see PORT_CORNER_VECTORS in graphics_shader_internal.h). */
+   Row 0 gives the position. Normally rows 1 to 23 supply fragment inputs 0 to 22,
+   one vector of four floats each (see PORT_CORNER_VECTORS in graphics_shader_internal.h).
+   If the device cannot pass all the vectors, the shader passes the record's first
+   vector index in place of the rows shared by all three corners. The fragment
+   shader reads those rows from the buffer itself. */
 
 #define _GNU_SOURCE
 

@@ -68,8 +68,8 @@ def with_uses_named(text):
     return re.sub(r"^define [^\n]*\{\n.*?^\}", one, text, flags=re.M | re.S)
 
 
-# What clang is told when it reads the source. (It makes the same of an absolute value and of a sign that the source clears in
-# memory: by the last word the first stays a call)
+# These flags control how clang reads the source. Without -fno-builtin-fabs, clang gives fabs and
+# a sign bit cleared in memory the same form. Keep fabs as a call so the pass can tell them apart.
 READING = ["-fno-discard-value-names", "-finline-hint-functions", "-fno-builtin-fabs"]
 # what its optimiser is told ahead of the roundings: compile_rounded says why
 FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-full-max-count=4", "-unroll-threshold=24",

@@ -161,10 +161,12 @@ MANY_FIRST = re.compile(r"65 found with 62 maps, 57 of them good\." + re.escape(
                         r"on them are left out here\.")
 
 
-# the runs that only look, as a player's start and the check of the PC have the program do. Each has one pack, whose map needs
-# a shared file that is not there: where the game finds it, or in a folder "content" that the game does not read, by the words
-# for its place. The last has a ZIP file in the maps folder, of a copy whose path is as long as LONG_PATH: there is no
-# folder "content", and the path of one in the maps folder does not fit
+# PACK_RUNS starts with the ordinary test run. The other runs check the player's files at startup.
+# Four runs put one pack in the right place or in a "content" folder the game does not read.
+# Its map needs a missing shared file. ELSEWHERE gives the words the log uses for each wrong place.
+# The last run puts a ZIP file in the maps folder and has no "content" folder.
+# The path to the game copy is LONG_PATH characters long, so the path to a "content" folder
+# inside its maps folder does not fit.
 IN_PLACE, IN_LONG_PATH, LONG_PATH = "in its place", "in a long path", 1013
 ELSEWHERE = {"beside the program": "beside its program", "with the saves": "with your saves", "in maps": "inside the maps folder"}
 PACK_RUNS = [(None, {})] + [("the look before the game, a pack %s" % mode, {"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_DATA_CHECK": "1"})
@@ -234,8 +236,9 @@ def make_look_pack(folder, number=0):
 
 
 def many_pack_lines(lines):
-    """whether these are right for more packs than the log has room for: the first line, then the faults and the facts, each
-    from its beginning as far as it goes, and in the first line how many are missing"""
+    """Return True if the summary, the lines that fit and the count of omitted lines agree.
+    The fault lines and the facts about the packs each have their own space in the log.
+    Each group must match the beginning of its expected list. The summary counts omissions from both groups."""
     first = MANY_FIRST.fullmatch(lines[0]) if lines else None
     faults, facts = pack_lines(FIRST_PACKS + LATER_PACKS + SAME_PACK + MANY_PACKS)
     fault_count = sum(line.startswith("fault: ") for line in lines)
@@ -244,8 +247,9 @@ def many_pack_lines(lines):
 
 
 def pack_line_checks(output, errors, mode):
-    """the log's lines about the map packs: every fault in the player's words, every fact on each pack, once, and as many as
-    there is room for"""
+    """Check the map pack lines on standard error and return a list of (PASS or FAIL, call, description) tuples.
+    A startup mode checks the report for one location. The ordinary run checks that the log gives each fault
+    and each pack's details once, counts lines that do not fit and tells the player what to do about each fault."""
     prefix = "port runtime: map packs: "
     said = [line[len(prefix):] for line in errors.replace("\r", "").splitlines() if line.startswith(prefix)]
     # a folder's name is the end of its line: the test's own root stands in front of what is known of it

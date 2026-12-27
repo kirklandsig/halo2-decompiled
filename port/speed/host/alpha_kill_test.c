@@ -15,9 +15,9 @@
 
    Argument 1 sets the number of draws. Argument 2 selects another sequence
    of random numbers. Argument 3 selects a deliberate fault in the second draw.
-   With 1, remove the lowest numbered stage that discards pixels if at least
-   two do so. With 2, make stages 0 and 1 discard pixels on zero alpha if
-   sampler 1 is on.
+   With 1, if at least two stages discard pixels, turn off the discard test
+   for the lowest numbered one. The stage still runs. With 2, make stages
+   0 and 1 discard pixels on zero alpha if sampler 1 is on.
 
    Prints "alpha_kill: <draws> draws, <plans> side by side, <pixels> pixels
    shaded, <wrong> wrong". */

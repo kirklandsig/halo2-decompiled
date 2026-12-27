@@ -60,9 +60,11 @@ def output_default_queue(root):
 
 
 def sound_clock(root, environment):
-    """whether the tree's sound device renders on its own clock while a
-    host output plays (port/sound/mixer.c reads SOUND_CLOCK_SETTING), and
-    the environment does not turn it off (the setting at 0)"""
+    """Return True if demo.py expects the mixer to run on its own clock
+    while a host output plays. Look for SOUND_CLOCK_SETTING in
+    port/sound/mixer.c. Treat the clock as off if the environment value
+    is exactly "0" after removing surrounding spaces.
+    Return False if the source cannot be read."""
     try:
         text = (root / "port" / "sound" / "mixer.c").read_text(errors="replace")
     except OSError:

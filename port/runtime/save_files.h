@@ -17,8 +17,9 @@
 /* the game's file for the campaign in a profile's folder */
 #define PORT_SAVE_CAMPAIGN_FILE "auxilary.bin"
 
-/* whether a folder has a name the runtime gives a save's: 8 hex digits. (A copy
-   that a player made can have another one, and is a save all the same) */
+/* Return 1 if the folder name consists of eight uppercase hex digits.
+   The runtime gives saves these names. A player's copy can have a
+   different folder name and still be a save. */
 static inline int port_save_folder_named(const char *name)
 {
 	int i;
@@ -150,7 +151,8 @@ int port_save_settle(const char *folder);
 /* room for one more campaign on the disk of the saves, kept for the day the
    disk is full (save_full_disk.c) */
 void port_save_room_keep(const char *host_root);
-/* gives that room up for a file of a save: whether there was any */
+/* Release the reserved space for a save file. Return 1 if the reserve
+   file was removed or 0 if it was missing or could not be removed. */
 int port_save_room_give(const char *host_path);
 /* keeps it again where it is missing, once a file of a save is closed */
 void port_save_room_again(const char *host_path);
@@ -162,8 +164,9 @@ int port_save_file_signed(const char *host_path);
    where BEFORE was not whole. SIZE counts the signature too (save_signatures.c) */
 #define PORT_SAVE_SIGNATURE 20
 int port_save_sign_change(const unsigned char *before, unsigned char *after, size_t size);
-/* a rename, tried again until a time while another program may be in its way:
-   0, or errno's number (saves.c) */
+/* Rename FROM to TO. Retry while another program may be in the way.
+   UNTIL is a deadline in milliseconds on the monotonic clock.
+   Return 0 on success or the error number from errno (saves.c). */
 int port_rename_until(const char *from, const char *to, int64_t until);
 /* a file of a save is on the disk: the old save goes once the main file
    is whole. Takes port_save_lock itself (save_renames.c) */

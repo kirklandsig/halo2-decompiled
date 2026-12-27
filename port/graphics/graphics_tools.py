@@ -93,8 +93,10 @@ def no_card_limit(env):
 
 
 def run_test_program(command, env, most=PROCESSOR_SECONDS, still=STILL_SECONDS):
-    """Run a test program. Return its output, its error output and its exit status, or "timeout" for a program that was
-    stopped at one of the limits above. Without /proc the clock limits it instead."""
+    """Run a test program and return (stdout, stderr, status).
+    The status is the exit code or "timeout" if the test reaches a limit.
+    Keep both output streams even after a timeout. Without /proc, use most
+    as the elapsed time limit in seconds and skip the inactivity check."""
     env = no_card_limit(env)
     with subprocess.Popen([str(word) for word in command], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           text=True, errors="replace", env=env) as program:

@@ -9,9 +9,10 @@ from saves import harm, saves_in
 # Saves kept from one run to the next: a script's --saves NAME gives its run the two drives the game keeps saves on (u:
 # and t:) in build/menus/saves/NAME (build/menus/windows/saves/NAME-windows for Windows). --saves-new NAME begins
 # with them empty. So a path that changes settings is followed by one that starts the game again on what it saved.
-# --saves-harm KIND beside --saves NAME: the run gets a copy of them in NAME-KIND, with the save in the last folder by
-# name damaged (saves.py's HARMS). --saves-given NAME: no path makes the saves in NAME, a player's own or port/play's
-# (its --keep-saves) were laid there; both programs' runs get a fresh copy of them, in NAME-given.
+# --saves-harm KIND beside --saves NAME gives the run a copy in NAME-KIND. KIND selects what happens to the save
+# whose folder sorts last by name (HARMS in saves.py). "twin" makes a second intact copy. Other kinds damage the save.
+# --saves-given NAME uses saves that a player or port/play's --keep-saves puts in NAME. No path creates them.
+# Each program gets a fresh copy in NAME-given.
 SAVES = "saves"
 SAVES_DRIVES = ("u", "t")
 # The saves on the run's writable drives: port/runtime keeps each save (a profile, a game variant) in a folder of its
@@ -66,8 +67,9 @@ def given_saves(own, out=None):
 
 
 def ready_saves(own, folder, program="", out=None):
-    """Prepare FOLDER for the run, deleting it first for --saves-new, --saves-harm and --saves-given: empty for the
-    first, a damaged copy for the second, a fresh copy for the third, else as it was left."""
+    """Prepare FOLDER for the run. Delete it first for --saves-new, --saves-harm and --saves-given.
+    Start empty for --saves-new. For --saves-harm, copy the saves and apply the requested change.
+    For --saves-given, make a fresh copy. Otherwise keep the saves as the last run leaves them."""
     if "--saves-given" in own:
         source = given_saves(own, out)
         if source is None:

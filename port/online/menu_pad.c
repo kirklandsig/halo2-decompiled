@@ -47,10 +47,11 @@
                               before it first, each into the next free port, as
                               a guest's gamepad is
 
-   BUTTON is one of the names in menu_pad_buttons below. A press or a tap ends a
-   steer line that its gamepad still holds. Each press, release or whole tap is written to
-   the standard error as "port online: pad: ..." with its time from the start,
-   and a line that does not read whole is reported and left out.
+   BUTTON is one of the names in menu_pad_buttons below. A press or a tap
+   ends any steering on its gamepad. Each press, release or whole tap goes
+   to standard error as "port online: pad: ..." with its time from the start.
+   The reader reports invalid lines. By the time it detects an error, it
+   may already have plugged in a gamepad or canceled its steering.
 
    Why there are taps. The game's menus take a held dpad direction again once it
    has been down 250 ms (controller_button_is_repeating). On a slow copy a hold

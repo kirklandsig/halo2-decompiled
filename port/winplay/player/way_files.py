@@ -12,8 +12,9 @@ Unless the line specifies another frame, X Y Z are relative to the start frame, 
 
   goals V V/W sN sN/V ..        pursue these goals in order. V/W accepts either volume. sN means reach structure N.
                                 sN/V requires the change to N through volume V.
-  once V ..                     skip V once the player passes it or a later goal
-  over V  global G is|not N ..  count V as passed when the tests succeed, even if a script still asks for it
+  once V ..                     skip goal V once the player passes it or a later goal
+  over V  global G is|not N ..  count goal V as passed when the tests succeed, even if a script still asks for it
+                                Both rules apply only when the file lists goals.
   hold V  global G is|not N ..  [most SECONDS]
                                 stand until the tests succeed or the time limit expires
   after V  global G is|not N ..  [most SECONDS]

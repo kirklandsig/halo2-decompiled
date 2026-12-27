@@ -2,6 +2,10 @@
    the game writes directly into the push buffer. HALO2_PORT_PUSH_RECORD
    names the output file. Recording is off by default.
 
+   Start with port_record_reserve to see how the recorder separates writers.
+   port_record_read counts the headers and data in each block.
+   port_record_write saves the counts.
+
    To identify each writer, set the limit at the buffer's start and the
    push pointer 0x80 words beyond it. This forces a space request even
    for push_buffer_reserve, which allows writes past the limit. The return

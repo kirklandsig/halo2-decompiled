@@ -47,7 +47,7 @@ class BlockedSaves:
         yield from self.walk(12, [1], fire=False)
 
     def some_level(self, kept):
-        """A level, played for some seconds."""
+        """Start or resume the campaign, then play the level for twelve seconds."""
         yield from self.to_level(kept)
         yield from self.play_level()
 
@@ -63,7 +63,8 @@ class BlockedSaves:
         self.stop("settings changed with the folder blocked")
 
     def after_blocked(self, kept):
-        """The campaign gone on with once the folder is as before, and saved again."""
+        """Check where the campaign resumes after access returns and whether the game gives the required warning.
+        If the campaign resumes, save again and check for unfinished saves."""
         found = yield from self.goes_on()
         self.run.told.append("gone on with after it at tick %s, the whole save's %s" % (found and found[1], kept.place and kept.place[1]))
         self.run.told.append("the port told the player %s" % (

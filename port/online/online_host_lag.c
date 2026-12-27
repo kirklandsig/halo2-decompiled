@@ -221,8 +221,11 @@ int port_net_lag_read_frame(int s, struct port_net_frame *frame, void *buffer, i
 	}
 }
 
-/* a datagram socket is readable when one of the datagrams kept for it has
-   waited its time */
+/* Waits for the requested sockets and returns the number ready, 0 on
+   timeout or -1 on failure. Each check takes the host's results but
+   replaces the read result for each datagram socket. That socket is
+   readable only when a queued datagram is due. The checks repeat because
+   a datagram can become due without any new activity on the socket. */
 int port_net_lag_wait(int count, const int *sockets, const unsigned char *wanted, unsigned char *ready, int milliseconds)
 {
 	unsigned int start = port_net_milliseconds();

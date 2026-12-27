@@ -173,7 +173,8 @@ static __inline int port_net_interface_worth(const unsigned char *own, int broad
 struct port_net_card_list
 {
 	unsigned int look;                    /* Starts at 1. Each new list adds one. While a request is pending,
-	                                       a check adds one if at least a second has passed since the last increase. */
+	                                       a check also adds one if at least a second has passed since the
+	                                       last such increase or the last result from the worker. */
 	int count;                            /* how many cards; -1: the host did not say */
 	struct port_net_card cards[PORT_NET_CARDS_MAX];
 	unsigned char way_out[4];             /* the card the system sends to far hosts from; zeros: none was found */

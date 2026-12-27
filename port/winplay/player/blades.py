@@ -171,7 +171,9 @@ class Blades:
         return True
 
     def strike_down(self, view, pad, now, second, r, at):
-        """With a blade in hand: up to the thing, the view to it, and a stroke."""
+        """Approach the target, aim at it and strike it with the blade.
+        Return True while walking, aiming, waiting between strokes or striking.
+        Return False when repeated attempts do no damage and the player leaves the target alone."""
         c, place, push = self.cut, at["place"], (view, pad, now, second, r)
         if c["health"] > at["health"] + 1e-4:
             c["health"], c["vain"] = at["health"], 0
@@ -197,8 +199,11 @@ class Blades:
         return True
 
     def cut_walk(self, view, pad, now, second, r, key, place, near, words):
-        """A step toward PLACE, of the thing or a blade (KEY), by a planned way and its last steps straight. False once the
-        unit is within NEAR of it, flat, or nothing brings it nearer."""
+        """Approach PLACE along a planned route and walk the last steps straight.
+        KEY identifies the target or a blade. Return True while walking or waiting for a route.
+        Return False when the unit is within NEAR horizontally and CUT_HIGH vertically,
+        when a route ends without another step, when the planner declines a request
+        or when the unit has used all its straight pushes."""
         u, c, push = r["unit centre"], self.cut, (view, pad, now, second, r)
         go = c["goes"].setdefault(key, {"plans": 0, "pushes": 0})
         away, short = flat(u, place), CUT_SHORT if key == "thing" else CUT_LYING

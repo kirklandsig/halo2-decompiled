@@ -219,8 +219,10 @@ def slow_passes(run, kind, calls):
 
 
 def default_queue(run, kind):
-    """The same passes through the default queue: an underrun a pass behind the first, as many as the stand-in saw but for a
-    busy machine's (which the output may miss while its own thread is held up)"""
+    """Check that the default queue runs dry between slow passes and keeps the newest frames.
+    Require at least PASSES minus two long gaps. The output must report at least as many underruns
+    as long gaps and at most as many as all gaps. It can miss short gaps while its own thread waits
+    for time on a busy machine."""
     spells, passes = run.spells(kind), run.number("PASSES")
     long_ones, others = split_dry_spells(spells)
     underruns, dropped = run.counts(kind)
@@ -337,8 +339,11 @@ def longest_queue(run, kind, ppm):
 
 
 def shortest_queue(run, kind, ppm):
-    """A slow device through the shortest queue, whose spare 20 ms are nearly used up when the following starts: a thread
-    that the machine holds up then has it skip its oldest frames. What came behind the last such skip is still owed"""
+    """Check how the shortest queue corrects for a slow device.
+    The queue has almost used up its spare 20 ms when it starts following the device's clock.
+    A delayed thread can then cause the queue to skip its oldest frames. Allow skips only if the
+    device runs dry and the skipped frames account for all reported drops. After the last skip,
+    allow FOLLOW_AGAIN_FRAMES before counting the drift that still needs correction."""
     seen = Drifted(run, kind, ppm)
     excused = bool(seen.dropped and seen.spells and seen.skipped == seen.dropped)
     if any(step not in (1, 2) and not (excused and step > 2) for step in seen.steps):

@@ -8,9 +8,10 @@ from float_rules.function import Function, dominators
 
 
 def divisions(lines, repeated, divisors):
-    """Replace divisions by constants and eligible repeated divisions by products with a reciprocal.
-    Divisions by constants change lines in place. divisors gets the names of divisors marked for sharing,
-    except those in repeated."""
+    """Return the lines with eligible divisions replaced by multiplication by a reciprocal.
+    Replacements for constant divisors also change the input list in place.
+    repeated contains names of results shared by repeated calculations in equal_results.
+    Add the names of divisors marked for sharing to divisors unless they are already in repeated."""
     widened = {m.group(1): m.group(2) for m in map(WIDENED.match, lines) if m}
     found = by_variables(lines)
     # what a root is taken of is a double here; where its divisor divides floats too, all have the one inverse, a float
@@ -72,7 +73,9 @@ def written_out(function, divisor, first):
 
 
 class Quotients:
-    """Divisions by one number: one of 1, the inverse, and a product for each"""
+    """Collect replacements for divisions that share a reciprocal.
+    Compute 1 divided by the divisor once and multiply each numerator by the result.
+    A later division can reuse the reciprocal only if every path to it passes through that calculation."""
 
     def __init__(self, function):
         self.f, self.over = function, dominators(function.block_count, function.predecessors())

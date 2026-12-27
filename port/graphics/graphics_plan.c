@@ -35,8 +35,10 @@
 
    HALO2_PORT_PIXEL_PLAN selects how to draw. Unset or 1 uses the plan by default.
    Set it to 0 to use the plain way alone as the reference. Set it to check to
-   run both ways on draws that get a plan. The check compares each pixel's level
-   of detail, color, alpha test and blend results, and bytes written bit for bit.
+   run both ways on draws that get a plan. The check compares levels of detail,
+   colors, alpha tests and blend results bit for bit. When the plain rasterizer
+   uses the faster rounding to the nearest integer, it also compares the two
+   ways of packing a color into bytes before it applies the write mask.
    It keeps the plan's result and prints the counts on the error output
    ("graphics: pixel plan check: ..."). */
 

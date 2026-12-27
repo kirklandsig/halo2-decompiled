@@ -73,8 +73,11 @@ static int port_vk_swizzled_carry(struct port_vulkan_image *image)
 	return 1;
 }
 
-/* a swizzled target's image filled over carried bytes. What is not carried goes
-   from the memory into the carry buffer first */
+/* Records commands to fill a swizzled target's image from the carry buffer.
+   The caller checks that the image qualifies, the carry buffer is ready
+   and port_vk_order_ready succeeds. Missing bytes come from game memory
+   into the carry buffer first. Returns 1 when the commands are recorded
+   or 0 if the fill cannot be recorded. */
 static int port_vk_swizzled_fill(struct port_vulkan_image *image)
 {
 	DWORD const start = image->physical, end = start + image->pitch * image->height;

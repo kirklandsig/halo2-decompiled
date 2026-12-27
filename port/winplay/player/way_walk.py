@@ -1,12 +1,10 @@
 """port/winplay/player/way_walk.py: steer the unit along the way chosen in walking.py or plans.py.
 
 follow_way() checks progress, handles missed places and obstacles, and decides whether to wait or move.
-One push can cover several legs. The current way K is a dictionary with these entries.
-  places, at        world positions and the zero-based index of the next one
-  hows, runs        movement for each leg and whether to walk (False), run (True) or dash ("dash")
-  fails, backs      consecutive pushes with too little progress, and attempts to backtrack
-  stuck, tries      consecutive pushes with too little movement, and total pushes at the current place
-  note              the way's record for the report"""
+One push can cover several legs. K is the current way, stored in self.kept.
+The field list in walking.py describes its positions, progress counters and report.
+The zero-based index "at" selects the next place. Without "hows", every leg is a walk.
+Each entry in "runs" selects a walk (False), a run (True) or a dash ("dash")."""
 
 import collections
 
@@ -36,7 +34,7 @@ CROUCH, CROUCH_REACH = 8, 8     # the crouch button's hold in a crouched jump, t
 # At the run-up, compare the distance to the landing with the length of the jump leg.
 # Allow UNDER less or OVER more. PUSHES limits the adjustments and SHARE is the minimum stick deflection.
 RUN_UP_UNDER, RUN_UP_OVER, RUN_UP_PUSHES, RUN_UP_SHARE = 0.15, 0.1, 8, 0.4
-EDGE_READS = 6                  # the most reads of a single walking leg on a planned way by edges
+EDGE_READS = 6                  # walking read limit near edges for the whole planned way, including any file route it rejoins
 RUN_READS, RUN_LEVEL = 20, 0.35     # a push over several places: so long at most, between places no further apart in height
 DASH_PARTIAL_MIN = 3            # reads left in a dash to start a leg that will not fit in full
 RUN_REST = 30.0                 # maximum seconds to wait for a full shield before a run
@@ -458,7 +456,8 @@ class WayWalk:
         """Return extra legs for this push as (degrees left of the view, reads) pairs.
         Stop at a rest or before a crouched jump, a leap, a shut door or a height change greater than RUN_LEVEL.
         A run can combine legs even on a planned stretch. Ordinary walks can do so only off that stretch when calm.
-        MOST limits the total reads of a dash. With None, use RUN_READS."""
+        Add legs only while the total reads fit within MOST, or RUN_READS if MOST is None.
+        This check does not shorten the first leg."""
         places, last, yaw = k["places"], k["at"], angles(r["direction"])[1]
         calm = self.calm(second) and not is_planned_leg(k, last)
         legs, total = [], reads

@@ -435,7 +435,7 @@ static int port_vk_subgroups_of(VkPhysicalDeviceSubgroupProperties *subgroups)
 static int port_vk_take;                         /* which: PORT_VK_TAKE_ANY until a card is lost */
 static unsigned port_vk_passed;                  /* those that could not be used */
 static int port_vk_place, port_vk_left;          /* the one chosen last, and how many graphics cards after it */
-static int port_vk_few_parts;                    /* it passes no more parts between shaders than every device does */
+static int port_vk_few_parts;                    /* The vertex output or fragment input limit is below the 96 components the full record needs. */
 static int port_vulkan_pick(void)
 {
 	VkQueueFamilyProperties families[16];

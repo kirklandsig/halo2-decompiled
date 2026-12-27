@@ -5,7 +5,9 @@
     python3 port/compat/float_unit_test.py --arm        # and the patterns on both kinds of ARM, in an emulator
     python3 port/compat/float_unit_test.py --results    # the table EXPECTED as this build gives it
 
-1. Compile the patterns in float_unit_test.cpp as port/link.py compiles a game file, once with SSE and once without.
+1. Compile the patterns in float_unit_test.cpp using the two rounding rules for game files.
+   One allows both SSE and x87 arithmetic. The other treats all float arithmetic as x87 arithmetic.
+   Both builds enable SSE instructions in clang.
    Compare the checksum of each pattern's results on 20,000 inputs with EXPECTED. The reference checksums come
    from running the console compiler's code or working through the same steps by hand. A None entry skips
    that comparison because the game has no matching function for that form.

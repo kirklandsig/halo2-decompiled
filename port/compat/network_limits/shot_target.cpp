@@ -1,5 +1,6 @@
-// The part of a target that a guided shot flies to: one of the target model's own list, by a number that comes with
-// the shot. The bits of a message can say 31, and most models have a handful.
+// Tests which part of an object a guided shot aims at. The shot carries an index into the model's
+// list of targets. The message can name index 31, but most models have only a few targets.
+// A missing index or one past the list must select the body.
 
 #include "../../../src/projectiles.cpp"
 #include "limits.h"

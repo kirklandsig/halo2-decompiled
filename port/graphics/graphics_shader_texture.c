@@ -171,20 +171,25 @@ static uint32_t port_shader_fetch(struct port_fragment *f, struct port_shader_re
 	return texel;
 }
 
-/* an image of fours (port_texels_fours): each
-   texel holds four words, its own four bytes (red lowest), those of the
-   texel after it, those of the one below and those of the one below and
-   after, so that one fetch brings the four texels a filtered read weighs
-   where the places are settled,
-   where the images of four floats and of bytes take four. Each byte is a
-   whole number k, the channel's value k over its divisor, the single-
-   precision division the software path's tables hold (port_over_255 and the
-   rest): here k times the divisor's inverse in two parts, the first of 8
-   bits, so that its product with k is exact, and the sum of the two
-   products rounds once. That gives the division's own bits for every k from
-   0 to the divisor, for each of the four divisors (host/fraction_test.c
-   compares them all; test.py's runs with the backend's check compare the
-   pixels). */
+/* An image of fours packs four neighboring texels into one fetch.
+   port_texels_fours stores four words at each position. They hold the texel
+   itself, its right neighbor, its lower neighbor and its lower right neighbor.
+   Each word holds four bytes, with red in the lowest byte.
+
+   One fetch suffices when port_shader_quick_address can handle both axes.
+   Each axis clamps or wraps on a power of two. Packed neighbors wrap, so
+   port_shader_level gives a neighbor zero weight where clamping repeats
+   the first texel. Float and byte images take four fetches.
+
+   Each channel's value is its byte k divided by the channel's divisor.
+   The software tables (port_over_255 and the others) hold this quotient
+   in single precision. The shader multiplies k by the two parts of the
+   reciprocal and adds the products. The first part has eight bits, so
+   its product with k is exact and the sum rounds once.
+
+   The result matches the division bit for bit for every k from zero to
+   the divisor. host/fraction_test.c checks all four divisors. Runs of
+   test.py with the backend's check compare the pixels. */
 unsigned char const port_four_divisors[4][4] = {
 	{ 255, 255, 255, 255 }, { 15, 15, 15, 15 }, { 31, 31, 31, 255 }, { 31, 63, 31, 255 } };
 
@@ -269,9 +274,10 @@ static uint32_t port_shader_texel_of_bytes(struct port_fragment *f, uint32_t tex
 		port_texel_binary(s, OP_FMUL, whole, over[1]));
 }
 
-/* the two parts of one over each channel's divisor, the draw's numbers
-   (port_shader_over_parts): the first whole, of the second the red's, the
-   green's and the alpha's, as the blue's divisor is the red's in every format */
+/* Load the two parts of each channel's reciprocal into two four-channel vectors.
+   port_shader_over_parts stores all four first parts but only the second parts
+   for red, green and alpha. Reuse red's second part for blue because the two
+   channels have the same divisor in every format. */
 static void port_shader_divisor_parts(struct port_fragment *f, DWORD stage, uint32_t over[2])
 {
 	struct port_spirv *s = &f->s;
@@ -606,14 +612,19 @@ static uint32_t port_shader_filter_axis(struct port_spirv *s, uint32_t coord, ui
 	return low;
 }
 
-/* port_sample on one level of the image: u and v in texels for a linear
-   texture (which has one level), else in fractions of the size, which
-   the level's size makes texels; linear: the four texels around the
-   place weighed (texel centres at the half), else the nearest one, which
-   is the first of the four with both weights 0 (the same texel and the
-   same parts: t + (t' - t) * 0 is t). The texel, four parts. BLOCK holds
-   the label of the block the code is in on entry, and that of the block it
-   goes on in on return */
+/* Emit a read from one image level, as in port_sample, and return the ID
+   of the four-channel result.
+
+   A texture with a linear layout has one level and takes u and v in texels.
+   Otherwise u and v are fractions of the level's width and height. Multiply
+   by those dimensions to get texel coordinates.
+
+   read->linear selects the filter. Linear filtering weighs the four surrounding
+   texels, whose centers lie at half steps. Nearest filtering uses the first
+   of the four with both weights zero, since t + (t' - t) * 0 gives t.
+
+   *block holds the current block's label on entry and the label of the
+   block where the shader continues on return. */
 static uint32_t port_shader_level(struct port_fragment *f, DWORD stage, struct port_shader_read const *read,
 	uint32_t u, uint32_t v, uint32_t *block)
 {

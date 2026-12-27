@@ -3,7 +3,9 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_VOICE_MAP_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_VOICE_MAP_H
 
-static long house_turns_twice;		/* a talker near by that the headset played too */
+static long house_turns_twice;		/* Counts nonradio talker turns where the headset was off for a different
+   number of frames than the number received. The speakers alone should
+   play nearby speech on these turns. */
 
 /* how many of a talker's frames came so far while the game had it off this
    copy's headset */

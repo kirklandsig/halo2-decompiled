@@ -185,8 +185,10 @@ class Aim:
         return speed
 
     def still_turning(self, last, pad, now, seen, view, frame, held):
-        """The degrees the push LAST still turns the view after the read of it, SEEN. The lag of the steps, and what the aim
-        help takes off a turn near the enemy, are learnt from what that push did."""
+        """Return the yaw and pitch changes in degrees still due from the previous push, in that order.
+        Count the turn after the view reading at SEEN until the push ends or the next push takes effect,
+        whichever comes first. Use command times to update the delay estimate. Use the observed turn
+        near the enemy to estimate how much aim assistance slows each axis."""
         made, slow, remaining_turn = pad.made_lines, self.fight["slow"], [0.0, 0.0]
         begun, ended = (made.get(n) for n in last["lines"])
         if begun is not None and not last.get("told"):

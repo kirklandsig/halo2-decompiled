@@ -98,8 +98,10 @@ def level_hunt_let_be():
 
 @check
 def level_hunt_first():
-    """With two scripts at one volume the squad that the second waits for is hunted while the first asks for nothing a stand
-    can give, and a squad's end goes before a wait far off with no way."""
+    """Check when the player gives a squad hunt priority over another script's wait.
+    After both scripts pass volume 9, the first waits indefinitely for a structure change.
+    The player hunts the squad that the second script waits for.
+    In a separate run the hunt takes priority over a distant volume with no route to it."""
     class TwoWorld(SquadWorld):
         """Two scripts wait for volume 9: once it has passed, the one the answer goes for (40) waits on the level's structure
         index for good, the other (44) until none of the squad lives, then for volume 12."""
@@ -193,10 +195,11 @@ def early_run(short, limit, kind=EarlyWorld, **lines):
 
 @check
 def level_early_hunt():
-    """While a wait is only too early and nothing else is asked for, an enemy that is out of reach of straight pushes is gone
-    for by a planned way, walked to its end as in a squad's stand; one that two such ways did not come to is asked for again
-    each PLAN_HUNT_AGAIN seconds. A way reported to end within PLAN_HUNT_SHORT of the enemy will do, one further off is
-    not walked."""
+    """Check how the player hunts a distant enemy while its only remaining script wait is delayed.
+    When direct pushes cannot reach the enemy, the player follows a planned route to its end, as it
+    does while waiting for a squad to die. It accepts a route that ends within PLAN_HUNT_SHORT of the
+    enemy and rejects one that falls farther short. After two unsuccessful routes, the player waits
+    at least PLAN_HUNT_AGAIN seconds between requests for that enemy."""
     _, lv, planner, rows = early_run(3.0, 260.0)
     assert planner.ways and planner.ways[0]["to"][:2] == [-3.0, 26.0] and planner.ways[0]["near"] and \
         any(WALKED in q for q in rows), (planner.ways, rows[-8:])
@@ -255,10 +258,11 @@ def enemy_off(away):
 
 @check
 def level_nobody():
-    """A stand for a script that waits for a count of the living in which nobody is found: after STAND_FAR seconds ways are
-    asked for to enemies three times as far off, after STAND_NOBODY the level's own checkpoint is gone back to, STUCK_BACKS
-    times at most as for a stuck unit. A fight, a hit or a way to an enemy begins the count again, and a script that waits
-    for anything else has none."""
+    """Check how long the player waits for a squad to die without finding an enemy.
+    After STAND_FAR seconds the player asks for routes to enemies up to three times as far away.
+    After STAND_NOBODY seconds it calls for a return to the level's checkpoint. The same STUCK_BACKS
+    limit applies as when the player gets stuck.
+    A fight, a hit or a route to an enemy restarts the timer. Other script waits have no such timer."""
     lv, whys, first = standing_answer(others=[enemy_off(90.0)]), {}, None
     lv.planner = types.SimpleNamespace(problem=None, ask=lambda request: 1)
     for t in range(0, 200, 5):

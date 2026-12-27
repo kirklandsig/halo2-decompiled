@@ -117,7 +117,7 @@ static void part_close_twice(void)
 
 static void part_close_elsewhere(void)
 {
-	/* In the menus the game can close immediately. The split screen
+	/* In the menus the game can close immediately. The multiplayer
 	   and opening cases run in separate processes. */
 	play(MENUS);
 	play_on(1);

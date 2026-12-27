@@ -4,8 +4,9 @@
    pad with only one side. See gamepad_reports_halves.c.
 
    Start at run_halves for pairing, controls and replacement halves.
-   run_halves_together tests two pairs that are there at the start, and
-   run_halves_mute pairs beside a half that never answers.
+   run_halves_together tests two pairs that are there at the start.
+   run_halves_mute tests a pair beside a third half that answers late.
+   That half then gets a partner while an empty side of the grip stays silent.
    run_halves_grip tests the charging grip and retries when a half fails
    to answer. run_halves_beside tests a pair that also appears as an Xbox
    gamepad. */
@@ -327,9 +328,11 @@ static int run_halves_together(const char *, void *library)
 	return test_done();
 }
 
-/* One half of the pair goes, and a new pair comes, beside something that never
-   answers. As the wait for that ends, only the half that is left speaks, so it is
-   the first to look for a partner: the new two are still each other's. */
+/* Checks that two new halves pair with each other while the original
+   left half waits for its right half to return. An empty side of the
+   grip never answers. Pause reports from both new halves as the wait
+   for the grip ends. This gives the original left half the first chance
+   to look for a partner. */
 static void check_new_pair_beside_half()
 {
 	fake_switch_pad &left = g_switch_pads[FAKE_HALF_LEFT_2], &right = g_switch_pads[FAKE_HALF_RIGHT_2];

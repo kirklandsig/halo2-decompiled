@@ -14,7 +14,10 @@
    to the last bit.
 
    Prints "hidden_blocks: <scenes> scenes, <draws> draws, <boxes> triangles
-   made smaller or left out, <pixels> pixels of theirs, <wrong> wrong". */
+   made smaller or left out, <pixels> pixels of theirs, <wrong> wrong".
+   The check counts a triangle's bounding box separately in each band
+   where it shrinks or disappears. It counts all pixels removed from
+   those boxes on the band's rows, even outside the triangle. */
 
 #include <math.h>
 #include <stdio.h>

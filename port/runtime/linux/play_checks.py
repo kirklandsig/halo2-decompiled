@@ -48,8 +48,11 @@ class Play:
         self.window("exit 1")
 
     def game(self, status=0, build=None, log=None):
-        """the stand-in for the game's program; build: whose it is, when not this folder's; log: the lines of a game that
-        keeps a log, as the real one does: the last game's gets another name first"""
+        """Install a stand-in that records the game's settings and exits with status.
+        It uses build if supplied and nonempty, or the folder's build otherwise.
+        If log has lines, the stand-in renames the previous nonempty log before
+        writing the new one, as the game does.
+        """
         name = build or self.build
         keeps = "cd \"$HOME/.local/share/halo2-port\" || exit 1\n[ ! -s log.txt ] || mv -f log.txt log-before.txt\n" \
                 "cat > log.txt << 'END'\n%s\nEND\n" % "\n".join(log) if log else ""
@@ -386,7 +389,11 @@ def maps_checks(shell):
 
 
 def alone_checks(shell):
-    """the program started by itself (port/runtime/start_beside.c), a small one in the game's place"""
+    """Check how a direct start of the program uses play.sh.
+    A small program linked with the runtime exercises port/runtime/start_beside.c.
+    It starts through play.sh when that script is beside it and the environment
+    supplies no game folder. Otherwise it runs directly.
+    """
     check = Checks()
     play = Play(shell, 5)
     small = play.base / "small.c"

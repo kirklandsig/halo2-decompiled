@@ -133,7 +133,10 @@ EXPORT int av_new_packet(struct block *b, int size)
     return b->data ? 0 : no_memory;
 }
 
-/* A block, or NULL at the end: the one that waited can now be taken. */
+/* Accepts a block and makes the previous block ready for output.
+   Pass NULL at the end to make the last block ready. Returns 0 on
+   success. A wrong size or a fifth byte of 255 returns -1 and leaves
+   both blocks unchanged. */
 EXPORT int avcodec_send_packet(struct context *c, const struct block *b)
 {
     if (b && (b->size != c->block || b->data[4] == 255))

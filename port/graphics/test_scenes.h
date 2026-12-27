@@ -57,7 +57,8 @@ static inline __attribute__((always_inline)) void window_position(float x, float
 	place[3] = w;
 }
 
-/* Both the whole vertex and the position register end a vertex with the current colour. */
+/* Convert window coordinates and send the position to complete the vertex.
+   Use D3DVSDE_VERTEX or D3DVSDE_POSITION. Both keep the current color. */
 static inline __attribute__((always_inline)) void send_position(int reg, float x, float y,
 	float z = 0.5f, float w = 1.0f)
 {

@@ -1,6 +1,10 @@
 /* port/graphics/graphics_census.c: measure which kinds of queued software
    draws cost the most processor time.
 
+   Start at port_census_draw. It calls port_census_key_of to describe
+   the draw and port_census_row_of to find or create the row that holds
+   its totals. port_census_write writes the report.
+
    A shape groups draws by target size, write mask, combiner count,
    texture modes, kinds, filters and layouts, fog, blend and tests.
    Each row totals triangles, pixels and the processor time spent on

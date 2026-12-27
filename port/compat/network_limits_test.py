@@ -25,8 +25,9 @@ HEAD = re.compile(r"([\w:~]+)\s*\(")
 
 
 def decoders(source):
-    """The names of the functions in a source file that call one of the readers. A function's head begins without an
-    indent and ends at the brace that opens its body, which has none either."""
+    """Return the names of functions that call a message reader, each name once.
+    Both braces of the function body must start in column one.
+    Look for the function name in the lines collected before the opening brace."""
     found, head, inside = [], "", False
     for line in source.splitlines():
         if line.startswith("{"):

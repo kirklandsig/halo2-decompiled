@@ -134,7 +134,8 @@ class ArmTools:
         return copy
 
     def common_objects(self, log):
-        """what every 64-bit program is linked with"""
+        """Compile the objects shared by all 64-bit ARM tests. Do nothing for 32-bit ARM.
+        Exit with the compiler's error message if a compilation fails."""
         for source in ("compat/msvc_runtime", "compat/not_x86/low_memory",
                        "compat/not_x86/host_test") if self.arm64 else ():
             done = self.run(["clang", "-O2", "-c", "port/" + source + ".c",

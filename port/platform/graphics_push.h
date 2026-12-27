@@ -135,10 +135,10 @@ void WINAPI D3DDevice_SetRenderState_Simple(DWORD method, DWORD value);
 void WINAPI D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, DWORD address);
 
 /* inline in the game's build */
-/* Set the push buffer size and segment size in bytes. BeginPush counts
+/* Sets the push buffer size and segment size in bytes. BeginPush counts
    4-byte words. render_device_initialize passes 0x100000 and 0x8000.
-   The device stores the sizes in two words. push_buffer_reserve reads
-   the second word back as the segment size. */
+   The next device uses the buffer size. push_buffer_reserve reads the
+   segment size from D3D::CDevice::m_PushSegmentSize. */
 void WINAPI Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size);
 void WINAPI D3DDevice_EndPush(DWORD *push);
 void WINAPI D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK callback, DWORD context);

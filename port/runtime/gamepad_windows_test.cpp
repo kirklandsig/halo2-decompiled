@@ -388,7 +388,10 @@ static volatile long g_held_call = CALL_NONE, g_held;
    since the test set it */
 static volatile DWORD g_read_last, g_read_shortest;
 
-/* what the stand-in library does before each of its answers */
+/* Counts calls from the game's thread and measures the shortest interval
+   between reads of a connected pad. The test can delay calls about empty
+   slots or motor speeds. It can also hold calls of one type until it
+   clears g_held_call. g_held counts the calls still waiting. */
 static void __cdecl slow_library(int call)
 {
 	if (thread_id() == g_main_thread)

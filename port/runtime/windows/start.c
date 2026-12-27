@@ -115,8 +115,10 @@ void __cdecl port_windows_start(void)
 	SetConsoleCtrlHandler(port_console_event, 1);
 	if (argc > 0 && argv && argv[0])
 	{
-		/* a player's start: the game runs as a process of its own, and this
-		   one ends with it */
+		/* Let the launcher handle a player's start. It normally runs the
+		   game in a separate process and waits for it. It can also reject
+		   a mismatched build before starting the game. Only PORT_LAUNCH_NOT
+		   lets startup continue in this process. */
 		status = port_launch ? port_launch(argc, argv) : PORT_LAUNCH_NOT;
 		if (status != PORT_LAUNCH_NOT)
 			ExitProcess(status);

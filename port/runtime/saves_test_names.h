@@ -130,10 +130,13 @@ static bool is_tidy(const s_namesake &save)
 	return !is_there(file_in(save, "savename.new")) && !is_there(file_in(save, "savename.new-file"));
 }
 
-/* Changes a setting as the game does, in a save that its list has by the name KNOWN (saved_game_file_write_async): it
-   writes the file where the name inside is that one. Else it takes the other for a new name and makes a save of it. Then
-   it deletes the old one, by its name; or, where the new one could not be made, what has the new name
-   (saved_game_file_copy_update). Returns whether NUMBER is written. */
+/* Change a setting as the game does in saved_game_file_write_async.
+   Return true if the write succeeds and the signed file reads back with NUMBER.
+   KNOWN is the name on the game's list. If the name inside the file agrees,
+   write the change to that file. Otherwise try to create a save under the
+   name from the file, as in saved_game_file_copy_update.
+   If creation succeeds, ask to delete KNOWN before writing the change.
+   If creation fails, ask to delete the new name and return false. */
 static bool changed_by_the_game(const s_namesake &save, const wchar_t *known, DWORD number)
 {
 	const DWORD size = own_file_size(save);
@@ -401,7 +404,8 @@ static void names_changed_halfway()
 	port_saves_start();
 	unwatch();
 	bool good = file_agrees(g_second, 2, g_second.listed) && namesakes_listed(g_both_alike, 2);
-	/* The game makes a save of the name inside and deletes the old name, which both have. */
+	/* The game creates a save under the name inside the file. It asks to delete
+	   the old name. Both original saves have that name, so both must stay. */
 	good = good && changed_by_the_game(g_second, g_second.copied, 3);
 	TEST_CHECK("XDeleteSaveGame", "a name that changed in the file alone: the next change is kept, and costs no save", good &&
 		list() == 3 && file_agrees(g_first, 1, g_first.listed) && file_agrees(g_second, 2, g_second.listed));

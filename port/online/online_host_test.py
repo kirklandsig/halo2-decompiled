@@ -159,7 +159,8 @@ def last_base():
 
 
 def check_warnings(settings, words, description, forbidden=None):
-    """Check one copy's warnings in order, including any text it must keep private."""
+    """Return True if the copy prints exactly the expected warnings in order
+    and leaves out any forbidden text."""
     with copy(**settings) as player:
         lines = player.communicate("\n\n")[1].splitlines()
     if messages_match(lines, words) and (forbidden is None or forbidden not in "".join(lines)):

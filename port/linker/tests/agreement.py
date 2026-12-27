@@ -1,8 +1,13 @@
-"""Check the linker's reports of disagreements between files, accesses beyond variables, loops and missing platform functions.
+"""Check how the linker finds disagreements between files, chooses definitions and reports its findings.
 
 Start with check_bodies and check_signatures for conflicting definitions and declarations.
-check_reach uses small examples. check_game_reach checks the game's files.
+check_reach uses small examples of accesses beyond variables. check_game_reach checks the game's files.
 check_loops covers waits and endless loops. check_work_list covers missing platform functions.
+
+For the linker's choices, start with check_inline_attempts for missing functions and check_replaced_code
+for the code that ends up in the program. For saved reports, start with check_compare_sections,
+check_report_limits and check_link_summary.
+
 port/link/link_test.py runs these checks."""
 
 import contextlib
@@ -157,8 +162,10 @@ int main(void)
 
 
 def check_known_names(link):
-    """What a list of names says beside the known one (names_against_known): listed, new, with more forms than listed, gone; and
-    the tree's own list gives more than one form and a reason for each name."""
+    """Check how names_against_known classifies disagreements between files.
+    A name is new if it is absent from the known list or has more forms than listed.
+    A partial link must not report a listed name as gone. Each entry in the tree's own list
+    must give more than one form and a reason."""
     known = {("body", "a"): (2, "why a"), ("body", "b"): (2, "why b"), ("body", "c"): (3, "why c")}
     words, new, gone = link.names_against_known({("body", "a"): 2, ("body", "b"): 3, ("body", "d"): 2}, known)
     faults = []
@@ -221,7 +228,8 @@ def check_bodies(case, link, ms_names):
 
 
 def check_bodies_of_c(link, out, ms_names):
-    """The texts and constants of C objects lie in pools of the file: they are held by what they say, not by where they lie."""
+    """Check that the linker compares strings and numbers in C objects by value.
+    Equal constants can have different offsets in the two files' constant pools."""
     if not ms_names:
         return passed("bodies of C files: no part of a link with Linux names")
     folder, objects = fresh(out / "bodies-c"), {}
@@ -517,8 +525,9 @@ LOOPS_SOURCE = source("loops_test.cpp")
 
 
 def check_loops(link, compile_cmd, out, compiler):
-    """port/link/loops.py's list for LOOPS_SOURCE, unoptimised, at -O2 and with --game-opt 2's flags, and what compare_loops
-    makes of the first two."""
+    """Check that loops.py distinguishes waits and endless loops from a list walk and a counted loop.
+    Build LOOPS_SOURCE without optimization, at -O2 and with the flags for --game-opt 2.
+    Check how compare_loops reports changes between the first two builds."""
     ldir = out / "loops"
     ldir.mkdir(exist_ok=True)
     src = ldir / "loops.cpp"

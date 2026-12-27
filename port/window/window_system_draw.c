@@ -161,7 +161,9 @@ int port_system_show(const unsigned char *pixels, unsigned width, unsigned heigh
 	return drawn;
 }
 
-/* Redraws the last frame on the window's own thread when no new frame has arrived for a while. */
+/* Redraw the saved frame on the window's own thread if the presenting
+   thread has not tried to draw for PORT_SYSTEM_STILL_MS milliseconds.
+   A failed draw restarts the wait and leaves the saved frame in place. */
 void port_system_draw_last(void)
 {
 	struct port_window_picture picture;

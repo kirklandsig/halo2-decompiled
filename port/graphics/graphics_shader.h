@@ -31,10 +31,13 @@ void port_shader_divider(int exact);
 /* few is 1 when the device cannot pass all the vertex shader's outputs.
    It passes the triangle record's index in place of its flat rows (graphics_shader_vertex.c). */
 void port_shader_few_parts(int few);
-/* One over a constant in two parts, a list of two floats, for a whole number k over the constant with no division
-   (port_over_constant): k times the first is exact, and k times the second added to it gives the nearest float to the
-   quotient. It holds for every k from 0 to the constant; over 127 and 32767 also for one more and for those below 0;
-   over 127.5 for the halves (host/fraction_test.c tries each) */
+/* Each pair of floats lets port_over_constant compute k divided by a constant without division.
+   Multiplying k by the first float gives an exact result. Adding k times the second gives the
+   nearest float to the quotient.
+   For 255, 63, 31, 15 and 65535, k is any integer from 0 through the divisor.
+   For 127, k runs from -128 through 128. For 32767, it runs from -32768 through 32768.
+   For 127.5, k runs from -127.5 through 127.5 in steps of 0.5.
+   host/fraction_test.c checks every value in these ranges. */
 #define PORT_OVER_255 0x1.0p-8f, 0x1.010102p-16f
 #define PORT_OVER_63 0x1.04p-6f, 0x1.041042p-18f
 #define PORT_OVER_31 0x1.08p-5f, 0x1.08421p-15f
@@ -99,9 +102,13 @@ struct port_shader_key
 	   ripples), four bits each: the shader takes those parts as signed numbers. A texture's own image has them so
 	   already */
 	DWORD signs;
-	/* 1: a shader of the lighter way (graphics_shader_light.c). Then depth is 1 where the depth buffer holds the other
-	   kind of depth and the shader writes it (port_vulkan_depth_over); fixed is the kind of the stage's image, or
-	   PORT_FIXED_SET and the rest for a read made by hand; blend, depth_read and first_lane are 0 */
+	/* 1 selects the lighter shader (graphics_shader_light.c).
+	   For a draw that uses depth, depth is 1 when the draw uses z and the buffer holds reciprocal w,
+	   or the draw uses w and the buffer holds z. The shader then writes the converted depth
+	   (port_vulkan_depth_over). Otherwise depth is 0.
+	   fixed gives the stage's image kind when the card samples it. When the shader reads the texels
+	   itself, fixed holds PORT_FIXED_SET and the other sampling settings.
+	   blend, depth_read and first_lane are 0. */
 	int light;
 	/* 1: the draw's blue goes to the image of the depth buffer's stencil bytes, which has one channel (the first:
 	   vulkan/stencil_bytes.h) */

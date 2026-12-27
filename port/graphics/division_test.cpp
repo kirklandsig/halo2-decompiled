@@ -385,7 +385,10 @@ static void level_corner(draw_numbers const &d, corner_of &c)
 	}
 }
 
-/* a corner of a draw by two dot products of a texel, whose places are to be texel boundaries */
+/* Sets the corner coordinates so two dot products aim at texel boundaries.
+   Stage 0 reads a vector from the first texture. Its dot products with the
+   coordinates of stages 1 and 2 give the two coordinates for the flat
+   texture read at stage 2. */
 static void product_corner(draw_numbers const &d, corner_of &c)
 {
 	/* Divisors used by port_dot_vector for each byte or byte pair. */

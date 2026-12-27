@@ -199,7 +199,13 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
 
 
 def finish(desktop, env, mark, images, ended, patience, out, said):
-    """asks the program to end; what it took, or "left" """
+    """Ask the program to exit and return how the wait ends.
+
+    Return "itself" if the run ends before a window close request is
+    confirmed, or "window" if it ends during the wait after confirmation.
+    Otherwise send Ctrl+C to any remaining port programs. Return
+    "interrupt" if the run ends during that wait or "left" if it does not.
+    """
     def ask(name, command):
         """Run a Wine command on this desktop and return its output.
         Give it a separate mark so processes() ignores it. The launcher

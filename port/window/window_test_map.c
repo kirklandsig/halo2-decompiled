@@ -87,7 +87,8 @@ static int has(const struct port_window_map *of, int element, const struct port_
 	return 0;
 }
 
-/* Return true if the button has exactly the listed keys. Supply distinct names separated by spaces. */
+/* Return true if the button has exactly the listed inputs. Separate the
+   names with spaces. Each name must select a different input. */
 static int just(int element, const char *names)
 {
 	int count = 0;

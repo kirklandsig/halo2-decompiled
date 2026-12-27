@@ -155,7 +155,8 @@ class Probe:
         return over
 
     def seconds(self, count, each):
-        """The same for COUNT real seconds, what a view's turn goes by."""
+        """Return a function that runs EACH at every check and returns True after COUNT real seconds.
+        The player's view turns according to real time."""
         start = self.now
 
         def over():

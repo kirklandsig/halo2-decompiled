@@ -144,8 +144,9 @@ def drive_directories(proot):
 
 
 def drive_summary(proot):
-    """What a run left in each console drive's folder under its root, in files and bytes; another folder's drive is only
-    named."""
+    """Summarize the files and bytes in each one-character directory under the run root.
+    If an environment variable maps that drive elsewhere, list the variable instead of the totals.
+    A drive with no directory under the run root does not appear."""
     parts = []
     for letter in drive_directories(proot):
         if os.environ.get("HALO2_PORT_DRIVE_" + letter.upper()):
@@ -238,8 +239,11 @@ def keep_streams(out, streams):
 
 
 def remove_run_files(proot, before, extra=()):
-    """Deletes the drives a run made (about 1.5 GB each time: caches, saves, preferences) and the files of extra, its picture
-    and the counts; returns the words for it."""
+    """Try to remove the drive folders the run created and the extra files the caller supplies.
+    The drives hold about 1.5 GB of caches, saves and preferences. The extra files are the
+    picture and its counts. Ignore removal errors. The returned message lists every drive
+    selected for removal and mentions the picture if at least one extra file was removed.
+    Return an empty string if there is nothing to report."""
     gone = []
     for n in run_made_folders(proot, before):
         shutil.rmtree(os.path.join(proot, n), ignore_errors=True)

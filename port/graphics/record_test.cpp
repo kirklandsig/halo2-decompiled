@@ -115,8 +115,9 @@ __declspec(noinline) static void write_vertex_data(long slot)
 	D3DDevice_EndPush(push + VERTEX_WORDS);
 }
 
-/* Writes an invalid push buffer header followed by a zero. With the low bit set in the header, the recorder
-   counts the rest of the block as unread, including the header and the zero. */
+/* Writes an invalid push buffer header followed by a zero. The header has its low bit set.
+   It also claims 1,165 data words when only one follows. Either condition makes the recorder
+   count both the header and the zero as unread. */
 __declspec(noinline) static void write_odd(void)
 {
 	struct port_device_words *device = push_device();

@@ -11,8 +11,8 @@ The bridge also handles four special cases.
 
 - A missing constructor or destructor variant can jump to the other variant if the source has no
   virtual bases. C1 and D1 are the complete-object variants, C2 and D2 the base-object variants.
-- A Linux virtual function table starts with two unused words. Each slot jumps through the
-  corresponding slot in the port's table.
+- The bridge puts two zero words before the function slots in each Linux virtual function table
+  it generates. Each slot points to code that jumps through the corresponding slot in the port's table.
 - Data symbols take their Linux names in the object copies (Renames.data).
 - A Microsoft-named C++ call from the port can jump to the function the game uses. This lets both
   use the same library to allocate and release memory. A competing port definition becomes local
@@ -285,7 +285,9 @@ class Bridge:
     # ---- the check: how the game file that calls a name declares it
 
     def share_out(self, to_check):
-        """[(game file, the candidates checked in it)]: each time the file that calls the most of those left."""
+        """Return pairs of game files and the candidates to check in each file.
+        Repeatedly choose the file that references the most remaining candidates and assign them to it.
+        Record a refusal for each candidate that no built game file references."""
         callers = dict((c, set(self.game_file[o] for o in self.game_refs[c.name] if o in self.game_file)) for c in to_check)
         left, units = list(to_check), []
         while left:
@@ -354,10 +356,12 @@ class Bridge:
 
     def read_check(self, listing, file, wanted):
         """Read the compiler's classification of each candidate from the assembly listing.
-        Return a map from candidate to (file, values). The four values give the calling
-        convention or data code, the argument or variable size in bytes, whether the
-        function returns a class or union, and a final 1. The data entry has 0 in the
-        third position. Use (file, "not classified") if four values cannot be read."""
+        Return a map from candidate to (file, values). Each record has four words.
+        The first three give the calling convention or data code, the argument or variable
+        size in bytes, and whether the function returns a class or union. For data the
+        third word is 0. The fourth word is always 1. It counts toward the record length
+        but plays no part in the decision. Use (file, "not classified") if four values
+        cannot be read."""
         got = dict((c, (file, "not classified")) for c in wanted)
         text = listing.read_text(errors="replace")
         for m in re.finditer(r"^port_link_abi_check_(\d+):.*\n(?=((?:.*\n){1,7}))", text, re.M):

@@ -4,10 +4,11 @@
    report of a fault. Plain C, built with this folder's RUNTIME_CC
    (build_test.py) on Linux and probe.py's WINDOWS_PORT_CC on Windows.
 
-   A Windows program takes the C library's names from the runtime's host layer
-   (port/runtime/windows), so only the end and the report have a part for
-   Windows here. Like every host file it imports no call of the system's that
-   the game's objects define too (docs/how_it_works.md, "On Windows: the host side"). */
+   A Windows program gets the C library's names from the runtime's host layer
+   (port/runtime/windows). Windows has its own code here for retrying file
+   replacement, ending the program and reporting faults. Like every host file,
+   it imports no system call that the game's objects also define
+   (docs/how_it_works.md, "On Windows: the host side"). */
 
 #ifdef PORT_ONLINE_NATIVE
 

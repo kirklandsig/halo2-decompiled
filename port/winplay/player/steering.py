@@ -104,7 +104,9 @@ class Steering:
                      words.format(left="%.2f" % left, reads="%d reads" % reads), **extra)
 
     def gained_on(self, goal, before, after, reads):
-        """(how much nearer a push of READS reads came to GOAL, how much a free walk would have)"""
+        """Return the actual and expected gains in horizontal distance toward GOAL over READS gamepad reads.
+        For a free walk, use rate_best with a minimum of 0.01 per read. Cap the expected gain at
+        the starting distance to GOAL. Unlike pace(), this estimate ignores walk_rate."""
         away = flat(before, goal)
         return away - flat(after, goal), min(away, reads * max(self.rate_best, 0.01))
 

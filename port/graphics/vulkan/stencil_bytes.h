@@ -8,8 +8,9 @@
    So a depth buffer's image can have another beside it, with a byte for each pixel. The stencils move
    there for such a draw (port_vk_stencils_part) and stay until something needs them in their own place: a
    stencil test, a clear of some of them or a copy to the memory (port_vk_stencils_join). The depth buffer
-   read as colors takes them from where they are (port_vk_depth_words). All of this is recorded for the
-   card, with no wait.
+   read as colors takes them from where they are (port_vk_depth_words). The card copies the bytes
+   without making the caller wait for the copy. Growing the shared buffer can require a wait for
+   earlier commands.
    Part of graphics_vulkan.c. */
 
 /* whether a blend factor can be had where the image has blue alone, as its first channel: not one that takes the
@@ -93,8 +94,10 @@ static int port_vk_stencils_make(struct port_vulkan_image *depth)
 	return 0;
 }
 
-/* Records a copy of the stencils between the two images, through the buffer of card_words.h: from the depth
-   buffer's image to the bytes' (apart set) or back. */
+/* Records a stencil copy through the shared buffer in card_words.h.
+   With apart set, the separate image receives the current stencil bytes.
+   Otherwise they return to the depth buffer. Returns 1 if the copy is
+   recorded and updates stencils_apart to identify the destination. */
 static int port_vk_stencils_move(struct port_vulkan_image *depth, int apart)
 {
 	struct port_vulkan_image *from = apart ? depth : depth->stencils, *to = apart ? depth->stencils : depth;

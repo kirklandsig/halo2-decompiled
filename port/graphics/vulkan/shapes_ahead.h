@@ -19,8 +19,10 @@
      level's take their places. Among them are open shapes (port_vk_open_shape), of which a draw takes one at once and
      asks for its own.
 
-   A draw that needs a pipeline for the first time asks the list (port_vk_shapes_take). One that is made it takes.
-   Without an open shape to draw with, it waits for one in a thread's hand or makes one not begun itself.
+   A draw takes a ready pipeline from the list (port_vk_shapes_take). If its pipeline is missing,
+   it can draw with an open shape and ask a worker to build its own pipeline. Without an open shape,
+   the draw waits if a worker is already building the pipeline. Otherwise it cancels any pending
+   request and builds the pipeline itself.
    The tables of shapes and of pipelines are the drawing thread's alone: the other threads only fill the list, under
    a lock of its own and never the backend's. HALO2_PORT_SHAPES_WAIT=1 (tests and timing) waits for the file's shapes
    at the start and the game's own at the clear. */
@@ -72,7 +74,7 @@ static struct
 	int level;                           /* one of the level's (a file's that the level's materials have too, as well) */
 	VkPipeline pipeline;
 	uint64_t second, shown;              /* when it came on the list (port_vk_pipelines_give_back) */
-	int asked;                           /* a draw asked for it and has not had it: its time counts from when it is made */
+	int asked;                           /* a draw requested it. Its age starts when port_vk_pipelines_held first counts it as ready. */
 	uint32_t open_shape_hash;            /* file entries only (port_vk_level_known) */
 	struct port_vk_shape_record const *record;
 } port_vk_shapes[PORT_VK_SHAPES_ROOM + PORT_VK_OWN_ROOM + PORT_VK_LEVEL_ROOM + PORT_VK_ASKED_ROOM];
@@ -654,8 +656,10 @@ static void port_vk_shapes_no_more(void)
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 
-/* the threads ended (after the shape in each one's hand) and what no draw
-   took destroyed: the backend's end, before its shaders and passes go */
+/* Stops the workers and destroys pipelines that no draw took before the backend
+   releases its shaders and passes. Each worker finishes its current shape first.
+   If the device hangs and workers remain stuck after two seconds, detach the
+   threads and skip the call to port_vk_shapes_level_off. */
 static void port_vk_shapes_stop(void)
 {
 	int i;

@@ -20,7 +20,8 @@ bool __fastcall matchmaking_hopper_verify_common(s_matchmaking_hopper *) { retur
 byte __fastcall matchmaking_hopper_verify_players(s_matchmaking_hopper *) { return true; }
 s_multiplayer_level_entry *__fastcall level_find_multiplayer_map(long map_id) { return map_id == MAP ? &level : NULL; }
 
-/* The file names the same map all the way. */
+/* Fill the map block and return true to report a successful read.
+   Every entry names the same map. The reported count can exceed the number of entries. */
 bool __fastcall file_ref_read(s_file_location *, dword, void *buffer, bool)
 {
 	s_matchmaking_hopper_map_block *block = (s_matchmaking_hopper_map_block *)buffer;

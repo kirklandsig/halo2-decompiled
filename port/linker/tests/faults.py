@@ -1,9 +1,11 @@
-"""Check stand-ins for missing functions and globals, fault reports, stack limits and timeouts for port/link/link_test.py.
+"""Check stand-ins for missing functions and globals, fault reports, stack limits, timeouts and ELF object data for port/link/link_test.py.
 
 Start with Calls for the three ways to link and run sources/calls_test.cpp.
 check_calls tests returning stand-ins. check_first_missing tests a stand-in that stops the program.
 check_fault starts the fault cases. check_time_limit tests a running thread and a waiting one.
-check_runtime_overflow and check_run_order use sample reports. check_stack_limit runs a shell."""
+check_runtime_overflow and check_run_order use sample reports. check_stack_limit runs a shell.
+For ELF objects, start with check_elf_sections for section indexes, alignment and offsets.
+check_rela_offsets tests offsets stored in relocation entries."""
 
 import functools
 import re
@@ -241,10 +243,11 @@ def check_chain(calls):
 
 
 def check_overflow(calls):
-    """A stack overflow on a thread with an alternate signal stack is reported whole, its stack words from the page past the
-    missing one, and without such a stack the program still ends by the signal, with no report. A call at a page's first byte
-    writes into the page below the stack pointer's: the stack's place is random, so the program runs until one ends so, 600
-    times at most."""
+    """Check how the program reports a stack overflow with and without an alternate signal stack.
+    With one, the handler gives a full report. It reads stack words from the page after the missing page.
+    Without one, the signal ends the program without a report.
+    When the stack pointer is at the first byte of a page, a call pushes its return address into the page below.
+    The stack starts at a random address. Try up to 600 runs to catch an overflow at that boundary."""
     link, faults, edge, runs = calls.link, [], False, 0
     while not edge and runs < 600 and not faults:
         status, text = calls.run("stop", "overflow")

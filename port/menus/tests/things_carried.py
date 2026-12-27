@@ -381,9 +381,10 @@ def a_bomb_that_lies_about_ignores_the_other_sides_touch():
 
 @check
 def a_round_goes_on_while_somebody_has_a_flag():
-    """{game extends N}: a made-up round that goes on past its time with setting 0x33 or 0x3c for as long as somebody
-    has the thing, and ends five seconds after nobody has it or stands near it; one that ends with its time without the
-    setting; and ones that do the other thing."""
+    """Check that {game extends N} detects both missing and unwanted overtime.
+    Setting 0x33 for flags or 0x3c for bombs enables overtime. The round continues while a player
+    carries the flag or bomb or can pick it up. It ends five seconds after both conditions cease.
+    With overtime off, the round ends when its time runs out. The faulty games reverse the setting."""
     for engine, setting in ((CTF, 0x33), (ASSAULT, 0x3c)):
         # Only the eligible side can keep the round alive, and the boundary itself is out of reach.
         field = MadeUpField(engine, {}, [(0.0, 0.0), (0.0, 0.0)], {})

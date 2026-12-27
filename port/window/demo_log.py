@@ -50,7 +50,8 @@ FRAMES_FILE = "frames.tsv"
 
 
 def read_stream(path, began):
-    """Read the full stream one byte per character, returning None for an older or unreadable file."""
+    """Read the full stream as Latin-1 and convert line endings to newlines.
+    Return None for an older or unreadable file."""
     try:
         if path.stat().st_mtime < began:
             return None
@@ -61,7 +62,8 @@ def read_stream(path, began):
 
 def log_text(log, began=0.0):
     """Return (log text, files used to restore truncated streams).
-    Read each byte as one character. Ignore stream files older than began.
+    Read the log and streams as Latin-1 and convert line endings to newlines.
+    Ignore stream files older than began.
 
     For the link's log, the full file's advertised tail must occur exactly
     once in the log. For Windows, the full file must end with the text

@@ -1,6 +1,6 @@
 """Check the app's Java calls and constants against its minimum Android API.
-Also check that the game surface and touch overlay read the display cutout
-insets and that the game activity sets margins."""
+Also check that Play.java and Overlay.java refer to displayCutout()
+and that Play.java refers to setMargins()."""
 
 import os
 from pathlib import Path

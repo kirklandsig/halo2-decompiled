@@ -162,8 +162,12 @@ static void placeholder_textures(void)
 /* lightmap_palettes_load: the map's palettes, then lightmap_palette_select and lightmap_palette_get_color */
 static void lightmap_palettes(void)
 {
-	/* three 256-colour palettes in the device's memory (the game's tag
-	   data lives in its physical memory and is read at | 0x80000000) */
+	/* Build three 256-color palettes in device memory. The game's tag data
+	   lives in physical memory. Set the high address bit with | 0x80000000
+	   to read it. Each color holds the palette number in the high 16 bits
+	   and the entry number in the low 16 bits.
+	   The lightmap tag uses a separate encoding. Its low 16 bits select
+	   instance 5. The palette lookup uses only the low byte of the entry. */
 	D3DTexture *store = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, k_device_format_color, D3DRTYPE_TEXTURE);
 	dword base = store->Data | 0x80000000;
 	for (int i = 0; i < 3 * 256; i++)
@@ -195,9 +199,11 @@ static void lightmap_palettes(void)
 	D3DResource_Release(store);
 }
 
-/* Checks that push_buffer_reserve gets fresh space past the buffer limit,
+/* Check that push_buffer_reserve gets fresh space past the buffer limit,
    refuses a request for 0x800 words and handles 5,000 successive reservations.
-   Each repeated request is for 0x2e words, as in effect_sprite_draw_quad. */
+   Each repeated request is for 0x2e words, as in effect_sprite_draw_quad.
+   Check that the word just past the requested space is writable too.
+   EndPush still receives the pointer just past the requested words. */
 static void push_buffer_space(void)
 {
 	dword *push = NULL;

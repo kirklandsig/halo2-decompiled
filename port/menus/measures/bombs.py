@@ -137,8 +137,11 @@ def plant_bomb(probe, walker, me, side, first, asks):
 
 
 def wait_for_blast(probe, me, side, planted, points, more):
-    """SIDE's bomb, PLANTED as plant_bomb says or gone before that was seen, goes off after its fuse: MORE points beside
-    the POINTS its planter had."""
+    """Wait for SIDE's bomb to go off and return verdicts on the blast and the planter's score.
+    PLANTED is the pair from plant_bomb or None if the probe misses the planting.
+    The bomb must leave play. If the probe misses the planting, it also needs
+    a gain of MORE points as evidence of the blast. Check the gain against
+    the planter's original POINTS in either case."""
     late, state = probe.now + BLAST_SECONDS, slot_state(probe, side)[0]
     while planted and state & FLAG_AWAY and probe.now < late:
         yield probe.ticks(2)

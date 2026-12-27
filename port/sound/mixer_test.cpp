@@ -312,8 +312,10 @@ static void short_packets()
     queue.stream->Release();
 }
 
-/* A flush that lets the envelope fall first gives the packet back 512 frames
-   later, and one for this moment at the next call. */
+/* Tests when a timed flush returns the packet. One release step delays
+   the return by 512 frames. The volume stays steady because the amplitude
+   envelope is off. A flush without a release returns the packet at the
+   next call. */
 static void timed_flush()
 {
     WAVEFORMATEX wave = pcm(16, 1, 48000);

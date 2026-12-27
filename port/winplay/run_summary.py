@@ -76,9 +76,9 @@ def thread_lines(lines):
 def summarise(run_dir, settings, places, letters, script_steps, status, harness_stop, reader_lines, started,
               launched, progress, code=None, record=None):
     """Build the report summary from the run's output, exit status and frame progress.
-    reader_lines holds (time, text) pairs from stderr and the live gamepad. Run seconds start when the
-    harness reads the call to main (started), or at process launch (launched) if that line never arrives.
-    progress holds (run second, frame number) pairs."""
+    reader_lines holds (time, text) pairs from stderr, including the runtime's gamepad notes.
+    Run seconds start when the harness reads the call to main (started), or at process launch
+    (launched) if that line never arrives. progress holds (run second, frame number) pairs."""
     outs, errs = output(run_dir, "stdout.txt"), output(run_dir, "stderr.txt")
     origin, notes = started or launched, dict((s["line"], s["note"]) for s in script_steps)
     pad, said, steps = [], [], timed_steps(reader_lines)

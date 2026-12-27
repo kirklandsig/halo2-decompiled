@@ -109,8 +109,10 @@ const unsigned port_read_time = 8;
 const unsigned port_read_least = 64;
 void port_read_anew(void);                 /* a new frame: every socket may be read again */
 
-/* what others can make this machine send or play is limited: most at once,
-   and one more for every time milliseconds */
+/* Limits how often other machines can make this one send or play
+   something. port_allowed returns true and spends one unit if any
+   remain. Otherwise it returns false. The allowance holds at most
+   most units and regains one every time milliseconds. */
 struct port_allowance
 {
 	unsigned used;

@@ -169,8 +169,8 @@ static long compare_fitted_area(const drawing &area, unsigned int width, unsigne
 	return wrong;
 }
 
-/* the window's surface against the frame fitted into it (above), or -1
-   when the surface cannot be read */
+/* Return the number of pixels that differ from the frame fitted to the
+   window's surface. Return -1 if the surface cannot be read. */
 static long compare_fitted(unsigned int width, unsigned int height, unsigned int pitch)
 {
 	struct port_window_status status;
@@ -263,9 +263,10 @@ static bool window_is(unsigned int width, unsigned int height)
 	return status.width == width && status.height == height;
 }
 
-/* the last frame the renderer drew, read back before its hand-over,
-   against the frame fitted into it (compare_fitted_area, near pixels
-   counted apart); -1 when none was read */
+/* Return the number of pixels that differ from the fitted frame in the
+   renderer's last drawing. The test reads the drawing before display.
+   If near is supplied, count the rounding differences allowed by
+   compare_fitted_area separately in *near. Return -1 if no drawing was read. */
 static long compare_drawn(unsigned int width, unsigned int height, unsigned int pitch, long *near)
 {
 	const drawing area = read_renderer();
@@ -399,7 +400,8 @@ static void renderer_player_sizes()
 	TEST_CHECK("renderer", "an odd size (1001 x 777)", window_is(1001, 777) && shown_right(320, 240, 320 * 4, false));
 }
 
-/* a change of size in a frame's events: the frame again at once */
+/* Check that the window redraws the current frame immediately after a
+   size change, a renderer device reset or a reset of its drawing targets. */
 static void renderer_drawn_again()
 {
 	struct port_window_status status;

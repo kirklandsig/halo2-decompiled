@@ -115,9 +115,10 @@ static void port_evdev_drop_unmet(void)
 	port_evdev_met_count = kept;
 }
 
-/* The gamepads and joysticks met that number their buttons in a way of their own
-   and have no line, so that nobody can say which button is which: each model
-   once. The backend's thread alone uses the list */
+/* Remember each model of gamepad or joystick whose button layout we
+   cannot identify from a controller mapping or the kernel's button codes.
+   Keep one entry per model across searches. Only the backend's thread
+   uses this list. */
 static struct { unsigned int ids; int told; } port_evdev_unknown[8];
 static int port_evdev_unknown_count;
 
@@ -143,8 +144,10 @@ static int port_evdev_any(int shown)
 	return any;
 }
 
-/* says once of each why the game does not have it, after a whole search and
-   while no gamepad is plugged in, even one that waits: a wheel may always be there */
+/* Warn once about each model with an unknown button layout. Wait until
+   a search finishes with no attached gamepad, even one waiting for a port.
+   A wheel may always be present. The list retains models from earlier
+   searches, so a device may already be unplugged when the warning appears. */
 static void port_evdev_tell_unknown(void)
 {
 	const int playing = port_evdev_any(0);
@@ -283,8 +286,8 @@ static int port_evdev_is_virtual(const char *folder, const char *entry)
 	return strstr(target, "/devices/virtual/input/") != NULL;
 }
 
-/* one entry of the devices' folder, plugged in when it is a gamepad. PROGRAMS:
-   only one that a program made counts now, else only the others */
+/* Try to attach the gamepad at this directory entry. If PROGRAMS is 1,
+   consider only virtual devices. If it is 0, consider only other devices. */
 static void port_evdev_try(const char *folder, const char *entry, int programs)
 {
 	char path[1024];

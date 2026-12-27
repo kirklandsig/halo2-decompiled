@@ -13,8 +13,9 @@
    leaves it out. The listener faces +Z ("ahead") or +X ("turned"), with +Y up.
    The device is on the test clock, with the output and the channels that the
    environment names. Each voice is a 3D buffer on the bins that the game gives
-   its own, with no loss over distance. Its sound is known and no sample of it
-   is zero, so every channel of every frame shows the gain it was given.
+   its own. Distance does not reduce the level except in the test with an
+   infinite maximum distance. The sound is known and no sample of it is zero,
+   so every channel of every frame shows the gain it was given.
 
    With no MODE a sound of 0.1 s plays at each of the positions below in turn,
    with 0.1 s of silence after it. MODE is one of these:
@@ -189,10 +190,12 @@ static int play_moving(LPDIRECTSOUND device, enum play_mode kind)
     return 1;
 }
 
-/* "pacing": one voice through the positions, round and round. It begins 0.1 s
-   after the device, so that the device's frame is not the voice's age. A move
-   is made as the game makes it, deferred, with a commit before every work
-   call. */
+/* Plays one voice through the positions repeatedly at the intervals in pace.
+   Returns 1 after the run. Returns 0 if the total duration or position count
+   differs from its declared value or the buffer cannot be created.
+   Playback begins 0.1 s after the device starts so the device's frame number
+   differs from the voice's age. As in the game, each move is deferred and
+   the device commits the settings before every work call. */
 static int play_pacing(LPDIRECTSOUND device)
 {
     unsigned at = 0, total = 0, moves = 0;

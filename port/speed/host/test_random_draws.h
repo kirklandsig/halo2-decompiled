@@ -255,8 +255,12 @@ static DWORD test_outputs(int alpha)
 	return out;
 }
 
-/* a program of one to four stages: any (WAY 3), any with a plain last step (2),
-   or with it products of texels and colours, as the game's lights are (0, 1) */
+/* Builds a color program with one to four stages and a final calculation.
+   Ways 0 and 1 multiply texels and colors in R0 as the game's lights do.
+   The second stage sometimes adds a texel to the first product instead.
+   Ways 2 and 3 choose random inputs and outputs for each stage.
+   Ways 0 through 2 use a simple final calculation based on R0.
+   Way 3 chooses the final inputs at random. */
 static void test_random_program(void)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;

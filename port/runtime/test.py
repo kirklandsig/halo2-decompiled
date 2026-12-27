@@ -218,7 +218,8 @@ def compile_object(command, source, obj, log):
 
 
 def build_runtime(log):
-    """the runtime's objects"""
+    """Compile every .c file directly in the runtime folder for Linux.
+    Return the object file paths in source name order."""
     folder = tools.OUT / "obj"
     folder.mkdir(parents=True, exist_ok=True)
     return [str(compile_object(RUNTIME_CC, source.relative_to(ROOT), folder / (source.stem + ".o"), log))
@@ -263,7 +264,10 @@ class Outcome:
 
 
 def run_family(name, test, runtime, log):
-    """One family's test: an Outcome. runtime: its objects."""
+    """Build and run one Linux test family and return its Outcome.
+    runtime supplies the runtime object files. If the build fails, return
+    an Outcome with built set to False. Otherwise check that the program
+    refuses unsafe folders before running the family's test cases."""
     source = tools.RUNTIME / test
     program = tools.OUT / source.stem
     try:
@@ -297,7 +301,11 @@ def run_family(name, test, runtime, log):
 
 
 def run_once(test, program, data, env, shows, extra, outcome, log):
-    """one run in a fresh folder: its output. Removes the old folder and all its files."""
+    """Run one Linux test case and return its standard output.
+    Remove the old folder and all its files before starting the program.
+    Record the checks, unexpected exit status and missing completion line
+    in outcome. If the case needs a small disk and none is available,
+    record a note and return an empty string without running the case."""
     mode, small = extra.get("HALO2_PORT_TEST_MODE"), None
     if "SMALL" in extra.values():
         if not tools.small_disk():

@@ -53,15 +53,20 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
    sampling rule in port_gamepad_device. Only the latest stick positions
    are kept. */
 int PORT_HOST_CALL port_gamepad_state_read(int port);
-/* The film player's word that a film is shown from now on (1) or no more
-   (0). A film ends at Start, Back or one of the eight analog buttons that
-   is down, and on the console a press that was over before the film began,
-   or while the game read no gamepad behind it (a map being copied), was
-   never seen. The runtime keeps such a press for the game's next read
-   (port_gamepad_set_state), so here it is forgotten; a button that is
-   still held counts, as on the console.
-   port_gamepad_forgotten says how often that has been done, for a source
-   that keeps presses of its own (port/window/window_player.c). */
+/* Tell the runtime when a film starts (1) or ends (0).
+   Starting a film clears pending presses on all ports. During a film,
+   a read also clears them on all ports if more than a second has passed
+   since the film started or that port was last read, whichever is later.
+   Ending a film does not clear them. A button still held counts.
+
+   Start, Back or any of the eight analog buttons can end a film.
+   On the console the game misses a press that ends before the film
+   starts or while the game copies a map without reading the gamepads.
+   Normally port_gamepad_set_state keeps such a press for the next read.
+
+   port_gamepad_forgotten returns the number of times the runtime clears
+   pending presses. An input source that keeps its own presses can use
+   this count, as port/window/window_player.c does. */
 void PORT_HOST_CALL port_gamepad_film(int shown);
 unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
 /* Lists the buttons the game sees as held and returns their count, even
@@ -129,8 +134,9 @@ int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const uns
    Initially the numbers match. When the keyboard has its own port,
    the first Start or A press at the title can swap two players so the
    one who pressed it becomes player one. Presses during films do not
-   count. Scripts keep their own order. Other calls here take the
-   claimed port. */
+   count. Scripts keep their own order. Calls that take a port number
+   use the claimed port except for port_gamepad_tilt, which takes the
+   game's port. */
 int PORT_HOST_CALL port_gamepad_seat(int port);
 /* How far the view turns with a phone that its player tilts, for mouse_look.cpp:
    the turn that came with the game's last read of the first player's port, in

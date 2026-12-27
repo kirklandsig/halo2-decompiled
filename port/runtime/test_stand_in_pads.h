@@ -281,7 +281,8 @@ static void lay_down(stand_in *pad, const kind *k, const char *folder, int index
 
 static XINPUT_STATE g_state;
 
-/* Return true if only the expected control is active, or all are at rest for a null act. */
+/* Return true if only the expected control is active.
+   A null pointer or an act marked NOTHING requires all controls to be at rest. */
 static bool is_act(const act *one)
 {
 	const int stick_rest_limit = 400;

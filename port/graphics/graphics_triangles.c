@@ -203,12 +203,15 @@ int port_primitive_culled(D3DPRIMITIVETYPE primitive)
 		primitive == D3DPT_QUADLIST || (int)primitive == PORT_PRIMITIVE_QUADSTRIP;
 }
 
-/* with D3DRS_TWOSIDEDLIGHTING on, a triangle seen from its back takes the
-   back's colours (outputs 7 and 8). The front is the side that turns the
-   way D3DRS_FRONTFACE names: 0x900 (the game's) clockwise, 0x901 the other
-   way. The turn is the cull's own, before any cut: a corner behind the eye
-   (w below 0) turns the window's area round once, so the cut's pieces have
-   the side the whole triangle has */
+/* Replace the color and specular color at all three corners of a
+   back-facing triangle with the back colors from outputs 7 and 8.
+   The caller enables this step when D3DRS_TWOSIDEDLIGHTING is on.
+   D3DRS_FRONTFACE selects the front face. The game uses 0x900 for
+   clockwise. The other setting, 0x901, selects counterclockwise.
+   Use the same signed area as the cull, but determine the face before
+   clipping. Each corner behind the eye (w below zero) reverses the sign
+   of the projected area. Correct for each reversal so the pieces after
+   clipping all use the colors of the original face. */
 static inline __attribute__((always_inline)) void port_triangle_side(struct port_triangle *out,
 	struct port_vertex_out const *a, struct port_vertex_out const *b, struct port_vertex_out const *c)
 {

@@ -44,7 +44,9 @@ static void prepare_target_read(void)
 	plain_program(1, SHOW_TEXEL);
 }
 
-/* Draw the target and check both clears, repeating the left half if it was copied to the right. */
+/* Draw the target and return true if every pixel matches the two clears.
+   The expected pattern repeats every source_width pixels. Use 32 when the left half is copied to the
+   right and 64 when the whole target is read. */
 static inline __attribute__((always_inline)) bool draw_cleared_target(int source_width)
 {
 	glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
@@ -817,10 +819,12 @@ static void average_neighbors(D3DTexture *from, D3DSurface *to)
 	D3DDevice_End();
 }
 
-/* A picture averaged again and again, as the game's glow is. A ramp of 64 columns, each a step brighter than the one before,
-   goes to and fro between two targets. A pixel's mean always lies halfway between two steps, and is rounded down, so the
-   ramp stays as it was. Rounded up, each pass would make it a step brighter. (The columns that the last one, which has no
-   neighbor, has reached by then are not compared) */
+/* Check that repeated averaging keeps a brightness ramp within one step per channel of its original values.
+   The game's glow uses repeated averaging. Here two targets take turns holding 64 columns, each one step
+   brighter than the previous column. Each pixel gets the average of itself and its right neighbor.
+   Rounding the halfway value down preserves the ramp. Rounding it up adds one step on each pass.
+   The last column has no right neighbor. Its effect can spread one column to the left per pass, so the
+   test skips the last AVERAGE_PASSES columns. */
 static void test_picture_averaged_often(void)
 {
 	D3DTexture *textures[2];

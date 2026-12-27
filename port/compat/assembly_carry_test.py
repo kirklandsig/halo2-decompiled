@@ -46,7 +46,9 @@ READS = re.compile(r"(cmp|test|u?comis\w|j\w+|bt|prefetch\w*|f\w+|nop|ret|mul|di
 
 
 def effect(line):
-    """(registers an instruction reads, registers it writes)."""
+    """Return the sets of registers the search treats as read and written.
+    Count a partial register as its whole register. Treat a call as overwriting
+    eax, ecx, edx and the eight xmm registers. Ignore pushes."""
     word, _, rest = line.strip().lower().partition(" ")
     operands = [o.strip() for o in rest.split(",")] if rest else []
     found = [{FULL[name] for name in REGISTER.findall(o)} for o in operands]

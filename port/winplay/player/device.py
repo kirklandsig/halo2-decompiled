@@ -164,7 +164,7 @@ class DeviceAnswer(Pushes):
         return bool(r) and flat(r["point"], r["flag"]) <= self.near_flag
 
     def usable(self, r):
-        """Return True if power is 1.0 and no known flag blocks use.
+        """Return True if power is 1.0 and neither the sampled group flags nor the device flags block use.
         Return None if the power is unknown. Ignore missing flags."""
         if self.power is None:
             return None
@@ -273,7 +273,9 @@ class DeviceAnswer(Pushes):
                    "the device: the action button (%.2f from the control's centre)" % flat(r["point"], r["centre"]), notes=2)
 
     def go(self, view, pad, now, second, r):
-        """The walk to the stand point; False once the player is there."""
+        """Walk toward the stand point and return True while moving or when giving up.
+        Return False when the player can turn to face the control. This happens at the
+        stand point or when the player is blocked within reach on the intended side."""
         p, centre, stand = r["point"], r["centre"], self.stand_point(r)
         yaw, left = angles(r["direction"])[1], flat(p, stand)
         if self.best is None or left < self.best - 0.2:

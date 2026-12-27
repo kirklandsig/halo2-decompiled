@@ -112,9 +112,11 @@ static inline __attribute__((always_inline)) int port_stream_mode_of(char const 
    last vertex index that fits all the attributes. Each vertex then reads
    only its attributes. The other registers keep the values from the
    vertex data calls, as they do in port_stream_registers.
-   HALO2_PORT_STREAM_PLAN: unset or 1 the plan, 0 port_stream_registers at
-   every vertex, "check" both at every vertex, the registers
-   compared bit for bit (the differences counted and noted). */
+   HALO2_PORT_STREAM_PLAN selects the reader. Unset or 1 uses the plan.
+   0 uses port_stream_registers. "check" uses both readers for each vertex
+   we read and compares the registers bit for bit. We count and report
+   differences. Reusing an earlier result skips both readers unless
+   HALO2_PORT_VERTEX_PLAN=check asks us to run that vertex again. */
 struct port_stream_read
 {
 	BYTE const *first;      /* the attribute in the draw's vertex 0 */
@@ -720,16 +722,17 @@ static int port_stream_all_within(UINT count, UINT start, WORD const *indices)
 	return (unsigned long long)port_graphics.index_base + most <= port_stream_last;
 }
 
-/* a draw through indices by its different vertices: each is run once, a
-   block at a time, and the draw names them by their numbers in that order;
-   the other way copies a vertex's result each time it is named again (152
-   bytes, and a look at each copy at every later step). The table has, for
-   each index, the draw that named it last (its upper 16 bits) and the
-   vertex's number (a draw has 65,536 different ones at most).
-   HALO2_PORT_VERTEX_NAMED: unset or 1, so; 0, the copies. Used where the
-   block's attributes are read into the rows, no check runs a vertex again
-   and the draw's triangles may be made from its different vertices
-   (port_target_places_on) */
+/* A named draw runs each distinct index once in blocks and gives each
+   result a number in order of first use. The triangles refer to those
+   numbers. The other path copies all 152 bytes of a result each time
+   the index repeats. Each later step then visits every copy.
+   HALO2_PORT_VERTEX_NAMED allows named draws when unset or 1. Set it
+   to 0 to use copies. A named draw requires vertex reuse, direct reads
+   into rows and a target that accepts numbered vertices
+   (port_target_places_on). No check may require a second run of a vertex.
+   The table entry for each index holds the last draw that used it in
+   the upper 16 bits and the result number in the lower 16 bits.
+   A draw has at most 65,536 distinct indices. */
 static DWORD port_stream_named[PORT_STREAM_INDICES];
 static DWORD port_stream_named_draw;
 static unsigned *port_stream_order;
@@ -977,9 +980,11 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	port_graphics.vertices += count;
 	if (!count)
 		return;
-	/* a draw of a frame left out is passed over here, before its vertices are
-	   read; with a program that writes constants they are run (a later draw may
-	   read those) and only the drawing is passed over */
+	/* port_target_passed decides whether to skip this draw. Some targets
+	   still need updates in a frame we leave out. For a skipped draw,
+	   return before reading the vertices unless the program writes
+	   constants. Then run the vertices and skip only the drawing because
+	   a later draw may read those constants. */
 	passed = port_frames_fewer && port_target_passed(0);
 	if (passed && !port_program_writes_constants())
 		return;

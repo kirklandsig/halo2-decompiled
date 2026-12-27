@@ -316,12 +316,14 @@ static int reopen_served(struct serving *now)
     return open;
 }
 
-/* Wait for a whole period of the mixer's frames. While the pitch or the level
-   of a sound swings, the mixer brings 32 frames at a time (modulation.c), and
-   the wave output keeps ten writes, however short they are: whole ones leave
-   it the most to play. At the close the rest goes as it is. 0 when nothing is
-   left to play then. A host that has played all it held meanwhile is dry:
-   where it does not tell so itself, the queue counts the underrun. */
+/* Waits for a full period and returns 1 when frames are ready to send.
+   On close, send even a partial period. Return 0 when the queue drains
+   or the game abandons the thread.
+   While pitch or level varies, the mixer supplies as few as 32 frames
+   at a time (modulation.c). The wave output holds ten writes regardless
+   of their length, so full writes give it the most sound to play.
+   If the host runs dry during the wait, the queue counts the underrun
+   unless the host reports its own underruns. */
 static int wait_for_frames(struct serving *now)
 {
     uint64_t idle = count >= sound_host_period ? 0 : port_monotonic_us();
@@ -342,10 +344,14 @@ static int wait_for_frames(struct serving *now)
 }
 
 /* Drops excess queued frames under the lock once the host plays again.
-   A stalled host fills the queue until the oldest frames drop out. The remaining backlog would
-   delay every later sound for the life of the output. What lay in the queue all the time from one
-   look to the next is that backlog, but for what the usual lead needs beside the host's own part.
-   At least one host period stays. */
+   A stalled host fills the queue until the oldest frames drop out.
+   The remaining backlog would delay every later sound for the life
+   of the output.
+   Between checks, record the fewest frames in the queue and the most
+   frames the host holds. Keep enough queued frames to make up the
+   usual lead at that host level, with at least one host period left.
+   If even the lowest queue level exceeds that amount by more than
+   a quarter of the lead, drop the excess. */
 static void catch_up(struct serving *now, unsigned host_has)
 {
     if (!now->late)

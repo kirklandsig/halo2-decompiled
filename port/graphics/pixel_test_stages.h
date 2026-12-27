@@ -706,7 +706,8 @@ static void test_volume_below_nought(void)
 		drawn_as_expected("volume places below 0"));
 }
 
-/* A flat texture whose sides are no powers of two, read in texels */
+/* Check how a 5 x 3 flat texture wraps and mirrors negative coordinates on each axis.
+   Neither side is a power of two. The coordinates are in texels. */
 static void test_odd_sides_below_nought(void)
 {
 	D3DTexture *odd = D3DDevice_CreateTexture2(5, 3, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);

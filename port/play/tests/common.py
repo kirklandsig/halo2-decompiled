@@ -194,9 +194,9 @@ def kept_save_reads():
 
 
 class Waits:
-    """A driver at a goal in the sixth or seventh level, with readings the test supplies in d.s.
-    Records requests to stand, pass a goal or rest without carrying them out. The previous goal was passed
-    at tick since."""
+    """Set up a driver at a goal in level 6 or 7 with readings the test supplies in d.s.
+    The argument since gives the tick when the driver passed the previous goal.
+    Record requests to stand, pass a goal or rest without carrying them out."""
 
     def __init__(self, goal, since=100, **more):
         self.d, self.lines_sent, self.logs = a_driver()

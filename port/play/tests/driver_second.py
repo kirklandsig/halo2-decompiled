@@ -38,9 +38,11 @@ def second_pad_commands(batches, error_prefix=""):
 
 
 class Follower:
-    """The second player on a made-up floor, a look every four ticks. first(t) is where the first one is at a tick;
-    wall(a, b) whether something stops a step; own(t, at), where given, is where the second one is whatever its stick
-    says, None for no unit; plays(t) whether no scene goes on; ticks(t) the game's own count."""
+    """Simulate the second player on a floor and sample the driver every four ticks.
+    t counts elapsed simulation ticks. ticks(t) gives the game's tick count, which can go backward.
+    first(t) gives the first player's position. wall(a, b) returns True if a step from a to b is blocked.
+    If supplied, own(t, at) sets the second player's position regardless of the stick. None means no unit.
+    plays(t) returns True during play and False during a scene."""
 
     def __init__(self, first, wall=lambda a, b: False, own=None, plays=lambda t: True, faces=(0.0, 1.0, 0.0),
                  ticks=lambda t: t, **more):
@@ -437,8 +439,9 @@ def second_left_in_its_seat():
 
 @check
 def seats_for_a_comrade():
-    """Of a vehicle's seats those to board it from, and those that no player may take, do not count (flags as three
-    of the game's vehicles have them)."""
+    """Check how many seats players can use in three of the game's vehicles.
+    Bits 11 and 16 in the seat flags exclude boarding positions and seats closed to players.
+    The examples keep the other flags from each vehicle."""
     d = load_drive().Driver(lambda lines: 1, lambda: "", lambda text: None)
     for flags, seats in (((0x48014, 0x1070, 0x800, 0x800), 2), ((0x8801c, 0x10270, 0x10270, 0x800), 1),
                          ((0x8014, 0x801), 1)):

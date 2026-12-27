@@ -465,8 +465,10 @@ def view_faults(rows, sampler, specs, words, folder):
 
 
 def check_module_views(link, out, image, unlink):
-    """The test program's 'deep' run with a --sample-module file: its begin, a call a sample with what the sample holds
-    and its end. A caller that wraps the linker's own functions sees the same values."""
+    """Check what a sample module sees during the test program's 'deep' run.
+    The module gets one begin call, one call per sample and one end call.
+    Compare sample times, watched values and game time with what a wrapper around Sampler.take records.
+    Check that the wrapper around StreamLines.__init__ sees both streams."""
     if image is None:
         return passed("module views: left out (no test program)")
     specs = [spec for spec in WATCH_SPECS if spec not in WATCH_BAD]
@@ -569,7 +571,8 @@ def sample(view):
 
 def check_watch_file(link, out):
     """Check what WatchFile.look returns as the file changes and which --watch-file arguments the linker refuses.
-    A change, including a deletion, returns the full list of watches. An unchanged file normally returns an empty list.
+    After an edit, including the removal of a line, it returns all watches still listed in the file.
+    A missing or unreadable file gives an empty list. An unchanged file normally does too.
     A last line without a newline must stay the same for two reads unless the caller asks for the whole file."""
     folder = fresh(out / "watch-file")
     file, whole = folder / "looks.txt", folder / "whole.txt"

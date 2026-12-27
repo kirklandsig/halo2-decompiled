@@ -362,9 +362,10 @@ struct global_object
 };
 static global_object the_global_object;
 
-/* In stack-check mode a function writes 16 bytes to a 6-byte structure.
-   On the console the first 8 lie in the structure's own stack slots. Here
-   the bytes after the 6 are the caller's frame. */
+/* Check that a write past a local structure trips the stack check.
+   The structure takes 6 bytes. On the console its stack slots hold 8.
+   The first call writes 4 bytes. The second writes 16 and overwrites
+   the word the function checks before returning. */
 struct stack_check_short
 {
 	char bytes[4];

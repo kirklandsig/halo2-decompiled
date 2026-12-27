@@ -295,8 +295,11 @@ class Level7:
             self.stand_in_tower("hall7", HALL_WAIT, seconds, tick, pos, fw, 1.5)
 
     def before_shaft_lift(self, seconds, tick, pos, fw):
-        """In the passage's end: the lift starts once the unit has been on it, so whoever stands there is
-        fought from here first."""
+        """Hold the unit at the end of the passage to fight enemies on the lift before boarding.
+        The lift starts once the unit steps onto it.
+        Move on after 240 ticks near the passage mouth without a nearby enemy, or after more than
+        3600 ticks since the previous goal. Also move on if the unit is already past the mouth
+        or below height 51."""
         s, here = self.s, self.frame(pos)
         if self.foes(pos, 13.0, 3.0) or flat(pos, LIFT_MOUTH) > 1.2 or not 0 <= tick - s.get("mouth7", tick + 1):
             s["mouth7"] = tick
@@ -429,7 +432,9 @@ class Level7:
             self.press_through(seconds, tick, None)
 
     def in_scene(self, seconds, tick, pos, fw):
-        """The scene that puts the unit into the flying vehicle; the flight takes it from there (flying.py)."""
+        """Try to skip the scene before or after the flight when skipping is enabled.
+        Wait at least 60 ticks after the previous goal. The first scene puts the unit in the
+        flying vehicle. flying.py handles the flight."""
         if tick - self.passed_at(tick) >= 60:
             self.press_scene(seconds, tick)
 
@@ -442,10 +447,11 @@ class Level7:
             self.in_scene(seconds, tick, pos, fw)
 
     def behind_ramp(self, seconds, tick, pos, fw):
-        """Returns True while the unit waits behind the ramp's corner, where the game makes a checkpoint, or walks back
-        there from where a fight has taken it: the way up begins at that corner. Two squads go up the ramp to fight
-        others above. After a short wait the unit can leave early if both squads are gone and its shield has
-        recovered."""
+        """Return True while guiding the unit back to the ramp's corner or waiting there.
+        The climb starts at that corner, where the game makes a checkpoint. A fight can take the unit away.
+        The wait includes the walk back. Once within 3.0 of the corner, the unit can leave after 1200 ticks.
+        Two squads go up the ramp to fight others above. If both are gone and the shield has recovered,
+        the unit can leave after 120 ticks. Return False immediately at height 28.8 or higher."""
         s = self.s
         if self.frame(pos)[2] + START[2] >= 28.8:
             return False

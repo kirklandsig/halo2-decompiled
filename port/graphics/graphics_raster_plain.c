@@ -66,15 +66,18 @@ static void port_close_call(long column, long row, unsigned bit)
 		port_close_map[(size_t)row * PORT_CLOSE_SIDE + (size_t)column] |= (unsigned char)bit;
 }
 
-/* port_byte's bytes, four parts at once and without the library call
-   (lrintf is one on the 32-bit host), where both units round to the
-   nearest, ties to even (port_pixel_rounds_nearest), as the colour word
-   (alpha, red, green, blue from the top byte). Each part goes through the
-   same single-precision steps in its own lane (less the nudge, times 255,
-   plus 2^23): between 0 and 1 the sum is 2^23 plus the nearest whole
-   number as lrintf gives it, below 2^23 + 256, so the sum's low byte is
-   that number. A part not above 0 (or NaN) is 0, a part of 1 or
-   more 255, as in port_byte (port_ivec: graphics_stages.h). */
+/* Pack four color parts at once into the same word as port_word,
+   with alpha, red, green and blue from the high byte down.
+   Use this only when port_pixel_rounds_nearest confirms that both
+   units round to the nearest whole number with ties to even.
+   This avoids calling lrintf, a library call on the 32-bit host.
+
+   Each lane subtracts the nudge, multiplies by 255 and adds 2^23
+   in single precision. For a value between 0 and 1 after the nudge,
+   the sum is 2^23 plus the whole number that lrintf gives. The sum
+   is below 2^23 + 256, so its low byte holds that number.
+   As in port_byte, a value at or below 0 or a NaN gives 0.
+   A value at or above 1 gives 255. See graphics_stages.h for port_ivec. */
 static inline DWORD port_word_nearest(float const value[4])
 {
 	port_vec v = port_vload(value) - port_vsplat(PORT_RASTER_NUDGE);

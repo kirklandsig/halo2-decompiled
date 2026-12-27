@@ -130,7 +130,8 @@ def driven_checkpoint():
 
 @check
 def driven_checkpoint_added():
-    """The rule is added to a driver once, and not to one that has nothing of what it goes by."""
+    """Check that applying the checkpoint rule twice returns the same driver class.
+    A class without the required driver methods stays unchanged."""
     assert with_rules(WithRule, None, (Checkpoint,)) is WithRule, "added twice"
     assert with_rules(object, None, (Checkpoint,)) is object, "added to a driver that has nothing of it"
 

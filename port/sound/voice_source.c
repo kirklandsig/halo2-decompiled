@@ -19,7 +19,9 @@
    a shorter lead of 60 ms. A quiet ending reduces the lead by 20 ms,
    down to 120 ms.
 
-   For live talkers, check the minimum queue depth every six seconds.
+   For live talkers, check the minimum queue depth about every six seconds.
+   Count each mixer block in whole input samples plus one, including
+   the whole block in which playback starts.
    Keep 80 ms to cover a lost batch, plus the extra lead for past breaks.
    Trim any excess from later pauses and reduce the extra lead by 20 ms.
    Above 600 ms, even speech can lose a block. Voice mail skips these cuts. */
@@ -278,10 +280,13 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
     return held;
 }
 
-/* Gives the engine the milliseconds of queued sound left to play, including the startup wait.
-   For half a second after a mid-word break, returns 0 while playback has yet to resume,
-   even with new samples waiting. Otherwise an empty queue gives -1.
-   A disabled or invalid talker also gives -1. */
+/* Estimates how many milliseconds of queued sound and startup wait remain.
+   For half a second after a mid-word break, returns 0 until playback
+   resumes, even with new samples waiting. After that, the estimate uses
+   the normal startup lead. Playback can still use the shorter lead if
+   the samples arrive within that half second.
+   Otherwise an empty queue gives -1. A disabled or invalid talker
+   also gives -1. */
 int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
 {
     if (talker >= sound_voice_talkers)

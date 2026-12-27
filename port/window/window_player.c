@@ -614,11 +614,14 @@ static void port_window_capture(int on)
 			"game while the pointer is over the window");
 }
 
-/* The gamepads while the window has not the focus: a gamepad reaches every program
-   there is, and what its buttons do in the one in front must not be done in the game
-   too. The window's own port is left out unless shared, as its keys are let go here and its script
-   goes on. Not before the first focus: where no window ever gets one (a desktop with no
-   keyboard at all) the gamepad is all the player has */
+/* Ask the runtime to silence the PC's gamepads when the window loses
+   focus and restore them when it regains focus. A gamepad can reach
+   several programs. Its buttons must act only in the one in front.
+   Leave the window's own port out unless it shares a gamepad's port.
+   This file releases the keys, and the key script keeps running.
+   Keep the gamepads active until the window first gains focus. On a
+   desktop without a keyboard, the window may never get focus and a
+   gamepad may be the player's only control. */
 static void port_window_pads_away(int away)
 {
 	unsigned ports = 0;
@@ -795,14 +798,20 @@ void port_window_on_wheel(int steps)
 /* ---- the opening, and what is told of it ---- */
 
 #ifndef __ANDROID__
-/* The keyboard and mouse as a gamepad in the lowest free port (lock held), or beside the
-   fourth gamepad where four were there before the window. With a gamepad script, never in
-   the script's: that port is plugged in here for the script, whose own plug-in at the
-   game's input start then finds it plugged and keeps it, so the state the window gives
-   after every frame never covers the script's presses (docs/scripts_and_counts.md, "A gamepad script beside
-   the window"). With HALO2_PORT_WINDOW_PLAYER=first the first gamepad's player has the
-   keyboard too, unless a script plays the gamepads. The runtime's call before each read of
-   the window's port is one call per port, so the gamepad backends keep their own */
+/* Connect the keyboard and mouse as a gamepad in the lowest free port.
+   The caller holds the lock. If four gamepads are already connected,
+   share the fourth port. HALO2_PORT_WINDOW_PLAYER=first asks to share
+   the first port instead.
+
+   A gamepad script takes precedence over both sharing rules. Connect
+   its port here so the script finds it connected and keeps it when the
+   game starts its input. Claim a free port for the keyboard or leave it
+   disconnected if none is free. This keeps the window from overwriting
+   the script's presses when it supplies the state for a read or after
+   events (docs/scripts_and_counts.md, "A gamepad script beside the window").
+
+   Register the window's call before a read for its port alone.
+   The gamepad backends keep their own calls. */
 static void port_window_plug_in(void)
 {
 	static const unsigned char nothing[8];

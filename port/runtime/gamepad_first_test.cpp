@@ -4,8 +4,10 @@
    their places in the game's order. If the first port is empty, the
    keyboard in the second port stays there.
    The test supplies both devices and reads all four ports as the game
-   does. Each HALO2_PORT_TEST_MODE starts a separate run because the
-   first press can happen only once.
+   does. Start at main to find the test for each HALO2_PORT_TEST_MODE.
+   Each mode runs separately because the first press can happen only
+   once. Read picture to see how the game reads the ports in its own
+   order. g_keyboard and g_gamepad keep the ports the devices claim.
 
      keyboard-first  the keyboard came first, and the gamepad is pressed first
      gamepad-first   the gamepad came first, and a key is tapped first

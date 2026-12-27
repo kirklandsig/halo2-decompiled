@@ -177,7 +177,9 @@ AMBUSH = {"aboard5": (1072.0, 1077.7, 637.0, 642.0, -7.9, -6.4)}
 
 
 def door_by_global(driver, number, maximum, message):
-    """Treat a set or unread global as an open door. Goals.hold rounds the wait down to multiples of 600 ticks."""
+    """Return the door check for a script global. A set or unread global counts as an open door.
+    Goals.hold checks the full elapsed time against maximum. It rounds only the logged wait
+    down to a multiple of 600 ticks."""
     told = driver.script_global(number)
     return told is None or bool(told), maximum, message, 600
 

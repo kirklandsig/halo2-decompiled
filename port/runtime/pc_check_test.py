@@ -172,7 +172,8 @@ class MadeFolders:
                 "default.xbe": self.data / "default.xbe", "one further out": self.folder, None: None}[changes.get("data", "whole")]
 
     def shut(self, rights):
-        """what may be done in the folder with the game, and with the saves in it"""
+        """Set permissions on the game folder and its drives folder if present.
+        Use rights as the permission bits for both folders."""
         for folder in (self.own / "drives", self.own):
             if folder.is_dir():
                 folder.chmod(rights)
@@ -442,8 +443,9 @@ class CaseRun:
         """the case's own lines, those of a run without a fault, the counts and the exit status"""
         found = results(self.text)
         failed = [w for label, w in found if label == "DID NOT PASS"]
-        # item 17 is about more than one display, and how many there are is the host's affair: it is left out where the report
-        # lists a single one
+        # Item 17 asks about using more than one display. The number of displays
+        # depends on the host. If the report lists just one, it adds item 17
+        # to the list of checks the player can skip.
         single = sum(1 for label, w in found if label == "to know" and re.match(r"Display \d+:", w)) == 1
         for want in self.wanted:
             m = re.match(r"^(to know|not checked|passed|spared):(.*)$", want)
@@ -746,8 +748,10 @@ class Suite:
 
     def one_with_the_games_ports(self, library, case):
         """Run a case on the game's own ports and return the result.
-        A game that starts during the test can take the same ports. Retry
-        a run that reports a conflict, up to four runs in all.
+        A game that starts during the test can take the same ports.
+        Allow up to four attempts to resolve a port conflict. Within each
+        attempt, one() can run the case up to four times if a program
+        fails to return.
         If no run settles the question and we see the ports in use, record
         the case in self.unchecked and return None. Otherwise keep the
         last failure as a failure of the check itself."""
