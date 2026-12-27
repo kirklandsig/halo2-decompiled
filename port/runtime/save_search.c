@@ -40,12 +40,6 @@ static void port_save_search_close(void *object)
 	free(search);
 }
 
-/* the game keeps this many characters of a save's directory
-   (k_saved_game_directory_capacity) and finds no file by a part of a longer one. A
-   copy that a file manager made beside its original is a save for the game
-   where that fits ("00000001 - Copy"), and else none ("00000001 - Kopie") */
-#define PORT_SAVE_DIRECTORY_KEPT 19
-
 /* the folder search's current entry as a save of the root: its display
    name and console directory filled in; 0 when the entry is not a save */
 static int port_save_fill(void *find, const char *root, XGAME_FIND_DATA *data)
@@ -130,6 +124,7 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	HANDLE handle;
 	struct port_save_search *search;
 	int listed;
+	port_save_not_made_forget();
 	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return INVALID_HANDLE_VALUE;
 	search = (struct port_save_search *)calloc(1, sizeof(*search));

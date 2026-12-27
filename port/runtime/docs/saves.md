@@ -33,6 +33,9 @@ game lists the profiles in one order on every system.
   deletes the save that has it. So a number goes into both places, and the start gives a save whose two names differ the
   one beside its file. Both new files are written before the first takes its place. If either cannot, both names stay as
   they were until the next start.
+- **A delete that may mean another save** takes none, and the log says so (`port_save_delete_is_sure`). That is a delete
+  of a name that two saves have, or that one has whose name cannot be read now. It is also the one with which the game
+  clears up after a new save that it could not make: what has that name is an older save.
 - **A full disk.** The game's screen says the same thing whether a campaign was saved or not. The runtime tries
   to keep about 4 MB in `u:\port~saves.room` for a campaign or a replacement of an existing nonempty file.
   It avoids taking free space below the 4.6 MB the game checks for at sign-in. After using the reserve it tries

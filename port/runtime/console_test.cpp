@@ -459,6 +459,7 @@ static void saves_of_two_copies()
 		count_names("v:\\*") == saves);
 	read_error = 0;
 #endif
+	count_saves(&beside_data); /* (a delete right behind a new save that failed would be the game's clearing up) */
 	XDeleteSaveGame("v:\\", second_name);
 	TEST_CHECK("XDeleteSaveGame", "leaves nothing of it, nor of the lock", count_names("v:\\*") == before);
 }

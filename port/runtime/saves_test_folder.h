@@ -38,7 +38,8 @@ static void strange_neighbours()
 		before = list();
 		bool good = XCreateSaveGame("u:\\", g_second_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS &&
 			list() == before + 1;
-		good = good && XCreateSaveGame("u:\\", g_second_name, CREATE_NEW, 0, folder, sizeof(folder)) != ERROR_SUCCESS;
+		good = good && XCreateSaveGame("u:\\", g_second_name, CREATE_NEW, 0, folder, sizeof(folder)) != ERROR_SUCCESS &&
+			list() == before + 1;
 		XDeleteSaveGame("u:\\", g_second_name);
 		TEST_CHECK("XCreateSaveGame", left[i].what, good && list() == before);
 		if (left[i].file && left[i].size >= 0)

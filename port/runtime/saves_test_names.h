@@ -240,6 +240,7 @@ static void saves_of_two_players()
 		file_agrees(g_namesakes[0], 101, g_namesakes[0].listed) && !is_there("u:\\00000003"));
 	for (int i = 0; i < NAMESAKES; i++)
 		XDeleteSaveGame("u:\\", g_namesakes[i].listed);
+	XDeleteSaveGame("u:\\", too_long.copied);
 	TEST_CHECK("XFindFirstSaveGame", "a copy in a folder whose name is too long for the game stays as it is",
 		file_agrees(too_long, 99, too_long.copied));
 	DeleteFileA(own_file(too_long));
@@ -255,6 +256,12 @@ static void a_copy_that_comes_late()
 	list();
 	copied_save(g_second, 2);
 	TEST_CHECK("XFindFirstSaveGame", "a copy that comes while the game runs keeps its name until the next start", still_alike(2));
+	XDeleteSaveGame("u:\\", g_first.listed);
+	TEST_CHECK("XDeleteSaveGame", "a delete that may mean either of two saves takes none", still_alike(2));
+	g_held = "/00000001 - Copy/savename.port";
+	XDeleteSaveGame("u:\\", g_first.listed);
+	unwatch();
+	TEST_CHECK("XDeleteSaveGame", "nor where the name of the other cannot be read", still_alike(2));
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "the next start tells them apart", told_apart(2));
 	XDeleteSaveGame("u:\\", g_second.listed);
@@ -292,6 +299,30 @@ static void names_that_cannot_change()
 #endif
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "and gets the new one in both places later", told_apart(2));
+	neither_left();
+}
+
+/* Another program comes between the two changes and is in the way of the way back too: the new name is in the file alone. */
+static void names_changed_halfway()
+{
+	copied_save(g_first, 1);
+	copied_save(g_second, 2);
+	g_let_renames = 1;
+	port_saves_start();
+	unwatch();
+	bool good = file_agrees(g_second, 2, g_second.listed) && namesakes_listed(g_both_alike, 2);
+	/* The game makes a save of the name inside and deletes the old name, which both have. */
+	good = good && changed_by_the_game(g_second, g_second.copied, 3);
+	TEST_CHECK("XDeleteSaveGame", "a name that changed in the file alone: the next change is kept, and costs no save", good &&
+		list() == 3 && file_agrees(g_first, 1, g_first.listed) && file_agrees(g_second, 2, g_second.listed));
+	port_saves_start();
+	const s_namesake three[3] = {g_first, {g_second.folder, g_second.copied, L"Profile: Halo0001 3"},
+		{"u:\\00000002", g_second.listed, g_second.listed}};
+	good = namesakes_listed(three, 3);
+	for (int i = 0; i < 3; i++)
+		good = file_agrees(three[i], i == 0 ? 1 : i == 1 ? 2 : 3, three[i].listed) && good;
+	TEST_CHECK("XFindFirstSaveGame", "and at the next start each has a name of its own", good);
+	XDeleteSaveGame("u:\\", g_second.listed);
 	neither_left();
 }
 
@@ -424,10 +455,20 @@ static void names_that_differ()
 	g_held = "/profile";
 	port_saves_start();
 	unwatch();
+	/* The game cannot make a save of the name inside, and deletes what has that name. */
+	bool good = !changed_by_the_game(g_second, g_second.listed, 3);
+	TEST_CHECK("XDeleteSaveGame", "a new save that could not be made costs no other of its name", good && list() == 2 &&
+		file_agrees(g_first, 1, g_first.listed) && file_agrees(g_second, 2, g_second.copied));
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "a save whose two names differ has the one beside its file at the next start", told_apart(2));
-	const bool good = changed_by_the_game(g_second, g_second.listed, 3) && told_apart(3);
+	good = changed_by_the_game(g_second, g_second.listed, 3) && told_apart(3);
 	TEST_CHECK("CreateFileA", "and then a change of it is kept", good);
+
+	/* A player who deletes the save whose name was taken means that one. */
+	char folder[256];
+	good = XCreateSaveGame("u:\\", g_first.listed, CREATE_NEW, 0, folder, sizeof(folder)) != ERROR_SUCCESS && list() == 2;
+	XDeleteSaveGame("u:\\", g_first.listed);
+	TEST_CHECK("XDeleteSaveGame", "a save whose name was asked for can still be deleted", good && list() == 1 && !is_there(g_first.folder));
 	neither_left();
 }
 
@@ -436,6 +477,7 @@ static void names()
 	saves_of_two_players();
 	a_copy_that_comes_late();
 	names_that_cannot_change();
+	names_changed_halfway();
 	newer_files_that_wait();
 	files_of_other_names();
 	saves_with_the_longest_name();
