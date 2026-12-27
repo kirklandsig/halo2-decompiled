@@ -193,12 +193,13 @@ static void look_behind(unsigned host_has)
     behind += (count + host_has + age - behind) / behind_parts;
 }
 
-unsigned sound_host_lead(void)
+unsigned sound_host_first_writes(void)
 {
+    enum { least = 3, most = sound_host_reserve / sound_host_period };
     pthread_mutex_lock(&lock);
-    unsigned frames = lead;
+    unsigned writes = lead / sound_host_period;
     pthread_mutex_unlock(&lock);
-    return frames;
+    return writes < least ? least : writes > most ? most : writes;
 }
 
 unsigned sound_host_behind(void)
@@ -349,9 +350,14 @@ static void catch_up(struct serving *now, unsigned host_has)
 {
     if (!now->late)
         return;
-    int first = now->late % catch_up_writes == 0;
-    now->least_queued = first || count < now->least_queued ? count : now->least_queued;
-    now->most_held = first || host_has > now->most_held ? host_has : now->most_held;
+    if (now->late % catch_up_writes == 0) { /* the way to the next look begins */
+        now->least_queued = count;
+        now->most_held = host_has;
+    }
+    if (count < now->least_queued)
+        now->least_queued = count;
+    if (host_has > now->most_held)
+        now->most_held = host_has;
     if (--now->late % catch_up_writes)
         return;
     unsigned keep = now->most_held + sound_host_period < lead ? lead - now->most_held : sound_host_period;

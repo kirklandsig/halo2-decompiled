@@ -115,7 +115,7 @@ static unsigned later;
 static uint64_t sleeps_from;
 enum { sleep_s = 3600 };
 /* When the device stands still, once (0: never), for how long, and until when;
-   how long it is mute then, and until when. */
+   how long after that it says that it holds nothing, and until when. */
 static uint64_t stands_from, stand_us, stands_to, mute_us, mute_to;
 
 /* How long the queue's answer may take to be at a new delay. */
@@ -315,7 +315,8 @@ int main(int argc, char **argv)
     for (unsigned long pass = 0; pass < passes; ++pass) {
         sink->write(frames, sound_host_period);
         settled();
-        if (now_us >= mute_to && !settling(started) && !settling(away_from) && !settling(away_to) && !settling(mute_to)) {
+        if (now_us >= mute_to && !settling(started) && !settling(away_from) && !settling(away_to) &&
+            !settling(mute_to)) {
             held = really_behind();
             double wrong = fabs(sound_host_behind() - held);
             furthest = wrong > furthest ? wrong : furthest;

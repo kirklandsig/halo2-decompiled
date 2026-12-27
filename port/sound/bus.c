@@ -71,8 +71,8 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
                 if (!b->bus.room_apart)
                     memcpy(b->bus.room, b->bus.samples, sizeof(b->bus.room));
                 b->bus.room_apart = 1;
-                sound_filter_apply_two(&b->bus.direct_filter, &b->bus.room_filter, &b->voice.filter, 1, 0,
-                                       b->bus.samples, b->bus.room, frames);
+                sound_filter_apply(&b->bus.direct_filter, &b->voice.filter, 1, 0, b->bus.samples, frames);
+                sound_filter_apply(&b->bus.room_filter, &b->voice.filter, 1, 0, b->bus.room, frames);
             }
             const struct route_source input = {
                 .voice = &b->voice, .channels = 1, .source = b, .bands = b->bus.bands, .glide = &b->glide

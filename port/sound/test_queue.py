@@ -27,8 +27,8 @@ SHORT_HOLD_MS = 70
 SHORT_HOLD_FRAMES = 96000
 SHORT_HOLD = (["passes", SHORT_HOLD_FRAMES, "10"], {"SOUND_STAND_IN_HOLD": f"60:{SHORT_HOLD_MS}"})
 
-# A shorter queue than the default, for a sound that is heard sooner. The host starts with the 40 ms that the queue keeps
-# ahead then, and not with all the 100 ms that it can hold.
+# A shorter queue than the default, for a sound that is heard sooner. The host starts with the 40 ms that the queue
+# keeps ahead then, and not with all the 100 ms that it can hold.
 SHORT_QUEUE_MS = 80
 SHORT_QUEUE_BEHIND_MS = (35, 75)
 SHORT_QUEUE = (["steps", "open", "write:4000", "behind", "close"], {"HALO2_PORT_SOUND_QUEUE_MS": str(SHORT_QUEUE_MS)})
@@ -160,7 +160,8 @@ def short_hold(run, kind):
 def short_queue(run, kind):
     """How far behind the mixer a shorter queue plays"""
     delay, (least, most) = run.number("BEHIND") / 48, SHORT_QUEUE_BEHIND_MS
-    return (f"{kind}: a queue of {SHORT_QUEUE_MS} ms is heard sooner than the default's ({delay:.0f} ms behind the mixer)",
+    return (f"{kind}: a queue of {SHORT_QUEUE_MS} ms is heard sooner than the default's "
+            f"({delay:.0f} ms behind the mixer)",
             [] if least <= delay <= most else [f"not {least} to {most}"])
 
 
