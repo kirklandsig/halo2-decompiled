@@ -156,17 +156,17 @@ def way_over_an_edge():
         d, sent, log = before_a_drop(y, from_z)
         d.approach(9, FAR_BOX, (0.0, 0.7, z), AHEAD, 1000, 1.0)
         assert (d.s.get("drops") == 1 and d.s["known_point"] == 1 and "slowly on to the edge" in log[-1]) == on, (d.s, log)
+        if on:
+            assert math.dist(d.s["pending"]["target"][:2], (0.0, 0.9)) < 0.001, d.s["pending"]
+            assert sent[-2:] == ["+0 stick left -0.500 0.000", "+8t stick left 0 0"], sent
+            d.approach(9, FAR_BOX, (0.0, 0.9, -0.7), AHEAD, 1030, 1.0)
+            assert d.s.get("drops") == 1 and "pending" not in d.s and len(sent) == 2, (d.s, sent)
     # (an edge that slopes: 0.3 lower the unit falls while its height changes, and stands once that stays the same)
     for heights, pushes in (((-0.3, -0.5, -0.8), 0), ((-0.3, -0.3, -0.3), 1)):
         d, sent, _ = before_a_drop(0.0, 0.0)
         for n, z in enumerate(heights):
             d.approach(9, FAR_BOX, (0.0, 0.7, z), AHEAD, 1000 + 6 * n, 1.0)
         assert d.s.get("drops", 0) == pushes and len(sent) == 2 * pushes, (heights, sent)
-        if on:
-            assert math.dist(d.s["pending"]["target"][:2], (0.0, 0.9)) < 0.001, d.s["pending"]
-            assert sent[-2:] == ["+0 stick left -0.500 0.000", "+8t stick left 0 0"], sent
-            d.approach(9, FAR_BOX, (0.0, 0.9, -0.7), AHEAD, 1030, 1.0)
-            assert d.s.get("drops") == 1 and "pending" not in d.s and len(sent) == 2, (d.s, sent)
 
 
 @check

@@ -18,8 +18,8 @@ NEAR, NEAR_JUMP = 0.45, 0.15                # how near a place counts as come to
 SEARCH_FOR = 1200                           # ticks of a search before the known way is tried once more
 # ticks of a push at most, and toward a place with a height, which a long one would drift off
 PUSH, PUSH_LEVEL = 60, 14
-# In a run, or on the way to a goal of HURRY, a push lasts RUN_PUSH ticks at most. In a run the next push follows after
-# RUN_NEXT ticks, while the stick is still held.
+# Where a push would otherwise cap at PUSH_LEVEL, it lasts RUN_PUSH ticks at most in a run or on a goal of HURRY.
+# In a run the next push follows after RUN_NEXT ticks, while the stick is still held.
 RUN_PUSH, RUN_NEXT = 20, 12
 # A blocked waypoint allows two detours on ordinary ground and six over the shaft.
 FAILURE_LIMIT, DETOUR_LIMIT, SHAFT_DETOUR_LIMIT = 3, 2, 6
