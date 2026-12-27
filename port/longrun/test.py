@@ -45,6 +45,7 @@ LINKED = ("src", "include", "config", "docs", "tools")
 # seconds a run may take, on the Vulkan backend and off it: one that needs more never ends (15 and 3 on a quiet PC,
 # 60 and 25 on a loaded one)
 LIMITS = {True: 3600, False: 1200}
+MAX_BLANKS_AFTER_RESUME = 60
 NOT_ALL_RUN = 3     # the exit status when nothing failed and the Vulkan edges were not tried
 
 START = """
@@ -131,8 +132,8 @@ def build(module):
     return programs if all(programs.values()) else None
 
 
-def run(program, vulkan, settings, words=()):
-    """one run: (exit status, None when it never ended; its lines)"""
+def run(program, vulkan, settings):
+    """Return the exit status and output lines. A timeout or SIGALRM gives a status of None."""
     env = {n: v for n, v in test_settings.fresh().items() if not n.startswith("LONGRUN_")}
     env.update(settings, HALO2_PORT_RASTER_THREADS="4", LP_NUM_THREADS="2")
     if vulkan:
@@ -142,7 +143,7 @@ def run(program, vulkan, settings, words=()):
         env.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_VULKAN_WAIT="0", HALO2_PORT_VULKAN_TEXTURE_ROOM="256",
                    HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", "llvmpipe"))
     try:
-        p = subprocess.run([str(program)] + list(words), cwd=TREE, env=env, stdout=subprocess.PIPE,
+        p = subprocess.run([str(program)], cwd=TREE, env=env, stdout=subprocess.PIPE,
                            stderr=subprocess.DEVNULL, timeout=LIMITS[vulkan], text=True, errors="replace")
         return (None if p.returncode == -signal.SIGALRM else p.returncode), p.stdout.splitlines()
     except subprocess.TimeoutExpired as e:
@@ -262,7 +263,8 @@ def main():
         return 1
     held = [tell(what, sum(len(lefts) for edge, _, _, lefts in RUNS if edge == name), faults[name])
             for name, (_, _, what, _) in COUNTERS.items()]
-    held.append(tell("a stop of 12 s, as a PC's sleep", 1, [] if blanks is not None and blanks <= 60 else ["%s blanks at once" % blanks]))
+    resumed = blanks is not None and blanks <= MAX_BLANKS_AFTER_RESUME
+    held.append(tell("a stop of 12 s, as a PC's sleep", 1, [] if resumed else ["%s blanks at once" % blanks]))
     print("%d edges failed, %d not run" % (held.count(False), held.count(None)))
     return 1 if False in held else NOT_ALL_RUN if None in held else 0
 

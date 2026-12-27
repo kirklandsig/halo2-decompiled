@@ -19,7 +19,7 @@ class Read:
 
     def __init__(self, **more):
         self.tick, self.screen, self.row, self.scores, self.actions = 0, None, None, 0, 0
-        self.across, self.up, self.kind, self.zoom = 90.0, 0.0, 0, -1
+        self.across, self.up, self.grenade_kind, self.zoom = 90.0, 0.0, 0, -1
         self.place, self.speed, self.light = (0.0, 0.0, 0.0), 0.0, False
         self.right, self.left, self.weapons = 0, -1, (7, 8, -1, -1)
         self.grenades, self.rounds, self.target = (2, 2), [(60, 30, 0), (90, 12, 0), None, None], -1
@@ -50,7 +50,7 @@ RULES = (
     ("fire one with a charge", rules.loads("left", False), CHARGED, {}, dict(BOTH, rounds=[None, (0, 0, 0.3)]), (CHARGED,)),
     ("the other weapon", rules.changes, {}, {}, dict(right=1), ({}, dict(right=-1))),
     ("zoom", rules.zooms, {}, {}, dict(zoom=0), ({},)),
-    ("the other kind", rules.other_kind, {}, {}, dict(kind=1), ({}, dict(kind=-1))),
+    ("the other kind", rules.other_kind, {}, {}, dict(grenade_kind=1), ({}, dict(grenade_kind=-1))),
     ("throw", rules.throws, {}, {}, dict(grenades=(1, 2)), ({}, dict(grenades=(2, 1)))),
     ("the light", rules.lights, {}, {}, dict(light=True), ({},)),
     ("the scores", rules.scores, {}, dict(scores=8), {}, (dict(scores=8),)),

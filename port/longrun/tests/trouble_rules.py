@@ -2,16 +2,19 @@
 Check each rule against examples that should pass and fail."""
 
 import copy
+import itertools
 import os
 import re
+from unittest import mock
 
-from person import screens
-from person.careful import Kept
+from person import reading, screens
+from person.careful import Careful, Kept
+from person.troubled import Troubled
 from rules import saves
 from rules.troubles import judge_card, judge_cards, judge_close, judge_folder, judge_killed, judge_sleep
 from starts.wine import UnderWine
 from tests.checks import ROOT, check
-from tests.made_up import Opening, troubled
+from tests.made_up import Asked, Opening, Screens, troubled
 
 CLOSED, LEFT_FIRST = ("port window: the window was closed; the game ends",
                       "port window: the window was closed in a campaign level: leaving")
@@ -97,8 +100,83 @@ def unfinished(folder):
                  "the wait until a save clears an unfinished file away", "%s, %s" % (waits, said and said.group(1)))
 
 
+def saved_map(folder):
+    """Reserve a resumed map's letter before the first reading, then revisit it after another map."""
+    memory, kept = mock.Mock(), Kept()
+    memory.word.return_value = 1
+    memory.bytes.return_value = b"old"
+    previous = reading.Game(memory)
+    previous.look_at_play()
+    kept.place = previous.map_key, 100
+    game = reading.Game(memory)
+    player = Careful(game, Asked(folder))
+    player.main_row = player.row = lambda *args: ()
+    player.tap = mock.Mock()
+    list(player.to_level(kept))
+    memory.bytes.side_effect = [b"new", b"old", b"", b"new"]
+    letters = []
+    for _ in range(4):
+        game.look_at_play()
+        letters.append(game.map)
+    return check(player.progress.out == ("A", 100, True) and letters == ["B", "A", None, "B"],
+                 "a saved map keeps its letter across readings", letters)
+
+
+def look_speed(folder):
+    """An unreadable speed stays unknown. Changing speed keeps the other settings."""
+    game = Screens()
+    player = Careful(game, Asked(folder))
+    player.choose = player.wait = player.take = lambda *args: ()
+    player.tap = mock.Mock()
+    got = []
+
+    def change():
+        for slot in (None, (3, 1, 0)):
+            game.slots[0] = slot
+            got.append((yield from player.new_look_speed()))
+    list(change())
+    return check(got == [None, "4/1/0"], "look speed with and without a signed-in player", got)
+
+
+def level_entries(folder):
+    """Both paths to a save wait for the level and skip scenes before walking without firing."""
+    player, kept = Troubled(Screens(), Asked(folder)), Kept()
+    player.begin = lambda kept: ["begin"]
+    player.to_level = lambda kept: ["new"]
+    player.goes_on_at = lambda place: [place]
+    player.in_level = lambda: ["ready"]
+    player.played = lambda: ["skip"]
+    player.walk = lambda seconds, pads, fire: [(seconds, pads, fire)]
+    bad = 0
+    for place in (None, ("key", 100)):
+        kept.place = place
+        steps = list(itertools.islice(player.killed(kept, 5), 5))
+        bad += check(steps == ["begin", place or "new", "ready", "skip", (12, [1], False)],
+                     "play before saving a %s campaign" % ("resumed" if place else "new"), steps)
+    return bad
+
+
+def thread_search(folder):
+    """A negative record count searches nothing. A large one stops at the last possible thread."""
+    memory = mock.Mock()
+    game = reading.Game(memory)
+    player = Troubled(game, Asked(folder))
+    memory.at.return_value = 4
+    pool, data = 100, 200
+    last = data + 319 * 0x418
+    beyond = last + 0x418
+    words = {4: pool, pool + 0x38: -1, pool + 0x44: data,
+             last: 1, last + 4: 7, beyond: 1, beyond + 4: 8}
+    memory.word.side_effect = lambda address, *args: words.get(address, 0)
+    empty = player.thread_of(7)
+    words[pool + 0x38] = 321
+    return check(empty is None and player.thread_of(7) == last and player.thread_of(8) is None,
+                 "the script thread search stays within the pool")
+
+
 def trouble_rules(folder):
     bad = closes(folder)
     for what, got, faults in RULES:
         bad += check(len(got) == faults, "%s: %d faults" % (what, faults), "; ".join(got) or "none found")
-    return bad + new_save() + unfinished(folder)
+    bad += new_save() + unfinished(folder)
+    return bad + saved_map(folder) + look_speed(folder) + level_entries(folder) + thread_search(folder)

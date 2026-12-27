@@ -5,23 +5,15 @@
 #include <pthread.h>
 #include <signal.h>
 #include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
-/* calls itself until the stack is used up */
-static int port_test_library_deep(int n)
-{
-	volatile char frame[1024];
-	memset((char *)frame, n, sizeof(frame));
-	if (n > 1000000)
-		return 0;
-	return port_test_library_deep(n + 1) + frame[n & 1023];
-}
+#include "threadstack_test.h"
+
 static void *port_test_library_main(void *unused)
 {
 	(void)unused;
 	write(2, "port test: library thread ready\n", 32);
 	usleep(500000);
-	port_test_library_deep(1);
+	port_test_consume_stack(1);
 	return 0;
 }
 /* Block all signals that the thread can block and save its old mask in before.

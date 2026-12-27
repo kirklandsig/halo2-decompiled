@@ -12,6 +12,8 @@ from person.walking import Walking
 from rules.keys import slower, turned
 from rules.presses import AIM, BY_PAD, FULL, HELD_E, OWN
 
+AIM_TOLERANCE_DEGREES = 0.7
+
 
 class AtTheKeyboard(Vehicles, Things, Walking, Careful):
     """The player in keys.py that tests the keyboard and mouse, alone or with a gamepad."""
@@ -123,7 +125,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         (began, _), (ended, _) = steps()[-2:]
         way = (float(ended) - float(began)) * AIM
         left, up = turned(before, Reading(self.game))
-        wrong = None if math.dist((left, up), (-across * way, -down * way)) < 0.7 else \
+        wrong = None if math.dist((left, up), (-across * way, -down * way)) < AIM_TOLERANCE_DEGREES else \
             "the view turned %.2f to the left and %.2f up, and the mouse's way is %.2f and %.2f" % (
                 left, up, -across * way, -down * way)
         self.judged("mousex" if across else "mousey", wrong)

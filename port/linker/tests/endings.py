@@ -229,6 +229,7 @@ class ThreadStacks:
     def __init__(self, case):
         self.link, self.folder = case.link, fresh(case.out / "thread-stacks")
         link, folder = self.link, self.folder
+        (folder / "threadstack_test.h").write_text(source("threadstack_test.h"))
         for name, text in (("host.c", "threadstack_host_test.c"), ("library.c", "threadstack_library_test.c")):
             (folder / name).write_text(source(text))
         objects = [case.handler(folder)] + case.with_start(folder, case.compiled(folder, "game.cpp", source("threadstack_game_test.cpp")))

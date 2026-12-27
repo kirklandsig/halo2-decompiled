@@ -43,6 +43,11 @@ NAMES = (MANAGER, OPTIONS, TIME, SCENE, INPUT, SLOTS, SOUND)      # (each must b
 GAME_NAME = re.compile(r"\?(\w+)([@.~#])\2")
 
 
+def player_window(pad):
+    """Return the window key for a gamepad numbered 1 to 4. Window 5.4 is shared."""
+    return "5.%d" % (pad - 1)
+
+
 def symbols(image, names=NAMES):
     """{name: address} of the globals named above, or of NAMES, from the image's symbol table."""
     want = set(names)
@@ -126,7 +131,8 @@ class Game:
         """The screen in each window in WINDOWS, the row its focus is on, and what a dialog is about."""
         m = self.memory
         manager = m.at(MANAGER)
-        told, self.screens, self.rows, self.dialogs = self.dialogs, {}, {}, {}
+        previous_dialogs = self.dialogs
+        self.screens, self.rows, self.dialogs = {}, {}, {}
         for window, offset in WINDOWS:
             screen = m.word(manager + offset)
             number = m.word(screen + SCREEN_ID) if screen else None
@@ -135,8 +141,12 @@ class Game:
             self.screens[window] = number
             if number in screens.DIALOGS:
                 # The dialog ID can briefly read as zero while the game writes it.
-                self.dialogs[window] = m.word(screen + DIALOG_ID) or told.get(window)
+                self.dialogs[window] = m.word(screen + DIALOG_ID) or previous_dialogs.get(window)
             self.rows[window] = self.row_of(m.word(manager + offset + FOCUS))
+
+    def letter_for(self, key):
+        """Return the map's letter for this session, assigning letters in order of first use."""
+        return self.letters.setdefault(key, chr(ord("A") + len(self.letters)))
 
     def look_at_play(self):
         """What is played, its time and its map."""
@@ -149,9 +159,9 @@ class Game:
         self.scene = m.pointed(SCENE, SCENE_PLAYS, "<B")
         base = m.word(m.at(OPTIONS))
         name = (m.bytes(base + OPTIONS_MAP, 80) or b"").split(b"\0")[0] if base else b""
-        # (the letters go by the order seen; the key is the same in every session)
+        # The key stays the same across sessions.
         self.map_key = hashlib.sha256(name).hexdigest()[:8] if name else None
-        self.map = self.letters.setdefault(self.map_key, chr(65 + len(self.letters))) if name else None
+        self.map = self.letter_for(self.map_key) if name else None
 
     def row_of(self, widget):
         """Returns the row in focus, or None if it finds no list item or the item's datum is missing or invalid.

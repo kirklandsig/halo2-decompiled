@@ -39,12 +39,16 @@ class BlockedSaves:
         yield from self.after_blocked(kept)
         yield from self.close_the_window()
 
-    def some_level(self, kept):
-        """A level, played for some seconds."""
-        yield from self.to_level(kept)
+    def play_level(self):
+        """Wait for play to start, skip scenes and walk for twelve seconds without firing."""
         yield from self.in_level()
         yield from self.played()
         yield from self.walk(12, [1], fire=False)
+
+    def some_level(self, kept):
+        """A level, played for some seconds."""
+        yield from self.to_level(kept)
+        yield from self.play_level()
 
     def settings_blocked(self):
         """Change the look speed while the folder restrictions apply and record what the game shows."""
@@ -88,9 +92,7 @@ class BlockedSaves:
         yield from self.begin(kept)
         if kept.place:
             yield from self.goes_on_at(kept.place)
-            yield from self.in_level()
-            yield from self.played()
-            yield from self.walk(12, [1], fire=False)
+            yield from self.play_level()
         else:
             yield from self.some_level(kept)
         if moment is None:

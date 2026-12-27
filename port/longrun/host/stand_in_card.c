@@ -109,7 +109,8 @@ static void *end_in_a_save(void *unused)
 	pause.tv_nsec = (long)(end_after_ms % 1000) * 1000000;
 	nanosleep(&pause, NULL);
 #ifdef STAND_IN_WAVE
-	TerminateProcess(GetCurrentProcess(), 137);
+	enum { simulated_kill_status = 137 };  /* UnderWine.killed_end in starts/wine.py */
+	TerminateProcess(GetCurrentProcess(), simulated_kill_status);
 #else
 	kill(getpid(), SIGKILL);
 #endif

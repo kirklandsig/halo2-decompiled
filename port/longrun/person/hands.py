@@ -28,14 +28,23 @@ class Hands:
                 f.write("".join(line + "\n" for line in lines))
         self.note("does " + ", ".join(lines))
 
+    @staticmethod
+    def pad_prefix(pad):
+        """Select a gamepad in a script line. The first gamepad is the default."""
+        return "pad %d " % pad if pad > 1 else ""
+
     def tap(self, button, pad=1):
         self.presses += 1
-        self.say("+0 %stap %s" % ("pad %d " % pad if pad > 1 else "", button))
+        self.say("+0 %stap %s" % (self.pad_prefix(pad), button))
 
     def wait(self, seconds):
         end = self.now + seconds
         while self.now < end:
             yield
+
+    def tick_wait_over(self, start, advance):
+        """Stop waiting when the game pauses, its tick goes backwards or it advances by enough ticks."""
+        return self.game.paused or not start <= (self.game.tick or 0) < start + advance
 
     def settle(self, seconds=1.5):
         """Wait SECONDS by the clock and as many of the game's own time, for up to 15 seconds more.
@@ -43,7 +52,7 @@ class Hands:
         Behind the pause screen the game's time stands, and the clock alone counts."""
         tick = self.game.tick or 0
         yield from self.wait(seconds)
-        yield from self.until(lambda: self.game.paused or not tick <= (self.game.tick or 0) < tick + 30 * seconds, 15)
+        yield from self.until(lambda: self.tick_wait_over(tick, 30 * seconds), 15)
 
     def until(self, true, seconds):
         end = self.now + seconds
@@ -60,7 +69,7 @@ class Hands:
         A pause or a tick below the starting tick also ends the extra wait."""
         tick = self.game.tick or 0
         if not (yield from self.until(true, seconds)):
-            yield from self.until(lambda: true() or self.game.paused or not tick <= (self.game.tick or 0) < tick + 60, 60)
+            yield from self.until(lambda: true() or self.tick_wait_over(tick, 60), 60)
         return true()
 
     def asked_for(self):

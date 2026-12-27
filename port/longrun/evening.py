@@ -40,7 +40,8 @@ class Evening(Plans, Plugs, Player):
         """The steps of a plan; BEFORE: the folder of the evening that "again" goes on from."""
         return {"evening": self.evening, "maps": self.maps, "again": lambda: self.again(before),
                 "four": lambda: self.party(4), "two": lambda: self.party(2),
-                "row4": lambda: self.party(4, 1, 10), "row2": lambda: self.party(2, 1, 10)}[plan]()
+                "row4": lambda: self.party(4, minutes=1, games=10),
+                "row2": lambda: self.party(2, minutes=1, games=10)}[plan]()
 
 
 # ---- the calls of port/link.py --sample-module
