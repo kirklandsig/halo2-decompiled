@@ -58,7 +58,8 @@ public:
 	virtual void havok_collection_agent_penetrations(s_havok_collection_query_side const *other, s_havok_collection_query_side const *collection_body, void const *input, s_havok_early_out_collector *collector);
 	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *other, s_havok_collection_query_side const *collection_body, void const *input, void *collector);
 	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *collection_body, s_havok_collection_cast_query const *query, void *collector, void *start_collector);
-	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *other, s_havok_collection_query_side const *collection_body, void const *input, s_havok_collision_output *collector);
+	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *other,
+		s_havok_collection_query_side const *collection_body, void const *input, s_havok_collision_output *contact_output);
 	virtual void is_swapped(bool *result) { *result = true; }
 	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **collection_body, s_havok_list_agent_context const *context);
 };
@@ -173,13 +174,15 @@ void c_havok_collection_agent_swapped::havok_collection_agent_closest_points(s_h
 // Collects contacts. Only the contacts that this query adds behind those already collected get their
 // normals reversed.
 // @retail 0x2ec940
-void c_havok_collection_agent_swapped::havok_collection_agent_collect_contacts(s_havok_collection_query_side const *other, s_havok_collection_query_side const *collection_body, void const *input, s_havok_collision_output *collector)
+void c_havok_collection_agent_swapped::havok_collection_agent_collect_contacts(
+	s_havok_collection_query_side const *other, s_havok_collection_query_side const *collection_body,
+	void const *input, s_havok_collision_output *contact_output)
 {
-	int index = collector->points->count;
-	c_havok_collection_agent::havok_collection_agent_collect_contacts(collection_body, other, input, collector);
-	for (; index < collector->points->count; index++)
+	int index = contact_output->points->count;
+	c_havok_collection_agent::havok_collection_agent_collect_contacts(collection_body, other, input, contact_output);
+	for (; index < contact_output->points->count; index++)
 	{
-		__m128 &normal = collector->points->data[index].normal;
+		__m128 &normal = contact_output->points->data[index].normal;
 		normal = _mm_xor_ps(normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

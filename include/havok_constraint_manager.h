@@ -54,6 +54,7 @@ public:
 	c_havok_contact_constraint_manager(c_havok_world_constraint_removal_view *owner,
 		hkEntity *first, hkEntity *second);
 	virtual ~c_havok_contact_constraint_manager();
+	/* Returns the part of the constraint that adds and removes points in the solver arrays. */
 	__forceinline s_havok_contact_constraint_prefix &contacts()
 	{
 		return *(s_havok_contact_constraint_prefix *)&constraint;

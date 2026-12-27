@@ -1,4 +1,5 @@
 /* The capsule and triangle agent keeps the triangle measurements and up to three contact IDs.
+   An agent tracks a pair of shapes between physics steps. A capsule is a line segment with a radius.
    The reversed agent restores triangle-first order when reporting a hit. */
 
 #ifndef HAVOK_CAPSULE_TRIANGLE_H
@@ -80,10 +81,10 @@ public:
 	   A contact that the manager refuses gets no ID and is left out of the output. */
 	virtual void process_contacts(
 		void const *capsule_body, void const *triangle_body, void const *input,
-		s_havok_collision_output *collector)
+		s_havok_collision_output *output)
 	{
 		((c_havok_capsule_triangle_update *)this)->havok_capsule_triangle_agent_update(capsule_body,
-			triangle_body, input, collector);
+			triangle_body, input, output);
 	}
 	/* Releases the active IDs and deletes the agent. */
 	virtual void cleanup();
@@ -103,9 +104,9 @@ protected:
 	}
 	void havok_capsule_triangle_agent_update(
 		void const *capsule_body, void const *triangle_body, void const *input,
-		s_havok_collision_output *collector)
+		s_havok_collision_output *output)
 	{
-		c_havok_capsule_triangle_agent::process_contacts(capsule_body, triangle_body, input, collector);
+		c_havok_capsule_triangle_agent::process_contacts(capsule_body, triangle_body, input, output);
 	}
 };
 
@@ -124,7 +125,7 @@ public:
 		void const *triangle_body, void const *capsule_body, void const *input, void *collector);
 	virtual void process_contacts(
 		void const *triangle_body, void const *capsule_body, void const *input,
-		s_havok_collision_output *collector);
+		s_havok_collision_output *output);
 };
 
 CHECK_OFFSET(s_havok_capsule_query_triangle, radius, 0xc);

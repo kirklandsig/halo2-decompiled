@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Contact calculations use the motion of a point on a component's main body
-// and the material properties of the shape or entity it touches.
+// and the material properties of the shape or entity it touches. A swept shape
+// covers the space its child crosses during a physics step.
 
 #include "object_kinds.h"
 #include "havok_shape_type_names.h"
@@ -16,7 +17,9 @@
 #include "havok_bsp_surface_shapes.h"
 #include "object_tag_definitions.h"
 #include "value_limits.h"
+#include "object_datum.h"
 
+// body_depleted belongs to a word. These material lookups read only the low byte, vitality_flags.
 #define k_object_body_depleted_bit 2
 
 // Returns true when it samples the velocity of a world point moving with the component's main body.
@@ -81,25 +84,10 @@ public:
 };
 #undef c_material_contact_shape_view
 
-struct s_material_object
-{
-	long definition_index;
-	byte unknown04[0x10a - 4];
-	byte flags;
-};
-
-struct s_material_object_header
-{
-	byte unknown00[3];
-	byte type;
-	long unknown04;
-	s_material_object *object;
-};
-
 // Returns the header for the object that owns the component.
-static inline s_material_object_header *material_object_header_get(long object_index)
+static inline s_object_header_datum *material_object_header_get(long object_index)
 {
-	return &((s_material_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
+	return &((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 }
 
 // The two contact coefficients follow the fields exposed by hkEntity. Restitution controls bounce.
@@ -176,9 +164,9 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		long object_kind = material_object_header_get(component->object_index)->type;
 		if (object_kind == _object_kind_biped)
 		{
-			s_material_object *object = material_object_header_get(component->object_index)->object;
+			s_object_common_datum *object = material_object_header_get(component->object_index)->object;
 			s_biped_definition *definition = (s_biped_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
-			bool is_body_depleted = (bool)((object->flags >> k_object_body_depleted_bit) & 1);
+			bool is_body_depleted = (bool)((object->vitality_flags >> k_object_body_depleted_bit) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;
 			short *selected_material = is_body_depleted ?
@@ -189,9 +177,9 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		}
 		else if (object_kind == _object_kind_creature)
 		{
-			s_material_object *object = material_object_header_get(component->object_index)->object;
+			s_object_common_datum *object = material_object_header_get(component->object_index)->object;
 			s_creature_definition *definition = (s_creature_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
-			bool is_body_depleted = (bool)((object->flags >> k_object_body_depleted_bit) & 1);
+			bool is_body_depleted = (bool)((object->vitality_flags >> k_object_body_depleted_bit) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;
 			short *selected_material = is_body_depleted ?

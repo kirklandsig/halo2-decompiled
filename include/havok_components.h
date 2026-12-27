@@ -179,38 +179,38 @@ struct hkTransform
 /* A rigid body's pose and motion. Keyframed bodies follow a prescribed motion.
    kind_code returns 6 for keyframed motion, which follows a prescribed path, and 7 for fixed motion.
    The game uses the same fields as c_motion_fields in havok_motion_base.h.
-   The numbered slots stand in for methods the component never calls through this view. */
+   Unused slots follow c_motion_dispatch in havok_motion_base.h and omit the argument types. */
 class c_havok_body_motion_state
 {
 public:
-	virtual void slot00(void) {}
-	virtual void slot01(void) {}
-	virtual void slot02(void) {}
-	virtual void slot03(void) {}
-	virtual void slot04(void) {}
-	virtual void slot05(void) {}
+	virtual void unused_destructor_slot(void) {}
+	virtual void unused_integrate_slot(void) {}
+	virtual void unused_apply_accumulated_slot(void) {}
+	virtual void unused_write_state_slot(void) {}
+	virtual void unused_read_state_slot(void) {}
+	virtual void unused_output_size_slot(void) {}
 	virtual long kind_code(void) const { return 0; }
-	virtual void slot07(void) {}
-	virtual void slot08(void) {}
+	virtual void unused_set_mass_slot(void) {}
+	virtual void unused_set_inverse_mass_slot(void) {}
 	virtual void getInertiaLocal(hkRotation &inertia) const {}
-	virtual void slot0a(void) {}
-	virtual void slot0b(void) {}
-	virtual void slot0c(void) {}
+	virtual void unused_inertia_in_world_space_slot(void) {}
+	virtual void unused_set_inertia_slot(void) {}
+	virtual void unused_set_inverse_inertia_slot(void) {}
 	virtual void inverse_inertia_local(hkRotation &inertia) const {}
-	virtual void slot0e(void) {}
-	virtual void slot0f(void) {}
-	virtual void slot10(void) {}
-	virtual void slot11(void) {}
-	virtual void slot12(void) {}
+	virtual void unused_inverse_inertia_world_slot(void) {}
+	virtual void unused_set_local_centre_slot(void) {}
+	virtual void unused_store_position_slot(void) {}
+	virtual void unused_set_rotation_slot(void) {}
+	virtual void unused_set_position_rotation_slot(void) {}
 	virtual void pose_write(hkTransform const &transform) {}
 	virtual void setLinearVelocity(hkVector4 const &velocity) {}
 	virtual void setAngularVelocity(hkVector4 const &velocity) {}
 	virtual void getPointVelocity(hkVector4 const &point, hkVector4 &velocity) const {}
-	virtual void slot17(void) {}
+	virtual void unused_push_linear_change_slot(void) {}
 	virtual void applyPointImpulse(hkVector4 const &impulse, hkVector4 const &point) {}
-	virtual void slot19(void) {}
-	virtual void slot1a(void) {}
-	virtual void slot1b(void) {}
+	virtual void unused_push_angular_change_slot(void) {}
+	virtual void unused_push_at_slot(void) {}
+	virtual void unused_add_force_slot(void) {}
 	virtual void add_torque(hkVector4 const &added_torque) {}
 
 	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero.
@@ -231,7 +231,7 @@ public:
 	real inverse_inertia;
 	real linear_damping;
 	real angular_damping;
-	long field_1c;
+	char unknown1c[4];
 	hkVector4 m_local_centre_inverse_mass; // Local center of mass in xyz, inverse mass in w
 	hkVector4 m_rotation; // Orientation quaternion
 	hkVector4 m_linear_velocity; // World units per second
@@ -243,6 +243,7 @@ public:
 };
 
 CHECK_OFFSET(c_havok_body_motion_state, inverse_inertia, 0x10);
+CHECK_OFFSET(c_havok_body_motion_state, unknown1c, 0x1c);
 CHECK_OFFSET(c_havok_body_motion_state, m_local_centre_inverse_mass, 0x20);
 CHECK_OFFSET(c_havok_body_motion_state, m_center_of_mass, 0x70);
 
@@ -676,7 +677,7 @@ struct s_havok_component
 	/* Phantom forces write both levels as bytes from 0 to 255. Object functions read them as fractions. */
 	byte phantom_activity;
 	byte phantom_speed_ratio;
-	signed char maximum_body_level; // Highest level among the model bodies. Zero bypasses the phantom level test.
+	signed char maximum_body_level; // Highest level among the model bodies used. Zero bypasses the phantom level test.
 	byte unknown1d[3];
 	long impact_list_index; // NONE until the first impact allocates a list
 	byte unknown24[0x30 - 0x24];
@@ -719,10 +720,10 @@ struct s_havok_component
 	void rigid_body_transform_set(long rigid_body_index, hkTransform const *transform);
 	/* Moves the body to the first clear height and returns true if it finds one. Tests the shape
 	   at step_count times step_height above or below the body, then steps toward zero, excluding
-	   zero. On success writes the signed number of tests to settled_steps. On failure the body
+	   zero. On success writes the signed number of tests to signed_test_count. On failure the body
 	   stays in place. The member form matches the original's code. */
 	bool havok_component_adjust_body_height(long rigid_body_index, long collision_layer, long shape_address,
-		real step_height, long step_count, long *settled_steps);
+		real step_height, long step_count, long *signed_test_count);
 	/* Returns true if it finds a clear placement near target and writes the object position and cluster.
 	   Skips downward directions unless allowed. A positive minimum_radius skips the target and vertical
 	   directions and adds a horizontal shift of minimum_radius times radius. The body must fit and the

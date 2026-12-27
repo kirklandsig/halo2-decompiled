@@ -4,8 +4,9 @@
 #include "havok_contact_factories.h"
 #include "havok_simple_contact_manager.h"
 #include "havok_constraint_manager.h"
+#include <stddef.h>
 
-#define k_contact_removed_payload_pointers_offset 4
+#define k_contact_removed_payload_pointers_offset ((long)offsetof(s_havok_contact_removed_payload, manager))
 
 // Initializes the factory for managers that only report contacts.
 // The factory starts with one reference and saves the world for the managers it creates.
@@ -54,7 +55,7 @@ void c_havok_contact_constraint_manager::remove(unsigned short id)
 	}
 }
 
-// Makes the manager that reports the contacts of two entities to the listeners of the world and of the
+// Creates and returns the manager that reports the contacts of two entities to the listeners of the world and of the
 // entities. The input is not used. The entities are read before the allocation, to match the original's code,
 // and the manager's reference count is left unset, as in the original.
 // @retail 0x318bb0

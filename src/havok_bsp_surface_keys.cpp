@@ -30,6 +30,7 @@
 #include "collision_bsp_queries.h"
 #include "object_datum.h"
 #include "object_dispatch.h"
+#include "scenario_object_placement.h"
 #include "havok_bsp_shape_owner.h"
 #include "physics_model_body_assembly.h"
 #include "havok_tree_shape_key_queries.h"
@@ -553,10 +554,11 @@ static __forceinline long surface_object_count()
 {
 	short offset = g_object_type_definition_table[_object_kind_scenery]->scenario_datums_offset;
 	// The object type supplies the offset of the placement block, which starts with its count.
-	return *(long *)((byte *)g_scenario + offset);
+	return ((s_scenario_block *)((byte *)g_scenario + offset))->count;
 }
 
-// Tells whether a place in g_havok_scenery_map has an object that supplies a shape and lies in a cluster.
+// Tells whether a place in g_havok_scenery_map has an object that supplies a shape
+// and lies in a cluster (a section of the level).
 static __forceinline bool surface_object_has_choices(long index, long *objects, s_record_pool *pool)
 {
 	long object_index = objects[index];

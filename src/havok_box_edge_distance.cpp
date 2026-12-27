@@ -6,6 +6,7 @@
 #include "havok_box_contact_candidate.h"
 #include "sphere_box_contact.h"
 #include "havok_box_corners.h"
+#include "havok_shuffle_orders.h"
 #include <math.h>
 #include <xmmintrin.h>
 
@@ -32,7 +33,7 @@ __forceinline __m128 havok_box_edge_dot3(__m128 const &a, __m128 const &b)
 	return _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z), _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product));
 }
 
-// Returns the scalar in the first lane.
+// Returns the scalar in the first lane (the x component).
 __forceinline float havok_box_edge_first_component(__m128 const &value)
 {
 	float result;
@@ -44,8 +45,8 @@ __forceinline float havok_box_edge_first_component(__m128 const &value)
 __forceinline __m128 havok_box_edge_cross(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 0, 2, 1)), _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 1, 0, 2))),
-		_mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 1, 0, 2)), _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 0, 2, 1))));
+		_mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_yzx), _mm_shuffle_ps(b, b, k_shuffle_zxy)),
+		_mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_zxy), _mm_shuffle_ps(b, b, k_shuffle_yzx)));
 }
 
 // Gives one over the square root of the first component, in all four components: the processor's estimate,

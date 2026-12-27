@@ -9,7 +9,7 @@ struct s_havok_component;
 struct s_biped_movement;
 struct s_physics_model_owner;
 struct s_physics_body_groups;
-struct s_havok_sweep_body_view;
+class hkRigidBody;
 
 enum { k_maximum_model_rigid_bodies = 64 };
 #define k_havok_component_ignores_surface_velocity_flag 0x40000
@@ -21,7 +21,7 @@ enum { k_maximum_model_rigid_bodies = 64 };
 // A body built from a physics model, and the model's bodies it stands for.
 struct s_havok_model_body_result
 {
-	s_havok_sweep_body_view *rigid_body;
+	hkRigidBody *rigid_body;
 	char model_body_indices[k_maximum_model_rigid_bodies];
 	long model_body_count;
 	bool can_record_impacts;

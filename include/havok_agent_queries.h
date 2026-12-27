@@ -350,7 +350,7 @@ class c_havok_capsule_triangle_update
 {
 public:
 	void havok_capsule_triangle_agent_update(
-		void const *capsule_body, void const *triangle_body, void const *input, void *collision_output);
+		void const *capsule_body, void const *triangle_body, void const *input, void *output);
 };
 
 /* Filters hidden contacts across children before refreshing their manifolds.

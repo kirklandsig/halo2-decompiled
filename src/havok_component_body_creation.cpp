@@ -1,10 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 // Creates rigid bodies for a physics component. Start with havok_component_build_model_body for a group
 // of shapes in a physics model. Use havok_component_add_character_body for the single body of a living
-// or fallen character.
+// or fallen character. Keyframed bodies follow prescribed motion.
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
+#include "layout_checks.h"
 #include "havok_matrix_compare.h"
 #include "havok_reference.h"
 #include <string.h>
@@ -25,7 +26,9 @@
 
 #define k_havok_component_sweep_width_fraction 0.85f
 
-/* s_physics_rigid_body::flags_word. If the first body of a group has this bit, the group collides in layer 2. */
+/* s_physics_rigid_body::flags_word. Only the first body of the group is tested here. */
+#define k_rigid_body_unknown_flag_0 1
+/* Bit 1 forces the group into collision layer 2. */
 #define k_rigid_body_override_layer_bit 1
 
 /* s_biped_movement::flags. */
@@ -82,25 +85,28 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   hkVector4 translation;
   translation.set(node_matrix->position.x, node_matrix->position.y, node_matrix->position.z);
   transform.m_translation = translation;
+
   word definition_flags = first_definition->flags_word;
   // This tests bit 0 of the first model body's flags or whether the object is a vehicle.
   // The meaning of bit 0 is unknown. The result is never read.
   // It is written this way to match the original's code.
   volatile bool is_flagged_or_vehicle;
-  if ((definition_flags & 1) ||
-      ((1 << OBJECT_HEADER_BYTE(component->object_index, type)) & k_object_vehicle_flag))
+  if ((definition_flags & k_rigid_body_unknown_flag_0) ||
+   ((1 << OBJECT_HEADER_BYTE(component->object_index, type)) & k_object_vehicle_flag))
    is_flagged_or_vehicle = true;
   else is_flagged_or_vehicle = false;
 
   // A sweep tests the space the body crosses during a physics step.
-  s_havok_sweep_body_view *body = (s_havok_sweep_body_view *)havok_component_create_rigid_body(
+  // The factory returns a c_havok_rigid_body. Components use the hkRigidBody view of it.
+  hkRigidBody *body = (hkRigidBody *)havok_component_create_rigid_body(
    component, (s_havok_shape_wrapper *)shape,
    physics_model->body_count == 1, motion_kind == _havok_motion_kind_fixed || motion_kind == _havok_motion_kind_keyframed,
    &mass_center, 1.0f, 0.0f,
    &inertia, mass, motion_kind, &transform, collision_layer, (bool)((definition_flags >> k_rigid_body_override_layer_bit) & 1),
    first_definition->linear_drag, first_definition->angular_drag);
   havok_reference_remove(shape);
-  if (uses_sweep) body = havok_component_enable_body_sweep(body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
+  if (uses_sweep)
+   body = havok_component_enable_body_sweep(body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
   result->rigid_body = body;
   memcpy(result->model_body_indices, body_indices, body_count);
   result->can_record_impacts = records_impacts;
@@ -117,31 +123,31 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
 class c_havok_character_shape
 {
 public:
- virtual void function_0() = 0;
- virtual void function_1() = 0;
- virtual void function_2() = 0;
- virtual void function_3() = 0;
- virtual void function_4() = 0;
+ virtual void unused_destructor_slot() = 0;
+ virtual void unused_copy_name_slot() = 0;
+ virtual void unused_set_name_slot() = 0;
+ virtual void unused_get_type_descriptor_slot() = 0;
+ virtual void unused_add_referenced_object_slot() = 0;
  virtual long shape_kind() = 0;
 };
 
 /* The motion of a character's body, for one call. The functions before set_inverse_inertia keep its place in
-   the virtual function table. */
+   the virtual function table of c_motion_dispatch in havok_motion_base.h. */
 class c_havok_character_motion
 {
 public:
- virtual void function_0() = 0;
- virtual void function_1() = 0;
- virtual void function_2() = 0;
- virtual void function_3() = 0;
- virtual void function_4() = 0;
- virtual void function_5() = 0;
- virtual void function_6() = 0;
- virtual void function_7() = 0;
- virtual void function_8() = 0;
- virtual void function_9() = 0;
- virtual void function_a() = 0;
- virtual void function_b() = 0;
+ virtual void unused_destructor_slot() = 0;
+ virtual void unused_integrate_slot() = 0;
+ virtual void unused_apply_accumulated_slot() = 0;
+ virtual void unused_write_state_slot() = 0;
+ virtual void unused_read_state_slot() = 0;
+ virtual void unused_output_size_slot() = 0;
+ virtual void unused_kind_code_slot() = 0;
+ virtual void unused_set_mass_slot() = 0;
+ virtual void unused_set_inverse_mass_slot() = 0;
+ virtual void unused_get_inertia_local_slot() = 0;
+ virtual void unused_inertia_in_world_space_slot() = 0;
+ virtual void unused_set_inertia_slot() = 0;
  virtual void set_inverse_inertia(hkRotation *) = 0;
 };
 
@@ -291,8 +297,8 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
 
  // Bodies that follow an animation point skip the sweep. The width fraction sets its speed threshold.
  if (!(bool)((component->flags >> k_havok_component_point_tracked_bit) & 1))
-  body = (hkRigidBody *)havok_component_enable_body_sweep(
-   (s_havok_sweep_body_view *)body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
+  body = havok_component_enable_body_sweep(
+   body, (s_havok_sweep_builder *)component, k_havok_component_sweep_width_fraction);
  havok_component_rigid_body_add(body, component, &no_model_body, 1, true);
  component->main_rigid_body_index = 0;
 }
