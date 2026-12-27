@@ -971,7 +971,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 			continue;
 		}
 
-		// A weapon can extend the danger radius for a visible or just-lost target.
+		// A weapon can extend the danger radius for a target the actor perceives or has just lost.
 		range = k_default_threat_distance;
 		{
 			long weapon_index = actor_find_active_weapon(actor_index);
@@ -1050,8 +1050,8 @@ PRIVATE inline void ai_pool_reset(s_record_pool *pool)
 	record_pool_release_all(pool);
 }
 
-// Starts the AI for a map with everything empty and the scenario's squads loaded. In multiplayer
-// it stays off.
+// Starts the AI for a new map. Clears the map records, rebuilds the campaign player records
+// and loads the scenario's squads. In multiplayer the AI stays off.
 // @retail 0x1c79e0
 void ai_reset_map_state(void)
 {
@@ -1097,9 +1097,12 @@ struct s_ai_player_iterator
 	s_record_pool_iterator records;
 };
 
-// Counts and records other bipeds on foot in the actor's clump and nonhostile perceived props on foot
-// that are bipeds with body vitality left. Unless the player team is an enemy, it also adds player
-// bipeds outside the actor's vehicle, even beyond maximum_count.
+// Writes collision capsules for the friendly fire test and returns the number written.
+// Collects up to maximum_count from two groups of bipeds on foot. The first group consists
+// of other members of the actor's clump. The second consists of nonhostile bipeds the actor
+// perceives that still have body vitality.
+// Unless the player team is an enemy, it also adds player bipeds outside the actor's vehicle.
+// These can take the count above maximum_count.
 // @retail 0x1c89b0
 short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximum_count, s_ai_capsule_view *capsules)
 {
@@ -1435,9 +1438,9 @@ long __stdcall actor_create(long definition_index)
 }
 
 // Returns true if a shot from origin along the full length of direction clears the collected friendly bipeds.
-// Skip the object whose index is excluded_object. If supplied, blocking_index gets the prop reference
-// of the first blocker in collection order or NONE.
-// A clump member can block the shot even when blocking_index receives NONE.
+// Skip the object whose index is excluded_object. If supplied, blocking_index gets the index
+// of the actor's link to the first blocker's shared prop, or NONE. Collection order decides
+// which blocker comes first. A clump member can block the shot even when blocking_index receives NONE.
 // @retail 0x1c8d20
 bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,
 	vector3f const *direction, long *blocking_index)

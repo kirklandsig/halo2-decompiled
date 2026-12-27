@@ -2,7 +2,8 @@
 /* The channels of the sound driver, each a stream that plays chunks of sound data, and what the driver
    does once a frame: the filters and effects of the channels, the listener and the reverbs around it. Also
    the impulse buffers, which play short curves into a mix bin (one of the device's 32 mixing buses), and the
-   shutdown of the driver.
+   shutdown of the driver. A send routes a copy of a sound to a mix bin. A low-frequency oscillator
+   (LFO) varies the pitch, or the filter cutoff and volume, over time.
    Start at sound_driver_begin_frame and sound_driver_end_frame, near the end. */
 
 #include "base_definitions.h"
@@ -677,12 +678,14 @@ struct s_sound_lfo_parameters
 };
 
 // The filter and both oscillators are optional. They draw from one random sequence.
+// Playback clears the two unused words when it loads the defaults. The driver skips them.
+// They occupy the slots called unknown08 and unknown0c in s_sound_playback_effects.
 // The driver reads the data and byte count of s_sound_effect_buffer as unsigned words.
 struct s_sound_channel_parameters
 {
 	dword seed;
 	real interpolation;
-	byte unknown08[8];
+	long unused_playback_words[2];
 	s_sound_filter_parameters const *filter;
 	s_sound_lfo_parameters const *pitch_lfo;
 	s_sound_lfo_parameters const *combined_lfo;
@@ -845,6 +848,7 @@ void sound_driver_set_reverb(long effect_index, s_sound_driver_reverb const *rev
 {
 	DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION description;
 	description.effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
+	// The casts treat the stored bits as decibels without converting the levels again.
 	long gain_bits = sound_gain_to_decibels(g_sound_driver_reverb_gain);
 	s_decibels gain = *(s_decibels *)&gain_bits;
 	description.I3DL2Reverb.lRoom = sound_decibels_to_volume(gain + *(s_decibels const *)&reverb->room);

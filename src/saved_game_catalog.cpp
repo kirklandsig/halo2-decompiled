@@ -481,8 +481,9 @@ PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[k_matchmak
 // The round limit selects a rule. A value of 2 means four rounds. A value of 5 means the first
 // player or team to win three rounds wins the game.
 // Menu setting 0x0f ranges from 0 through 16. Its effect is unknown.
-// The Snipers preset uses the sniper rifle and weapon 13 in the multiplayer weapon list.
-// The code does not identify the weapon at that position.
+// The Snipers preset puts the sniper rifle and the weapon in slot 13 of the multiplayer weapon list
+// on the map. The code does not identify that weapon. Starting weapon settings use a different
+// numbering scheme. Setting 13 selects the rifle. Setting 14 selects the weapon in slot 13.
 // @retail 0x212f40
 void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 {

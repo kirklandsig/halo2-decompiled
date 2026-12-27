@@ -34,9 +34,9 @@ enum
 
 s_session_states g_session_lifecycle_state;
 
-/* Returns the matchmaking step for the player count queries. Starting a match counts as
-   _matchmaking_step_starting. Outside these two states the result is _matchmaking_step_none.
-   This is the inline form of network_session_manager_matchmaking_step. */
+/* Returns the current search step during matchmaking and _matchmaking_step_starting in the
+   start-match state. All other states give _matchmaking_step_none.
+   This is the inline form of network_session_manager_matchmaking_step for player count queries. */
 static __forceinline long network_session_manager_get_step(void)
 {
 	long step = _matchmaking_step_none;
@@ -52,8 +52,9 @@ static __forceinline long network_session_manager_get_step(void)
 	return step;
 }
 
-// Returns true when matchmaking is running, the party is gathering players, starting the match or waiting
-// for the other host to start, and the match is live and not leaving.
+// Returns true when matchmaking is running and the party can read player counts from a live match
+// that it has not begun to leave. The party must be gathering players, preparing its match to start
+// or waiting for the other host to start. Counts stop when the manager enters the start-match state.
 // Opening a match also counts as the gathering step, but its player counts are not available yet.
 // The match can already have the ID of its online round.
 // The arguments are the addresses of three longs for the player count, maximum and minimum.

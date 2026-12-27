@@ -147,10 +147,11 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, 
    _biped_physics_ragdoll for a dead one, otherwise _biped_physics_flying or _biped_physics_walking. */
 long __fastcall biped_get_default_physics_mode(long biped_index);
 
-/* Returns the reachable target with the smaller gap or NONE if neither is reachable.
+/* Chooses between two melee targets and returns NONE if neither is reachable.
+   If only one is reachable, it wins. If both are reachable, the smaller gap wins unless
+   both gaps are below 0.6 units. Then the smaller absolute yaw from aim wins.
    The gap is the distance from the attacker's eye to the target point minus both collision radii,
    with a minimum of zero. A target other than a biped contributes no radius.
-   When both gaps are below 0.6 units, the smaller absolute yaw from aim wins.
    Ties keep previous_index. */
 long __stdcall biped_choose_melee_target(long unit_index, long object_index, long previous_index);
 

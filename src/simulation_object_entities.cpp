@@ -556,8 +556,9 @@ void c_object_type_definition::apply_fields_to_object(long object_index, long fl
 	}
 }
 
-// Tells whether to look for a nearby point inside the world when rounding moves a position outside it. The base type does
-// that only at creation.
+// Returns true if the position writer should look for a nearby point inside the world after creation
+// when rounding moves a position outside it. At creation the writer always tries this.
+// The base type returns false, so the search stops after creation.
 // @retail 0x9bed0
 bool c_object_type_definition::should_keep_position_inside_world()
 {

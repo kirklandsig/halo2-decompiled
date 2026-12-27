@@ -231,7 +231,8 @@ void __stdcall network_message_finish_leaving(c_session_message_dispatcher *hand
 }
 
 // Most of the handlers from here on find the session named in the message and check who sent it.
-// The session does the work. A message from the host must arrive on the host's connection.
+// The session does the work. Handlers that check the host by connection require the host's connection.
+// Others, such as the clock exchange handler, pass the sender's address to the session for the check.
 // A message to the host is ignored elsewhere.
 // Some messages contain only a session ID. For elections, clock exchanges, roster updates,
 // player additions and settings updates, the caller must supply the full message.

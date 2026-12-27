@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Keeps sounds on their objects or around the listener, places looping sounds and tracks clusters within earshot.
    A cluster is a region of a level section (structure BSP). Portals join neighboring clusters, and doors can block them.
+   A marker fixes a sound's position and direction relative to a moving part of its object.
    Start at sound_source_update_object and sound_source_update_directional for the source callbacks.
    Their tables are in sound_source_callbacks.cpp. For loops, start at object_looping_sound_get_location.
    For the animation of a unit making a sound, start at sound_source_on_voice_update or
@@ -9,6 +10,7 @@
 #include "looping_sound_tag_lookup.h"
 #include "base_definitions.h"
 #include "object_kinds.h"
+#include "string_handles.h"
 #include "object_markers.h"
 #include "object_queries.h"
 #include "animation_graph_lookups.h"
@@ -101,8 +103,8 @@ static inline vector3f *transform4x3f_apply_normal(transform4x3f const *matrix, 
 	return out;
 }
 
-// The cross product of axis and direction. The first two products have a different operand order from cross3f in
-// vector_products.h.
+// Writes the cross product of axis and direction to result and returns result.
+// The first two products have a different operand order from cross3f in vector_products.h.
 static inline vector3f *cross3f(vector3f const *axis, vector3f const *direction, vector3f *result)
 {
 	result->i = direction->k * axis->j - axis->k * direction->j;
@@ -236,7 +238,8 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 }
 
 // Moves the unit's default overlay weight toward the sound's target by at most 0.3 per call.
-// unit_animation_control.cpp uses this overlay when the periodic animation is absent.
+// The periodic animation supplies lip poses selected by the sound. When that animation is absent,
+// unit_animation_control.cpp uses this overlay instead.
 // @retail 0x18c9b0
 void unit_animation_smooth_sound_weight(long object_index, real target)
 {
@@ -325,6 +328,7 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 
 		curves.data = animation->samples + entry->data_offset;
 		curves.count = count;
+		// The animation code sees the same byte count and buffer as a set of curves.
 		unit_animation_apply_sound_curves(object_index, tag_index, (s_sound_animation_curve_set *)&curves, playback_time);
 	}
 }
@@ -455,7 +459,7 @@ struct s_loop_location_object
 	real outer_cone_gain;
 };
 
-/* The object that a loop plays on, or NONE for a loop with another kind of source. */
+/* Returns the index of the object that the loop plays on, or NONE for any other kind of source. */
 PRIVATE inline long loop_location_object_index(s_looping_sound_datum const *sound)
 {
 	return sound->type == _object_looping_sound_on_object ? sound->source_index : NONE;
@@ -575,9 +579,11 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		location->scale = sound->scale;
 
 	// Attach to the selected marker and decide whether the local player needs a world position.
+	// A marker name of zero requests the default marker. If no marker matches, object_find_markers
+	// still writes the object's first node transform into the first result.
 	if (sound->type == _object_looping_sound_on_object)
 	{
-		long marker_name = 0;
+		long marker_name = _string_id_none;
 		if (sound->attachment_index != NONE)
 			marker_name = object_definition_attachment_marker(sound->source_index, sound->attachment_index);
 		s_object_marker marker;

@@ -200,7 +200,7 @@ struct s_contrail_definition
 	real velocity_lower; /* launch speed range in world units per second */
 	real velocity_upper;
 	real cone_angle; /* maximum deviation from marker forward, in radians */
-	real inherited_velocity; /* multiplier on the object velocity */
+	real inherited_velocity; /* multiplier on the root object's linear velocity */
 	short mode;  /* e_contrail_mode */
 	byte unknown1a[2];
 	real u_step;  /* from point to point */

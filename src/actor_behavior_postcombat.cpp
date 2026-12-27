@@ -339,7 +339,8 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 }
 
 // Chooses a child behavior by priority. Once the actor's group (clump) leaves postcombat,
-// end this behavior if the choice leaves the child index unset or the next behavior is hold position.
+// end this behavior if the child index is unset or the current child slot holds the hold position behavior.
+// The second test reads the slot before the new choice takes effect.
 // @retail 0x1b3e20
 short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -626,7 +627,9 @@ static c_slot_mask_initializer actor_grenade_probe_initialize_mask(
 
 // Updates the regrouping goal and returns true if the actor belongs to a clump and either
 // sets a goal or has no search due.
-// Choose the closest clump member within a path search of 10 units who is not regrouping.
+// Search up to 10 units to reach sectors. Choose the closest member of the clump who is
+// in a sector the search reaches, is not regrouping and is less than 50 units away by path.
+// The distance includes the last stretch from the sector entry to the member.
 // A missing clump, a failed search, no suitable partner or a failed goal request gives false.
 // @retail 0x1b3fd0
 bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)

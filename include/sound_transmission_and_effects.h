@@ -61,8 +61,10 @@ void __fastcall sound_effect_set_request_routing(long tag_index, s_sound_effect_
 void __fastcall sound_playback_build_effects(
 	long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects);
 
-/* Builds the effect parameters of a standalone track from its platform playback handle. The buffer stays untouched if
-   the settings are missing or their first effect lacks a definition tag or overrides. */
+/* Builds the effect parameters of a standalone track from its platform playback handle.
+   The handle must not select settings from a sound tag. A standalone track has no sound tag to look up.
+   The buffer stays untouched if the settings are missing or their first effect lacks a definition tag
+   or overrides. */
 void __fastcall sound_platform_build_effect_buffer(
 	long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
 

@@ -112,10 +112,13 @@ long __fastcall havok_component_select_collision_layer(
    The caller supplies room in body_indices for up to 64 model bodies. The walk does not check
    the limit. The caller clears visited_nodes once for the model and starts each group at an
    unvisited node.
-   The walk marks each node with bodies it reaches. It skips visited neighbors and neighbors
-   whose first body is keyframed. It does not test the starting node. motion_kinds has one entry per model body.
-   A link without constraints joins nodes only if neither first body is fixed. A constrained link
-   needs a flagged constraint that is not loose and an intact constraint. These can be different.
+   The walk marks each node it reaches that has bodies. It skips visited neighbors and neighbors
+   whose first body is keyframed. It skips those two tests for the starting node.
+   motion_kinds has one entry per model body.
+   A link without constraints joins nodes only if neither first body is fixed.
+   A constrained link needs a constraint whose flag lets it hold the nodes together and
+   that damage has not loosened. It also needs a constraint that damage has neither
+   loosened nor broken. The two constraints can be different.
    Such a link to the world sets anchored_to_world. The group can record impacts if any member can.
    Returns a reference to the single shape or a new list. Mass, center and inertia use the first
    body's frame. An empty group returns NULL and leaves mass, center, inertia and highest_level alone.

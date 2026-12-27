@@ -176,7 +176,9 @@ short visible_geometry_add(long section_index, dword flags, long render_model_ta
 		{
 			if (g_visible_geometry.list.query->mode == _visibility_query_camera)
 				++g_visible_geometry.list.previous;
-			// Without subparts, all parts count as visible. A full pool reuses its first words.
+			// Without a subpart mask, all parts count as visible.
+			// A request that would fill or exceed the pool reuses its first words.
+			// In the PC version, a request larger than the whole pool gets no mask.
 			if (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit))
 			{
 				section = (s_geometry_part_summary *)visible_geometry_get_section_info(

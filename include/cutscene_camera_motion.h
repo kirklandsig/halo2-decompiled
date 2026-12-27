@@ -27,8 +27,9 @@ void __fastcall camera_scripting_set_point(short camera_point_index, short ticks
    straight through to camera_scripting_set_point. */
 void __fastcall camera_scripting_pan_to_point(short camera_point_index, short ticks);
 
-/* Cuts to the first point and pans to the second. The speed changes evenly from the start rate
-   to peak speed, holds there, then changes evenly to the end rate. All times are in thirtieths
+/* Cuts to the first point and pans to the second. If the first point index is invalid, the pan
+   starts from the stored camera position and orientation. The speed changes evenly from the start
+   rate to peak speed, holds there, then changes evenly to the end rate. All times are in thirtieths
    of a second. Rates are multiples of peak speed. If the rounded duration is too short or the
    distance at a peak speed of 1 is too small, the game calls camera_scripting_pan_to_point
    with the original ticks. Positive ticks require a valid target index. */

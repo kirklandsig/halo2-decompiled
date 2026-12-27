@@ -130,7 +130,7 @@ struct s_weapon_barrel_definition
 	short rounds_per_shot; // Rounds charged for each shot, including extra shots in the same tick.
 	short rounds_minimum; // Minimum loaded count even when partial shots are allowed.
 	short tracer_interval;
-	long name;
+	long muzzle_marker_name;  // Zero or NONE selects the default muzzle for this barrel.
 	short projectile_mode;
 	short firing_noise;
 	byte unknown38[8];
@@ -259,7 +259,8 @@ struct s_weapon_trigger_definition
 	short behavior;  /* _trigger_behavior_* */
 	short first_barrel_index;  /* Automatic and once-per-pull triggers use this barrel. */
 	short second_barrel_index; /* A charged shot uses this barrel. */
-	short replication_mode;  /* 1 sends a fire request for local projectiles, 2 sends charging or charged */
+	short replication_mode;  /* 1 sends a fire request only if the first barrel uses _weapon_projectile_local.
+	                           2 reports whether the trigger is charging or fully charged. */
 	byte unknown0e[2];
 	real hold_detection_time;
 	real hold_pull_threshold;  /* fraction of a full pull */

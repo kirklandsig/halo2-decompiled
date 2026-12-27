@@ -166,8 +166,8 @@ struct s_player_datum
 		signed char signed_secondary_melee_ticks;
 		byte secondary_melee_ticks_byte;
 	};
-	PORT_OR_CONSOLE(bool waits_for_ride; byte unknown42[2], byte unknown41[3]); /* waits_for_ride: a campaign respawn is
-		waiting because all teammates with units ride */
+	PORT_OR_CONSOLE(bool waits_for_ride; byte unknown42[2], byte unknown41[3]); /* waits_for_ride tells the campaign respawn
+		countdown to wait while all teammates with units are riding. */
 	union
 	{
 		s_player_settings_block settings; /* verified settings */
@@ -226,7 +226,8 @@ struct s_player_datum
 	short name_opacity; /* 0 to 256 */
 	short remaining_life_count; /* NONE for unlimited lives */
 	byte unknown1ae[2];
-	long betrayer_player_index; /* cleared to NONE at the start of a life */
+	long betrayer_player_index; /* Cleared to NONE at the start of a life except on distributed clients.
+		Those clients receive the value in a player update. */
 	long death_round_ticks; /* ticks from the start of the round to the player's death */
 	/* The current game type owns these bytes. Slayer tracks its target here. */
 	union

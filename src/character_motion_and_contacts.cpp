@@ -2,7 +2,8 @@
 /* The physics modes of bipeds and creatures, such as walking, flying or a lunge (e_biped_physics_mode). Start at
    character_physics_set_mode for mode changes, character_physics_update_contacts for support and
    character_physics_initialize_movement_input for the next move. The functions character_physics_set_..._input
-   add what one mode needs to that input. character_physics_move.cpp then computes the move. */
+   add what one mode needs to that input. character_physics_move.cpp then computes the move.
+   Both kinds of character pass their physics state as raw storage. It starts with the same motion header. */
 
 #include "havok_components.h"
 #include "character_physics_records.h"
@@ -24,11 +25,6 @@
 #include "character_physics_flight.h"
 #include "vector_magnitudes.h"
 #include "float_rounding.h"
-
-enum
-{
-	_biped_physics_none = 0 /* Before the first mode is set. */
-};
 
 #define _havok_component_rotation_locked_bit 1
 
@@ -369,12 +365,13 @@ void character_physics_set_lunge_target(s_character_physics_motion_input *moveme
 }
 
 // Fills the shared fields of the character's contact request. The caller marks the request valid
-// and fills in any mode-specific data.
+// and fills in any mode-specific data. character_world_position is the object's world position.
+// Animation tracking supplies the main physics body's position separately.
 // @retail 0x1e68a0
 void character_physics_initialize_contact_input(s_character_physics_contact_input *contact_input,
 	s_character_motion_header *physics_state, long settings_address, long component_index,
 	long platform_index, bool at_rest, bool is_airborne, bool preserve_ground, bool recently_jumped,
-	bool jumped, point3f *body_position, point3f *facing_vector, point3f *control_vector)
+	bool jumped, point3f *character_world_position, point3f *facing_vector, point3f *control_vector)
 {
 	contact_input->carrier_object_index = physics_state->carrier_object_index;
 	contact_input->settled_carrier_index = physics_state->settled_carrier_index;
@@ -405,7 +402,7 @@ void character_physics_initialize_contact_input(s_character_physics_contact_inpu
 		contact_input->flags |= k_contact_input_jumped_flag;
 	else
 		contact_input->flags &= ~k_contact_input_jumped_flag;
-	contact_input->body_position = *body_position;
+	contact_input->character_world_position = *character_world_position;
 	/* These two vectors travel through the point members of the input unions. */
 	contact_input->facing_point = *facing_vector;
 	contact_input->control_point = *control_vector;

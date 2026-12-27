@@ -82,7 +82,7 @@ struct s_object_type_definition
 	void (__stdcall *on_object_removed)(long object_index, long deleted_object_index);
 	void (__stdcall *on_player_removed)(long object_index, long player_index);
 	/* Ignores all three arguments in the unit table. The purpose of this callback is unknown. */
-	void (__stdcall *callback_60)(long, long, long);
+	void (__stdcall *unknown_callback_60)(long, long, long);
 	/* Handles the destruction of the object's parent by damage and returns true if the caller
 	   should skip notifying this object's own children. */
 	bool (__stdcall *on_parent_destroyed)(long object_index);

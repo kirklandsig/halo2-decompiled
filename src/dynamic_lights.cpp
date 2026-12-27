@@ -398,13 +398,13 @@ void light_update_distance_fades(long light_index)
 }
 
 // Lists first-person lights that follow the current camera and returns their count.
-// player_index only determines whether to search.
+// The interface view (NONE) skips the search. All other values give the same search.
 // The visibility query uses this list to find lights outside all clusters.
 // @retail 0xc3950
-long lights_collect_first_person(long player_index, long *indices, long maximum)
+long lights_collect_first_person(long view_index, long *indices, long maximum)
 {
 	long count = 0;
-	if (player_index != NONE)
+	if (view_index != NONE)
 	{
 		s_record_pool_iterator iterator;
 		iterator.data = g_lights;
@@ -470,7 +470,7 @@ bool segment_find_first_point_in_map(point3f const *start, point3f const *end, p
 			light_offset_point(start, &direction, travelled, &point);
 			if (g_scenario_loaded_structure != NONE)
 			{
-				long leaf = bsp3d_find_leaf(bsp, 0, &point);
+				long leaf = bsp3d_find_leaf(bsp, 0 /* root */, &point);
 				short cluster = leaf != NONE ? g_loaded_level_section->leaves[leaf].cluster_index : NONE;
 				if (cluster != NONE)
 				{
@@ -1388,8 +1388,10 @@ void lights_create_from_scenario(long game_type)
 }
 
 // Updates a light's colors, intensity and radius scale and turns it on or off as needed.
-// An object function controls the blend for an attachment, and the remaining transition fraction times the scale
-// for a timed effect. Other lights use the second colors and intensity and blend the radius by scale alone.
+// An attachment takes its blend fraction from a named object function.
+// A timed effect multiplies its scale by the remaining fraction of its transition.
+// Other lights use the second colors and intensity and take their blend fraction from the scale alone.
+// All three use the fraction to blend the two radius scales.
 // @retail 0xc0c80
 void __stdcall light_update_color_and_intensity(long light_index)
 {

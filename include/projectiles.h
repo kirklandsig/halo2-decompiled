@@ -100,8 +100,9 @@ void __fastcall projectile_play_material_effects(
    node. scale_a comes from damage or the angle of impact. scale_b gives the remaining shield or body
    vitality, or zero without a reading. Both range from 0 to 1. Sounds stay at point.
    With use_attached_effect the definition's attached effect plays alone, without sounds, if it has one.
-   An impact event for a replicated object requests this when the fuse has not started and the shot
-   sticks or has come near rest. Hits on other objects travel as world impacts.
+   A replicated object has a simulation entity that lets other machines identify the object and its
+   struck node. Its impact event requests the attached effect when the fuse has not started and the
+   shot sticks or has come near rest. Hits on other objects travel as world impacts.
    World impacts never request the attached effect. */
 void __fastcall projectile_play_impact_effects(
 	long definition_index, real scale_a, real scale_b, vector3f const *direction, point3f const *point,

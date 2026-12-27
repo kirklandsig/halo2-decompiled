@@ -356,7 +356,8 @@ bool decals_reduce_kept_count(void)
 	return false;
 }
 
-// Creates a decal in its layer and cluster and records its vertex cache block.
+// Allocates a decal record, links it into its layer and cluster and records its vertex cache block.
+// The caller fills in the position, creation time, lifetime, fade time and drawing data.
 // NONE for first_index starts a group. A new temporary group may get cache protection at random.
 // With an existing group, first_index names the head and the caller must link the new member into the chain.
 // Returns the decal index or NONE if the pool is full or the protected count exceeds the limit

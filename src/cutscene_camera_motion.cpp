@@ -349,8 +349,9 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 	}
 }
 
-// Cuts to the first point and pans to the second. Times are in thirtieths of a second and rates are
-// relative to peak speed. The camera duration counter stays at zero during the pan.
+// Cuts to the first point and pans to the second. The cut sets the camera duration counter to zero.
+// If the first point index is invalid, the pan uses the stored position and orientation and leaves
+// the counter unchanged. Times are in thirtieths of a second. Rates are relative to peak speed.
 // An invalid profile falls back to a constant speed for positive ticks.
 // With zero or negative ticks the fallback passes the duration to point mode at the second point.
 // @retail 0x16c5f0

@@ -55,9 +55,10 @@ void camera_observer_cameras_enter_level_part(void);
 void __fastcall cluster_get_visible_clusters(
 	short start_cluster, s_cluster_visibility_bits_view const *table, dword *output);
 
-/* Tells whether a cluster has the fog of a tag, directly from the palette or through a fog plane. A fog_tag_index of
-   NONE accepts any fog. When the global fog override flag (g_fog_cluster_flags.all_clusters) is set, any valid
-   cluster passes. A missing scenario, structure or cluster always fails. */
+/* Returns true if the cluster has the requested fog or the global fog override accepts the cluster.
+   The cluster can name the fog directly in the palette or through a fog plane.
+   A fog_tag_index of NONE accepts any fog. The override (g_fog_cluster_flags.all_clusters)
+   accepts any valid cluster. A missing scenario, structure or cluster always fails. */
 bool __fastcall cluster_contains_fog(long cluster_index, long fog_tag_index);
 
 /* Resets one local camera to the default view and marks it as awaiting its first command.

@@ -263,7 +263,7 @@ struct s_actor_view
 	byte unknown052[2];
 	long character_index;
 
-	/* Each prop reference records what this actor knows about one object. */
+	/* Each prop reference records what this actor knows about one object or swarm. */
 	long first_prop_ref_index;
 	byte tracked_prop_ref_indices[0x7c - 0x5c]; /* Eight long indices, cleared to NONE. See props.h. */
 	long clump_index; /* Group of nearby actors on the same team. */
@@ -504,7 +504,8 @@ struct s_actor_view
 	long location_record_index;
 	long location_record_owner_index;
 	short location_record_failed_update_ticks;
-	short position_history_index; /* Last entry written. The next write wraps to zero at the end. */
+	short position_history_index; /* Last new entry. Changing a mark leaves the index alone.
+	                                The next insertion wraps to zero at the end. */
 	s_reference_entry firing_position_history[k_firing_position_history_count];
 	s_reference claimed_firing_position; /* g_firing_position_none until the actor claims one. */
 
@@ -827,8 +828,8 @@ struct s_actor_view
 	real burst_distance; /* Head to initial target in world units, including scatter. */
 	/* Counts short impacts from the current burst at a prop. Shots affected by gravity do not count.
 	   A shot at least half a unit short of the burst distance raises the count unless it hits an object
-	   with the same root as the target. Such hits and shots that travel far enough lower the count.
-	   Movement resets it. */
+	   with the same root as the target. The root is the topmost object in a chain of attachments.
+	   Such hits and shots that travel far enough lower the count. Movement resets it. */
 	short short_impact_count;
 
 	/* The current shot can follow a prop or a point. s_actor_combat_view spells out the aim and burst fields. */

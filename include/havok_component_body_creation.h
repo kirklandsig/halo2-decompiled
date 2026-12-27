@@ -31,7 +31,9 @@ struct s_havok_model_body_result
    The caller supplies the s_physics_node_matrices filled by object_model_bind_transforms
    as owner. It provides the physics model, the object's root pose and its node transforms.
    The group starts at node_index and follows links that still hold bodies together after damage.
-   Marks the visited nodes in the visited_nodes bit vector. NONE selects bodies without a node.
+   NONE selects bodies without a node. The caller clears visited_nodes once for the whole model
+   and starts each new group at an unvisited node. The walk marks the nodes it visits and skips
+   neighbors already marked.
    motion_kinds is indexed by model body. The first body supplies the requested motion unless
    a world link fixes the group. The object's fixed-motion flag can also force fixed motion.
    Writes the group's highest body level to highest_level, which helps select the collision

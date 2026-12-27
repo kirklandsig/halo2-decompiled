@@ -185,7 +185,11 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 // Returns 0 on success. When the search starts empty and finds two support points
 // within tolerance, one from each shape, their distance gives the depth. The simplex
 // needs only that one vertex. If the caller supplies a single pair within tolerance,
-// the search discards it and starts empty. The collinear and nearly flat cases give zero depth.
+// the search discards it and starts empty. If the supplied triangle is collinear or the
+// supplied tetrahedron is nearly flat, the search drops the last vertex and tries again.
+// A newly built collinear triangle gives zero depth. So does a triangle for which neither
+// support direction gives enough height. If the fourth vertex passes that test but the
+// tetrahedron fails the volume test, the search returns 2.
 // Returns 1 when the hull fills. The distance can be the negative of a discarded face's distance.
 // Returns 2 if the hull exhausts its retries or the simplex fails to grow. Exhausted retries still
 // produce a contact from the hull. Failure during simplex growth can leave the output untouched.

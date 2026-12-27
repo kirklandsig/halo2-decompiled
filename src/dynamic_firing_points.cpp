@@ -402,7 +402,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			position.x = g_real_math_up3d->i * k_marker_cluster_probe_height + position.x;
 			position.y = g_real_math_up3d->j * k_marker_cluster_probe_height + position.y;
 			position.z = g_real_math_up3d->k * k_marker_cluster_probe_height + position.z;
-			long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &position);
+			long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0 /* root */, &position);
 			if (leaf_index == NONE)
 				goto done;
 			// Both cluster lookups read the leaf's cluster_index as an unsigned word before testing entry->cluster_index.
@@ -535,7 +535,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					point.x = up->i * k_ring_cluster_probe_height + contact.x;
 					point.y = up->j * k_ring_cluster_probe_height + contact.y;
 					point.z = up->k * k_ring_cluster_probe_height + contact.z;
-					long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &point);
+					long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0 /* root */, &point);
 					if (leaf_index != NONE)
 						entry->cluster_index = (word)g_loaded_level_section->leaves[leaf_index].cluster_index;
 

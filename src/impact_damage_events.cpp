@@ -197,13 +197,13 @@ PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *com
 // impulses sets the damage scale within the limits of the object's tag.
 // @retail 0x1da9e0
 bool havok_collision_apply_speed_damage(long object_index, point3f const *position, real world_impulse, real object_impulse,
-	real speed, bool use_owner, long owner_index)
+	real speed, bool use_striker_owner, long striker_index)
 {
 	// Taking these addresses matches the original's code.
 	(void)&position;
 	(void)&speed;
-	(void)&use_owner;
-	(void)&owner_index;
+	(void)&use_striker_owner;
+	(void)&striker_index;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition *limits = (s_object_definition *)
 		g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
@@ -232,10 +232,10 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 				event.position = *position;
 
 				// A successful transfer credits the striker instead of the hit object.
-				if (use_owner)
+				if (use_striker_owner)
 				{
-					object_get_damage_owner(owner_index, &event.owner);
-					event.owner_object_index = owner_index;
+					object_get_damage_owner(striker_index, &event.owner);
+					event.owner_object_index = striker_index;
 				}
 				else
 					object_get_damage_owner(component->object_index, &event.owner);

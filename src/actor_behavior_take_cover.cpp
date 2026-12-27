@@ -4,8 +4,10 @@
    An object marker gives a place and orientation for a cover pose. Area searches and swarms
    also use the target priority check here. For the search for cover, start at actor_behavior_cover_move,
    at the end. The actor's slot stores the state of the current behavior. Cover and peek
-   pass that state back and forth when the actor changes pose. */
+   pass that state back and forth when the actor changes pose. A prop reference links the actor to a known
+   object. Its tracking record gives the time of the last sighting. */
 
+#include "bit_vector.h"
 #include "object_kinds.h"
 #include "object_markers.h"
 #include "object_tag_definitions.h"
@@ -62,8 +64,6 @@ enum
 	_vehicle_trick_roll_left = 1,
 	_vehicle_trick_roll_right = 2,
 	k_cover_object_capacity = 20,
-	k_marker_word_shift = 5,
-	k_marker_bit_mask = 31,
 	k_object_has_cover_flag = 4
 };
 
@@ -821,8 +821,8 @@ done:
 // Searches within four units and considers the first 20 objects found. Collects up to 32 markers
 // and their types from the nearest eligible object. An upright marker facing away from
 // target_position allows attachment even if no marker projects onto a path.
-// A failed search clears the cover owner. If the actor has no unit, the function
-// returns false without changing the owner.
+// Failure clears the cover owner. An actor without a unit skips the search,
+// clears any old cover owner and returns false.
 // @retail 0x1ac610
 bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *target_position,
 	s_object_marker *markers, short *marker_types)
@@ -920,7 +920,8 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 
 								// Only markers without a firing position need projection.
 								if (record_index != NONE &&
-									!(record->active[marker_index >> (long)k_marker_word_shift] & (1UL << (marker_index & (long)k_marker_bit_mask))))
+									!(record->active[marker_index >> (long)k_bit_vector_dword_shift] &
+										(1UL << (marker_index & (long)k_bit_vector_dword_mask))))
 								{
 									s_path_node_position path_point;
 									long sector_index;

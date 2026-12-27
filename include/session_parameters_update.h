@@ -41,23 +41,23 @@ struct s_session_parameters_snapshot
 	long lobby_mode; /* e_party_purpose */
 
 	byte is_countdown_active;
-	byte unknown31[0x3];
+	byte countdown_active_padding[0x3];
 	long countdown_time; /* Seconds left. */
 	long countdown_mode; /* e_countdown_delay */
 	long delay_start_time; /* Seconds left when the delay began, or NONE. */
 	byte delaying_player_id[sizeof(XUID)]; /* Only a player delay carries an identity. */
 	byte is_end_requested;
-	byte unknown4d[0x3];
+	byte end_requested_padding[0x3];
 
 	long matchmaking_list_index; /* The matchmaking playlist, called a hopper in the message. NONE if none is selected. */
 	s_session_property_value progress;
 	byte has_round_id;
-	byte unknown71[0x7];
+	byte round_id_padding[0x7];
 	byte round_id[sizeof(__int64)];
 	long lobby_status_code; /* e_matchmaking_status */
 	byte is_matchmaking_stop_requested;
 	byte has_roster_summary;
-	byte unknown86[0x2];
+	byte roster_summary_padding[0x2];
 	byte roster_summary[sizeof(s_session_summary)]; /* Includes players with reserved places who have yet to join. */
 
 	long campaign_id;
@@ -72,14 +72,14 @@ struct s_session_parameters_snapshot
 	wchar_t replicated_name[k_session_name_capacity];
 
 	byte has_game_roster;
-	byte unknown5a9[0x3];
+	byte game_roster_padding[0x3];
 	byte game_machines[sizeof(s_game_roster_machines)];
 	byte game_players[sizeof(s_game_roster_players)];
 	word selected_difficulty; /* NONE as a signed short for multiplayer. */
 	byte unknown145a[0x6];
 
 	byte has_join_destination;
-	byte unknown1461[0x3];
+	byte join_destination_padding[0x3];
 	byte join_destination[sizeof(s_session_join_destination)];
 	long voice_relay_index; /* Member index, or NONE for no relay. */
 	byte unknown14ac[0x4];

@@ -1,4 +1,5 @@
 /* This table selects the listener for each ordered pair of collidable kinds.
+   A collidable represents a physics body or a query volume in collision detection.
    The broad phase reports when the objects' bounding boxes start or stop overlapping.
    All 64 slots initially point to the same listener, which ignores both events. */
 

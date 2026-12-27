@@ -185,8 +185,8 @@ short path_get_object_node_binding_index(long object_index, long bsp_key)
 	return result;
 }
 
-// Returns the index in g_path_node_bindings of the object node that a sector moves with, or -1 for a sector
-// that belongs to no object.
+// Returns the index in g_path_node_bindings of the node that a sector moves with, or NONE if no binding
+// is found. A sector can belong to an object that has no node bindings.
 // @retail 0x2108a0
 inline short path_get_sector_binding_index(long sector_index)
 {
@@ -443,8 +443,9 @@ bool path_node_vector_to_world(short binding_index, vector3f const *vector, vect
 	return success;
 }
 
-// Converts a world point to object node coordinates and returns true if the conversion succeeds
-// or the binding is NONE. This reverses path_node_point_to_world. NONE copies the point unchanged.
+// Converts a world point to pathfinding coordinates and returns true if the conversion succeeds
+// or the binding is NONE. It finds the point relative to the object node and reorders the axes.
+// This reverses path_node_point_to_world. NONE copies the point unchanged.
 // A missing object or invalid node copies the point and returns false.
 // @retail 0x210690
 bool path_node_point_from_world(short binding_index, point3f const *point, point3f *out)
@@ -488,8 +489,9 @@ bool path_node_point_from_world(short binding_index, point3f const *point, point
 	return success;
 }
 
-// Converts a world vector to object node coordinates and returns true if the conversion succeeds
-// or the binding is NONE. This reverses path_node_vector_to_world. NONE copies the vector unchanged.
+// Converts a world vector to pathfinding coordinates and returns true if the conversion succeeds
+// or the binding is NONE. It expresses the vector relative to the object node and reorders the axes.
+// This reverses path_node_vector_to_world. NONE copies the vector unchanged.
 // A missing object or invalid node copies the vector and returns false.
 // @retail 0x210770
 bool path_node_vector_from_world(short binding_index, vector3f const *vector, vector3f *out)

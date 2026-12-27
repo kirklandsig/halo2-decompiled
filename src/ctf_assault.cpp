@@ -1614,9 +1614,10 @@ void ctf_return_objective_home(long object_index, bool skips_detonation)
 	}
 }
 
-/* Returns a goal marker less than one unit from the carrier where the team can capture a flag or plant
-   a bomb, or NONE. Flags go to a friendly goal and bombs to an enemy goal. In single-defender Assault
-   only the defender's goals count. The point copy reads the bits of x, y and z as words 0, 1 and 2.
+/* Returns a goal marker less than one unit from the carrier that qualifies by team, or NONE.
+   Flags go to a friendly goal and bombs to an enemy goal. In single-defender Assault only the
+   defender's goals count. The caller checks whether the carrier's own flag must be home to score.
+   The point copy reads the bits of x, y and z as words 0, 1 and 2.
    The separate function and the volatile read match the original's code. */
 PRIVATE __forceinline long ctf_search_team_goals(s_slot_table *table, s_ctf_goal_query const &query, long team)
 {
@@ -1665,7 +1666,8 @@ PRIVATE __forceinline long ctf_search_team_goals(s_slot_table *table, s_ctf_goal
 	return result;
 }
 
-// Returns a nearby marker where the team can capture a flag or plant a bomb, or NONE.
+// Returns a nearby goal marker for the team's flag capture or bomb plant, or NONE.
+// The caller still checks the home-flag rule before allowing a capture.
 // @retail 0x242ef0
 long ctf_find_nearby_goal(s_ctf_goal_query query, long team)
 {
@@ -1815,9 +1817,10 @@ void ctf_apply_team_color(long object_index)
 	}
 }
 
-// Tells whether a slot has an item under the rules. Only teams with players count. With one defending
-// team, that team's flag or the other teams' bombs are in play. With a neutral item only the neutral slot
-// is in play. Otherwise each team has an item.
+// Returns true if the rules call for an item in this slot, even if the item is missing.
+// Only teams with players count. With one defending team, that team's flag or the other teams'
+// bombs are in play. With a neutral item only the neutral slot is in play.
+// Otherwise each team has an item.
 // @retail 0x243a80
 bool ctf_slot_is_active(long slot)
 {

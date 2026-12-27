@@ -111,7 +111,8 @@ struct s_simulation_view_baseline
 };
 
 /* Each distributed view slot contains the packet client, its channels, the relevance source and
-   the results baseline. The view checks the entity and event channels for allocation failures.
+   the results baseline. The relevance source rates updates by distance and where the remote
+   players are looking. The view checks the entity and event channels for allocation failures.
    See c_replication_view_storage in simulation_event_dispatch_and_controls.h for the fields
    between and around the two allocation error flags. */
 struct s_simulation_view_data
@@ -152,7 +153,8 @@ public:
 	long local_sequence;  /* Connection sequence when the channel opened. */
 	byte connection_callback[0x75 - 0x44];  /* Storage for the connection callback up to is_established. */
 	/* The host assigns state_id before the client confirms it. Both ends must reach _view_established
-	   with the same ID before the connection callback enables all clients. */
+	   with the same ID before the connection allows all registered handlers to read and write
+	   packets. Until then, only handlers with the packet flag take part. */
 	byte is_established;
 	byte unknown76[2];
 	bool is_synchronized;

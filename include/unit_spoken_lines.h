@@ -38,7 +38,8 @@ bool __fastcall unit_dialogue_can_start(
    If the line waited in the vocalization queue it has a record there, and the queue learns of the interruption. */
 void __fastcall unit_dialogue_stop(long unit_index);
 
-/* Replace the current line without comparing priorities and queue playback for the next update.
+/* Replaces the current line without comparing priorities. The next update starts any pending sound.
+   A unit can also adopt a sound that is already playing.
    Check unit_dialogue_can_start first for interruption rules. Dead units accept only priority 15. */
 void __fastcall unit_dialogue_start(long unit_index, s_unit_dialogue_request const *request);
 

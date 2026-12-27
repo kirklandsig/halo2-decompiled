@@ -90,7 +90,7 @@ enum
 	_request_retreat_animation = 0
 };
 
-#define k_vehicle_exit_delay_seconds 1.0f
+#define k_vehicle_exit_check_delay_seconds 1.0f
 #define k_player_vehicle_delay_seconds 0.5f
 #define k_vehicle_collect_delay_seconds 2.5f
 #define k_body_visit_distance_squared 4.0f
@@ -99,7 +99,7 @@ enum
 #define k_approach_radius 2.5f
 #define k_reposition_distance 1.75f
 #define k_resume_approach_distance 3.75f
-#define k_enemy_exclusion_radius 3.75f
+#define k_enemy_distance_bonus_radius 3.75f
 #define k_settle_distance 1.25f
 
 extern s_slot_group_handler g_actor_behavior_wait;
@@ -126,7 +126,7 @@ s_slot_child g_actor_behavior_root_child_table[] =
 	{_behavior_vehicle_escape, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
 	{_behavior_vehicle_halt, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
 	{_behavior_vehicle_crouch, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_vehicle_exit, k_child_can_interrupt_flag, _vehicle_exit_timer, {0}, k_vehicle_exit_delay_seconds, 0, 0},
+	{_behavior_vehicle_exit, k_child_can_interrupt_flag, _vehicle_exit_timer, {0}, k_vehicle_exit_check_delay_seconds, 0, 0},
 	{_behavior_cover_group, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
 	{_behavior_player_vehicle, k_child_can_interrupt_flag, _player_vehicle_timer, {0}, k_player_vehicle_delay_seconds, 0, 0},
 	{_behavior_vehicle_enter, k_child_can_interrupt_flag, NONE, {0}, 0, 0, 0},
@@ -164,6 +164,8 @@ s_slot_action_handler g_actor_behavior_idle =
 
 // Behavior numbers index this table directly. Empty entries keep later handlers at their assigned indices.
 // Triggers share the handler's first five fields, so their entries cast the trigger itself to a handler.
+// The default, wait and keep distance handlers start with zero masks. Startup supplies their allowed
+// alert states and movement modes. See the mask initializers in port_startup_values.h.
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 {
 	/* 0x00 */ NULL,
@@ -991,7 +993,7 @@ bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 					s_prop_state_view *other_state = prop_node_state(other);
 
 					search.spheres[search.sphere_count].center = other_state->position;
-					search.spheres[search.sphere_count].radius = k_enemy_exclusion_radius;
+					search.spheres[search.sphere_count].radius = k_enemy_distance_bonus_radius;
 					search.sphere_count++;
 				}
 			}

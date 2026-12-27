@@ -108,8 +108,9 @@ void matchmaking_follow_party_host(c_session_state *context)
 
 // The pragma keeps the calls in the next function out of line, as in the original.
 #pragma inline_depth(0)
-// Returns true when this machine requests entry to the match or its postgame screen, asks the match
+// Returns true when this machine requests entry to the game or its postgame screen, asks the match
 // to start or reports that the party host has lost control of the match.
+// A request to join the party host's match session alone leaves the result false.
 // A match that is starting or in play leads to the game. A finished match leads to the postgame screen.
 // If there is nothing to enter and no change of state is pending, the party host asks the match to start.
 // This machine must host the match too, or matchmaking ends. Other party members keep following

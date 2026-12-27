@@ -2,14 +2,17 @@
 /* Scenario flocks manage groups of creatures in the current section of the level (BSP). Members steer away from volume
    boundaries and disturbances, and scripts can find a flock by name.
    Start at flock_create_for_current_bsp for creation and flock_update_activity for the update.
-   flock_update.cpp calls the update for each flock. ai_update_wander_direction also serves swarms,
-   the small creatures that one actor controls together. */
+   flock_update_all in flock_iteration.cpp calls flock_update for each flock while the AI is active.
+   flock_update in flock_update.cpp calls flock_update_activity for flocks with a valid definition
+   in the loaded BSP. ai_update_wander_direction also serves swarms, the small creatures that one
+   actor controls together. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "object_datum.h"
 #include "real_math_types.h"
+#include "random_fraction.h"
 #include "player_datum.h"
 #include "object_lifecycle.h"
 #include "ai_clumps.h"
@@ -36,7 +39,6 @@
 #define k_flock_event_disturbance_scale 2.0f
 #define k_flock_death_disturbance_scale 1.0f
 #define k_wander_blend_angle 3.1415927410125732421875f
-#define k_random_fraction_scale (1.f / 65535.f)
 
 enum
 {
@@ -488,7 +490,7 @@ __forceinline real ai_wander_random_real(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
 	*seed = k_random_multiplier * *seed + k_random_increment;
-	real fraction = (real)(*seed >> (long)k_random_result_shift) * k_random_fraction_scale;
+	real fraction = (real)(*seed >> (long)k_random_result_shift) * (1.f / k_random_word_maximum_real);
 	return fraction * (upper - lower) + lower;
 }
 

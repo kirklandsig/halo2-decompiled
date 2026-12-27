@@ -70,13 +70,13 @@ PRIVATE __forceinline long event_player(s_object_header_datum const *headers, lo
 /* The fields that impacts on the world and on objects have in common. A world impact ends here. An object
    impact goes on with the choice of effect and the hit node in s_collision_target_event_data.
    The encoder reads both sizes as s_projectile_impact_payload, which holds the material and the node as
-   unsigned numbers and the position as a vector. The first scale comes from the angle of impact or the damage,
-   the second from the target's remaining vitality. The caller has clamped both to the range 0 to 1. */
+   unsigned numbers and the position as a vector. The effect scale defaults to 1 and can depend on
+   the impact angle or damage. Remaining vitality defaults to 0. The caller clamps both to 0 through 1. */
 struct s_collision_event_data
 {
 	long definition_index;
-	real first_scale;
-	real second_scale;
+	real effect_scale;
+	real remaining_target_vitality;
 	vector3f direction;
 	point3f position;
 	vector3f normal;
@@ -85,8 +85,8 @@ struct s_collision_event_data
 
 	s_collision_event_data()
 	{
-		memset(&first_scale, 0,
-			offsetof(s_collision_event_data, material_index) - offsetof(s_collision_event_data, first_scale));
+		memset(&effect_scale, 0,
+			offsetof(s_collision_event_data, material_index) - offsetof(s_collision_event_data, effect_scale));
 	}
 };
 CHECK_SIZE(s_collision_event_data, 0x34);
@@ -235,7 +235,8 @@ void simulation_event_send_weapon_fire(
 // Other hits use the world impact event.
 // @retail 0xa85c0
 void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction,
-	s_collision_test_result const *collision, bool use_attached_effect, real first_effect_scale, real second_effect_scale)
+	s_collision_test_result const *collision, bool use_attached_effect,
+	real effect_scale, real remaining_target_vitality)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
@@ -257,8 +258,8 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				packet.target_index = target_index;
 				impact.definition_index = projectile->definition_index;
 				impact.direction = *direction;
-				impact.first_scale = first_effect_scale;
-				impact.second_scale = second_effect_scale;
+				impact.effect_scale = effect_scale;
+				impact.remaining_target_vitality = remaining_target_vitality;
 				impact.normal = collision->plane.n;
 				impact.position = collision->point;
 				impact.material_index = collision->material_type;
@@ -278,8 +279,8 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				} packet;
 				s_collision_event_data &impact = packet.impact;
 				impact.definition_index = projectile->definition_index;
-				impact.first_scale = first_effect_scale;
-				impact.second_scale = second_effect_scale;
+				impact.effect_scale = effect_scale;
+				impact.remaining_target_vitality = remaining_target_vitality;
 				impact.direction = *direction;
 				impact.normal = collision->plane.n;
 				impact.position = collision->point;

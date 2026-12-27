@@ -580,9 +580,10 @@ void cloth_get_wind(long index, vector3f *wind)
 	wind->k = (real)(g_cloth_wind_direction.k * strength);
 }
 
-// Moves the loose vertices of a cloth by their own speed, less the damping, by gravity and by the wind.
-// tangent_drag takes away that share of the wind that blows along the surface. When the root object's speed
-// reaches 1.5 world units per second, the vertices lose their own movement, so only the links pull the cloth along.
+// Moves the loose vertices by their damped motion, gravity and wind.
+// tangent_drag removes that fraction of the wind that blows along the surface.
+// At a root speed of 1.5 world units per second or more, this step clears the vertices' own motion
+// and skips gravity and wind. The link solver and cloth_follow_object can still move the cloth.
 // @retail 0x118140
 void cloth_move_vertices(long index)
 {

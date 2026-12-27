@@ -106,8 +106,9 @@ CHECK_SIZE(s_path_input_view, sizeof(s_path_source));
 CHECK_OFFSET(s_path_input_view, point, offsetof(s_path_source, point));
 CHECK_OFFSET(s_path_input_view, repeller_point, offsetof(s_path_source, repeller_point));
 
-// The goal of the search as path_set_destination writes it into s_path_search_state. Without one the search only
-// records costs, which path_estimate_distance reads later.
+// The goal of the search as path_set_destination writes it into s_path_search_state.
+// Without a goal the search still records routes and costs. path_estimate_distance
+// uses them to estimate the distance and initial direction to a target.
 struct s_path_destination_view
 {
 	byte unknown00[0x54];
@@ -117,8 +118,10 @@ struct s_path_destination_view
 	real destination_radius;
 };
 
-/* A node of the search: a sector, the point where the path enters it and the costs so far. The table is
-   hashed by sector. The parent and child indices refer to search nodes.
+/* A search node records a sector, the point where the path enters it and the costs so far.
+   The table is hashed by sector. The parent and child indices refer to search nodes.
+   depth is the index of this node's step in the reconstructed route. A move with separate
+   start and end points advances it by two.
    s_path_node_heap_view in path.h begins at heap_index instead. */
 struct s_path_node_key_view
 {

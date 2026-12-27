@@ -8,6 +8,7 @@
 // structure_bsp_build_instance_shapes builds collision shapes for instances of level geometry.
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include "bitmap_sequences.h"
 #include "first_person_storage.h"
 #include "geometry_materials.h"
@@ -102,7 +103,7 @@ bool structure_bsp_request_instance_geometry(long structure_tag_index, long inst
 // a cache block.
 // A missing lightmap, or one that belongs to another structure, also counts as ready.
 // @retail 0x16e890
-bool lightmap_request_object_colors(long object_index)
+bool lightmap_request_object_colors(long lightmap_object_index)
 {
 	bool result = true;
 
@@ -113,7 +114,7 @@ bool lightmap_request_object_colors(long object_index)
 		if (lightmap->bitmap_tag_index != NONE && lightmap->checksum == g_loaded_level_section->checksum)
 		{
 			s_lightmap_vertex_resource *resource =
-				&lightmap->resources[lightmap->object_runs[object_index].resource_index];
+				&lightmap->resources[lightmap->object_runs[lightmap_object_index].resource_index];
 
 			result = geometry_block_touch_or_request(&resource->block);
 		}
@@ -283,13 +284,7 @@ void camera_view_set_defaults(s_view_setup *state)
 	state->screen_shift_y = 0.0f;
 }
 
-enum
-{
-	k_visibility_word_shift = 5,
-	k_visibility_bit_mask = 31
-};
-
-#define BIT_VECTOR_SIZE(count) (((count) + k_visibility_bit_mask) >> k_visibility_word_shift)
+#define BIT_VECTOR_SIZE(count) (((count) + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift)
 
 /* Each visibility row has one bit per cluster and ends on a 32-bit boundary. */
 struct s_cluster_visibility_bits_view
@@ -357,12 +352,12 @@ void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits
 				for (long i = 0; i < cluster->portal_count; ++i)
 				{
 					long portal_index = cluster->portal_indices[i];
-					dword bit = 1 << (portal_index & k_visibility_bit_mask);
-					if (!(visited_portals[portal_index >> k_visibility_word_shift] & bit))
+					dword bit = 1 << (portal_index & k_bit_vector_dword_mask);
+					if (!(visited_portals[portal_index >> k_bit_vector_dword_shift] & bit))
 					{
 						s_structure_portal const *portal = &table->portals[portal_index];
 						if ((portal->flags & k_portal_has_door_flag) &&
-							(((dword *)g_machine_portal_open_bits->open_bits)[portal_index >> k_visibility_word_shift] & bit))
+							(((dword *)g_machine_portal_open_bits->open_bits)[portal_index >> k_bit_vector_dword_shift] & bit))
 						{
 							// Combine the views on both sides, within the starting cluster's normal view.
 							memcpy(visible_through_portal,
@@ -377,7 +372,7 @@ void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits
 							for (j = word_count - 1; j >= 0; --j)
 								expanded[j] |= visible_through_portal[j];
 						}
-						visited_portals[portal_index >> k_visibility_word_shift] |= bit;
+						visited_portals[portal_index >> k_bit_vector_dword_shift] |= bit;
 					}
 				}
 			}
@@ -1372,11 +1367,13 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 	}
 }
 
-/* Updates each local view and, outside cutscenes, predicts resources from its final position.
+/* Updates each local view and predicts which resources the camera will need.
+   Building the view can request resources even during a cutscene.
+   Outside cutscenes, the final camera position after effects supplies a second prediction.
    The first update after a reset requests all resources of the camera's cluster and of clusters
    that may be visible from it. Later updates skip bitmaps and request the camera's cluster and
    potentially visible unseen clusters reached through portals starting from clusters seen in
-   the last draw. A cutscene skips these requests but still uses up the reset. */
+   the last draw. A cutscene skips this second prediction but still uses up the reset. */
 // @retail 0x16f280
 void __stdcall camera_observer_update_all(real elapsed_seconds)
 {

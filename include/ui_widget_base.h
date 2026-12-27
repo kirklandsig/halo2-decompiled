@@ -102,9 +102,9 @@ public:
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return k_default_list_row_count; }
 	/* Stand in for slots 20 through 23 of c_postgame_statistics_list. The bodies here are unused.
-	   The postgame methods bind a row to its record, test its focus, fill in its statistics and
-	   handle activation. The focus test returns true when selection is enabled and the row or
-	   one of its descendants has focus. */
+	   The postgame methods fill a row from its current record, test its focus, write its statistics
+	   into the row's text fields and handle activation. The focus test returns true when selection
+	   is enabled and the row or one of its descendants has focus. */
 	virtual void bind_item_row(s_widget_event *item, long unused) {}
 	virtual bool focus_is_on_item(s_widget_event *item) { return false; }
 	virtual void fill_row(c_widget *item, long row) {}
@@ -133,8 +133,8 @@ public:
 	virtual void on_focus_lost() {}
 	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 
-	/* Test and change focus and find the screen in the widget tree shared with c_ui_widget and c_ui_item_list.
-	   widget_type_can_take_focus returns true if the widget's type allows focus.
+	/* widget_type_can_take_focus returns true if the widget's type allows focus.
+	   These methods use the widget tree shared with c_ui_widget and c_ui_item_list.
 	   widget_set_focus(true) requests focus for this widget. With false, it requests focus for
 	   the parent or clears focus if there is no parent, but only if this subtree has focus.
 	   widget_is_in_focus_chain returns true if this widget or one of its descendants has the window's focus.
@@ -158,13 +158,13 @@ public:
 	void widget_release_child_resources() { ((c_ui_widget *)(void *)this)->c_ui_widget::dispose(); }
 	void widget_update_tree() { ((c_ui_widget *)(void *)this)->c_ui_widget::update_tree(); }
 	void widget_assign_tree_ids() { ((c_ui_widget *)(void *)this)->c_ui_widget::initialize(); }
-	/* Sets the widget's animation. The event pointer carries the transition state.
-	   The following widget_forward_event passes input to the parent and returns true
-	   if the parent handles it. It returns false without a parent. */
+	/* Sets the widget's animation. The event pointer carries the transition state. */
 	void widget_set_animation(s_widget_event *animation)
 	{
 		((c_ui_widget *)(void *)this)->set_animation((s_ui_transition_state *)animation);
 	}
+	/* Passes input to the parent and returns true if the parent handles it.
+	   Returns false without a parent. */
 	bool widget_forward_event(s_widget_event *event)
 	{
 		return ((c_ui_widget *)(void *)this)->c_ui_widget::handle_event(event);

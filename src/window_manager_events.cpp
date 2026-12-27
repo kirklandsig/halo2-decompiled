@@ -423,8 +423,9 @@ long window_manager_away_from_main_menu(void)
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 void online_team_member_get_details(long task_index, XUID const *member_user_id, XONLINE_TEAM_MEMBER *member);
 
-/* Reads the details of the selected player's first clan and starts listing its members as soon as the
-   first results arrive. The clan lookup then closes even if more results could follow. */
+/* Reads the details of the selected player's first clan and starts listing its members.
+   When the first results arrive, both steps require a signed-in controller that is not a guest.
+   The clan lookup then closes even if no such controller remains or more results could follow. */
 // @retail 0x1495aa
 void window_manager_update_team_task(void)
 {

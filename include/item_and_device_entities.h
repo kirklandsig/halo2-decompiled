@@ -114,7 +114,9 @@ public:
 	   in place of the distance test. The buffer holds size bytes. */
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
 
-	/* Writes the smallest pending update cost through bits_address. */
+	/* Writes an estimate of the smallest pending update in bits through bits_address.
+	   Adds one bit to the smallest pending common field. A pending rest change caps
+	   the estimate at 12 bits. If only rest changes, the estimate is just one bit. */
 	virtual void estimate_update_bits(long entity, long pending_update, long bits_address);
 };
 
@@ -134,7 +136,7 @@ public:
 	   object. */
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 
-	/* Projectiles apply motion before rest. */
+	/* Applies the received motion to the projectile before any change to its rest state. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
@@ -199,6 +201,9 @@ public:
 	   The two round counts and battery use travel together. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
+
+	/* Reads a weapon update and returns true if the item update is valid, the entire read
+	   fits in the stream and any objective slot is NONE or a number from 0 to 8. */
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 	virtual long collect_object_changes(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *get_name();

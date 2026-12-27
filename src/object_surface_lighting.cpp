@@ -69,10 +69,14 @@
 #define k_object_default_ambient_response 0.75f
 #define k_object_directional_light_base 0.4f
 #define k_object_directional_light_change 0.05f
+#define k_secondary_surface_lower 0.25
+#define k_secondary_surface_upper 0.75
 
 enum
 {
+	k_base_texture_coordinate_stream = 1,
 	k_first_baked_stream = 3,
+	k_shorts_per_uv = 2,
 	k_object_lighting_all_types_flag = 1
 };
 
@@ -207,6 +211,7 @@ s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap 
 	if ((resource->flags & k_lightmap_has_vertex_colors_flag) &&
 		geometry_cache_block_acquire(&resource->block, k_geometry_block_read_and_wait))
 	{
+		// The lightmap has its own streams. Stream 0 holds directions and stream 1 holds colors.
 		result = &resource->runtime->streams[1];
 		// A color takes four bytes, or three when packed.
 		long offset;
@@ -264,10 +269,10 @@ static inline real dequantize16(short value)
 // Expands a pair of signed 16-bit texture coordinates.
 static inline void unpack_point(byte *data, long index, point2f *point)
 {
-	short *p = (short *)data + index * 2;
+	short *packed_uv = (short *)data + index * k_shorts_per_uv;
 
-	point->x = dequantize16(p[0]);
-	point->y = dequantize16(p[1]);
+	point->x = dequantize16(packed_uv[0]);
+	point->y = dequantize16(packed_uv[1]);
 }
 
 // The second stream holds texture coordinates. The functions below look for baked light from the
@@ -349,7 +354,7 @@ static inline void pin_real(real *value, real minimum, real maximum)
 // @retail 0xd2dc0
 void surface_interpolate_base_uv(s_draw_geometry *geometry, long triangle_index, real u, real v, real *out_u, real *out_v)
 {
-	s_geometry_stream const *stream = geometry->streams + 1;
+	s_geometry_stream const *stream = geometry->streams + k_base_texture_coordinate_stream;
 	s_triangle *triangle = (s_triangle *)geometry->indices + triangle_index;
 	byte *data = stream->description.data + stream->description.offset;
 
@@ -366,9 +371,9 @@ void surface_interpolate_base_uv(s_draw_geometry *geometry, long triangle_index,
 	}
 	else
 	{
-		short *pa = (short *)data + triangle->a * 2;
-		short *pb = (short *)data + triangle->b * 2;
-		short *pc = (short *)data + triangle->c * 2;
+		short *pa = (short *)data + triangle->a * k_shorts_per_uv;
+		short *pb = (short *)data + triangle->b * k_shorts_per_uv;
+		short *pc = (short *)data + triangle->c * k_shorts_per_uv;
 		real ax = (real)pa[0], ay = (real)pa[1];
 		real bx = (real)pb[0], by = (real)pb[1];
 		real cx = (real)pc[0], cy = (real)pc[1];
@@ -877,6 +882,7 @@ bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s
 		vector3f_scale(&record->primary_color_vector, primary_scale, &record->primary_color_vector);
 		vector3f_scale(&record->secondary_color_vector, secondary_scale, &record->secondary_color_vector);
 		real fade = 1.0f - (0.1f * length + 0.6f);
+		// Ambient light uses more precise color weights than the shadow above.
 		real adjusted_luminance = 0.114f * adjusted.blue + 0.587f * adjusted.green + 0.299f * adjusted.red;
 		real ambient_scale = lighting_function(&parameters->ambient_scale, adjusted_luminance) *
 			fade * k_object_tag_ambient_scale;
@@ -929,9 +935,9 @@ void object_lighting_build_record(long object_type, s_light_sample const *sample
 		// The secondary light, blended with the primary one where the light comes from all sides
 		real square = length * length;
 		color3f limited = surface_color;
-		limited.red = lighting_pin(limited.red, 0.25, 0.75);
-		limited.green = lighting_pin(limited.green, 0.25, 0.75);
-		limited.blue = lighting_pin(limited.blue, 0.25, 0.75);
+		limited.red = lighting_pin(limited.red, k_secondary_surface_lower, k_secondary_surface_upper);
+		limited.green = lighting_pin(limited.green, k_secondary_surface_lower, k_secondary_surface_upper);
+		limited.blue = lighting_pin(limited.blue, k_secondary_surface_lower, k_secondary_surface_upper);
 		record->secondary_color.red = pinned_real((light_color.red * limited.red) * 2.0f, 0.0f, 1.0f);
 		record->secondary_color.green = pinned_real((light_color.green * limited.green) * 2.0f, 0.0f, 1.0f);
 		record->secondary_color.blue = pinned_real((light_color.blue * limited.blue) * 2.0f, 0.0f, 1.0f);
@@ -1011,7 +1017,8 @@ PRIVATE __forceinline D3DTexture *surface_bitmap_texture(s_bitmap_data *bitmap, 
 	return texture;
 }
 
-// Looks up the texture at the given level bias, allowing a shared or lower resolution texture.
+// Looks up the bitmap's texture. The bias helps the cache choose full, half or quarter size.
+// A higher bias favors smaller textures. The cache can also supply a shared texture.
 // @retail 0xd15e0
 D3DTexture *bitmap_get_texture_at_bias(s_bitmap_data *bitmap, real bias)
 {
@@ -1238,9 +1245,10 @@ PRIVATE __forceinline void surface_sample_unpack(short const *source, s_sample_p
 }
 
 // Samples the light at a point on a triangle and returns an e_light_sample_result. Success can leave the sample
-// untouched. A triangle of the level has baked light, in the colors of its vertices or in the bitmaps of the
-// lightmap. One of an object can have two lights that add up: colors baked into its mesh, and the light transfer,
-// light calculated for the object this frame, which each corner reads through a block index and four weights.
+// untouched. A level triangle has baked light in its vertex colors or lightmap bitmaps.
+// An object triangle can add light baked into its mesh to light calculated for the object this frame.
+// The latter is called light transfer. Each corner selects a group of lighting coefficients by index.
+// Its four weights determine how much of each of four color changes to add to the group's base color.
 // The color of the surface itself comes from the bitmap of its material.
 // @retail 0xd1e10
 long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sample *sample, long flags, bool hits_objects)

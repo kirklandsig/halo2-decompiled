@@ -4,6 +4,7 @@
    player_properties_decode for a player's profile, matchmaking_session_encode and matchmaking_session_decode
    for the host's reply to a matchmaking probe. matchmaking_session_rate_players finds which party sizes
    can join. network_session_choose_best_host supplies the bandwidth estimates for the reply.
+   A member is one machine. A hopper is a matchmaking playlist.
    The functions at the start of the file belong to the transport. They cache addresses, request secure
    connections and manage the pool of quality of service probes, which measure the connection to a host. */
 
@@ -727,7 +728,8 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 
 // Chooses a host candidate and calculates the player limit from its upload estimate, subject to the configured minimum.
 // The current host is the default. A replacement must reach every member, meet both bandwidth minimums
-// and improve on the best upload rate by the configured margin.
+// and improve on the best upload rate by the configured margin. The session can also exclude
+// candidates with strict network address translation (NAT).
 // @retail 0x7e100
 void network_session_choose_best_host(long current_host, const s_network_session_membership *membership,
 	long *host_out, long *download_out, long *upload_out, long *player_limit_out)
@@ -1006,8 +1008,9 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 	stream_write_checked(stream, properties->access_level, k_player_access_level_bits);
 }
 
-// Gives the largest difference in size that a playlist, called a hopper in the code, allows between parties
-// that each fill a whole team.
+// Gives the playlist's limit on the size difference between parties that each fill a whole team.
+// The calculation subtracts the first qualifying party's size from the last one's in roster order.
+// The code calls a playlist a hopper.
 static inline long ratings_party_spread(s_matchmaking_hopper *hopper)
 {
 	long result = 0;

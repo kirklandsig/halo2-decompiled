@@ -449,8 +449,9 @@ CHECK_SIZE(s_scenery_collision_permutation, 0x14);
 CHECK_SIZE(s_scenery_collision_region, 0xc);
 CHECK_OFFSET(s_scenery_collision_model_view, regions, 0x20);
 
-// Tells whether a piece of scenery adds surfaces to the level's collision shape. It has to be in a cluster and
-// supplies them through its physics model or through the collision BSPs of its collision model.
+// Returns true if a piece of scenery adds surfaces to the level's collision shape.
+// The scenery must be in a cluster. It supplies surfaces through its physics model
+// or through the collision trees (BSPs) of its collision model.
 // @retail 0x10a520
 bool scenery_has_collision_surfaces(long object_index)
 {

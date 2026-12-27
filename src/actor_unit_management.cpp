@@ -241,8 +241,9 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 	(*sample_reference)->location = root->location;
 }
 
-// Chooses the variant for a new unit of a character: the one that the fewest of its actors have now, at
-// random among equals. Returns the model variant override, or 0 when the character has no usable variant.
+// Return the model variant override for a new unit of this character, or 0 if none is available.
+// If the character lists one variant, return its override directly. Otherwise, count how many
+// of the character's units use each eligible variant. Choose at random among the least used.
 // @retail 0x1e06b0
 long actor_choose_character_variant(long tag_index)
 {
@@ -718,9 +719,9 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-			// If the index contains only the slot number, fill its high bits with the squad's identifier.
-			if (!(squad_index & k_squad_identifier_mask))
-				resolved_squad = (squad->salt << k_record_pool_salt_shift) |
+				// If the index contains only the slot number, fill its high bits with the squad's identifier.
+				if (!(squad_index & k_squad_identifier_mask))
+					resolved_squad = (squad->salt << k_record_pool_salt_shift) |
 						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)resolved_squad, false);
 			}
@@ -792,9 +793,9 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-			// If the index contains only the slot number, fill its high bits with the squad's identifier.
-			if (!(squad_index & k_squad_identifier_mask))
-				squad_index = (squad->salt << k_record_pool_salt_shift) |
+				// If the index contains only the slot number, fill its high bits with the squad's identifier.
+				if (!(squad_index & k_squad_identifier_mask))
+					squad_index = (squad->salt << k_record_pool_salt_shift) |
 						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)squad_index, false);
 			}

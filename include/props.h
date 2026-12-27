@@ -249,7 +249,7 @@ struct s_prop_tracking_view
 	byte unknown4d[3];
 	long unreachable_time; /* Tick of the failed approach, NONE when clear. */
 	real enemy_attention;
-	real weighted_damage_taken;
+	real weighted_damage_taken; /* Damage the actor takes from this prop. Hits from players carry extra weight. */
 	real unused_tracking_value; /* Set to zero when tracking starts, never read. */
 	real strength_advantage;
 	bool is_approaching;
@@ -349,8 +349,8 @@ struct s_ai_prop
 		byte ignored_flag;
 	};
 	byte unknown27;
-	real damage_taken;
-	real damage_dealt;
+	real damage_taken; /* Damage the prop takes from members of the clump. */
+	real damage_dealt; /* Damage the prop deals to members of the clump. */
 	byte was_enemy_seen;
 	byte was_gaze_acknowledged;
 	bool was_search_start_announced;

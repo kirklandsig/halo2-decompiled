@@ -44,8 +44,9 @@ struct s_geometry_block_info
 /* Starts or checks a cache read and returns true when the block is in memory and its pointers
    are ready to use. The first call that sees the completed read sets the pointers to the section
    and its resources. The block's pages stay protected from eviction this frame. Zero flags check
-   an existing read without starting one. This check can raise an unfinished optional read to
-   wait priority without waiting for it. The read flag can start a read if section_data_size
+   an existing read without starting one. This check can give an unfinished optional read
+   the same queue priority as a read that a caller waits for. The check itself does not wait.
+   The read flag can start a read if section_data_size
    is positive and resource_data_size is nonnegative. Explicit waits are disabled by default. On the last frame
    of a cache loading wait, required reads can still block. Only required reads signal the need
    for recovery when the cache runs out of space. */

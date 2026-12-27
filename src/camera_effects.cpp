@@ -876,9 +876,10 @@ static __forceinline void matrix4x3_from_axis_angle(transform4x3f *matrix, vecto
 	matrix->position.x = 0.0f;
 }
 
-// Moves the local player's camera for a scripted shake or a hit. A scripted shake takes the place of
-// the player's kick and shake. New kicks and shakes skip the fade and priority scaling. The wave still
-// scales a new shake. The script's distances for x and y change places, as in the original.
+// Moves the local player's camera for a scripted shake, a hit or a teleporter warning.
+// A scripted shake takes the place of the player's kick and shake. New kicks and shakes skip the fade
+// and priority scaling. The wave still scales a new shake. The script's distances for x and y change
+// places, as in the original.
 // @retail 0x1546f0
 void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matrix)
 {
@@ -966,7 +967,7 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 			transform.position.z = slot->kick_side_offset.k * amount + offset.k;
 			matrix4x3_concatenate(matrix, &transform, matrix);
 		}
-		/* the shake of a hit */
+		/* the shake of a hit or a teleporter warning */
 		if (slot->shake_ticks > 0 || (slot->flags & k_camera_new_shake_flag))
 		{
 			transform4x3f transform = *g_real_math_identity_matrix4x3;

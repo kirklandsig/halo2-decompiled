@@ -47,9 +47,10 @@ void __fastcall unit_action_on_animation_end(long unit_index, long animation_nam
 /* Drops all actions of a unit without calling their handlers, and returns it to its idle animation. */
 void __fastcall unit_action_reset(long unit_index);
 
-/* Tells whether the unit has the animation in its current mode, as an overlay or as a base animation.
-   Supplying use_default_mode also permits a search of the default mode while the unit is still in the mode it
-   has after a script. The flag is true only if the default mode supplied the animation. */
+/* Returns true if the unit has the requested overlay or base animation in its current mode
+   or finds it in the optional search of the default mode.
+   Supplying use_default_mode permits that search while the unit is in the mode it has after a script.
+   The flag is true only if that search finds the animation. */
 bool __fastcall unit_action_animation_has_requested(long unit_index, bool *use_default_mode, long animation_name);
 
 /* Returns the unit's current pose mode. */
@@ -131,12 +132,13 @@ bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *reques
    immediately on the unit and its immediate children, or pause playing channels on the unit. */
 bool __stdcall unit_action_begin_opening(long unit_index, s_unit_request *request);
 
-/* Requests closing and returns true if the vehicle or any of its variant children plays the closing
+/* Requests closing and returns true if the unit or any of its variant children plays the closing
    animation. The playback options are the same as for opening. */
 bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *request);
 
 /* Requests a single animation, called an impulse, and returns true if it starts or is already
-   playing as the base animation. Switches to the default mode if needed.
+   playing as the base animation. If the search finds it only in the default mode, the unit
+   tries to switch to that mode. It requests the animation even if the switch fails.
    An unattached unit can also turn to the supplied heading. */
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request);
 

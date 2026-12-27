@@ -81,11 +81,14 @@ void __fastcall texture_cache_take_back_block(long address);
    If any allocation fails, returns false and leaves successful allocations pinned. */
 bool __fastcall texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap);
 
-/* Returns the texture of a bitmap at the size that suits bias, loading it or waiting for it as the flags in
-   bitmap_texture_fetch.h ask. With dynamic scaling, the bitmap and cache biases are added to bias. Adjusted
-   values of 1 and 2 allow half and quarter size respectively.
+/* Returns the bitmap's texture at the size that suits bias. The flags in bitmap_texture_fetch.h
+   control loading and waiting. Waiting for a read requires the load flag.
+   With dynamic scaling, the bitmap and cache biases are added to bias. Adjusted values of 1 and 2
+   allow half and quarter size respectively.
    When reduced sizes are allowed, shared pixels take precedence if the cache prefers them for this
-   format or the original bias reaches the bitmap's minimum_scale.
+   format or the original bias reaches the bitmap's minimum_scale. An available shared texture
+   cancels the wait unless the bitmap says to keep waiting. The resource wait countdown overrides
+   this choice for matching loads and makes them wait only on its last frame.
    A full-size-only miss returns NULL. On other misses try the smallest resident level, then shared
    pixels, then a placeholder if still waiting or NULL. Uncached bitmaps supply their own texture. */
 D3DTexture *__fastcall texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);

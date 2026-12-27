@@ -372,8 +372,9 @@ CHECK_SIZE(s_biped_motion_flags, 2);
 
 /* The common part of s_biped in bipeds.cpp, ending after the first dword of mode-specific storage.
    It keeps the last ground contact for movement, landing effects and pathfinding.
-   Physics reads s_character_motion_header from physics_mode. The eye view reads the crouch bit
-   and the fast lunge flag. */
+   Physics reads s_character_motion_header from physics_mode.
+   For eye height, unit_eye_position.cpp reads bit 13 of biped_flags to tell whether a lunge
+   forces the biped to crouch. It also reads is_fast_lunge from the full s_biped beyond this record. */
 struct s_biped_record : s_unit_record
 {
 	union

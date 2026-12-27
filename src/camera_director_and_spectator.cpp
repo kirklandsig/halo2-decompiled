@@ -47,7 +47,7 @@ static __forceinline void view_face_direction(s_camera_view_point *view, vector3
 struct s_camera_saved_views
 {
 	s_camera_director_state free_view;
-	dword unknown1c;
+	dword unused_between_views;
 	s_camera_director_state orbit_view;
 	byte has_orbit_view;
 };
@@ -154,6 +154,7 @@ void __stdcall camera_director_on_update(void *state, void *input, s_observer_co
 		if (!((s_camera_update_input *)input)->is_active)
 		{
 			camera_scripting_on_director_update(0, (long)input, command);
+			// The observer stores the view setup at the start of its larger view record.
 			s_view_setup const *view = 0;
 			if (g_scenario_loaded_structure != NONE)
 				view = (s_view_setup const *)&g_camera_observer_cameras[0].view;
@@ -592,8 +593,9 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 }
 
 // Builds the spectator's view from a distance and decides when to change targets.
-// Once the fall counter reaches its limit, each update looks at the target from the previous
-// camera position. The counter starts when the biped's fatal fall or kill volume flag is set.
+// The fall counter starts when the biped's fatal fall or kill volume flag is set.
+// Once it reaches its limit, the camera looks at the target from the saved fall position.
+// Each update that still finds a biped saves the previous camera position there.
 // The target timer keeps running while the game is paused. During a pause only the A button
 // can skip a target that is still there.
 // @retail 0x23de50
@@ -601,7 +603,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 {
 	s_camera_spectator_state *spectator = (s_camera_spectator_state *)state;
 	s_camera_update_input *controls = (s_camera_update_input *)input;
-	s_observer_command *command = (s_observer_command *)output;
+	s_observer_command *command = output;
 	bool advance = false;
 
 	/* The target. Outside multiplayer the spectator looks for scenery if it finds no unit. */
@@ -622,6 +624,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 	/* Where the target is, and how many updates have passed since the fall flag was seen. */
 	if (spectator->target_object_index != NONE)
 	{
+		// The common record gives the object type needed for the fall check.
 		s_object_common_datum const *object =
 			(s_object_common_datum const *)camera_spectator_get_target_object(spectator->target_object_index);
 		if (object)

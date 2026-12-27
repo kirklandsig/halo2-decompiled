@@ -220,8 +220,9 @@ long object_definition_attachment_marker(long object_index, short entry_index)
 	return result;
 }
 
-// Returns the next cluster of a walk over the clusters an object is in, or NONE. Like the other
-// walks here, it loads the following entry into the cache ahead of time.
+// Returns the next cluster occupied by the object's topmost parent, or NONE at the end.
+// object_cluster_walk_begin starts the walk. Like the other walks here, this one loads
+// the following entry into the cache ahead of time.
 // @retail 0xb8b20
 short object_cluster_walk_advance(s_object_link_iterator *iterator)
 {
@@ -650,9 +651,11 @@ struct s_function_animation_walk
 	short entry_index;
 };
 
-/* Adds to the orientations the animations of the graph that a named value of the object drives. The value
-   either picks the frame (0 the first, 1 the last), or is the weight of an animation that repeats by the game
-   time; the object index is added to that time, so objects of one kind do not move in step. */
+/* Blends animations driven by named object values into the selected node orientations.
+   Each orientation holds a node's rotation, position and scale relative to its parent.
+   The value either picks a frame (0 for the first, 1 for the last) or sets the weight of
+   an animation that repeats with game time. Adding the object index to the tick count
+   keeps objects of one kind from moving in step. */
 // @retail 0xbd970 standard
 void __stdcall object_apply_function_animations(long object_index, s_render_model_default_nodes *render_model, s_animation_state *state, long node_mask, long node_count, byte *orientations)
 {
@@ -855,8 +858,9 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 // (0xff for none). An object that stores orientations can finish nodes left out of the last pose once it
 // has settled after creation. This skips objects that keep their existing orientations and bipeds in
 // ragdoll mode. If a selected section needs a deferred node, the whole deferred set is sampled into the
-// object's orientations. Unit overlays use a copy of the matrices in g_overlay_node_matrices.
-// Without overlays, matrix updates go into input_matrices.
+// object's orientations. Unit overlays add movement such as lip motion during speech to the
+// pose for drawing. They use a copy of the matrices in g_overlay_node_matrices. The next
+// unit with overlays overwrites that copy. Without overlays, matrix updates go into input_matrices.
 // @retail 0xbd610
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *region_sections,
 	transform4x3f const *input_matrices)
@@ -975,8 +979,10 @@ void __stdcall matrix4x3_from_orientation(transform4x3f *out, rigid_transform_sc
 bool simulation_object_get_smoothed_position(long index, vector3f *position);
 bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, vector3f *up);
 
-// Builds node matrices from the pose, placement and parent. Physics supplies the matrices for nodes
-// it controls. A biped whose ragdoll is frozen keeps all its matrices.
+// Builds node matrices from the pose, placement and parent. With a render model, nodes
+// controlled by physics keep the matrices that physics supplies. Without a render model,
+// the object rebuilds its only matrix from its placement and parent.
+// A biped whose ragdoll is frozen keeps all its matrices.
 // @retail 0xbd090
 void __stdcall object_nodes_build_from_pose(long object_index)
 {

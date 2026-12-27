@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
-// The AI's swarms, each a chain of creatures under one actor's orders. Manages swarm storage and spawn
-// slots, links actors to swarms and their creatures, finds a swarm's target, passes what a creature was told to
-// do on to its object and removes creatures and swarms.
+// Manages the AI's swarms, each a chain of creatures under one actor's orders.
+// Links actors to swarms and their creatures, finds a swarm's target, passes each creature's orders
+// to its object and removes creatures and swarms. Also manages swarm storage and spawn slots.
+// An effect reserves a spawn slot to launch creatures from an object or a point in the world.
+// The slot is free when the event duration reaches zero or falls below it.
 // Start at swarm_leader_attach for the actor's link to the creatures. What the creatures do is decided in
 // swarm_behaviors.cpp and swarm_creature_steering.cpp.
 

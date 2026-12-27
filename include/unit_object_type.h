@@ -416,9 +416,9 @@ void __fastcall unit_remove_weapon_from_slot(long unit_index, long slot_index, l
    that direction. Otherwise store a heading within 100 degrees of the unit's heading. */
 void __fastcall unit_begin_wandering(long unit_index);
 
-/* Returns the object that aims for the unit. For a seated unit that is the first weapon-sharing variant child
-   of its parent if there is one. Otherwise a hidden rider or gunner aims through the parent. In all other
-   cases, including NONE, it is the unit itself. */
+/* Returns the object that aims for the unit. For a seated unit, the parent's first weapon-sharing variant
+   child takes precedence. Otherwise the parent aims if the seat hides the rider or grants weapon control.
+   In all other cases, including NONE, the result is the unit itself. */
 long __fastcall unit_get_aiming_object(long unit_index);
 
 /* Give the unit one tick of control input (s_unit_control_input). A weapon selection counts only if it was made

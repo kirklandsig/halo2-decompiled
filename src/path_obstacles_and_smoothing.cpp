@@ -1347,7 +1347,8 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 						next = candidate;
 						has_special_link_or_blocked_step = true;
 					}
-					// A clear path to the destination needs no intermediate step.
+					// Copy the destination directly if the path is clear or the horizontal
+// distance is too short to test.
 					if (!has_special_link_or_blocked_step)
 					{
 						result[emitted_count++] = points[count - 1];

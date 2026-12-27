@@ -69,8 +69,8 @@ word *__fastcall object_looping_sound_request_stop(long datum_index);
 /* Selects normal or alternate playback for the tracks of a looping sound. */
 void __fastcall object_looping_sound_set_alternate(long datum_index, bool use_alternate);
 
-/* Tells whether the first path is longer than the second, for sorting sound paths by distance. */
-long __stdcall sound_path_is_farther(long first_path, long second_path, real const *distances);
+/* Returns 1 if the path to the first sound source is longer, 0 otherwise. */
+long __stdcall sound_path_is_farther(long first_source_index, long second_source_index, real const *distances);
 
 /* Creates a silent loop on an object, or an ambient loop if object_index is NONE.
    attachment_index selects the object's attachment marker, or NONE for the first node.

@@ -31,6 +31,7 @@
 #include "session_interface_globals.h"
 #include "network_session_codecs.h"
 #include "game_results_record_and_updates.h"
+#include "game_results_object.h"
 #include "player_configuration_checks.h"
 #include "recent_players_cache.h"
 #include "recent_player_records.h"
@@ -350,8 +351,8 @@ bool __stdcall matchmaking_hopper_find_by_identifier(dword identifier, long *ind
 	return result;
 }
 
-// Tells whether the match should be listed. During matchmaking, the signed-in host can list it if it also hosts the
-// party, the party is gathering players and the match's player limit fits the hopper's capacity.
+// Returns true during matchmaking if this machine is signed in, hosts both the party and the match,
+// the party is gathering players and the selected hopper exists and can hold the match's maximum player count.
 // @retail 0x73360
 bool c_match_listing::should_advertise()
 {
@@ -387,13 +388,13 @@ struct s_match_rating_entry
 	short matchmaking_level;             /* or NONE */
 	short unknown06;
 	long matchmaking_rating;             /* or NONE */
-	byte identity[12];                   /* an Xbox Live ID (XUID), here for a clan */
+	byte identity[sizeof(XUID)];         /* an Xbox Live ID (XUID), here for a clan */
 };
 
 /* The results from s_game_results::valid on, as far as the teams' ratings need them. */
 struct s_match_rating_collection
 {
-	byte results_before_teams[0xdc4];
+	byte results_before_teams[offsetof(s_game_results, teams) - offsetof(s_game_results, valid)];
 	s_match_rating_entry teams[MAXIMUM_PLAYERS_PER_SESSION];
 };
 
@@ -465,7 +466,7 @@ struct s_rating_counters_player
 	word : 1;
 	word games_won : 15;
 	word : 1;
-	byte unknown0a[0x36a - 0xa];
+	byte unknown0a[k_results_player_stride * sizeof(s_game_results_counter) - 0xa];
 };
 
 /* the same for a team */
@@ -478,7 +479,7 @@ struct s_rating_counters_team
 	word : 1;
 	word games_won : 15;
 	word : 1;
-	byte unknown0a[0x5a - 0xa];
+	byte unknown0a[k_results_statistic_count * sizeof(s_game_results_counter) - 0xa];
 };
 
 /* Like s_grs_source in packed_game_results.cpp, this starts at s_game_results::valid.
@@ -490,21 +491,27 @@ struct s_match_player_rating_collection
 	byte is_incomplete;                  /* the map was left before the game ended */
 	byte unknown03;
 	long hopper_index;
-	byte unknown08[0x12b - 8];
+	byte unknown08[offsetof(s_game_results, team_mode) - offsetof(s_game_results, names)];
 	bool team_mode;
-	byte unknown12c[0x130 - 0x12c];
+	byte unknown12c[offsetof(s_game_results, round_id_low) - offsetof(s_game_results, unknown013c)];
 	long round_id_low;                   /* the game ID used to match results */
 	long round_id_high;
-	byte unknown138[0x384 - 0x138];
+	byte unknown138[offsetof(s_game_results, players) - offsetof(s_game_results, options)];
 	s_match_player_rating_entry players[MAXIMUM_PLAYERS_PER_SESSION];
 	s_match_rating_entry teams[MAXIMUM_PLAYERS_PER_SESSION];
 	s_rating_counters_player player_counters[MAXIMUM_PLAYERS_PER_SESSION];
-	byte player_pair_counters[0x49e4 - 0x45e4];  /* s_game_results_counters::pairs, not used for ratings */
+	byte player_pair_counters[sizeof(((s_game_results_counters *)0)->pairs)];  /* unused for ratings */
 	s_rating_counters_team team_counters[MAXIMUM_PLAYERS_PER_SESSION];
 };
 
-CHECK_OFFSET(s_match_player_rating_collection, players, 0x384);
+CHECK_OFFSET(s_match_player_rating_collection, players,
+	offsetof(s_game_results, players) - offsetof(s_game_results, valid));
 CHECK_OFFSET(s_match_player_rating_collection, teams, offsetof(s_match_rating_collection, teams));
+CHECK_OFFSET(s_match_player_rating_collection, player_counters,
+	offsetof(s_game_results, counters.player_counters) - offsetof(s_game_results, valid));
+CHECK_OFFSET(s_match_player_rating_collection, team_counters,
+	offsetof(s_game_results, counters.team_counters) - offsetof(s_game_results, valid));
+CHECK_SIZE(s_match_player_rating_collection, offsetof(s_game_results, samples) - offsetof(s_game_results, valid));
 
 /* Gets the change of a player's rating: the average of the points won from or lost to the active non-guest
    opponents on other teams in the same hopper with known levels. Team games use the teams' standings. The change
@@ -756,9 +763,9 @@ void session_listing_update_delete(c_session_listing *listing)
 		listing->is_online && (!listing->last_delete_time ||
 			network_clock_elapsed(listing->last_delete_time) >= k_listing_deletion_retry_interval))
 	{
-		bool unavailable;
-		listing->delete_task_index = online_match_session_delete(&listing->info, &unavailable);
-		if (unavailable)
+		bool unknown_session;
+		listing->delete_task_index = online_match_session_delete(&listing->info, &unknown_session);
+		if (unknown_session)
 		{
 			memset(&listing->info, 0, sizeof(listing->info));
 			listing->has_remote_listing = false;
@@ -1188,8 +1195,9 @@ void c_party_listing::update()
 	session_listing_store_id(this);
 }
 
-// Updates the listing: creates it when the session should be listed, follows the running tasks, sends changed
-// properties, and drops it when an update failed or the session should no longer be listed.
+// Keeps the online listing and probe replies up to date. Creates the listing when the session should
+// advertise, follows the running tasks and sends changed properties. Drops the listing when an update
+// task fails or the session should stop advertising. A failure to start an update leaves the listing active.
 // @retail 0x73040
 void c_session_listing::update()
 {
@@ -2017,7 +2025,7 @@ void online_round_report_results(s_match_player_rating_collection *results)
 		s_statistics_report *report = (s_statistics_report *)storage;
 		online_round_build_statistics(results, report);
 		count = report->operation_count;
-		procedures = (const XONLINE_STAT_PROC *)report->operations;
+		procedures = report->operations;
 	}
 	long task = online_round_report((const XNKID *)&ONLINE_ROUND->session_id,
 		(const ULONGLONG *)&ONLINE_ROUND->round_key,

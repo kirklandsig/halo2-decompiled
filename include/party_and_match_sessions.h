@@ -147,8 +147,9 @@ inline void session_state_dispose(s_session_state_view *state)
 /* Register the joining state with no lookup or probe and a failed result until a join starts. */
 void session_state_joining_initialize(c_session_state_joining *joining, s_session_owner *owner);
 
-/* Returns true when matchmaking is running, the party is gathering players, starting the match or waiting
-   for the other host to start, and the match is live and not leaving.
+/* Returns true when matchmaking is running and the party can read player counts from a live match
+   that it has not begun to leave. The party must be gathering players, preparing its match to start
+   or waiting for the other host to start. Counts stop when the manager enters the start-match state.
    Opening a match also counts as the gathering step, but its player counts are not available yet.
    The match can already have the ID of its online round.
    Supply the addresses of three longs for the player count, maximum and minimum. Pass 0 for an unwanted count.

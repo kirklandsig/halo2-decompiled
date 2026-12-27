@@ -12,6 +12,7 @@ union vector3f;
 
 /* Identifies the triangle and the point where the game samples the lighting.
    The triangle belongs to a cluster (a region of the level), a placed copy of geometry or an object's model.
+   A section of geometry groups its vertex indices into parts by material. Each part covers a range of indices.
    The second and third corners have weights u and v. The first has weight 1 - u - v. */
 struct s_structure_lightmap_triangle
 {

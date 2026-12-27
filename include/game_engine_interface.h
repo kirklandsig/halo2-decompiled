@@ -43,7 +43,8 @@ public:
 	virtual void on_player_returned(long player_index) {}
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
-	/* Has no known purpose. No game type overrides this callback in slot 11 and nothing calls it. */
+	/* Does nothing. No game type overrides this callback in slot 11 and nothing calls it.
+	   Its intended purpose is unknown. */
 	virtual void callback_11() {}
 
 	/* Sets up the game mode's objectives for play, such as flags or territory boundaries.

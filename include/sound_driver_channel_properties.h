@@ -1,5 +1,5 @@
-/* Sets up a channel of the sound driver for a sound, and passes the sound's gain, routing and pitch on to
-   the sound device while it plays. */
+/* Sets up a sound channel and updates its gain, routing, pitch and effects during playback.
+   The effects include a filter, two oscillators and blocks of data for the sound processor. */
 
 #ifndef SOUND_DRIVER_CHANNEL_PROPERTIES_H
 #define SOUND_DRIVER_CHANNEL_PROPERTIES_H
@@ -7,12 +7,15 @@
 #include "sound_driver_channels.h"
 #include "layout_checks.h"
 
-/* The flags of a channel's properties. Most of them come from the sound class. */
+/* A mix bin is a destination for sound, such as a speaker or an effect input.
+   Most channel routing flags come from the sound class. The caller sets _channel_direct_bins_requested_flag
+   when either the class or the sound requests direct speaker bins. The driver ignores that flag.
+   It uses _channel_direct_speaker_bins_flag, which comes from the class alone. */
 enum e_channel_property_flag
 {
 	_channel_source_mixed_flag = 0x1,	/* the sound has a mix bin or a speaker mode of its own */
 	_channel_equal_front_levels_flag = 0x2,
-	_channel_unread_flag = 0x4,	/* nothing reads it */
+	_channel_direct_bins_requested_flag = 0x4,
 	_channel_direct_speaker_bins_flag = 0x8,
 	_channel_split_sends_flag = 0x10,
 	/* The four speaker gains replace the separate voice and effect sends.
@@ -55,7 +58,7 @@ struct s_looping_effect_playback
 {
 	dword seed;
 	real interpolation;
-	byte unknown08[8];
+	long unused_playback_words[2];  /* Cleared with the defaults and skipped by the driver. */
 	void const *filter;
 	void const *pitch_lfo;
 	void const *combined_lfo;

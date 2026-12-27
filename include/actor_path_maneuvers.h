@@ -46,6 +46,12 @@ enum
 	_obstacle_friendly_vehicle = 7
 };
 
+/* Each bit allows a marker on an obstacle where the character can start the move.
+   The detour search and biped steering both test these groups of marker flags. */
+#define k_path_marker_vault_mask 3
+#define k_path_marker_leap_mask 0xe0
+#define k_path_marker_climb_mask 0x1800
+
 #define k_default_jump_speed 1.5f
 #define k_transition_facing_cosine 0.99f
 
@@ -141,7 +147,8 @@ bool __fastcall actor_has_reached_waypoint(
    count as unrestricted and pass this test at any distance. */
 bool __fastcall actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
-/* Return true if a jump arc reaches target and a perched unit accepts any required leap request.
+/* Return true if the solver finds a launch direction and a perched unit accepts any required leap request.
+   The solver can give a jump arc or aim straight at the target.
    Normal movement handles low jumps, so success need not queue a launch.
    The lowest set bit among the six height bits in jump_mask selects the initial speed.
    The character's ability limits that speed. With NULL or force, start with the character's own speed. */
@@ -154,8 +161,8 @@ bool __fastcall actor_try_jump_to_point(
    A perch request leaves the flag unchanged and can still allow movement this tick.
    The facing, axis and movement outputs are optional. */
 void __stdcall actor_update_vertical_movement(
-	long actor_index, vector3f const *input, vector3f *facing_out, short *movement_axis_out, vector3f *movement_out,
-	bool *has_reached_waypoint);
+	long actor_index, vector3f const *path_direction, vector3f *facing_out, short *movement_axis_out,
+	vector3f *movement_out, bool *has_reached_waypoint);
 
 /* Return the speed multiplier for a vehicle or flying unit along the path.
    Multiply the goal and velocity scales by the smallest limit from facing, turning,
@@ -172,9 +179,10 @@ bool __stdcall actor_try_obstacle_transition(
 	long actor_index, short obstacle_action, bool allow_jump, vector3f *direction_out, short *movement_axis_out,
 	vector3f *movement_out);
 
-/* Return the steering correction in radians, negative to the left, for the destination (type 0)
-   or an intermediate waypoint (type 1). The outgoing direction gives the final facing or the heading
-   of the next segment. Too little forward clearance gives zero.
+/* Return the steering correction in radians for the destination (type 0) or an intermediate waypoint (type 1).
+   The correction is negative if the outgoing direction turns left from the heading to the waypoint.
+   The outgoing direction gives the final facing or the heading of the next segment.
+   Too little forward clearance gives zero.
    A blocked approach also gives zero when the actor has a starting sector.
    Without one, the function skips the obstacle trace. */
 real __fastcall actor_get_turn_adjustment(

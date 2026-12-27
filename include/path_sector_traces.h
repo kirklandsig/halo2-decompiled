@@ -94,7 +94,8 @@ inline bool path_trace_sectors(long sector_index, point3f const *unused, s_path_
 		(s_path_location const *)location, result);
 }
 
-/* Traces from start (in sector_index) toward end (in target_sector_index) and returns true if blocked.
+/* Traces from start in sector_index toward end in target_sector_index. Returns true if the way
+   is blocked, a sector has no usable exit or the trace misses the target sector at the distance limit.
    Tests crossings using the stored x and y coordinates directly, ignoring object bindings.
    The result point keeps the start point's height.
    location is an s_path_location pointer passed as an integer, or 0. */

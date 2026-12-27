@@ -85,9 +85,11 @@ struct s_juggernaut_globals_update
 };
 CHECK_SIZE(s_juggernaut_globals_update, 0x26);
 
-/* Writes the requested match settings that fit and returns true if the five presence bits fit with reserve_bits left
-   free. Each group must leave one extra bit free beyond reserve_bits and the remaining presence bits. Adds the flags of
-   the groups written to *written. The function can succeed without sending any group. */
+/* Writes the requested match settings that fit and returns true if the five presence bits fit with reserve_bits
+   left free. Each bit tells the reader whether the corresponding group follows. The write buffer must start
+   cleared because the writer skips the bit for an omitted group.
+   Each group must leave one extra bit free beyond reserve_bits and the remaining presence bits.
+   Adds the flags of the groups written to *written. The function can succeed without sending any group. */
 bool game_engine_globals_write_update(
 	c_game_engine_entity_definition const *definition, long reserve_bits, dword requested, dword *written,
 	s_game_engine_globals_update const *update, s_bitstream *stream);

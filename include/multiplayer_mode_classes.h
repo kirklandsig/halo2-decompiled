@@ -81,7 +81,8 @@ public:
 	virtual bool player_has_bonus(long player_index, long bonus_type);
 	virtual void on_round_state_changed(long round_state);
 
-	/* Return a notice or NONE. Set allow_override to let a general message take priority. */
+	/* Return a notice for the player or NONE. Write true to *allow_override to let a shared
+	   message take priority. The caller also checks for a shared message if the result is NONE. */
 	virtual long get_player_status_message(long player_index, byte *allow_override);
 	virtual bool can_delete_objective(long object_index) { return false; }
 	virtual long get_simulation_entity_type();
@@ -89,10 +90,14 @@ public:
 
 	/* Clear the shared settings and set every team designator to NONE.
 	   Each group of three methods initializes state, builds an update and applies it on a client.
-	   The groups cover shared settings, the whole game mode and a single player, in that order. */
+	   The groups cover shared settings, the whole game mode and a single player, in that order.
+	   For initialize_mode_state, supply space for the full mode update. The s_engine_settings
+	   pointer addresses its first bytes. King of the Hill also stores the hill index and the
+	   mask of players in the hill after the shared settings. */
 	virtual void initialize_shared_settings(s_engine_settings *settings);
 
-	/* Compare the groups selected by mask and add their changed bits to *changed. */
+	/* Copy the selected groups that differ from the saved settings into settings.
+	   Add their bits to *changed. The mask selects the groups to compare. */
 	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings);
 
 	/* Apply the shared match settings selected by mask and return true.
@@ -201,7 +206,8 @@ public:
 	virtual void draw_objective_markers(long player_index);
 	virtual void draw_player_hud(long local_user);
 
-	/* Score control of the hill and move it when the timer expires.
+	/* Score control of the hill and try to move it when the timer expires.
+	   If no other hill is available, restart the timer and keep the current hill.
 	   The host sends clients a mask with one bit set for each player inside the hill. */
 	virtual void update();
 	virtual void update_player(long player_index);

@@ -521,10 +521,11 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *release_
 		vector2f horizontal;
 		memcpy(&horizontal, &direction, sizeof(horizontal));
 		real magnitude = planar_normalize(&horizontal);
-		if (magnitude > 0.0f && dot_product2d((vector2f const *)&actor->forward, &horizontal) < 0.0f)
+		// The two products take vectors, while forward.xy is a point2f.
+		if (magnitude > 0.0f && dot_product2d((vector2f const *)&actor->forward.xy, &horizontal) < 0.0f)
 		{
 			vector3f turned = actor->forward;
-			bool left = cross_product2d((vector2f const *)&actor->forward, &horizontal) > 0.0f;
+			bool left = cross_product2d((vector2f const *)&actor->forward.xy, &horizontal) > 0.0f;
 			real sine = (left ? 1 : -1) * k_sideways_rotation_scale;
 			vector3d_rotate_about_axis(&turned, g_real_math_up3d, sine, k_quarter_turn_cosine);
 			if (normalize2d(&turned.xy) > 0.0f)

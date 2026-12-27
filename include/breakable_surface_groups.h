@@ -41,7 +41,9 @@ bool __fastcall breakable_surface_matches_index(long instance_index, long surfac
    256 bits. An instance has eight bits of its own. */
 byte *__fastcall breakable_surface_intact_mask(long instance_index);
 
-/* Tells whether a surface is still whole. A bit of NONE always counts as intact. */
+/* Returns true if the surface is still whole. A bit of NONE (-1) always counts as intact.
+   A surface that cannot break carries 255 instead. The console tests bit 255, which can
+   belong to a later instance. The PC counts a bit outside the table as intact. */
 long __fastcall breakable_surface_is_intact(long instance_index, long bit);
 
 /* Returns the group's entity identifier, or NONE if the group has none. An unmapped surface or

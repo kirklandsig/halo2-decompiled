@@ -378,7 +378,8 @@ CHECK_OFFSET(s_object_header_datum, cluster_index, 0x4);
 CHECK_OFFSET(s_object_header_datum, size, 0x6);
 CHECK_OFFSET(s_object_header_datum, object, 0x8);
 
-/* The low half selects the slot. The caller must supply a live index. */
+/* Returns a pointer to the object's common data. The low half of the index selects the header slot.
+   The caller must supply a live index. */
 #define OBJECT_DATUM_AT(object_index) \
 	(((s_object_header_datum *)g_object_headers->data)[(object_index) & k_object_pool_index_mask].object)
 

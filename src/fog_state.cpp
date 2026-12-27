@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Limits each fog layer, blends the layers by the viewer's depth and chooses how to draw them.
-   A distance layer thickens with distance. Plane fog fills one side of a plane or an entire region.
-   fog_state_compute_for_view in fog_view_state.cpp calls the functions in this order: fog_state_validate_layers,
-   fog_state_blend_by_plane_depth, fog_state_validate_sheets, fog_state_choose_mode. */
+   The first two layers thicken with distance. The third has the same amount at every distance.
+   Plane fog fills one side of a plane or an entire region. It mixes with the third layer to make flat fog.
+   Start with fog_state_compute_for_view in fog_view_state.cpp. It calls fog_state_validate_layers,
+   fog_state_blend_by_plane_depth, fog_state_validate_sheets and fog_state_choose_mode in that order. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"

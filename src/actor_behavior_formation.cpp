@@ -595,8 +595,8 @@ s_slot_joint_action_handler g_actor_behavior_formation =
 
 // Gather the formation and direct its advance, returning true while the actor can continue or wait.
 // Participants gather around the leader or, on a scripted route, around the route vector used
-// as a point. Once ready, the leader heads for the script's end point or seeks a firing position
-// within 50 units. A random fallback can be farther away.
+// as a point. Once ready, the leader heads for the end point if its reference is valid.
+// Otherwise the leader seeks a firing position within 50 units. A random fallback can be farther away.
 // Return false if the leader is missing, a follower cannot find a place or ground below it,
 // or the actor cannot set a movement goal or adopt a firing position.
 // @retail 0x1b13b0
@@ -619,7 +619,8 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 			goto done;
 		if (formation->is_ready_to_advance)
 		{
-			// The leader follows the scripted route when one is available.
+			// The leader checks only the end point. An unscripted formation leaves its reference
+			// at zero, which names the first point in the first set if that point exists.
 			if (!state->is_initiator || !actor->can_update_path)
 				goto done;
 			if (command_script_point_is_valid(formation->end_point_index))

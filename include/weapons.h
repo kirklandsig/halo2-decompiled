@@ -365,8 +365,9 @@ bool __fastcall weapon_uses_battery(long weapon_index);
 /* Tells whether a magazine is in the first stage of a reload that loads rounds in several steps. */
 bool __fastcall weapon_is_starting_staged_reload(long weapon_index, short magazine_index);
 
-/* Wakes both weapons. For matching tags, fills the first weapon's reserve from the other's reserve
-   and then its loaded rounds. The first weapon keeps the battery with more charge left. */
+/* Combines ammunition for two weapons with matching tags. It fills the first weapon's reserve
+   from the other's reserve and then its loaded rounds. The weapons swap batteries if the second
+   has more charge left. Both weapons wake even if their tags differ. */
 void __fastcall weapon_merge_ammunition(long weapon_index, long other_index);
 
 /* Sets or clears a script's request to hold the trigger down and wakes the weapon.
@@ -394,9 +395,11 @@ void __fastcall weapon_barrel_begin_recovery(long weapon_index, short barrel_ind
    the weapon. */
 void __fastcall weapon_set_control_input(long weapon_index, s_weapon_control_flags commands, real trigger_pull);
 
-/* Gets the barrel's average muzzle position and returns true if at least one marker matches.
+/* Gets the barrel's average muzzle position and returns true if the marker lookup reports a match.
    It averages the world positions of up to 64 matching muzzle markers.
-   With no match it returns false and leaves point unchanged. */
+   An index outside the two barrel slots gives a zero marker name. For that name the lookup
+   counts the object's first node as a match if it finds no marker.
+   A lookup that reports no matches leaves point unchanged and gives false. */
 bool __fastcall weapon_barrel_get_position(long weapon_index, short barrel_index, point3f *point);
 
 /* Asks for the weapon model's streamed animations and, unless unit_index is NONE, for those its holder needs. */
@@ -407,13 +410,14 @@ void __fastcall weapon_request_animations(long weapon_index, long unit_index);
    with both scales. Returns the effect's index. A sound plays on the holder, uses only scale_a
    and returns NONE. A missing or unsupported tag does nothing and returns NONE. */
 long __fastcall weapon_play_effect(
-	long object_index, long tag_index, long effect_index, real scale_a, real scale_b);
+	long weapon_index, long tag_index, long effect_index, real scale_a, real scale_b);
 
 /* Estimates how many seconds the barrel's projectile takes over distance world units. Returns zero for an
    invalid barrel, no projectile or nonpositive launch speed. */
 real __fastcall weapon_barrel_estimate_time_to_target(long weapon_index, short barrel_index, real distance);
 
-/* Sets the first person state of the weapon for the local user who holds it, in either hand. */
+/* Requests the weapon animation for the given state. A local user sees it in the hand that
+   holds the weapon. Without a local user, the weapon tries to play the holder animation. */
 void __fastcall weapon_notify_player_view(long weapon_index, long state);
 
 /* Computes an aim direction from origin to target and returns true for any valid barrel.
@@ -488,14 +492,16 @@ bool __stdcall weapon_get_function_value(long weapon_index, long function_name, 
    The pickup sound plays only for a local pickup (user_index other than NONE).
    Distributed clients leave pickup decisions to the host, set rounds to zero and return false. */
 bool __stdcall weapon_take_ammunition_from_object(
-	long weapon_index, long other_index, long unit_index, long user_index, short *rounds);
+	long weapon_index, long pickup_index, long unit_index, long user_index, short *rounds);
 
 /* Accounts for a barrel's shot attempt and queues successful shots for weapon_fire_pending_barrels.
    Extra shots increase the round cost. An accepted attempt adds heat once and applies any battery
    cost once, even if the battery fails. A battery failure prevents the shots without refunding rounds. */
 void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index);
 
-/* Creates the projectiles of each barrel with a pending shot. Clears its flag and then the weapon's. */
+/* Fires each barrel with a pending shot once. A barrel can create projectiles and can deal
+   damage around the muzzle even without a projectile. Clears each barrel's pending flag
+   after firing it, then clears the weapon's flag. */
 void __stdcall weapon_fire_pending_barrels(long weapon_index);
 
 /* Fires pending shots from awake weapons after object updates. */

@@ -389,7 +389,8 @@ CHECK_SIZE(s_territories_globals_update, 0x64);
 
 // Slayer sends just the shared settings.
 
-// Returns the mask of fields requested when the match entity is created.
+// Returns the mask of shared settings that may accompany creation of the match entity.
+// The caller selects the requested fields from this mask.
 // @retail 0x9a140
 long c_slayer_globals_entity_definition::get_creation_update_mask()
 {
@@ -704,7 +705,8 @@ long c_king_globals_entity_definition::get_state_size()
 	return sizeof(s_king_globals_update);
 }
 
-// Requests the shared settings and the hill and its occupants when the entity is created.
+// Returns the mask of fields allowed at creation. These are the shared settings,
+// the hill index and the players in the hill.
 // @retail 0x9a2b0
 long c_king_globals_entity_definition::get_creation_update_mask()
 {
@@ -812,7 +814,8 @@ long c_territories_globals_entity_definition::get_state_size()
 	return sizeof(s_territories_globals_update);
 }
 
-// Requests the shared settings and holders and capture progress when the entity is created.
+// Returns the mask of fields allowed at creation. These are the shared settings,
+// the territory holders and each player's current territory and capture progress.
 // @retail 0x9a5f0
 long c_territories_globals_entity_definition::get_creation_update_mask()
 {
@@ -837,7 +840,8 @@ void c_territories_globals_entity_definition::estimate_update_bits(long entity, 
 }
 
 // Writes the shared and territory fields and returns true if all presence bits fit alongside reserved_bits.
-// The eight holders travel together. Each player's territory and progress travel separately.
+// The eight holders travel together. Each player has a separate presence bit.
+// That bit covers both the player's current territory and capture progress.
 // Zero on the stream means no holder or no territory.
 // @retail 0x9a6e0
 bool c_territories_globals_entity_definition::write_update(long is_creation, long requested_flags,

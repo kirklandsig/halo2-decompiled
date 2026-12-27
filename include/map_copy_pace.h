@@ -1,5 +1,8 @@
-/* How the PC version shares the time of a loading screen between pictures and the copy of the map from the disc. Without
-   this the disc would stand idle from the end of each piece to the next picture. */
+/* The PC version keeps the disc busy between pictures while it copies a map.
+   In the menus or before a scenario loads, the main loop can request the next piece
+   in the same frame that it processes the last one. The loading loop can advance
+   the copy between drawings of the progress screen. Otherwise the disc would sit
+   idle from the end of each piece until the next picture. */
 
 #ifndef MAP_COPY_PACE_H
 #define MAP_COPY_PACE_H

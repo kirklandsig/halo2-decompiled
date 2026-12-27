@@ -1,5 +1,7 @@
 /* Nearby actors on the same team form a clump and share a list of props, the objects they know about.
-   Each actor tracks what it has noticed through its own prop references, as space permits. */
+   Each actor tracks what it has noticed through its own prop references, as space permits.
+   The clump also keeps a common alert state and decides when members may announce
+   enemy sightings, searches and renewed contact with a target. */
 
 #ifndef AI_CLUMPS_H
 #define AI_CLUMPS_H
@@ -115,7 +117,8 @@ struct s_iterator
 	long next; /* NONE at the end. */
 };
 
-/* Return the shared prop index for object_index in this clump, or NONE. */
+/* Return the index of the shared prop whose object index equals object_index, or NONE.
+   A prop for another creature in the same swarm does not match. */
 long clump_find_object_prop(long clump_index, long object_index);
 
 /* Start at the first member. clump_advance_member_walk returns each actor in turn. */

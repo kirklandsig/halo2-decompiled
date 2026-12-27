@@ -194,8 +194,10 @@ long c_unit_type::place_object(long data_size, s_entity_info *info, long *flags,
 	return unit_index;
 }
 
-// Returns the weapon definition index from the scenario's list, or NONE for a missing or invalid entry.
+// Returns the definition index at the received position in the scenario's list.
+// Returns NONE if the list is missing, the position is out of range or the stream specifies no weapon.
 // The stream carries the position in the list plus one in 9 bits. Zero means no weapon.
+// apply_fields_to_object checks that the definition names a weapon before replacing it.
 static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream)
 {
 	long result = NONE;

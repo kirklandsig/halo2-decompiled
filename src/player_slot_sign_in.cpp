@@ -175,7 +175,8 @@ void s_player_slot_profile::sign_in_live()
 	}
 }
 
-/* Ends a failed or cancelled logon. Restarts voice and passes false to the callback. */
+/* Ends the slot's pending sign-in after failure or cancellation. Restarts voice and passes false
+   to the callback if one is set. The shared logon can stay open. */
 // @retail 0x24ba33
 void s_player_slot_profile::sign_in_failed()
 {

@@ -31,8 +31,8 @@ PRIVATE void prism_project(real const *point, short axis, byte side, point2f *ou
 }
 
 // Tells whether a point lies inside the cylinder, including its flat ends but excluding its curved side.
-// Depth and the tangent plane refer to the curved side. Near the axis the normal defaults to straight up
-// and depth is the full radius.
+// Depth measures the distance to the curved side. The plane is tangent to that side except near the axis.
+// There the normal defaults to straight up and depth is the full radius.
 // @retail 0x245bd0
 bool collision_point_is_in_cylinder(
 	point3f const *point,
@@ -100,7 +100,8 @@ bool collision_point_is_in_prism(
 	real height = plane_distance_to_point(&prism->plane, point);
 	if (height >= 0.f && prism->thickness > height)
 	{
-		// Drop the point onto the base before testing the winding at each edge.
+		// Drop the point onto the base. It must lie on or to the left of every edge
+		// as we follow the vertices counterclockwise.
 		real offset = 0.f - height;
 		real plane_point[3];
 		plane_point[0] = offset * prism->plane.i + point->x;

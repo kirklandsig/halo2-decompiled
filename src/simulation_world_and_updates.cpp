@@ -286,6 +286,7 @@ void simulation_world_add_player(c_simulation_world_state *world, long player_in
 	}
 	if (local)
 		camera_reset_player_view(local_index);
+	// The controller uses the same player slot with a typed action and world pointer.
 	simulation_controller_initialize((s_simulation_controller *)&world->players[index], world,
 		index, player_index, control_mode, &player->key, &player->machine_address);
 }
@@ -294,31 +295,31 @@ void simulation_world_add_player(c_simulation_world_state *world, long player_in
 // Assigns a unit to an actor slot and returns the slot index. A specified slot may already be occupied.
 // An index of -1 selects the first free slot and returns -1 if all 16 are taken.
 // @retail 0x6a690
-long simulation_world_add_actor(long actor_index, c_simulation_world_state *world, long unit_index)
+long simulation_world_add_actor(long actor_slot_index, c_simulation_world_state *world, long unit_index)
 {
-	if (actor_index == NONE)
+	if (actor_slot_index == NONE)
 	{
 		long i = 0;
 		do
 		{
 			if (world->actors[i].actor_index == NONE)
 			{
-				actor_index = i;
+				actor_slot_index = i;
 				break;
 			}
 			i++;
 		} while (i < k_actor_control_count);
 	}
-	if (actor_index != NONE)
+	if (actor_slot_index != NONE)
 	{
-		s_simulation_world_actor *actor = &world->actors[actor_index];
+		s_simulation_world_actor *actor = &world->actors[actor_slot_index];
 		actor->world = (long)world;
-		actor->actor_index = actor_index;
+		actor->actor_index = actor_slot_index;
 		actor->unit_index = unit_index;
 		actor->time = NONE;
 		unit_control_state_set_defaults((s_unit_control_input *)actor->state);
 	}
-	return actor_index;
+	return actor_slot_index;
 }
 
 // Leaves the world unused, with empty player and actor slots, until simulation_world_initialize sets it up.
@@ -411,12 +412,13 @@ bool simulation_is_waiting_to_run(void)
 }
 
 // Stores the control state of an actor and its time, if this machine is the authority.
+// The slot belongs to the unit in the simulation. Its AI actor has a separate index.
 // @retail 0x690d0
-void simulation_world_set_actor_control(c_simulation_world_state *world, long actor_index, const dword *state)
+void simulation_world_set_actor_control(c_simulation_world_state *world, long actor_slot_index, const dword *state)
 {
 	if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
 	{
-		s_simulation_world_actor *actor = &world->actors[actor_index];
+		s_simulation_world_actor *actor = &world->actors[actor_slot_index];
 		if (actor->actor_index != NONE)
 		{
 			actor->time = g_game_time_globals->game_time;
@@ -626,7 +628,8 @@ void simulation_world_update_queue_clear(c_simulation_world_state *world)
 }
 
 // Returns true if it adds a copy of the tick update to the end of the queue.
-// If allocation fails, it asks the allocator to release empty spans and tries once more.
+// If allocation fails, it asks the allocator to release regions of memory that contain
+// no live allocations and tries once more.
 // If the retry fails, it returns false and leaves the queue unchanged.
 // @retail 0x6ab90
 bool simulation_world_update_queue_push(c_simulation_world_state *world, const s_simulation_block_data *data)
@@ -980,8 +983,9 @@ bool world_buffer_complete(c_simulation_world_state *world, long size)
 	return result;
 }
 
-/* Changes the connection state (_world_connection_joining and the rest). Leaving the running state stops ticks. An
-   interrupted join also loses its buffer and counts as a failure. */
+/* Changes the world's connection state. Any destination other than _world_connection_running
+   stops ticks, including catch-up ticks during a join. An interrupted join also releases
+   its buffer and counts as a failure. */
 static __forceinline void world_change_connection_state(c_simulation_world_state *world, long connection_state)
 {
 	if (connection_state != _world_connection_running)
@@ -1698,8 +1702,9 @@ bool simulation_update_read_from_buffer(void *block, byte *source, long size)
 	return result;
 }
 
-// Gives local players' actions to their simulation controllers or, on a synchronous client, sends them
-// to the authority once synchronized. Each bit of mask selects the action at the same local user slot.
+// Gives local players' actions to their simulation controllers or sends them to the authority.
+// A synchronous client must already have a view of the authority. It sends actions only once
+// the view is synchronized. Each bit of mask selects the action at the same local user slot.
 // @retail 0x69040
 void simulation_world_submit_local_actions(c_simulation_world_state *world, s_player_action *actions, dword mask)
 {

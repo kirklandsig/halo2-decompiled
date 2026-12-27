@@ -1505,6 +1505,7 @@ void ai_restore_vitality_and_grenades(long ai_index)
 }
 
 // Sets whether the selected squads stay active outside the active clusters of the loaded level section.
+// A cluster is a region of the level that the game can activate separately.
 // @retail 0x275a50
 void ai_squads_set_always_active(long ai_index, bool always_active)
 {
@@ -1681,17 +1682,19 @@ short ai_get_maximum_alertness(long ai_index)
 	return highest_alertness;
 }
 
-/* Plays a sound on the actor's unit and returns its duration in seconds multiplied by scale.
-   The script waits for the scaled duration rounded to ticks. Without a script, the same tick count
-   extends the actor's fire delay only if it exceeds the current delay. */
+/* Plays a sound on the actor's unit and returns its duration in seconds multiplied by wait_scale.
+   The script waits for the scaled duration rounded to ticks. A negative tick count never expires.
+   Without a script, the same tick count extends the actor's fire delay only if it exceeds
+   the current delay. */
 // @retail 0x2760a0
-real ai_play_sound_and_wait(long actor_index, long script_index, long label, long sound_index, real scale, real sound_scale)
+real ai_play_sound_and_wait(long actor_index, long script_index, long label, long sound_index,
+	real wait_scale, real sound_scale)
 {
 	real duration;
 	sound_impulse_slot_play_permutation(sound_index, actor_datum_get(actor_index)->unit_index, sound_scale,
 		g_sound_source_default_gain, g_sound_source_default_gain, label, (long)&duration);
 
-	real seconds = duration * scale;
+	real seconds = duration * wait_scale;
 	real exact_ticks = (real)g_game_time_globals->ticks_per_second * seconds;
 	/* From here on duration holds the ticks as a whole number. */
 	__asm
@@ -2060,7 +2063,8 @@ inline real ai_distance_squared3d(point3f const *first, point3f const *second)
 	return offset.j * offset.j + (offset.i * offset.i + offset.k * offset.k);
 }
 
-/* Returns true if any player unit's bounds center is strictly closer than distance to a selected actor. */
+/* Returns true if the center of any player unit's bounds is closer to a selected actor
+   than the absolute value of distance. A distance exactly equal to the limit does not count. */
 // @retail 0x2765e0
 bool ai_has_player_in_range(long ai_index, real distance)
 {
@@ -2096,6 +2100,7 @@ bool ai_has_player_in_range(long ai_index, real distance)
 }
 
 // A joint script can run without a scene. Only a scene supplies named roles.
+// This view of s_joint_cs_datum in command_scripts.cpp needs only the scene index.
 struct s_ai_script_joint
 {
 	byte unknown00[8];
@@ -2136,6 +2141,7 @@ void joint_command_script_select_role(long role_name)
 		script->type = _script_order_select_joint_role;
 		if (joint_index != NONE)
 		{
+			// The lookup stays expanded here for the original compiler. joint_cs_get uses the full record.
 			s_ai_script_joint *joint = (s_ai_script_joint *)(g_joint_command_scripts->data +
 				(joint_index & k_record_pool_index_mask) * sizeof(s_ai_script_joint));
 
@@ -2291,7 +2297,8 @@ void command_script_move_to_nearest(long point_reference)
 }
 
 /* Plays an animation on the current actor's unit. The script waits for the remaining animation time
-   multiplied by scale and rounded to game ticks. There is no wait if the animation cannot start. */
+   multiplied by scale and rounded to game ticks. A negative tick count never expires.
+   There is no wait if the animation cannot start. */
 // @retail 0x2772b0
 void __stdcall command_script_play_animation(long animation_graph_index, long animation_name, real scale, bool interpolate)
 {

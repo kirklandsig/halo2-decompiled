@@ -32,8 +32,9 @@ bool __fastcall actor_has_friend_near_point(
    needs a clump, a throw animation and a safe blast area. The point must be in range and
    horizontally ahead or to either side. A prop is a shared record of a known object or swarm.
    Pass the index of the actor's reference to that prop in prop_ref_index, or NONE for a
-   throw without a prop. With tracks_target the actor tries to update its aim from the
-   prop's position at release. */
+   throw without a prop. A supplied prop must represent a live enemy the actor perceives,
+   has just lost or still needs to check at its last known position.
+   With tracks_target the actor tries to update its aim from the prop's position at release. */
 bool __fastcall actor_plan_grenade_throw(
 	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target);
 

@@ -448,6 +448,8 @@ CHECK_OFFSET(s_unit_record, stun_ticks, 0x2e8);
 CHECK_OFFSET(s_unit_record, actions_offset, 0x346);
 
 // The typed header lookup lets the compiler reuse the pointer across inventory reads.
+// For a weapon or grenade, the unit pointer gives access to the fields all objects share
+// in s_object_common_datum. Weapon fields use s_weapon_firing_view.
 #define UNIT_GET(index) (((s_unit_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].unit)
 #define UNIT_DEFINITION_GET(unit) (g_tag_instances[(unit)->definition_index & k_tag_index_mask].bytes)
 // Seat addresses use byte sums to match the original's code. This preserves the load order in callers.
@@ -1853,7 +1855,8 @@ void unit_camouflage_weaken(long unit_index, real amount, real limit)
 	}
 }
 
-// Tells whether the unit holds one weapon or two, and whether its seat keeps it from using them.
+// Records whether the unit holds a primary weapon alone or a weapon in each hand.
+// Without a primary weapon, both flags stay false. The seat's weapon restriction is recorded separately.
 // @retail 0xcb430
 void unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands)
 {
@@ -2018,8 +2021,9 @@ void unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, b
 	}
 }
 
-/* Makes the unit wander, if it does not already. The initial heading varies by up to 25 degrees from the
-   actor's movement or, if that direction is unavailable, up to 100 degrees from the unit's heading. */
+/* Starts the unit wandering if it is not already wandering. With an actor movement direction, stores
+   an offset of up to 25 degrees from that direction. Otherwise stores a heading within 100 degrees
+   of the unit's heading. unit_get_wander_direction applies the angle each tick. */
 // @retail 0xcfec0
 void unit_begin_wandering(long unit_index)
 {
@@ -3996,9 +4000,10 @@ void unit_toss_object(long unit_index, long marker_name, long object_index, real
 	}
 }
 
-// Handles the campaign player's light button and updates camouflage or flashlight brightness.
+// Handles the campaign player's light button and advances the camouflage timer or fades the flashlight.
 // For players with timed camouflage, the button requests activation. The timer ends camouflage and counts
-// down recovery. For other players, the button toggles the flashlight, which fades in and out.
+// down recovery. unit_camouflage_update changes its strength. For other players, the button toggles the
+// flashlight, which fades in and out.
 // @retail 0xc50a0
 void unit_update_light_toggle(long unit_index)
 {
@@ -5681,7 +5686,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 		{
 			unit->weapon_drop_ticks = 0;
 		}
-		// The hit direction occupies an unnamed bit in the control's first word.
+		// An unnamed bit in the control's first word records whether the selected reaction is a hit from behind.
 		word_flags_set((word *)state, _unit_hit_from_behind_bit, side == _unit_hit_back);
 		// Freeze the last pose when no death animation could play.
 		if (!animated)
@@ -5689,8 +5694,8 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 			s_animation_state *animation = UNIT_ANIMATION_STATE(unit);
 			animation->flags |= k_animation_state_is_frozen_flag;
 			state->holds_death_pose = true;
-			bool dies_unanimated = TEST_FIELD_BIT((definition->unit.flags >> _unit_destroy_on_death_bit) & 1);
-			if (dies_unanimated)
+			bool destroy_on_death = TEST_FIELD_BIT((definition->unit.flags >> _unit_destroy_on_death_bit) & 1);
+			if (destroy_on_death)
 			{
 				if (!simulation_object_is_client_copy(unit_index))
 				{

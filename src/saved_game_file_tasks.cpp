@@ -108,7 +108,8 @@ void saved_game_file_read(s_file_location *file, void *buffer, dword size, bool 
 void saved_game_file_write(s_file_location *file, void *buffer, dword size, bool non_roamable,
 	s_saved_game_file_task *task);
 
-// Copies a string of any length, always ends the copy with a zero and returns it. size counts the zero.
+// Copies the string into destination and returns destination. Truncates the string to fit and always ends
+// the copy with a zero. size counts the zero and must be at least one.
 inline char *string_copy_bounded(char *destination, const char *source, dword size)
 {
 	strncpy(destination, source, size);

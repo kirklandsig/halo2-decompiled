@@ -42,7 +42,8 @@ struct s_player_slot_profile
 	/* Asks for confirmation before signing out and keeps the callback for the result. */
 	void show_dialog(player_sign_in_callback callback, long dialog_id);
 
-	/* Signs in locally or starts an online logon. A missing file index fails immediately. */
+	/* Signs in locally or requests online sign-in. A missing file index fails immediately.
+	   An open dialog leaves the online request pending. */
 	void sign_in(player_sign_in_callback callback);
 
 	/* Tries to start the online logon. While a dialog is open nothing starts and the request stays pending.

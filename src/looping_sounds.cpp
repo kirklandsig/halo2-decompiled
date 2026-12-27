@@ -277,7 +277,8 @@ void c_synchronized_sound_group::initialize(long owner_handle, dword seed, bool 
 	controller_initialize(this, owner_handle, seed, source_update_phase);
 }
 
-// Adds count sounds to those the controller waits for. Each has to queue its first chunk or stop.
+// Adds count sounds to those the controller waits for. A looping voice leaves the count when it
+// queues its first chunk or stops. A one-shot on a track leaves the count only when it stops.
 // @retail 0x219f60
 void c_synchronized_sound_group::add_unstarted_sounds(long count)
 {
@@ -687,8 +688,9 @@ long looping_sound_index_of_owner(long definition_index, long identifier)
 
 // Copies the loop's source to the track and returns true if the loop exists and its controller allows playback.
 // Returns false if the loop is gone or its controller has cleared synch_playback.
-// Adding sounds to the waiting count leaves the flag alone. Queuing a first chunk or stopping a
-// waiting sound clears it. Shared loops use speaker gains in place of a position.
+// Adding sounds to the waiting count leaves the flag alone. Each decrease clears it.
+// A looping voice leaves the count when it queues its first chunk or stops. A one-shot on a
+// track leaves it only when it stops. Shared loops use speaker gains in place of a position.
 // @retail 0x21bf00
 bool __stdcall looping_sound_track_get_source(long looping_sound_index, long definition_index,
 	s_sound_marker const *marker, s_sound_source_location *source)
@@ -1397,7 +1399,7 @@ bool looping_sound_track_advance_state(s_looping_sound_instance *sound, s_loopin
 	if (playing->voice_index != NONE)
 	{
 		// Check the per-source limit before the limit for the whole definition.
-		s_looping_voice_counts counts;
+		s_sound_voice_counts counts;
 		sound_playback_count_matching_voices(sound_index, &counts);
 		short count;
 		short const *indices;
@@ -1738,7 +1740,7 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 		properties->effects.routing_flags |= _channel_split_sends_flag;
 	else
 		properties->effects.routing_flags &= ~_channel_split_sends_flag;
-	mask_bits_assign(&properties->effects.routing_flags, _channel_unread_flag,
+	mask_bits_assign(&properties->effects.routing_flags, _channel_direct_bins_requested_flag,
 		TEST_FIELD_BIT(sound_class->uses_direct_speaker_bins) || asks_direct_bins);
 	if (TEST_FIELD_BIT(sound_class->uses_unity_send_gain))
 		properties->effects.routing_flags |= _channel_unity_send_gain_flag;
@@ -1977,7 +1979,8 @@ prepare_chunk:
 			sound_voice_mark_last_chunk(voice_index);
 		}
 
-		// Apply the current permutation's gain even while waiting for more data.
+		// Apply the selected permutation's gain even if its next chunk is still waiting for
+		// data or a place in the queue. The voice can still be playing the previous permutation.
 		s_sound_permutation *permutation = &g_sound_globals_definition->permutations[
 			pitch_range->first_permutation + playing->permutation_index];
 		*(real *)&properties.gain += (real)permutation->gain;

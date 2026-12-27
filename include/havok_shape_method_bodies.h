@@ -1,5 +1,7 @@
-/* The bodies of the shape methods in havok_virtual_methods.h, for the PC version alone. A shape that is made at run time
-   has the layout of a shape in the tags, so each method calls the one of that class. */
+/* Define the virtual methods of shapes made at run time for the PC version alone.
+   A shape made at run time has the layout of a shape in the tags, so its queries call the methods
+   of the corresponding tag class. havok_virtual_methods.h declares the methods for spheres,
+   capsules and transform shapes. havok_triangle_creation.cpp uses the triangle macro directly. */
 
 #ifndef HAVOK_SHAPE_METHOD_BODIES_H
 #define HAVOK_SHAPE_METHOD_BODIES_H
@@ -101,7 +103,8 @@ enum
 	DEFINE_HAVOK_CAPSULE_QUERIES(own_class, first, second) \
 	void *own_class::get_type_descriptor() { return as_tag_shape(this)->c_physics_capsule_shape::get_type_descriptor(); }
 
-/* The destructor is that of c_child_transform, which lets go of the child. */
+/* Define the transform shape's methods using c_physics_transform_shape.
+   The destructor calls the destructor of c_child_transform to release the child. */
 #define DEFINE_HAVOK_TRANSFORM_SHAPE_METHODS(own_class) \
 	CHECK_LAYOUT(offsetof(own_class, child) == offsetof(c_physics_transform_shape, child) && \
 		offsetof(own_class, transform) == offsetof(c_physics_transform_shape, transform)); \

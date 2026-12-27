@@ -315,9 +315,9 @@ struct s_effect_definition
 	long looping_sound_tag_index;  /* NONE for silence */
 	short looping_sound_location;  /* marker name index */
 	short location_flags_high;
-	/* With both limits set, the nearest local camera must be within distance_upper. At or beyond
-	   distance_lower the source cluster must also be visible. Forced creation, cutscenes and sources
-	   without a cluster bypass these tests. */
+	/* With both limits set, the effect passes if the nearest local camera is closer than
+	   distance_lower. Otherwise the camera must be within distance_upper and the source cluster
+	   must be visible. Forced creation, cutscenes and sources without a cluster bypass these tests. */
 	real distance_lower;
 	real distance_upper;
 };

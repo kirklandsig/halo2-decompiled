@@ -141,7 +141,8 @@ bool __fastcall ai_is_respawn_blocked(void);
    This only happens while AI is active. hit_object_index is the object the projectile struck, or NONE. */
 void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_index);
 
-/* Starts the AI for a map with everything empty and the scenario's squads loaded. In multiplayer it stays off. */
+/* Starts the AI for a new map. Clears the map records, rebuilds the campaign player records
+   and loads the scenario's squads. In multiplayer the AI stays off. */
 void ai_reset_map_state(void);
 
 /* Collect capsules for other bipeds on foot in the clump and for nonhostile bipeds the actor
@@ -157,7 +158,8 @@ long __stdcall actor_create(long definition_index);
 
 /* Tells whether a shot from origin along the full length of direction clears the friendly bipeds
    collected by ai_collect_friendly_fire_capsules. Skips excluded_object.
-   If supplied, blocking_index gets the prop reference of the first blocker in collection order or NONE.
+   If supplied, blocking_index gets the index of the actor's link to the first blocker's shared
+   prop, or NONE. Collection order decides which blocker comes first.
    A clump member can block the shot even when blocking_index receives NONE. */
 bool __fastcall ai_firing_line_is_clear(
 	long actor_index, long excluded_object, point3f const *origin, vector3f const *direction,

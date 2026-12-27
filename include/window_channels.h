@@ -226,7 +226,7 @@ public:
 	/* Keeps the history across a reload. */
 	virtual void unload_screens();
 	/* Goes back count steps, treating counts below one as one. If there are too few entries,
-	   closes the current screen only when closes_when_history_empty is set. */
+	   discards them all and closes the current screen only when closes_when_history_empty is set. */
 	virtual void go_back_by(short count);
 	/* Goes back to the nearest match and returns the step count. Returns zero if there is no match. */
 	virtual short go_back_to_screen(long screen_id);
@@ -339,7 +339,7 @@ struct s_target_player_selection
 		XUID xuid;
 	};
 	/* A direct join sets this so the service hears about it even if the friend is playing another title. */
-	bool join_pending;
+	bool report_direct_join;
 	byte unknown75[3];
 };
 #pragma pack(pop)
@@ -347,7 +347,7 @@ CHECK_SIZE(s_target_player_selection, 0x78);
 CHECK_OFFSET(s_target_player_selection, xuid, 4);
 CHECK_OFFSET(s_target_player_selection, user.szGamertag, 0x10);
 CHECK_OFFSET(s_target_player_selection, friend_record.szGamertag, 0x10);
-CHECK_OFFSET(s_target_player_selection, join_pending, 0x74);
+CHECK_OFFSET(s_target_player_selection, report_direct_join, 0x74);
 
 /* The window manager caches the first clan returned for the selected player. */
 struct s_target_clan_words
@@ -381,7 +381,7 @@ struct s_window_manager_music
 	}
 
 	long applied_request; /* Last request applied, even if starting the loop failed. */
-	long wanted; /* The attract timer can override the screen preference. */
+	long wanted; /* The idle timer requests silence before the attract movie without changing enabled. */
 	long enabled; /* Whether the focused screen requests music. */
 	long last_change_time_ms; /* UI time when the last request was applied. Zero allows an immediate change. */
 	long sound_index; /* Loop index, cleared to NONE as soon as a stop is requested. */
@@ -616,7 +616,8 @@ struct s_ui_globals_definition
 	} title_bounds[k_screen_title_set_count];
 	/* Looping sound for the main menu. */
 	s_tag_reference_8 main_menu_music;
-	/* Milliseconds of silence before the attract movie or campaign can start. */
+	/* Milliseconds of silence before the attract movie or campaign can start.
+	   The attract movie plays when the player leaves Press Start or the main menu idle. */
 	long main_menu_music_silence_time;
 };
 CHECK_OFFSET(s_ui_globals_definition, typing_delay, 0x48);

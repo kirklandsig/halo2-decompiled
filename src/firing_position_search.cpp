@@ -4,8 +4,10 @@
    Start at firing_position_search_with_fallback, which calls actor_find_firing_position
    in actor_firing_position_request.cpp. That function calls back here to prepare the request
    and collect candidates. The request, search and scoring context are views of the same storage.
-   Each candidate points to the start of its definition. Distance tests use the path point
-   there. Scoring reads the longer s_firing_position_source_record at the same address.
+   Each candidate points to the path point at the start of its definition. The search
+   converts that point to world coordinates for straight distance tests. Route searches
+   use the path point. Scoring reads the longer s_firing_position_source_record at the
+   same address.
    firing_position_is_suitable tests one position. squad_has_nearby_firing_position checks
    for a position near a given point. */
 

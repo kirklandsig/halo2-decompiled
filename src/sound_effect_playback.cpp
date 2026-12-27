@@ -1,8 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 /* Sound effects play companion sounds and loops on their own or along with a sound or looping sound.
+   Start at sound_play_with_effect for an effect attached to a sound or sound_effect_start_standalone
+   for one that plays on its own. This file also handles effects attached to looping sounds but never
+   starts one of that type.
    An effect attached to a sound takes the place of its source and passes requests on to the original source.
    The sound's marker is the data passed to its callbacks. It holds the link back to the original source.
-   Start at sound_play_with_effect and sound_effects_update. Both call sound_effect_play_entries, at the end. */
+   Both start functions and sound_effects_update call sound_effect_play_entries, at the end of the file. */
 
 #include "tag_groups.h"
 #include "base_definitions.h"
@@ -349,8 +352,10 @@ PRIVATE __forceinline long sound_effect_allocate(s_sound_companion_event_group *
 	return effect_index;
 }
 
-// Starts the effect of a platform playback on its own, without a sound and without a position. The result is
-// NONE if the playback has no effect or no effect is free.
+// Starts a group of companion sounds and loops without a parent sound or position. Returns the effect
+// index or NONE if the group is missing or empty or no effect is free.
+// The playback handle selects the sound device settings that supply the group. It must work without
+// a sound tag because this function passes NONE for the tag index.
 // @retail 0x21d2c0
 long sound_effect_start_standalone(long platform_playback, real scale, short sound_flags)
 {

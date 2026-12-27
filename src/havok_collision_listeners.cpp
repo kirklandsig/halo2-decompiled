@@ -304,8 +304,9 @@ struct s_havok_collision_pair_entry
 	long search_step;
 };
 
-// An island: items are its bodies and entries its pairs. search_step belongs to the search for the time
-// of the first contact; NONE turns that search off for the pair.
+// An island holds its bodies in items and their pairs in entries.
+// search_step sets where the search for the time of first contact starts.
+// Zero starts at the base tolerance. NONE turns the search off for the pair.
 struct s_havok_island_collision_view
 {
 	byte unknown00[0x20];
@@ -561,7 +562,9 @@ long g_havok_collision_detection_start_overflow_bytes;
 long g_havok_island_merge_start_overflow_bytes;
 bool g_havok_island_recovery_pending;
 
-// An island. changed asks havok_recover_pending_islands to take care of it.
+// Marks an island for recovery when the amount of extra memory borrowed by physics changes.
+// The changed flag is needs_overflow_recovery in c_havok_simulation_island.
+// havok_recover_pending_islands checks this flag.
 struct s_havok_island_overflow_state
 {
 	byte unknown00[0xae];

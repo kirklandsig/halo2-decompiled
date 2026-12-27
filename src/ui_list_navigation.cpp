@@ -144,8 +144,9 @@ void c_ui_widget::focus_first_child(c_ui_widget *widget)
 	}
 }
 
-/* Moves focus forward to the next widget that can take it, wrapping from the last sibling to the first.
-   This widget or one of its siblings must be able to take focus. Otherwise the search never ends. */
+/* Requests focus for the next sibling whose type allows focus, wrapping from the last sibling to the first.
+   The search stops even if the window rejects the request.
+   This widget or one of its siblings must have a type that allows focus. Otherwise the search never ends. */
 // @retail 0x22ebc3
 void c_ui_widget::focus_next_sibling()
 {
@@ -162,8 +163,9 @@ void c_ui_widget::focus_next_sibling()
 	}
 }
 
-/* Moves focus backward to the previous widget that can take it, wrapping from the first sibling to the last.
-   This widget or one of its siblings must be able to take focus. Otherwise the search never ends. */
+/* Requests focus for the previous sibling whose type allows focus, wrapping from the first sibling to the last.
+   The search stops even if the window rejects the request.
+   This widget or one of its siblings must have a type that allows focus. Otherwise the search never ends. */
 // @retail 0x22ec1b
 void c_ui_widget::focus_previous_sibling()
 {

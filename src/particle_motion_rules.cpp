@@ -246,8 +246,9 @@ real device_tick_length(); /* the length of a game tick in seconds, from src/dev
 
 enum { k_particle_wind_sample_flags = 8 };
 
-// Lets gusts of wind in a cluster (a region of the level) push the particles and change their spin.
-// The spin changes even without wind. Dead and resting particles are skipped.
+// Pushes particles with the wind in a cluster (a region of the level) and adjusts their spin.
+// The same noise value controls both changes. Spin can change even when the wind is zero.
+// Dead and resting particles are skipped.
 // @retail 0x2ba100
 void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_system_datum *system, long first, real step_seconds)
 {

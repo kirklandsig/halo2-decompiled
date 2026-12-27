@@ -26,10 +26,10 @@ enum e_light_sample_result
 	                             Otherwise it leaves the sample untouched. The collision sampler
 	                             always uses this second behavior for such a surface. */
 	_light_sample_not_loaded = 1,  /* The lightmap, vertex colors or light transfer could not be sampled.
-	                                  Light transfer is lighting calculated for an object this frame. */
+	                                  Light transfer is lighting calculated for an object this frame.
+	                                  If transfer fails, mesh colors can still fill the sample. */
 	_light_sample_without_surface = 2,  /* No usable triangle. The ray and collision searches exclude models
-	                                      without light transfer. If transfer fails but mesh colors fill
-	                                      the sample, the result is _light_sample_not_loaded. */
+	                                      that lack the data needed to calculate light transfer. */
 	_light_sample_from_small_bitmap = 3,  /* the lightmap is not loaded in full size yet */
 };
 

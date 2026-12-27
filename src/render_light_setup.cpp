@@ -529,7 +529,8 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 // Any of k_light_spares_carrier_flag, k_light_without_carrier_shadow_flag or k_light_treats_carrier_apart_flag
 // marks the carrier again, even when the light excludes object shadows. The carrier gets both light and
 // shadow unless k_light_treats_carrier_apart_flag lets the first two flags remove one or both.
-// A full shadow over several clusters sets shadow opacity to one. The caller's casts_shadow stays unchanged.
+// A full shadow over several clusters sets shadow opacity to one. The caller must pass a nonnull
+// casts_shadow pointer. The value it points to stays unchanged.
 // @retail 0x31660
 void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibility_object_lists *lists,
 	long parent_index, long root_index, bool is_spherical, bool *casts_shadow)

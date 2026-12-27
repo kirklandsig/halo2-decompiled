@@ -41,7 +41,9 @@ enum
 	_script_order_fly_to_point_and_face = 17,  /* face second_reference on arrival */
 	_script_order_formation = 18,              /* face from reference toward second_reference and advance to second_reference */
 	_script_order_start_move = 19,             /* continue the script while the actor moves */
-	_script_order_follow = 20,                 /* approach an object or the nearest player */
+	_script_order_follow = 20,                 /* approach or follow an object or the nearest player.
+	                                             An approach sets waits_for_arrival and waits for arrival or loss of the target.
+	                                             A follow resumes the thread as soon as the actor acquires the target. */
 	_script_order_deploy_weapon = 21,          /* deploy at point reference */
 	_script_order_select_joint_role = 0x16,    /* resume immediately if the same actor still leads */
 	_script_order_end = 0x17                   /* finish the script */

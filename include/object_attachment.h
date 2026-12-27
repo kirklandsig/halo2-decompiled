@@ -167,8 +167,8 @@ long __fastcall object_create_from_scenario(
    leaves the object's orientation and angular velocity alone during that update.
    An immovable body or one controlled by animation leaves the object's pose alone and gives it
    zero velocities. The first inactive tick keeps the last pose and velocities. Later inactive ticks
-   set both velocities to zero. Without active physics the object inherits its parent's rest state
-   or rests if it has no parent. */
+   set both velocities to zero if the component has rigid bodies. Without active physics the object
+   inherits its parent's rest state or rests if it has no parent. */
 void __stdcall object_copy_physics_motion(long object_index);
 
 /* Attaches the child to a node of the parent. The child's pose is stored relative to that node, so its world

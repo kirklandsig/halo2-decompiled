@@ -9,6 +9,8 @@
    A message normally goes over its member's channel. One sent out of band goes straight to the address.
    An open session has any state except none. A live session has reached the roster and settings
    stage, including departures and host changes but excluding elections.
+   Each member reports which other machines answered its connection probes. The host uses
+   those reports to choose a successor in network_session_update_host_handoff.
    session_id_low and session_id_high hold the two halves of the session ID (s_session_id or XNKID).
    The key is stored as XNKEY bytes and each machine's identity holds its network address (XNADDR). */
 
@@ -3543,7 +3545,8 @@ void network_session_enter_state_joining(c_network_game_session *session, long c
 }
 
 // Admits a machine and returns true if it gets a roster slot or keeps its slot on an early retry.
-// An identical retry keeps the slot during the grace period while the host waits for machine properties.
+// A request with the same machine identity keeps the slot during the grace period while the host
+// waits for machine properties. The rest of the request can differ.
 // A failed replacement can still remove the returning machine. Only failure writes refusal_reason.
 // @retail 0x5c720
 bool __stdcall network_session_admit_machine(c_network_game_session *session, const s_session_member_identity *identity,
@@ -3578,7 +3581,8 @@ bool __stdcall network_session_admit_machine(c_network_game_session *session, co
 			goto done;
 		}
 
-		// Ignore a duplicate request during the grace period.
+		// Keep the existing connection if the full machine identity matches and the host
+		// is still waiting for properties within the grace period.
 		if (!memcmp(&session->members[member_index].identity, identity, sizeof(*identity)))
 		{
 			long join_time = state->join_time;

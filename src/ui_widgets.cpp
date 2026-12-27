@@ -396,8 +396,9 @@ void c_ui_widget::delete_children()
 	}
 }
 
-// Sets the widget's animation from its definition and schedules the first step for the end of the delay.
-// An update before then can finish a screen transition immediately.
+// Sets the widget's animation from its definition. Playback starts when the delay ends.
+// The first keyframe step follows one frame interval later.
+// An update before the delay ends can finish a screen transition immediately.
 // @retail 0x22e89c
 void c_ui_widget::set_animation(s_ui_transition_state *definition)
 {
@@ -822,8 +823,10 @@ enum
 	_idle_playback_once_3
 };
 
-/* Fills in the animation of an e_widget_animation_kind. The index selects an animation in the UI globals
-   unless the background screen or a list item supplies its own keyframes. */
+/* Selects keyframes and playback settings for an opening, closing or idle animation.
+   The index selects an animation in the UI globals. The menu background uses its window's fade instead.
+   A list item uses its skin for idle animation, according to whether it has focus.
+   Without UI globals the function leaves the output untouched. */
 // @retail 0x22e65e
 void c_ui_widget::build_animation(s_ui_transition_state *animation, short index, long type)
 {
@@ -1751,6 +1754,7 @@ void c_label_widget_base::render(long screen_rect_address)
 		word buffer[k_widget_number_text_capacity];
 		unicode_string_snprintf(buffer, k_widget_number_text_capacity, (word const *)L"%d", definition_index);
 		c_ui_text_base *label_text = &label;
+		// Buttons draw these numbers in the same default font (k_widget_debug_number_font).
 		label_text->setup(buffer, 0, (color3f const *)g_color_rgb_green, 0, NONE, _text_justification_left, NONE);
 		widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
 		ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_green);

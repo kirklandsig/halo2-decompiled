@@ -686,7 +686,7 @@ void c_screen_history_channel::go_back()
 
 // Goes back count screens, treating counts below one as one. The saved loader queues the destination itself
 // (screen_queue_in_window), marked so that the screen it replaces is not saved again. If the history has too few
-// entries, the current screen closes, but only if closes_when_history_empty is set.
+// entries, the window discards them all. It closes the current screen only if closes_when_history_empty is set.
 // @retail 0x23553f
 void c_screen_history_channel::go_back_by(short count)
 {

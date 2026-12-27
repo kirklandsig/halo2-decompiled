@@ -48,7 +48,7 @@ void __fastcall main_request_checkpoint_save(void);
    the usual completion message. */
 void __fastcall main_ask_to_change_bsp(short bsp_index);
 
-/* Requests a profile save and tells the first local campaign player that saving has started.
+/* Requests a profile save. In a running campaign, the first local player gets a notice that saving has started.
    Repeated requests share the pending save and its notice. */
 void __fastcall main_request_profile_save(void);
 
@@ -57,7 +57,7 @@ void __fastcall main_request_profile_save(void);
 void __fastcall main_perform_checkpoint_save(void);
 
 /* Saves changed profiles and clears the pending request.
-   The first local campaign player gets the completion message. */
+   In a running campaign, the first local player gets the completion message. */
 void __fastcall main_perform_profile_save(void);
 
 /* Consumes a pending intro request and returns true if a movie is playing for the menu to wait on. The launch

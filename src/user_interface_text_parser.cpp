@@ -342,64 +342,65 @@ void __stdcall parse_weapon_set(long text_token, word *buffer)
 	ui_definition_get_string(_text_difficulty_normal, buffer);
 }
 
-/* Shows the profile name of one of the four local players or, for any other character, of the profile being
-   edited. player_slot_get_profile also returns the profile's index, which goes into text_token unused. */
+/* Shows the profile name for one of the four controller slots. Any other character selects the profile
+   being edited. player_slot_get_profile also returns the profile's index in text_token, which is then unused. */
 // @retail 0x22d68f
 void __stdcall parse_player_profile_name(long text_token, word *buffer)
 {
 	s_player_profile profile;
-	long player;
+	long controller_index;
 
 	switch (text_token)
 	{
 	default:
-		player = NONE;
+		controller_index = NONE;
 		break;
 	case _text_token_player0_profile_name:
-		player = 0;
+		controller_index = 0;
 		break;
 	case _text_token_player1_profile_name:
-		player = 1;
+		controller_index = 1;
 		break;
 	case _text_token_player2_profile_name:
-		player = 2;
+		controller_index = 2;
 		break;
 	case _text_token_player3_profile_name:
-		player = 3;
+		controller_index = 3;
 		break;
 	}
-	if (player == NONE)
+	if (controller_index == NONE)
 	{
 		parse_copy(buffer, (wchar_t *)g_window_manager.profile_edit.settings.name);
 		return;
 	}
-	player_slot_get_profile(player, &profile, &text_token);
+	player_slot_get_profile(controller_index, &profile, &text_token);
 	parse_copy(buffer, profile.name);
 }
 
-/* Shows the gamertag of one of the four local players. Any other character also selects player four. */
+/* Shows the gamertag for one of the four controller slots. Any other character also selects the fourth slot. */
 // @retail 0x22d6ee
 void __stdcall parse_player_gamertag(long text_token, word *buffer)
 {
 	XONLINE_USER user;
-	long player;
+	long controller_index;
 
 	switch (text_token)
 	{
 	case _text_token_player0_gamertag:
-		player = 0;
+		controller_index = 0;
 		break;
 	case _text_token_player1_gamertag:
-		player = 1;
+		controller_index = 1;
 		break;
 	case _text_token_player2_gamertag:
-		player = 2;
+		controller_index = 2;
 		break;
 	default:
-		player = 3;
+		controller_index = 3;
 		break;
 	}
-	player_slot_get_online_user(player, (dword *)&user);
+	// The slot lookup takes a dword pointer but writes a whole XONLINE_USER.
+	player_slot_get_online_user(controller_index, (dword *)&user);
 	ascii_string_to_unicode(user.szGamertag, buffer, k_parse_buffer_length);
 }
 
@@ -1711,7 +1712,8 @@ replace:
 	}
 }
 
-/* Expands the first 255 characters in place. The destination needs room for 256 including the zero. */
+/* Copies up to 255 characters, expands the copy and writes it back over the original string.
+   Any remaining input is lost. The destination needs room for 256 characters including the final zero. */
 // @retail 0x22d2b7
 void parse_text(word *string)
 {

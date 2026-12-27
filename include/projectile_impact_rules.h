@@ -16,6 +16,8 @@ struct s_projectile_response_bounds
 // Both response fields use e_projectile_response in projectiles.cpp. The first gives the usual
 // action, such as detonating or bouncing. The second can replace it for a range of impact
 // angles and speeds, subject to the chance and the kind of object hit.
+// The angle is measured from the surface. The speed is the projectile's full speed,
+// including motion along the surface.
 struct s_projectile_material_response
 {
 	word flags;

@@ -63,7 +63,9 @@ CHECK_SIZE(s_frame_camera, 0x74);
 
 /* view_stack_activate_frame copies an s_saved_frame_view here. The camera rectangle also has
    an unsigned view. The projection starts with the world-to-camera matrix. Its inverse,
-   camera_to_world, takes points back to world space. */
+   camera_to_world, takes points back to world space. The four view edges follow.
+   The remaining 18 values hold a 4 by 4 projection matrix and the horizontal and vertical
+   screen scales (projection_storage.h). */
 struct s_frame_storage
 {
 	union
@@ -109,6 +111,8 @@ struct s_frame_storage
 					real view_right_edge;
 					real view_bottom_edge;
 					real view_top_edge;
+					real projection_matrix[4][4]; /* Rows in the order written by view_compute_projection_matrices. */
+					point2f screen_scale; /* Pixels per world unit at a depth of one. */
 				};
 			};
 
@@ -179,6 +183,8 @@ CHECK_LAYOUT(offsetof(s_frame_storage, camera) == 0x18 &&
 	offsetof(s_frame_storage, camera_to_world) == 0xc0 &&
 	offsetof(s_frame_storage, rotation) == 0xc4 &&
 	offsetof(s_frame_storage, view_left_edge) == 0xf4 &&
+	offsetof(s_frame_storage, projection_matrix) == 0x104 &&
+	offsetof(s_frame_storage, screen_scale) == 0x144 &&
 	offsetof(s_frame_storage, fog_mode) == 0x14c &&
 	offsetof(s_frame_storage, sheets_tag_index) == 0x1b8 &&
 	offsetof(s_frame_storage, sheet_distances) == 0x1dc &&

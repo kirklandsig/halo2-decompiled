@@ -326,8 +326,9 @@ bool s_component_property_view::havok_component_query_phantom_activity(long key,
 }
 
 // Writes the contact, body, joint and phantom byte counts separately and returns their sum.
-// Contacts count only live entries. The other arrays count reserved space, including extra lists
-// of model bodies rounded up to four bytes each.
+// Contacts count only live entries. The other arrays count reserved space.
+// Each separate list of model body indices counts as its length in bytes rounded up
+// to the next multiple of four.
 // @retail 0x1d3880
 long havok_component_memory_usage_get(s_havok_component const *component, long *contact_bytes, long *body_bytes, long *constraint_bytes, long *phantom_bytes)
 {
@@ -1353,7 +1354,8 @@ struct s_component_small_bytes
 };
 
 // The constructor builds an s_havok_component_rigid_body in the component's array.
-// Its first four model body indices fit inside the record.
+// A list of up to four model body indices fits inside the record.
+// A longer list goes entirely into a separate allocation.
 class c_component_body_state
 {
 public:
@@ -2903,7 +2905,9 @@ void havok_component_build_crate_bodies(s_havok_component *component)
 		object->crate_flags &= ~k_crate_low_body_level_flag;
 }
 
-// Builds the single character body of a creature from its definition and physics state unless physics flag bit 5 is set.
+// Builds the creature's single character body from its definition and physics state.
+// Bit 5 of the character physics flags tells the builder to skip body creation
+// and clear the main body index.
 // @retail 0x1d6ca0
 void havok_component_build_creature_body(s_havok_component *component)
 {

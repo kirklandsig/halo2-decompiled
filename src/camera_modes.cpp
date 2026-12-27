@@ -2,6 +2,7 @@
 /* Chooses the camera of each local player and runs it: first person, following a unit in its seat, watching
    a fatal fall or another player, the director's free or orbit camera, or the scripted camera.
    The camera observer moves the view in response to the command. Start at camera_modes_update, near the end.
+   The seat phase tells whether the unit is getting in, seated, getting out or outside a seat.
    camera_compute_pose also finds a unit's view without switching cameras. */
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -104,23 +105,23 @@ void camera_install_update_callback(long index, void *proc, bool use_defaults)
 	if (use_defaults && g_scenario)
 	{
 		s_camera_defaults *defaults = (s_camera_defaults *)g_globals_tag->camera_tracks;
-		real value;
+		real transition_seconds;
 
 		if (proc == camera_follow_update)
 		{
-			value = defaults->follow_transition_time;
+			transition_seconds = defaults->follow_transition_time;
 		}
 		else if (proc == camera_apply_player_look)
 		{
-			value = defaults->first_person_transition_time;
+			transition_seconds = defaults->first_person_transition_time;
 		}
 		else
 		{
-			value = defaults->default_transition_time;
+			transition_seconds = defaults->default_transition_time;
 		}
-		if (value != g_math_real_zero)
+		if (transition_seconds != g_math_real_zero)
 		{
-			entry->transition_time_remaining = value;
+			entry->transition_time_remaining = transition_seconds;
 		}
 	}
 }
@@ -353,22 +354,22 @@ void camera_start_fall_observer(long unit_index)
 			if (g_scenario)
 			{
 				s_camera_defaults *defaults = (s_camera_defaults *)g_globals_tag->camera_tracks;
-				real value;
+				real transition_seconds;
 				if ((void *)camera_spectator_on_update == (void *)camera_follow_update)
 				{
-					value = defaults->follow_transition_time;
+					transition_seconds = defaults->follow_transition_time;
 				}
 				else if ((void *)camera_spectator_on_update == (void *)camera_apply_player_look)
 				{
-					value = defaults->first_person_transition_time;
+					transition_seconds = defaults->first_person_transition_time;
 				}
 				else
 				{
-					value = defaults->default_transition_time;
+					transition_seconds = defaults->default_transition_time;
 				}
-				if (value != g_math_real_zero)
+				if (transition_seconds != g_math_real_zero)
 				{
-					g_camera_modes.entries[local_index].transition_time_remaining = value;
+					g_camera_modes.entries[local_index].transition_time_remaining = transition_seconds;
 				}
 			}
 		}
@@ -463,7 +464,9 @@ void camera_modes_reset(void)
 			case _camera_control_unchanged:
 				break;
 			}
-			/* The original walks along the initial values of the table and the targets of the entry. */
+			/* Each axis starts at zero. The two pointers step from one default to the next and
+			   from one target to the next. Relative to target, current is one real back and the
+			   bits of initial_value are two back. */
 			dword const *value = ((dword const (*)[sizeof(s_camera_axis_defaults) / sizeof(dword)])
 				&g_camera_axis_defaults_table[0].initial_value)[0];
 			real *target =

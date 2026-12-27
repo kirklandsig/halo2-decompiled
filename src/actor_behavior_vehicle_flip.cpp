@@ -151,7 +151,8 @@ bool object_is_nearly_still(long object_index)
 	return result;
 }
 
-// Returns true if the actor can take its assigned place on either side of the vehicle.
+// Returns true if either side of the vehicle has room for the required push positions.
+// The movement callback checks whether the actor can reach its assigned position.
 // Tries the side the roof points toward first. If the roof points straight up or down,
 // the two sides lie across the vehicle's forward axis.
 // On success, stores the position the actor must reach, its sector and the group's push direction toward the vehicle.

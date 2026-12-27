@@ -3297,7 +3297,7 @@ void c_matchmaking_screen::update_tree()
 	poll_members:
 		if (!online_is_logged_on() || !player_slot_count_active())
 		{
-			// Matchmaking counts as inactive from here on.
+			// Mark the screen's stage inactive. The next pane change reads the session's stage again.
 			matchmaking_stage = _matchmaking_stage_inactive;
 			matchmaking_screen_ask_to_leave(this, 0);
 		}

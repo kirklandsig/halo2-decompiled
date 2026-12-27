@@ -281,7 +281,8 @@ PRIVATE __forceinline long replication_event_read_data(c_replication_event_chann
 }
 
 // Reads events into separate blocks until a clear bit ends the channel. Returns an e_replication_read_error.
-// The caller must release completed blocks even on error.
+// count_out gives the number of completed blocks even on error.
+// The caller must free any payloads those blocks still hold.
 // @retail 0x974c0
 long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, long max_blocks,
 	s_replication_receive_block *blocks, long *count_out)

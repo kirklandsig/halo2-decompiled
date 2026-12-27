@@ -94,9 +94,9 @@ bool __fastcall actor_get_firing_direction(long actor_index, vector3f *direction
    Class 7 gives 100000 for unlimited height. Class 0 gives zero. */
 real __fastcall actor_get_jump_speed(long actor_index);
 
-/* Caches the unit's motion, body marker zone test, vehicle role, flight and airborne states, vitality,
-   combat strength and directions for facing, aiming and looking. A swarm takes its motion from its
-   creatures. */
+/* Cache the unit's motion, vehicle role, flight and airborne states, vitality, combat strength
+   and directions for facing, aiming and looking. Record whether its body marker is submerged.
+   A swarm takes its motion from its creatures. */
 void __fastcall actor_refresh_movement_state(long actor_index);
 
 /* Handle damage to the actor, request spoken reactions and check whether to flee from attached projectiles.

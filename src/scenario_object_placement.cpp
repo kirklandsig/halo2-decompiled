@@ -285,7 +285,8 @@ long object_placement_get_bsp_policy(s_scenario_object_placement const *record)
 }
 
 /* Returns true if the placement qualifies for automatic creation at map load. Named objects, persistent
-   objects and placements not restricted to their origin BSP qualify unless they skip automatic creation.
+   objects and placements with a policy other than origin only qualify unless they skip automatic creation.
+   An explicit BSP mask qualifies even if it lists only the origin BSP.
    The caller can still skip an existing object, and creation can fail. */
 // @retail 0xd59f0
 bool object_placement_is_map_spawn(s_scenario_object_placement const *record)

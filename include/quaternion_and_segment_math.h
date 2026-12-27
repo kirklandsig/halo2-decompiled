@@ -84,9 +84,10 @@ real __fastcall ray_get_sphere_entry(
 /* Returns true if the point is less than 0.01 from the triangle plane and its projection
    passes the triangle's area and edge tests. The projection drops the coordinate with
    the largest absolute component of the normal.
-   The projected triangle must have twice its area greater than 0.0001. The edge tests
-   allow an error of 0.0001 in twice the signed area of the triangle formed by an edge
-   and the projected point. The corresponding distance depends on the edge length.
+   Twice the projected triangle's area must exceed 0.0001. The edge tests measure the
+   error in twice the signed area formed by an edge and the projected point.
+   The error must be less than 0.0001 at edges AB and AC. Edge BC allows exactly
+   0.0001 as well. The corresponding distance depends on the edge length.
    Only a hit writes the projected point's weights for vertices B and C. */
 bool __fastcall point_is_on_triangle(
 	point3f const *point, point3f const *vertex_a, point3f const *vertex_b, point3f const *vertex_c,

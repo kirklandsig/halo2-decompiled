@@ -137,9 +137,10 @@ void object_set_collision_exclusion(long object_index, bool excluded)
 #define OBJECT_PRELOAD_LIST(index) \
 	((s_predicted_resource_block const *)&((s_object_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)->preload_list)
 
-/* Requests the resources that an object definition lists in advance and returns whether they are ready. A
-   definition of NONE counts as ready. skip_bitmaps leaves out ordinary textures and lightmap bitmaps. Without it
-   the lightmaps must be ready too, but ordinary textures can finish loading later. */
+/* Requests the resources listed in an object definition and returns true if the required ones are ready.
+   A definition of NONE counts as ready. With skip_bitmaps, the request skips ordinary textures and lightmap
+   bitmaps and checks only the first detail level of each version of each model part.
+   Otherwise all model sections and lightmap bitmaps must be ready. Ordinary textures can finish loading later. */
 // @retail 0xbbe00
 bool object_definition_request_resources(long definition_index, bool skip_bitmaps)
 {

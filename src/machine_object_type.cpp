@@ -795,7 +795,7 @@ s_machine_type_definition g_object_type_machine =
 };
 
 // Plays a sound, starts an effect or forwards a footstep event for an animated object.
-// Sound events skip player-controlled units unless allowed by their flags.
+// A sound plays on a player-controlled unit only if the sound event permits it.
 // @retail 0xbf600
 void __stdcall object_play_animation_event(long object_index, real frame, s_animation_frame_event const *event)
 {

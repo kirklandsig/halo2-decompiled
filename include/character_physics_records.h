@@ -13,7 +13,8 @@
 
 /* s_character_physics_contact_input::flags. The contact and movement masks are macros to match the original's code. */
 #define k_contact_input_at_rest_flag 1
-#define k_contact_input_airborne_flag 2
+#define k_contact_input_airborne_bit 1
+#define k_contact_input_airborne_flag (1 << k_contact_input_airborne_bit)
 #define k_contact_input_preserve_ground_flag 4
 #define k_contact_input_recently_jumped_flag 8
 #define k_contact_input_jumped_flag 16
@@ -27,8 +28,10 @@ enum
 	_movement_input_stunned_bit = 4
 };
 
-/* s_biped_movement::flags selects speeds from the player settings. */
+/* s_biped_movement::flags can select speeds from the player settings and let the character
+   turn its up axis toward a wall. */
 #define _biped_movement_player_speeds_bit 2
+#define k_character_physics_follows_surfaces_bit 3
 
 /* s_biped_movement_input::flags */
 #define k_movement_input_physics_active_flag 1
@@ -36,6 +39,9 @@ enum
 #define k_movement_input_slipping_flag 8
 #define k_movement_input_facing_goal_reached_flag 0x20
 #define k_movement_input_rotation_unlocked_flag 64
+
+/* The motion header starts in this state before the first e_biped_physics_mode is set. */
+enum { _biped_physics_none = 0 };
 
 struct s_biped_movement;
 struct s_animation_state;
@@ -61,7 +67,9 @@ CHECK_OFFSET(s_character_motion_header, carrier_object_index, 8);
 CHECK_OFFSET(s_character_motion_header, settled_carrier_index, 0xc);
 
 /* The common request for character_physics_update_contacts. The initializer clears valid and the caller sets it.
-   The initializer passes the facing and control vectors as points. */
+   The initializer passes the facing and control vectors as points.
+   character_world_position is the object's world position. Animation tracking adds the main physics body's
+   world position in s_biped_physics_input::position. */
 struct s_character_physics_contact_input
 {
 	union
@@ -80,7 +88,7 @@ struct s_character_physics_contact_input
 	};
 	byte unknown15[0x3];
 	dword flags;
-	point3f body_position;
+	point3f character_world_position;
 	union
 	{
 		vector3f facing;
@@ -101,7 +109,7 @@ CHECK_OFFSET(s_character_physics_contact_input, platform_object_index, 0xc);
 CHECK_OFFSET(s_character_physics_contact_input, physics_mode, 0x10);
 CHECK_OFFSET(s_character_physics_contact_input, valid, 0x14);
 CHECK_OFFSET(s_character_physics_contact_input, flags, 0x18);
-CHECK_OFFSET(s_character_physics_contact_input, body_position, 0x1c);
+CHECK_OFFSET(s_character_physics_contact_input, character_world_position, 0x1c);
 CHECK_OFFSET(s_character_physics_contact_input, facing, 0x28);
 CHECK_OFFSET(s_character_physics_contact_input, control, 0x34);
 CHECK_OFFSET(s_character_physics_contact_input, havok_component_index, 0x40);

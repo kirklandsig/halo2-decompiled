@@ -97,8 +97,8 @@ bool __fastcall havok_evict_object(
    The first eviction attempt with a candidate wins. Client copies are exempt. */
 void __fastcall havok_trim_crowded_islands();
 
-/* Requests a late update of the object that the entity belongs to. The entity must have a component. Only
-   components in the world need the update. */
+/* Requests an update after physics for the entity's object or, if attached, its outermost parent.
+   The entity must have a component. Only components in the world need the update. */
 void __fastcall havok_entity_request_late_update(hkEntity const *entity);
 
 /* Wakes nearby objects by sweeping a box between the two corners given by bounds.

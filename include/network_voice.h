@@ -142,10 +142,12 @@ bool __fastcall voice_data_is_wave(const long *wave_file, long size);
    or being unable to talk bypasses the headset requirement. */
 void __fastcall voice_play_voice_mail(long port, const long *wave_file, long size);
 
-/* Starts recording a voice mail message into the caller's buffer.
+/* Requests a voice mail recording in the caller's buffer.
    When voice is available, it clears buffer_size bytes and zeroes both outputs before trying to record.
-   Recording needs voice mail mode and a headset. Keep the buffer and outputs alive until the callback
-   writes size in bytes and duration in milliseconds. maximum_time is also in milliseconds. */
+   Recording needs voice mail mode and a headset. Both output pointers must be valid.
+   The call returns no success flag. Check g_voice_xhv.voice_mail_active[port] for activity.
+   If recording starts, keep the buffer and outputs alive until the callback writes size in bytes
+   and duration in milliseconds. maximum_time is also in milliseconds. */
 void __fastcall voice_record_voice_mail(
 	long port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer, DWORD *size, DWORD *duration);
 

@@ -177,7 +177,7 @@ inline s_ai_prop *prop_get_search_history(long prop_index)
 	return (s_ai_prop *)(g_props->data + (prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 }
 
-// Records the current area in the history of the last five searches and always returns true.
+// Adds the current area to the last five recorded areas, clears the current area and always returns true.
 // If there is no current area, the history stays unchanged.
 // @retail 0x1b6010
 bool prop_search_record_area(long prop_index)

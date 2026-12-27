@@ -1,5 +1,7 @@
-/* Declares collision queries that work without a stored agent. Each query filters the collection's
-   children by key and chooses a collision test for each accepted child and the other shape.
+/* Declares collision queries between a shape collection and another shape.
+   A collection agent keeps track of which children are paired with the other shape between
+   updates. These queries work without an agent. Each query filters the collection's children
+   by key and chooses a collision test for each accepted child and the other shape.
    This header also defines the input header and constants that the two reversed casts share. */
 
 #ifndef HAVOK_COLLECTION_QUERIES_H

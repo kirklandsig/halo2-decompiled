@@ -1083,7 +1083,8 @@ void session_search_menu_set_running(bool start)
 		session_search_set_running(start);
 }
 
-// Returns the next result slot in use after start, or NONE at the end. NONE as start begins at slot zero.
+// Returns the next used, listed result slot after start, or NONE at the end.
+// NONE as start begins at slot zero.
 // @retail 0x199b6a
 long session_search_menu_next(long start)
 {
@@ -1221,8 +1222,8 @@ void session_lobby_join_target(const void *friend_record, long controller, bool 
 	}
 }
 
-// Returns the e_matchmaking_stage that the matchmaking screen shows: the search step while the search runs
-// and its outcome when it ends.
+// Returns the e_matchmaking_stage for the matchmaking screen. It gives the current search step,
+// success or cancellation. Failures give _matchmaking_stage_none. The lobby reports them separately.
 // @retail 0x199d7c
 long session_matchmaking_get_stage(void)
 {
@@ -1845,8 +1846,9 @@ bool session_lobby_set_difficulty(short difficulty)
 	return result;
 }
 
-/* Restores the map and the variant of the last custom game as the lobby leader, each on its own. If either is
-   unavailable, the first multiplayer map or the default rules take its place. */
+/* Tries to restore the saved map and variant for a custom game as the lobby leader, each on its own.
+   Campaign play can also set the saved map ID. If the leader cannot use that ID for multiplayer,
+   the leader tries the first multiplayer map. The fallback for the variant is the default Slayer rules. */
 // @retail 0x19a864
 void session_lobby_restore_custom_game(void)
 {
@@ -2264,8 +2266,8 @@ long session_lobby_countdown_seconds(void)
 	return result;
 }
 
-// Tells whether the party's game is about to start or runs. A countdown shown in the lobby counts, as do
-// the start and play states of a party game.
+// Returns true during any lobby countdown or while the party's own game starts or runs.
+// The matchmaking countdown in the lobby counts. The start and play states of a match do not.
 // @retail 0x19a902
 bool session_lobby_is_counting_down_starting_or_playing(void)
 {
@@ -2492,7 +2494,8 @@ void session_lobby_update_presence(void)
 	session_update_controller_presence();
 }
 
-// Sends the party back to the pregame lobby if this machine leads it.
+// Requests a return to the pregame lobby if this machine leads the party.
+// A remote host still has to apply the request.
 // @retail 0x19a942
 void session_party_return_to_lobby(void)
 {

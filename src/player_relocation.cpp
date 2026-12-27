@@ -164,7 +164,8 @@ static inline s_object_common_datum *relocation_object(long index)
 		(index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum) + offsetof(s_object_header_datum, object));
 }
 
-// Hides and detaches a unit after a failed move. The next spawn can reuse it.
+// Hides and detaches a unit so the next spawn can reuse it.
+// This happens after a failed move or when extra campaign players wait for a ride to end.
 // Until the player has a unit again, the game uses previous_unit_index to find the player's
 // last known cluster, the region of the level the player occupied. It takes the cluster from
 // the target's root or from the hidden unit's root if there is no target.

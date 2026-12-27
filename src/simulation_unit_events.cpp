@@ -280,8 +280,9 @@ long c_unit_type::get_update_field_count()
 	return k_object_update_field_count + k_unit_extra_field_count;
 }
 
-// Returns the fields that can go out together with the creation: the death flag, transform, velocities, control,
-// vehicle and seat, weapon types and ammunition for slots 0 to 2, and both grenade counts.
+// Returns the mask of fields that can accompany unit creation. These include the death flag, transform,
+// velocities, control, vehicle and seat, and both grenade counts. For weapon slots 0 through 2, the mask
+// includes the weapon definition, objective index, ammunition and battery use.
 // The mask uses the field numbers in simulation_object_state.h and simulation_objects.h.
 // @retail 0x9d240
 long c_unit_type::get_creation_update_mask()
@@ -1249,8 +1250,9 @@ void c_damage_aftermath_event_definition::estimate_bits(void *queued_event, long
 	*bits = k_damage_aftermath_bits;
 }
 
-// The describe methods report an event's relevance to the receiver. The dispatcher uses
-// this score to choose a priority between the event's minimum and maximum.
+// Writes the melee attack event's name and its relevance to the receiver into the report buffer.
+// Most other describe methods do the same for their events. When priority varies with relevance,
+// the dispatcher uses this score to choose a priority between the event's minimum and maximum.
 // @retail 0x9fa00
 void c_unit_melee_initiate_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {

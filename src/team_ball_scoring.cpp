@@ -290,7 +290,8 @@ void __stdcall oddball_update_ball(long ball_index)
 }
 
 // Awards the ball carrier one point during an active round.
-// Except on a distributed client, the requested round state must also be active.
+// The requested round state must also be active unless this machine is a distributed client,
+// which receives the results of the game rules from the host.
 // If the score changes, the players may hear how many points are left to win.
 // @retail 0x2bce70
 void oddball_award_carrier_point(long player_index)

@@ -199,7 +199,8 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long can
 		s_slot_handler *handler = g_actor_behavior_handler_table[child_slot->type];
 		short evaluation_result;
 
-		// Without a decision from its handler, the child continues.
+		// The child continues if its handler has no evaluation callback.
+		// A callback that returns NONE stops the child.
 		if (handler->evaluate_argument)
 			evaluation_result = handler->evaluate_argument(owner_index, child_slot, candidate_slot_address);
 		else

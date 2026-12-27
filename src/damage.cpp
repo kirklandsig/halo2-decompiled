@@ -7,8 +7,9 @@
    Hits enter at damage_apply_to_object and blasts at damage_apply_in_radius. object_advance_timers
    handles recharge, delayed destruction and pending deaths. object_heal and object_start_shield_overcharge
    restore health and charge shields. object_get_damage_owner finds who gets credit for a hit.
-   In a network game the host decides the outcome. A distributed client plays local effects
-   and receives damage reports and region changes from the host. */
+   In distributed play the host decides the outcome. A distributed client plays local effects
+   and receives damage reports and region changes from the host. In synchronous play each
+   machine works out the damage. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -433,7 +434,7 @@ void object_refresh_cluster_record(long object_index);
    havok_enforce_entity_limit consistent with the original's code. */
 void __stdcall damage_apply_constraint_changes(long object_index, short break_mask, short loosen_mask);
 void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored,
-	bool kill_option_11);
+	bool team_change_kill);
 void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	s_damage_region_accumulator *accumulator);
 void __stdcall damage_destroy_region_permutation(long permutation_index, s_damage_info *info, long object_index,
@@ -1468,11 +1469,11 @@ real damage_get_rider_multiplier(long rider_index, long vehicle_index, s_damage_
 
 /* Requests an outright kill with the default kill damage from the game globals unless the body is
    already depleted or the default kill damage is missing. The owner can be null. An unscored outright
-   kill also skips notifying the parent. The game sets kill_option_11 on some unscored kills but does
-   not test the resulting flag here. */
+   kill also skips notifying the parent. The game sets bit 11 for an unscored kill when a player
+   changes teams. This function does not test the resulting flag. Its effect is unknown. */
 // @retail 0xdbfb0
 void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored,
-	bool kill_option_11)
+	bool team_change_kill)
 {
 	if (TEST_FIELD_BIT(DAMAGE_OBJECT(object_index)->damage_flags.body_depleted))
 		return;
@@ -1500,10 +1501,10 @@ void damage_apply_default_kill(long object_index, s_damage_owner const *owner, b
 		flags |= k_damage_unscored;
 	else
 		flags &= ~k_damage_unscored;
-	if (kill_option_11)
-		flags |= k_damage_kill_option_11;
+	if (team_change_kill)
+		flags |= k_damage_team_change_kill;
 	else
-		flags &= ~k_damage_kill_option_11;
+		flags &= ~k_damage_team_change_kill;
 	event.flags = flags;
 	damage_apply_to_object(&event, object_index, NONE, NONE, NONE, NULL);
 }
@@ -2230,7 +2231,7 @@ s_unit_event_handler *g_unit_request_exit_immediate_slot = (s_unit_event_handler
 
 /* Marks the stage destroyed, changes the model and applies its effects.
    The occupant of the named seat receives an exit request. Constraint changes go in the accumulator.
-   Clients hide objects marked for deletion until the host removes them. */
+   Distributed clients hide objects marked for deletion until the host removes them. */
 // @retail 0xda110
 void __stdcall damage_destroy_region_permutation(long permutation_index, s_damage_info *info, long object_index,
 	s_damage_owner const *owner,
@@ -2900,7 +2901,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 		}
 	}
 
-	// Score the death once on the host and update the attacker's hints.
+	// Score the death and update the attacker's hints. Skip unscored deaths and distributed clients.
 	if (g_current_game->simulation_mode != _simulation_distributed_client && !(report->flags & k_damage_report_unscored) &&
 		((1 << object->type) & k_object_unit_mask) && (report->flags & k_damage_report_body_depleted))
 	{
@@ -3991,7 +3992,7 @@ bool object_advance_timers(long object_index)
 				}
 				else
 				{
-					// Clients wait for the host to end shield stun.
+					// Distributed clients wait for the host to end shield stun.
 					if (!game_is_distributed_client() && stun_ticks != k_permanent_shield_stun)
 					{
 						object->shield_stun_ticks = stun_ticks - 1;

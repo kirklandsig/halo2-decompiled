@@ -4,6 +4,8 @@
    the talker's position. A member is one machine, possibly with several players. A relay forwards
    speech to members the talker cannot reach directly or has no room to send to directly.
    A routing restriction can also send all speech through the relay.
+   The voice engine identifies remote talkers by Xbox user ID (XUID). For chat the game
+   builds that ID from the player's slot in the session.
    voice_run_frame updates chat and voice_receive_packet handles incoming speech. The entry points
    for recorded messages are voice_play_voice_mail and voice_record_voice_mail. */
 
@@ -534,7 +536,8 @@ HRESULT c_voice_xhv::CommunicatorStatusUpdate(DWORD port, XHV_VOICE_COMMUNICATOR
 }
 
 // Stores the size and duration of a finished recording, clears the busy flag and returns S_OK.
-// voice_xhv_record_voice_mail supplies the two optional output pointers.
+// voice_xhv_record_voice_mail requires both output pointers. It saves them only if recording starts.
+// This callback skips either output whose saved pointer is NULL.
 // @retail 0x55640
 HRESULT c_voice_xhv::VoiceMailDataReady(DWORD port, DWORD duration, DWORD size)
 {
@@ -2188,8 +2191,8 @@ dword voice_get_shared_session_members(void)
 		match = NULL;
 		if (network_session_manager_get_match(&match) && network_session_manager_get_party(&party))
 		{
-			// The original reads match->member_count and match->members through the roster
-			// that starts at match->membership_version.
+			// The cast below preserves the original's way of reading match->member_count
+			// and match->members through the roster that starts at match->membership_version.
 			// Without an open match and a roster the loop below would dereference NULL.
 			s_network_session_membership *membership = NULL;
 			if (match->state != _network_session_state_none && match->membership_version != NONE)
@@ -2545,6 +2548,7 @@ void voice_choose_relay_member(void)
 					for (long i = 0; i < count; i++)
 					{
 						s_session_member *member = &membership->members[i];
+						// The first word of the latency report needs one bit set for every machine.
 						if (current != i && member->properties.address_translation_mode != _online_nat_type_strict &&
 							member->properties.downstream_bandwidth >= g_network_configuration.minimum_relay_download &&
 							member->properties.estimated_bandwidth >= g_network_configuration.minimum_relay_upload &&

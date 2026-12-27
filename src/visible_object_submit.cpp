@@ -211,7 +211,9 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 				camouflage_overlay.group_depth = forward_distance;
 				submit_object_with_children(&camouflage_overlay, true, true, ignores_first_person);
 			}
-			// Draw the flash of a shield hit and the glow of an overcharged shield.
+			// Submit the shield hit and overcharge overlays.
+			// The overcharge strength is 1 minus shield vitality, which is negative
+			// for an overcharged shield. visible_geometry_add clamps its opacity to zero.
 			// Each overlay gets a copy of the request before its flag is cleared on the parent.
 			// The shield overlays skip attachments. Each child later copies the parent's request,
 			// but preparing the child's models sets its own batch flags.

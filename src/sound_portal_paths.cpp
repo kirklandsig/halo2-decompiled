@@ -107,48 +107,48 @@ __forceinline real portal_path_fraction(real start, real end, real position, boo
 
 // Interpolates between two levels along an e_sound_gain_curve, in decibels or in linear gain, and returns the
 // resulting decibels as real bits.
-__forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibels upper, real progress)
+__forceinline long portal_path_curve_gain(long curve, s_decibels start, s_decibels end, real progress)
 {
-	long result = *(long *)&upper;
+	long result = *(long *)&end;
 
 	switch (curve)
 	{
 	case _sound_gain_curve_decibels:
 	{
-		real decibels = (upper.value - lower.value) * progress + lower.value;
+		real decibels = (end.value - start.value) * progress + start.value;
 
 		result = *(long *)&decibels;
 		break;
 	}
 	case _sound_gain_curve_square_root:
 	{
-		real lower_gain = portal_path_linear_gain(lower);
-		real upper_gain = portal_path_linear_gain(upper);
+		real start_gain = portal_path_linear_gain(start);
+		real end_gain = portal_path_linear_gain(end);
 		real fraction;
 
-		if (upper_gain > lower_gain)
+		if (end_gain > start_gain)
 			fraction = (real)sqrt(progress);
 		else
 			fraction = 1.0f - (real)sqrt(1.0f - progress);
-		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
+		result = sound_gain_to_decibels((end_gain - start_gain) * fraction + start_gain);
 		break;
 	}
 	case _sound_gain_curve_linear:
 	{
-		real lower_gain = portal_path_linear_gain(lower);
-		real upper_gain = portal_path_linear_gain(upper);
+		real start_gain = portal_path_linear_gain(start);
+		real end_gain = portal_path_linear_gain(end);
 
-		result = sound_gain_to_decibels((upper_gain - lower_gain) * progress + lower_gain);
+		result = sound_gain_to_decibels((end_gain - start_gain) * progress + start_gain);
 		break;
 	}
 	case _sound_gain_curve_smooth_step:
 	{
-		real lower_gain = portal_path_linear_gain(lower);
-		real upper_gain = portal_path_linear_gain(upper);
+		real start_gain = portal_path_linear_gain(start);
+		real end_gain = portal_path_linear_gain(end);
 		real fraction = progress * progress * 3.0f - progress * progress * progress * 2.0f;
 
 		fraction = portal_path_pin(fraction);
-		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
+		result = sound_gain_to_decibels((end_gain - start_gain) * fraction + start_gain);
 		break;
 	}
 	}

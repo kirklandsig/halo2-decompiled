@@ -733,8 +733,9 @@ long player_slots_get_furthest_level(void)
 	return furthest_map_id;
 }
 
-// Opens the screen where the player chooses a profile, or a dialog when online play is required and the
-// network is not running. With online set, choosing a profile starts online sign-in if the network is running.
+// Opens the screen where the player chooses a profile. If the window manager requires online play
+// and the network is down, it shows a warning instead. The online argument selects the sign-in mode.
+// In online mode, choosing a profile starts online sign-in if the network is running.
 // @retail 0x1905bf
 void player_slot_open_profile_screen(long controller, bool online)
 {
@@ -1500,7 +1501,8 @@ char const *player_slots_campaign_level_path(void)
 	return "";
 }
 
-// Sends the player's changed status to friends if the player is logged on and is not a guest.
+// Sends the player's changed status to friends if the console is logged on and the player is not a guest.
+// player_slots_update calls this for slots with an online user.
 // Sets the playing and joinable flags only with a session. The playing flag requires a multiplayer mode.
 // @retail 0x190f9b
 void player_slot_update_friends_status(long index)

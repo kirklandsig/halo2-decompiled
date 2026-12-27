@@ -82,7 +82,7 @@ short collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index,
 
 // Returns true if the projected point lies inside the surface or on its boundary.
 // projection_axis and is_positive_side select the coordinate order in g_projection_axis_order_table.
-// With a mask of the intact surfaces, a broken surface contains no point.
+// A broken surface contains no point if its index falls within the supplied mask.
 // @retail 0x1debd0
 bool collision_bsp_is_inside_surface(dword const *intact_surface_mask, s_bsp3d const *bsp, short breakable_surface_count, long surface_index,
 	short projection_axis, bool is_positive_side, point2f const *projected_point)

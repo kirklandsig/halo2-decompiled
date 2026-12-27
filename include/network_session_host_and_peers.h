@@ -373,10 +373,10 @@ bool __stdcall network_session_host(
 /* Admits a machine and returns true if it gets a roster slot and channel or keeps them on an early retry.
    The host can also reserve places by XUID and playlist level for its party. Admission can succeed even
    if some reservations fail. The timeout is in milliseconds or NONE for no expiry.
-   The host refuses a returning machine whose roster entry has no channel. An exact duplicate during the
-   initial wait for properties succeeds with the existing channel. Any other returning machine loses its old
-   roster entry before the host tries to attach a new channel. Only failure writes an e_join_refusal
-   to refusal_reason. */
+   The host refuses a returning machine whose roster entry has no channel. During the grace period,
+   a machine with the same full identity keeps its channel if its properties have yet to arrive.
+   The rest of the request can differ. Otherwise the host removes the old roster entry before trying
+   to attach a new channel. Only failure writes an e_join_refusal to refusal_reason. */
 bool __stdcall network_session_admit_machine(
 	c_network_game_session *session, const s_session_member_identity *identity, long player_count,
 	const XUID *identities, const long *hopper_levels, bool reserves_places, long reservation_timeout,

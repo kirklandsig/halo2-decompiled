@@ -1969,6 +1969,8 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				break;
 			}
 		// The script names a recording through the scenario's list.
+		// Zero requests no new action when playback ends. A reused recording
+		// keeps its previous end flags.
 		case _script_order_play_recording:
 			{
 				long recording_reference = command->reference;
@@ -2465,7 +2467,8 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 
 	// The actor acquires a target within range. An approach waits until the actor
 	// reaches the target or loses it. A follow lets the thread continue as soon
-	// as the actor acquires the target. command_script_apply_controls keeps the actor in range.
+	// as the actor acquires the target. command_script_apply_controls updates
+	// the movement goal only while the target stays within the permitted radius.
 	case _script_order_follow:
 		if (cs->is_follow_pending)
 		{

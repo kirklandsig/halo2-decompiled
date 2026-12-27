@@ -1,7 +1,8 @@
 /* Firing positions are the places that actors, the AI's side of its characters, fight from. This header has the
-   record of a position, its lookup by reference, the claims that keep two actors from the same place, each actor's
-   memory of four positions and a test of the areas that a squad may use. firing_position_arrival.cpp has the two
-   functions for flying actors, which land at a position or perch there. */
+   record of a position, its lookup by reference, its ownership, each actor's memory of four positions and a test
+   of the areas that a squad may use. Only one actor can claim a position at a time. Taking a claim leaves the
+   previous owner's movement goal alone. firing_position_arrival.cpp has the two functions for flying actors,
+   which land at a position or perch there. */
 
 #ifndef FIRING_POSITION_OWNERSHIP_H
 #define FIRING_POSITION_OWNERSHIP_H

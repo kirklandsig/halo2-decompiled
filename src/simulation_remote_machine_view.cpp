@@ -861,7 +861,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 		VIEW_STORAGE(view)->relevance_source.remote_view = (s_replication_relevance_view *)view;
 		VIEW_STORAGE(view)->packet_client.source = &VIEW_STORAGE(view)->relevance_source;
 
-		// Register this view with the event queue so it can receive events.
+		// Register the channel that sends queued events to the remote machine.
 		c_replication_event_channel *sender = &VIEW_STORAGE(view)->event_channel;
 		sender->view_index = view->world_index;
 		sender->requests = 0;

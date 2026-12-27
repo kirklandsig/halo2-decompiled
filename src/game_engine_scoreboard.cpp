@@ -84,7 +84,8 @@ PRIVATE __forceinline s_multiplayer_globals_element *multiplayer_universal_entry
 	return &tag->universal[index];
 }
 
-// Copies a string of the multiplayer globals; the buffer stays as it is if they have no string list.
+// Copies a multiplayer string into a buffer of 256 wide characters. A missing string gives empty text.
+// Without the multiplayer tag, its string list or a loaded language table, the buffer stays unchanged.
 // @retail 0x161ef0
 void game_engine_get_localized_text(long string_handle, word *buffer)
 {

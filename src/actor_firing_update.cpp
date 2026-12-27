@@ -543,7 +543,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			real distance_squared;
 			real projectile_speed;
 
-			// Track movement since the burst began, then lead by the projected flight time.
+			// Start from the aim position saved before scatter, even on the first tick of the burst.
+			// Track movement from that position, then lead by the projected flight time.
 			path_point_get_world_position(&actor->aim_base, &actor->aim_point_base);
 			if (actor->target_type == k_actor_target_prop)
 			{

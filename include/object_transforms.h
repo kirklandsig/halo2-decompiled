@@ -88,8 +88,10 @@ short __stdcall objects_search_by_radius(
 	long mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects,
 	short maximum_count);
 
-/* Blends animations into the selected node orientations. An object function supplies a named value
-   that selects a frame (zero for first, one for last) or weights a repeating animation.
+/* Blends animations into the selected node orientations. The orientations array holds one
+   real_quaternion_transform per node, with rotation, position and scale relative to its parent.
+   An object function supplies a named value that selects a frame (zero for first, one for last)
+   or weights a repeating animation.
    node_mask holds the address of a bit vector that selects the nodes. Zero selects all nodes. */
 void __stdcall object_apply_function_animations(
 	long object_index, s_render_model_default_nodes *render_model, s_animation_state *state, long node_mask,

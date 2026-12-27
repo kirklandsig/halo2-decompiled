@@ -821,7 +821,7 @@ void clump_prune_unnoticed_references(long actor_index)
 void clump_prop_release_tracked_object(s_clump *clump, long prop_index)
 {
 	s_clump *const *clump_reference = &clump;
-	long const *prop_reference = &prop_index;
+	long const *prop_index_address = &prop_index;
 	long slot = prop_index & k_record_pool_index_mask;
 	long index = prop_get(prop_index)->first_node_index;
 	while (index != NONE)
@@ -849,7 +849,7 @@ void clump_prop_release_tracked_object(s_clump *clump, long prop_index)
 		}
 		link = &prop->next_index;
 	}
-	record_pool_release(g_props, *prop_reference);
+	record_pool_release(g_props, *prop_index_address);
 }
 
 // Returns the clump at a known live index. The lookup skips the salt check that
@@ -936,9 +936,10 @@ struct s_prop_candidate_view
 	long prop_index;
 };
 
-// Returns the object's priority for this clump and fills the candidate for supported types. When collecting candidates,
-// each object counts once and the first creature scored within range marks its whole swarm. For existing props the override
-// timer determines force. Forced scoring ignores both distance limits.
+// Returns the object's priority for this clump and fills the candidate for supported types.
+// During collection each object counts once. The first creature scored within range marks its whole swarm.
+// For an existing prop, its override timer determines whether scoring is forced.
+// Forced scoring skips the 50-unit cutoff and the penalty for distance.
 // @retail 0x269e60
 short clump_score_prop_candidate(long object_index, s_clump const *clump, long prop_index,
 	s_prop_candidate_view *candidate, bool force)
@@ -946,7 +947,7 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 	// The pointers to parameters preserve the original argument loads.
 	long const *object_reference = &object_index;
 	s_clump const *const *clump_reference = &clump;
-	long const *prop_reference = &prop_index;
+	long const *prop_index_address = &prop_index;
 	s_prop_candidate_view *const *candidate_reference = &candidate;
 	bool const *force_reference = &force;
 	short type;
@@ -1070,7 +1071,7 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 			if (!*force_reference && priority > k_prop_no_priority)
 			{
 				real distance = (real)sqrt(distance_squared);
-				if (*prop_reference != NONE && clump_prop_is_known(prop_index))
+				if (*prop_index_address != NONE && clump_prop_is_known(prop_index))
 					priority -= (long)(distance / ((*clump_reference)->prop_priority_range * k_known_prop_range_fraction));
 				else
 					priority -= (long)(distance / ((*clump_reference)->prop_priority_range * k_new_prop_range_fraction));
@@ -1748,8 +1749,9 @@ long clump_prop_clone(s_clump *clump, s_prop_copy_view const *source)
 	return result;
 }
 
-// Tries to create a prop for a biped, vehicle, projectile or creature regardless of distance.
-// Returns the prop index or NONE if the priority is too low or allocation fails.
+// Tries to create a prop regardless of distance. Returns its index or NONE if the priority
+// is too low or allocation fails. The caller must supply a biped, vehicle, projectile or
+// creature. For other object types the scoring function leaves the candidate unwritten.
 // @retail 0x26a740
 long clump_create_object_prop(long object_index, s_clump *clump)
 {

@@ -268,9 +268,9 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Decides whether to continue the ranged attack. Losing the target ends it. A failed firing position search
-// before first arrival selects hold position. Poor visibility ends the attack unless the actor is following
-// a path and wants to keep its claimed firing position.
+// Decides whether to continue the ranged attack. The attack ends if the actor has no target reference.
+// A failed firing position search before first arrival selects hold position. Poor visibility ends the
+// attack unless the actor is following a path and wants to keep its claimed firing position.
 // @retail 0x1af0a0
 short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *slot, s_slot *next_slot)
 {

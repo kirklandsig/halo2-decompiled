@@ -9,7 +9,7 @@
 
 // Float epsilon, 2^-23. A cross product with a smaller squared length comes from two axes that are nearly parallel or antiparallel.
 #define k_minimum_swing_axis_length_squared 1.1920928955078125e-7f
-// No cosine reaches this, so the cone has no upper limit.
+ // No cosine reaches this value. Only the lower bound on the cosine limits the swing angle.
 #define k_unreachable_cosine 100.0f
 
 enum

@@ -131,7 +131,7 @@ struct s_network_observer_channel
 	long budget;
 	long burst;
 	real rate;
-	bool rate_limited;              /* Packet rate is below its target. */
+	bool rate_limited;              /* The packet rate fell below its target when the limits were last set. */
 	bool budget_limited;            /* Some voice or client data did not fit. */
 	bool burst_limited;             /* Pending packets reduced the room for this one. */
 	byte unknown4a3;

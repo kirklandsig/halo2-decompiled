@@ -366,7 +366,7 @@ static inline void sound_stream_halt(s_sound_stream *stream)
 	}
 }
 
-// Clears the stream's chunk counts and halts playback only in the no-chunks state.
+// Clears both chunk counts in every state. Halts playback only in the no-chunks state.
 // The driver calls sound_driver_channel_halt first to stop playback and release the chunks.
 // Clearing the counts alone releases no locks.
 // @retail 0x2ae6f0

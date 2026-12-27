@@ -1173,9 +1173,10 @@ real c_projectile_impact_event::relevance(long queued_event, long context, long 
 		&payload->position.xyz, *(real *)&maximum_distance_bits);
 }
 
-// Writes the weapon, barrel, aim and direction of a shot. A slot of NONE identifies a shot from the weapon itself, any
-// other the inventory of the unit that fires. The target can be described in three ways: as a node of the second entity
-// with a position relative to it, as the target that the unit aims at, and as the weapon's own lock on an entity.
+// Writes the weapon, barrel, aim and direction of a shot. A slot of NONE identifies a shot from the weapon itself.
+// Any other slot identifies a weapon in the firing unit's inventory.
+// If the shot strikes an object as it is fired, the second entity identifies that object. The hit point is relative
+// to one of its nodes. The unit's aim target and the weapon's stored lock can each name a different object.
 // @retail 0xa28e0
 void c_weapon_fire_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {

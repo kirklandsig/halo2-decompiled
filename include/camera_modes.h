@@ -78,7 +78,7 @@ struct s_camera_mode_state
 	} state;
 	long unknown50;
 	byte unknown54;
-	byte blocks_look;  /* the player's look input has no effect */
+	byte blocks_look;  /* The game skips applying yaw and pitch changes. Pitch input still affects recentering. */
 	byte blocks_input; /* player_control_build_action drops all input but the confirm button */
 	byte unknown57;
 	word seat_phase; /* an e_camera_seat_phase */

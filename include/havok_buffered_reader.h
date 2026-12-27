@@ -52,7 +52,7 @@ public:
 	/* Returns 0 on rewind or 1 if the mark is absent. Only a refill checks the limit. */
 	virtual long rewind_mark();
 
-	/* Returns true if the reader has a source and that source supports seeking. */
+	/* Returns a status whose value is true if the reader has a source and that source supports seeking. */
 	virtual s_havok_stream_status seek_supported();
 
 	/* Seeks the source and returns 0 on success or 1 on failure.

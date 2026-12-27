@@ -132,7 +132,7 @@ struct s_visible_part_sort_context
 	byte has_sort_plane;
 	byte unknown15[3];
 	plane3f plane;
-	real priority;
+	real detail_size_scale;  /* Multiplies the projected size when choosing a group of shader passes. */
 };
 CHECK_SIZE(s_visible_part_sort_context, 0x2c);
 

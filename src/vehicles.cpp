@@ -173,7 +173,6 @@ enum
 };
 
 #define k_all_vehicle_regions 0xffffffff
-#define k_pending_damage_ticks_mask 0xfff8u
 
 enum
 {
@@ -309,6 +308,7 @@ enum
 #define k_engine_curve_epsilon 0.001f
 #define k_engine_minimum_curve_span 0.0001f
 #define k_engine_neutral_speed_fraction 0.25f
+#define k_engine_load_speed_lower_limit -0.5f
 #define k_engine_load_speed_limit 1.5f
 #define k_engine_minimum_speed_fraction 0.05f
 #define k_engine_maximum_speed_fraction 1.3f
@@ -795,7 +795,7 @@ bool __stdcall vehicle_create(long vehicle_index, void const *placement, long ou
 	{
 		vehicle->squad_index = NONE;
 		vehicle->next_squad_vehicle_index = NONE;
-		vehicle->starting_location_name = 0;
+		vehicle->starting_location_name = _string_id_none;
 		vehicle->script_reserved_seats = 0;
 		vehicle->actor_reserved_seats = 0;
 		vehicle_on_physics_detached(vehicle_index);
@@ -1554,15 +1554,16 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 	}
 
 	// Advance the action and animation channels, then clear the ground hit but keep the cached sector.
-	long names[k_animation_request_words];
+	// The first two words keep the current mode and set. The last leaves both allow_idle and crouched false.
+	long animation_request[k_animation_request_words];
 
-	memset(names, 0, sizeof(names));
-	names[0] = _string_id_current;
-	names[1] = _string_id_current;
+	memset(animation_request, 0, sizeof(animation_request));
+	animation_request[0] = _string_id_current;
+	animation_request[1] = _string_id_current;
 
 	bool result = unit_action_advance_active_requests(vehicle_index);
 
-	result |= unit_animation_advance_channels(vehicle_index, names);
+	result |= unit_animation_advance_channels(vehicle_index, animation_request);
 	vehicle->ground_surface_index = NONE;
 	vehicle->unused_ground_index = NONE;
 	vehicle->ground_object_index = NONE;
@@ -2243,9 +2244,9 @@ void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, sh
 		real gear_ratio = vehicle_get_gear_ratio(vehicle->gear, vehicle_index);
 		real engine;
 
-		if (definition->maximum_angular_velocity * -0.5f > vehicle->engine_angular_velocity)
+		if (definition->maximum_angular_velocity * k_engine_load_speed_lower_limit > vehicle->engine_angular_velocity)
 		{
-			engine = definition->maximum_angular_velocity * -0.5f;
+			engine = definition->maximum_angular_velocity * k_engine_load_speed_lower_limit;
 		}
 		else if (vehicle->engine_angular_velocity > definition->maximum_angular_velocity * k_engine_load_speed_limit)
 		{
@@ -2862,7 +2863,8 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 			local.k = 0.0f;
 
 			bool pushing = vehicle->throttle != 0.0f || vehicle->steering != 0.0f;
-			/* with idle controls the push goes against the speed that is left */
+			/* With idle controls, local opposes the remaining velocity. Use the direction
+			   of that velocity to choose the forward and sideways deceleration limits. */
 			real push_angle = pushing ? (real)atan2(desired.j, desired.i) : (real)atan2(-local.j, -local.i);
 			real push_forward = (real)fabs(vehicle_angle_fraction(push_angle));
 			/* a variable of its own to match the original's code */
@@ -3302,9 +3304,10 @@ bool __stdcall vehicle_set_seat_reservation(long vehicle_index, long seat_index,
 	return result;
 }
 
-/* Returns whether the wheel brakes are on. Opposing the motion with the throttle can engage them for up to half a
-   second.
-   The brake button keeps them engaged beyond that. Releasing both inputs clears the timer. */
+/* Returns true if the wheel brakes are on. Opposing the motion with the throttle can engage them
+   for up to half a second. The brake button keeps them engaged beyond that.
+   With the button released, vehicle_update_brake_timer clears the timer unless the throttle
+   opposes the motion and the vehicle moves faster than one unit per second. */
 // @retail 0xf5d70
 bool vehicle_is_braking(long vehicle_index)
 {
@@ -4179,7 +4182,7 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 
 						for (j = 0; j < region_count; j++)
 						{
-							if ((regions[j].pending & k_pending_damage_ticks_mask) > 0)
+							if (regions[j].pending_ticks > 0)
 							{
 								*vehicle_index = iterator.iterator.object_index;
 								return true;
@@ -4421,8 +4424,10 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	vector3f_scale(&acceleration, state->mass * vehicle->driver_power, &force);
 
 	// Build the target orientation from the trick or the pilot's aim.
+	// The model uses maximum_turn_rate to normalize measured spin. The steering calculation
+	// uses a separate copy, turn_rate_limit, to scale the angle still to turn.
 	real maximum_turn_rate = definition->maximum_turn_rate * k_radians_per_degree;
-	real turn_rate = definition->maximum_turn_rate * k_radians_per_degree;
+	real turn_rate_limit = definition->maximum_turn_rate * k_radians_per_degree;
 	matrix3x3 current;
 	current.forward = vehicle->forward;
 	cross3f_staged(&vehicle->up, &vehicle->forward, &current.left);
@@ -4491,7 +4496,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 		angle = g_vector_full_turn_radians - angle;
 	}
 
-	real rate = angle * turn_rate * k_flight_turn_scale;
+	real rate = angle * turn_rate_limit * k_flight_turn_scale;
 	vector3f spin;
 	vector3f_scale(&axis, rate, &spin);
 	vector3d_from_points3d(&vehicle->angular_velocity.xyz, &spin.xyz, &spin);

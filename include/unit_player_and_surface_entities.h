@@ -29,7 +29,8 @@ struct s_entity_slot
 	short handler_index; /* Entity type in the simulation's registry, or NONE for a free slot. */
 	byte has_game_entity;
 	signed char pending_event_count;
-	long slot; /* Surface group 0 to 7, or NONE after removal. */
+	long slot; /* Surface group number, or NONE after removal. The group table covers 0 to 7.
+	   The original can store numbers outside that range. */
 };
 CHECK_OFFSET(s_entity_slot, handler_index, 0x4);
 CHECK_OFFSET(s_entity_slot, slot, 0x8);
@@ -70,7 +71,9 @@ public:
 
 	/* Estimate the smallest update and write its bit count through the address in bits_address.
 	   Add 14 bits to the shared object estimate, one to signal the presence of each unit group.
-	   Then take the smaller estimates for the selected groups. */
+	   Then lower the estimate for selected groups that take fewer bits.
+	   The grenade and camouflage tests use their field numbers, 22 and 23, as masks.
+	   The other tests use the bits for their fields. */
 	virtual void estimate_update_bits(long entity, long pending_update, long bits_address);
 
 	/* Write the unit's placement, appearance and optional team. */
@@ -165,7 +168,8 @@ public:
 
 	/* Replace the identifier for the received player slot and always return true. */
 	virtual bool create_in_game(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state);
-	/* Return whether the owning player's game engine accepted the update. */
+	/* Apply the update to the owning player and return true if the game engine accepts it.
+	   Return false if no player owns the entity. */
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, long state);
 	/* Return true if a player owns this entity and the call clears that player's entity identifier.
 	   Return false if no player owns it. */

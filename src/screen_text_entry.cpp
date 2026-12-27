@@ -351,8 +351,9 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	{
 		keyboard->string[length - 2] = 0;
 	}
-	/* Short names normally have room for 16 characters and a terminator. A new clan gets
-	   16 slots including the terminator. Longer fields keep existing text even past the insertion limit. */
+	/* Short names normally have room for 16 characters and a terminator. The keyboard's own
+	   clan name field has 16 slots including the terminator. A caller's clan name buffer follows
+	   the normal short name limit. Longer fields keep existing text even past the insertion limit. */
 	if (keyboard->type >= 0 && (keyboard->type <= _virtual_keyboard_unused_second_name_pair_b ||
 		keyboard->type > _virtual_keyboard_message_text && keyboard->type <= _virtual_keyboard_new_clan_name))
 	{
@@ -1417,8 +1418,8 @@ done:
 
 enum { k_keyboard_key_font = 1 };
 
-/* Asks the font cache for the glyphs of a set of key labels, in the font of the keys, so that they are loaded
-   before the labels appear. The labels on screen stay unchanged. */
+/* Requests the glyphs for a set of key labels in advance, using the font of the keys.
+   It does not wait for the glyphs to load. The labels on screen stay unchanged. */
 // @retail 0x238de7
 void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, long const *string_ids, long count)
 {

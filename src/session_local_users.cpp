@@ -407,6 +407,8 @@ void network_session_interface_set_user_properties(long user_index, long control
 }
 
 // Saves a connection probe, an s_qos_result, together with the current bandwidth estimates.
+// The probe measures connection quality. nat_type describes the network address translation (NAT)
+// between the console and the internet.
 // @retail 0x64870
 void network_session_interface_set_connection_probe(const byte *probe, long nat_type)
 {
@@ -1211,9 +1213,10 @@ static inline bool session_member_get_qos(s_network_observer *observer, c_networ
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Calculates the minimum, maximum and trimmed mean latency from the remote machines' probe results. A trimmed mean
-// leaves out the most extreme values.
+// Calculates the minimum, maximum and trimmed mean latency from the remote machines' probe results.
 // Each remote machine with a valid result contributes its median round-trip time, within limits.
+// The mean drops the same number of samples from each end of the sorted list. If the configured
+// fraction gives less than one sample at each end, the mean uses every sample.
 // The mask also includes the local machine.
 // @retail 0x64480
 void network_session_get_member_latency(c_network_game_session *session, s_session_member_latency *latency)

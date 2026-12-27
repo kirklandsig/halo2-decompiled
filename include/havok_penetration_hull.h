@@ -42,9 +42,11 @@ struct s_havok_hull_half_edge
 	s_havok_penetration_hull_face *face;
 };
 
-// A zero mark means the face is unvisited. The horizon search saves the plane test result here.
-// above_low means the point's signed distance from this face exceeds the current lower bound.
-// The search replaces that face. A neighbor marked not_above_low stays and supplies the shared edge.
+ // The face stores its unit normal and the signed distance of its plane from the origin.
+// The horizon search marks the face using the new point's signed distance from that plane.
+// A zero mark means the face is unvisited. above_low means the point's distance exceeds
+// the current lower bound. The search replaces that face. A neighbor marked not_above_low
+// stays and supplies the shared edge.
 struct s_havok_penetration_hull_face
 {
 	__m128 normal;
@@ -89,8 +91,9 @@ public:
 CHECK_OFFSET(c_havok_hull_clipping_plane, unused_face_distance, 0x10);
 CHECK_OFFSET(c_havok_hull_clipping_plane, origin, 0x14);
 
-// The nearest-face search compares only the signed distances in the face array.
-// The first face wins a tie. The array must contain at least one face.
+ // The nearest-face search returns the face with the smallest signed plane distance from the origin.
+// It compares only the distances. Discarded faces stay in the array with the largest finite float
+// as their distance. The first face wins a tie. The array must contain at least one face.
 struct s_havok_hull_face_distance
 {
 	char normal_bytes[0x10];
@@ -171,8 +174,11 @@ public:
 	void havok_hull_build_initial_tetrahedron();
 	void clear_marks();
 
-	// Walks toward the projection of the origin. Returns the first face revisited or the
-	// face where no edge qualifies for crossing.
+	// Finds a face by projecting the origin onto each face's plane and crossing an edge
+	// when the projection lies outside it. The walk skips the edge it just crossed.
+	// If the starting distance is positive, it skips neighbors whose distance is less
+	// than 90 percent of that distance. It returns the first face revisited or the face
+	// where no edge qualifies for crossing.
 	s_havok_penetration_hull_face *havok_hull_walk_to_projection(s_havok_penetration_hull_face *start);
 
 	// Finds the horizon around the faces to replace when adding the new point.
@@ -191,7 +197,8 @@ public:
 	// A failed link leaves the new vertex and the allocated face slots in the hull.
 	int havok_hull_expand_with_vertex(long horizon_edge_count, s_havok_hull_half_edge *horizon,
 		__m128 const *position);
-	// Links the new faces around the apex and returns zero if the loop closes.
+	// Links the new triangles into a fan around their shared vertex, the apex.
+	// Returns zero if the walk follows all the horizon edges back to the starting edge.
 	// The caller passes the edge count in a pointer slot. The loop uses new_faces->count.
 	int havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused_horizon_edge_count,
 		s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex);

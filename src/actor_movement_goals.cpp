@@ -343,7 +343,8 @@ bool __stdcall actor_set_firing_position_goal(long actor_index, short goal_type,
 	return result;
 }
 
-/* Estimates travel to a stop and travel while accelerating to top speed and then stopping.
+/* Estimate the distance to stop now or after accelerating to top speed.
+   Both estimates use only the forward component of velocity.
    Flying bipeds and strafing vehicles use their own speed and acceleration limits.
    Others use fixed limits. Vehicles in other modes count as stationary. */
 // @retail 0x1f40b0

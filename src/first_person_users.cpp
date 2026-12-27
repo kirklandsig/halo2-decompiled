@@ -2,7 +2,7 @@
 /* The first person weapons of the local users, their animations, sounds and recoil, and the models and
    markers built from their poses. A marker is a named attachment point on the model.
    An animation graph lists clips and the nodes (moving parts) that they animate.
-   An overlay adds motion such as a walking gait to the base weapon pose.
+   A channel plays one clip at a time. An overlay adds motion such as a walking gait to the base weapon pose.
    Start at first_person_users_tick_all for the animation update and
    first_person_weapons_get_models at the end for drawing. */
 
@@ -1809,7 +1809,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 
 				if (weight > k_minimum_blend_weight)
 				{
-					bool aimed;
+					bool aiming_channel_started;
 
 					if (animation_channel_has_animation(&weapon->movement_overlay))
 					{
@@ -1823,25 +1823,26 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 							(real_quaternion_transform *)orientations, 0, 0);
 					}
 					// channel_play takes both indices together as a clip reference.
-					aimed = false;
+					aiming_channel_started = false;
 					if (weapon->indices.aiming_animation_index != NONE &&
 						state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.aiming_graph_index, 0))
 					{
 						channel.sample_aiming(user->sway.yaw, user->sway.last_angles.y, weight, NULL,
 							weapon->orientation_count, (real_quaternion_transform *)orientations);
-						aimed = true;
+						aiming_channel_started = true;
 					}
 					if (weapon->indices.sway_animation_index != NONE &&
 						state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.sway_graph_index, 0))
 					{
-						// An aiming overlay replaces the turning frames of the sway animation.
+						// Starting the aiming channel skips the turning frames even if the clip
+						// has no aiming screen (poses for different yaw and pitch angles).
 						if (channel.animation_channel_get_clip()->frame_count >= k_sway_frame_count)
 						{
 							FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, user->sway.forward, k_sway_forward_frame,
 								k_sway_backward_frame, weight, weapon->orientation_count, orientations);
 							FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, user->sway.left, k_sway_left_frame, k_sway_right_frame,
 								weight, weapon->orientation_count, orientations);
-							if (!aimed)
+							if (!aiming_channel_started)
 							{
 								FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, user->sway.yaw, k_sway_positive_yaw_frame,
 									k_sway_negative_yaw_frame, weight, weapon->orientation_count, orientations);

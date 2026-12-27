@@ -200,8 +200,9 @@ public:
 	   A disconnect in either session ends both. */
 	bool leave_ended_sessions();
 
-	/* Launch the party's game and save its ID on success. On failure the host returns to the lobby and peers
-	   leave. The ID goes into the fields of c_session_state_in_game, so only that state may call this. */
+	/* Launch the party's game and save its ID on success.
+	   If the launch fails on this machine, return the party to the lobby if hosting or leave it otherwise.
+	   The ID goes into the fields of c_session_state_in_game, so only that state may call this. */
 	void session_state_launch_game(c_network_game_session *session);
 
 	long index;                     /* an e_session_manager_state */
@@ -317,7 +318,8 @@ public:
 	long online_query_index; /* The query and both probe handles are NONE when idle. */
 	long quality_probe_index;
 	long initial_probe_index;
-	long qos_counts[2]; /* Hosts queried by each quality of service probe, first for latency and then for a reply. */
+	long qos_counts[2]; /* Hosts queried by each quality of service probe. Entry 0 counts latency probes
+	                       and entry 1 counts initial reply probes. A host must reply before the latency probe. */
 	long result_count;
 	long result_buffer_size;
 	long search_results; /* Addresses of the current and previous result buffers. */

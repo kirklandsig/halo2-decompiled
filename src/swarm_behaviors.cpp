@@ -2,9 +2,11 @@
 /* The behaviors of a swarm's actor. It orders its creatures to attack, hold distance or scatter after losses.
    One creature can claim a fallen ally and approach the body ahead of the swarm's orders.
    Start at actor_behavior_swarm_choose and the table g_actor_behavior_swarm_children_table.
-   Each behavior has a handler with callbacks. The priority says how much the actor wants to begin it, evaluate
-   whether it goes on, and update_movement gives the order that swarm_creature_steering.cpp carries out.
+   Attack, hold distance and scatter each have a handler with three main callbacks.
+   The priority says how much the actor wants to begin the behavior. The evaluate callback decides whether
+   it continues. The update_movement callback gives the order that swarm_creature_steering.cpp carries out.
    A running behavior keeps its state in a slot of the actor.
+   The body claim trigger can assign a creature to a body without changing the actor's running behavior.
    A prop is the record that a group of actors shares for a known object or swarm.
    Each actor has its own reference to the prop. Two actors can have different references
    to the same target. A creature keeps its actor's reference to a body, while the prop

@@ -482,7 +482,9 @@ long c_juggernaut_engine::get_player_status_message(long player_datum_index, byt
 	return result;
 }
 
-// Fills in the state that the first simulation update is compared with: the shared defaults and an empty player mask.
+// Sets the shared defaults and clears the player mask for comparison with the first simulation update.
+// The caller must supply space for a full s_juggernaut_globals_update.
+// The parameter points to the shared settings at the start of that record.
 // @retail 0x192870
 void c_juggernaut_engine::initialize_mode_state(long, s_engine_settings *mode_update)
 {
