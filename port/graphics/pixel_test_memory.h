@@ -735,6 +735,80 @@ static void test_fans_into_a_swizzled_target(void)
 		D3DResource_Release(texture);
 }
 
+enum { AVERAGE_PASSES = 20 };
+
+/* One pass of test_picture_averaged_often: each pixel of a 64 x 32 target gets half the sum of two neighboring texels, the
+   one at its own place on stage 0 and the one to the right of it on stage 1 */
+static void average_neighbors(D3DTexture *from, D3DSurface *to)
+{
+	float const xs[4] = { 0.0f, 64.0f, 64.0f, 0.0f }, ys[4] = { 0.0f, 0.0f, 32.0f, 32.0f };
+	D3DDevice_SetRenderTarget(to, NULL);
+	set_viewport(0, 0, 64, 32);
+	for (DWORD stage = 0; stage < 2; stage++)
+	{
+		D3DDevice_SetTexture(stage, (D3DBaseTexture *)from);
+		sampler_states(stage, D3DTEXF_POINT);
+	}
+	memset(&g_program, 0, sizeof(g_program));
+	g_program.PSTextureModes = 1 | 1 << 5;
+	g_program.PSCombinerCount = 0x11101;
+	g_program.PSRGBInputs[0] = 0x08200920;      /* texel 0 times 1, texel 1 times 1 */
+	g_program.PSRGBOutputs[0] = 0xc00 | 6 << 15; /* half their sum */
+	g_program.PSFinalCombinerInputsABCD = 0xc;
+	g_program.PSFinalCombinerInputsEFG = 0x1c00;
+	D3DDevice_SetPixelShaderProgram(&g_program);
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+	{
+		D3DDevice_SetVertexData4f(8, xs[i], ys[i], 0.0f, 1.0f);
+		D3DDevice_SetVertexData4f(10, xs[i] + 1.0f, ys[i], 0.0f, 1.0f);
+		corner(xs[i], ys[i], 1000.0f, 0xffffffff);
+	}
+	D3DDevice_End();
+}
+
+/* A picture averaged again and again, as the game's glow is. A ramp of 64 columns, each a step brighter than the one before,
+   goes to and fro between two targets. A pixel's mean always lies halfway between two steps, and is rounded down, so the
+   ramp stays as it was. Rounded up, each pass would make it a step brighter. (The columns that the last one, which has no
+   neighbor, has reached by then are not compared) */
+static void test_picture_averaged_often(void)
+{
+	D3DTexture *textures[2];
+	D3DSurface *levels[2];
+	D3DLOCKED_RECT locked;
+	bool stays = true;
+	for (int i = 0; i < 2; i++)
+	{
+		textures[i] = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
+		levels[i] = D3DTexture_GetSurfaceLevel2(textures[i], 0);
+	}
+	D3DDevice_SetRenderTarget(levels[0], NULL);
+	for (DWORD x = 0; x < 64; x++)
+	{
+		set_viewport(x, 0, 1, 32);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff202020u + 0x010101u * x, 1.0f, 0);
+	}
+	for (int pass = 0; pass < AVERAGE_PASSES; pass++)
+		average_neighbors(textures[pass % 2], levels[1 - pass % 2]);
+	for (DWORD stage = 0; stage < 2; stage++)
+		D3DDevice_SetTexture(stage, NULL);
+	D3DDevice_SetRenderTarget(g_back, g_depth);
+	set_viewport(0, 0, g_width, g_height);
+	D3DTexture_LockRect(textures[AVERAGE_PASSES % 2], 0, &locked, NULL, 0);
+	for (DWORD y = 0; y < 32; y++)
+		for (DWORD x = 0; x < 64 - AVERAGE_PASSES; x++)
+			stays = stays && words_near(((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x],
+				0xff202020u + 0x010101u * x);
+	D3DTexture_UnlockRect(textures[AVERAGE_PASSES % 2], 0);
+	for (int i = 0; i < 2; i++)
+	{
+		D3DResource_Release(levels[i]);
+		D3DResource_Release(textures[i]);
+	}
+	TEST_CHECK("pixel", "a picture averaged twenty times over is no brighter: a mean halfway between two steps is rounded "
+		"down", stays);
+}
+
 /* The word of test_swizzled_target_read's target at a texel: after the first three fans, or LATER, after the game's two
    texels and the fourth fan */
 static DWORD swizzled_target_word(DWORD x, DWORD y, bool later)

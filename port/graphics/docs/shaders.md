@@ -69,6 +69,11 @@ and coordinates, blend pixels and usually filter textures. Both ways use the sam
 code for the game's colour program. The card's rounding can change the picture
 ([what the tests allow](tests.md)).
 
+A value halfway between two steps of a color goes down, as in the exact way. The
+game's glow averages a picture several times over, and each pass would make it
+brighter otherwise. Half precision loses so small a step, so the shader's output
+is never marked for it.
+
 When the shader writes the depth, the card must wait for it to finish before
 testing the pixel. For depth on w, the lighter way can store the reciprocal in
 a floating-point depth buffer and let the card test first. The buffer can change

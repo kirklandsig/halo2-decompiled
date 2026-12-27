@@ -244,7 +244,6 @@ static int port_light_interface(struct port_fragment *f, uint32_t interface[PORT
 	}
 	f->output = interface[n++] = port_declare(s, s->p_out_vec4, STORAGE_OUTPUT);
 	PORT_OP(s, &s->notes, OP_DECORATE, f->output, DECORATION_LOCATION, 0);
-	port_light_relax(s, f->output);
 	f->frag_coord = interface[n++] = port_declare(s, s->p_in_vec4, STORAGE_INPUT);
 	PORT_OP(s, &s->notes, OP_DECORATE, f->frag_coord, DECORATION_BUILT_IN, BUILT_IN_FRAG_COORD);
 	if (f->key->depth)
@@ -319,7 +318,8 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 		port_fragment_alpha_test(f, out[3]);
 	s->relaxed = 0;
 	/* Subtract PORT_RASTER_NUDGE as the exact shader does. The game's glow averages a picture several times, and
-	   with halves rounded up each pass would make it brighter. */
+	   with halves rounded up each pass would make it brighter. Half precision would lose so small a step, so neither
+	   the sum nor the shader's output is marked for it. */
 	nudge = port_const_f(s, PORT_RASTER_NUDGE);
 	for (n = 0; n < 4; n++)
 		out[n] = port_sub(s, out[n], nudge);
