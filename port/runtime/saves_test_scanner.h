@@ -49,6 +49,14 @@ static void scanner()
 	TEST_CHECK("CreateFileA", "released after close, the new save can be read without restarting",
 		good && campaign_is(number) && !left_over());
 
+	g_scanned_until = seconds_now() + 3600;
+	good = save_campaign(++number);
+	g_empty_write = true;
+	good = good && save_campaign(number + 1) && !g_empty_write;
+	g_scanned_until = 0;
+	TEST_CHECK("CreateFileA", "still held when the next save begins, which fails: the held one is there", good &&
+		campaign_is(number) && !left_over());
+
 	good = leave_campaign_for_restart(++number) && campaign_is(number - 1);
 	TEST_CHECK("CloseHandle", "held for good: the save before is there, and the new one beside it", good);
 	host_age(g_campaign_host, 1000000000);

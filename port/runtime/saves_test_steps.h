@@ -229,6 +229,22 @@ static void save_held_from_reading()
 	TEST_CHECK("CloseHandle", "a file that may be a save's is written beside the old one", beside_it && campaign_is(g_number));
 }
 
+/* A newer save that an ended program left waits in a numbered file, and the game begins the next one without having seen
+   it. Where that one fails, the newer save must still be there. */
+static void next_save_beside_a_newer_one()
+{
+	bool good = save_campaign(g_number + 1) && HOST_RENAME(__real_)(g_campaign_host, beside(g_campaign_host, g_other_suffix)) == 0 &&
+		save_campaign(g_number);
+	host_age(g_campaign_host, 1000000000);
+	host_age(beside(g_campaign_host, g_other_suffix), 1000000100);
+	watch();
+	g_fail_write = 6;
+	good = good && !save_campaign(g_number + 2);
+	unwatch();
+	TEST_CHECK("CreateFileA", "a newer save that waits is there until the next one is whole", good && list() == 1 &&
+		campaign_is(++g_number) && !left_over());
+}
+
 /* Checks that the new save stays readable when another program prevents both renaming
    and copying it over the old one at close, and that it takes its place once released. */
 static void save_held_by_another()
@@ -487,6 +503,7 @@ static void steps()
 	first_save_with_kept_room();
 	refused_names();
 	save_held_from_reading();
+	next_save_beside_a_newer_one();
 	save_held_by_another();
 	ended_between_its_steps();
 	left_by_ended_programs();

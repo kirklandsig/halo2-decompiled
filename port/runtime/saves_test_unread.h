@@ -66,6 +66,24 @@ static void a_newer_file_waits()
 	signed_file(g_one, g_waiting, 2);
 }
 
+/* a save with its second name, and a newer one that never got that far */
+static void two_newer_files_wait()
+{
+	copied_save(g_one, 1);
+	signed_file(g_one, g_whole, 2);
+	signed_file(g_one, g_waiting, 3);
+}
+
+/* a save whose second name could not go after the next save was in place */
+static void an_older_whole_file()
+{
+	char host[1100];
+	copied_save(g_one, 2);
+	signed_file(g_one, g_whole, 1);
+	port_host_path(file_in(g_one, g_whole), host, sizeof(host));
+	host_age(host, 1000000000);
+}
+
 static void a_first_file_waits()
 {
 	copied_save(g_one, 1);
@@ -140,6 +158,10 @@ static const struct s_state { const char *what; void (*make)(); const char *outc
 	{"a save whose two names differ", two_names_that_differ,
 		"Copy is Profile: Halo0001 2, inside too", false},
 	{"a newer file that waits for its name", a_newer_file_waits,
+		"/profile=2", false},
+	{"two newer files that wait", two_newer_files_wait,
+		"/profile=3", false},
+	{"an older file with the second name", an_older_whole_file,
 		"/profile=2", false},
 	{"a first file that waits", a_first_file_waits,
 		"/profile=1", true},

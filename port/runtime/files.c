@@ -145,8 +145,7 @@ void port_file_close(void *object)
 		int e = file->gathered && !file->failed ? port_save_gathered_out(file) : 0;
 		if (!e && file->is_save_write && !file->failed)
 			e = port_file_flush(file->descriptor);
-		if ((e || file->failed) && file->save_target && !file->side_target &&
-			(file->before == PORT_WAS_INCOMPLETE || file->before == PORT_WAS_ABSENT))
+		if ((e || file->failed) && file->save_target && !file->side_target && file->before != PORT_WAS_WHOLE)
 			(void)!ftruncate(file->descriptor, 0);
 		/* a disk on a network may say only now that a write failed */
 		if (close(file->descriptor) != 0 && !e)
