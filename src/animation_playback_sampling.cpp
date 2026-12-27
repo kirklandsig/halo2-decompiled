@@ -159,8 +159,9 @@ void c_animation_channel_data_get(c_animation_channel const *channel, s_animatio
 	animation_graph_get_codec_input(data, graph_tag_get(channel->graph_tag_index), animation_id);
 }
 
-// Decodes a node's position at a whole frame, dropping the fraction. position_index is the number
-// of set bits before this node in the animated position flags.
+// Decodes a node's position at a whole frame, dropping the fraction.
+// The node's bit must be set in the animated position flags. position_index is the number
+// of set bits before that bit.
 // @retail 0x1c73a0
 void c_animation_channel_node_position_get(c_animation_channel const *channel, point3f *position, real frame,
 	short position_index)

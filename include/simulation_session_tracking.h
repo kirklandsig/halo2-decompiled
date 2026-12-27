@@ -18,7 +18,7 @@ enum e_connection_stage
 	_connection_stage_disbanding,
 	_connection_stage_host_transition,
 	_connection_stage_election,
-	_connection_stage_in_session,          /* a peer of the host, whose world has not begun to join */
+	_connection_stage_in_session,          /* the peer has an established session but no connection stage from the world */
 	_connection_stage_joining_world,
 	_connection_stage_joining_session,
 	_connection_stage_leaving_join,

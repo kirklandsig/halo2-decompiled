@@ -16,7 +16,7 @@ struct s_saved_game_read_location : s_saved_game_file_location
 {
 	/* The local copies used to read, create and delete saves all have four bytes after the location, to match
 	   the original's code. */
-	byte unknown40[4];
+	byte unused_after_location[4];
 };
 
 bool saved_game_file_read_async(long file_index, void *buffer, long data_size_bytes, s_saved_game_file_task *task);

@@ -324,7 +324,7 @@ PRIVATE __forceinline real dot3f_reversed(vector3f const *first, vector3f const 
 	return first->k * second->k + first->j * second->j + first->i * second->i;
 }
 
-/* Limits a fraction of a segment to its two ends, 0 and 1. */
+/* Clamps a fraction of a segment to the range [0, 1]. Fractions in that range stay unchanged. */
 PRIVATE __forceinline real segment_parameter_clamp(real value)
 {
 	return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);

@@ -3,7 +3,8 @@
    and checks for friendly fire. It also reacts to a player staring at it. Friendly vehicle
    occupants watch for a player approaching on foot.
    A clump is a group of nearby teammates. Its props record objects and swarms the group knows about.
-   Start at actor_assess_combat_situation, near the end. */
+   prop_sample_object_motion supplies the positions used for perception. prop_ref_tick_timers
+   advances each actor's memory of recent events. Start at actor_assess_combat_situation, near the end. */
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -100,14 +101,12 @@ enum
 	_sound_70_percent_hearing = 3,
 	_sound_20_percent_hearing = 4,
 	k_unrestricted_posture_flag = 1,
-	k_sight_seat_limit = 64,
 	k_first_range_override = 1,
 	k_second_range_override = 2,
 	k_line_near = 1,
 	k_line_direct = 2,
 	k_wait_request_ticks = 2,
-	k_wait_request_priority = 3,
-	k_wait_insertion_mode = 3,
+	k_insert_wait_after_cover_group = 3,
 	k_target_bonus_alert_threshold = 5,
 	k_friendly_fire_alert_threshold = 5,
 	k_style_alertness_count = 3,
@@ -204,6 +203,7 @@ void prop_sample_object_motion(long object_index, s_prop_motion_sample *result)
 	long root_index = NONE;
 	for (long index = object_index; index != NONE; index = object_get(index)->parent_index)
 		root_index = index;
+	// The common record includes the root's location in the level.
 	s_object_common_datum *root = (s_object_common_datum *)object_get(root_index);
 	object_get_world_position(object_index, &result->position);
 	result->velocity = root->linear_velocity;
@@ -606,8 +606,8 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 						if (object_index != NONE)
 						{
 							// Each player in the vehicle can extend sight along their own line of view.
-							s_object_seat seats[k_sight_seat_limit];
-							short count = unit_get_seat_list(object_index, seats, k_sight_seat_limit);
+							s_object_seat seats[k_vehicle_seat_capacity];
+							short count = unit_get_seat_list(object_index, seats, k_vehicle_seat_capacity);
 							for (short i = 0; i < count; ++i)
 							{
 								s_object_seat const *seat = &seats[i];
@@ -773,7 +773,7 @@ update:
 	{
 		if (desired >= k_alert_fast_notice && actor->alert_state < k_alert_hazard)
 			actor_behavior_queue_request(*actor_reference, _behavior_wait, k_wait_request_ticks,
-				k_wait_request_priority, _behavior_top, _behavior_cover_group, k_wait_insertion_mode);
+				k_actor_priority_high, _behavior_top, _behavior_cover_group, k_insert_wait_after_cover_group);
 		actor->alert_decay_ticks = 0;
 		actor->alert_state = desired;
 	}
@@ -1188,8 +1188,8 @@ bool unit_weapon_is_high_threat(long object_index)
 	{
 		s_ai_globals_definition *thresholds = g_globals_tag->ai_globals;
 		real held_strength = ((s_weapon_definition const *)g_tag_instances[
-			((s_object_common_datum *)((s_object_header_view *)((s_record_pool volatile *)g_object_headers)->data)
-				[held_index & k_object_pool_index_mask].object)->definition_index & k_tag_index_mask].bytes)->combat_strength;
+			((s_object_header_datum *)((s_record_pool volatile *)g_object_headers)->data)
+				[held_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes)->combat_strength;
 		result = thresholds->object_threshold <= held_strength;
 	}
 	return result;
@@ -1524,7 +1524,7 @@ void prop_ref_tick_timers(s_prop_datum *node)
 // @retail 0x2651e0
 bool object_has_pending_region_damage(long object_index, short *remaining_ticks_out)
 {
-	s_object_common_datum *object = (s_object_common_datum *)((s_object_header_view *)g_object_headers->data)[
+	s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[
 		object_index & k_object_pool_index_mask].object;
 	bool result = false;
 	short remaining_ticks = NONE;

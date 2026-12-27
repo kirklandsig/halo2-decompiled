@@ -102,7 +102,7 @@ short __fastcall path_collect_leap_markers(
 short __fastcall path_collect_climb_markers(
 	long object_index, s_object_marker *markers, short capacity, word flags);
 
-/* Chooses the object's marker for a leap: the upright one whose origin is nearest to the actor.
+/* Returns true if it finds and copies the object's upright leap marker whose origin is nearest to the actor.
    All three choices return false without a usable upright marker. On success they copy the marker and,
    if point is supplied, project the actor onto its span. The span runs from the marker origin
    along its up axis for the length of its scale. The projection keeps margin from each end only
@@ -110,37 +110,40 @@ short __fastcall path_collect_climb_markers(
 bool __fastcall path_choose_leap_marker(
 	long actor_index, long object_index, real margin, s_object_marker *leap_marker_out, point3f *point);
 
-/* Chooses the object's marker for a climb: the upright one whose span is nearest to the actor. */
+/* Returns true if it finds and copies the object's upright climb marker whose span is nearest to the actor. */
 bool __fastcall path_choose_climb_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
-/* Chooses the upright vault marker with the lowest weighted distance from the actor to its projection.
-   The projection keeps the margin from both ends when the span permits it. Distance counts once
-   along the marker's left axis and three times as much perpendicular to it. */
+/* Returns true if it finds and copies the upright vault marker with the lowest weighted distance
+   from the actor to its projection. The projection keeps the margin from both ends when the span
+   permits it. Distance counts once along the marker's left axis and three times as much
+   perpendicular to it. */
 bool __fastcall path_choose_vault_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
-/* Finds the world transform a unit has at the start of an animation that is placed at a position and facing.
-   Tries idle if the mode lacks the requested animation. Returns false if the unit has neither. */
+/* Returns true if it writes the unit's world transform at the start of the animation for the given
+   position and facing. Tries idle if the mode lacks the requested animation. Returns false if the
+   unit has neither. */
 bool __fastcall path_build_animation_start_transform(
 	long unit_index, long mode, long set, point3f const *position, vector3f const *forward,
 	transform4x3f *out);
 
-/* Places the second animation so both start in the same world pose. Idle stands in for either animation
-   if its mode lacks it. Returns false if one lookup finds neither.
+/* Returns true if it places the second animation so both start in the same world pose.
+   Idle stands in for either animation if its mode lacks it. Returns false if one lookup finds neither.
    All four outputs are optional. out_position and out_forward give the second animation's placement.
    location receives the ground hit as an s_path_node_position and ground_sector_out its sector.
-   A missed probe gives the placement in location and NONE in ground_sector_out. */
+   A missed probe still counts as success. It gives the placement in location and NONE in ground_sector_out. */
 bool __fastcall path_align_animation_starts(
 	long actor_index, long mode, long set, long target_mode, long target_set, point3f const *position,
 	vector3f const *forward, point3f *out_position, s_path_node_position *location, vector3f *out_forward,
 	long *ground_sector_out);
 
-/* Finds where a jump, climb or vertical move starts and ends. entry gets the start point despite its const
-   type: the caller passes the entry point of its own search node. start_sector_out gets the
-   starting sector and out the destination point. end_sector_out gets the surface's destination sector
-   for jumps and climbs, but parent_sector_index for vertical moves. Climbs and vertical moves require
-   parent_point. A jump without it or an unsupported surface returns false. */
+/* Returns true if it writes both endpoints and their sectors for a jump, climb or vertical move.
+   entry gets the start point despite its const type. The caller passes the entry point of its own
+   search node. start_sector_out gets the starting sector and out the destination point.
+   end_sector_out gets the surface's destination sector for jumps and climbs, but parent_sector_index
+   for vertical moves. Climbs and vertical moves require parent_point. A jump without it or an
+   unsupported surface returns false. */
 bool __fastcall path_build_transition_endpoints(
 	long actor_index, s_path_node_position const *entry, s_path_search_state *state,
 	s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point,

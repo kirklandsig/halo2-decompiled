@@ -5,6 +5,7 @@
 // Scripts also check weapons and change camouflage, movement, aiming, hit reactions and the rules
 // for damage and dropped items. They can open and close a unit and check for a squad spawn request.
 // local_player_force_melee requests a strike from the first active local player's unit.
+// An animation graph lists the clips a unit can play. The base channel plays the whole-body pose.
 
 #include "unit_script_functions.h"
 #include "layout_checks.h"
@@ -545,8 +546,9 @@ void unit_leave_seat_by_mode(long unit_index, short mode)
 	}
 }
 
-/* Tries compatible free seats on the vehicle and its variant children until entry succeeds for each
-   unit. A unit with a parent requests immediate exit before each attempt. Returns the number accepted.
+/* Returns the number of units whose entry requests succeed. Each unit tries compatible free seats
+   on the vehicle and its variant children until one accepts it. A unit with a parent requests
+   immediate exit before each attempt.
    The pragmas prevent inlining of script_list_head_object to match the original's code. */
 // @retail 0x11b0c0
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index)
@@ -602,8 +604,8 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 	return (short)result;
 }
 
-/* Requests normal exits from filtered seats on the vehicle and its variant children.
-   Returns the number of successful requests. */
+/* Requests normal exits from filtered seats on the vehicle and its variant children and returns
+   the number of successful requests. */
 // @retail 0x11b2b0
 short vehicle_unload_riders(long vehicle_index, long filter_range)
 {

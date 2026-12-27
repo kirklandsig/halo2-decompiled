@@ -13,23 +13,25 @@ s_tag_instance *g_tag_instances;
 static void port_test(void)
 {
 	static s_record_pool objects;
-	static s_component_transform_header header;
+	static s_object_header_datum header;
 	static s_tag_instance tags[3];
 	static s_component_node_body_model physics;
-	static s_component_node_body_link link;
-	static s_component_node_parent nodes[NODES];
+	static s_physics_rigid_body link;
+	static s_physics_model_node nodes[NODES];
 	static s_havok_component_rigid_body bodies[BODIES];
 	s_havok_component *component = (s_havok_component *)memory_before_a_wall(sizeof(s_havok_component));
 
 	limit_seconds(3);
 	/* The object, its definition (tag 0), the definition's model (tag 1) and that one's physics model (tag 2). */
-	header.object = (s_component_object_transform_view *)memory_before_a_wall(sizeof(s_component_object_transform_view));
+	// Each readable prefix ends just after the index that leads to the next record.
+	header.object = (s_object_common_datum *)memory_before_a_wall(
+		offsetof(s_object_common_datum, definition_index) + sizeof(long));
 	objects.data = (byte *)&header;
 	g_object_headers = &objects;
-	tags[0].bytes = memory_before_a_wall(sizeof(s_component_transform_definition));
-	tags[1].bytes = memory_before_a_wall(sizeof(s_component_collision_model_link));
-	((s_component_transform_definition *)tags[0].bytes)->model_index = 1;
-	((s_component_collision_model_link *)tags[1].bytes)->physics_model_index = 2;
+	tags[0].bytes = memory_before_a_wall(offsetof(s_object_definition, model_tag_index) + sizeof(long));
+	tags[1].bytes = memory_before_a_wall(offsetof(s_model_tag_view, physics_model_index) + sizeof(long));
+	((s_object_definition *)tags[0].bytes)->model_tag_index = 1;
+	((s_model_tag_view *)tags[1].bytes)->physics_model_index = 2;
 	tags[2].bytes = (byte *)&physics;
 	g_tag_instances = tags;
 	/* The nodes are a chain, and the second alone has a body. */
@@ -37,7 +39,7 @@ static void port_test(void)
 	physics.bodies = &link;
 	physics.node_count = NODES;
 	physics.nodes = nodes;
-	link.node = WITH_BODY;
+	link.node_index = WITH_BODY;
 	for (long i = 0; i < NODES; i++)
 		nodes[i].parent = (short)(i - 1);
 	component->rigid_bodies.data = bodies;

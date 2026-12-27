@@ -34,7 +34,7 @@ struct s_bitstream;
 class c_event_definition
 {
 public:
-	virtual long event_type() { return 0; } /* in e_simulation_event */
+	virtual long event_type() { return _simulation_event_damage_aftermath; }
 	virtual const char *get_event_name() { return 0; } /* for reports */
 	virtual long payload_size() { return 0; } /* in decoded bytes, zero for an event with no data */
 	virtual long entity_count() { return 0; } /* entities that the event refers to, from zero to two */

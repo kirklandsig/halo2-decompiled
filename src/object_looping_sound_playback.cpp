@@ -190,7 +190,8 @@ long sound_impulse_get_remaining_ticks(long tag_index, long duration_in_thirtiet
 	return remaining_ticks;
 }
 
-/* Fades out the sound with this tag that a slot plays, and frees the slot. */
+/* Requests a fade for the source in this tag's slot and frees the slot.
+   The fade routine receives the stored index even when it names a unit for animation. */
 // @retail 0x18a380
 void sound_impulse_slot_fade_and_release(long tag_index)
 {
@@ -628,7 +629,9 @@ void __stdcall object_looping_sound_update(long datum_index)
 					sound->playback_state = _object_looping_sound_started;
 				}
 
-				// A completed loop needs no further requests. Otherwise update its controller.
+				// Mark a completed loop silent and request a stop. Only explicitly controlled loops
+				// honor that request. Otherwise the object function can start the loop again.
+				// If playback continues, update its controller.
 				if (looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller_owner_key,
 					&location, request, request_flags, 0.0f))
 				{

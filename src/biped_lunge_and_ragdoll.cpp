@@ -334,7 +334,8 @@ void biped_lunge_step(
 				state->direction = *facing;
 		}
 
-		// Track the horizontal gap between the closest bodies along the direction already chosen.
+		// Set the endpoint along the chosen direction using the requested distance and a lead for target motion.
+		// For a melee target the distance is the horizontal gap between the nearest points on the bodies.
 		// A lunge capped at its distance limit keeps its original endpoint.
 		if (state->active)
 		{
@@ -585,7 +586,8 @@ PRIVATE __forceinline long movement_counter_increment(byte ticks)
 	return next;
 }
 
-// Tells whether a direction is less than 60 degrees from straight up. A steeper surface gives no support.
+// Tells whether a direction is less than 60 degrees from straight up. This test applies to the biped's
+// up axis on a platform and to the ground normal. A new contact must be within 45 degrees of vertical.
 PRIVATE inline bool direction_faces_up(vector3f const *direction)
 {
 	vector3f const *up = g_real_math_up3d;

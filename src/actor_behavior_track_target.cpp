@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* To track a target out of sight (behavior 0x24), the actor heads for its last known position
    or a point chosen for investigation. It can call out after checking the area or abandoning the path.
+   A prop reference links the actor to the target. Its tracking view holds the search mode and destination.
    Start at actor_behavior_tracking_start near the end to see which destinations qualify.
    Then read actor_behavior_tracking_move to see how the actor checks them. */
 
@@ -30,8 +31,6 @@
 
 enum
 {
-	k_tracking_priority = k_actor_priority_high,
-	k_tracking_states = k_target_search_states,
 	k_tracking_crouch_flag = 1,
 	k_tracking_half_throttle_flag = 2,
 	k_tracking_foot_exclusion_limit = 32,
@@ -78,7 +77,7 @@ short __stdcall actor_behavior_tracking_priority(long actor_index)
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
 		if (prop_node_view(node) && node->state >= _prop_remembered)
-			result = k_tracking_priority;
+			result = k_actor_priority_high;
 	}
 	return result;
 }
@@ -108,7 +107,7 @@ CHECK_OFFSET(s_target_tracking_slot, tracking, offsetof(s_slot, local_variables)
 // reference or tracking view. Checking the destination and giving up can both prompt a call
 // if the actor's clump, a group of nearby teammates, allows one.
 // @retail 0x1b2630
-short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_target_tracking_state *state = &((s_target_tracking_slot *)slot)->tracking;
@@ -139,7 +138,7 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 }
 
 // Alert states 2 to 9, on foot or driving. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_tracking_mask = k_tracking_states;
+long g_actor_behavior_tracking_mask = k_target_search_states;
 
 s_slot_action_handler g_actor_behavior_track_target =
 {
@@ -285,7 +284,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Looks along the path while moving. At rest the actor aims at the target or investigation point.
+// Aims along the path while moving. At rest the actor aims at the target or investigation point.
 // The two tick counts used to limit this aim start equal and neither changes in this behavior.
 // In last-known-position mode, the actor requests fire at threat level "recently seen" or higher.
 // @retail 0x1b2bb0

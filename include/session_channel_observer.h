@@ -344,8 +344,11 @@ bool __fastcall link_connection_has_active_callback(s_link_connection *connectio
 /* Returns true and writes the bandwidth measurements when both rates and at least one completed period exist.
    Otherwise it returns false and writes nothing. The measurements are the peak and smoothed rates in bits
    per second and the fraction of completed periods that were unconstrained.
-   A period is unconstrained when more than the configured share of active channels meet their packet rate
-   targets and either stay within budget or deliver at least the configured number of bits per second. */
+   An active channel qualifies if it meets its packet rate target and either stays within budget
+   or delivers at least the configured number of bits per second.
+   A period is unconstrained when the fraction of qualifying channels exceeds the configured threshold.
+   The observer counts a period only when the fraction stays on the same side of that threshold
+   for the configured time. */
 bool __fastcall network_observer_get_bandwidth(
 	s_network_observer *observer, long *peak_bandwidth, real *unconstrained_fraction, long *smoothed_bandwidth);
 

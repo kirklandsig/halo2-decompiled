@@ -28,8 +28,9 @@
 
 #define k_milliseconds_per_second 1000
 
-/* How the two streams write their part of a packet. A sequence number goes out with its low bits only. The
-   receiver finds the rest from the newest number it knows. */
+/* Both streams send only the low bits of a full sequence number.
+   For an incoming fragment or packet, choose the number nearest the newest one in the receive window.
+   For a receipt report, choose the most recent matching number we could have sent. */
 enum
 {
 	k_fragment_sequence_bits = 10,
@@ -357,7 +358,7 @@ bool message_stream_add_fragment(c_network_message_stream *stream, long sequence
 }
 
 // Write queued fragments to a numbered packet and return true if a fragment has to go back on the queue.
-// Fit as many as possible before the end marker and the other clients' reserved bits.
+// Leave room for the end marker, the later clients' data and the padding flag.
 // If even the first one fails to fit, the stream has an error.
 // @retail 0x94e90
 bool c_network_message_stream::write_packet(
@@ -680,9 +681,10 @@ void acknowledgement_stream_set_message_size(c_network_acknowledgement_stream *s
 	stream->m_bytes += size;
 }
 
-// Expand the peer's eight-bit sequence around the receive window's upper bound. The distance tells
-// how far back the peer still tracks delivery, even when this packet carries no new sequence.
-// Returns _packet_read_done or _packet_read_rejected. Even a rejected packet can advance the window.
+// Expand the peer's eight-bit sequence around the receive window's upper bound.
+// The distance counts back to the last packet the peer processed in send order.
+// Even an unnumbered packet carries this distance.
+// Return _packet_read_done or _packet_read_rejected. Even a rejected packet can advance the window.
 // @retail 0x96710
 long c_network_acknowledgement_stream::read_acknowledgement(
 	long *packet_sequence, long sequence, bool has_sequence, long distance)
@@ -1496,11 +1498,11 @@ bool c_network_acknowledgement_stream::write_packet(
 			long gap_offset = 0;
 			for (; cursor > m_acknowledgement_window.last_retired; cursor--, gap_offset++)
 			{
-				long mask_index = sequence_window_index(&m_acknowledgement_window, cursor);
-				word *mask_entry = 0;
-				if (mask_index != NONE)
-					mask_entry = &m_acknowledgements[mask_index];
-				if (!(*mask_entry & k_packet_received_flag))
+				long receive_slot = sequence_window_index(&m_acknowledgement_window, cursor);
+				word *receipt = 0;
+				if (receive_slot != NONE)
+					receipt = &m_acknowledgements[receive_slot];
+				if (!(*receipt & k_packet_received_flag))
 				{
 					missing_mask |= 1 << gap_offset;
 					if (first_gap == NONE)

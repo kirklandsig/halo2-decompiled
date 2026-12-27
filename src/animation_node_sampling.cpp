@@ -336,7 +336,8 @@ void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph anima
 // Samples the aiming pose for a yaw (negative is right) and a pitch (negative is down) in radians.
 // An aiming screen is an animation whose frames form a grid. Each row is a pitch step, the lowest first.
 // Each column is a yaw step, the rightmost first. The sampler requests interpolation between columns
-// and blends the rows on either side of the pitch. Near a row it uses that row alone.
+// and a blend of the rows on either side of the pitch. Near a row it uses that row alone.
+// See "Two frames" below for the limits on direct writes.
 // @retail 0x279e40
 void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph, c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,

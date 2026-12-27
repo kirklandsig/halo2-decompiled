@@ -13,8 +13,9 @@
 struct s_havok_bool_result;
 
 /* Returns true if the dispatcher may report the new overlap to its listener.
-   Both arguments are collidables. The dispatcher calls accept through c_havok_broadphase_pair_filter
-   in havok_broadphase_pairs.h, which declares the same entry. */
+   Both arguments are collidables, the records that link shapes to their owners.
+   The dispatcher calls accept through c_havok_broadphase_pair_filter in havok_broadphase_pairs.h,
+   which declares the same entry. */
 class c_havok_pair_filter_interface
 {
 public:
@@ -39,9 +40,9 @@ struct s_havok_pair_callback_interface
 class c_havok_overlap_dispatcher
 {
 public:
-	char unknown0[0x24];
+	char listener_slots_before_handler[0x24];
 	s_havok_pair_callback_interface *handler;
-	char unknown28[0x100 - 0x28];
+	char listener_slots_after_handler[0x100 - 0x28];
 	/* Callers restore this handler after using a temporary one. */
 	s_havok_pair_callback_interface own_handler;
 

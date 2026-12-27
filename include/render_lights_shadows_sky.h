@@ -73,7 +73,9 @@ void __fastcall render_set_split_screen_detail(long view_count);
 
 /* Draws the passes selected by e_view_passes. queue_layer_mode selects the geometry and layer_mode
    sets the depth range. Both use e_depth_layer_mode. split_distance is in world units from the camera.
-   A transition or blackout skips the scene. _view_passes_none builds queues only. */
+   The renderer sets the depth range before checking for a transition or blackout. Either skips the
+   scene. Otherwise _view_passes_none builds the queues and skips the scene passes. The renderer
+   restores the main target in all cases. */
 void __stdcall render_view_passes(
 	long passes, bool draw_transparent, bool show_lens_flares, bool draw_bloom,
 	long queue_layer_mode, long layer_mode, real split_distance);
@@ -187,8 +189,8 @@ void __stdcall placement_octree_find_visible(s_placement_table_view const *tree,
    Each batch needs loaded geometry, a visible cluster and a visible bounding sphere within its draw distance. */
 void __fastcall placement_submit_visible(void);
 
-/* Unpacks an instance's light and color. Tints the color between the two settings colors
-   and fades the light toward gray. */
+/* Unpacks an instance's light and color. instance points to an s_placement_instance.
+   Tints the color between the two settings colors and fades the light toward gray. */
 void __fastcall placement_get_instance_colors(
 	s_placement_variant const *settings, byte const *instance, color3f *light, color3f *color);
 
@@ -223,6 +225,7 @@ long __fastcall vertex_element_get_size(long format);
 void __fastcall screen_quad_get_vertex_position(real const *rectangle, real const *fractions, real *out, real distance);
 
 /* Returns true if it writes the requested attribute of a screen quad or grid vertex.
+   parameters points to an s_screen_quad_parameters record passed as an array of reals.
    e_screen_quad_attribute selects the position, the coordinates of one of four textures or the plain
    coordinates. Texture coordinates are shifted and scaled and can be pulled toward the center.
    A missing texture or unknown attribute returns false. */
@@ -239,7 +242,7 @@ bool __fastcall render_project_sphere_to_screen(point3f const *point, real radiu
    computes the strength of that stretch and, when possible, the beam's direction on the screen for the later
    ones. Leaves outputs alone without stretch settings. */
 void __fastcall beam_get_facing_stretch(
-	byte const *group_data, byte const *request, bool is_first_sprite, real position, real cosine,
+	byte const *group_data, byte const *request, bool is_first_sprite, real position, real absolute_view_cosine,
 	real *stretch_weight, real *rotation_cosine, real *rotation_sine, real *size_scales);
 
 /* Moves each red, green and blue component toward the target by at most step on a scale from 0 to 1.

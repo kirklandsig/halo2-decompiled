@@ -37,7 +37,8 @@ CHECK_OFFSET(s_bsp_switch_trigger, alternate_flag_index, 0xc);
 union point3f;
 
 /* Returns true if it places the player's biped at a clear spot that passes the BSP switch check.
-   Requests an immediate exit for a rider. For an attached target the search starts around its root.
+   Requests an immediate exit for a rider. The caller must supply a position even for an attached
+   target. For an attached target the search starts around its root.
    For a player on foot it first requires a clear path from that root, then tries again without
    the path check. For an unattached target the search starts just above position and requires
    a clear path from the target for a player on foot. With NONE it starts just above position
@@ -45,7 +46,7 @@ union point3f;
    After a move with a target the player faces the way the target's root does.
    Returns false without a biped, if no spot is clear or if the spot would trigger another switch.
    A failed move can leave the player without a unit until the next respawn. */
-bool __fastcall player_teleport_biped(long player_index, long target_index, point3f const *position);
+bool __fastcall player_teleport_biped(long player_index, long target_object_index, point3f const *position);
 
 /* Regroups the player with the target after a BSP switch. Riders on the target's root stay in place.
    Other riders try to bring an eligible vehicle to alternate if supplied. If they do not move,
@@ -54,6 +55,6 @@ bool __fastcall player_teleport_biped(long player_index, long target_index, poin
    Failed placement on foot near the target or at position requests an immediate respawn.
    A player without a unit stays put. */
 void __stdcall player_relocate_on_bsp_switch(
-	long player_index, long target_index, point3f const *position, point3f const *alternate);
+	long player_index, long target_object_index, point3f const *position, point3f const *alternate);
 
 #endif

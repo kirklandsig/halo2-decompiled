@@ -515,8 +515,8 @@ struct s_actor_point_request
 	byte unknown00[0x10];
 	s_clump *clump;
 	s_record_pool *pool;
-	long iterator_index;
-	long datum_index;
+	long datum_index; /* Clump slot with its salt, which distinguishes successive occupants. */
+	long slot_index;  /* Slot number alone, used to find the next occupied slot. */
 	long group_index;
 	s_clump_member_iterator actors;
 	short filter;

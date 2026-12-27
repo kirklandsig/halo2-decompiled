@@ -440,7 +440,8 @@ void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph anima
 	*animation = graph_animation_get(*clip_graph, animation_id.index);
 }
 
-// Request only this graph's streamed resources at predicted priority.
+// Request advance reads for this graph's streamed resources only.
+// The cache handles urgent requests before these predicted reads.
 // @retail 0x1ddab0
 void animation_graph_request_local_resources(s_graph_tag *graph)
 {

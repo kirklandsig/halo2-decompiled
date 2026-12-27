@@ -466,8 +466,9 @@ bool object_can_use_bsp_transition(long object_index, long key)
 	return result;
 }
 
-// Checks whether the object can cross into the requested BSP through the transition volumes.
-// The object's own BSP is the departure point. Both directions share the same volume references.
+// Returns true if the object can enter the requested BSP. A destination of NONE fails.
+// The object's own BSP is the departure point. If it is NONE or already matches the destination,
+// the object passes without a volume test. Otherwise both directions use the same volume references.
 // @retail 0xd5460
 bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, long object_index)
 {
@@ -729,7 +730,8 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	return result;
 }
 
-// Creates automatic placements that have a name, can persist or can appear outside their origin BSP.
+// Creates automatic placements that have a name, can persist or have a policy other than origin only.
+// An explicit BSP mask qualifies even if it lists only the origin BSP.
 // Distributed clients leave replicated objects to the host.
 // With skip_existing set, a placement whose object already exists is skipped.
 // @retail 0xd5560
@@ -777,8 +779,9 @@ struct s_scenario_object_bits
 	}
 };
 
-// Checks whether a placement can spawn in the loaded BSP. Under /Ob1 the BSP pass inlines this copy of
-// object_placement_can_spawn_here to match the original's code.
+// Returns true if the placement qualifies for creation in the loaded BSP.
+// force bypasses the initial check for automatic creation. The BSP restrictions still apply.
+// Under /Ob1 the BSP pass inlines this copy of object_placement_can_spawn_here to match the original's code.
 PRIVATE __forceinline bool object_placement_is_bsp_eligible(s_scenario_object_placement const *record, bool force)
 {
 	bool creatable = !(record->flags & k_scenario_placement_skip_automatic_flag);

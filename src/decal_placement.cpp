@@ -214,10 +214,11 @@ real mesh_face_distance_to_plane(s_decal_mesh_view const *mesh, long face_index,
 	return minimum;
 }
 
-/* How a decal goes over edges, by the wrap mode of its tag. Angles are in degrees. A face is covered directly if its angle
-   to the decal is at most maximum_angle and it has a vertex near the decal's plane (k_decal_plane_distance). Other faces
-   within adjacent_angle can get a part that is folded over the edge. The edge search uses the decal's radius times
-   radius_scale. */
+/* The tag's wrap mode controls how a decal goes over edges. Angles are in degrees.
+   A face qualifies for direct clipping if its angle to the decal is at most maximum_angle
+   and it has a vertex near the decal's plane (k_decal_plane_distance). Other faces within
+   adjacent_angle can get a part that folds over the edge. The edge search uses the decal's
+   radius times radius_scale. */
 struct s_decal_wrap_settings
 {
 	real maximum_angle;
@@ -371,7 +372,8 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 				// The projection helper takes four plane coefficients and two coordinates as arrays.
 				plane_unproject_point((real const *)&plane, (real const *)&polygon_points[i], quad->axis, quad->positive,
 					output->vertices[output->vertex_count].position.n);
-				// The bit is clear for a corner of the rectangle itself; those are moved off the face.
+				// Move vertices with clear bits off the face. These are original corners that the
+				// clipper retains. A crossing exactly at a corner can mark it as an intersection.
 				if (!(point_mask & (1 << i)))
 				{
 					point3f *position = &output->vertices[output->vertex_count].position;
@@ -851,10 +853,12 @@ PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *en
 #define k_decal_direction_dot_limit -0.0001f
 
 // Chooses the decal's orientation, size and sprite and returns true when its rectangle is ready
-// for clipping. Returns false if there are too many like it nearby or if a temporary decal cannot
-// get its texture. A zero radius multiplier counts as 1. sequence_index selects a sequence or
-// NONE for a random one. A nonzero ignore_nearby_limit skips both checking and recording nearby
-// placements. A missing texture can still cost a place in the list.
+// for clipping. The caller must zero preparation first. Without a usable sprite, the decal uses
+// bitmap index zero and the sequence and frame pointers stay null.
+// Returns false if there are too many like it nearby or if a temporary decal cannot get its texture.
+// A zero radius multiplier counts as 1. sequence_index selects a sequence or NONE for a random one.
+// A nonzero ignore_nearby_limit skips both checking and recording nearby placements.
+// A missing texture can still cost a place in the list.
 // @retail 0x17ef10
 bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 	s_decal_placement const *placement, vector3f const *direction, real radius_scale,

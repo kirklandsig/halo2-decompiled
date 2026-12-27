@@ -47,9 +47,9 @@ CHECK_OFFSET(s_path_trace_result, point, 4);
    if it reaches the target sector early. A target missed at the distance limit gives that end
    point but distance zero. A sector with no usable exit gives the requested end point and
    distance, with blocked set and sector_index still in that sector.
-   jump_transition_distance records the first crossing of an edge with bit 9 set into a sector
-   without the +z flag. It is -0.1 if the first sector examined lacks that flag and stays at the
-   largest real if the trace records no transition. */
+   jump_transition_distance records the first crossing of an edge marked for a jump transition
+   (bit 9) into a sector without the +z flag. It is -0.1 if the first sector examined lacks
+   the +z flag and stays at the largest real if the trace records no transition. */
 struct s_sector_trace_result
 {
 	bool blocked;
@@ -74,8 +74,9 @@ CHECK_OFFSET(s_path_trace_result, edge_index, offsetof(s_sector_trace_result, ed
    for a blockage like any other. Farther out, a trace with no target ends as clear.
    With a target, the trace ends as clear only if the crossing enters the target sector
    less than 0.01 units beyond the limit. Otherwise it reports a missed target.
-   An optional location can rule out edges with bit 7 set. A crossing more than 0.1 units behind
-   the previous one or another clear crossing after 201 crossings ends the trace as clear.
+   An optional location can rule out edges that require clearance (bit 7).
+   A crossing more than 0.1 units behind the previous one or another clear crossing
+   after 201 crossings ends the trace as clear.
    The trace is clear if pathfinding is null, the start sector is invalid
    or the horizontal component of direction has length at most 0.00001. */
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
@@ -112,7 +113,7 @@ bool __fastcall line_plane_intersection_parameter(
    Each side starts one radius from the center or closer if an edge blocks the way there.
    A side hit counts only if the center or the way from the hit to the end is blocked.
    Obstacle tests still run with edge checks off. They skip ignored_obstacle and, with
-   ignore_flagged, obstacles with bit 0 set.
+   ignore_flagged, obstacles marked as safe to ignore on a retry (bit 0).
    stop_at_goal discounts the last radius except for a blocked center outside the requested sector.
    trace records the nearest obstruction when there is one. A blocked result can have neither
    an edge nor an obstacle. Unless the start is rejected, the sector comes from the center line

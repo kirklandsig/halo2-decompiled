@@ -385,8 +385,8 @@ real screen_get_fade(c_ui_screen *screen)
 }
 
 // Switches to the pane at the given offset from first_pane_index and rebuilds its contents.
-// A list supplies the low half of its focused record ID. The session lobby supplies its mode.
-// The list stays in place, but shared images and models are removed.
+// A list supplies the low half of its focused record ID. The session lobby supplies the index
+// of the pane for its game mode. The list stays in place, but shared images and models are removed.
 // @retail 0x230427
 void c_ui_screen::select_pane(short *pane_offset)
 {

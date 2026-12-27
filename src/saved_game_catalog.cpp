@@ -244,12 +244,12 @@ void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 bool __stdcall saved_game_compare_file_indices(long first, long second, void const *context)
 {
 	bool result;
-	dword first_builtin = (dword)first >> k_saved_game_index_builtin_bit;
-	dword second_builtin = (dword)second >> k_saved_game_index_builtin_bit;
-	if (!((first_builtin ^ second_builtin) & 1))
+	dword first_generation_and_builtin_bit = (dword)first >> k_saved_game_index_builtin_bit;
+	dword second_generation_and_builtin_bit = (dword)second >> k_saved_game_index_builtin_bit;
+	if (!((first_generation_and_builtin_bit ^ second_generation_and_builtin_bit) & 1))
 		result = first > second;
 	else
-		result = (bool)((byte)first_builtin & 1);
+		result = (bool)((byte)first_generation_and_builtin_bit & 1);
 	return result;
 }
 
@@ -706,7 +706,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 		struct
 		{
 			s_saved_game_file_location location;
-			byte unknown40[4];
+			byte unused_after_location[4];
 			s_saved_game_name name;
 		} save_record;
 		s_saved_game_file_location &location = save_record.location;
@@ -764,7 +764,7 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 					struct
 					{
 						s_saved_game_file_location location;
-						byte unknown40[4];
+						byte unused_after_location[4];
 					} new_entry;
 					s_saved_game_file_location &location = new_entry.location;
 					memset(&location, 0, sizeof(location));

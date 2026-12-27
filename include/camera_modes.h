@@ -128,7 +128,7 @@ void __fastcall camera_reset_player_view(long local_index);
 
 /* Returns true if this local player uses the spectator camera.
    The camera observer receives commands from every kind of camera. */
-bool __fastcall camera_is_observer(long local_index);
+bool __fastcall camera_is_spectator(long local_index);
 
 /* Returns an e_camera_view_type. A transition to first person returns _camera_view_other until it ends.
    The spectator and the director without scripting also return _camera_view_other. */

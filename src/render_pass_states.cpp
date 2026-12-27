@@ -122,8 +122,9 @@ PRIVATE real normalize(real value, real lower, real upper)
 	return (value - lower) / (upper - lower);
 }
 
-// Stretches the part of the light's picture inside window over the full 512 by 512 shadow map. window holds the
-// projected bounds of an object's shadow marker and bounds those of the whole picture, both as x0, x1, y0, y1.
+// Stretches the part of the light's picture inside window over the full 512 by 512 shadow map.
+// bounds covers the whole picture. window covers the projected sphere around an object's shadow
+// marker, clipped to that picture. Both rectangles give x0, x1, y0, y1 in that order.
 // The horizontal coordinate runs in reverse.
 // The fitted map enables filtering and can select _shadow_receiver_marked_object in light_shadow_receiver_pass_variant.
 // @retail 0x494b0

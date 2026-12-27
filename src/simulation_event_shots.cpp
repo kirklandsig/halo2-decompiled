@@ -193,7 +193,8 @@ void simulation_event_send_weapon_fire(
 					}
 
 					// Carried weapons take their aim target and direction from the gunner, or else the owner.
-					// The packet reads the unit's aim flags as an unsigned word.
+					// s_object_aim_target treats the unit's aim flags as an unsigned word.
+					// The PC checks them to decide how to send the target. The flags themselves stay local.
 					if (aim_unit_index != NONE)
 					{
 						PORT_IF(shot_target_is_sent(EVENT_UNIT(aim_unit_index)->controlling_player, barrel,

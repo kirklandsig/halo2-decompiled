@@ -18,7 +18,9 @@ struct s_effect_particle_system_definition;
    to include each emitter's surviving particles before applying that emitter's motion rules.
    It then builds the sphere (bounds_center, bounds_radius) around the box with room for particle size.
    Positions relative to the emitter enter the bounds without conversion to world space.
-   A collision can move a particle after its position enters the bounds. */
+   A collision can move a particle after its position enters the bounds.
+   A location index holds the pool slot in its low 16 bits and the salt in its high 16 bits.
+   The salt lets a lookup detect an old index after the pool reuses the slot. */
 struct s_particle_location_datum
 {
 	short salt;

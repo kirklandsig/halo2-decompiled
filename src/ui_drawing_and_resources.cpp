@@ -364,9 +364,9 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 	*count = entry_count;
 }
 
-/* Starts the campaign map chosen in the menus with the players signed in on this machine, on a split screen
-   if there are more than one. Does nothing until the map is in the cache. The map ID and difficulty
-   are read through volatile variables to match the original's code. */
+/* Requests a change to the campaign map chosen in the menus for the players signed in on this machine.
+   More than one player makes it a split-screen cooperative game. The function does nothing until the map
+   is in the cache. The map ID and difficulty are read through volatile variables to match the original's code. */
 // @retail 0x23643f
 void campaign_start_selected_map(void)
 {

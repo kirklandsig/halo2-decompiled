@@ -2,8 +2,9 @@
 /* Handles screen fades, flashes, damage indicators, camera kicks, shakes and controller rumble.
    Start at camera_effects_update for each tick and camera_effects_on_damage for a hit.
    camera_effects_apply_motion moves the view for damage or a scripted shake.
-   This file also holds the names of the seven camera modes in g_camera_mode_name_table. */
+   This file also holds seven camera names in g_camera_mode_name_table. */
 
+#include "angles.h"
 #include "object_kinds.h"
 #include "projection_storage.h"
 #include "player_datum.h"
@@ -29,6 +30,7 @@
 #include "curve_tables.h"
 #include "vector_magnitudes.h"
 #include "random_numbers.h"
+#include "random_fraction.h"
 #include "vector_angle_and_perpendicular.h"
 #include "object_queries.h"
 #include "simulation_entity_create.h"
@@ -84,7 +86,9 @@ short g_camera_effects_flash_type_table[_screen_flash_tint + 1] =
 	_screen_flash_tint
 };
 
-/* The names of the seven camera modes. They are stored in this way to match the original's data. */
+/* These seven camera names are stored in this way to match the original's data.
+   Their order differs from both e_camera_control_mode and e_camera_view_type in camera_modes.h.
+   Nothing in the game reads this table. */
 extern __declspec(align(4)) char const g_camera_following_mode_name[] = "following";
 
 struct s_camera_mode_names
@@ -131,7 +135,6 @@ static __forceinline bool local_player_present(long index)
 }
 
 #define k_damage_indicator_seconds 0.25f
-#define k_full_turn 6.2831855f
 
 // Runs the effects for one tick. The damage indicators of each local player fade in about a quarter second,
 // and players who are not there lose their effects. damage_direction_intensity is a byte that can wrap around
@@ -569,7 +572,7 @@ void camera_effects_request_kick(long local_index, s_camera_kick_settings *setti
 
 			real scale = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, slot->kick.smallest_offset,
 				slot->kick.largest_offset);
-			real rotation = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, 0.0f, k_full_turn);
+			real rotation = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, 0.0f, k_radians_per_turn);
 			cross3f_staged(&slot->kick_direction, g_real_math_up3d, &slot->kick_side_offset);
 			vector3f_normalize_get_length(&slot->kick_side_offset);
 
@@ -825,7 +828,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
    The cast is there to match the original's code. */
 static inline real camera_shake_random_fraction(dword *seed)
 {
-	return (real)(_random(seed, 0, 0) * (1.f / 65535.f));
+	return (real)(_random(seed, 0, 0) * (1.f / k_random_word_maximum_real));
 }
 
 /* A number from -1 to 1 for one axis of a shake. In the PC version the caller has drawn it, for three axes at once. */

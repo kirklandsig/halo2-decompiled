@@ -866,7 +866,7 @@ void c_physics_model_shape_tree::query_bounds(s_query_bounds const *bounds, s_su
 CHECK_LAYOUT(offsetof(c_child_transform, child) == offsetof(c_physics_transform_shape, child));
 CHECK_LAYOUT(offsetof(c_child_transform, transform) == offsetof(c_physics_transform_shape, transform));
 
-// Returns the reach of the transformed child along a unit direction.
+// Returns how far the transformed child extends from the parent's origin along a unit direction.
 float c_physics_transform_shape::reach(__m128 const &direction) const
 {
 	return ((c_child_transform const *)this)->havok_transform_shape_get_reach(direction);

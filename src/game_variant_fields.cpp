@@ -39,7 +39,7 @@ void __stdcall game_variant_time_limit_field(long *type, long *offset, u_variant
 void __stdcall game_variant_map_reset_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_tiebreaker_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_optional_team_field(long *type, long *offset, u_variant_field_parameter *parameter);
-// The effects of settings 0x0e and 0x0f on play are unknown.
+// Locate the integer fields for menu settings 0x0e and 0x0f. Their effects on play are unknown.
 void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_setting_0f_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_living_players_field(long *type, long *offset, u_variant_field_parameter *parameter);

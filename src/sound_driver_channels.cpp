@@ -437,9 +437,9 @@ void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *s
 	sound_driver_set_effects(globals->effects);
 }
 
-// Plays a curve in one of the impulse buffers: restarts the looping buffer at full volume. A new identifier
-// replaces its samples with values from the curve at 0.001 intervals from 0 through 0.999. The buffer feeds
-// _mixbin_impulse whatever valid bin is asked for.
+// Rewinds one impulse buffer and sets it to full volume. A new identifier makes the driver pause the buffer,
+// sample the curve at 0.001 intervals from 0 through 0.999 and resume playback. With the same identifier,
+// a paused buffer stays paused. The buffer feeds _mixbin_impulse whatever valid bin is asked for.
 // @retail 0x21f720
 void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *impulse)
 {

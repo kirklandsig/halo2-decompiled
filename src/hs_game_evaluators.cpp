@@ -183,6 +183,7 @@ enum
 	k_no_required_object_header_flags = 0,
 	k_first_animation_frame = 0,
 	k_script_sound_default_label = 0,
+	k_no_duration_address = 0,
 	k_animation_end_margin_ticks = 2,
 	k_all_surfaces_whole = 0xff,
 	k_maximum_temporary_shield_stun_ticks = 0x7ffe,
@@ -264,12 +265,10 @@ struct s_unit
 	byte unknown240[0x248 - 0x240];
 	long driver_index;
 	long gunner_index;
-	byte unknown250[0x33e - 0x250];
-	short animation_control_block_offset;
 };
 
 CHECK_OFFSET(s_unit, grenade_counts, 0x23e);
-CHECK_OFFSET(s_unit, animation_control_block_offset, 0x33e);
+CHECK_OFFSET(s_animated_unit, control_offset, 0x33e);
 
 struct s_script_device
 {
@@ -1602,8 +1601,8 @@ extern s_hs_builtin_signature const g_hs_recreate_by_substring_signature =
 	{ _hs_type_string }
 };
 
-/* [52, 53] Deleting an object directly or by part of its name spares player units,
-   their attachments, their parents and items marked as held by a player. */
+/* [52, 53] Request deletion of one object or all objects whose names contain the supplied text.
+   Both commands spare player units, their attachments, their parents and items marked as held by a player. */
 // @retail 0x2a14d0
 void __stdcall hs_evaluate_object_deletion(short function_index, long thread_index, bool initialize)
 {
@@ -1838,8 +1837,8 @@ extern s_hs_builtin_signature const g_hs_clear_object_values_signature =
 	{ _hs_type_object }
 };
 
-/* [63] Sets whether the object has fixed motion.
-   Changing the setting rebuilds the object's physics component. */
+/* [63] Holds the object's physics bodies in place or lets them move again.
+   Changing this fixed motion setting rebuilds the object's physics component. */
 // @retail 0x2a1800
 void __stdcall hs_evaluate_object_physics(short function_index, long thread_index, bool initialize)
 {
@@ -2152,7 +2151,7 @@ extern s_hs_builtin_signature const g_hs_marker_child_signature =
 	{ _hs_type_object, _hs_type_string_id }
 };
 
-/* [76] The second object detaches only if the first is its current parent. */
+/* [76] Detaches the second object from the first if the first is its current parent. */
 // @retail 0x2a1cc0
 void __stdcall hs_evaluate_object_detachment(short function_index, long thread_index, bool initialize)
 {
@@ -2838,8 +2837,9 @@ inline short random_short_from_seed(dword *seed, short lower, short upper)
 	return lower + (short)(((upper - lower) * (*seed >> (long)k_random_result_shift)) >> (long)k_random_result_shift);
 }
 
-/* [110] Sets the visible permutation of a named model region.
-   An empty region name selects every region. An empty permutation name clears the selection. */
+/* [110] Selects which version of a named model region the game shows.
+   Each version is called a permutation. An empty region name selects every region.
+   An empty permutation name clears the selection. */
 // @retail 0x2a26c0
 void __stdcall hs_evaluate_object_select_region_variant(short function_index, long thread_index, bool initialize)
 {
@@ -3614,7 +3614,8 @@ extern s_hs_builtin_signature const g_hs_unit_export_alive_signature =
 };
 
 /* [193] Fades the unit's camouflage in when the boolean is true and out when it is false.
-   The fade takes the given seconds or one game tick, whichever is longer. */
+   The time for a full change is the given number of seconds or one game tick, whichever is longer.
+   A partial change takes less time. */
 // @retail 0x2a3250
 void __stdcall hs_unit_fade_camouflage(short function_index, long thread_index, bool initialize)
 {
@@ -3634,7 +3635,7 @@ extern s_hs_builtin_signature const g_hs_unit_fade_camouflage_signature =
 	{ _hs_type_unit, _hs_type_boolean, _hs_type_real }
 };
 
-/* [194, 195] Open or close a unit. */
+/* [194, 195] Request the unit's opening or closing animation. */
 // @retail 0x2a32a0
 void __stdcall hs_unit_open(short function_index, long thread_index, bool initialize)
 {
@@ -4074,7 +4075,7 @@ inline bool unit_is_player_entry_blocked(long unit_index)
 	return result;
 }
 
-/* [212] Disables a biped's turning animation while it stands still. */
+/* [212] Disables a biped's standing turn animation when the argument is true and restores it when false. */
 // @retail 0x2a3970
 void __stdcall hs_unit_disable_stationary_turn(short function_index, long thread_index, bool initialize)
 {
@@ -4356,7 +4357,8 @@ extern s_hs_builtin_signature const g_hs_seat_has_unit_signature =
 	{ _hs_type_vehicle, _hs_type_string_id, _hs_type_unit }
 };
 
-/* [225] Select the alternate camera only if the object is a unit. */
+/* [225] Selects the alternate camera for a unit when the argument is true and clears that choice when false.
+   Other objects ignore the request. */
 // @retail 0x2a3e10
 void __stdcall hs_unit_set_alternate_camera(short function_index, long thread_index, bool initialize)
 {
@@ -4571,10 +4573,9 @@ void __stdcall hs_unit_set_animation_mode(short function_index, long thread_inde
 		long unit_index = arguments[0].long_integer;
 		if (unit_index != NONE)
 		{
-			s_unit *unit = (s_unit *)object_get(unit_index);
+			s_animated_unit *unit = (s_animated_unit *)object_get(unit_index);
 			// The animation block starts at a byte offset from the unit.
-			((s_unit_animation_control *)((byte *)unit + unit->animation_control_block_offset))->next_mode =
-				arguments[1].long_integer;
+			UNIT_ANIMATION_CONTROL(unit)->next_mode = arguments[1].long_integer;
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -4780,7 +4781,8 @@ extern s_hs_builtin_signature const g_hs_units_delete_drops_signature =
 	{ _hs_type_object_list }
 };
 
-/* [248] Suppressing hit reactions also prevents damage from pushing the listed units. */
+/* [248] Disables or restores hit reactions for the listed units.
+   While reactions are disabled, damage cannot push the units either. */
 // @retail 0x2a4520
 void __stdcall hs_units_disable_hit_reactions(short function_index, long thread_index, bool initialize)
 {
@@ -5100,7 +5102,8 @@ extern s_hs_builtin_signature const g_hs_device_group_snap_signature =
 	{ _hs_type_device_group, _hs_type_real }
 };
 
-/* [262-264] A door can operate from one side only. Automatic opening and closing have separate switches. */
+/* [262-264] Set whether a door operates from one side only, opens automatically or closes automatically.
+   Each setting has its own switch. */
 // @retail 0x2a4a20
 void __stdcall hs_machine_set_one_sided(short function_index, long thread_index, bool initialize)
 {
@@ -5473,7 +5476,9 @@ extern s_hs_builtin_signature const g_hs_ai_detach_list_signature =
 	{ _hs_type_object_list }
 };
 
-/* [290] A starting location can spawn an actor, a vehicle or both. A squad or group selects whole squads to spawn. */
+/* [290] Spawns the selected AI at a starting location or in whole squads.
+   A starting location can supply an actor, a vehicle or both.
+   A squad or squad group selects whole squads. */
 // @retail 0x2a4fd0
 void __stdcall hs_ai_spawn(short function_index, long thread_index, bool initialize)
 {
@@ -5804,9 +5809,9 @@ void __stdcall hs_ai_transfer_squad(short function_index, long thread_index, boo
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		long squad_index = arguments[1].long_integer;
-		if (!(squad_index & k_ai_type_high_bits))
-			ai_transfer_to_squad(arguments[0].long_integer, squad_index & k_ai_index_value_mask);
+		long destination_ai_index = arguments[1].long_integer;
+		if (!(destination_ai_index & k_ai_type_high_bits))
+			ai_transfer_to_squad(arguments[0].long_integer, destination_ai_index & k_ai_index_value_mask);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7672,7 +7677,7 @@ extern s_hs_builtin_signature const g_hs_command_move_nearest_signature =
 	{ _hs_type_point_reference }
 };
 
-/* [391] The actor counts as moving only while following a valid path. */
+/* [391] Returns true if the current actor is following a valid path. */
 // @retail 0x2a7240
 void __stdcall hs_command_is_moving(short function_index, long thread_index, bool initialize)
 {
@@ -8017,7 +8022,8 @@ extern s_hs_builtin_signature const g_hs_command_point_fire_signature =
 	{ _hs_type_boolean, _hs_type_point_reference }
 };
 
-/* [406] A positive value overrides the actor's speed scale. Zero or a negative value releases the override. */
+/* [406] Sets or releases the actor's speed override.
+   A positive value sets the speed scale. Zero or a negative value releases the override. */
 // @retail 0x2a77d0
 void __stdcall hs_command_set_speed(short function_index, long thread_index, bool initialize)
 {
@@ -8061,7 +8067,9 @@ extern s_hs_builtin_signature const g_hs_command_throw_grenade_signature =
 	{ _hs_type_point_reference, _hs_type_short_integer }
 };
 
-/* [408, 409] A jump takes either an angle in degrees and a speed or separate forward and upward speeds. */
+/* [408, 409] Order the current actor to jump.
+   The first command takes an angle in degrees and a speed.
+   The second takes separate forward and upward speeds. */
 // @retail 0x2a78e0
 void __stdcall hs_command_jump_by_angle(short function_index, long thread_index, bool initialize)
 {
@@ -9406,7 +9414,8 @@ extern s_hs_builtin_signature const g_hs_player_reset_actions_signature =
 	_hs_type_void, 0, hs_player_reset_actions, NULL, 0
 };
 
-/* [480-487] These tests read actions recorded since the last reset. Checking an action leaves its bit set. */
+/* [480-487] Each test returns true if the game has recorded that action since the last reset.
+   Checking an action leaves its bit set. */
 // @retail 0x2a9040
 void __stdcall hs_player_has_requested_jump(short function_index, long thread_index, bool initialize)
 {
@@ -10047,8 +10056,10 @@ extern s_hs_builtin_signature const g_hs_cutscene_show_subtitle_signature =
 	{ _hs_type_string_id, _hs_type_real }
 };
 
-/* [566] Finishing a campaign map requests the next map or the main menu.
-   Only a map with an ID records progress. Multiplayer starts its finish countdown. */
+/* [566] Advances the campaign or starts the multiplayer finish countdown.
+   Only a campaign map with an ID records progress.
+   The game requests the next map or waits for the session leader to select it.
+   If no next map is available, it requests the main menu. */
 // @retail 0x2a99b0
 void __stdcall hs_game_finish(short function_index, long thread_index, bool initialize)
 {
@@ -10096,7 +10107,7 @@ extern s_hs_builtin_signature const g_hs_game_request_revert_signature =
 	_hs_type_void, 0, hs_game_request_revert, NULL, 0
 };
 
-/* [569] Only a cooperative campaign passes this test. */
+/* [569] Returns true if the current game is a cooperative campaign. */
 // @retail 0x2a9a30
 void __stdcall hs_game_is_campaign_shared(short function_index, long thread_index, bool initialize)
 {
@@ -10252,8 +10263,9 @@ extern s_hs_builtin_signature const g_hs_checkpoint_combat_check_signature =
 	_hs_type_boolean, 0, hs_checkpoint_is_combat_clear, NULL, 0
 };
 
-/* [588-591] A normal checkpoint waits up to eight seconds for safety. A script can cancel it,
-   wait indefinitely or skip safety checks. Saves wait for cutscenes to end, but the timeout keeps running. */
+/* [588-591] Request a normal checkpoint, cancel a request, wait indefinitely for safety or skip safety checks.
+   A normal request waits up to eight seconds for safety.
+   These saves wait for cutscenes to end, but the timeout keeps running. */
 // @retail 0x2a9c30
 void __stdcall hs_checkpoint_request(short function_index, long thread_index, bool initialize)
 {
@@ -10302,8 +10314,8 @@ extern s_hs_builtin_signature const g_hs_checkpoint_force_signature =
 	_hs_type_void, 0, hs_checkpoint_force, NULL, 0
 };
 
-/* [592, 593] A checkpoint is pending during the sequence or while a map save is requested.
-   The second query tests whether this tick is the one restored by the last load. */
+/* [592, 593] Report whether a checkpoint is pending or the current tick is the one restored by the last load.
+   The first query returns true while the checkpoint sequence runs or a map save is requested. */
 // @retail 0x2a9d10
 void __stdcall hs_checkpoint_is_pending(short function_index, long thread_index, bool initialize)
 {
@@ -10371,8 +10383,9 @@ extern s_hs_builtin_signature const g_hs_sound_preload_signature =
 	{ _hs_type_sound }
 };
 
-/* [597-599] Plays an impulse sound with an optional source object. The label selects playback settings.
-   The sound chooses its permutation separately. Explicit gains are converted to decibels but ignored by playback. */
+/* [597-599] Play a sound once, optionally using an object as its source.
+   The label selects playback settings. The choice of sound variation, called a permutation, is separate.
+   Explicit gains are converted to decibels but ignored by playback. */
 // @retail 0x2a9e00
 void __stdcall hs_sound_play_impulse(short function_index, long thread_index, bool initialize)
 {
@@ -10383,7 +10396,7 @@ void __stdcall hs_sound_play_impulse(short function_index, long thread_index, bo
 	{
 		sound_impulse_slot_play_permutation(arguments[0].long_integer, arguments[1].long_integer,
 			arguments[2].real_value,
-			g_sound_source_default_gain, g_sound_source_default_gain, NONE, 0);
+			g_sound_source_default_gain, g_sound_source_default_gain, NONE, k_no_duration_address);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10411,7 +10424,7 @@ void __stdcall hs_sound_play_with_gains(short function_index, long thread_index,
 		gains.first_decibels = sound_gain_to_decibels(arguments[3].real_value);
 		sound_impulse_slot_play_permutation(arguments[0].long_integer, arguments[1].long_integer,
 			arguments[2].real_value,
-			gains.first_decibels, gains.second_decibels, NONE, 0);
+			gains.first_decibels, gains.second_decibels, NONE, k_no_duration_address);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10433,7 +10446,7 @@ void __stdcall hs_sound_play_labeled_impulse(short function_index, long thread_i
 	{
 		sound_impulse_slot_play_permutation(arguments[0].long_integer, arguments[1].long_integer,
 			arguments[2].real_value,
-			g_sound_source_default_gain, g_sound_source_default_gain, arguments[3].long_integer, 0);
+			g_sound_source_default_gain, g_sound_source_default_gain, arguments[3].long_integer, k_no_duration_address);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10765,8 +10778,9 @@ extern s_hs_builtin_signature const g_hs_sound_effect_scale_signature =
 	{ _hs_type_string_id, _hs_type_real }
 };
 
-/* [621] Switching fixed motion rebuilds the vehicle's physics bodies.
-   Fixed motion bypasses the usual update for that vehicle type. */
+/* [621] Turns fixed motion on or off for the vehicle.
+   Fixed motion skips the usual physics update for that vehicle type.
+   Changing the setting rebuilds the bodies if the vehicle has a physics component. */
 // @retail 0x2aa480
 void __stdcall hs_vehicle_set_fixed_motion(short function_index, long thread_index, bool initialize)
 {
@@ -12088,7 +12102,8 @@ extern s_hs_builtin_signature const g_hs_objectives_complete_through_signature =
 	{ _hs_type_long_integer }
 };
 
-/* [753] A true argument suppresses controller feedback while leaving input available. */
+/* [753] Suppresses controller feedback when the argument is true and allows it when false.
+   Controller input remains available. */
 // @retail 0x2ab880
 void __stdcall hs_disable_controller_rumble(short function_index, long thread_index, bool initialize)
 {
@@ -12603,7 +12618,7 @@ extern s_hs_builtin_signature const g_hs_interpolators_resume_all_signature =
 	_hs_type_void, 0, hs_interpolators_resume_all, NULL, 0
 };
 
-/* [867] Moves the last interpolator looked up to 1 if its value
+/* [867] Moves the interpolator selected by the last successful lookup to 1 if its value
    is below 0.5, or to 0 otherwise. The change takes two seconds. */
 // @retail 0x2ac060
 void __stdcall hs_interpolator_toggle_last(short function_index, long thread_index, bool initialize)

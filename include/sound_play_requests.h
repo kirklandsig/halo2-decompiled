@@ -32,10 +32,11 @@ struct s_sound_label_play
 };
 CHECK_SIZE(s_sound_label_play, 0x10);
 
-/* Fills in the marker that a sound on an object follows: a node (NONE selects the first) and a position and direction
-   relative to it. holder_index is set only for a held weapon whose sound counts voices by holder
-   (_sound_definition_counts_voices_by_holder_flag). Otherwise it is NONE.
-   The caller initializes description->flags. */
+/* Fills in the marker that a sound on an object follows. The position and direction are relative
+   to the selected node. NONE selects the first node.
+   For a held weapon with _sound_definition_counts_voices_by_holder_flag, holder_index identifies
+   the carrying unit. Its weapons count as one source for the limit on simultaneous voices.
+   Otherwise holder_index is NONE. The caller initializes description->flags. */
 void __fastcall sound_marker_initialize(
 	short node_index, point3f const *position, vector3f const *direction, long tag_index, long object_index,
 	s_sound_source_description *description);

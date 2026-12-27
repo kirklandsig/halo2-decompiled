@@ -2,7 +2,8 @@
 // Computes the forces and torques the ground exerts on a vehicle for its physics step.
 // Start with vehicle_compute_ground_forces, after the vector helpers. It adds lift from the hover points, then
 // support and friction from the friction points such as wheels. It also updates the slip effects and sounds
-// and tells whether the parking brake can hold.
+// and tells whether the parking brake can hold. A marker is a named position and orientation on the model.
+// A contact is a friction point on the vehicle. Its normal points out of the ground.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -113,8 +114,8 @@ static __inline vector3f *contact_scale(vector3f const *vector, real scale, vect
 	return result;
 }
 
-/* Writes the vector from start to end to out. The callers cast whole vectors instead of naming their xyz
-   to match the original's code. */
+/* Writes the vector from start to end to out. For velocities and directions this subtracts start from end.
+   Those callers cast whole vectors instead of naming their xyz to match the original's code. */
 static inline void contact_offset(point3f const *start, point3f const *end, vector3f *out)
 {
 	real i = end->x - start->x;

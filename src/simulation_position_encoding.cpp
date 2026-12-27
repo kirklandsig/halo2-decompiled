@@ -136,7 +136,8 @@ byte simulation_positions_close(long bits, real const *first, real const *second
 }
 
 /* Writes coordinates in a reference frame that the reader knows. Each axis is limited to -10 to 10.
-   A weapon shot uses the coordinates of a node on the target object. */
+   A weapon shot sends the hit point relative to a node on the target object.
+   The receiver uses the node's current pose to recover the point in world coordinates. */
 // @retail 0x86f10
 void simulation_write_relative_position(s_bitstream *stream, long bits, real const *position)
 {

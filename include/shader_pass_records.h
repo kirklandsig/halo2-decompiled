@@ -455,7 +455,7 @@ struct s_sorted_draw_record_view
 	word index; /* Source in the draw queue. */
 	word key; /* Low word of the material tag index. */
 	byte variant; /* Material variant within the pass. */
-	byte group;
+	byte group; /* Sort group for rigid geometry, skinned geometry, effects or placed quads. */
 	word subkey;
 	word format; /* Vertex shader variant. */
 	word unknown0a;

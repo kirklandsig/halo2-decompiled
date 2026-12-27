@@ -68,7 +68,9 @@ public:
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 	virtual void describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer);
 
-	/* Write the estimate through the address in bits_address. Include 14 unit presence bits. */
+	/* Estimate the smallest update and write its bit count through the address in bits_address.
+	   Add 14 bits to the shared object estimate, one to signal the presence of each unit group.
+	   Then take the smaller estimates for the selected groups. */
 	virtual void estimate_update_bits(long entity, long pending_update, long bits_address);
 
 	/* Write the unit's placement, appearance and optional team. */
@@ -87,8 +89,9 @@ public:
 	   controllers do not conflict. Set a bit in read_flags for each group read. */
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
-	/* Return true if motion, scale, vitality, aim, battery use and camouflage agree at network precision.
-	   Clear these fields and the smoothing data in both states even on a mismatch. */
+	/* Return true if motion, scale, vitality, aim, battery use, camouflage strength and camouflage
+	   fade rate agree at network precision. Clear these fields and the smoothing data in both
+	   states even on a mismatch. Leave the camouflage active flag untouched and ignore it in the comparison. */
 	virtual bool compare_states(long first_state, long second_state, long unused);
 
 	/* Build the initial unit state and return true if the common object state can be built.
@@ -153,9 +156,9 @@ public:
 	/* Ask the current game engine for the player's initial state and always return true. */
 	virtual bool initialize_state(long data_size, short *creation, long state_size, long state);
 	/* Collect changes to the player's state and return true if a player owns the entity.
-	   flags points to the requested field mask. The game engine replaces that mask with
+	   flags_address points to the requested field mask. The game engine replaces that mask with
 	   the fields it writes. */
-	virtual bool collect_state_changes(s_entity_slot *entity, long flags, long state_size, long state);
+	virtual bool collect_state_changes(s_entity_slot *entity, long flags_address, long state_size, long state);
 
 	/* Refresh the identifier only in the slot that still refers to this entity index. */
 	virtual void on_identifier_changed(s_entity_slot *entity);

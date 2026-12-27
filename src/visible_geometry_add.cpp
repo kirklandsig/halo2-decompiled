@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Builds the renderer's list of visible geometry in g_visible_geometry.visible_geometry_entries.
    An entry is a cluster or a geometry instance of the level, or a section of an object's model.
-   A cluster is a region of the level. An instance places a copy of shared geometry in the level. */
+   A cluster is a region of the level. An instance places a copy of shared geometry in the level.
+   A render model tag defines the sections that make up an object's visible shape. Level geometry uses NONE. */
 
 #include "visible_geometry_list.h"
 #include "layout_checks.h"
@@ -34,9 +35,9 @@ __declspec(noinline) void *visible_geometry_get_section_data(short index, bool i
 // Adds a model section, cluster or geometry instance and returns its entry index or NONE.
 // Unavailable geometry can still leave a group and material recorded.
 // @retail 0x2cbf0
-short visible_geometry_add(long section_index, dword flags, long tag, dword transform_table_handle, long matrix_count,
-	short instance_or_lightmap, long region_index, s_shader_input_context *object_shader_inputs,
-	short cluster_mask_or_position, byte opacity,
+short visible_geometry_add(long section_index, dword flags, long render_model_tag_index,
+	dword transform_table_handle, long matrix_count, short instance_or_lightmap, long region_index,
+	s_shader_input_context *object_shader_inputs, short cluster_mask_or_position, byte opacity,
 	void *instance_transform, long override_material_index, real projected_diameter, long group, long group_type,
 	bool has_unbounded_bounds, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength,
 	real overlay_opacity, real depth, word sort_level, point3f const *position, real radius)
@@ -51,7 +52,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 	{
 		s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[(short)index];
 		// Pack the indices first. The section and lighting lookups fill the top three bits later.
-		entry->tag = tag;
+		entry->tag = render_model_tag_index;
 		entry->transform_table_handle = transform_table_handle;
 		entry->render_flags = (entry->render_flags & k_visible_entry_lightmap_kind_mask) | (flags & k_visible_entry_flags_mask) |
 			(((dword)matrix_count & k_visible_entry_matrix_count_mask) << k_visible_entry_matrix_count_shift);
@@ -67,7 +68,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			(sort_level & k_visible_entry_sort_level_mask);
 
 		// A depth group keeps transparent surfaces together in the draw order.
-// Every group has a type. Only material overrides set its projected bounds.
+		// Every group has a type. Only material overrides set its projected bounds.
 		long group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
 		if (group_index != k_no_depth_group)
 		{

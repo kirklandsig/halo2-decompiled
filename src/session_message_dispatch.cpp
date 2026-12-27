@@ -230,8 +230,12 @@ void __stdcall network_message_finish_leaving(c_session_message_dispatcher *hand
 	}
 }
 
-// Most of the handlers from here on only find the session named in the message and check who sent it. The session does
-// the work. A message from the host must arrive on the host's connection. A message to the host is ignored elsewhere.
+// Most of the handlers from here on find the session named in the message and check who sent it.
+// The session does the work. A message from the host must arrive on the host's connection.
+// A message to the host is ignored elsewhere.
+// Some messages contain only a session ID. For elections, clock exchanges, roster updates,
+// player additions and settings updates, the caller must supply the full message.
+// The dispatcher passes a pointer to its first field, the session ID, on to the session.
 
 // Passes the proposed successor to the session only if the message arrives on the host's connection.
 // The machines answer the proposal before the host gives up control.

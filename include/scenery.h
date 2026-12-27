@@ -56,7 +56,8 @@ void __fastcall scenery_play_default_animation(long scenery_index);
 void __stdcall scenery_unregister(long scenery_index);
 
 /* Return true if the scenery contributes surfaces to the level's collision shape.
-   The scenery must be in a cluster. Bound physics transforms suffice.
+   The scenery must be in a cluster, a section of the level. If its model has a physics model,
+   the game can bind that model to the object's current pose and the test succeeds.
    Otherwise, the test checks model parts (regions) and their versions (permutations).
    At least one region mapped to the collision model must have permutations.
    Every permutation in every mapped region must map to a collision permutation

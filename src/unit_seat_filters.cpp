@@ -24,7 +24,7 @@ enum e_squad_seat_type
 	_squad_seat_actor_mode_2 = 2, // for an actor
 	_squad_seat_zero_rank_vehicle = 3, // carries a vehicle whose ai_hazard_rank is zero (squad_board_transport_vehicles)
 	_squad_seat_nonzero_rank_vehicle = 4, // carries a vehicle of any other ai_hazard_rank
-	_squad_seat_new_vehicle_actor = 5 // for an actor. The mode that asks for this type always gets a new vehicle.
+	_squad_seat_new_vehicle_actor = 5 // for an actor. Mode 3 requires this type and requests a new vehicle.
 };
 
 enum

@@ -25,7 +25,8 @@ void online_mutelists_refresh(XONLINE_USER *users);
 void voice_start_engine(void);
 long player_slot_find_online_user(XONLINE_USER *users);
 
-/* Queues the download of a file that belongs to the game itself, so the owner stays empty. */
+/* Requests a download of a file that belongs to the game itself, so the owner stays empty.
+   The request can skip the download if it already has nondefault data. A busy request refuses it. */
 static inline void online_file_request_receive(s_pending_request *request, long controller)
 {
 	s_online_file_owner owner;

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-/* Tests points and lines against a collection of collision shapes: spheres, cylinders and prisms.
+/* Tests points and segments against a collection of spheres, cylinders and prisms.
    A prism extends a flat polygon along its normal by the given thickness.
-   Start at collision_find_deepest_penetration for points or collision_trace_shapes for lines. */
+   Start at collision_find_deepest_penetration for points or collision_trace_shapes for segments. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -438,8 +438,10 @@ bool collision_trace_cylinder(
 	return true;
 }
 
-// Returns true if the segment intersects the prism. Writes the first fraction inside the prism
-// to hit_fraction, or zero for a start inside. Even a side hit gives the plane of the outer face.
+// Returns true if the segment hits the prism and writes the fraction at first contact to hit_fraction.
+// A start inside gives zero. If the displacement along the normal has magnitude below 0.0001,
+// the start must be on or above the base and strictly below the outer face.
+// Even a side hit gives the plane of the outer face.
 // @retail 0x2466b0
 bool collision_trace_prism(
 	point3f const *start,

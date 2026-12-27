@@ -239,8 +239,9 @@ void __stdcall unit_on_creation_finished(long unit_index);
    Only controls, weapons, aim and look, seat power and damage timers contribute to that decision. */
 bool __stdcall unit_on_update(long unit_index);
 
-/* Apply the button mask for the next ticks of control input.
-   The main hand's primary fire button pulses every quarter second. Other forced buttons stay set. */
+/* Apply the forced button mask for the given number of control ticks.
+   The main hand's primary fire button pulses every quarter second. Other forced buttons stay set.
+   The gunner can still add primary fire after the pulse test. */
 void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long buttons);
 
 /* Returns true for a seat entry, exit, boarding or ejection animation.
@@ -264,7 +265,8 @@ short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, shor
    damage flags and restores regions marked for repair. */
 void __fastcall unit_revive(long unit_index);
 
-/* Write the world position of the marker on the unit's head or body. */
+/* Write the world position of the marker on the unit's head or body.
+   Both functions use the unit's first model node if the requested marker is missing. */
 void __fastcall unit_locate_head(long unit_index, point3f *position);
 void __fastcall unit_get_body_marker_position(long unit_index, point3f *position);
 
@@ -297,7 +299,8 @@ short __fastcall unit_give_grenades(long unit_index, short grenade_type, short d
 /* Returns how many grenades of a type the unit carries, or zero for type NONE. */
 short __fastcall unit_grenades_left_of_type(long unit_index, short grenade_type);
 
-/* Returns the type of grenade that the unit throws next, or NONE before a selection. */
+/* Return the currently selected grenade type, or NONE before a selection.
+   A pending change can still replace this selection before the next throw. */
 short __fastcall unit_get_selected_grenade_type(long unit_index);
 
 /* Forget the player that the host assigned to the unit if that player leaves the game. */
@@ -316,8 +319,9 @@ s_damage_object *__fastcall attached_unit_iterator_next(s_unit_child_iterator *i
 /* Delete the unit's weapons and carried equipment and clear both hand selections when the unit is removed. */
 void __stdcall unit_on_removal(long unit_index);
 
-/* Find the best seat for the unit at a vehicle and return its rank (_seat_rank_none for no seat). Write the
-   seat's owner and index, both NONE if no seat qualifies. */
+/* Find the best seat to offer the unit and return its rank, or _seat_rank_none if none qualifies.
+   A seat occupied by a friendly actor can qualify even when the unit cannot enter it yet.
+   Write the seat's owner and index, both NONE if no seat qualifies. */
 short __stdcall unit_get_enterable_seat(long unit_index, long vehicle_index, long *object_index, short *seat_index);
 
 /* Return the first slot whose weapon cannot be stowed, or NONE. */
@@ -335,8 +339,9 @@ void __fastcall unit_reset_ride_acceleration(long unit_index);
 /* Return the seat occupied by this rider, or null if it has no seat on a parent unit. */
 s_unit_seat_definition *__fastcall unit_get_seat_definition(long unit_index);
 
-/* Free the unit's hands before it takes a seat. Interrupts weapon switches, first-magazine reloads and melee,
-   requests an offhand drop and stops overlays. */
+/* Prepare the unit's hands for entering or leaving a seat.
+   Interrupt weapon switches, first-magazine reloads and the player's melee attack.
+   Request an offhand drop and stop both action overlays. The primary weapon can stay in hand. */
 void __fastcall unit_free_hands_for_seat(long unit_index);
 
 /* Fill a control state with neutral input: no buttons, no selections, and facing, aim and look forward. */
@@ -383,7 +388,8 @@ void __stdcall unit_strip_weapons(long unit_index);
    least 0.05. Cap the fade rate at limit per second, using 0.25 for a zero limit. */
 void __fastcall unit_camouflage_weaken(long unit_index, real amount, real limit);
 
-/* Tells whether the unit holds one weapon or two, and whether its seat keeps it from using them. */
+/* Record whether the unit holds a primary weapon alone or a weapon in each hand.
+   Without a primary weapon, both flags stay false. Report the seat's weapon restriction separately. */
 void __fastcall unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands);
 
 /* Ask the occupant of the boarding target seat to eject and always return false, even on acceptance.
@@ -573,10 +579,12 @@ void __fastcall unit_turn_direction_within_limits(
 	transform4x3f const *frame, vector3f *current, vector3f const *desired, real tick_seconds, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration);
 
-/* Find the target of a melee strike and apply its damage and the reaction on the attacker. Cast a five by five
-   grid of rays through the weapon's melee box. Bipeds come before other targets. Among them the one that is hit
-   at the smallest fraction of its ray wins. Unarmed boarders strike the parent. Target damage uses scale
-   clamped to 0 through 1. Suppressing it still allows impact sounds and a reaction on the attacker. */
+/* Find the target of a melee strike and handle the damage and the attacker's reaction.
+   Cast a five by five grid of rays through the weapon's melee box. Bipeds come before other targets.
+   Among bipeds, the one hit at the smallest fraction of its ray wins. Unarmed boarders strike the parent.
+   Target damage uses scale clamped to 0 through 1. An ordinary seat prevents target damage.
+   A client asks the host to apply damage for a local strike.
+   Suppressing target damage still allows impact sounds and a reaction on the attacker. */
 void __stdcall unit_strike_melee(long unit_index, long animation_name, byte suppress_target_damage, real scale);
 
 #endif

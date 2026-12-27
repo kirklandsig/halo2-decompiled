@@ -48,7 +48,7 @@
    when there are more teams than the map's entry in the level tables takes, so
    the map comes from those tables. */
 
-bool voice_player_is_speaking(long player);
+bool voice_player_is_speaking(long player_slot);
 bool voice_players_on_same_side(long player, long other);
 dword voice_get_local_player_mask(void);
 dword voice_get_player_mask(void);

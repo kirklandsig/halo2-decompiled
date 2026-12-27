@@ -130,9 +130,9 @@ bool session_description_valid(const s_session_description *description)
    The second count must cover the first, but the masks can differ.
    Scores missing from the second mask stay untouched. The decoder ignores the appearance check. */
 // @retail 0x7c110
-bool __stdcall session_description_decode(s_bitstream *stream, void *session)
+bool __stdcall session_description_decode(s_bitstream *stream, void *description_data)
 {
-	s_session_description *description = (s_session_description *)session;
+	s_session_description *description = (s_session_description *)description_data;
 	description->version = (word)bitstream_read_number(stream, k_description_version_bits);
 	description->unlisted = (short)bitstream_read_number(stream, k_description_local_key_bits);
 	description->protocol = bitstream_read_number(stream, k_description_protocol_bits);
@@ -219,9 +219,9 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
    for the roster and scores. Names occupy 32 UTF-8 bytes each. Adding one to the build numbers,
    difficulty and team indices encodes NONE as zero. */
 // @retail 0x7ba10
-void __stdcall session_description_encode(s_bitstream *stream, void *session)
+void __stdcall session_description_encode(s_bitstream *stream, void *description_data)
 {
-	const s_session_description *description = (const s_session_description *)session;
+	const s_session_description *description = (const s_session_description *)description_data;
 	char name[k_description_name_bytes];
 	// The reply sends all 32 bytes. The original leaves behind the end of the name what the stack held.
 	PORT_ONLY(memset(name, 0, sizeof(name));)

@@ -392,7 +392,8 @@ static __forceinline void unit_update_write_checked(s_bitstream *stream, dword v
 	bitstream_write_number(stream, value, bits);
 }
 
-// Writes one bit if there is room for it. The position moves on either way.
+// Writes a flag if there is room for it. The buffer must start cleared because a false flag
+// leaves the bit untouched. The position advances even if there is no room.
 static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 {
 	if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= 1 && value)

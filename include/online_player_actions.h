@@ -48,8 +48,9 @@ void __fastcall online_friend_request_block(long controller_index);
 void __fastcall online_friend_request_cancel(long controller_index);
 
 /* Starts joining the selected friend's game. The e_friend_join_mode determines what happens to the squad.
-   If the friend is playing another title, the local player sees a notice and the game skips the lobby join.
-   Does nothing unless a friend is selected. */
+   Does nothing unless a friend is selected. The friend must be online and the session must allow joining.
+   After any squad prompts, a friend playing another title causes the game to show a notice and skip
+   the lobby join. */
 void __stdcall online_friend_join_with_mode(long controller_index, long mode);
 
 /* Starts joining the selected friend with the default squad options. */

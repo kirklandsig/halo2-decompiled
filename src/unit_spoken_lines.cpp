@@ -27,7 +27,8 @@ long unit_dialogue_get_definition(long unit_index)
 	return UNIT_DIALOGUE_STATE(unit)->tag_index;
 }
 
-PRIVATE __forceinline long *unit_dialogue_definition_pointer(s_unit_record *unit)
+// Returns the address of the stored tag index so callers can bind a reference to it.
+PRIVATE __forceinline long *unit_dialogue_tag_index_pointer(s_unit_record *unit)
 {
 	return &UNIT_DIALOGUE_STATE(unit)->tag_index;
 }
@@ -38,7 +39,7 @@ long unit_dialogue_get_name(long unit_index)
 {
 	long result = 0;
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-	long const &index = *unit_dialogue_definition_pointer(unit);
+	long const &index = *unit_dialogue_tag_index_pointer(unit);
 	if (index != NONE)
 		result = DIALOGUE_DEFINITION(index)->dialogue_name;
 	return result;
@@ -52,7 +53,7 @@ long unit_dialogue_get_name(long unit_index)
 bool unit_dialogue_find_sound(long unit_index, short entry_index, long *sound_tag_index)
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-	long const &index = *unit_dialogue_definition_pointer(unit);
+	long const &index = *unit_dialogue_tag_index_pointer(unit);
 	long found = NONE;
 	bool result = false;
 	if (index != NONE)
@@ -70,6 +71,7 @@ bool unit_dialogue_find_sound(long unit_index, short entry_index, long *sound_ta
 	return result;
 }
 
+// Stores the selected dialogue tag index and caches the name from that tag.
 PRIVATE __forceinline void unit_dialogue_set_definition(long unit_index, long const &index)
 {
 	long dialogue_name = DIALOGUE_DEFINITION(index)->dialogue_name;
@@ -114,7 +116,8 @@ void unit_dialogue_choose_definition(long unit_index, long variant_name)
 }
 
 // Returns true if the unit can start the requested line and interrupt any current line.
-// Both pointers are optional. A sound_tag_index that points to a value other than NONE skips lookup.
+// Only priority 15 can start after death. Both pointers are optional.
+// A sound_tag_index that points to a value other than NONE skips lookup.
 // Otherwise a requested entry needs a sound, even if on cooldown. Without an entry the unit can start
 // a silent line. Even on refusal, sound_tag_index receives the sound or NONE and previous_output
 // receives the unit's stored previous_output. That field starts at NONE. Both callers pass NULL

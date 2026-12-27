@@ -35,6 +35,8 @@ c_havok_timing_recorder *g_havok_timing_recorder;
 
 /* Advances the physics world for one tick and requests late updates for objects with active bodies.
    A late update request marks the object's root for an update after physics if the root is active.
+   The step disables reuse of previous searches for overlapping children in collision trees.
+   The tree agents can still keep the collision agents for children that remain in the search results.
    The component listener also queues bodies that fall asleep during the step. Each one still asleep
    gets a late update request if its component remains in the world. */
 // @retail 0x1c3d30

@@ -251,8 +251,9 @@ long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool 
 	return 0;
 }
 
-// Deletes the next garbage object on the list if its time is up and no player sees it.
-// Returns the number deleted (zero or one) and sets again if more entries remain.
+// Deletes the next garbage root and its children if its time is up and no player sees it.
+// Returns one if it deletes the root and zero otherwise. Children do not add to the count.
+// Sets again if more entries remain.
 // Forced collection skips the player visibility test. Collection to limit active garbage skips inactive objects.
 // @retail 0xbf2c0
 long __stdcall garbage_delete_next_object(long level, void *buffer, long size, bool *again,
@@ -439,9 +440,9 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	return result;
 }
 
-// Checks whether an object definition's predicted resources except bitmaps are ready.
-// It requests missing geometry and vertex colors but only checks the sound cache.
-// For models it requests only the first detail level of each permutation.
+// Returns true if the predicted resources other than bitmaps are ready.
+// Requests missing geometry and vertex colors but only checks the sound cache.
+// For each version of each model part, it requests only the first detail level.
 // @retail 0xbbe90
 bool object_definition_request_without_bitmaps(long definition_index)
 {
@@ -454,7 +455,7 @@ bool object_definition_request_without_bitmaps(long definition_index)
 	return result;
 }
 
-// Reads the player, object and team that own an object.
+// Reads the player, object and team that get credit for damage this object causes.
 // @retail 0xbc190
 void object_get_owner(long object_index, s_damage_owner *owner)
 {
@@ -802,7 +803,8 @@ static __forceinline bool object_relative_has_player(s_object_common_datum *obje
 }
 
 // Returns true if the object or a descendant is a player-controlled biped or vehicle or an item
-// held by a player, or if an ancestor is a player-controlled biped or vehicle.
+// carried by one, or if an ancestor is a player-controlled biped or vehicle.
+// Carried items include stowed items.
 // The PC version also counts a root unit kept for a campaign player and everything attached to it.
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The host decides whether to keep gathering players, start the match or choose between hosting and searching again.
    Start at matchmaking_update_gathering. It checks the roster against the selected hopper (a matchmaking playlist)
-   and publishes the time left to join or start. The other members of the party follow their leader. */
+   and publishes the time left to join or start. The other members of the party follow the party host. */
 
 #include "session_property_value.h"
 #include "base_definitions.h"
@@ -45,9 +45,9 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 
 	if (party->session_mode == _network_session_mode_matchmaking_gathering)
 	{
-		/* Non-hosts follow the party leader. Losing host status on the match aborts matchmaking. */
+		/* Non-hosts follow the party host. Losing host status on the match aborts matchmaking. */
 		if (!party->is_session_host())
-			matchmaking_follow_leader(state);
+			matchmaking_follow_party_host(state);
 		else if (!match->is_session_host())
 		{
 			state->status = _matchmaking_status_match_host_lost;

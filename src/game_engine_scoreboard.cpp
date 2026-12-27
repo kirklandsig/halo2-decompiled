@@ -584,8 +584,10 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	panel->unused_header_cell.valid = false;
 
 	// List teams in rank order. Keep empty teams visible in a dimmer color.
-	// A rank is twice the number of teams or players ahead, plus one for a tie. Half of it, without the tie, plus one
-	// is the place to show.
+	// A rank is twice the count of teams or players ahead, plus one for a tie. The count stops at the first
+	// team or player behind. It can miss a better player on a tied team because the display orders tied teams
+	// by index and the rank comparison ignores that index. Divide the rank by two to drop the tie bit,
+	// then add one to get the place to show.
 	for (long team_row = 0; team_row < display.team_count; ++team_row)
 	{
 		long team = display.teams[team_row];

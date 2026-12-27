@@ -79,8 +79,10 @@ PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_compon
 	return damage_constraint_is_loosened(owning_object_index, section->constraint_type, section->constraint_index);
 }
 
-// Builds a mask with one bit for each link of the model, set if the link can hold its nodes together as one body.
-// It can if it has no constraints or at least one flagged constraint that damage has not loosened.
+// Marks the links that the body walk should consider, with one bit per link.
+// A link qualifies if it has no constraints or at least one flagged constraint that damage
+// has not loosened. The walk still checks motion and whether a constrained link has an intact
+// constraint. The intact constraint can be a different one.
 // @retail 0x1d6560
 void __stdcall physics_model_build_link_mask(s_havok_component *component, s_physics_model_owner *owner, dword *mask)
 {

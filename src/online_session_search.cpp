@@ -1011,7 +1011,8 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		search->previous_results = buffer;
 	}
 
-	// The list of rejected or tried sessions spans all queries.
+	// The search remembers sessions with failed probes and sessions the party marks as tried.
+	// A session that fails the eligibility check alone can qualify in a later query.
 	search->seen_capacity = g_network_configuration.maximum_search_result_count;
 	search->seen_buffer_size = search->seen_capacity * sizeof(XNKID);
 	{

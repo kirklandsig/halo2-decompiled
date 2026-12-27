@@ -851,8 +851,11 @@ D3DTexture *texture_cache_bitmap_get_shared_texture(s_bitmap_data *bitmap)
 /* set while a list of friends or clan members exists during a game (online_y_menu_lists.cpp) */
 bool g_texture_cache_shared_data_preferred;
 
-// Returns a resident or shared texture for a bitmap, or NULL, without starting a read. The full-size flag
-// overrides the scale, but a recent full-size hit takes priority either way.
+// Returns a resident or shared texture for a bitmap, or NULL, without starting a read.
+// The full-size flag sets the scale to zero. A recent full-size hit takes priority in every case.
+// When the cache prefers shared pixels for this format, try only those pixels unless full size is required.
+// Otherwise, look for a resident level only below minimum_scale. At or above that scale, leave the choice
+// of shared pixels to texture_cache_bitmap_fetch_texture.
 // @retail 0x12ccf0
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias)
 {

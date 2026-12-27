@@ -205,7 +205,7 @@ s_statborg *game_engine_get_statborg();
 void __fastcall game_engine_return_objective(point3f const *point, long object_index);
 
 /* Chooses teams if needed, assigns bases and updates team membership.
-   Runs only in a team game on the host or in a local game. */
+   Runs only in team games. Distributed clients leave this to the host. */
 void __fastcall game_engine_refresh_teams(void);
 
 /* Gives the teams in play the bases (team designators) of the map until none is free, starting from the team the engine
@@ -265,7 +265,8 @@ void __fastcall game_engine_request_round_state(long request);
    juggernauts. */
 bool __fastcall game_engine_player_has_motion_sensor(long player_index);
 
-/* Unlinks the object from its placement. Only the host or local game clears the placement's object. */
+/* Unlinks the object from its placement. Distributed clients clear only the object's link.
+   All other machines also clear the placement's object index. */
 void __fastcall game_engine_release_map_item(long object_index, long map_item_index);
 
 /* Adds delta to the player's statistic and, if by_team is set, to the team's too. */
@@ -278,7 +279,7 @@ short __fastcall player_shot_log_add(long player_index, byte damage_type);
 /* Tells whether no player of a team has a unit or a life left, in a team game with limited lives. */
 bool __fastcall game_engine_team_is_eliminated(long team);
 
-/* Bars the player from entering vehicles for two seconds. Runs on the host or in a local game. */
+/* Bars the player from entering vehicles for two seconds. Does nothing on distributed clients. */
 void __fastcall player_block_vehicle_entry(long player_index);
 
 /* Notes again which player owns the unit that holds an objective item. */
@@ -318,7 +319,7 @@ void __fastcall game_engine_refresh_connection_statistics(void);
 /* Rebuilds the placement list from live objects. The last object found wins a disputed placement. */
 void __fastcall game_engine_rebind_map_items(s_netgame_entry_state *entries);
 
-/* Returns the first matching placement rule or NONE. Flag and bomb share placements.
+/* Returns the index of the first matching placement rule or NONE. Flag and bomb share placements.
    Without an engine only an explicit inactive entry matches. */
 long __fastcall game_engine_type_list_find(long type, long count, short const *types);
 
@@ -344,7 +345,8 @@ void __fastcall game_engine_finish_game(void);
 /* Writes the score as a time in games that count seconds and as a number in other games. */
 void __fastcall game_engine_score_to_text(long score, word *text);
 
-/* Credits the player or team with a win, or NONE for a draw. The host or local game ends the match
+/* Credits the winning player or team with a win. Pass NONE for a draw.
+   Except on distributed clients, it requests the end of the round and starts the end-of-game countdown
    at the round or win limit, after round 32 or when finish_game is set. */
 void __fastcall game_engine_win_round(long player_or_team, bool finish_game);
 
@@ -386,7 +388,7 @@ void __fastcall game_engine_on_player_rejoined(long player_index);
 void __fastcall game_engine_update_player_speeds(void);
 
 /* Reports a hit to the game engine and requests a damage marker for the player.
-   The host or local game can queue the marker behind another activity.
+   Except on distributed clients, the marker can wait behind another activity.
    An invalid attacker index becomes NONE. */
 void __fastcall game_engine_player_take_hit(long attacker_index, long player_index, bool nonhostile);
 
@@ -394,7 +396,7 @@ void __fastcall game_engine_player_take_hit(long attacker_index, long player_ind
 void __fastcall game_engine_update_respawn_holds(void);
 
 /* Sets up a new player and tells the game engine who joined.
-   The host or local game updates team membership, clears the player's statistics and sets starting lives.
+   Except on distributed clients, it updates team membership, clears the player's statistics and sets starting lives.
    The join announcement plays only after the first second of the game. */
 void __fastcall game_engine_on_player_joined(dword player_index);
 

@@ -77,8 +77,9 @@ bool __fastcall collision_move_point_until_blocked(
 	point3f *result);
 
 /* Returns true and updates the surface and fraction only for a hit nearer than collision->t.
-   flags filters the instance. test_flags controls the BSP crossings. Only crossings between
-   two leaves marked for two-sided surfaces consult the instance's intact mask.
+   flags filters the instance. For test_flags, pass query bits 23 through 28 in positions 0 through 5.
+   These are the flags that collision_flags_to_test_flags prepares for the BSP.
+   Only crossings between two leaves marked for two-sided surfaces consult the instance's intact mask.
    The caller computes the hit point and level location. */
 bool __fastcall collision_trace_instance(
 	long instance_index, dword flags, dword test_flags, point3f const *point, vector3f const *vector,
@@ -94,9 +95,12 @@ bool __stdcall collision_gather_shapes_in_sphere(
 /* Fits a sphere in free space and returns true if at least one prism supplies a trace.
    A prism qualifies if the center projects inside its polygon or the projection lies less than
    one radius from a candidate derived from the edges in the plane of the polygon.
-   Each qualifying prism supplies a direction. Traces extend up to one radius from the center
-   in each direction, stopping at the first obstacle to give a free segment.
-   If any traces use just the outward face normal, only those traces determine the fit.
+   The chosen point is the projection if it lies inside the polygon. Otherwise it is the nearest
+   candidate to the projection. The query traces from the center toward the chosen point and away
+   from it. If the center is within 0.01 world units of that point, it traces only along the
+   outward face normal. Each trace stops at the first obstacle or at one radius.
+   The endpoints bound a free segment. For a one-way trace the center is one endpoint.
+   If any one-way traces exist, only those traces determine the fit.
    Writes the average of the free segments' midpoints to out and half the shortest length to out_radius.
    Returns false and copies the input center and radius if the radius is nonpositive or no prism qualifies. */
 bool __stdcall collision_fit_sphere_in_free_space(

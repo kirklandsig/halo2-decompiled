@@ -33,8 +33,8 @@ struct c_havok_level_surface_collection : referenced_bounds_collection
 	c_havok_level_surface_collection();
 	virtual ~c_havok_level_surface_collection();
 
-	/* The collection cannot report its child count or supply a first key.
-	   The search tree supplies the starting keys. Both calls stop at a breakpoint. */
+	/* Both calls stop at a breakpoint. The collection supplies neither a child count
+	   nor a first key. The search tree supplies the starting keys. */
 	virtual long child_count() { unsupported_query(); }
 	virtual long first_key() const { unsupported_query(); }
 

@@ -56,8 +56,8 @@ enum e_link_endpoint
 struct s_link_packet
 {
 	long endpoint_index;            /* an e_link_endpoint */
-	bool unknown04;                 /* Connection packets clear this flag. Nothing reads it. */
-	byte unknown05[3];
+	bool unused_flag;               /* Connection packets clear this flag. Nothing reads it. */
+	byte unused_bytes[3];
 	s_network_address_and_port address;
 	long payload_size;
 	byte payload[k_packet_payload_buffer_bytes];
@@ -608,7 +608,7 @@ void network_link_send_connection_packet(c_packet_link *link, long connection_in
 		}
 		else
 			packet.endpoint_index = _link_endpoint_connection;
-		packet.unknown04 = false;
+		packet.unused_flag = false;
 		if (stream)
 		{
 			packet.payload_size = stream->size_in_bytes;

@@ -499,9 +499,11 @@ struct s_actor_view
 	bool has_evaded;
 	bool uses_search_areas;
 	byte unknown3f3;
+	/* An object can supply a set of moving firing points. Passing the attachment test
+	   resets the failure count even if the set then proves unusable. */
 	long location_record_index;
 	long location_record_owner_index;
-	short location_record_update_count;
+	short location_record_failed_update_ticks;
 	short position_history_index; /* Last entry written. The next write wraps to zero at the end. */
 	s_reference_entry firing_position_history[k_firing_position_history_count];
 	s_reference claimed_firing_position; /* g_firing_position_none until the actor claims one. */
@@ -811,7 +813,8 @@ struct s_actor_view
 	short shot_delay; /* Ticks. */
 	short blocked_ticks;
 	byte special_cooldown_bytes[sizeof(short)]; /* Ticks before another special fire attempt. */
-	short remaining_vehicle_charge_attempts; /* A gunner attack also takes three vehicle charge starts before another attempt. */
+	short remaining_vehicle_charge_attempts; /* After a gunner special attack, three charge attempts with a gunner special weapon
+	                                         must pass before another special attack. Attempts without a target count. */
 	byte special_fire_flags[0x710 - 0x70c]; /* Pending special fire and barrel choices. */
 	real firing_pattern_blend;
 	union
@@ -1055,7 +1058,7 @@ CHECK_OFFSET(s_actor_view, last_vehicle_charge_time, 0x3e8);
 CHECK_OFFSET(s_actor_view, uses_search_areas, 0x3f2);
 CHECK_OFFSET(s_actor_view, location_record_index, 0x3f4);
 CHECK_OFFSET(s_actor_view, location_record_owner_index, 0x3f8);
-CHECK_OFFSET(s_actor_view, location_record_update_count, 0x3fc);
+CHECK_OFFSET(s_actor_view, location_record_failed_update_ticks, 0x3fc);
 CHECK_OFFSET(s_actor_view, claimed_firing_position, 0x418);
 CHECK_OFFSET(s_actor_view, unused_look_parameter, 0x444);
 CHECK_OFFSET(s_actor_view, unused_retreat_flag, 0x448);

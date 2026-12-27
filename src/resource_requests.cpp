@@ -165,9 +165,9 @@ bool g_resource_loading_structure_wait_requested;
 extern long g_geometry_cache_wait_frame_count;
 long g_texture_cache_wait_mode;
 
-// Starts the waits for loading that were requested, and clears the requests.
-// Outside multiplayer, loads get priority for three frames and are waited for on the last one.
-// A full wait takes precedence over a request for the structure alone.
+// Starts the requested waits for geometry and textures and clears both requests.
+// Outside multiplayer, matching loads get priority for three frames. The game waits for them
+// on the last frame. A full wait takes precedence over a request for the structure alone.
 // @retail 0x16f200
 void resource_loading_start_requested_waits(void)
 {
@@ -321,7 +321,7 @@ dword *cluster_get_closed_door_visibility(s_cluster_visibility_bits_view const *
 	return &table->bits[BIT_VECTOR_SIZE(table->cluster_count) * index];
 }
 
-/* Finds the clusters visible from the starting cluster with doors in their current positions.
+/* Finds the clusters that may be visible from the starting cluster with doors in their current positions.
    For a cluster marked as having doors, the closed-door row supplies the initial view when available.
    Open doors reveal more clusters within the starting cluster's ordinary visibility row. */
 // @retail 0x16de20
@@ -703,8 +703,9 @@ struct s_predicted_resource
 };
 CHECK_SIZE(s_predicted_resource, 8);
 
-// Requests the resources predicted by a tag and reports whether they are ready.
-// Ordinary textures can finish loading later. Sound requests only check the cache.
+// Requests the resources selected by the mode and returns true if all the geometry, lighting
+// and sound checks pass. Ordinary textures can finish loading later. Lightmap bitmaps count
+// toward the result. Sound requests only check the cache.
 // @retail 0x16e5e0
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode)
 {
@@ -971,11 +972,11 @@ void structure_bsp_build_instance_shapes(long tag_index)
 
 	for (i = 0; i < definition->instance_definition_count; i++)
 	{
-		s_structure_instance_definition *instance = &definition->instance_definitions[i];
+		s_structure_instance_definition *instance_definition = &definition->instance_definitions[i];
 
-		if (instance->bsp.surface_count > 0)
+		if (instance_definition->bsp.surface_count > 0)
 		{
-			collision_bsp_construct_shapes(instance->shape_storage, &instance->bsp);
+			collision_bsp_construct_shapes(instance_definition->shape_storage, &instance_definition->bsp);
 		}
 	}
 }
@@ -1372,9 +1373,10 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 }
 
 /* Updates each local view and, outside cutscenes, predicts resources from its final position.
-   A reset requests all resources of potentially visible clusters. Later frames skip bitmaps and request
-   the camera's cluster and potentially visible unseen clusters reached through portals starting
-   from clusters seen in the last draw. */
+   The first update after a reset requests all resources of the camera's cluster and of clusters
+   that may be visible from it. Later updates skip bitmaps and request the camera's cluster and
+   potentially visible unseen clusters reached through portals starting from clusters seen in
+   the last draw. A cutscene skips these requests but still uses up the reset. */
 // @retail 0x16f280
 void __stdcall camera_observer_update_all(real elapsed_seconds)
 {

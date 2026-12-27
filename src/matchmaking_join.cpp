@@ -32,14 +32,14 @@ PRIVATE inline bool network_session_has_join_target(c_network_game_session *sess
 	return has_target;
 }
 
-// Requests entry to the leader's chosen match for the players on this machine.
+// Requests entry to the party host's chosen match for the players on this machine.
 // The party must be live and have a destination. Any open match must have a session key
 // so the machine can compare its ID with the destination. The machine closes any other match first.
 // It skips the request if it is already in the chosen match or has no local players.
 // The party must have a session key when the machine copies its ID into the request.
-// The leader arranges places for the whole party, so followers leave their levels and ratings at NONE.
+// The party host arranges places for the whole party, so followers leave their levels and ratings at NONE.
 // @retail 0x71e00
-void matchmaking_follow_leader(c_session_state *context)
+void matchmaking_follow_party_host(c_session_state *context)
 {
 	c_network_game_session *party = context->owner->party_session;
 	c_network_game_session *match = context->owner->match_session;
@@ -113,7 +113,7 @@ void matchmaking_follow_leader(c_session_state *context)
 // A match that is starting or in play leads to the game. A finished match leads to the postgame screen.
 // If there is nothing to enter and no change of state is pending, the party host asks the match to start.
 // This machine must host the match too, or matchmaking ends. Other party members keep following
-// the leader while they wait.
+// the party host while they wait.
 // @retail 0x71d70
 bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state)
 {
@@ -138,7 +138,7 @@ bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state
 		{
 			// Never read. The original keeps this copy on its stack wherever a host test fails.
 			volatile long unused_state = party_state;
-			matchmaking_follow_leader(state);
+			matchmaking_follow_party_host(state);
 		}
 	}
 	return advanced;
@@ -146,7 +146,7 @@ bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state
 #pragma inline_depth(255)
 
 // Returns true when the party host switches to waiting for the match to start or resumes searching.
-// The host waits for every party player to appear in the match roster. The others follow the leader.
+// The party host waits for every party player to appear in the match roster. The others follow the party host.
 // If the match disappears or the transfer times out, the host resumes searching.
 // If the active search still has a result for this match with a measured round trip time,
 // the host marks it as seen so the search skips it.
@@ -186,7 +186,7 @@ bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 			}
 		}
 		else
-			matchmaking_follow_leader(state);
+			matchmaking_follow_party_host(state);
 	}
 	return advanced;
 }
@@ -221,7 +221,7 @@ bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state
 					advanced = true;
 				}
 				else
-					matchmaking_follow_leader(state);
+					matchmaking_follow_party_host(state);
 			}
 			else
 			{

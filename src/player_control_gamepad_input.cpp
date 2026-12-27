@@ -330,12 +330,12 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 
 		/* Several actions can share a button. The masks block them separately.
 		   A blocked action keeps its frame count and hold time at zero. */
-		word buttons_awaiting_release = control_state->blocked_until_release & control_state->blocked_buttons;
-		if (buttons_awaiting_release)
+		word actions_awaiting_release = control_state->blocked_until_release & control_state->blocked_buttons;
+		if (actions_awaiting_release)
 		{
 			for (long action_index = 0; action_index < (long)k_gamepad_action_count; ++action_index)
 			{
-				if ((buttons_awaiting_release & (1 << action_index)) && !mapped_input.button_frame_count[action_index])
+				if ((actions_awaiting_release & (1 << action_index)) && !mapped_input.button_frame_count[action_index])
 				{
 					control_state->blocked_buttons &= ~(1 << action_index);
 					control_state->blocked_until_release &= ~(1 << action_index);

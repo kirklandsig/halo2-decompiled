@@ -165,7 +165,8 @@ public:
 
 	/* Write queued fragments to a numbered packet and return true if a fragment does not fit.
 	   The writer rolls back a fragment if it would leave too little room for the end marker
-	   and reserved_bits for the other streams. Set has_error if even the first one fails to fit.
+	   and reserved_bits. Those bits cover the later clients and the padding flag.
+	   Set has_error if even the first fragment fails to fit.
 	   An unnumbered packet carries no fragments and returns false. */
 	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
 

@@ -57,9 +57,9 @@ bool __fastcall network_link_add_route(
    The loop skips that replacement, so some connections can stay open. */
 void __fastcall network_link_close_connections(c_packet_link *link);
 
-/* Updates the connections in route order and closes one whose machine cannot be reached. A connection that closes
-   can bring the last route into its slot. The loop skips that connection's update and can clear its
-   host_unreachable flag without closing it. */
+/* Updates connections in route order and closes each one it visits if its route reports an unreachable host
+   and the connection is still open. Closing a connection can move the last route into its slot.
+   The loop skips the replacement's update and can clear its host_unreachable flag without closing it. */
 void __fastcall network_link_update_connections(c_packet_link *link);
 
 /* Sends the gateway's packet without a connection. The packet can contain several messages.

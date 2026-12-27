@@ -1193,8 +1193,8 @@ selected:
 	}
 }
 
-/* Shows the title of the game that the target player is in, either a player or a friend. The text stays empty if
-   the target has no ID or the game is unknown. */
+/* Shows the title of the game the selected player or friend is playing. The text stays empty if the
+   player ID or title ID is missing. If the title lookup fails, the text shows "?". */
 // @retail 0x22e001
 void __stdcall parse_target_player_game_title_name(long text_token, word *buffer)
 {

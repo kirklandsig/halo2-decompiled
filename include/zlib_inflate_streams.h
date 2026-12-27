@@ -68,7 +68,9 @@ enum
 	_block_codes
 };
 
-/* The stream passes opaque to both memory callbacks. Size is in bytes per element. */
+/* The stream passes opaque to both memory callbacks. The allocator reserves count times size bytes.
+   Usually size gives the bytes per element. For the decoding tables, count gives the bytes per entry
+   and size gives the number of entries. */
 typedef void *(__stdcall *block_allocate)(void *opaque, long count, long size);
 typedef void (__stdcall *block_free)(void *opaque, void *address);
 

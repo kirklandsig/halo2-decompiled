@@ -339,8 +339,9 @@ __forceinline bool saved_game_file_create_directory(const s_saved_game_file *fil
 	return XCreateSaveGame(root, name, CREATE_NEW, k_saved_game_no_flags, path, k_saved_game_path_capacity) == ERROR_SUCCESS;
 }
 
-// Returns true if it creates the new directory and reserves space for the main save.
-// On success it records the directory in the file's location before the worker copies the auxiliary file.
+// Returns true if it creates the new directory and reserves space for the main save's data.
+// The reservation excludes the signature. On success it records the directory in the file's location
+// before the worker copies the auxiliary file.
 // @retail 0x2ad020
 bool saved_game_file_copy_create(s_saved_game_file *file)
 {

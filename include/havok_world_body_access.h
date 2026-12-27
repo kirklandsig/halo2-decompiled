@@ -10,7 +10,8 @@ class c_havok_body_pair_filter;
 struct s_havok_agent_dispatcher;
 struct s_havok_pair_filter_view;
 
-/* When an island (a group of bodies simulated together) wakes, it restores collision pairs.
+/* These fields let the island listener rebuild missing collision handlers when an island wakes.
+   An island is a group of bodies simulated together. It keeps the pairs when it releases their handlers.
    filter_object decides which pairs may collide. The table in collision_input selects their handlers.
    The separate body pair filter selects pairs for a search for the time of first contact. */
 class c_havok_collision_world_view

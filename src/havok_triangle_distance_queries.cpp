@@ -298,8 +298,9 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 	weights.terms[1] = k_havok_triangle_weight_sum_with_margin - u - v;
 	weights.terms[2] = v + k_havok_triangle_weight_margin;
 	weights.terms[3] = k_havok_triangle_weight_margin;
-	int const inside = _mm_movemask_ps(_mm_cmplt_ps(g_havok_zero_vector, weights.vector)) & s_triangle_corner_tables::k_all_corner_weights;
-	if (inside == s_triangle_corner_tables::k_all_corner_weights)
+	int const passing_weight_mask = _mm_movemask_ps(_mm_cmplt_ps(g_havok_zero_vector, weights.vector)) &
+		s_triangle_corner_tables::k_all_corner_weights;
+	if (passing_weight_mask == s_triangle_corner_tables::k_all_corner_weights)
 	{
 		__m128 const normal = havok_triangle_distance_cross3(edge_to_corner_0, edge_to_corner_2);
 		// The original stores the cross product before replacing it with the unit normal.
@@ -321,7 +322,7 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 
 	// A negative entry selects two endpoints. Adding 8 gives the index into the corner table.
 	// They form one edge unless the entry is -1, which selects corner 0 twice.
-	int index = g_triangle_corner_tables.choices[inside];
+	int index = g_triangle_corner_tables.choices[passing_weight_mask];
 	if (index < 0)
 	{
 		index += s_triangle_corner_tables::k_weight_mask_count;

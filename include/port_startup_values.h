@@ -1,5 +1,7 @@
-/* Values that the original's start-up code stores, for the PC version. The files that define these variables leave them
-   out, so without this header the PC version would run with zeros. view_limits.cpp includes it, once in the program. */
+/* Sets the PC version's startup values for variables that the original initializes at startup.
+   The files that define the variables omit these assignments. Without them the affected values
+   stay zero. This header defines the objects that make the assignments, so only view_limits.cpp
+   includes it. */
 
 #ifndef PORT_STARTUP_VALUES_H
 #define PORT_STARTUP_VALUES_H
@@ -92,7 +94,8 @@ struct c_detail_distance_initializer
 };
 static c_detail_distance_initializer initialize_detail_distances;
 
-/* The response of a projectile to a material that has none, nor any of its parents: it detonates.
+/* Sets the fallback response for a projectile that hits a material for which neither the material
+   nor any of its parents supplies a response. The projectile detonates.
    The three effect references have an effect group and no tag index. Everything else is zero. */
 struct c_default_response_initializer
 {

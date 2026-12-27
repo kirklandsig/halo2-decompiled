@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// The game wraps moving bodies in swept shapes whose bounds follow the motion of the body.
-// havok_component_enable_body_sweep decides which bodies need the test.
-// havok_shape_build_swept_tree wraps their shapes to cover the space crossed in one tick.
+// Builds swept collision shapes to cover the space a body crosses in one tick.
+// havok_component_enable_body_sweep decides which bodies get swept shapes.
+// havok_shape_build_swept_tree builds them and sets their speed thresholds.
+// Collision queries later check whether the body moves fast enough to use the sweep.
 #include "physics_model_shapes.h"
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"

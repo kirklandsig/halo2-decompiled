@@ -1,5 +1,6 @@
 /* Campaign options, squad settings and online menus share list rows, images and player previews.
-   The campaign menu reads the save header before resuming. Notifications show who sent a message. */
+   The campaign menu reads the save header before resuming. Notifications show who sent a message.
+   The online sign-in screen also uses the connection probe declared here. */
 
 #ifndef SETTINGS_AND_OPTIONS_SCREENS_H
 #define SETTINGS_AND_OPTIONS_SCREENS_H

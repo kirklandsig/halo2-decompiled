@@ -471,8 +471,10 @@ PRIVATE __forceinline void loop_location_clear(s_sound_source_location *location
 	location->spatial.compressed_forward = vector3d_compress(g_real_math_up3d);
 }
 
-// Gets a loop's position, scale, gain and spatialization mode from its source. The references to copies of locals are
-// written this way to match the original's code.
+// Gets a loop's position, scale, gain and spatialization mode from its source.
+// The caller must set explicit control and the scale for an ambient loop before its first update.
+// Without explicit control, the code looks up an object to get the scale.
+// The references to copies of locals are written this way to match the original's code.
 // @retail 0x18cbc0
 void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location)
 {
@@ -497,7 +499,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 			location->spatial.location.leaf_index = NONE;
 			long bsp_index = sound->type == _object_looping_sound_ambient ? sound->bsp_index : NONE;
 			// Set location->attenuates_across_portals so doors can dampen the sound.
-			// Write only the high byte of the location flags.
+			// Only the high byte is written. Assigning the word bit field changes the generated code.
 			((byte *)&location->flags)[1] |= (long)(1 << (_sound_location_attenuates_across_portals_bit - CHAR_BIT));
 			location->spatial.location.bsp_index = bsp_index;
 		}

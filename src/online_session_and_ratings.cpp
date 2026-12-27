@@ -1438,7 +1438,8 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 	{
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; ++i)
 		{
-			// Only players with an account of their own whose rating in this hopper is known count.
+				// Report only active players on a team who have their own online account
+				// and a known level and rating in this hopper.
 			const s_match_player_rating_entry *player = &collection->players[i];
 			if (!player->active || player->properties.team == NONE ||
 				(RATED_PLAYER_USER_FLAGS(player) & k_user_guest_number_mask))

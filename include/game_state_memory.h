@@ -123,9 +123,10 @@ void __fastcall game_state_write_next_copy(void);
 void __fastcall game_state_restore_selected_save(dword revert_flags);
 
 /* Reads the saved game for this profile file index. A compatible header resets the network session.
-   If the running game and saved BSP match after the switch, the game rebinds local players and writes
-   a checkpoint. The console does this even if the subsequent full read fails. The port requires a
-   successful full read before checking the header. */
+   If the running game's options match, the game switches to the saved part of the level (the structure BSP).
+   If the headers then match, the game rebinds local players and writes a checkpoint.
+   The console does this even if the full read fails. The port requires a successful full read
+   before checking the header. */
 void __fastcall game_state_load_from_profile(long profile_index);
 
 /* Restores a game from a core file. Appends .bin to name and looks in d:\core unless given an absolute

@@ -209,11 +209,11 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 	s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
 
 	// An enemy named in the report has exclusive claim to the kill.
-	short reported_slot = NONE;
+	short reported_damage_source_index = NONE;
 	bool consider_other_attackers = true;
 	if (reported_player != NONE && game_is_team_hostile((short)victim_team, (short)reported_team))
 		consider_other_attackers = false;
-	short credited_slot = NONE;
+	short credited_damage_source_index = NONE;
 	real most_damage = -FLT_MAX;
 	s_unit_damage_source *record;
 	short i;
@@ -226,7 +226,7 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 		if (player_index == NONE)
 			continue;
 		if (player_index == reported_player)
-			reported_slot = i;
+			reported_damage_source_index = i;
 		else
 		{
 			if (!consider_other_attackers)
@@ -238,22 +238,22 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 		// The unsigned cutoff excludes all normal hit times during the first six seconds.
 		if ((dword)record->time > (dword)credit_cutoff && record->amount > most_damage)
 		{
-			credited_slot = i;
+			credited_damage_source_index = i;
 			most_damage = record->amount;
 		}
 	}
 
 	// Only a valid damage source can set the threshold for assists.
-	if (credited_slot == NONE)
-		credited_slot = reported_slot;
+	if (credited_damage_source_index == NONE)
+		credited_damage_source_index = reported_damage_source_index;
 	bool kill_uncredited = false;
 	real assist_threshold = 0.0f;
 	long assist_count = 0;
 	long betrayal_assist_count = 0;
-	if (credited_slot != NONE)
+	if (credited_damage_source_index != NONE)
 	{
-		s_unit_damage_source const *selected_record = &unit->damage_sources[credited_slot];
-		damage_code = unit->damage_codes[credited_slot];
+		s_unit_damage_source const *selected_record = &unit->damage_sources[credited_damage_source_index];
+		damage_code = unit->damage_codes[credited_damage_source_index];
 		if (datum_get_inlined(g_player_records, selected_record->player_index))
 		{
 			killer = selected_record->player_index;

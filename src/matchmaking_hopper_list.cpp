@@ -250,7 +250,7 @@ bool matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams || hopper->type == _matchmaking_hopper_type_teams_party_limits;
 }
 
-// True when a party can form a team of its own.
+// Returns true when the rules give each party within the specified size limits a team of its own.
 // @retail 0x001934d0
 bool matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper)
 {

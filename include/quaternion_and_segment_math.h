@@ -65,8 +65,10 @@ real __fastcall point_to_segment_distance_squared(
 	point3f const *point, point3f const *segment_start, vector3f const *displacement);
 
 /* Returns 1 if the segments come within radius of each other, otherwise 0.
-   Exactly one radius counts except in the endpoint sphere tests. Those tests require
-   a start inside the sphere or entry before the far end. The vectors run from start to end.
+   The vectors run from start to end. If a closest point on either infinite line lies
+   beyond an end of its segment, the test centers a sphere of the given radius on that end.
+   The other segment must start inside the sphere or enter it before its far end.
+   Exactly one radius counts except in these sphere tests.
    If the squared length of the vectors' cross product is below 0.0001, the test uses averaged
    projections that can overestimate the separation. This can happen even for short segments
    at right angles. */

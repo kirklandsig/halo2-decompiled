@@ -55,7 +55,8 @@ __declspec(noinline) void __stdcall sound_playback_stop(long sound_index, long r
 void sound_driver_stop_all_channels(void);
 void looping_sounds_delete_all(void);
 
-/* Clears is_active_for_tag on the active looping sound for each tag before a load or at map end.
+/* Clears the selection that lets scripts address a looping sound by tag before a load or at map end.
+   Several instances can play the same sound. Clearing is_active_for_tag leaves playback alone.
    The flags argument is unused. */
 void __stdcall object_looping_sounds_before_load(dword flags);
 

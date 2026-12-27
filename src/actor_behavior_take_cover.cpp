@@ -947,7 +947,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 			if (actor->location_record_index != NONE)
 				dynamic_firing_points_detach_actor(actor_index);
 			actor->location_record_owner_index = NONE;
-			actor->location_record_update_count = 0;
+			actor->location_record_failed_update_ticks = 0;
 		}
 	}
 	return result;
@@ -1033,7 +1033,8 @@ union s_cover_search_workspace
 // Searches for cover and returns true if the actor sets a goal for a pose or adopts a firing position.
 // The search can include markers on a nearby object.
 // A peeking unit keeps its pose and skips the history update. Otherwise the unit leaves its cover
-// pose if it has one and remembers any firing position it claims.
+// pose if it has one. Before the search, the actor remembers the firing position it already claims,
+// if any.
 // @retail 0x1acb50
 bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state *state)
 {

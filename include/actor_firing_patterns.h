@@ -28,7 +28,7 @@ struct s_combat_blend_values
 {
 	real firing_rate; /* Primary shots per second. An effective rate below 0.0001 selects continuous fire. */
 	real tracking_fraction; /* Fraction of target movement applied to the aim point. */
-	real lead_fraction; /* Fraction of predicted travel during the shot. */
+	real lead_fraction; /* Fraction of the target's predicted movement during the projectile's flight added to the aim point. */
 	real origin_radius; /* Initial miss distance before the angle limits apply. */
 	real origin_angle; /* Maximum tilt from the sideways axis. */
 	real minimum_return_length;

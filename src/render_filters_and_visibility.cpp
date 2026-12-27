@@ -195,8 +195,9 @@ void shader_state_reset(s_render_reset_state *state)
 	}
 }
 
-// Fills the textures of the shader state from the bitmaps of the material: tag, frame and detail bias. A
-// material without a bitmap gets the default one of the render globals.
+// Copies the tag, frame and detail bias of material bitmaps into the material's texture slots.
+// The range selects entries in fixed_value_targets. Each entry names a source bitmap and a
+// destination texture slot. A missing bitmap gets the default from the render globals.
 // @retail 0x16f60
 void shader_state_load_bitmaps(s_render_reset_state *state, word const *range)
 {
@@ -1497,9 +1498,11 @@ PRIVATE __forceinline void configure_filter_textures(long const &source)
 	}
 }
 
-// Blurs a picture along lines through its center. Each pass doubles the sampling distance.
-// When low and high differ, the sampling distance grows from zero at radius low to its full
-// value at radius high. The radius runs from zero at the center to one at the middle of an edge.
+// Blurs a picture along lines through its center. The radius argument sets the sample spread.
+// On the first pass the outer samples move by 0.01666 times radius times the distance to the
+// center, one toward the center and one away. Each pass doubles the spread.
+// low and high measure position in the picture, from zero at the center to one at the middle
+// of an edge. When they differ, the spread scales from zero at low to its full value at high.
 // The passes draw to target and alternate in turn. An alternate of NONE reuses source.
 // Copies the result to output unless output is NONE. Returns the target holding the result.
 // @retail 0x21360

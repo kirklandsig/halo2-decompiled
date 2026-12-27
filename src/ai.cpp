@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The AI keeps shared state for each map, tracks campaign players and creates actors from character tags.
    A character tag holds behavior settings for a kind of actor and can inherit settings from a parent tag.
-   Start at ai_allocate_game_state and ai_reset_map_state for map setup and cleanup.
+   Start at ai_allocate_game_state for storage, ai_reset_map_state for map setup
+   and ai_dispose_from_old_map for cleanup.
    Nearby teammates form a clump and share records of known objects called props.
    The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint
    or respawn and which actors and squads to discard.
@@ -135,7 +136,7 @@ inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_
 	capsule->object_index = object_index;
 }
 
-// Clear player and unit assignments and cancel seat reservations.
+// Free all AI player slots and cancel seat reservations.
 // @retail 0x1c7fe0
 inline void ai_players_reset(void)
 {
@@ -270,7 +271,7 @@ void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *dire
 {
 	if (g_ai_shared_state->active)
 	{
-		s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
+		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 		if (unit->actor_index != NONE)
 			actor_record_impulse(unit->actor_index, direction, shake);
 	}
@@ -914,6 +915,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		real range;
 
 		// Only consider hostile references to units still under player control.
+		// The threat test uses the same lookup for weapons and units. Only units have controlling_player.
 		target = &((s_ai_prop *)g_props->data)[node->prop_index & k_record_pool_index_mask];
 		if (!target->is_player_controlled || !target->is_hostile ||
 			((s_unit_record *)ai_threat_object_get(target->object_index))->controlling_player == NONE)
@@ -1230,7 +1232,7 @@ long __stdcall actor_create(long definition_index)
 			actor->uses_search_areas = 0;
 			actor->location_record_index = NONE;
 			actor->location_record_owner_index = NONE;
-			actor->location_record_update_count = NONE;
+			actor->location_record_failed_update_ticks = NONE;
 
 			// The history walk uses a separate base to match the original's code.
 			// The first insertion advances the index to zero.
@@ -1482,7 +1484,7 @@ void ai_refresh_prop_teams(void)
 		prop_iterator.next = actor_get(iterator.actor_index)->first_prop_ref_index;
 		while ((node = actor_next_prop(&prop_iterator)) != NULL)
 		{
-			s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(node->object_index);
+			s_unit_record *object = UNIT_RECORD_AT(node->object_index);
 			s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & k_record_pool_index_mask];
 			s_prop_view_fields *view = prop_node_view(node);
 			target->team = object->team;

@@ -1195,8 +1195,10 @@ void c_virtual_keyboard_screen::clear_if_selected()
 	}
 }
 
-/* Deletes the selected text, or without a selection the character to the left of the cursor. The cursor sound
-   plays even at the start of the string. */
+/* Deletes the selected text or the character to the left of the cursor.
+   If the initial text exceeds the insertion limit and the cursor is beyond that limit,
+   Backspace cuts the text to the limit and moves the cursor one place left.
+   The cursor sound plays even at the start of the string. */
 // @retail 0x238a05
 void c_virtual_keyboard_screen::backspace()
 {

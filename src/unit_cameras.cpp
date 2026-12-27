@@ -197,7 +197,9 @@ struct s_view_path_tag
 
 CHECK_SIZE(s_view_path_tag, 0x8);
 
-/* Each key gives the camera's position relative to the unit and its orientation there. */
+/* Each key gives the camera's position as an offset and its orientation there.
+   Aim assistance measures the offset from the unit's eye. The player's following camera
+   measures it from the eye or the vehicle's center of mass. */
 struct s_camera_track_key
 {
 	point3f position;

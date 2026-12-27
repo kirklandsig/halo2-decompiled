@@ -73,7 +73,8 @@ void unit_leave_seat_by_mode(long unit_index, short mode);
 
 /* Loads the units of the list into free, compatible seats on the vehicle and its variant children and
    returns the number of accepted entries. A rider with a parent requests immediate exit before each attempt.
-   Both load and unload use the scenario filter range from unit_seat_is_allowed, or NONE for all seats. */
+   Both load and unload take a range of scenario seat filters. The low 16 bits give the first filter
+   index and the high 16 bits give the count. NONE allows all seats. See unit_seat_is_allowed. */
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index);
 
 /* Request normal exits and return the number accepted. */

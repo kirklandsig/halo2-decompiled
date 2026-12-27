@@ -14,7 +14,10 @@ union vector3f;
    minimum-speed arc. For a falling projectile, range sets the requested flight time scale.
    The solver can use it to lower the launch speed. For other shots on foot, use the
    actor's horizontal position and the supplied origin's height.
-   Flight time is in seconds and speed in world units per second. */
+   Flight time is in seconds and speed in world units per second.
+   For an arc, distance_out gives launch speed times flight time. Straight aim gives
+   the distance from the firing point to the target.
+   is_linear_out is false whenever the ballistic solver runs, even if it aims straight. */
 bool __fastcall actor_aim_weapon_barrel(
 	long actor_index, long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
 	bool high_arc, vector3f *direction, real *flight_time_out, real *distance_out,

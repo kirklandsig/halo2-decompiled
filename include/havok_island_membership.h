@@ -57,8 +57,11 @@ struct s_havok_queued_entity_pair;
 
 HAVOK_GROWABLE_ARRAY(s_havok_active_island_list, c_havok_body_group_merge_view *);
 
-/* The first island takes the bodies, actions, constraints and collision pairs of the second.
-   The world removes the second island from the active list. havok_world_merge_islands returns the first island. */
+/* havok_world_merge_islands moves the second island's bodies, actions, constraints and collision
+   pairs into the first island and returns the first island. The world removes the second island
+   from the active list and deletes it. If both arguments name the same island, nothing changes.
+   havok_world_flush_island_merges looks up the current islands of each queued pair of bodies.
+   It skips pairs already in one island, merges the others and clears the queue. */
 class c_havok_island_merger
 {
 public:

@@ -184,9 +184,9 @@ struct s_rgb24
 	byte r, g, b;
 };
 
-// Finds the stream of baked vertex colors or returns null if the colors are unavailable. Sets its byte offsets
-// to the first vertex of the instance or of the selected model section. An instance, a placed copy of a mesh,
-// has one run of vertices, an object one per section.
+// Finds the stream of baked vertex colors or returns null if the colors are unavailable.
+// Sets the stream's byte offsets to the first vertex to read. An instance, a placed copy of a mesh,
+// has one first vertex. An object's run record gives a separate first vertex for each model section.
 // @retail 0xd35a0
 s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap *lightmap, bool instance, long section_index)
 {
@@ -1203,7 +1203,9 @@ bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, col
 }
 
 // Writes the lightmap color at a collision or black and always returns false.
-// The decal creation code therefore never uses the color.
+// The triangle lookup leaves object_index uninitialized. lightmap_sample_triangle reads the
+// lightmap only if that field happens to equal NONE. Otherwise the color stays black.
+// The decal creation code never uses the color because this function returns false.
 // @retail 0xd47d0
 bool __stdcall lightmap_get_collision_color(s_collision_test_result const *hit, color3f *out)
 {

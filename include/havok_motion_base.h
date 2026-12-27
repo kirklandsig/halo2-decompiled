@@ -224,7 +224,8 @@ public:
 	virtual void set_mass(float mass);
 	virtual void havok_motion_set_inverse_mass(float new_inverse_mass);
 
-	/* Each inertia query writes three padded columns. inertia returns the matrix in body coordinates. */
+	/* Write the body's inertia matrix into out as three padded columns.
+	   inertia uses the body's axes. inertia_in_world_space uses the world axes. */
 	virtual void inertia(__m128 *out) const = 0;
 	virtual void inertia_in_world_space(__m128 *out) const = 0;
 

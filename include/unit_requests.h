@@ -165,12 +165,12 @@ struct s_unit_request
 			point2f facing;
 			byte immediate;
 		} vertical;
-		/* mode is the pose code stored in the unit's action block. state_name names the
-		   animation mode in which the unit tries the entry animation. */
+		/* mode is the pose code stored in the unit's action block. animation_mode_name selects
+		   the mode in which the unit tries _animation_enter, then _animation_idle. */
 		struct
 		{
 			long mode;
-			long state_name;
+			long animation_mode_name;
 		} named_pose;
 		/* Smash the target ahead (0), to the left (1) or to the right (2). */
 		struct
@@ -239,7 +239,7 @@ CHECK_OFFSET(s_unit_request, vertical.facing, 0x10);
 CHECK_OFFSET(s_unit_request, vertical.immediate, 0x18);
 CHECK_OFFSET(s_unit_request, takeoff.immediate, 0x4);
 CHECK_OFFSET(s_unit_request, named_pose.mode, 0x4);
-CHECK_OFFSET(s_unit_request, named_pose.state_name, 0x8);
+CHECK_OFFSET(s_unit_request, named_pose.animation_mode_name, 0x8);
 CHECK_OFFSET(s_unit_request, obstacle.mode, 0x4);
 CHECK_OFFSET(s_unit_request, obstacle.mode_byte, 0x4);
 CHECK_OFFSET(s_unit_request, obstacle.target_index, 0x8);

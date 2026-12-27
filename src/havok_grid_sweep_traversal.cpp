@@ -70,7 +70,8 @@ struct s_havok_sweep_tree_shape
 	c_havok_sweep_collection *collection;
 };
 
-// Each leaf inherits its placement from the target body.
+// Each leaf inherits the target body's placement. This is the address of the motion
+// record that supplies the body's transform.
 struct s_havok_sweep_target_body
 {
 	s_havok_sweep_tree_shape *holder;

@@ -17,10 +17,13 @@
    box, 3 to 5 on the second). face_sign points from the first center toward the second.
 
    For edges, havok_box_select_contact_feature starts with the two axis numbers in
-   kind and second_edge_key. The signs of the directions in the point fields select
-   the corners. The search replaces both axis numbers with packed edge keys.
-   For a new edge pair the distance test replaces first_point with the closest point on
-   the first edge and sets normal in that box's frame. second_point keeps its direction. */
+   kind and second_edge_key. The point fields give the direction toward the second
+   box in each box's frame. Its signs select the first edge's starting corner.
+   The opposite signs select the second edge's starting corner. The search replaces
+   both axis numbers with packed edge keys.
+   For a new edge pair the distance test replaces first_point with the closest point
+   on the first edge. It sets normal in the first box's frame, pointing from the
+   second box toward the first. second_point keeps its direction. */
 struct s_havok_box_contact_candidate
 {
 	__m128 first_point;

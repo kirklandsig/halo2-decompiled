@@ -1,6 +1,6 @@
-/* Walks over the units that ride on a unit, and reads or sets single things of a unit: where it aims, the
-   ammunition of its weapons, the sound of its animation, how much it boosts, and how recently its other hand
-   fired. */
+/* Visits a unit's riders and reads or changes individual parts of its state.
+   These include aim, assignments received in unit updates, weapon ammunition,
+   animation sounds, boost strength and how recently the other hand fired or failed to fire. */
 
 #ifndef UNIT_ACCESSORS_H
 #define UNIT_ACCESSORS_H

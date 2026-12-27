@@ -719,8 +719,8 @@ static inline char *string_copy(char *destination, char const *source, long coun
 	return destination;
 }
 
-// Fills in a clan member from what the online service reports. Of the status flags only the clan invitations
-// are set here; friends_lists_update_presence adds the others.
+// Fills a clan list entry from a roster record or an invitation sender's details.
+// Sets only the clan invitation flags. friends_lists_update_presence adds the other status flags.
 // @retail 0x1a4336
 void clan_list_entry_set(s_friend_player *player, s_online_player const *source, long list_index)
 {
@@ -1278,8 +1278,8 @@ bool __stdcall clan_member_compare(void const *a, void const *b, void const *con
 	if (flags_b & k_friend_received_game_invite_flags)
 		b_invites_to_game = true;
 
-	bool user_invited_a = (bool)((flags_a >> _friend_flag_sent_clan_invite_bit) & 1);
-	bool user_invited_b = (bool)((flags_b >> _friend_flag_sent_clan_invite_bit) & 1);
+	bool a_has_outgoing_clan_invite = (bool)((flags_a >> _friend_flag_sent_clan_invite_bit) & 1);
+	bool b_has_outgoing_clan_invite = (bool)((flags_b >> _friend_flag_sent_clan_invite_bit) & 1);
 	bool a_invited_user = (bool)((flags_a >> _friend_flag_received_clan_invite_bit) & 1);
 	bool b_invited_user = (bool)((flags_b >> _friend_flag_received_clan_invite_bit) & 1);
 	bool a_online = (bool)(player_a->status_flags_low_byte & k_friend_is_online_flag);
@@ -1299,15 +1299,15 @@ bool __stdcall clan_member_compare(void const *a, void const *b, void const *con
 			goto done;
 		}
 	}
-	/* those whom the user invited */
-	else if (user_invited_a || user_invited_b)
+	/* players with a pending invitation from the clan */
+	else if (a_has_outgoing_clan_invite || b_has_outgoing_clan_invite)
 	{
-		if (user_invited_a && !user_invited_b)
+		if (a_has_outgoing_clan_invite && !b_has_outgoing_clan_invite)
 		{
 			result = true;
 			goto done;
 		}
-		if (user_invited_b && !user_invited_a)
+		if (b_has_outgoing_clan_invite && !a_has_outgoing_clan_invite)
 		{
 			result = false;
 			goto done;

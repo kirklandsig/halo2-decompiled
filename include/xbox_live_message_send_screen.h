@@ -105,7 +105,8 @@ public:
 	virtual screen_load_proc get_load_proc();
 
 	c_xbox_live_message_send_list list;
-	/* Set by send, even if no send task starts. */
+	/* Set by send even if the draft block is missing or no task starts.
+	   Rejecting an empty plain message leaves this flag clear. */
 	bool send_attempted;
 	byte unknowna4d[3];
 	/* The calling menu sets this e_message_send_opener for group messages. */

@@ -16,8 +16,9 @@
 #include <stddef.h>
 #include "cache_file_record.h"
 
-/* The path is empty for an unused slot. The loader stores the header as bytes.
-   The copy worker needs its own typed layout to match the original code. */
+/* Gets the map file path from a cache slot's header. The path is empty for an unused slot.
+   The loader stores the header as bytes. The copy worker needs its own typed layout to match
+   the original code. */
 #define cache_file_map_path(index) (((s_copy_header_view const *)g_cache_file_table.files[index].header)->map_file_path)
 
 // Stops the active copy by sending it to cleanup.

@@ -411,7 +411,8 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 			{
 				long hopper_index = player_slot_get_last_playlist((*controller)->controller_index);
 
-				// The player stays in the current sessions if the map block cannot be read.
+				// Read the playlist's maps and game variants from disk before leaving either session.
+// If the read fails, the player stays in both sessions.
 				if (matchmaking_hopper_read_map_block(hopper_index, &block))
 				{
 					session_lobby_leave_both(true);

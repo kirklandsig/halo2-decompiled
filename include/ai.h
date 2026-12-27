@@ -55,7 +55,7 @@ extern short g_ai_event_audible_source_cluster; /* Source of the cached hearing 
 extern byte *g_visibility_query_buffer;
 extern bool g_visibility_query_buffer_borrowed;
 
-/* Clear player and unit assignments and cancel seat reservations. */
+/* Free all AI player slots and cancel seat reservations. */
 void __fastcall ai_players_reset(void);
 
 /* Gives a player a free record in the AI. It does so only in the campaign. */

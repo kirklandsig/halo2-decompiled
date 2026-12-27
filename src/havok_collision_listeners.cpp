@@ -1,8 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 // Havok listeners update game objects as contacts change and bodies wake or fall asleep.
 // A physics component links each object to its rigid bodies.
-// on_contact_added handles a new contact. When a body sleeps, on_entity_deactivated saves
-// the positions and velocities of the bodies its game object still has in the world.
+// on_contact_added handles a new contact. When a body sleeps, on_entity_deactivated checks
+// whether its component is in the world. If so, it saves the positions and velocities of
+// every body in the component.
 // An island is a group of bodies that wake and sleep together. A collision agent finds contacts
 // for one pair. on_island_deactivated releases agents for pairs involving fixed bodies.
 // on_island_activated tries to rebuild missing agents.

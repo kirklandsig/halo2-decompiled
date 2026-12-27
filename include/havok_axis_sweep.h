@@ -250,7 +250,7 @@ public:
 	/* Replace out with world bounds for every entry, including grid boxes and the sentinel. */
 	virtual void havok_sweep_get_all_bounds(s_havok_aabbs *out);
 
-	/* Read the current box number through the owner index and return its world bounds. */
+	/* Write the owner's world bounds to bounds. Read the current box number through index. */
 	virtual void havok_sweep_get_owner_bounds(long const *index, s_havok_bounds *bounds);
 
 	/* Append matching owner pairs with a null first owner for the query box. */

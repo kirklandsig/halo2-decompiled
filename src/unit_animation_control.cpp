@@ -607,8 +607,9 @@ bool unit_animation_allows_layer(long unit_index, long bit)
 }
 
 // Bends the unit's limbs so that its markers meet the paired markers of another object, by a weight from 0
-// to 1. The pairs come from the animation graph, for the unit's mode and weapon class with uses_weapon_class,
-// else for the mode alone. Only the first pair whose two markers both exist counts for each node.
+// to 1. A marker is a named point and orientation on a model. The pairs come from the animation graph,
+// for the unit's mode and weapon class with uses_weapon_class, else for the mode alone.
+// Only the first pair whose two markers both exist counts for each node.
 // @retail 0x113980
 void __stdcall unit_animation_pull_limbs_to_object(long object_index, long target_index, bool uses_weapon_class, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
@@ -680,7 +681,7 @@ bool unit_animation_base_is_unfinished(long unit_index)
 }
 
 // Returns true if the name matches either action overlay's set or the requested base set.
-// The base channel must have a clip, but the graph can supply a different set.
+// Only a match on the base set requires a base clip. The graph can supply a different set.
 // @retail 0x114040
 bool unit_animation_is_playing_name(long unit_index, long name)
 {
@@ -1683,10 +1684,10 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 	return result;
 }
 
-// Tells whether the base animation can change to the requested set now. The set that plays decides first, then
-// a listed action overlay can override the result. Players can interrupt on the relevant channel's event 4 or
-// when weapon timers expire, depending on the set. For some sets the caller decides whether the unit may
-// return to idle.
+// Returns true if the base animation can change to the requested set now. The current base request
+// decides first, even if the graph supplies a different clip. A listed action overlay can override
+// the result. Players can interrupt on the relevant channel's event 4 or when weapon timers expire,
+// depending on the set. For some sets the caller decides whether the unit may return to idle.
 // @retail 0x1103a0
 bool __stdcall unit_animation_can_change_to(long unit_index, long requested, bool allow_idle)
 {
@@ -2069,10 +2070,10 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 									else
 									{
 										if (k_real_epsilon > lowered_weight)
-									{
-										raised_weight = 1.0f;
-										lowered_weight = 0.0f;
-									}
+										{
+											raised_weight = 1.0f;
+											lowered_weight = 0.0f;
+										}
 										if (raised_weight > k_real_epsilon && aim_pose_has_effect(raised_weight, angles_centered))
 											raised_channel.sample_aiming(angles.i, angles.j, raised_weight, node_mask, node_count, transforms);
 									}
@@ -2410,8 +2411,8 @@ void unit_eyes_look_at_target(long unit_index, dword const *node_mask, long node
 			long local_player_index = players_first_active_local_player();
 			if (local_player_index == NONE)
 				return;
-			// The view is NULL without a loaded structure. The position is its first field, so the test below
-			// still works.
+			// The view is NULL without a loaded structure. Its first field is position, so the original
+			// machine code leaves target_point null in that case. C++ does not guarantee this behavior.
 			target_point = &camera_observer_player_get_view_state(local_player_index)->position;
 		}
 		if (target_point)
@@ -2554,8 +2555,8 @@ static inline bool animation_channel_running(c_animation_channel const *channel)
 
 // Advances the unit's animations one tick and returns true for an advancing fade, a running
 // multi-frame base clip, an unfinished base after a change attempt, a running overlay or activity
-// in the sound layer or channel blend. Fades and the last two layers can count even when the
-// animation state is frozen.
+// in the sound layer or channel blend. The sound layer moves the lips. The channel blend fades
+// between 13 named poses. Fades and these two layers can count even when the animation state is frozen.
 // Advances the fades and reads the request, then advances the base animation and handles its events.
 // The action that ends can choose what plays next. After trying the change, advances the overlays,
 // sound layer and channel blend. The header describes animation_request at k_animation_request_words.
@@ -2754,7 +2755,8 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 			}
 		}
 	}
-	// A missing base or the end of a nonrepeatable set forces a change even without a new request.
+	// A missing base or the end of a nonrepeatable set forces an attempt to change the base
+	// even without a new request. The attempt can fail or leave the base unchanged.
 	bool has_base_animation = unit_channel_has_animation(&state->channels[_animation_channel_base]);
 	bool is_change_requested = false;
 	bool is_change_forced = false;

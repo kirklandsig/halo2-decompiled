@@ -176,7 +176,7 @@ static inline void point3d_add_scaled_vector(point3f const *point, vector3f cons
 // @retail 0x22e3cd
 void c_ui_widget::update(dword time)
 {
-	bool restart = false;
+	bool start_idle_animation = false;
 	bool dispose;
 
 	if (animation.keyframe_count > 0 && animation.cycle_time > 0 &&
@@ -193,7 +193,7 @@ void c_ui_widget::update(dword time)
 		dispose = false;
 
 		// Advance one keyframe per elapsed interval. At either end, finish a screen transition
-		// or follow the widget's loop mode. Reverse playback repeats the restart test and jumps
+		// or follow the widget's loop mode. Reverse playback repeats the idle animation test and jumps
 		// in each case to match the original's code.
 		while (time >= next_time)
 		{
@@ -207,27 +207,27 @@ void c_ui_widget::update(dword time)
 				{
 					break;
 				}
-				restart = type == _ui_widget_screen && ((playback_flags & (1 << _animation_opening_bit)) ||
+				start_idle_animation = type == _ui_widget_screen && ((playback_flags & (1 << _animation_opening_bit)) ||
 					(playback_flags & (1 << _animation_closing_bit)));
 				switch (animation.loop_mode)
 				{
 				case _animation_loop_none:
 					frame = animation.keyframe_index;
-					if (restart)
+					if (start_idle_animation)
 					{
 						goto finished_advancing;
 					}
 					goto commit_frame;
 				case _animation_loop_repeat:
 					frame = animation.keyframe_count - 1;
-					if (restart)
+					if (start_idle_animation)
 					{
 						goto finished_advancing;
 					}
 					goto commit_frame;
 				case _animation_loop_back_once:
 					frame = animation.keyframe_index;
-					if (restart)
+					if (start_idle_animation)
 					{
 						goto finished_advancing;
 					}
@@ -235,7 +235,7 @@ void c_ui_widget::update(dword time)
 				default:
 					animation.direction = -animation.direction;
 					frame = animation.keyframe_index;
-					if (restart)
+					if (start_idle_animation)
 					{
 						goto finished_advancing;
 					}
@@ -250,7 +250,7 @@ void c_ui_widget::update(dword time)
 				{
 					break;
 				}
-				restart = type == _ui_widget_screen && ((playback_flags & (1 << _animation_opening_bit)) ||
+				start_idle_animation = type == _ui_widget_screen && ((playback_flags & (1 << _animation_opening_bit)) ||
 					(playback_flags & (1 << _animation_closing_bit)));
 				switch (animation.loop_mode)
 				{
@@ -270,7 +270,7 @@ void c_ui_widget::update(dword time)
 					break;
 				}
 			}
-			if (restart)
+			if (start_idle_animation)
 			{
 				break;
 			}
@@ -356,7 +356,7 @@ finished_advancing:
 	{
 		word playback_flags = animation.kind_flags;
 		dispose = (playback_flags & (1 << _animation_closing_bit)) && type == _ui_widget_screen;
-		restart = type == _ui_widget_screen && ((playback_flags & (1 << _animation_opening_bit)) ||
+		start_idle_animation = type == _ui_widget_screen && ((playback_flags & (1 << _animation_opening_bit)) ||
 			(playback_flags & (1 << _animation_closing_bit)));
 	}
 	// Only a screen at the root of the tree can queue itself for removal.
@@ -368,7 +368,7 @@ finished_advancing:
 	{
 		window_manager_queue_screen_removal((c_ui_screen *)this);
 	}
-	else if (restart)
+	else if (start_idle_animation)
 	{
 		start_animation(_widget_animation_idle);
 	}
@@ -396,7 +396,8 @@ void c_ui_widget::delete_children()
 	}
 }
 
-// Starts an animation from its definition, after the definition's delay.
+// Sets the widget's animation from its definition and schedules the first step for the end of the delay.
+// An update before then can finish a screen transition immediately.
 // @retail 0x22e89c
 void c_ui_widget::set_animation(s_ui_transition_state *definition)
 {
@@ -462,8 +463,8 @@ c_ui_widget *c_ui_widget::find_child(long type, short index, bool recursive)
 	return result;
 }
 
-/* Takes the topmost parent for a screen without checking its type.
-   A widget without a parent has none, unless it is a screen. */
+/* Returns the topmost parent as a screen without checking its type.
+   With no parent, a screen returns itself and any other widget returns NULL. */
 // @retail 0x22eeee
 c_ui_screen *c_ui_widget::get_screen()
 {
@@ -844,7 +845,8 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		if (type > _widget_animation_open_on_return)
 		{
 			/* The closing and idle masks are 2 and 4 respectively. */
-			animation->kind_flags = (type > _widget_animation_close) * 2 + 2;
+			animation->kind_flags = (type > _widget_animation_close) * (1 << _animation_closing_bit) +
+				(1 << _animation_closing_bit);
 		}
 		else
 		{
@@ -1021,7 +1023,7 @@ void list_remove_all(s_list_head *list)
 	}
 }
 
-// Adds a node at the end of a list. The node must not be in another one.
+// Adds a node at the end of a list. The node must be free of all lists, including this one.
 // @retail 0x22f0b7
 void list_append(s_list_head *list, s_list_node *node)
 {
@@ -1402,8 +1404,9 @@ PRIVATE void widget_delegates_invoke(s_list_head *list)
 	}
 }
 
-// Runs the item's handlers when it gains focus. Before calling them, it starts the skin's focus animation
-// on the item and its children unless the item is opening or closing.
+// Runs the item's focus handlers even if the window rejects the focus request.
+// Before calling them, it starts the skin's focus animation on the item and its children
+// unless the item is opening or closing.
 // @retail 0x24ac80
 void c_ui_list_entry::on_focus()
 {
@@ -1435,7 +1438,8 @@ void c_ui_list_entry::on_focus()
 
 // Starts the skin's focus-loss animation on the item and its children when the item loses focus.
 // An item that is opening or closing keeps its animation.
-// The first item gets an empty animation if its last animation step was at most a millisecond ago.
+// The first item gets an empty animation if its initial delay ended or its last keyframe step
+// occurred at most one millisecond ago.
 // @retail 0x24ad0b
 void c_ui_list_entry::on_focus_lost()
 {

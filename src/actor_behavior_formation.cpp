@@ -535,7 +535,8 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 }
 
 // Gathers candidates of the same behavior class from the scripted group or, by default, the actor's
-// squad. Returns the number added. The leader sends invitations afterward.
+// squad. Returns the number added. The leader sends invitations only if at least two candidates
+// join the list. Otherwise the leader leaves the formation.
 // @retail 0x1b1d90
 short __stdcall actor_behavior_formation_gather_candidates(long actor_index, long joint_index, s_slot *slot, long request_address)
 {

@@ -211,7 +211,8 @@ void havok_world_create()
 
 	// The low five bits of a body's filter key select its collision layer. NONE enables all
 	// 32 layers here. Each exclusion disables a pair of layers in both directions.
-	// Movable crates use layer 4 for body levels up to 1, 3 for levels 2 to 4 and 5 for higher levels.
+	// The highest body level in a movable crate group selects its layer.
+	// Levels up to 1 select layer 4, levels 2 to 4 select layer 3 and higher levels select layer 5.
 	// Fixed crates use layer 1. Layer 2 overrides the normal layer. Creatures use layer 15.
 	// Machines use layers 6 to 8, bipeds 9 to 11 and vehicles 12 or 14.
 	// Layer 13 ignores layers 2 and 4 and all three biped layers, but nothing in the source puts a body on it.

@@ -409,7 +409,8 @@ bool actor_try_evade_sideways(long actor_index)
 			goto done;
 		point2f heading;
 		real alignment;
-		// Only flying characters consider the target's elevation.
+		// Characters with the flying flag include elevation in the alignment test.
+		// That flag also sets is_flying, so the later clearance test rejects the dodge.
 		if (character_general_settings_get(actor->character_index)->flags & k_character_flying_flag)
 		{
 			alignment = dot3f(&view->direction_to_object, &actor->forward);

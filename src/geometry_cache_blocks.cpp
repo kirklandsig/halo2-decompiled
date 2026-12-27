@@ -276,6 +276,7 @@ struct s_pending_block
 CHECK_SIZE(s_pending_block, 8);
 
 s_record_pool *g_geometry_cache_requests;
+// Millisecond deadline. A full request list sets it 30 seconds ahead only after the old deadline passes.
 dword g_geometry_cache_requests_full_time;
 
 // Returns true only for a block already linked and still in the cache. Other valid blocks can enter

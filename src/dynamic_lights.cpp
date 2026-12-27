@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The dynamic lights: how they are made for the scenario, for object attachments and for effects, how their
-   place, color and radius follow their object, which clusters (regions) of the level they reach, and the shape
-   and the projections from which they are drawn. The partition lists the lights that reach each cluster.
+/* Creates and updates lights for the scenario, object attachments and effects. A light can follow
+   its object in position, color and radius. The partition lists the lights that reach each cluster
+   (region) of the level. The renderer uses the light's shape for drawing and its projections to
+   find the clusters visible from the light.
    A marker gives a position and orientation on a model where a light can attach.
    Start at lights_advance_tick, near the end. For drawing, lights_update_distance_fades adjusts
    brightness and shadows for the camera and light_submit_lens_flare queues flares and beams. */
@@ -98,7 +99,7 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 #undef LIGHT_FADE_RATIO
 }
 
-enum { k_light_limit = 350, k_light_cluster_limit = 512 };
+enum { k_light_limit = 350 };
 
 // Empties the light pool and the cluster partition and resets the light globals.
 // Declared noinline to match the original's code: the caller keeps a separate call.
@@ -110,7 +111,7 @@ void lights_reset()
 {
 	data_make_valid_inlined(g_lights);
 	g_light_globals->is_rendering_enabled = true;
-	memset(g_light_visibility_clusters.cluster_first_data_references, 0xff, k_light_cluster_limit * sizeof(long));
+	memset(g_light_visibility_clusters.cluster_first_data_references, 0xff, k_maximum_clusters * sizeof(long));
 	data_make_valid_inlined(g_light_visibility_clusters.cluster_references);
 	data_make_valid_inlined(g_light_visibility_clusters.data_references);
 	g_light_globals->is_switched_on = false;
@@ -903,7 +904,7 @@ void light_compute_bounding_sphere(long light_index)
 	light_get_shape(light_index, &shape);
 	if ((short)shape.kind == _light_kind_sphere)
 	{
-		// The sphere must reach as far as either color.
+		// Use the larger color radius unless the second color is disabled. Then use the primary radius alone.
 		real radius = (definition->flags & k_light_without_second_color_flag) ? shape.sphere.primary_color_radius :
 			(shape.sphere.primary_color_radius > shape.sphere.secondary_color_radius ?
 				shape.sphere.primary_color_radius : shape.sphere.secondary_color_radius);
@@ -1563,11 +1564,12 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
 	byte *data = g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_light_settings const *definition = (s_light_settings const *)data;
 	long result = NONE;
-	bool permitted = g_current_game->game_type == k_light_game_type_5 || g_current_game->game_type == k_light_game_type_4;
-	bool limited = definition->game_type_restriction == k_light_restricted_to_types_4_and_5;
+	bool game_type_allows_restricted_lights = g_current_game->game_type == k_light_game_type_5 ||
+		g_current_game->game_type == k_light_game_type_4;
+	bool light_is_restricted = definition->game_type_restriction == k_light_restricted_to_types_4_and_5;
 	if ((data[(long)offsetof(s_light_settings, flags_low)] & k_light_is_only_a_flare_flag) && definition->lens_flare_index == NONE)
 		goto done;
-	if (!permitted && limited)
+	if (!game_type_allows_restricted_lights && light_is_restricted)
 		goto done;
 	result = record_pool_allocate(g_lights);
 	if (result != NONE)

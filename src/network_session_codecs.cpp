@@ -2,8 +2,8 @@
 /* What the session sends to other machines as a stream of bits. Each kind has a writer and a reader:
    game_variant_encode and game_variant_decode for the game rules, player_properties_encode and
    player_properties_decode for a player's profile, matchmaking_session_encode and matchmaking_session_decode
-   for the host's reply to a matchmaking probe. matchmaking_session_rate_players finds which parties the
-   reply invites and network_session_choose_best_host supplies its bandwidth estimates.
+   for the host's reply to a matchmaking probe. matchmaking_session_rate_players finds which party sizes
+   can join. network_session_choose_best_host supplies the bandwidth estimates for the reply.
    The functions at the start of the file belong to the transport. They cache addresses, request secure
    connections and manage the pool of quality of service probes, which measure the connection to a host. */
 
@@ -747,7 +747,7 @@ void network_session_choose_best_host(long current_host, const s_network_session
 	{
 		const s_session_member *member = &membership->members[i];
 		// The first four bytes of member_latency form a mask of the machines the member can reach.
-		// It includes the member itself, so one that reaches everybody has all the bits.
+		// It includes the member itself and peers with probe results, so a full mask covers the roster.
 		// The session stores the report as bytes. session_local_users.cpp writes the mask as
 		// s_session_member_latency::member_mask.
 		if ((!g_network_configuration.is_strict_nat_restricted ||
@@ -1029,15 +1029,15 @@ static inline long ratings_party_spread(s_matchmaking_hopper *hopper)
 static inline long adjusted_player_level(s_session_summary *summary, long player_index, long hopper_index)
 {
 	// Keep the separate pointer for the original compiler's inline expansion.
-	const s_session_summary *ratings = summary;
-	long level = ratings->hopper_levels[player_index];
+	const s_session_summary *roster = summary;
+	long level = roster->hopper_levels[player_index];
 	long result = level;
 	if (level != NONE)
 	{
 		s_matchmaking_hopper *hopper = matchmaking_hopper_at(hopper_index);
 		if (hopper_index)
 		{
-			long highest = session_summary_get_party_highest_level(summary, ratings->party_indices[player_index]);
+			long highest = session_summary_get_party_highest_level(summary, roster->party_indices[player_index]);
 			if (highest != NONE)
 				// The repeated lookup matches the original code.
 				result = level > matchmaking_hopper_lowest_matched_level(highest, hopper) ?
@@ -1193,8 +1193,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					result = false;
 			}
 
-// When parties fill some but not all teams, advertise only party sizes that can fill a remaining team.
-// A nonzero group_mask keeps matchmaking_update_gathering from starting the match.
+			// When parties fill some but not all teams, advertise only party sizes that can fill a remaining team.
+			// A nonzero group_mask keeps matchmaking_update_gathering from starting the match.
 			out->add_mask = out->group_mask = 0;
 			if (matchmaking_hopper_has_party_teams(hopper) && party_team_count > 0 &&
 				party_team_count < matchmaking_hopper_get_team_count(hopper))

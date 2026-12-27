@@ -3,6 +3,7 @@
    camera_spectator_on_update. The director flies freely or follows a script. The game never selects
    the orbit mode defined here. The spectator watches a dead player or another target. */
 
+#include "angles.h"
 #include "object_kinds.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -17,6 +18,7 @@
 #include "globals.h"
 #include "data_array.h"
 #include "object_iterator.h"
+#include "object_regions.h"
 #include "effects.h"
 #include "slot_handler.h"
 
@@ -342,7 +344,7 @@ long camera_spectator_find_scenery(void)
 	state.iterator.object_index = NONE;
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
-		if (((s_object_common_datum *)state.object)->parent_index == NONE &&
+		if (state.object->parent_index == NONE &&
 			((s_object_common_datum *)state.object)->location.cluster_index != NONE)
 			result = state.iterator.object_index;
 	}
@@ -358,8 +360,6 @@ long camera_spectator_find_scenery(void)
 
 /* This much time left prevents both automatic advance and a skip with A. */
 #define k_spectator_never k_real_max
-
-#define k_two_pi_radians 6.2831855f
 
 /* The move to a new target takes this long and starts this far from it. */
 #define k_spectator_blend_seconds 3.f
@@ -397,7 +397,7 @@ void camera_spectator_initialize(s_camera_spectator_state *spectator, long local
 	spectator->position = *position;
 	spectator->field_of_view = g_camera_default_fov;
 	spectator->distance = camera_spectator_random_range(k_spectator_least_distance, k_spectator_greatest_distance);
-	spectator->yaw = camera_spectator_random_range(0.f, k_two_pi_radians);
+	spectator->yaw = camera_spectator_random_range(0.f, k_radians_per_turn);
 	spectator->pitch =
 		(real)(-(double)camera_spectator_random_range(k_spectator_least_pitch, k_spectator_greatest_pitch));
 	spectator->blend_seconds = k_spectator_blend_seconds;
@@ -553,7 +553,8 @@ PRIVATE __forceinline dword camera_spectator_target_is_biped(s_object_common_dat
 	return (1u << object->object_type) & (dword)k_object_biped_flag;
 }
 
-// Tests the fatal fall bit after the caller has identified a biped.
+// Returns true if the biped has the flag for a fatal fall or a kill volume.
+// The caller must first identify the object as a biped.
 PRIVATE __forceinline bool camera_target_has_fall_flag(s_object_common_datum const *object)
 {
 	return (bool)(((dword)((s_biped_record const *)object)->biped_flags >> _biped_fatal_fall_checked_bit) & 1);
@@ -591,9 +592,10 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 }
 
 // Builds the spectator's view from a distance and decides when to change targets.
-// After enough camera updates since the first sign of a fatal fall, the camera stays in place
-// and looks at the falling target. The target timer keeps running while the game is paused.
-// During a pause only the A button can skip a target that is still there.
+// Once the fall counter reaches its limit, each update looks at the target from the previous
+// camera position. The counter starts when the biped's fatal fall or kill volume flag is set.
+// The target timer keeps running while the game is paused. During a pause only the A button
+// can skip a target that is still there.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
 {

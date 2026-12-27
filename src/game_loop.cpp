@@ -217,9 +217,9 @@ static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 }
 
 // Applies the next simulation update and runs the game subsystems if the tick is running.
-// Even a stopped simulation applies updates. In synchronous play the host sends the whole update
-// to clients. In distributed play the host sends player and actor controls. Clients send nothing here.
-// Only running ticks advance the clock.
+// Even a stopped simulation applies updates. In synchronous play the host sends the update
+// to clients but keeps the running flag and actor controls local. In distributed play the host
+// sends player and actor controls. Clients send nothing here. Only running ticks advance the clock.
 // @retail 0x137fe0 standard
 void game_loop_tick(void)
 {

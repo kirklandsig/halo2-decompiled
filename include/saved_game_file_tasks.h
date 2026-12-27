@@ -41,8 +41,9 @@ bool __fastcall saved_game_file_read_begin(
 s_saved_game_file *__fastcall saved_game_file_new(
 	s_saved_game_file *file, long file_index, const s_saved_game_file_location *location);
 
-/* Initializes and returns file for a rename. Keeps the old directory in the ID and copies up to
-   k_saved_game_name_length characters of display_name. Supply k_saved_game_copy_chunk_size bytes in buffer.
+/* Initializes and returns file for a rename. The old directory serves as the file ID while the location
+   changes to the new directory. Copies up to k_saved_game_name_length characters of display_name.
+   Supply k_saved_game_copy_chunk_size bytes in buffer.
    The worker sets *lock_free when the copy finishes or fails. */
 s_saved_game_file *__fastcall saved_game_file_new_from_id(
 	s_saved_game_file *file, long file_index, const wchar_t *display_name,

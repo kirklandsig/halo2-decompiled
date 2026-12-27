@@ -12,8 +12,10 @@ struct s_projectile_response_bounds
 	real upper;
 };
 
-// What shots of one kind do when they hit a material, from the projectile tag. The material can offer a second
-// response for a particular range of impact angles and speeds.
+// Describes how a projectile reacts to a material, as specified in the projectile tag.
+// Both response fields use e_projectile_response in projectiles.cpp. The first gives the usual
+// action, such as detonating or bouncing. The second can replace it for a range of impact
+// angles and speeds, subject to the chance and the kind of object hit.
 struct s_projectile_material_response
 {
 	word flags;

@@ -1447,6 +1447,8 @@ void c_territories_game_engine::build_mode_update(dword *flags, long state_size,
 // Places a flag with the holder's colors and emblem at the territory marker.
 // Returns the flag's object index or NONE if the marker is missing or creation fails.
 // The territory number identifies this flag in the list of objectives.
+// Both flag operations pass the appearance bytes in s_player_datum as an s_player_appearance
+// so the color lookup can read the four palette indices.
 // @retail 0x2c0980
 long territory_create_item(long player_index, long territory)
 {

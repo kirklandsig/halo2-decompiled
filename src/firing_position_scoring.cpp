@@ -658,8 +658,9 @@ void __stdcall firing_position_score_inspection_range(
 	}
 }
 
-// Scores places to search for a lost target. A short approach earns 5 points, or 1 when
-// following a leader. The bonus falls to zero over the second half of the travel range.
+// Scores positions for finding a lost target or following a leader.
+// A short approach earns 5 points when searching and 1 when following a leader.
+// The bonus falls to zero over the second half of the travel range.
 // With a target point, it scores distance and any requested match to a preferred direction.
 // The visited-area check flags positions in areas already searched and all dynamic positions.
 // @retail 0x25e800
@@ -976,7 +977,8 @@ void __stdcall firing_position_score_area_proximity(
 	}
 }
 
-// Gives up to 8 for being near the target, 0 from 20 units on.
+// Gives up to 8 points for a short route from the target to the candidate.
+// The bonus falls to zero at a route length of 20 units.
 // @retail 0x25ed60
 void __stdcall firing_position_score_target_proximity(
 	long actor_index,
@@ -1205,13 +1207,13 @@ void __stdcall firing_position_score_weapon_range(
 					projection = dot3f(direction, &offset);
 					if (projection > 0.f)
 					{
-						vector3f closest;
+						vector3f perpendicular_offset;
 						real negative_projection = 0.f - projection;
 
-						closest.i = direction->i * negative_projection + offset.i;
-						closest.j = direction->j * negative_projection + offset.j;
-						closest.k = negative_projection * direction->k + offset.k;
-						real length_squared = length_sq3f(&closest);
+						perpendicular_offset.i = direction->i * negative_projection + offset.i;
+						perpendicular_offset.j = direction->j * negative_projection + offset.j;
+						perpendicular_offset.k = negative_projection * direction->k + offset.k;
+						real length_squared = length_sq3f(&perpendicular_offset);
 
 						if (nearest_squared > length_squared)
 						{
@@ -1988,9 +1990,9 @@ static __forceinline short target_sight_type(point3f const *origin, short origin
 	return rating;
 }
 
-// Rates the view from the candidate to the target. Only search type 5 without a leader reverses
-// the test, looking from the actor's head to the candidate's predicted standing aim point.
-// That test reports blocked without a trace if the approach is at least 6 units long.
+// Rates the view from the candidate to the target. Only a search for a lost target
+// reverses the test. It looks from the actor's head to the candidate's predicted
+// standing aim point. It reports blocked without a trace if the approach is at least 6 units long.
 // @retail 0x25f7b0
 void __stdcall firing_position_classify_visibility(
 	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *candidate)

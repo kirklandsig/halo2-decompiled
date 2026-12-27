@@ -22,8 +22,8 @@
 #include "layout_checks.h"
 #include "object_looping_sound_playback.h"
 
-/* What to do with a looping sound (e_looping_sound_request), by the mode of the effect and by the playback state
-   of the looping sound that the effect belongs to (e_object_looping_sound_state). */
+/* Maps the effect's mode (e_sound_effect_mode) to a request for a companion loop
+   (e_looping_sound_request). A companion that follows its parent loop uses the next table instead. */
 extern long const g_sound_effect_mode_state_table[] =
 {
 	_looping_sound_request_begin,

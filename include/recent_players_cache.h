@@ -37,7 +37,8 @@ void __fastcall player_configuration_cache_build_read_requests(
    If supplied, position receives the matching index or the insertion point. */
 long __stdcall player_configuration_cache_find(const void *identity, long *position);
 
-/* Empties both lists and restores every slot to the default player configuration. */
+/* Empties the list ordered by last use and the list ordered by meetings.
+   Restores every slot to the default player configuration. */
 void __fastcall player_configuration_cache_reset(void);
 
 /* Loads the cache from disk and returns true if it passes validation.

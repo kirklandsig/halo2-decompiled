@@ -7,7 +7,8 @@
    Returning false clears the active bit without calling the finish handler. An animation can finish
    a request between updates.
    The names of an animation are a mode, such as crouched, flying or a seat's label, and an action within it.
-   The primary event of an animation is the moment of a blow or a release. */
+   The primary event of an animation is the moment of a blow or a release.
+   A tag is a definition stored in the map. An actor controls a unit for the game's AI. */
 
 #ifndef UNIT_ACTIONS_H
 #define UNIT_ACTIONS_H
@@ -36,8 +37,11 @@ void __fastcall unit_action_interrupt(long unit_index, long request_type);
 void __fastcall unit_action_on_animation_event(
 	long unit_index, long animation_name, long passed_events, long remaining_events);
 
-/* Finishes the action whose animation has ended and changes the proposed next mode and action to suit. An
-   overlay, which plays on top of the base animation, passes NULL for both so the base animation stays. */
+/* Handles the end of an animation and can change the proposed next mode and action.
+   If the base animation is a seat entry, its mode selects the action to finish, even when
+   an overlay ends. Otherwise the name of the ending animation selects the action.
+   An overlay plays on top of the base animation. It passes NULL for both names so it
+   receives no replacement for the base animation. */
 void __fastcall unit_action_on_animation_end(long unit_index, long animation_name, long *mode_name, long *action_name);
 
 /* Drops all actions of a unit without calling their handlers, and returns it to its idle animation. */
@@ -80,7 +84,8 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 /* Advances the throw and returns true while the grenade or its animation still needs an update.
    Creates the grenade on tick two. Releases it on the first later tick at or past the animation
    event, or on tick three if there is no event. After release or failed creation, a later update
-   returns false once neither throw animation is playing. */
+   returns false once neither throw name matches an action overlay or the requested base animation.
+   A paused animation still counts. */
 bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_type);
 
 /* Releases a grenade that is already in the hand when the throw is broken off. */
@@ -209,7 +214,9 @@ bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *req
    vehicle entry applies to players except on distributed clients. */
 void __stdcall unit_action_finish_forced_dismount(long unit_index, long request_type);
 
-/* Returns true while the ejection animation plays. When it stops, ejects the rider and returns false. */
+/* Returns true while an action overlay or the requested base animation has the ejection name.
+   The name still counts if the base animation plays idle instead. Once the name disappears,
+   ejects the rider and returns false. */
 bool __stdcall unit_action_vehicle_ejection_update(long unit_index, long request_type);
 
 /* Requests a vehicle flip and returns true if the target is an overturned vehicle.
@@ -351,9 +358,9 @@ bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *re
 bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type);
 
 /* Schedules the weapon check below and always returns true.
-   The unit tries two flinch animations. The check falls on the animation event or one third
-   of the way through the clip if it has no event. If neither animation starts, the check
-   runs on the next update. */
+   The unit tries the flinch action in flinch mode first. If that fails, it tries default mode.
+   The check falls on the animation event or one third of the way through the clip if it has
+   no event. If both attempts fail, the check runs on the next update. */
 bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request);
 
 /* Counts down to the weapon check and returns true while the check is pending.

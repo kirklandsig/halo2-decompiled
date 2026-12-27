@@ -4,6 +4,7 @@
    Actors in a group (clump) share records of known objects (props).
    These functions also detach actors and clear references to props, objects and places that are gone.
    A structure BSP is one loadable section of the level.
+   ai_object_get gives a partial view. The casts to s_unit_record expose the offhand slot, actor and team.
    Start at actor_initialize_unit_controller and actor_create_with_swarm_support, at the end. */
 
 #include "object_kinds.h"
@@ -373,8 +374,9 @@ void actor_release_position_claims(long actor_index, bool dynamic_only)
 	}
 }
 
-// Clears a removed prop reference from the actor's targets, threats, hazards, goals,
-// direction override, idle aim and idle gaze, then notifies the swarm and active behaviors.
+// Makes the actor forget a removed prop reference and notifies the swarm and active behaviors.
+// Clear matching targets, threats, hazards, direction override, idle aim and idle gaze.
+// Cancel a matching prop goal without erasing the stored goal_prop_ref_index.
 // @retail 0x1e2150
 void actor_on_prop_removed(long actor_index, long prop_ref_index)
 {
@@ -453,18 +455,19 @@ void actor_clear_bsp_locations(long actor_index)
 	}
 	s_iterator iterator;
 	actor_prop_iterator_begin(actor_index, &iterator);
-	s_prop_datum *prop;
-	while ((prop = actor_advance_contact_walk(&iterator)) != NULL)
+	s_prop_datum *prop_ref;
+	while ((prop_ref = actor_advance_contact_walk(&iterator)) != NULL)
 	{
+		// The observation can belong to the shared prop or to this actor's tracking record.
 		/* The pragma keeps the next call from being inlined, to match the original's code. */
 #pragma inline_depth(0)
-		s_actor_object_observation *prop_block = prop_state_get_from_ref(prop);
+		s_actor_object_observation *observation = prop_state_get_from_ref(prop_ref);
 #pragma inline_depth()
 		// prop_node_view calls prop_view_get_from_node through the behavior's partial view.
 		// The wrapper preserves the original inlining. The full tracking view has the search fields.
-		s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view((s_prop_node_view *)prop);
-		location_make_empty(&prop_block->location);
-		prop_block->sector_index = NONE;
+		s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view((s_prop_node_view *)prop_ref);
+		location_make_empty(&observation->location);
+		observation->sector_index = NONE;
 		if (view && view->search_mode == _search_investigation_point)
 		{
 			view->is_joint_search_complete = false;
@@ -689,7 +692,8 @@ extern short const g_actor_default_team_table[k_character_default_team_count];
 // Creates a unit controller and returns its actor index, or NONE on failure.
 // If creation fails, the unit keeps its controller. Taking control frees the old actor before
 // placement, so failed placement leaves the unit without a controller.
-// The squad's team takes precedence over the unit's team, then the class default.
+// Prefer the team in the scenario's squad placement, then the unit's current team,
+// then the class default. Joining the squad can already have changed the unit's team.
 // start_inactive suppresses behavior ticks until activity resumes.
 // @retail 0x1e0160
 long __stdcall actor_initialize_unit_controller(long character_index, long squad_index, long unit_index, bool start_inactive)

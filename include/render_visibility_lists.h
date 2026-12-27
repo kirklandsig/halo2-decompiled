@@ -138,7 +138,9 @@ bool __fastcall render_model_sections_are_loaded(long tag, byte const *section_i
    the levels from the object's variant. Without a variant or with several models it sets every level to zero. */
 void __fastcall object_get_variant_sort_levels(long object_index, s_object_render_batch *batch, long model_count);
 
-/* Selects sections, matrices and lighting for models that can share a detail level.
+/* Prepares sections, matrices and lighting for the object's drawable models.
+   The first model can use a different detail level from the one initially requested.
+   Later models must use the initially requested level.
    Skips models without usable sections or render memory. screen_size is the scaled diameter
    of the bounding sphere projected onto the screen, in pixels. Sky models use transformed nodes. */
 void __fastcall object_render_batch_prepare(

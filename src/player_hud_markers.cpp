@@ -42,7 +42,7 @@ extern long g_render_player_view_count;
 // because reading it through the whole class in network_voice.h makes other code.
 class c_voice_xhv;
 extern c_voice_xhv g_voice_xhv;
-bool voice_player_is_speaking(long player_index);
+bool voice_player_is_speaking(long player_slot);
 
 struct s_voice_engine_prefix
 {
@@ -80,9 +80,10 @@ static inline long player_marker_get_font_height(long font)
 // @retail 0x162550
 bool player_marker_build(long player_index, s_marker_list *list)
 {
-	long absolute_index = player_index & k_player_slot_mask;
+	// The marker keeps the full player handle. Voice and activity use its low word as a slot.
+	long player_slot = player_index & k_player_slot_mask;
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
-	s_game_engine_player_state *info = &g_multiplayer_match_state->players[absolute_index];
+	s_game_engine_player_state *info = &g_multiplayer_match_state->players[player_slot];
 	bool result = true;
 	short height = (short)player_marker_get_font_height(g_render_player_view_count > 1 ?
 		k_split_screen_marker_font : k_full_screen_marker_font);
@@ -133,7 +134,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		list->primary_color.rgb = *color;
 
 		// Speech overrides the border color. Only activity keeps the pointer visible at the screen edge.
-		if (game_voice_is_active() && voice_player_is_speaking(absolute_index))
+		if (game_voice_is_active() && voice_player_is_speaking(player_slot))
 		{
 			list->has_border = true;
 			list->secondary_color.rgb = *(color3f *)g_color_rgb_white;

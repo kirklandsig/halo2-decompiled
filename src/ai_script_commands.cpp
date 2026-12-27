@@ -1605,7 +1605,7 @@ struct s_ai_script_seat_unit
 CHECK_OFFSET(s_ai_script_seat_unit, blocked_seats, offsetof(s_slot_object_view, blocked_seats));
 
 // Block or reopen the first vehicle seat with the given label and return true if one is found.
-// The search includes seats on attached vehicles.
+// The search includes vehicles attached by the model variant.
 // @retail 0x275eb0
 bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool block_seat)
 {
@@ -2167,7 +2167,8 @@ void joint_command_script_select_role(long role_name)
 	}
 }
 
-// Checks whether any selected actor is running the named command script.
+// Return true if any selected actor has this command script as its active script.
+// The script can be active before its thread runs.
 // @retail 0x2766f0
 bool ai_is_command_script_running(long ai_index, long script_definition_index)
 {

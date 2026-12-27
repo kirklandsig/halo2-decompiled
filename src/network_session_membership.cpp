@@ -459,9 +459,11 @@ void network_session_enter_state_hosting(c_network_game_session *session)
 	session->state = _network_session_state_hosting;
 }
 
-// Starts the election of a new host after the old one is lost. It begins with a vote for this machine
-// and counts the former host as failed.
-// These masks use membership indices. The masks inside the proposal use its own machine order.
+// Starts an election by proposing this machine as host. The pending mask starts with this
+// machine alone and also tracks peers with recent valid proposals. The failed mask starts
+// with the former host, even if its channel is still open. It also marks peers that drop out.
+// Both masks use session member indices. The proposal uses its own machine order for the masks
+// that record which machines the proposed host can reach and which agree on the choice.
 // @retail 0x616e0
 void network_session_enter_state_election(c_network_game_session *session)
 {

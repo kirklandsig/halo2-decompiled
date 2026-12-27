@@ -342,8 +342,8 @@ bool cloth_choose_attachments(long index)
 }
 
 // Returns true if it finds an attachment and places the new cloth on its object.
-// It starts with the rest shape and lets the cloth settle for five steps.
-// A missing named marker makes placement fail.
+// It places the rest shape at the center of the object's bounds and calls the link solver
+// five times to settle the cloth. A missing named marker makes placement fail.
 // @retail 0x1173e0
 bool cloth_place_on_object(long object_index, long index)
 {

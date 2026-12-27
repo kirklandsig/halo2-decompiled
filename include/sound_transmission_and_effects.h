@@ -117,8 +117,11 @@ struct s_voice_position_batch
 };
 
 /* Tests the paths from a listener to its sounds in the batch. For entries outside the camera's leaf, adds wall
-   obstruction and measures portal attenuation and door occlusion between clusters. Each far cluster gets the greatest
-   door occlusion among its doors. The batch stays unchanged without a camera in a known cluster. */
+   obstruction and measures portal attenuation and door occlusion between clusters.
+   For each cluster on the far side of a door, keeps the greatest occlusion among the doors that affect
+   this listener. A spatial sound gets zero door occlusion if the listener's cluster has no portal.
+   A non-spatial sound uses the cluster's door occlusion directly.
+   The batch stays unchanged without a camera in a known cluster. */
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch);
 
 #endif

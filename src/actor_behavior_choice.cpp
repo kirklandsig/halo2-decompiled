@@ -182,10 +182,11 @@ void actor_behavior_stamp_running(long owner_index)
 }
 
 // Returns continue, abort, NONE or the type of a replacement for the group's running child.
-// out gets the type that continues or takes over, or NONE if neither does.
+// out_selected_type gets the type that continues or takes over, or NONE if neither does.
 // A child that asks to stop or switch gets state 1 (stopped).
 // @retail 0x1a7030
-short actor_behavior_evaluate_child(long owner_index, short slot_index, long candidate_slot_address, short *out)
+short actor_behavior_evaluate_child(long owner_index, short slot_index, long candidate_slot_address,
+	short *out_selected_type)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	s_slot *slot = &owner->slots[slot_index];
@@ -242,11 +243,11 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long can
 		slot->child_index = NONE;
 	}
 
-	*out = selected;
+	*out_selected_type = selected;
 	return result;
 }
 
-// Links a request at the head of the chain tried before this child.
+// Puts this request first in the child's chain and marks it to run before the child.
 PRIVATE __forceinline void behavior_node_insert_after(s_action_node *element, s_action_node *node)
 {
 	node->next = element->next;
@@ -475,8 +476,9 @@ s_action_node **actor_behavior_get_children(long owner_index, short group_type, 
 
 // Writes the behavior type and priority of a regular child or a linked request to out_id and out_priority.
 // A blocked child gets NONE and priority 0. A trigger (kind 0) can select a behavior at priority 3.
-// Timer -2 allows only the group's starting tick. Actor timers 0 to 13 require more than the specified
-// delay since the last evaluation. Evaluation resets the timer even if another child wins.
+// Timer -2 allows only the group's starting tick. Actor timers 0 to 13 allow an immediate first check.
+// After that, more than the specified delay must pass since the last check.
+// Evaluation resets the timer even if another child wins.
 // @retail 0x1a7430
 void actor_behavior_get_child_priority(long owner_index, s_action_node *candidate, short *out_id, short *out_priority,
 	s_slot *group_slot, long candidate_slot_address)
@@ -839,7 +841,7 @@ short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, 
 			goto done;
 		}
 		// The low byte of flags is can_interrupt. Any nonzero value lets this child interrupt the current one.
-		if ((!skip_first || node_index != first) && (selected_type == NONE || (byte)node->flags))
+		if ((!skip_first || node_index != first) && (selected_type == NONE || node->can_interrupt))
 		{
 			actor_behavior_get_child_priority(actor_index, node, &result, &score, slot, candidate_slot_address);
 			if (score > best_score)

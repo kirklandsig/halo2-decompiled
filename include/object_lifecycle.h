@@ -82,7 +82,8 @@ void __fastcall objects_run_tick_updates();
 
 /* Runs deferred updates for active, awake objects that are not marked for deletion. Pending shots fire
    before marked objects and their remaining children are freed. A distributed client first detaches
-   children that have their own replication entities. Garbage collection comes last. */
+   children whose state is sent separately over the network. Each has its own replication entity,
+   so freeing the parent leaves the child alive. Garbage collection comes last. */
 void __fastcall objects_finish_tick();
 
 /* Updates registered objects according to the result of object_is_in_clusters with the current set.

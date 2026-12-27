@@ -75,7 +75,7 @@ enum e_render_blend_mode
 	_blend_mode_subtract,  /* the target minus the drawn color */
 	_blend_mode_minimum,
 	_blend_mode_maximum,
-	_blend_mode_premultiplied_alpha,  /* the drawn color already holds its opacity */
+	_blend_mode_premultiplied_alpha,  /* the red, green and blue values are already multiplied by alpha */
 	_blend_mode_constant_color,
 	_blend_mode_inverse_constant_color,
 	_blend_mode_off,
@@ -141,7 +141,7 @@ struct s_light_shape_view
 		short kind_low;
 	};
 	real cone_width;  /* width at the light in world units */
-	real aspect;  /* height divided by width */
+	real aspect;  /* height divided by width before adjustment for the projected bitmap */
 	real cone_angle;  /* radians */
 	real near_distance;  /* multiplied by the frame's radius_scale to get the distances in cone_render */
 	real far_distance;

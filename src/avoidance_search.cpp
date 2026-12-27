@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds detours for an actor's open-ground path steps. Start at avoidance_build_path_steps, at the end.
+/* Finds detours for an actor's open-ground path steps. It also checks the resulting route for
+   the first blocking object and chooses an action the actor can take to get past it.
+   Start at avoidance_build_path_steps, at the end.
    The search treats obstacles as circles on the ground plane and keeps candidate points in a binary
    heap ordered by estimated total path length. Each node is a possible turn in a sector,
    a walkable region of the level. The planar traces use just x and y of the 3D points. */
@@ -67,7 +69,7 @@ struct s_avoidance_node
 	short original_blocker;
 	bool is_left_side;
 	byte unknown1d;
-	/* Each side (_avoidance_side_*) records a node reached by skirting the goal's group from here. */
+	/* Each side (_avoidance_side_*) can point past the first child as the detour around the goal's group grows. */
 	short children[k_avoidance_side_count];
 	byte unknown22[2];
 	/* For detours, the cost includes the path so far and the straight-line distance left. */
@@ -251,14 +253,14 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 			{
 				if (group == search->goal_group && search->goal_group != NONE)
 				{
-					short sibling;
+					short opposite_approach_index;
 					short *child;
 
 					reaches_goal_group = true;
-					sibling = node->children[!is_left_side];
-					if (sibling != NONE)
+					opposite_approach_index = node->children[!is_left_side];
+					if (opposite_approach_index != NONE)
 					{
-						s_avoidance_node *other = &search->nodes[sibling];
+						s_avoidance_node *other = &search->nodes[opposite_approach_index];
 
 						// The product helpers take vectors. Nodes store the same components as points.
 						if (dot_product2d((vector2f const *)&other->direction, (vector2f const *)&direction) > 0.0f)
@@ -508,7 +510,8 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 			{
 				if (trace.obstacle == NONE)
 				{
-					// A clear trace may end in another sector if the node is less than 0.2 units from the goal.
+					// Accept a clear trace that ends in another sector only if the node is less than 0.2 units from the
+					// goal.
 					if (trace.sector == search->goal_sector_index || node->distance < k_avoidance_goal_sector_tolerance)
 					{
 						point2f point;
@@ -669,7 +672,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 {
 	bool result = true;
 	s_actor_view *actor = NULL;
-	// The search state stores the level's sector data as a void pointer.
+	// The detour search reads the level's sector data without changing it.
 	s_pathfinding_data const *pathfinding = (s_pathfinding_data const *)state->pathfinding;
 	real radius = state->source.radius > k_avoidance_minimum_radius ? state->source.radius : k_avoidance_minimum_radius;
 	real search_radius = k_avoidance_foot_search_radius;

@@ -2,6 +2,8 @@
 // Builds the rigid bodies of a physics component from the physics model of its object, and picks the main
 // one. havok_component_build_from_model groups the bodies and havok_component_select_main_body
 // chooses the one that supplies the object pose and builds the joints.
+// A node is a moving part of the model. The pose record stores physics_model_data as bytes.
+// Body assembly reads those bytes as an s_shape_block_table through its view of s_physics_model_owner.
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
@@ -40,20 +42,7 @@ enum
 
 struct s_physics_model_owner;
 
-/* Each node stores the indices of its parent, sibling and child. A flag lets the node's
-   bodies keep their own motion when all_keyframed is set. */
-struct s_physics_model_node
-{
-	byte unknown00[4];
-	byte flags;
-	byte unknown05;
-	short parent;
-	short sibling;
-	short child;
-};
-CHECK_SIZE(s_physics_model_node, 0xc);
-
-void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *owner);
+void havok_component_select_main_body(s_havok_component *component, s_physics_node_matrices *matrices);
 
 /* Lists bodies by node for the version of each model region that the object currently uses.
    These versions are called the active region permutations. */
@@ -73,106 +62,108 @@ static inline void havok_component_list_active_model_bodies(s_physics_node_body_
 // @retail 0x1d5940
 long __stdcall havok_component_build_from_model(s_havok_component *component, bool all_fixed, bool all_keyframed, bool uses_sweep)
 {
- long highest_level = 0;
- long body_level;
- dword visited_nodes[k_node_mask_dword_count];
- s_physics_node_matrices context;
- char motion_kinds[k_maximum_model_rigid_bodies];
- s_havok_model_body_result built_bodies[k_maximum_assembled_bodies];
- s_physics_body_groups body_groups;
- // The byte sum matches the original's code.
- s_object_header_datum *object_header = (s_object_header_datum *)(g_object_headers->data +
-  (component->object_index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum));
- // Outside the active set, only machines can keep nonfixed bodies.
- if (!(object_header->flags & k_object_header_active) && !((1 << object_header->type) & k_object_machine_flag))
-  all_fixed = true;
- if (object_model_bind_transforms(&context, component->object_index))
- {
-  /* The tables here end at 64 bodies and 256 nodes, and the console writes past them. An object with more than that is
-     treated like one without a physics model. */
-  PORT_RETURN_WITH_NOTE_IF(
-    ((s_shape_block_table *)context.physics_model_data)->body_count > k_maximum_model_rigid_bodies ||
-    ((s_shape_block_table *)context.physics_model_data)->node_count > k_maximum_physics_model_nodes, highest_level,
-    "this level has an object with more than 64 solid parts or 256 bones: all of its solid parts are left out");
-  havok_component_list_active_model_bodies((s_physics_node_body_lists *)&body_groups, component->object_index);
-  s_shape_block_table *tables = (s_shape_block_table *)context.physics_model_data;
-  memset(visited_nodes, 0, sizeof(visited_nodes));
-  for (long definition_index = 0; definition_index < tables->body_count; ++definition_index)
-  {
-   s_physics_rigid_body *definition = &tables->rigid_bodies[definition_index];
-   long motion_kind;
-   // Keyframed bodies follow prescribed motion.
-   // The model's simulation mode gives the kind of motion. Modes 0 through 3 move freely. all_fixed takes
-   // precedence. all_keyframed leaves fixed bodies unchanged and those whose node keeps its motion.
-   switch (definition->simulation_mode)
-   {
-   case _model_body_simulation_sphere: motion_kind = _havok_motion_kind_sphere; break;
-   case _model_body_simulation_scaled_sphere: motion_kind = _havok_motion_kind_scaled_sphere; break;
-   case _model_body_simulation_diagonal_inertia: motion_kind = _havok_motion_kind_diagonal_inertia; break;
-   case _model_body_simulation_mean_velocity: motion_kind = _havok_motion_kind_mean_velocity; break;
-   case _model_body_simulation_keyframed: motion_kind = _havok_motion_kind_keyframed; break;
-   case _model_body_simulation_fixed: motion_kind = _havok_motion_kind_fixed; break;
-   default: __assume(0);
-   }
-   if (all_fixed)
-    motion_kind = _havok_motion_kind_fixed;
-   if (all_keyframed && motion_kind != _havok_motion_kind_fixed &&
-    (definition->node_index == NONE ||
-     !(((s_physics_model_node *)tables->nodes)[definition->node_index].flags & k_physics_node_keeps_motion_flag)))
-    motion_kind = _havok_motion_kind_keyframed;
-   motion_kinds[definition_index] = (char)motion_kind;
-  }
+	long highest_level = 0;
+	long body_level;
+	dword visited_nodes[k_node_mask_dword_count];
+	s_physics_node_matrices context;
+	char motion_kinds[k_maximum_model_rigid_bodies];
+	s_havok_model_body_result built_bodies[k_maximum_assembled_bodies];
+	s_physics_body_groups body_groups;
+	// The byte sum matches the original's code.
+	s_object_header_datum *object_header = (s_object_header_datum *)(g_object_headers->data +
+		(component->object_index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum));
+	// Outside the active set, only machines can keep nonfixed bodies.
+	if (!(object_header->flags & k_object_header_active) && !((1 << object_header->type) & k_object_machine_flag))
+		all_fixed = true;
+	if (object_model_bind_transforms(&context, component->object_index))
+	{
+		/* The tables here end at 64 bodies and 256 nodes, and the console writes past them. An object with more than that is
+		   treated like one without a physics model. */
+		PORT_RETURN_WITH_NOTE_IF(
+			((s_shape_block_table *)context.physics_model_data)->body_count > k_maximum_model_rigid_bodies ||
+			((s_shape_block_table *)context.physics_model_data)->node_count > k_maximum_physics_model_nodes, highest_level,
+			"this level has an object with more than 64 solid parts or 256 bones: all of its solid parts are left out");
+		// The list builder writes unsigned indices. Body assembly reads them as signed bytes.
+		havok_component_list_active_model_bodies((s_physics_node_body_lists *)&body_groups, component->object_index);
+		s_shape_block_table *tables = (s_shape_block_table *)context.physics_model_data;
+		memset(visited_nodes, 0, sizeof(visited_nodes));
+		for (long definition_index = 0; definition_index < tables->body_count; ++definition_index)
+		{
+			s_physics_rigid_body *definition = &tables->rigid_bodies[definition_index];
+			long motion_kind;
+			// Keyframed bodies follow prescribed motion.
+			// The model's simulation mode gives the kind of motion. Modes 0 through 3 move freely. all_fixed takes
+			// precedence. all_keyframed leaves fixed bodies unchanged and those whose node keeps its motion.
+			switch (definition->simulation_mode)
+			{
+			case _model_body_simulation_sphere: motion_kind = _havok_motion_kind_sphere; break;
+			case _model_body_simulation_scaled_sphere: motion_kind = _havok_motion_kind_scaled_sphere; break;
+			case _model_body_simulation_diagonal_inertia: motion_kind = _havok_motion_kind_diagonal_inertia; break;
+			case _model_body_simulation_mean_velocity: motion_kind = _havok_motion_kind_mean_velocity; break;
+			case _model_body_simulation_keyframed: motion_kind = _havok_motion_kind_keyframed; break;
+			case _model_body_simulation_fixed: motion_kind = _havok_motion_kind_fixed; break;
+			default: __assume(0);
+			}
+			if (all_fixed)
+				motion_kind = _havok_motion_kind_fixed;
+			if (all_keyframed && motion_kind != _havok_motion_kind_fixed &&
+				(definition->node_index == NONE ||
+					!(((s_physics_model_node *)tables->nodes)[definition->node_index].flags & k_physics_node_keeps_motion_flag)))
+				motion_kind = _havok_motion_kind_keyframed;
+			motion_kinds[definition_index] = (char)motion_kind;
+		}
 
-  // Start with the bodies without a node. Each build also visits the linked nodes
-  // whose bodies it combines into the same simulated body.
-  body_level = 0;
-  long built_count = 0;
-  if (havok_component_build_model_body(component, (s_physics_model_owner *)&context, motion_kinds, uses_sweep,
-       NONE, &body_level, visited_nodes, &body_groups, &built_bodies[built_count]))
-   built_count = 1;
-  if (body_level >= 0)
-   highest_level = body_level;
-  for (long current_node = 0; current_node < ((s_shape_block_table *)context.physics_model_data)->node_count; ++current_node)
-  {
-   if (!bit_vector_test(visited_nodes, current_node))
-   {
-    /* The console writes the 33rd body past the end of built_bodies. */
-    PORT_CONTINUE_IF(built_count == NUMBEROF(built_bodies) && body_groups.lists[current_node].count == 0);
-    PORT_BREAK_WITH_NOTE_IF(built_count == NUMBEROF(built_bodies),
-      "this level has an object with more than 32 solid parts that move alone: the rest of them are left out");
-    body_level = 0;
-    if (havok_component_build_model_body(component, (s_physics_model_owner *)&context, motion_kinds, uses_sweep,
-         current_node, &body_level, visited_nodes, &body_groups, &built_bodies[built_count]))
-     ++built_count;
-    if (highest_level <= body_level)
-     highest_level = body_level;
-   }
-  }
+		// Start with the bodies without a node. Each build also visits the linked nodes
+		// whose bodies it combines into the same simulated body.
+		body_level = 0;
+		long built_count = 0;
+		if (havok_component_build_model_body(component, (s_physics_model_owner *)&context, motion_kinds, uses_sweep,
+			NONE, &body_level, visited_nodes, &body_groups, &built_bodies[built_count]))
+			built_count = 1;
+		if (body_level >= 0)
+			highest_level = body_level;
+		for (long current_node = 0; current_node < ((s_shape_block_table *)context.physics_model_data)->node_count; ++current_node)
+		{
+			if (!bit_vector_test(visited_nodes, current_node))
+			{
+				/* The console writes the 33rd body past the end of built_bodies. */
+				PORT_CONTINUE_IF(built_count == NUMBEROF(built_bodies) && body_groups.lists[current_node].count == 0);
+				PORT_BREAK_WITH_NOTE_IF(built_count == NUMBEROF(built_bodies),
+					"this level has an object with more than 32 solid parts that move alone: the rest of them are left out");
+				body_level = 0;
+				if (havok_component_build_model_body(component, (s_physics_model_owner *)&context, motion_kinds, uses_sweep,
+					current_node, &body_level, visited_nodes, &body_groups, &built_bodies[built_count]))
+					++built_count;
+				if (highest_level <= body_level)
+					highest_level = body_level;
+			}
+		}
 
-  // Reserve space for the simulated bodies and attach each one's list of model body indices.
-  if (built_count > 0)
-  {
-   s_havok_component_rigid_body_array *body_array = &component->rigid_bodies;
-   if ((body_array->capacity_and_flags & k_havok_array_capacity_mask) < built_count)
-    havok_array_set_capacity(body_array, built_count, (long)sizeof(s_havok_component_rigid_body));
-   for (long built_index = 0; built_index < built_count; ++built_index)
-    havok_component_rigid_body_add(built_bodies[built_index].rigid_body, component,
-     (byte const *)built_bodies[built_index].model_body_indices, built_bodies[built_index].model_body_count,
-     built_bodies[built_index].can_record_impacts);
-  }
-  havok_component_select_main_body(component, (s_physics_model_owner *)&context);
-  component->flags |= k_havok_component_uses_physics_model_flag;
- }
- return highest_level;
+		// Reserve space for the simulated bodies and attach each one's list of model body indices.
+		if (built_count > 0)
+		{
+			s_havok_component_rigid_body_array *body_array = &component->rigid_bodies;
+			if ((body_array->capacity_and_flags & k_havok_array_capacity_mask) < built_count)
+				havok_array_set_capacity(body_array, built_count, (long)sizeof(s_havok_component_rigid_body));
+			for (long built_index = 0; built_index < built_count; ++built_index)
+				havok_component_rigid_body_add(built_bodies[built_index].rigid_body, component,
+					(byte const *)built_bodies[built_index].model_body_indices, built_bodies[built_index].model_body_count,
+					built_bodies[built_index].can_record_impacts);
+		}
+		havok_component_select_main_body(component, &context);
+		component->flags |= k_havok_component_uses_physics_model_flag;
+	}
+	return highest_level;
 }
 
 /* Uses the first model body in each group to pick the main body. A group without a node wins,
    otherwise the lowest node index wins. A lone body without a node sets is_single_root_body.
    Building the joints can clear the choice if the first world joint holds the chosen body. */
 // @retail 0x1d6ad0
-void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *model_owner)
+void havok_component_select_main_body(s_havok_component *component, s_physics_node_matrices *matrices)
 {
-	s_physics_node_matrices *owner = (s_physics_node_matrices *)model_owner;
+	// The joint builder reads the same model through its own view of the joint tables.
+	s_physics_model_owner *owner = (s_physics_model_owner *)matrices;
 	long rigid_body_count = component->rigid_bodies.size;
 	component->main_rigid_body_index = NONE;
 	component->main_body_node_index = NONE;
@@ -184,7 +175,7 @@ void havok_component_select_main_body(s_havok_component *component, s_physics_mo
 		{
 			// The first model body's node is the candidate.
 			s_physics_rigid_body *model_body =
-				&((s_shape_block_table *)owner->physics_model_data)->rigid_bodies[body->model_body_indices[0]];
+				&((s_shape_block_table *)matrices->physics_model_data)->rigid_bodies[body->model_body_indices[0]];
 			if (model_body->node_index == NONE)
 			{
 				component->main_rigid_body_index = (char)body_index;
@@ -207,5 +198,5 @@ void havok_component_select_main_body(s_havok_component *component, s_physics_mo
 	{
 		component->flags &= ~k_havok_component_single_root_body_flag;
 	}
-	havok_component_build_constraints(component, model_owner);
+	havok_component_build_constraints(component, owner);
 }

@@ -218,7 +218,8 @@ public:
 	virtual void clear();
 	/* Frees the screens. Only an unload preserves the history. */
 	virtual void dispose();
-	/* Saves the current screen and focus unless the new request skips or clears history. */
+	/* Queues the next screen. Unless the new request skips or clears history, saves a request
+	   to reopen the current screen with its focus restored. */
 	virtual void set_next(c_ui_screen *screen, s_screen_parameters *new_request);
 	/* Goes back one screen. */
 	virtual void go_back();

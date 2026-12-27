@@ -1047,7 +1047,7 @@ __declspec(noinline) void object_render_state_set_detail_level(long object_index
 // Selects loaded sections for the model's regions and returns true if it finds a usable detail level.
 // On success, level holds that detail level.
 // At the requested level a region can keep its previous permutation while the requested one loads.
-// If that fails, the function tries the level shown last without starting another read.
+// If that fails, the function tries the previous cached level without starting another read.
 // First-person models use the first permutation of every region.
 // Returns false if neither level can be drawn.
 // @retail 0x4c190
@@ -1167,14 +1167,14 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 		// even if the cache or the choice of loaded sections gives them another level.
 		bool fallback;
 		signed char *sections = batch->sections[slot];
-		bool built = object_choose_loaded_detail_level(&batch->region_counts[slot], object_index,
+		bool has_usable_level = object_choose_loaded_detail_level(&batch->region_counts[slot], object_index,
 			batch->uses_first_person_models, batch->render_model_indices[slot],
 			&batch->detail_level, previous, sections, &fallback);
 		reuse &= !fallback;
 		bool level_changed = batch->detail_level != initial_level;
 		if (reuse && level_changed)
 			reuse = false;
-		if ((index > 0 && batch->detail_level != initial_level) || !built)
+		if ((index > 0 && batch->detail_level != initial_level) || !has_usable_level)
 		{
 			++failed;
 			continue;

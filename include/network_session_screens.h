@@ -54,7 +54,8 @@ void __fastcall session_lobby_screen_update_leader_buttons(c_session_lobby_scree
 
 void __fastcall player_list_item_hide_voice_icon(c_ui_widget *item);
 
-/* The campaign lobby shows the selected difficulty and offers results if the last game has players. */
+/* Show the selected campaign difficulty icon. Show the last game's results label if the last game
+   has players and hide it otherwise. */
 void __fastcall session_lobby_screen_update_campaign_info(c_ui_widget *screen);
 
 /* Show the selected map preview. The matchmaking lobby shows the widget's own picture instead. */

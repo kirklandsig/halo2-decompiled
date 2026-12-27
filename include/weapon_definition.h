@@ -219,8 +219,8 @@ CHECK_SIZE(s_weapon_barrel_definition, 0xec);
 /* The low bit of the barrel flags lets the projectile track an aim target. */
 enum { k_barrel_track_aim = 1 };
 
-/* How much a magazine holds and how it refills. A new weapon loads initial_rounds and puts what does not
-   fit in reserve. */
+/* How much a magazine holds and how it refills. A new weapon loads as many of initial_rounds as fit.
+   The remaining rounds go into reserve up to its capacity. */
 struct s_weapon_magazine_definition
 {
 	byte flags;

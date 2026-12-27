@@ -371,20 +371,20 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 	object_root_read_velocities(object_index, velocity, NULL);
 }
 
-// This view of a model target also names the score scale and tracking distance.
+// This view of a model target also names the turn score scale and tracking distance.
 struct s_target_marker
 {
 	long marker_name;
 	real radius;
 	real maximum_facing_angle;
 	byte unknown0c[4];
-	real score_scale;
+	real turn_score_scale; // Zero excludes the marker from the candidate list.
 	dword flags;
 	real maximum_distance;
 };
 
 CHECK_SIZE(s_target_marker, sizeof(s_model_target));
-CHECK_OFFSET(s_target_marker, score_scale, 0x10);
+CHECK_OFFSET(s_target_marker, turn_score_scale, 0x10);
 CHECK_OFFSET(s_target_marker, maximum_distance, 0x18);
 
 /* Returns true if lookup is allowed and finds the stored object and any specified marker.
@@ -470,8 +470,8 @@ struct s_aim_assist_weapon_definition
 	byte unknown130[0x208 - 0x130];
 	real primary_angle;
 	real primary_range;
-	real scaled_angle;
-	real scaled_range;
+	real turn_angle;
+	real turn_range;
 	real outer_angle;
 	byte unknown21c[0x294 - 0x21c];
 	short tracking_mode; // _weapon_tracking_lock_on or _weapon_tracking_homing for tracking weapons.
@@ -508,8 +508,8 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 					real inverse_scale = 1.0f / scale;
 					limits->primary_angle = definition->primary_angle * inverse_scale;
 					limits->primary_range = definition->primary_range * scale;
-					limits->scaled_angle = definition->scaled_angle * inverse_scale;
-					limits->scaled_range = definition->scaled_range * scale;
+					limits->scaled_angle = definition->turn_angle * inverse_scale;
+					limits->scaled_range = definition->turn_range * scale;
 					real outer_angle = WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse_scale;
 					limits->outer_angle = outer_angle;
 					// An idle lock-on trigger takes precedence over active tracking.
@@ -550,8 +550,8 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 						// Its shots always use the unzoomed limits.
 						limits->secondary_angle = definition->primary_angle;
 						limits->secondary_range = definition->primary_range;
-						limits->scaled_angle = WEIGHT_MAX(limits->scaled_angle, definition->scaled_angle * inverse_scale);
-						limits->scaled_range = WEIGHT_MAX(limits->scaled_range, definition->scaled_range * scale);
+						limits->scaled_angle = WEIGHT_MAX(limits->scaled_angle, definition->turn_angle * inverse_scale);
+						limits->scaled_range = WEIGHT_MAX(limits->scaled_range, definition->turn_range * scale);
 						limits->outer_angle = WEIGHT_MAX(outer_angle, WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse_scale);
 					}
 					else
@@ -768,9 +768,10 @@ done:
 
 // Scores a candidate and returns true if it qualifies for the target list.
 // Rejects a zero scale, a marker facing too far away or a target that fails an active lock-on test.
-// aim_assist_get_falloff gives the strengths from angle and distance. A hostile target needs
-// at least one nonzero strength. A nonhostile target qualifies only where the primary shot
-// would get full strength, but keeps all three strengths at zero.
+// aim_assist_get_falloff gives the strengths from angle and distance. A nonzero scale
+// multiplies only the turn strength. Both shot strengths keep their original values.
+// A hostile target needs at least one nonzero strength. A nonhostile target qualifies only
+// where the primary shot would get full strength, but keeps all three strengths at zero.
 // @retail 0x1a60f0
 bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_weapon_limits const *limits, real scale)
 {
@@ -886,7 +887,7 @@ long aim_assist_add_object_candidates(s_aim_assist_weapon_limits const *limits, 
 				if (count < k_aim_assist_candidate_limit && aim_assist_candidate_build(object_index, is_nonhostile, marker_index, marker,
 					&markers[0].matrix, second ? &second->matrix : NULL,
 					origin, direction, &candidates[count]) &&
-					aim_assist_candidate_score(&candidates[count], limits, marker->score_scale * scale))
+					aim_assist_candidate_score(&candidates[count], limits, marker->turn_score_scale * scale))
 				{
 					count++;
 				}
@@ -1267,8 +1268,10 @@ static inline void vector3f_interpolate(vector3f const *start, vector3f const *e
 	result->k = start->k * remaining + end->k * fraction;
 }
 
-// Adjusts the shot direction and returns true for a full weapon score without seat cone clipping
-// or for a stored target point used directly in distributed play.
+// Adjusts the shot direction and returns true if the weapon score is full and the seat
+// allows the resulting direction, or if distributed play uses a stored point directly.
+// For a seated player, the weapon's outer angle limits how far the shot can turn
+// from the direction supplied by the caller.
 // Traces a 128-unit ray along the view. The initial shot direction runs from the shot
 // origin (point) to the hit or, if the ray misses, to its endpoint. The primary or
 // secondary weapon score determines how far that direction bends toward the target.

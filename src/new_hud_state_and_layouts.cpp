@@ -3,8 +3,8 @@
    sounds, player colors, score text and the conditions and inputs that decide what each widget shows.
    A status (s_hud_player_status) is a snapshot of one player's unit, weapons and score. A layout is a tag
    that lists widgets: the images, texts and screen effects shown for a weapon, the score, the unit or its seat.
-   The layout code passes the status and widget records as bytes. Each widget selects four numbers
-   that its shader reads together as a color.
+   The layout code passes the status and widget records as bytes. Each widget selects four numbers.
+   The draw code copies them together as a color4f. HUD functions read them individually by name.
    Start at new_hud_update at the end for the state, or at new_hud_status_is_loaded and new_hud_status_draw
    for the layouts. */
 
@@ -573,12 +573,12 @@ void new_hud_get_score_text(long text_token, s_name_buffer *buffer)
 }
 
 // Tells whether the current view allows the HUD. It must be switched on, with no campaign modifier taking it
-// away, and the view must be first-person, following or the observer's. The scoreboard can still hide it.
+// away, and the view must be first-person, following or the spectator's. The scoreboard can still hide it.
 // @retail 0x13939b
 bool new_hud_is_shown()
 {
 	long user_index = g_render_view_storage.view_context.local_user;
-	if ((camera_get_view_type(user_index) != _camera_view_other || camera_is_observer(user_index)) &&
+	if ((camera_get_view_type(user_index) != _camera_view_other || camera_is_spectator(user_index)) &&
 		camera_get_view_type(user_index) != _camera_view_scripted &&
 		g_new_hud_state->is_visible && !campaign_modifier_is_active(_campaign_modifier_no_hud))
 		return true;
@@ -1040,8 +1040,8 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 	return success;
 }
 
-// Draws the visible widgets of a layout: overlays first, then bitmaps, then text. Each gets four inputs from
-// the same status and weapon used to test its conditions. The shader takes the four inputs as a color.
+// Draws the visible widgets of a layout, with overlays first, then bitmaps, then text. Each gets four inputs from
+// the same status and weapon used to test its conditions. The draw code copies the four inputs as a color4f.
 // @retail 0x13a532
 void new_hud_layout_draw(long layout_index, long user_index, byte const *status_data, long weapon_role)
 {

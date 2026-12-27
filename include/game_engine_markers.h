@@ -119,7 +119,7 @@ class c_game_engine_markers : public c_game_engine
 {
 public:
 	virtual long get_type();
-	/* Finds the spawn and goal markers and clears the item timers. Always returns true. */
+	/* Finds the spawn and goal markers, clears the item timers and always returns true. */
 	virtual bool initialize_for_map();
 	/* Returns true if the base has a spawn marker or a first goal marker. */
 	virtual bool can_use_base(long base_index);
@@ -146,7 +146,7 @@ public:
 	virtual bool can_pick_up_objective(long player_index, long object_index);
 	/* Sends a friendly flag or an opposing bomb home when a player touches it away from home.
 	   If touch return is off, the player can receive a warning instead. Ignores neutral items. */
-	virtual void on_player_at_objective(long player_index, long objective_object_index);
+	virtual void on_player_at_objective(long player_index, long object_index);
 	/* Advances item timers and checks overtime. If the sole defending team has no players left,
 	   the round ends without a winner. Distributed clients only update HUD warnings. */
 	virtual void update();
@@ -170,7 +170,8 @@ public:
 	   or the overtime clock clears. */
 	virtual long get_round_ticks_remaining(long ticks, bool updates_overtime, bool allows_overtime);
 	/* Returns the first team to consider when assigning bases, normally the defender.
-	   The map can request the first playing team instead. */
+	   The map can request a search for the first team with players instead.
+	   The search checks teams 0 through 6 and returns NONE if none has players. */
 	virtual long get_first_team();
 	/* Records a carrier kill and awards a medal to the player who gets credit for it. */
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
@@ -195,7 +196,8 @@ public:
 	   Removes duplicate and inactive items, creates missing items and marks carried
 	   or displaced items as away from home. */
 	virtual void on_authority_transfer();
-	/* Initializes a client update with no active timers or planters.
+	/* Initializes a client update for flags or bombs.
+	   Return timers, fuse timers and bomb planters start at NONE. Charge ticks start at zero.
 	   The caller must supply a full s_ctf_globals_update through the pointer to its
 	   shared settings. All three calls ignore state_size. */
 	virtual void initialize_mode_state(long state_size, s_engine_settings *update_address);

@@ -73,9 +73,10 @@ bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape,
    itself. The callback ignores the requested visibility flags. */
 void __stdcall light_submit_lens_flare(long light_index, long unused_requested_flags);
 
-/* Builds cameras to find the clusters visible from the light and writes their number to count.
+/* Builds cameras to find the clusters visible from the light and writes the camera count to count.
    Provide space in entries for six cameras for a sphere, one for each face of a cube around it.
-   Other shapes need one camera looking along the light. */
+   Other shapes need one camera looking along the light. For these shapes, a zero origin_offset
+   causes a division by zero when computing the camera bounds. */
 void __stdcall light_shape_build_projections(
 	s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *entries,
 	short *count);

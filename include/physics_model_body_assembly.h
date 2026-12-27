@@ -29,7 +29,8 @@ enum
    Levels up to the first limit select the low layer. Levels at or above the second select
    the high layer. Levels between them select the middle layer.
    Actors ignore a crate as an obstacle if all its bodies are at or below the first limit.
-   Scenery needs a body above the first limit to collide. */
+   For scenery with a physics model, a permutation can supply a collision shape only if
+   its first body is above the first limit. */
 enum { k_maximum_low_body_level = 1, k_minimum_high_body_level = 5 };
 
 struct s_havok_component;

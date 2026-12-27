@@ -3,6 +3,7 @@
 // It builds the render queues and draws transparent items, lens flares, sprites, light beams, weather,
 // placed models and quads, screen effects, interface quads and text. It caches characters in a bitmap
 // and counts screen refreshes between frame swaps.
+// A shader is a program that processes vertices or pixels. A push buffer holds commands for the graphics device.
 // Quads are four-sided faces. A sprite draws a texture on a face turned toward the viewer.
 // A render target is the image being drawn into. A texture stage reads an image for a shader.
 // Vertex streams supply positions, colors and other inputs. A pass draws geometry with one set of shaders.
@@ -164,7 +165,9 @@ PRIVATE __forceinline point2f const *draw_fan_edge(point2f const *current, point
 
 #define k_flare_mask_alpha 0xc0000000
 
-// Copies a part of the screen's alpha, under a round mask, into a 64 by 64 target.
+// Copies part of the previous frame's alpha into the color channels of a 64 by 64 target.
+// The target's alpha comes from the round mask. The shader doubles the product of the
+// mask's alpha and the constant's alpha.
 // The bounds are the left, right, top and bottom edges in pixels.
 // @retail 0x46230
 void __stdcall lens_flare_capture_mask(short target, real const *bounds)
@@ -770,7 +773,8 @@ bool texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real level
 }
 
 // Tries to bind the indexed bitmap and returns true only if the request yields no texture.
-// The index wraps at the bitmap count. A missing tag or bitmap leaves the stage unchanged and returns false.
+// A nonnegative index wraps at the bitmap count. A missing tag or bitmap leaves the stage unchanged
+// and returns false. A negative remainder also gives no bitmap.
 // @retail 0x14480
 bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
 {
@@ -1451,7 +1455,7 @@ void __stdcall vertex_shader_apply(void *shader_cache)
 		state->descriptors_changed = false;
 }
 
-// Starts with eight empty program slots and no vertex streams selected.
+// Initializes the vertex shader cache. All eight program slots start empty and no vertex streams are selected.
 // @retail 0x1c4a0
 s_shader_cache::s_shader_cache()
 {
@@ -1837,8 +1841,11 @@ void vertex_compression_set_constants(real const *bounds, long flags)
 	}
 }
 
-/* Each vertex layout starts with its number, followed by attribute and format pairs. In place of an
-   attribute, 0xfe skips as many bytes as the second value says and 0xff ends the layout. */
+/* Each vertex layout starts with its number, followed by pairs of input type and format.
+   See e_vertex_input_type and e_vertex_element_format in vertex_inputs.h. The vertex program
+   determines which register receives each input type. For example, the last pair in the screen quad
+   layout (0x24) is 0x0e, 0x11. It supplies a four-byte color to register 9 of a built-in program.
+   In place of an input type, 0xfe skips as many bytes as the second value says and 0xff ends the layout. */
 extern byte const g_vertex_stream_descriptor_table[k_vertex_layout_count][k_vertex_layout_bytes] =
 {
 	{ 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
@@ -2081,28 +2088,49 @@ void __stdcall render_target_clear(dword flags, dword color, real depth, byte st
 	}
 }
 
+// These linear formats have no entry in the bitmap format table. The alternate view of the depth
+// buffer uses 0x3f in bits 8 through 15 of k_linear_depth_format. The other pixel layouts are unknown.
+enum
+{
+	k_device_format_unmapped_linear_16 = 0x16,
+	k_device_format_unmapped_linear_1c = 0x1c,
+	k_device_format_unmapped_linear_35 = 0x35,
+	k_device_format_unmapped_linear_37 = 0x37,
+	k_device_format_unmapped_linear_3d = 0x3d,
+	k_device_format_unmapped_linear_3e = 0x3e,
+	k_device_format_depth_texture_linear = 0x3f,
+	k_device_format_unmapped_linear_40 = 0x40,
+	k_device_format_unmapped_linear_41 = 0x41,
+};
+
 // Gets the e_bitmap_format for one of the device's formats, or NONE, and whether that format is linear. Linear
 // formats have no e_bitmap_format here. With alternate set, a palette stands for normals (directions of a surface).
 // @retail 0x1d4b0
 void bitmap_format_from_surface_format(long format, bool alternate, long *result, bool *linear)
 {
 	*linear = false;
-	// These include the linear formats for the usual colors of bitmaps (k_device_format_..._linear).
+	// A linear image stores its pixels row by row. The second switch maps only nonlinear formats.
 	switch (format)
 	{
 	case k_device_format_alpha_1_color_5_linear:
 	case k_device_format_red_5_green_6_blue_5_linear:
 	case k_device_format_color_linear:
 	case k_device_format_gray_8_linear:
-	case 0x16:
+	case k_device_format_unmapped_linear_16:
 	case k_device_format_two_channels_linear:
 	case k_device_format_alpha_gray_8_linear:
-	case 0x1c:
+	case k_device_format_unmapped_linear_1c:
 	case k_device_format_alpha_4_color_4_linear:
 	case k_device_format_color_no_alpha_linear:
 	case k_device_format_alpha_8_linear:
 	case k_device_format_alpha_8_gray_8_linear:
-	case 0x35: case 0x37: case 0x3d: case 0x3e: case 0x3f: case 0x40: case 0x41:
+	case k_device_format_unmapped_linear_35:
+	case k_device_format_unmapped_linear_37:
+	case k_device_format_unmapped_linear_3d:
+	case k_device_format_unmapped_linear_3e:
+	case k_device_format_depth_texture_linear:
+	case k_device_format_unmapped_linear_40:
+	case k_device_format_unmapped_linear_41:
 		*linear = true;
 		break;
 	}
@@ -2642,6 +2670,7 @@ bool transparent_queue_add_geometry(long size, long begin, long fill, long end,
 
 /* The device's code of each e_push_buffer_primitive */
 __declspec(align(8)) DWORD const g_push_buffer_primitive_code_table[5] = {D3DPT_POINTLIST, D3DPT_LINELIST, D3DPT_TRIANGLELIST, D3DPT_QUADLIST, D3DPT_TRIANGLESTRIP};
+// The first oversized draw clears this flag. No warning is displayed.
 bool g_render_push_buffer_warn_once = true;
 
 /* The first word count too large for a draw, and the words that surround its vertices */
@@ -3023,17 +3052,21 @@ void liquid_queue_draw(byte is_weapon_view, long object_index, long tag_index, l
 	}
 }
 
+// Extra lighting streams use data_offset at byte 4. The geometry's own streams use offset at byte 8.
 struct s_vertex_buffer_view
 {
 	byte format, stride;
 	byte unknown02[2];
-	long offset;
+	long data_offset;
 	byte unknown08[8];
 	long buffer;
 };
+CHECK_SIZE(s_vertex_buffer_view, sizeof(s_stream_description));
+CHECK_OFFSET(s_vertex_buffer_view, data_offset, offsetof(s_stream_description, data_offset));
+CHECK_OFFSET(s_vertex_buffer_view, buffer, offsetof(s_stream_description, buffer));
 
-// Gets a bit for each attribute that a vertex layout supplies.
-PRIVATE __forceinline dword stream_register_mask(byte const *descriptor)
+// Returns one bit per input type in the layout. vertex_shader_build_inputs maps these types to registers.
+PRIVATE __forceinline dword stream_input_type_mask(byte const *descriptor)
 {
 	dword mask = 0;
 	signed char const *item = (signed char const *)descriptor + 1;
@@ -3059,27 +3092,27 @@ bool vertex_streams_set_for_geometry(byte const *definition, dword mask,
 		for (short i = 0; i < geometry->stream_count; ++i)
 		{
 			s_stream_description const *stream = &TABLE_ENTRY(s_geometry_stream const, geometry->streams, i)->description;
-			mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[stream->format]);
+			mask &= ~stream_input_type_mask(g_vertex_stream_descriptor_table[stream->format]);
 			vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, stream->buffer, stream->stride, stream->offset, g_vertex_stream_descriptor_table[stream->format]);
 			++count;
 		}
 	}
 	if (colors)
 	{
-		vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, colors->buffer, colors->stride, colors->offset, g_vertex_stream_descriptor_table[colors->format]);
-		mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[colors->format]);
+		vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, colors->buffer, colors->stride, colors->data_offset, g_vertex_stream_descriptor_table[colors->format]);
+		mask &= ~stream_input_type_mask(g_vertex_stream_descriptor_table[colors->format]);
 		++count;
 	}
 	if (directions)
 	{
-		vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, directions->buffer, directions->stride, directions->offset, g_vertex_stream_descriptor_table[_vertex_layout_packed_normal]);
-		mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[_vertex_layout_packed_normal]);
+		vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, directions->buffer, directions->stride, directions->data_offset, g_vertex_stream_descriptor_table[_vertex_layout_packed_normal]);
+		mask &= ~stream_input_type_mask(g_vertex_stream_descriptor_table[_vertex_layout_packed_normal]);
 		++count;
 	}
 	if (light_transfer)
 	{
-		vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, light_transfer->buffer, light_transfer->stride, light_transfer->offset, g_vertex_stream_descriptor_table[light_transfer->format]);
-		mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[light_transfer->format]);
+		vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, light_transfer->buffer, light_transfer->stride, light_transfer->data_offset, g_vertex_stream_descriptor_table[light_transfer->format]);
+		mask &= ~stream_input_type_mask(g_vertex_stream_descriptor_table[light_transfer->format]);
 		++count;
 	}
 	if (count > 0)
@@ -3996,6 +4029,8 @@ void back_buffer_swap(long bitmap_address, long read_depth_buffer)
 	++g_render_frame_count;
 }
 
+#define k_camera_position_row_w 767.8125f
+
 // Uploads the view's projection, the camera's axes and position, and the scale and offset from the view to
 // pixels. _view_mode_small draws into a target of its own size instead of the camera's bounds.
 // The frame supplies the camera as bytes and its projection storage as an array of reals.
@@ -4039,11 +4074,12 @@ void render_view_set_constants(bool scaled, byte const *camera, real const *proj
 	constants[33] = 0.0f;
 	constants[26] = ((s_projection_storage const *)projection)->camera.world_backward.k;
 	constants[27] = 2.0f;
-	// Row 7: the position of the camera
+	// Row 7 holds the camera position in its first three components.
+	// The fourth is always 767.8125. This code does not show how the vertex programs use it.
 	constants[28] = ((s_frame_camera const *)camera)->position.x;
 	constants[29] = ((s_frame_camera const *)camera)->position.y;
 	constants[30] = ((s_frame_camera const *)camera)->position.z;
-	constants[31] = 767.8125f;
+	constants[31] = k_camera_position_row_w;
 	// Rows 8 to 11: from the view to pixels
 	real half_width = width * 0.5f;
 	constants[32] = half_width * scale;
@@ -4471,6 +4507,7 @@ void transparent_queue_add_merged_groups(void)
 						if (depth > candidate_depth)
 							depth = candidate_depth;
 					} while (++j < count);
+					// The selected groups share a queue item at their nearest depth.
 					((s_merged_depth_groups *)record->payload)->count = (byte)selected;
 					memcpy(((s_merged_depth_groups *)record->payload)->indices, indices, selected);
 					record->depth = 0.0f - depth;
@@ -4697,7 +4734,8 @@ void sprite_set_default_states(void)
 		/* Turns the alpha test off and clears the color sign of stage 0. The barrier is there to match the
 		   original's code. */
 		D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 0);
-		// The port's device may still draw by its tables beside the game, so they are its own.
+		// The port's device can still be drawing from its own state tables while the game runs.
+		// The port uses the device setter here. The console updates the tables directly.
 		PORT_ONLY(D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);)
 		CONSOLE_ONLY(D3D__DirtyFlags |= D3DDIRTYFLAG_TEXTURE_STATE_0;)
 		CONSOLE_ONLY(_ReadWriteBarrier();)
@@ -4970,6 +5008,7 @@ void shader_load_textures(s_render_reset_state *state, word const *range)
 		}
 		else if (binding->engine_texture)
 		{
+			// Most engine textures bind here. The lightmap goes through the stage mask below.
 			if (binding->engine_texture != _engine_texture_lightmap)
 			{
 				SHADER_STATE_SLOT_FIELD(state, binding->stage, long, bitmap_tag) = NONE;
@@ -5014,8 +5053,8 @@ void shader_load_textures(s_render_reset_state *state, word const *range)
 	}
 }
 
-// Applies a pass of a shader through shader_pass_apply. If something else changed the shader state, it is
-// reset first, and the light settings of the shader's tag are kept for the pass, or zeros when it has none.
+// Applies one shader pass through shader_pass_apply. It resets the shader state first if another draw changed it.
+// Every pass takes its lighting settings from the shader tag. A missing tag or a tag of another type gives zeros.
 // @retail 0x1bbf0
 void shader_pass_set(long tag, long group, long stage, long pass_index, long variant, real scale)
 {
@@ -6224,8 +6263,9 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
 /* The most characters of a text that is drawn, with the zero at its end */
 enum { k_drawn_text_limit = 2048 };
 
-// Writes up to 2047 characters as 32-bit values followed by a zero. A recognized | escape becomes one
-// character. An unknown escape keeps the | and leaves the next character for the next iteration.
+// Converts 16-bit text to 32-bit values and replaces each recognized | escape with one character.
+// Writes up to 2047 characters followed by a zero.
+// An unknown escape keeps the | and leaves the next character for the next iteration.
 PRIVATE __forceinline void text_convert_escapes(word const *text, dword *out)
 {
 	long remaining = k_drawn_text_limit;
@@ -7580,6 +7620,9 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 			++count;
 		}
 		// The third bitmap joins the result at the next free stage.
+		// When addition follows difference mode, the constant scales the previous color.
+		// alternate_difference_input makes the vertex color scale the third bitmap's color.
+		// Otherwise that bitmap's color enters the sum at full strength.
 		if (quad->bitmaps[2])
 		{
 			switch (quad->third_stage_mode)
@@ -7659,18 +7702,20 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 
 enum
 {
+	k_contrail_supported_shader_mode = 1,
 	/* flags of contrail_set_shader, neither of which its only caller sets */
 	k_contrail_keeps_strength_flag = 4,  /* leaves the alpha of the vertices out */
 	k_contrail_in_camera_space_flag = 0x20,
 };
 
-// Sets the bitmap, blend mode, transform and pixel shader for drawing a contrail ribbon.
+// Sets the bitmap, blend mode, transform and pixel shader for a contrail, a ribbon trailing a moving object.
+// Only shader mode 1 changes the drawing state.
 // @retail 0x52d40
 void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
 {
 	switch (((s_contrail_shader *)shader)->mode)
 	{
-	case 1:
+	case k_contrail_supported_shader_mode:
 		break;
 	default:
 		return;
@@ -8009,8 +8054,9 @@ void render_map_end()
 	g_render_globals_definition = 0;
 }
 
-// Releases the frame buffers, small targets, transparent queue, font bitmap, caches and device.
-// Marks the screen copy for release.
+// Releases the frame buffers, small targets, placeholder textures, transparent queue, font bitmap,
+// caches and device. If the timed effects exist, it clears them and marks the screen copy for
+// release if the copy has memory and its release is not already pending.
 // @retail 0x141c0
 void render_device_dispose()
 {

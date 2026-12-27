@@ -294,8 +294,8 @@ bool item_is_held_in_hand(long item_index)
 	return result;
 }
 
-// Gives the place where the marker of an objective belongs: at the carrier's head while the item is
-// carried and at the item itself when it is loose.
+// Writes the world position for an objective marker. A carried item uses the carrier's head marker
+// or the carrier's first node if the head marker is missing. A loose item uses its own position.
 // @retail 0x10da60
 void item_get_carried_position(long item_index, point3f *position)
 {
@@ -1218,7 +1218,8 @@ void __stdcall item_update_motion(long object_index)
 						// The scrolling of the texture gives the surface a velocity, the flow. Below each limit
 						// the item gains speed in the direction in which it already moves: sideways across the
 						// flow, and along it, which is backward for an item that moves against the flow. A speed
-						// of zero counts as positive. Even a grazing hit bounces with a minimum speed.
+						// of zero counts as positive. Even a grazing hit adds a minimum amount of velocity
+					// along the surface normal.
 						vector3f flow;
 
 						if (structure_get_surface_velocity(

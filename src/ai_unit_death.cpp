@@ -25,14 +25,14 @@ enum
 // The death line carries any team incident. A notified clump passes it to the allegiance system
 // without testing whether any individual actor can hear the line.
 // @retail 0x1c95d0
-void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, real amount)
+void ai_on_unit_killed(long unit_index, long attacker_index, short damage_category, real amount)
 {
 	if (g_ai_shared_state->active)
 	{
 		s_slot_object_view *unit = object_get(unit_index);
 		if (unit->actor_index != NONE || unit->player_index != NONE)
 		{
-			long killer_index = ai_resolve_damage_source(attacker_index, damage_type != _damage_category_driver_credit);
+			long killer_index = ai_resolve_damage_source(attacker_index, damage_category != _damage_category_driver_credit);
 			bool has_incident = false;
 			s_ai_event_payload incident_payload;
 
@@ -53,7 +53,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
 					if (actor->clump_index != NONE)
 						counts_as_triple_incident =
 							((s_clump *)g_clumps->data)[actor->clump_index & k_record_pool_index_mask].state < _clump_combat;
-					switch (damage_type)
+					switch (damage_category)
 					{
 					case _damage_category_single_incident_outside_combat:
 						if (!counts_as_triple_incident)
@@ -82,7 +82,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
 			vocalization_queue_remove_speaker(unit_index);
 			if (unit->player_index != NONE)
 				vocalization_on_player_death(unit_index);
-			vocalization_request(_dialogue_unit_death, unit_index, killer_index, NONE, damage_type,
+			vocalization_request(_dialogue_unit_death, unit_index, killer_index, NONE, damage_category,
 				has_incident ? &incident_payload : NULL);
 			if (unit->actor_index != NONE)
 			{

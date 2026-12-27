@@ -96,7 +96,8 @@ struct c_havok_tree_ray_cast
 	/* Reports hits to the callback as the walk finds them. */
 	void havok_tree_collect_ray_hits(void const *collection, void const *tree, s_havok_shape_ray const *ray,
 		s_havok_ray_body *body, c_query_callback *callback);
-	void havok_tree_walk_ray_cells(s_havok_ray_walk_state *state, void const *root, s_havok_grid_ray *const ray);
+	/* Clips the grid segment as it visits cells. Leaf tests use the original ray. */
+	void havok_tree_walk_ray_cells(s_havok_ray_walk_state *state, void const *root, s_havok_grid_ray *const segment);
 };
 
 CHECK_OFFSET(c_havok_tree_ray_cast, ray, 0x20);

@@ -232,7 +232,8 @@ short vehicle_find_driver_seat(long object_index, long *seat_object_index)
 	return result;
 }
 
-// Looks up the driver on the seat's owning object using the index in the combined seat list.
+// Returns the driver's unit index or NONE if there is no steering seat or it is empty.
+// The lookup uses the index in the combined seat list on the object that owns the seat.
 // @retail 0x1b8d40
 long vehicle_get_steering_unit(long object_index)
 {
@@ -429,8 +430,8 @@ PRIVATE __forceinline void object_get_world_forward(long object_index, vector3f 
 // Returns true if the vehicle is an unattached fixed gun that can face the specified target.
 // A prop reference describes a target the actor knows about. A missing reference fails the test.
 // Bit 0 of unit_flags bypasses the yaw test. Otherwise the last
-// weapon seat sets the limits (minimum excluded, maximum included). A missing seat or zero horizontal
-// vector leaves the gun unrestricted.
+// weapon seat sets the limits (minimum excluded, maximum included). The yaw test passes if there
+// is no weapon seat or if either horizontal vector is too short to normalize.
 // @retail 0x1b9200
 bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 {
@@ -948,8 +949,10 @@ short __stdcall actor_behavior_player_vehicle_trigger(long actor_index, s_slot *
 	return result;
 }
 
-/* Sends the actor back to the vehicle it left when that was overturned, once the vehicle is upright again,
-   has body or ground contact and is within 24 units. */
+/* Returns the entry behavior if the actor can rejoin the vehicle it left when it overturned, or NONE.
+   The vehicle must be upright, in contact with a body or the ground and less than 24 units away.
+   It needs at least 0.1 body vitality and a speed of 0.5 or less.
+   Avoiding vehicles, aggressive pursuit and command scripts rule out reentry. */
 // @retail 0x1b9890
 short __stdcall actor_behavior_vehicle_reentry_trigger(long actor_index, s_slot *slot)
 {
@@ -1544,7 +1547,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 							if (game_is_team_hostile(other->team, actor->team))
 								unit_request_by_type(iterator.unit_index, _unit_request_vehicle_exit);
 							else if (other->squad_index != actor->squad_index)
-								actor_reassign_squad_membership(unit->actor_index, (word)actor->squad_index);
+								actor_reassign_squad_membership(unit->actor_index, actor->squad_index_low);
 						}
 					}
 				}

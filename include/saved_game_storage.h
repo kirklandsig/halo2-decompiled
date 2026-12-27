@@ -186,9 +186,9 @@ struct s_saved_game_profile_cache
 };
 CHECK_SIZE(s_saved_game_profile_cache, 0x114);
 
-/* The lock that renames share, with the file being renamed and the thread that asked for it. While it is held,
-   only a different thread can update the location of that file, and other locations cannot change. The
-   worker sets free after the copy, before writing the main save. */
+/* The lock that renames share, with the file being renamed and the thread that asked for it.
+   While the lock is held, saved_game_file_set_location accepts updates only for that file and only
+   from a different thread. The worker sets free after the copy, before writing the main save. */
 struct s_saved_game_file_lock
 {
 	bool free;

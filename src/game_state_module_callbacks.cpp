@@ -583,8 +583,10 @@ void __stdcall object_looping_sounds_before_load(dword flags)
 }
 
 // Restores looping sounds, volumes and effect tracks after a load. Discards loops tied to old physics contacts.
-// When keeping cinematic music, it leaves active loops with music or cinematic music tracks alone.
-// Other active loops can reclaim their tags unless they play once or were started detached during a cutscene.
+// Several loops can play the same sound. Scripts select one active instance by its tag.
+// When keeping cinematic music, the function leaves active loops with music or cinematic music tracks alone.
+// It restores the selection for other active loops unless they play once or were started detached during a cutscene.
+// It discards those exceptions.
 // @retail 0x188ac0
 void __stdcall object_looping_sounds_after_load(dword flags)
 {

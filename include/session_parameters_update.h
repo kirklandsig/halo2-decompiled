@@ -250,7 +250,7 @@ struct s_message_parameters_update
 			long progress_kind;
 			long search_step;
 			long search_step_limit;
-			long search_result_count;
+			long valid_result_count; /* Valid sessions in this query, including those seen before. */
 			long filled_public_slot_count;
 			long gathering_time; /* Seconds left to gather players. */
 			long start_delay_time; /* Seconds left in the playlist's start delay. */

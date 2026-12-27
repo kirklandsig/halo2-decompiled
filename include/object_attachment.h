@@ -128,7 +128,8 @@ void __stdcall object_remove_from_clusters(long object_index);
    outside all clusters. An endpoint inside a cluster gives true even if the move fails and requests deletion. */
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index);
 
-/* Sends a local client's melee hit to the host. Requires a replicated target object or a BSP surface. */
+/* Sends a local client's melee hit to the host. The hit must land on a replicated object or on a
+   surface of the level geometry. The level's binary space partition (BSP) identifies the surface. */
 void __stdcall simulation_event_request_melee_damage(
 	long unit_index, s_unit_melee_hit const *hit, long damage_definition_index);
 

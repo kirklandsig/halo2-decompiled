@@ -154,7 +154,7 @@ bool object_is_nearly_still(long object_index)
 // Returns true if the actor can take its assigned place on either side of the vehicle.
 // Tries the side the roof points toward first. If the roof points straight up or down,
 // the two sides lie across the vehicle's forward axis.
-// On success, stores the actor's position and the group's push direction toward the vehicle.
+// On success, stores the position the actor must reach, its sector and the group's push direction toward the vehicle.
 // On failure, clears the flag that says the actor has a push position.
 // @retail 0x1bd610
 bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_vehicle_flip_side *side)

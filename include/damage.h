@@ -223,10 +223,10 @@ struct s_damage_screen_response;
 
 /* Blast distances use world units and angles use radians. A positive player_radius sets the range
    of controller rumble, camera kick and camera shake and can extend the search. In a damage report,
-   the screen flash uses the damage scale. When a distributed client handles a blast locally,
-   it passes 1 for both the damage and feedback scales after the range and cover tests.
-   Each target gets its own event copy, so the single creature rule only stops subsequent hits
-   that share that copy. */
+   the screen flash uses the damage scale. After the range and cover tests, a distributed client
+   passes 1 for both the screen flash and player feedback scales. The host resolves the damage.
+   Each target in the blast search gets its own event copy, so the single creature rule only stops
+   subsequent hits that share that copy. */
 struct s_damage_definition
 {
 	real minimum_radius; /* start of blast falloff */
@@ -303,7 +303,8 @@ real __fastcall damage_get_armor_multiplier(long group_a, long group_b, long arm
 
 /* Sets both maxima from the model, or zero without damage info. Each non-null argument overrides
    its maximum. A positive maximum starts full, otherwise empty. */
-void __fastcall object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality);
+void __fastcall object_set_vitality_limits(
+	long object_index, real *maximum_body_vitality, real *maximum_shield_vitality);
 
 /* Initializes an unowned hit in the loaded section of the level (BSP) with no material.
    Sets scale, feedback_scale and damage_multiplier to one. distance_scale starts at zero. */
@@ -324,8 +325,9 @@ void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner)
 void __fastcall object_mark_shield_depleted(long object_index);
 
 /* Marks body and shield depleted once. A distributed client receives the outcome from the host.
-   Other machines destroy flagged regions with the given owner and kill seated bipeds in a dying
-   vehicle. Pass true for stage_selected if an earlier stage of this hit has set the selection flag.
+   Other machines destroy flagged regions with the given owner and request an outright kill
+   for each seated biped in a dying vehicle. Protection against death can prevent the kill.
+   Pass true for stage_selected if an earlier stage of this hit has set the selection flag.
    A stage can require that flag or be skipped when it is set. With notify_parent, the last rider's
    death can also trigger a vehicle's deferred death. */
 void __stdcall object_mark_body_depleted(
@@ -351,7 +353,8 @@ short *__fastcall object_lookup_model_material(long object_index, long model_mat
 void __fastcall damage_apply_default_kill(
 	long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored, bool kill_option_11);
 
-/* Records recent damage, applies impulses, scores deaths, triggers unit reactions and sends the report. */
+/* Records recent damage, applies impulses, scores deaths and triggers unit reactions.
+   Passes the report to the network code, which decides whether to send it. */
 void __fastcall damage_apply_aftermath(s_damage_report const *report, long object_index);
 
 /* Applies a hit to an object and delivers a damage report for each object it visits.

@@ -84,8 +84,10 @@ struct s_actor_combat_view
 	byte unknown715[3];
 	long burst_start_time; /* Start tick of the latest burst. NONE initially and during timed primary fire. */
 	real burst_distance; /* Head to initial aim point in world units, including scatter. */
-	/* A short miss adds one. A hit on the target or a shot that travels far enough
-	   subtracts two, down to zero. Movement resets the count. */
+	/* Counts short misses during bursts at a prop. Shots affected by gravity do not count.
+	   A short miss adds one. A shot that travels far enough or hits an object with the
+	   same root as the target subtracts two, down to zero. The root is the outermost
+	   object in a chain of attachments. Movement resets the count. */
 	word short_impact_count;
 	short target_type; /* No target, a prop reference or a point. */
 	union

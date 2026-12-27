@@ -225,7 +225,8 @@ void unit_update_weapon_ammunition(long object_index, long loaded_rounds, long r
 	}
 }
 
-// Clears the sound of the unit's animation if it is the one given. Called when that sound stops.
+// Clears the sound tag from the unit's animation control if it matches the given tag.
+// Called when that sound stops.
 // @retail 0xd0dc0
 void unit_animation_clear_sound_trigger(long object_index, long sound_tag_index)
 {

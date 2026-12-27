@@ -131,7 +131,7 @@ void __fastcall voice_apply_player_voice_mask(long voice_mask, long controller_i
 
 /* Returns true if the controller's user can talk.
    Voice must be available, a headset must be present and voice output must be enabled.
-   A signed-in online user also needs permission to use voice. */
+   A signed-in online user also needs permission to use voice unless the game uses system link. */
 bool __fastcall voice_port_can_talk(long port);
 
 /* Returns true if the buffer has more than 16 bytes and the first 16 contain the 'RIFF',
@@ -188,7 +188,7 @@ bool __fastcall voice_player_can_talk(long player_index);
 
 /* Returns true if the player's port supplies speech this frame or the engine reports
    that the remote player is talking. */
-bool __fastcall voice_player_is_speaking(long player);
+bool __fastcall voice_player_is_speaking(long player_slot);
 
 /* Returns true if voice is available and the running simulation has a confirmed record for this player. */
 bool __fastcall voice_player_is_in_world(long player_index);

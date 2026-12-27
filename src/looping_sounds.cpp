@@ -1091,7 +1091,8 @@ long looping_sound_track_start_sound(long looping_sound_index, long definition_i
 				if (playing->state == _sound_plays_loop && (playback->flags & _sound_definition_overlaps_pitch_ranges_flag))
 					links->flags |= _looping_track_overlaps_pitch_ranges_flag;
 
-				// A synchronized group waits for the first chunk, or for a one-shot to stop.
+				// The group waits for a looping voice to queue its first chunk or stop.
+				// A one-shot on this track stays in the count until it stops.
 				if (definition->flags & _looping_sound_synchronized_flag)
 				{
 					looping_sound_controller_from_index(sound->controller_index)->add_unstarted_sounds(1);

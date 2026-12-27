@@ -117,7 +117,8 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 
 		// A second weapon blocks cycling. The search starts at the requested slot, or at the unit's current
 		// slot if none is requested. Cycling searches forward (direction one). With neither slot set and
-		// no cycling, direction zero picks the most recently readied weapon.
+		// no cycling, direction zero prefers the most recently readied weapon.
+		// In either search, a weapon that cannot be put away takes priority.
 		bool cycle_weapon = (request_flags & (long)k_input_switch_weapon) != 0;
 		char search_slot = control_state->main_hand_slot;
 		if (unit->secondary_weapon_index != NONE)

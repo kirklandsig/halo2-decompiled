@@ -2,9 +2,10 @@
    solved together. An entity with a shape also enters the broad phase, which finds overlapping bounding
    boxes. An entity without a shape stays out of that search.
    When a body changes between fixed and movable motion, the world removes it and puts it back.
-   When the collision filter changes, the world rebuilds the pairs for bodies in active and
-   inactive islands. It marks those islands for a split check and checks every query volume
-   against the new filter. The fixed island skips the pair rebuild. */
+   When the caller changes the collision filter and requests a refresh, the world rebuilds
+   the collision pairs for bodies in active and inactive islands. It marks those islands
+   for a split check and checks every query volume against the new filter.
+   The fixed island skips the pair rebuild. */
 
 #ifndef HAVOK_ENTITY_REINSERTION_H
 #define HAVOK_ENTITY_REINSERTION_H

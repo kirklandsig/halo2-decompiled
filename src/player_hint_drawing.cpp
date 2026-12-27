@@ -62,6 +62,9 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 {
 	s_hud_globals_definition *definition = g_hud_tag_settings;
 	long shader_index = definition->hint_shader_index;
+	// Read the four bitmap references from hint_panel or alternate_hint_panel.
+	// The corner bitmap covers the upper left and lower right. The diagonal bitmap covers the other
+	// two corners. The edge bitmap covers all four sides. The center bitmap fills the panel.
 	// The byte base lets the compiler select offsets before loading the four tag indices to match the original's code.
 	byte *hud_settings_bytes = (byte *)definition;
 	bool result = true;

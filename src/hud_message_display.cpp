@@ -209,7 +209,7 @@ void hud_prompt_set_visible(long local_player_index, bool is_visible)
 	player->last_prompt_visibility = is_visible;
 }
 
-/* Returns the messages of a local player. */
+/* Returns the local player's HUD record, which holds the message queue, action prompt and event line. */
 static inline s_hud_player *hud_player_get(long local_player_index)
 {
 	return &g_hud_state->players[local_player_index];

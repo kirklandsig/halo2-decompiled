@@ -36,6 +36,9 @@ struct s_havok_world_setting_flag
 };
 
 /* What a new physics world is built from. The constructor fills in the library's defaults.
+   The contact threshold test flags new contacts for rejection when their signed separation falls
+   below the threshold. uses_threshold_listener controls whether the world registers the listener.
+   The world multiplies penetration_limit by penetration_step_ratio to get the penetration increment.
    minimum_time_fraction is a fraction of a simulation step. The two sleep test times are in seconds.
    Contact welding discards contacts hidden by neighboring shapes. The convex welder compares the
    signed distance along a contact normal with weld_plane_tolerance and the dot product of two

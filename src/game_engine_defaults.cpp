@@ -353,7 +353,8 @@ bool c_game_engine::teams_are_hostile(short team, short other_team)
 	return team != other_team;
 }
 
-// Gives the event to announce for a kill; the default has none.
+// Returns NONE to keep the usual kill announcement.
+// A game mode can return a different event to replace it.
 // @retail 0x24dd90
 long c_game_engine::get_kill_event(long attacker_index, long victim_index, bool kill_uncredited)
 {

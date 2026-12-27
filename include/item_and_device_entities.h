@@ -209,7 +209,9 @@ public:
 	virtual void estimate_update_bits(long entity, long pending_update, long bits_address);
 };
 
-/* A device sends its position and group target independently as fractions from 0 to 1. It keeps no smoothed motion. */
+/* A device sends two fractions from 0 to 1 independently. One tells how far the device has moved
+   through its range. The other is the position its group asks it to reach. These are separate from
+   the object's world coordinates. A device keeps no smoothed motion. */
 class c_device_type : public c_item_type
 {
 public:

@@ -115,7 +115,10 @@ public:
 		: c_havok_constraint(description) {}
 };
 
-/* The ragdoll builder specifies the swing and twist axes in each body's local frame. */
+/* The ragdoll builder specifies a plane axis and a twist axis in each body's local frame.
+   The angle between the twist axes measures swing. B's plane axis is normal to the plane
+   that limits A's swing. The turn between the plane axes about the bisector of the twist
+   axes measures twist. */
 struct s_havok_ragdoll_description : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a;

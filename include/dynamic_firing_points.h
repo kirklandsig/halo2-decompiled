@@ -18,8 +18,9 @@ enum { _dynamic_firing_set_rings = 0, _dynamic_firing_set_cover = 1 };
 
 // The ground point and axes stay as they were when the set was created.
 // For rings, count is the number of points accepted so far. For cover it stays at 32 so each
-// marker keeps its slot number. The active bits mark slots that passed the trace from the
-// owner's ground point and the cluster check.
+// marker keeps its slot number. The active bits mark slots that hold firing points.
+// Cover requires a collision leaf with a cluster. For rings, a missing leaf leaves the
+// stored cluster index unchanged. A fresh slot starts at zero and passes the check.
 struct s_dynamic_firing_set
 {
 	short salt;

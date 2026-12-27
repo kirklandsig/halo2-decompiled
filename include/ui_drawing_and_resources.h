@@ -52,8 +52,8 @@ s_bitmap_element *__fastcall ui_get_cursor_bitmap(short frame_index, short seque
    top left with y increasing downward. Clamping the distance to the eye can also change z. */
 void __fastcall ui_project_point(point3f *point, short_rectangle2d const *bounds);
 
-/* Starts the campaign map chosen in the menus, but only when its copy on the hard disk is ready. More than one
-   local player makes it a cooperative game. */
+/* Requests a change to the campaign map chosen in the menus once its copy on the hard disk is ready.
+   More than one local player makes it a cooperative game. */
 void __fastcall campaign_start_selected_map(void);
 
 /* Projects the corners of a rectangle at one depth and draws its outline. */

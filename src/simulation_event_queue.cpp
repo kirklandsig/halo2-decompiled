@@ -43,8 +43,9 @@ static __forceinline void simulation_controller_clear_action(s_player_action *ac
 #pragma inline_depth(8)
 
 // Sets up the controller of a player who joins the world, with no action yet. control_mode says where the
-// player's actions come from. A client counts its players as confirmed from the start. The host confirms
-// them later, when all machines know them.
+// player's actions come from. A client counts its players as confirmed from the start. The host waits until
+// every client view counted by simulation_world_get_shared_players knows the player. The player's key must
+// still match the watcher's key, and the player must still be in the game and valid.
 // @retail 0x84750
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
 	long player_slot, long player_datum_index, long control_mode, const t_player_key *key, const s_machine_address *machine)

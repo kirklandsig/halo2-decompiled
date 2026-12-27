@@ -36,8 +36,9 @@ public:
 // step count. The origin moves by the opposite amount, an even number of steps on each axis.
 // The upper corner's offset stays one step above the lower one on each axis.
 // Endpoints at 0 or 1 and those at or above 0xfffc stay fixed. The shifter clamps any other
-// endpoint that would leave the sweep. Each clamp appends the box's owner or a tagged cell
-// offset to the list clamped.
+// endpoint that would leave the sweep. Each clamp appends an entry to clamped.
+// An even entry points to the box index. An odd entry identifies a grid cell.
+// Clear its low bit to get the byte offset into the sweep's cells array.
 // @retail 0x2e0120
 void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *offset, __m128 *applied, void *clamped)
 {
@@ -58,7 +59,8 @@ void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *offset, __
 }
 
 // Moves the sweep origin and reports the applied displacement and the owner of each clamped endpoint.
-// An owner can be a tagged grid cell offset. The same owner can appear more than once.
+// An owner with its low bit set gives a byte offset into cells once that bit is cleared.
+// The same owner can appear more than once.
 // The sweep view exposes the three grid scales separately.
 void c_havok_axis_sweep::shift_origin(__m128 const *offset, __m128 *applied, void *clamped)
 {

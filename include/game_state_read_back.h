@@ -16,8 +16,9 @@
 
 static dword g_state_read_back[k_game_state_size / sizeof(dword)];
 
-/* Reads the checkpoint in slot into g_state_read_back and returns true if the slot is valid
-   and the read supplies the full game state. A read that never begins counts as no bytes. */
+/* Reads the checkpoint into g_state_read_back and returns true if the slot holds a complete
+   checkpoint and the read supplies the full game state. Supply a slot index from zero through
+   k_checkpoint_slot_count - 1. A read that never begins counts as no bytes. */
 static bool game_state_cache_read_beside(short slot)
 {
 	dword bytes_read = 0;

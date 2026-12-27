@@ -52,8 +52,10 @@ static __forceinline long network_session_manager_get_step(void)
 	return step;
 }
 
-// Returns true when matchmaking is running and a live match that is not leaving makes its player counts
-// available. The match can be gathering players or already have the ID of its online round.
+// Returns true when matchmaking is running, the party is gathering players, starting the match or waiting
+// for the other host to start, and the match is live and not leaving.
+// Opening a match also counts as the gathering step, but its player counts are not available yet.
+// The match can already have the ID of its online round.
 // The arguments are the addresses of three longs for the player count, maximum and minimum.
 // Pass 0 for an unwanted count. The hopper, the matchmaking settings of a playlist, gives the two limits.
 // Without a hopper, asking for the maximum writes the session capacity to both limits, so the caller must

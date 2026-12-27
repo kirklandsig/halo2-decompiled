@@ -1,5 +1,6 @@
 /* The vehicle object type creates and places vehicles and updates their controls, physics and animations
-   each tick. This interface also covers ground contact, seat reservations, driving and the vehicles
+   each tick. A vehicle tag holds the settings shared by vehicles of one kind.
+   This interface also covers ground contact, seat reservations, driving and the vehicles
    that prevent a checkpoint. */
 
 #ifndef VEHICLES_H

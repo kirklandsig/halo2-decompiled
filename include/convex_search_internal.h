@@ -240,7 +240,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 		/* Reduce the second shape against a single point. A tetrahedron can shrink to a face,
 		   a triangle to an edge or a corner, and an edge to an endpoint. Fall through to test
 		   the smaller feature, or restart the switch after choosing between a corner and its edges.
-		   Stop when a feature supplies a separating direction or the tetrahedron encloses the point.
+		   Stop when a feature supplies a separating direction or no tetrahedron face qualifies
+		   for separation. The face test rejects even a positive score below its cutoff.
 		   The last vertex replaces a discarded one in both b and source_b. The latter holds the
 		   same vertices in the second shape's own frame. */
 		case _search_point_tetrahedron:
@@ -337,9 +338,10 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 		/* Reduce the first shape against a point on the second shape. Reverse the tetrahedron's
 		   orientation sign and the order of the final cross product in the edge test. The triangle
 		   test still orients its normal from the first shape toward the second.
-		   If two edges face the point, test both at their common corner and repeat the search with
-		   the surviving vertices. If only one edge faces the point, drop its opposite corner and
-		   continue into the edge test below. */
+		   If two edges face the point, test the edge to the previous corner first. Test the other
+		   edge only if the point lies behind the common corner along the first edge. Repeat the
+		   search with the surviving vertices. If only one edge faces the point, drop its opposite
+		   corner and continue into the edge test below. */
 		case _search_tetrahedron_point:
 		{
 			int index = havok_tetrahedron_select_separating_face(features.b, features.a, 1.0f);

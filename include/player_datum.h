@@ -146,7 +146,7 @@ struct s_player_datum
 		short controller_index_low;
 	};
 	short user_index;
-	short cluster_index;
+	short cluster_index; /* Last known area of the level used to find which other areas are visible. NONE if unknown. */
 	long unit_index; /* NONE between lives */
 	long previous_unit_index; /* last unit or relocation target, or NONE */
 	long kept_unit_index; /* campaign unit saved for a later spawn, or NONE */

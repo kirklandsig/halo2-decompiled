@@ -98,8 +98,9 @@ __declspec(noinline) void clump_regroup_all();
 // Declare the member walk here so the original compiler can inline it before its definition.
 PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator);
 
-/* All three steps return the next clump, or NULL at the end or while the AI is inactive. The same step stands here
-   three times, with more or less of it inlined, to match the original's code. */
+/* Returns the next clump, or NULL at the end or while the AI is inactive.
+   The three versions of this step inline different amounts of the iterator code
+   to match the original's code. */
 PRIVATE __forceinline byte *clump_datum_walk_next(s_clump_datum_walk *iterator, bool active)
 {
 	byte *clump = NULL;
@@ -1904,9 +1905,10 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 }
 
 // Assigns each active actor to the best fitting clump on its team or tries to create one if none qualifies.
-// Nonempty clumps within the outer radius all tie, and the first wins. Before the actor
-// leaves its old clump, the new clump tries to copy the props it lacks. It keeps the
-// greater distance scale for scoring props, the later enemy sighting and the higher alert state.
+// A nonempty clump up to 6 units away and an empty clump less than 2.5 units away both score 1.
+// The first clump with that score wins. Before the actor leaves its old clump, the new clump
+// tries to copy the props it lacks. It keeps the greater distance scale for scoring props,
+// the later enemy sighting and the higher alert state.
 // @retail 0x2689d0
 void clump_assign_active_actors(void)
 {
@@ -1915,7 +1917,8 @@ void clump_assign_active_actors(void)
 	s_actor_view *actor;
 	while ((actor = (s_actor_view *)actor_iterator_advance(&actors)) != NULL)
 	{
-		// Nonempty clumps within six units tie, so the first wins.
+		// An empty clump less than 2.5 units away ties with a nonempty one up to 6 units away.
+		// Keep the first clump with the highest score.
 		s_clump_datum_walk groups;
 		clump_datum_walk_new(&groups);
 		bool active = g_ai_shared_state->active;

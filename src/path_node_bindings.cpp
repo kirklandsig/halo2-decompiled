@@ -628,7 +628,8 @@ void path_rebuild_node_bindings(void)
 {
 	long objects[k_path_placed_object_limit];
 	long count = path_collect_placed_objects((s_path_object_counts *)g_scenario, objects, k_path_placed_object_limit);
-	// The count is that of the level. If it is larger, the console's loop below reads on past the end of objects.
+	// The count includes all scenery and machine slots, even empty ones, plus BSP instances.
+	// If it exceeds the array capacity, the console's loop below reads past the end of objects.
 	PORT_SET_WITH_NOTE_IF(count > k_path_placed_object_limit, count, k_path_placed_object_limit,
 		"this level has more than 2,000 placed objects: characters find no way over the rest");
 	s_path_object_sector_table *table = NULL;

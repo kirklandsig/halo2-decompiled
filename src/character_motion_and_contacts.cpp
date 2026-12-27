@@ -152,9 +152,10 @@ void character_physics_set_mode(void *state, long mode)
 	}
 }
 
-// Updates ground contact or records the body's position for animation tracking. The carrier is the object that the
-// character stands on. A matching result->object_index confirms it as settled. Losing the carrier clears the settled
-// index. A different non-NONE carrier leaves the previous settled index in place.
+// Updates ground contact or records the body's position for animation tracking.
+// The current carrier is an object that may support the character. A matching result->object_index
+// confirms it as the settled carrier. Losing the carrier clears the settled index.
+// A different non-NONE carrier leaves the previous settled index in place.
 // @retail 0x1e5a60
 void character_physics_update_contacts(void *physics, s_biped_physics_result *result, s_biped_physics_input const *input)
 {

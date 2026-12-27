@@ -38,7 +38,8 @@ short __fastcall sound_get_previous_permutation(s_sound_pitch_range *pitch_range
 /* A choice saved for the next play, or NONE if absent or the class has separate history. */
 long __fastcall sound_get_pending_permutation(s_sound_pitch_range *pitch_range, s_sound_definition *definition);
 
-/* The range's first bit in g_sound_permutation_history, or NONE if it has no entry there. */
+/* Returns the bit offset where this pitch range starts in g_sound_permutation_history.
+   Returns NONE if the range has no entry there. */
 long __fastcall sound_permutation_history_bit_offset(s_sound_pitch_range *pitch_range, s_sound_definition *definition);
 
 /* The sound tag's default platform playback settings, or NULL if it has none. */

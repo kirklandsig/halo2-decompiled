@@ -460,8 +460,8 @@ void c_menu_background_channel::dispose()
 	state = NONE;
 }
 
-// Shows, hides or fades the main menu background according to the screen with focus, then updates its widgets.
-// Loads the background first if the main menu has none.
+// Shows, hides or fades the background according to the screen with focus in the shared menu window.
+// Loads the background first if the main menu has none. Then updates the background's widgets.
 // @retail 0x234ccd
 void c_menu_background_channel::update()
 {
@@ -652,8 +652,8 @@ void c_screen_history_channel::dispose()
 	preserves_history = false;
 }
 
-// Sets the next screen and saves the current screen and its focus in the history unless the request
-// skips or clears history.
+// Queues the next screen and saves a request to reopen the current screen with its focus restored.
+// A request that skips or clears history saves nothing. A request that clears history also drops all earlier entries.
 // @retail 0x2354aa
 void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_request)
 {

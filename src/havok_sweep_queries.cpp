@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
 // The sweep keeps the low and high endpoints of each box sorted on each axis.
-// A slot is a position in one of these lists. A grid cell covers an interval on x.
+// A slot is a position in one of these lists. Each grid cell record marks a boundary
+// between intervals on x. It lists the boxes that overlap a box one grid step wide
+// at that boundary.
 // Bounds queries return overlapping owners (havok_sweep_query_bounds) or build sorted endpoint lists
 // for later casts (havok_sweep_collect_endpoints). havok_sweep_reorder_boxes sorts the boxes along x
 // while preserving references to them. The two functions at the top are helpers, the search for a
@@ -227,8 +229,10 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 		s_havok_sweep_endpoint *endpoint = sweep->axes[0].data + 1;
 		if (sweep->boundary_count)
 		{
-			// Reconstruct the overlaps at the preceding cell's lower endpoint.
-			// The scan will pick up boxes that start inside the cell when it reaches them.
+			// Start at the grid boundary at or below the query's lower x bound.
+			// Mark the boundary box and the boxes on its list. Clear the marks for boxes
+			// that start between its endpoints. The scan starts just after the lower
+			// endpoint and marks those boxes when it reaches their starts.
 			int const low_x = box.low[0];
 			int const cell_index = low_x >> (k_havok_sweep_coordinate_bits - sweep->cell_shift);
 			if (cell_index > 0)

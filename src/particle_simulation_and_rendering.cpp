@@ -698,6 +698,7 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 			}
 			else
 			{
+				// This timestamp tracks failed allocations from g_particle_system_pool.
 				long game_time = g_game_time_globals->game_time;
 
 				if (game_time - g_particle_pool_exhausted_time > g_game_time_globals->ticks_per_second * k_seconds_per_minute)
@@ -1005,9 +1006,10 @@ void __stdcall particle_system_queue_tree(long system_index, bool first_person_l
 										&request.location->bounds_center, request.location->bounds_radius, &contained);
 								}
 								else
+									// The sphere test uses the bounds and planes of the main camera's volume.
 									draw = frustum_classify_sphere(
 										(s_sphere_frustum const *)&g_visibility_camera_query.context->cameras[0].volume,
-										&request.location->bounds_center, request.location->bounds_radius) != 0;
+										&request.location->bounds_center, request.location->bounds_radius) != _frustum_sphere_outside;
 							}
 							if (draw)
 							{

@@ -178,24 +178,24 @@ PRIVATE __forceinline s_clump *actor_point_next_group(s_actor_point_request *req
 	if (g_ai_shared_state->active)
 	{
 		s_record_pool *pool = request->pool;
-		long index = record_pool_get_next_used_index(pool, request->datum_index + 1);
+		long index = record_pool_get_next_used_index(pool, request->slot_index + 1);
 		s_clump *group;
 		if (index != NONE)
 		{
 			group = (s_clump *)(pool->data + pool->size * index);
-			request->datum_index = index;
-			request->iterator_index = (group->salt << k_record_pool_salt_shift) | index;
+			request->slot_index = index;
+			request->datum_index = (group->salt << k_record_pool_salt_shift) | index;
 		}
 		else
 		{
-			request->datum_index = pool->maximum_count;
-			request->iterator_index = NONE;
+			request->slot_index = pool->maximum_count;
+			request->datum_index = NONE;
 			group = NULL;
 		}
 		request->clump = group;
 		if (group)
 			result = group;
-		request->group_index = request->iterator_index;
+		request->group_index = request->datum_index;
 	}
 	return result;
 }
@@ -294,8 +294,9 @@ void actor_radius_iterator_initialize(s_actor_point_request *request, short team
 	request->current_clump_index = NONE;
 }
 
-// Records the strength and unit direction of an impulse on the actor if it is above the threshold of its
-// character. A zero vector counts as the world's forward axis. The direction pointer must be valid.
+// Record the strength and unit direction of an impulse above the character's threshold.
+// Use the world's forward axis if the direction is shorter than 0.0001.
+// The direction pointer must be valid.
 // @retail 0x1e28b0
 void actor_record_impulse(long actor_index, const vector3f *direction, real magnitude)
 {
@@ -311,9 +312,9 @@ void actor_record_impulse(long actor_index, const vector3f *direction, real magn
 	}
 }
 
-// Return true if the actor supplies a nonzero direction and write it as a unit vector.
+// Return true if the actor supplies a direction of length at least 0.0001 and write it as a unit vector.
 // Use the steering direction while moving or the direction to the path destination at rest.
-// Return false for a swarm or when there is no direction to give.
+// Return false for a swarm, a missing direction or a direction below that length.
 // @retail 0x1e3370
 bool actor_get_movement_direction(long actor_index, void *direction_out)
 {
@@ -1306,7 +1307,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 	return result;
 }
 
-// Adds an attached projectile to the props known to the actor if its configured radius is positive.
+// Try to add the attached projectile to the actor's known objects if its hazard radius is positive.
 // @retail 0x1e2930
 void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 {

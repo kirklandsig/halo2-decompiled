@@ -277,6 +277,7 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 	}
 
 	// Classify the reached leaf and choose which side owns the crossed boundary surface, if any.
+	// Inside means inside an open leaf. Outside means solid space, where the child index is NONE.
 	long current_leaf_index = NONE;
 	byte current_leaf_state = _bsp_trace_leaf_outside;
 	bool must_be_inside = false;

@@ -184,7 +184,8 @@ void ai_set_blindness(long ai_index, bool is_blind);
    Only a squad selection qualifies. */
 void ai_reveal_object_to_squad(long ai_index, long object_index);
 
-/* Allow the actor to approach a target and adjust spacing at close range. */
+/* Enable or disable the behavior that lets each selected actor approach a target
+   and adjust its spacing at close range. */
 void ai_set_close_approach(long ai_index, bool allow_approach);
 
 /* Return the unit count for population_mode. A single actor must have a unit and counts once in any mode.
@@ -218,7 +219,8 @@ void ai_set_aggressive_pursuit(long ai_index, bool enable);
    Leaving the list clears the flag. */
 void ai_set_unassigned_actor_flag(long unit_index, bool enabled);
 
-/* Return the low 16 bits of the sum across selected squads, or zero for individual selections. */
+/* Return the low 16 bits of the sum of the selected squads' spawn counts.
+   Individual selections return zero. */
 short ai_get_spawn_count(long ai_index);
 
 /* Return the vehicle to which the actor's unit is directly attached, or NONE if there is no such vehicle.
@@ -227,7 +229,7 @@ short ai_get_spawn_count(long ai_index);
 long ai_find_current_transport(long ai_index);
 
 /* Block or reopen the first matching vehicle seat and return true if one is found.
-   Search for the label on the vehicle and its attachments. */
+   Search for the label on the vehicle and on vehicles attached by the model variant. */
 bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool block_seat);
 
 /* Block or reopen all seats on each vehicle in the collected list and return true unless vehicle_index is NONE.
@@ -264,11 +266,14 @@ bool joint_command_script_start_pair(short script_index, long first_ai_index, lo
 bool joint_command_script_start_trio(
 	short script_index, long first_ai_index, long second_ai_index, long third_ai_index);
 
-/* Make the actor in this scene role lead the current joint script, if the role exists. */
+/* Make the actor in the named scene role lead the current joint script.
+   An unknown role leaves the leader unchanged. If the role exists but its
+   participant's script is gone, the joint script ends. */
 void joint_command_script_select_role(long role_name);
 
-/* Return true if any selected actor is running this command script.
-   Supply the script definition index, distinct from each running copy in g_command_scripts. */
+/* Return true if any selected actor has this command script as its active script.
+   The script can be active before its thread runs. Supply the script definition
+   index, distinct from the index of each copy in g_command_scripts. */
 bool ai_is_command_script_running(long ai_index, long script_definition_index);
 
 /* Return true if any selected actor has the script in its queue, including the active script. */
@@ -285,8 +290,8 @@ void command_script_approach_object(long object_index, real stop_distance, real 
    The actor looks and aims at the player once it finds one in range. */
 void command_script_approach_nearest_player(real stop_distance, real acquisition_radius, real follow_radius);
 
-/* Kills the units and swarms of the selected actors, silently if requested. Their actors are released,
-   except the one that is being updated. */
+/* Request death for the selected actors' units and swarms, silently if requested.
+   Release each actor immediately except the one being updated. */
 void __fastcall ai_kill_selected_actors(long ai_index, bool silent);
 
 /* Spawns the squads an AI index names, or one actor at a starting location, and records the selection.

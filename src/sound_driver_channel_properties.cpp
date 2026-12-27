@@ -182,7 +182,9 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
 /* Passes a sound's gain, routing, pitch and effects on to its channel. The effects image is the
    program that runs on the sound processor. The driver adds extra voices after the standard ones
    for this program (sound_driver_voice_new). A sound on an extra voice takes its gain through
-   the voice's input mix bin. Other sounds use the volume of their streams.
+   the voice's input mix bin. Two buffers can play the sound from that bin. The 3D buffer
+   places it around the listener. The other buffer, called the submix, feeds the effect sends.
+   Other sounds use the volume of their streams.
    Unless initialization forces an update, the overall gain must change by at least 0.1 dB
    and pitch by at least 1.5 device steps. An octave is 4096 steps. The keep_pitch flag skips
    pitch updates even during initialization.

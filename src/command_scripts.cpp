@@ -19,6 +19,7 @@
 #include "ai_object_iterators.h"
 #include "swarm.h"
 #include <string.h>
+#include <stddef.h>
 #include "vector2f_products.h"
 #include "player_queries.h"
 
@@ -690,7 +691,8 @@ PRIVATE __forceinline s_joint_cs_datum *joint_command_script_get(long joint_inde
 }
 
 // Selects the participant to run the shared thread and returns true if the joint script survives.
-// If the participant's script is gone, the joint script ends and the result is false.
+// If the participant's cs_index is NONE, the joint script ends and the result is false.
+// A failed push leaves cs_index at zero, which passes this test.
 // participant_index must be nonnegative. An index too high changes nothing and returns true.
 // @retail 0x258340
 bool joint_command_script_set_leader(short participant_index, long joint_index)
@@ -1143,6 +1145,7 @@ finish:
 	return outcome;
 }
 
+// Computes the cross product used to face sideways relative to the object.
 static inline void cs_cross_product3d(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->j * b->k - a->k * b->j;
@@ -1150,6 +1153,7 @@ static inline void cs_cross_product3d(vector3f const *a, vector3f const *b, vect
 	result->k = a->i * b->j - a->j * b->i;
 }
 
+// Reverses the forward or sideways direction for the opposite facing.
 PRIVATE __forceinline void command_script_negate_vector(vector3f const *source, vector3f *negated)
 {
 	negated->i = 0.f - source->i;
@@ -1488,7 +1492,8 @@ void command_script_apply_controls(long actor_index)
 		actor->wants_weapon_lowered = true;
 	}
 
-	// Look at the script's target or straight ahead if the target is invalid.
+	// Look at the script's target. Accept an object index without checking it.
+	// Look straight ahead for an invalid point or an unknown target type.
 	// Without a look target, look straight ahead only when the thread is ready,
 	// the script restricts looking and it has no aim target.
 	if (cs->has_look_target)
@@ -2032,6 +2037,10 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 	return _script_order_failed;
 }
 
+// The loop advances a pointer to the timer. Each index counts shorts from that field.
+#define REQUEST_TIMER_INDEX(field) \
+	(((long)offsetof(s_slot_entry, field) - (long)offsetof(s_slot_entry, remaining_ticks)) / (long)sizeof(short))
+
 // Clears the flag for a pending reaction to a physical impulse and counts down the three behavior requests.
 // The caller advances these timers after a behavior decision succeeds. Each expired request is cleared.
 // @retail 0x25aba0
@@ -2048,21 +2057,23 @@ void actor_behavior_tick_requests(long actor_index)
 		   type is four places before it, group_type two before it, reference_behavior_type
 		   one before it and priority one after it. Expiry leaves insertion_mode at [-3] alone.
 		   The indexed accesses match the original's code. */
-		if (request_timer[-4] != NONE) // type
+		if (request_timer[REQUEST_TIMER_INDEX(type)] != NONE)
 		{
 			(*request_timer)--;
 			if (*request_timer <= 0)
 			{
-				request_timer[-4] = NONE;  // type (+0)
-				request_timer[-2] = NONE;  // group_type (+4)
-				request_timer[-1] = NONE;  // reference_behavior_type (+6)
-				request_timer[1] = 0;      // priority (+10)
+				request_timer[REQUEST_TIMER_INDEX(type)] = NONE;
+				request_timer[REQUEST_TIMER_INDEX(group_type)] = NONE;
+				request_timer[REQUEST_TIMER_INDEX(reference_behavior_type)] = NONE;
+				request_timer[REQUEST_TIMER_INDEX(priority)] = 0;
 			}
 		}
 		request_timer += (long)(sizeof(s_slot_entry) / sizeof(short));
 	}
 	while (--requests_left);
 }
+
+#undef REQUEST_TIMER_INDEX
 
 /* Advances the iterator and returns the next creature, or NULL at the end of the swarm.
    It follows the same links as swarm_creature_iterator_next. Written this way to match
@@ -2210,6 +2221,7 @@ short __stdcall command_script_stop_order(long actor_index, long object_index, s
 	return _script_order_done;
 }
 
+// Returns the squared distance to a possible or current follow target.
 static inline real distance_squared(point3f const *a, point3f const *b)
 {
 	real dx = a->x - b->x;
@@ -2451,8 +2463,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		}
 		break;
 
-	// The actor acquires a target within range. An approach waits for arrival.
-	// A follow lets the thread continue, leaving command_script_apply_controls to keep the actor in range.
+	// The actor acquires a target within range. An approach waits until the actor
+	// reaches the target or loses it. A follow lets the thread continue as soon
+	// as the actor acquires the target. command_script_apply_controls keeps the actor in range.
 	case _script_order_follow:
 		if (cs->is_follow_pending)
 		{

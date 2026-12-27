@@ -289,8 +289,9 @@ void __stdcall oddball_update_ball(long ball_index)
 	}
 }
 
-// Gives one point to the player who holds a ball while a round is running. If the score changed, the players
-// may hear how many points are left to win.
+// Awards the ball carrier one point during an active round.
+// Except on a distributed client, the requested round state must also be active.
+// If the score changes, the players may hear how many points are left to win.
 // @retail 0x2bce70
 void oddball_award_carrier_point(long player_index)
 {

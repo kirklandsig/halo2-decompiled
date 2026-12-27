@@ -50,8 +50,10 @@ void __fastcall camera_scripting_frame_request_resources(
 long __fastcall camera_scripting_cluster_get(void);
 
 /* Builds the scripted view. A pause holds the blend unless first-person mode finds its unit.
-   A missing point object, first-person unit or named animation leaves the view unset.
+   If a point still follows an object and that object is missing, the view stays unset.
+   The same applies to a missing first-person unit or named animation.
    Only a playing cutscene can override the field of view. */
-void __stdcall camera_scripting_on_director_update(long unused_camera_state, long unused, s_observer_command *command);
+void __stdcall camera_scripting_on_director_update(
+	long unused_camera_state, long unused_camera_input, s_observer_command *command);
 
 #endif

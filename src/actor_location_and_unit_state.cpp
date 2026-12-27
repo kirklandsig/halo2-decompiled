@@ -55,7 +55,7 @@ bool actor_update_bsp_locations(long actor_index)
 		if (state->location_record_index != NONE)
 			dynamic_firing_points_detach_actor(*index_reference);
 		state->location_record_owner_index = NONE;
-		state->location_record_update_count = 0;
+		state->location_record_failed_update_ticks = 0;
 	}
 
 	bool result = actor_can_activate(*index_reference);

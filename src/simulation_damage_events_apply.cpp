@@ -55,9 +55,10 @@ static __forceinline long long_clamp_to_range(long value, long minimum, long max
 	return result;
 }
 
-// Returns true if it passes the host's request to destroy a stage of an object's damage region or play
-// its delay effect to the damage system. Ignores stages already destroyed here and delay notifications
-// with no effect to play.
+// Returns true if it passes the host's request for destruction or a warning effect to the damage system.
+// Each permutation is one stage of damage to a region of the object. The warning effect plays during
+// the delay before destruction. Ignores stages already destroyed here and delay notifications with
+// no effect to play.
 // @retail 0x9c910
 bool c_damage_section_response_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {

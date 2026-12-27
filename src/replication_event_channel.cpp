@@ -136,9 +136,9 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 					}
 					else
 					{
-						// An event that no longer matters to this machine and is old enough gets a timeout of zero,
-						// unless it has one. The timeout is shared, so every recipient still waiting drops the
-						// event at its next check.
+						// An event that no longer matters to this machine and is old enough gets a timeout of zero
+						// unless it already has a timeout. All recipients share the timeout. Each drops the event
+						// at its next check unless a packet carrying it is still in flight for that recipient.
 						long started_at = node->time;
 						if (time_now() - started_at >= g_network_configuration.irrelevant_event_expiry_time &&
 							node->timeout == NONE)

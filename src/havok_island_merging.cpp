@@ -45,6 +45,8 @@ public:
 
 // The broad phase finds overlaps between bounding boxes. Each pair stores its endpoints
 // in ID order. The agent finds contacts and the contact manager tracks them between steps.
+// search_step records where to start the search for the time of first contact.
+// Zero uses the base tolerance. A positive value counts increments above that tolerance.
 struct s_havok_island_collision_pair
 {
 	s_havok_pair_body_id const *first;

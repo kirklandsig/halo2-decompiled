@@ -63,8 +63,9 @@ CHECK_OFFSET(s_inspection_slot, inspection.point, 0x20);
 
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot);
 
-// Gives inspection high priority for a lost target whose last known position is unchecked.
-// A separate investigation point qualifies even after that position has been checked.
+// Gives inspection high priority for a remembered target or one the actor is reacquiring
+// if its last known position is unchecked. A target the actor has just lost does not qualify yet.
+// A separate investigation point qualifies even after the last known position has been checked.
 // Neither qualifies while close approach is enabled.
 // @retail 0x1b84a0
 short __stdcall actor_behavior_inspect_priority(long actor_index)

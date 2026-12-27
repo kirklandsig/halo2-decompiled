@@ -31,7 +31,8 @@ bool __fastcall projectile_aim_straight(
 	real speed, point3f const *origin, point3f const *target, vector3f *direction, real *distance,
 	real *speed_out, real *time);
 
-/* Moves a projectile whose definition has the drifts flag by a tick as soon as it is fired. */
+/* Runs one flight tick as soon as the projectile is fired if its definition has the drifts flag.
+   This can detonate the projectile or request its deletion. */
 void __fastcall projectile_apply_initial_drift(long projectile_index);
 
 /* Adds velocity to a projectile without a parent and adds spin about a random axis by up to a quarter turn

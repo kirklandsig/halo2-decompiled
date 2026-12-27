@@ -75,8 +75,8 @@ void c_control_replicator::write_item(s_replication_event_node *control_slot, lo
 
 CHECK_OFFSET(c_simulation_world_state, state, 0x8);
 
-// Copies an aim target for sending, with its object replaced by the entity of the object. Leaves the result
-// as it is if there is no target or if it has no entity.
+// Copies an aim target for sending, replacing the object with its simulation entity.
+// Leaves the result unchanged unless at least one aim strength is positive and the object has an entity.
 // @retail 0x82ac0
 void simulation_aim_target_to_entity(s_object_aim_target *source, s_aim_target_result *result)
 {

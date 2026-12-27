@@ -34,6 +34,7 @@ class c_havok_contact_event_listener
 {
 public:
 	virtual void havok_contact_slow_swept_bodies(void *contact) = 0;
+	// Receives notice that a contact has ended.
 	// havok_world_notify_contact_removed passes one event argument.
 	virtual void on_contact_removed(void *) = 0;
 	// Ignores the notification from havok_world_notify_contacts_processed after contact processing.

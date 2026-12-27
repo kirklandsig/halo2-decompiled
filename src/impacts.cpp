@@ -1937,7 +1937,9 @@ static inline real impact_contact_alignment(s_impact const *impact, s_havok_comp
 	return dot3f(&impact->normal, &contact->normal);
 }
 
-/* Tracks the contact as the bodies move. Contacts that drift too far away lose their references.
+/* Updates one impact's position, motion type, sounds and effects.
+   Vehicle physics supplies the contact point and slip for a friction point.
+   For ordinary contacts, follow the bodies and drop references to contacts that drift too far away.
    The remaining contacts supply the average position, combined normal and strongest impulse. */
 // @retail 0x228770
 void impact_update(
@@ -2409,7 +2411,8 @@ void impacts_merge_nearby(void)
 							}
 						}
 
-						// Recompute the donor's center from the contacts it kept.
+						// Update the donor again if it keeps any contacts. This recomputes its center
+						// and can advance its playback timers again in the same game tick.
 						if (transferred && other->reference_count != 0)
 						{
 							impact_update(other_index, other);
@@ -2427,8 +2430,9 @@ void impacts_merge_nearby(void)
 	}
 }
 
-// Sorts impacts by priority, lowest value first. The priority is the squared distance to the
-// nearest local camera, multiplied by 1.5 during updates if a sound or effect is playing.
+// Sorts impacts by their saved priority, lowest value first. Before merging, impacts_update
+// takes the squared distance to the nearest local camera and multiplies it by 1.5 if a sound
+// or effect is playing. A merge can move an impact without changing its saved priority.
 // If only the global pool is full, havok_component_impact_make_room considers the last entry for removal.
 // @retail 0x227280
 void impacts_sort_by_priority(void)

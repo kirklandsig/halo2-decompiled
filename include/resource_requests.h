@@ -73,10 +73,11 @@ void camera_observer_cameras_reset_all(void);
 void __fastcall geometry_part_list_find_index(
 	long strip_index, s_geometry_part_list const *list, long *zero_out, long *part_index, long *part_offset);
 
-/* Requests the resources that a tag's list predicts and returns true if all resources that count toward
-   the result are ready. Ordinary textures do not count. Geometry counts as ready only if already linked
-   to a cache block. For sound, checks the first chunk of each variation, called a permutation, without
-   starting a read. Processes the whole list in any case. */
+/* Requests the resources selected by the mode from a tag's list and returns true if all the geometry,
+   lighting and sound checks pass. Ordinary textures do not count. Lightmap bitmaps do.
+   Geometry counts as ready only if already linked to a cache block. For sound, checks the first
+   chunk of each variation, called a permutation, without starting a read.
+   Processes the whole list in any case. */
 bool __fastcall predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 /* Requests the cluster's list without instance geometry, or just one instance definition's geometry.

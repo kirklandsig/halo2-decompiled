@@ -145,8 +145,8 @@ public:
 	virtual bool channel_is_trusted(long channel_index) { return true; }
 
 	/* Always return false. Another owner must allow the retry.
-	   The observer sets force when reconnecting. */
-	virtual bool channel_may_retry_connection(long channel_index, long force);
+	   The observer sets was_connected when reconnecting. */
+	virtual bool channel_may_retry_connection(long channel_index, long was_connected);
 
 	/* Ignore connection changes and closures. The watcher supplies no member index. */
 	virtual void channel_connection_changed(long channel_index, long local_sequence, long connected) {}

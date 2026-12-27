@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Machine callbacks turn device power and position into motion for doors and gears.
    They bind pathfinding sectors, move rigid bodies and update portals for visibility and sound.
+   They also report the activity of phantom shapes, volumes that can push overlapping bodies.
    A portal connects two clusters, the regions the game tests for visibility.
    Start at machine_tick. object_play_animation_event handles animation events for objects. */
 
@@ -249,7 +250,7 @@ static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 		*flags &= ~(1 << bit);
 }
 
-PRIVATE void machine_release_rigid_bodies(long machine_index);
+PRIVATE void machine_clear_keyframed_velocities(long machine_index);
 
 // Apply the scenario settings and bind moving pathfinding sectors to the machine.
 // A sector is a patch of navigable surface. The binding lets it follow a moving part of the machine.
@@ -611,7 +612,7 @@ bool __stdcall machine_tick(long machine_index)
 	else
 	{
 		// Clear the velocities left by the last moving tick.
-		machine_release_rigid_bodies(machine_index);
+		machine_clear_keyframed_velocities(machine_index);
 	}
 	return keep_awake;
 }
@@ -700,7 +701,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 
 /* Clear velocities set by the last keyframed update once the machine stops. */
 // @retail 0x115c70
-PRIVATE void machine_release_rigid_bodies(long machine_index)
+PRIVATE void machine_clear_keyframed_velocities(long machine_index)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 
@@ -730,6 +731,7 @@ bool __stdcall machine_query_function_value(long object_index, long key, long va
 	bool result = false;
 	if (machine->havok_component_index != NONE)
 	{
+		// The pool strides over whole components. The property view covers only the first fields.
 		s_component_property_view *component = (s_component_property_view *)
 			((byte *)g_havok_components->data + (machine->havok_component_index & k_record_pool_index_mask) *
 				(long)sizeof(s_havok_component));

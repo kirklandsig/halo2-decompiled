@@ -812,7 +812,7 @@ void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 // @retail 0x252c0a deleting c_squad_browser_list
 // @retail 0x252c28 destructor c_squad_browser_list
 
-// Closing the list clears the saved search result index.
+// Clear the saved search result index and dispose of the browser list.
 // @retail 0x252c5e
 void c_squad_browser_list::dispose()
 {
@@ -887,7 +887,7 @@ void c_matchmaking_screen::load(void *parameters)
 	c_ui_widget::initialize();
 }
 
-/* The leader clears the editing flag when the shared submenu has no screen open or pending. */
+/* Clear the local leader's editing flag when the shared submenu has no screen open or pending. */
 // @retail 0x2507dc
 void session_lobby_clear_leader_in_settings(void)
 {
@@ -1777,7 +1777,8 @@ bool __stdcall matchmaking_leave_dialog_is_outdated(c_ui_screen *screen, long di
 	return result;
 }
 
-/* Asks whether to leave matchmaking. The waiting and game panes block the prompt for their first minute.
+/* Ask whether to leave matchmaking. If all party players are local, use the next dialog ID,
+   _dialog_leave_matchmaking_alone. The waiting and game panes block the prompt for their first minute.
    Without a controller event the question goes to all signed-in players. */
 // @retail 0x25217b
 void matchmaking_screen_ask_to_leave(c_matchmaking_screen *screen, s_widget_event *event)
@@ -1960,7 +1961,8 @@ void c_session_lobby_screen::change_team(long controller, long delta)
 	}
 }
 
-// Close the local team selectors and fit saved choices to the new team count when team play turns on or off.
+// Close the local team selectors and fit saved choices to the new team count when local team selection
+// becomes available or unavailable. Only custom games with teams allow local team selection.
 // A team game uses the maximum number of teams unless the variant sets a limit.
 // @retail 0x250f3a
 void c_session_lobby_screen::reset_teams_on_game_change(byte *variant)
@@ -2283,7 +2285,8 @@ done:
 	return result;
 }
 
-/* The campaign lobby shows the selected difficulty and offers results if the saved scores include players. */
+/* Show the selected campaign difficulty icon. Show the last game's results label if the saved scores
+   include players and hide it otherwise. */
 // @retail 0x2503c0
 void session_lobby_screen_update_campaign_info(c_ui_widget *screen)
 {
@@ -2625,7 +2628,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 		short name_label;
 		short image;
 		long team_index = NONE;
-		bool no_team = false;
+		bool use_default_colors = false;
 		color3f colors[k_appearance_color_count];
 		long local;
 		c_ui_widget *widget;
@@ -2639,11 +2642,11 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 			if (team >= 0 && team < k_variant_team_limit)
 			{
 				team_index = team;
-				no_team = team_index == NONE;
+				use_default_colors = team_index == NONE;
 			}
 		}
 		// The original looks up the controller and computes the colors even though neither result is used.
-		player_get_appearance_colors(team_index, no_team, (s_player_appearance const *)player->appearance, colors);
+		player_get_appearance_colors(team_index, use_default_colors, (s_player_appearance const *)player->appearance, colors);
 		widget = screen->find_text(team_label);
 		if (widget)
 		{
@@ -2752,7 +2755,7 @@ bool network_squad_list_is_empty(c_squad_browser_list *list)
 	return !list->data || !list->data->actual_count;
 }
 
-// Leaving the browser releases its share of the session search.
+// Release the browser's share of the session search if requested and dispose of the screen.
 // @retail 0x253319
 void c_network_squad_browser_screen::dispose()
 {
@@ -2795,7 +2798,8 @@ bool c_network_squad_browser_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
-// Opening the browser starts the search and preloads map previews for the list of multiplayer maps.
+// Request the session search, enable search updates in the list and preload multiplayer map previews.
+// Request the search only once for this browser.
 // @retail 0x25329b
 void c_network_squad_browser_screen::on_loaded()
 {
@@ -2824,8 +2828,8 @@ void c_network_squad_browser_screen::on_loaded()
 	c_ui_screen::on_loaded();
 }
 
-/* Each flag tells the row which player details the search supplied. */
-// Gives the preview row a pointer to the player's name.
+// Give the preview row a pointer to the player's name.
+// Each flag tells the row which player details the search supplied.
 PRIVATE inline void squad_item_set_name(s_widget_item *item, word const *name)
 {
 	item->flags |= k_widget_item_has_text_flag;
