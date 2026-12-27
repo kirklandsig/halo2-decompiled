@@ -19,15 +19,14 @@
 #include "window_manager.h"
 #include "layout_checks.h"
 
-struct s_clc_source;
-struct s_packed_clc;
+enum { k_campaign_result_buffer_capacity = 0x340 };
 
 /* Holds the packed campaign level result (clc) that packed_clc_write builds from the game options
    snapshot. The buffer has 832 bytes. Only the first k_packed_level_result_size (827) bytes
    hold the result and go to the server. */
 struct s_campaign_result_buffer
 {
-	byte bytes[0x340];
+	byte bytes[k_campaign_result_buffer_capacity];
 };
 
 /* The union gives the snapshot the alignment of a double. */
@@ -51,6 +50,7 @@ void campaign_advance_to_next_map(void)
 {
 	s_campaign_result_buffer result_buffer;
 	s_campaign_options_snapshot snapshot;
+	/* The options begin after the eight-byte header of s_current_game. */
 	snapshot.options = *(s_game_options *)&g_current_game->game_type;
 
 	/* the result of this level */

@@ -10,12 +10,24 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 
-/* s_character_physics_contact_input::flags. These and the next are macros to match the original's code. */
+/* s_character_physics_contact_input::flags. The contact and movement masks are macros to match the original's code. */
 #define k_contact_input_at_rest_flag 1
 #define k_contact_input_airborne_flag 2
 #define k_contact_input_preserve_ground_flag 4
 #define k_contact_input_recently_jumped_flag 8
 #define k_contact_input_jumped_flag 16
+
+/* Bit positions in s_biped_movement_input::flags. */
+enum
+{
+	_movement_input_at_rest_bit = 1,
+	_movement_input_airborne_bit = 2,
+	_movement_input_slipping_bit = 3,
+	_movement_input_stunned_bit = 4
+};
+
+/* s_biped_movement::flags selects speeds from the player settings. */
+#define _biped_movement_player_speeds_bit 2
 
 /* s_biped_movement_input::flags */
 #define k_movement_input_physics_active_flag 1
@@ -98,7 +110,7 @@ CHECK_OFFSET(s_character_physics_contact_input, control_point, 0x34);
 struct s_biped_physics_input : s_character_physics_contact_input
 {
 	long support_component_index;
-	bool dead;
+	bool ragdoll_active_or_frozen;
 	byte unknown49[0x3];
 	union
 	{
@@ -108,7 +120,7 @@ struct s_biped_physics_input : s_character_physics_contact_input
 };
 CHECK_SIZE(s_biped_physics_input, 0x58);
 CHECK_OFFSET(s_biped_physics_input, support_component_index, 0x44);
-CHECK_OFFSET(s_biped_physics_input, dead, 0x48);
+CHECK_OFFSET(s_biped_physics_input, ragdoll_active_or_frozen, 0x48);
 CHECK_OFFSET(s_biped_physics_input, position, 0x4c);
 CHECK_OFFSET(s_biped_physics_input, position_vector, 0x4c);
 
@@ -257,10 +269,10 @@ enum e_movement_direction
 	_movement_direction_forward = 4,
 	_movement_direction_back = 5,
 	/* 6 to 9 have animations of their own, but no physics mode selects them. */
-	_movement_direction_6 = 6,
-	_movement_direction_7 = 7,
-	_movement_direction_8 = 8,
-	_movement_direction_9 = 9,
+	_movement_direction_unknown_6 = 6,
+	_movement_direction_unknown_7 = 7,
+	_movement_direction_unknown_8 = 8,
+	_movement_direction_unknown_9 = 9,
 	_movement_direction_up = 0xa,
 	_movement_direction_down = 0xb
 };
@@ -271,7 +283,8 @@ enum
 	_move_can_stand_bit = 1,
 	k_move_slipping = 1,
 	k_move_can_stand = 1 << _move_can_stand_bit,
-	k_move_end_mode = 4
+	k_move_end_mode = 4,
+	k_move_on_platform = 8
 };
 
 /* The move returned by character_physics_compute_move. The low bits report slipping (0),
@@ -308,7 +321,6 @@ CHECK_OFFSET(s_biped_physics_move, velocity, 0xc);
 CHECK_OFFSET(s_biped_physics_move, forward, 0x18);
 CHECK_OFFSET(s_biped_physics_move, up, 0x24);
 CHECK_OFFSET(s_biped_physics_move, rotation, 0x30);
-CHECK_OFFSET(s_biped_physics_move, placed, 0x54);
 CHECK_OFFSET(s_biped_physics_move, placed, 0x54);
 CHECK_OFFSET(s_biped_physics_move, placement, 0x58);
 CHECK_OFFSET(s_biped_physics_move, placement_vector, 0x58);

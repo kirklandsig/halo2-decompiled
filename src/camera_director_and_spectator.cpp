@@ -552,21 +552,22 @@ PRIVATE __forceinline point3f const *camera_spectator_get_root_position(long obj
 	return &object_node_matrix(object_get(object_index), 0)->position;
 }
 
-PRIVATE inline s_camera_observer_view *local_player_state(long local_index)
+/* Returns the last view, or NULL without a local user or a loaded structure. */
+PRIVATE inline s_camera_observer_view *camera_spectator_get_observer_view(long local_index)
 {
 	s_camera_observer_view *result = NULL;
 
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{
-		s_camera_observer_state_view *player = &g_camera_observer_cameras[local_index];
-		result = &player->view;
+		s_camera_observer_state_view *observer = &g_camera_observer_cameras[local_index];
+		result = &observer->view;
 	}
 	return result;
 }
 
 PRIVATE __forceinline vector3f camera_spectator_get_previous_up(long local_index)
 {
-	return local_player_state(local_index)->up;
+	return camera_spectator_get_observer_view(local_index)->up;
 }
 
 PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_index)

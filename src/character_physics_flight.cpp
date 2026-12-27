@@ -25,25 +25,16 @@
 #define k_flight_turn_bank_scale 3.3333333f /* how strongly a requested turn counts toward the bank angle */
 #define k_pi 3.1415927f
 
-enum e_flight_direction
-{
-	_flight_direction_idle = 1,
-	_flight_direction_right = 2,
-	_flight_direction_left = 3,
-	_flight_direction_forward = 4,
-	_flight_direction_back = 5
-};
-
-struct s_motion_adjustment_result
-{
-	byte unknown00[0xc];
-	vector3f velocity;
-};
+#define k_flight_animation_control_threshold 0.0001f
+#define k_flight_rest_speed_squared 0.25f /* (world units per second) squared */
+#define k_flight_rest_control_squared 0.0001f
+#define k_flight_maximum_right_bank_scale 1.5f
+#define k_flight_bank_target_threshold 0.001f /* radians */
 
 // Scales the requested flight velocity and converts it to world space. The velocity changes by at most
 // the acceleration times the tick duration. Each call also counts down one tick of flight recovery.
 // @retail 0x1fa810
-void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_adjustment_result *out, s_biped_movement_input const *state)
+void __stdcall character_physics_compute_flight_velocity(long *ticks, s_biped_physics_move *out, s_biped_movement_input const *state)
 {
 	vector3f left;
 	vector3f up;
@@ -75,38 +66,25 @@ void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_a
 	*ticks = *ticks - 1 < 0 ? 0 : *ticks - 1;
 }
 
-/* Flight controls use i for forward movement and j for movement to the left. */
-struct s_flight_control_input
-{
-	byte unknown00[0xdc];
-	vector3f control;
-};
-
-/* the calculated move: orientation is the direction of the movement animation */
-struct s_flight_direction_result
-{
-	long unknown0;
-	long orientation;
-};
-
 // Chooses the direction of the flight animation from the stronger of the two horizontal controls.
+// Forward (i) wins a tie with left (j). Neither axis triggers a move at the threshold itself.
 // @retail 0x1faeb0
-void character_physics_select_flight_direction(s_flight_control_input const *input, s_flight_direction_result *result)
+void character_physics_select_flight_direction(s_biped_movement_input const *input, s_biped_physics_move *result)
 {
-	result->orientation = _flight_direction_idle;
+	result->direction = _movement_direction_idle;
 	if (fabs(input->control.i) < fabs(input->control.j))
 	{
-		if (input->control.j < -0.0001f)
-			result->orientation = _flight_direction_right;
-		else if (input->control.j > 0.0001f)
-			result->orientation = _flight_direction_left;
+		if (input->control.j < -k_flight_animation_control_threshold)
+			result->direction = _movement_direction_right;
+		else if (input->control.j > k_flight_animation_control_threshold)
+			result->direction = _movement_direction_left;
 	}
 	else
 	{
-		if (input->control.i < -0.0001f)
-			result->orientation = _flight_direction_back;
-		else if (input->control.i > 0.0001f)
-			result->orientation = _flight_direction_forward;
+		if (input->control.i < -k_flight_animation_control_threshold)
+			result->direction = _movement_direction_back;
+		else if (input->control.i > k_flight_animation_control_threshold)
+			result->direction = _movement_direction_forward;
 	}
 }
 
@@ -135,19 +113,22 @@ real g_character_physics_flight_rest_turn_rate = g_character_flight_rest_thresho
    The last parameter holds the bank angle in radians, positive to the right. */
 // @retail 0x1faf80
 bool character_physics_steer_flight(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
-	real threshold, real *turn)
+	real threshold, real *bank_angle)
 {
-	s_slot_object_view *object = object_get(object_index);
+	/* object_get returns a slot view. The common object record names both velocities. */
+	s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
 	s_biped_movement_flying const *settings = (s_biped_movement_flying const *)settings_pointer;
 	vector3f desired;
-	real speed_squared = object->velocity.i * object->velocity.i + object->velocity.j * object->velocity.j +
-		object->velocity.k * object->velocity.k;
+	/* A nearly stationary flyer can hold its heading despite a small difference in aim. */
+	real speed_squared = object->linear_velocity.i * object->linear_velocity.i +
+		object->linear_velocity.j * object->linear_velocity.j +
+		object->linear_velocity.k * object->linear_velocity.k;
 	real limit_squared = g_character_physics_flight_rest_turn_rate * g_character_physics_flight_rest_turn_rate;
-	if (speed_squared < 0.25f &&
-		((s_object_common_datum *)object)->angular_velocity.i * ((s_object_common_datum *)object)->angular_velocity.i +
-		((s_object_common_datum *)object)->angular_velocity.j * ((s_object_common_datum *)object)->angular_velocity.j +
-		((s_object_common_datum *)object)->angular_velocity.k * ((s_object_common_datum *)object)->angular_velocity.k < limit_squared &&
-		control->i * control->i + control->j * control->j + control->k * control->k < 0.0001f &&
+	if (speed_squared < k_flight_rest_speed_squared &&
+		object->angular_velocity.i * object->angular_velocity.i +
+		object->angular_velocity.j * object->angular_velocity.j +
+		object->angular_velocity.k * object->angular_velocity.k < limit_squared &&
+		control->i * control->i + control->j * control->j + control->k * control->k < k_flight_rest_control_squared &&
 		object->forward.k * facing->k + object->forward.j * facing->j + object->forward.i * facing->i > threshold)
 		desired = object->forward;
 	else
@@ -161,28 +142,28 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 				desired = *facing;
 		}
 	}
-	vector3f const *up = &((s_object_common_datum *)object)->up;
+	vector3f const *up = &object->up;
 	vector3f *forward = &object->forward;
 	/* The operand order matches the original's code. */
 	vector3f right;
-	right.i = forward->j * up->k - ((s_object_common_datum *)object)->up.j * forward->k;
+	right.i = forward->j * up->k - object->up.j * forward->k;
 	right.j = up->i * forward->k - up->k * forward->i;
 	right.k = up->j * forward->i - up->i * forward->j;
 	real bank_scale = (facing->k * right.k + facing->j * right.j + facing->i * right.i) * k_flight_turn_bank_scale;
 	bank_scale *= control->i;
 	bank_scale -= control->j;
 	/* Only the right bank target is capped at 1.5 times the configured angle. */
-	if (bank_scale > 1.5f)
-		bank_scale = 1.5f;
+	if (bank_scale > k_flight_maximum_right_bank_scale)
+		bank_scale = k_flight_maximum_right_bank_scale;
 	real target = settings->bank_angle * bank_scale;
 	/* A reversal uses the full apply time. As the bank approaches its target from the same
 	   side, the timing shifts toward the decay time. */
 	real fraction;
-	if (*turn * target <= 0.0f)
+	if (*bank_angle * target <= 0.0f)
 		fraction = 1.0f;
-	else if ((target >= 0.0f ? target : -target) > 0.001f)
+	else if ((target >= 0.0f ? target : -target) > k_flight_bank_target_threshold)
 	{
-		real ratio = *turn / target;
+		real ratio = *bank_angle / target;
 		fraction = 1.0f - (ratio > 1.0f ? 1.0f : ratio);
 	}
 	else
@@ -190,15 +171,15 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	real bank_duration_ticks = ((1.0f - fraction) * settings->bank_decay_time + settings->bank_apply_time * fraction) *
 		(real)g_game_time_globals->ticks_per_second;
 	if (bank_duration_ticks > 0.0f)
-		target = (target - *turn) / bank_duration_ticks + *turn;
-	*turn = target;
+		target = (target - *bank_angle) / bank_duration_ticks + *bank_angle;
+	*bank_angle = target;
 	real limits[4] = { -k_pi, k_pi, -k_half_pi, k_half_pi };
 	/* Zero angular acceleration makes the turn immediate. */
 	if (settings->angular_acceleration_maximum == 0.0f)
 		*forward = desired;
 	else
 		unit_turn_direction_within_limits(NULL, forward, &desired, g_game_time_globals->seconds_per_tick,
-			&((s_object_common_datum *)object)->angular_velocity, limits,
+			&object->angular_velocity, limits,
 			settings->angular_velocity_maximum, settings->angular_acceleration_maximum);
 	return true;
 }

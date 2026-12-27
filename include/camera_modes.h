@@ -10,6 +10,9 @@
 #include "layout_checks.h"
 #include "local_players.h"
 #include "camera_command.h"
+#include "unit_cameras.h"
+#include "camera_free_and_orbit.h"
+#include "camera_director_and_spectator.h"
 
 /* Who moves the cameras (s_camera_mode_globals::mode). */
 enum e_camera_control_mode
@@ -60,11 +63,19 @@ struct s_camera_mode_state
 	real transition_time_remaining; /* seconds left of the transition to this camera */
 	byte unknown08[4];
 	void *proc; /* the update routine */
-	/* The update routine's state starts here. First person keeps the last field of view in the first word.
-	   Following, director and spectator cameras each use a different record starting at the same address. */
-	real mode_state_data;
-	real second_state_word;
-	byte mode_state_tail[0x50 - 0x18]; /* Remainder of the update routine's state. */
+	/* The callback in proc determines which state occupies these 64 bytes. */
+	union
+	{
+		struct
+		{
+			real previous_field_of_view; /* radians, compared against the new zoom angle */
+			real second_state_word; /* Cleared on entry. No use is known. */
+		} first_person;
+		s_camera_follow_mode_state follow;
+		s_camera_director_state director;
+		s_camera_spectator_state spectator;
+		byte storage[0x40];
+	} state;
 	long unknown50;
 	byte unknown54;
 	byte blocks_look;  /* the player's look input has no effect */
@@ -99,6 +110,8 @@ struct s_camera_mode_globals
 	};
 };
 CHECK_SIZE(s_camera_mode_state, 0x140);
+CHECK_OFFSET(s_camera_mode_state, state, 0x10);
+CHECK_OFFSET(s_camera_mode_state, unknown50, 0x50);
 CHECK_OFFSET(s_camera_mode_state, blocks_look, 0x55);
 CHECK_OFFSET(s_camera_mode_state, blocks_input, 0x56);
 CHECK_OFFSET(s_camera_mode_state, seat_phase, 0x58);

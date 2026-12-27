@@ -8,7 +8,7 @@
    objects but selects no kinds, as in k_collision_shot_mask, it tests all kinds.
    collision_point_is_inside_solid requires explicit kinds.
    collision_flags_to_test_flags moves bits 23 through 28 down to bits 0 through 5.
-   The BSP tests the first five. The searches over clusters and objects use the any-hit
+   The collision tree (BSP) tests the first five. The searches over clusters and objects use the any-hit
    flag to stop early. */
 enum e_collision_query_bits
 {
@@ -34,7 +34,8 @@ enum e_collision_query_bits
 	k_collision_skip_excluded_bit = 19,
 	k_collision_skip_depleted_bipeds_bit = 20,
 	k_collision_skip_crates_excluded_from_damage_bit = 21,
-	k_collision_skip_bipeds_with_copied_definition_bit = 22,
+	/* The biped copies bit 1 of its definition into bit 3 of biped_flags. */
+	k_collision_skip_bipeds_with_definition_bit_set_bit = 22,
 	k_collision_entering_solid_bit = 23,
 	k_collision_leaving_solid_bit = 24,
 	k_collision_skip_two_sided_bit = 25,
@@ -69,7 +70,7 @@ enum e_collision_query_flags
 	k_collision_skip_excluded_flag = 1 << k_collision_skip_excluded_bit,
 	k_collision_skip_depleted_bipeds_flag = 1 << k_collision_skip_depleted_bipeds_bit,
 	k_collision_skip_crates_excluded_from_damage_flag = 1 << k_collision_skip_crates_excluded_from_damage_bit,
-	k_collision_skip_bipeds_with_copied_definition_bit_flag = 1 << k_collision_skip_bipeds_with_copied_definition_bit,
+	k_collision_skip_bipeds_with_definition_bit_set_flag = 1 << k_collision_skip_bipeds_with_definition_bit_set_bit,
 	k_collision_entering_solid_flag = 1 << k_collision_entering_solid_bit,
 	k_collision_leaving_solid_flag = 1 << k_collision_leaving_solid_bit,
 	k_collision_skip_two_sided_flag = 1 << k_collision_skip_two_sided_bit,
@@ -125,7 +126,8 @@ enum e_collision_query_flags
 		k_collision_machine_flag | k_collision_skip_surface_bit_1_flag,
 	k_collision_teleporter_exit_mask =
 		k_collision_with_objects_flag | k_collision_biped_flag |
-		k_collision_vehicle_flag | k_collision_skip_depleted_bipeds_flag | k_collision_skip_bipeds_with_copied_definition_bit_flag,
+		k_collision_vehicle_flag | k_collision_skip_depleted_bipeds_flag |
+		k_collision_skip_bipeds_with_definition_bit_set_flag,
 	k_collision_suspension_mask =
 		k_collision_scenery_machines_crates_mask | k_collision_instances_and_objects_mask |
 		k_collision_level_flag | k_collision_vehicle_flag,

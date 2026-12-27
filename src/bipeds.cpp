@@ -806,7 +806,7 @@ void __stdcall biped_build_contact_input(long biped_object_index, s_biped_physic
 		input->valid = true;
 		break;
 	case _biped_physics_ragdoll:
-		input->dead = biped->ragdoll_mode != _ragdoll_inactive;
+		input->ragdoll_active_or_frozen = biped->ragdoll_mode != _ragdoll_inactive;
 		input->valid = true;
 		break;
 	case _biped_physics_animation:
@@ -3518,16 +3518,16 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *mo
 			case _movement_direction_back:
 				*state_name = _animation_move_back;
 				break;
-			case _movement_direction_6:
+			case _movement_direction_unknown_6:
 				*state_name = _animation_move_direction_6;
 				break;
-			case _movement_direction_7:
+			case _movement_direction_unknown_7:
 				*state_name = _animation_move_direction_7;
 				break;
-			case _movement_direction_8:
+			case _movement_direction_unknown_8:
 				*state_name = _animation_move_direction_8;
 				break;
-			case _movement_direction_9:
+			case _movement_direction_unknown_9:
 				*state_name = _animation_move_direction_9;
 				break;
 			case _movement_direction_up:
