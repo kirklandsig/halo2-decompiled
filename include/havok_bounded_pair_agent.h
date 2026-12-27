@@ -1,5 +1,6 @@
 /* A tree collision agent caches its last search box and keeps one agent per candidate child.
-   Children rejected by the collision filter share an empty agent. */
+   Children rejected by the collision filter share an empty agent.
+   Queries report hits to collectors. Collision updates append contacts to a shared list. */
 
 #ifndef HAVOK_BOUNDED_PAIR_AGENT_H
 #define HAVOK_BOUNDED_PAIR_AGENT_H
@@ -117,7 +118,7 @@ public:
 		void *start_collector);
 	virtual void process_collision(
 		void const *other_body, void const *tree_body, void const *input,
-		struct s_havok_collision_output *collector);
+		struct s_havok_collision_output *collision_output);
 	virtual void cleanup();
 	virtual void is_swapped(bool *result);
 	/* Update the child agents after a filter change. The virtual signature follows the reversed agent,

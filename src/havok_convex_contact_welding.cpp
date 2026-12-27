@@ -181,7 +181,7 @@ inline void havok_weld_swap_candidates(s_havok_weld_candidate &first, s_havok_we
 // to the parts' manifolds and then refreshes every manifold.
 // Keep an entry even if the convex query misses, since the part may still have old contacts to refresh.
 // @retail 0x2fa2f0
-void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void const *first_body_, void const *container_body_, void const *input_, void *collector)
+void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void const *first_body_, void const *container_body_, void const *input_, void *collision_output)
 {
 	havok_welder_mark_time("TtConvexWelder");
 	s_havok_weld_body const *first_body = (s_havok_weld_body const *)first_body_;
@@ -200,7 +200,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 
 	// Convex and swept agents supply candidates through find_contact. Only a contact on a vertex or edge
 	// of the part can be hidden by another surface. Other agents send their contacts directly to the
-	// collector through process_contacts.
+	// output through process_contacts.
 	{
 		s_havok_weld_body part;
 		part.parent = container_body;
@@ -243,7 +243,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 			}
 			else
 			{
-				entry->agent->process_contacts(first_body, &part, input, collector);
+				entry->agent->process_contacts(first_body, &part, input, collision_output);
 			}
 		}
 	}
@@ -315,7 +315,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		havok_contact_manifold_refresh((s_havok_manifold_body const *)first_body,
 			(s_havok_manifold_body const *)&part, (s_havok_manifold_refresh_input const *)input,
 			minimum, agent->points, &agent->count,
-			(s_havok_world_contact_list **)collector, agents->owner);
+			(s_havok_world_contact_list **)collision_output, agents->owner);
 	}
 	havok_welder_mark_time("Et");
 }

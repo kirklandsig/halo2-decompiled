@@ -7,7 +7,9 @@
 // The havok_bounding_volume_query functions answer a single query without an agent and call the dispatcher's
 // handlers for the two shape types directly. The swapped forms take the bounded shape as the second body.
 // The dispatcher chooses the handler for each pair of shape types.
-// Every query input starts with its address. havok_timer_marks.h explains the timer labels.
+// A collector receives hits as they are found. A cast tests for hits along a path.
+// The factory takes the address of dispatcher, the first field of the full query input.
+// havok_timer_marks.h explains the timer labels.
 #include "havok_bounding_volume_agents.h"
 #include "sphere_box_contact.h"
 
@@ -107,11 +109,12 @@ void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body c
 		if (!child_agent)
 		{
 			void *manager = contact_manager;
-			s_havok_dispatch *table = *(s_havok_dispatch *const *)input;
+			s_havok_dispatch *table = ((s_havok_collision_input const *)input)->dispatcher;
 			long child_type = ((c_havok_transform_type_view *)child.shape)->type();
 			long other_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
 			havok_create_handler_proc handler = table->create[child_type][other_type];
-			child_agent = handler(&child, (s_havok_child_query_body const *)other_body, (s_havok_dispatch *const *)input, manager);
+			child_agent = handler(&child, (s_havok_child_query_body const *)other_body,
+				&((s_havok_collision_input const *)input)->dispatcher, manager);
 		}
 		child_agent->process_collision(&child, other_body, input, collision_output);
 	}
@@ -140,11 +143,12 @@ void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *
 		if (!child_agent)
 		{
 			void *manager = contact_manager;
-			s_havok_dispatch *table = *(s_havok_dispatch *const *)input;
+			s_havok_dispatch *table = ((s_havok_linear_cast_query const *)input)->header.dispatcher;
 			long child_type = ((c_havok_transform_type_view *)child.shape)->type();
 			long other_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
 			havok_create_handler_proc handler = table->create[child_type][other_type];
-			child_agent = handler(&child, (s_havok_child_query_body const *)other_body, (s_havok_dispatch *const *)input, manager);
+			child_agent = handler(&child, (s_havok_child_query_body const *)other_body,
+				&((s_havok_linear_cast_query const *)input)->header.dispatcher, manager);
 		}
 		child_agent->linear_cast(&child, other_body, input, collector, start_collector);
 	}
@@ -196,11 +200,12 @@ void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body 
 			if (!child_agent)
 			{
 				void *manager = contact_manager;
-				s_havok_dispatch *table = *(s_havok_dispatch *const *)input;
+				s_havok_dispatch *table = ((s_havok_collision_input const *)input)->dispatcher;
 				long child_type = ((c_havok_transform_type_view *)child.shape)->type();
 				long other_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)other_body)->shape)->type();
 				havok_create_handler_proc handler = table->create[child_type][other_type];
-				child_agent = handler(&child, (s_havok_child_query_body const *)other_body, (s_havok_dispatch *const *)input, manager);
+				child_agent = handler(&child, (s_havok_child_query_body const *)other_body,
+					&((s_havok_collision_input const *)input)->dispatcher, manager);
 			}
 			child_agent->get_closest_points(&child, other_body, input, collector);
 		}

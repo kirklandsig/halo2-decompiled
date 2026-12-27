@@ -5,6 +5,7 @@
 // same byte commands with fixed-point coordinates and differ in test_box, which rejects a branch, takes it whole
 // or lets the walk go on into it. A walk records branches taken whole as pairs of first and last leaf offsets and
 // lists leaves reached individually in a separate array.
+// A leaf identifies a piece of geometry. A split gives two branches to search. A clip narrows one box.
 #include <xmmintrin.h>
 #include "sphere_box_contact.h"
 #include "havok_tree_visibility.h"
@@ -83,8 +84,11 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 // Branch offsets count bytes from the end of the split command. Commands 0x10 to 0x1c take
 // four bytes including the command byte, two limits and the offset to the second branch.
 // Commands 0x20 to 0x22 take three bytes because the two branches share one limit.
+// The last byte gives the distance from the first branch to the second. It is commands[3]
+// in a four-byte split and commands[2] in a three-byte split. After the advance it is commands[-1].
 // In both formats the first branch follows the command. Commands 0x23 to 0x25 take seven bytes.
 // Two limits precede the two-byte branch offsets at byte positions 3 and 5, counting from zero.
+// Both clip formats store the lower bound before the upper.
 // Commands 0x26 to 0x28 take three bytes including the command byte and two one-byte bounds
 // relative to the current corner and shift.
 // Commands 0x29 to 0x2b take seven bytes including the command byte and two absolute

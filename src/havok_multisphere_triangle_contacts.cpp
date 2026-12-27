@@ -53,7 +53,7 @@ public:
 // Updates each sphere's contact with the triangle, keeping its ID until the surface separation reaches
 // or exceeds the tolerance. If the manager cannot assign an ID for a new contact, the update discards it.
 // @retail 0x2f7c40
-void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
+void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *multisphere_body, void const *triangle_body, void const *input, void *collision_output)
 {
 	havok_timer_try_append("TtMultiSphereTri");
 	// The dispatcher supplies untyped bodies in multisphere, triangle order.
@@ -93,7 +93,7 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 	}
 
 	// Reserve room for one contact per sphere and update each sphere against the triangle.
-	s_havok_multisphere_results *results = (s_havok_multisphere_results *)collector;
+	s_havok_multisphere_results *results = (s_havok_multisphere_results *)collision_output;
 	__m128 const *centre = centres;
 	results->contacts->ensure_capacity(results->contacts->size + sphere_count);
 	__m128 const *sphere = first_sphere;
@@ -117,11 +117,11 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 			contact->position_and_distance[s_havok_closest_hit::k_havok_hit_distance_lane] = closest.distance - radii;
 
 			// The first sphere uses ID slot sphere_count - 1 and the last uses slot zero.
-			unsigned short held = indices[i];
+			unsigned short held = contact_ids[i];
 			if (held == k_havok_contact_id_none)
 			{
 				held = owner->add_contact(multisphere_body, triangle_body, input, contact);
-				indices[i] = held;
+				contact_ids[i] = held;
 			}
 			if (held != k_havok_contact_id_none)
 			{
@@ -135,11 +135,11 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 		else
 		{
 			// Release any contact ID kept from the previous update.
-			unsigned short const held = indices[i];
+			unsigned short const held = contact_ids[i];
 			if (held != k_havok_contact_id_none)
 			{
 				owner->release_id(held);
-				indices[i] = k_havok_contact_id_none;
+				contact_ids[i] = k_havok_contact_id_none;
 			}
 		}
 		centre++;

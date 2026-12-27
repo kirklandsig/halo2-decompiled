@@ -27,7 +27,7 @@ public:
 	float terms[k_havok_triangle_term_count]; /* Computed once from the local corners. */
 
 	/* Sphere i uses slot sphere_count - 1 - i. An unused slot holds k_havok_contact_id_none. */
-	unsigned short indices[k_havok_multisphere_capacity];
+	unsigned short contact_ids[k_havok_multisphere_capacity];
 
 	__forceinline c_havok_multisphere_triangle_agent(s_havok_multisphere_triangle_corners const **triangle,
 		long manager) :
@@ -35,7 +35,7 @@ public:
 	{
 		for (int i = 0; i < k_havok_multisphere_capacity; i++)
 		{
-			indices[i] = k_havok_contact_id_none;
+			contact_ids[i] = k_havok_contact_id_none;
 		}
 		havok_triangle_prepare_barycentric_terms((*triangle)->corners, terms);
 	}
@@ -106,7 +106,7 @@ public:
 };
 
 CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, terms) == offsetof(c_havok_multisphere_update_view, terms));
-CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, indices) == offsetof(c_havok_multisphere_update_view, indices));
+CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, contact_ids) == offsetof(c_havok_multisphere_update_view, contact_ids));
 CHECK_SIZE(c_havok_multisphere_triangle_agent, sizeof(c_havok_multisphere_update_view));
 
 #endif

@@ -3,6 +3,7 @@
    for a pair of bodies and the second lists what an agent does. The classes before them are views of single
    agents, each with only the queries and fields that its callers need: trees of child shapes first, then
    transformed children and pairs of particular shapes.
+   A query collector receives callbacks for hits. A collision update appends points to a shared list.
    Each body supplies a shape, key, placement and parent. Reversed queries return hits in the caller's order. */
 
 #ifndef HAVOK_AGENT_QUERIES_H
@@ -200,7 +201,8 @@ public:
 
 class c_havok_multisphere_contact_owner;
 
-/* The agent keeps the terms for computing triangle weights and one contact ID per sphere.
+/* A multisphere combines several spheres in one shape. The agent keeps the terms for computing
+   triangle weights and one contact ID per sphere.
    This view of c_havok_multisphere_triangle_agent gives the update a typed contact owner. */
 class c_havok_multisphere_update_view
 {
@@ -208,10 +210,11 @@ public:
 	char reference_header[8];  /* Virtual table, block size and reference count. */
 	c_havok_multisphere_contact_owner *owner;
 	float terms[k_havok_triangle_term_count];
-	unsigned short indices[k_havok_multisphere_capacity];  /* Reverse sphere order, 0xffff for none. */
+	/* Reverse sphere order, k_havok_contact_id_none for an unused slot. */
+	unsigned short contact_ids[k_havok_multisphere_capacity];
 
 	void havok_multisphere_triangle_agent_update(
-		void const *multisphere_body, void const *triangle_body, void const *input, void *collector);
+		void const *multisphere_body, void const *triangle_body, void const *input, void *collision_output);
 };
 
 class c_havok_multiray_contact_owner;
@@ -278,7 +281,7 @@ public:
 		void const *multiray_body, void const *convex_body, void const *input, s_havok_collision_output *collision_output);
 	void havok_convex_multiray_agent_update(
 		void const *convex_body, void const *multiray_body, void const *input,
-		s_havok_collision_output *collector);
+		s_havok_collision_output *collision_output);
 };
 
 /* The sphere agent discards redundant triangle edge and vertex contacts before updating IDs. */
@@ -286,10 +289,10 @@ class c_havok_sphere_contact_welder
 {
 public:
 	void havok_sphere_welder_update_contacts(
-		void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *collector);
+		void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *collision_output);
 	void havok_reversed_sphere_welder_update(
 		void const *wrapper_body, void const *sphere_body, void const *input,
-		s_havok_collision_output *collector);
+		s_havok_collision_output *collision_output);
 };
 
 /* Find closest points using the child placement in world space. */
@@ -325,7 +328,7 @@ class c_havok_tree_contact_view : public c_havok_part_agent_list
 {
 public:
 	void havok_tree_agent_collect_contacts(
-		void const *other_body, void const *tree_body, void const *input, void *collector);
+		void const *other_body, void const *tree_body, void const *input, void *collision_output);
 };
 
 class c_havok_sphere_box_contact_owner;
@@ -336,10 +339,10 @@ class c_havok_sphere_box_update
 public:
 	char reference_header[8];  /* Virtual table, block size and reference count. */
 	c_havok_sphere_box_contact_owner *owner;
-	unsigned short id;  /* 0xffff for no contact. */
+	unsigned short id;  /* k_havok_contact_id_none for no contact. */
 
 	void havok_sphere_box_agent_update(
-		void const *sphere_body, void const *box_body, void const *input, void *collector);
+		void const *sphere_body, void const *box_body, void const *input, void *collision_output);
 };
 
 /* Refresh up to three contact IDs and append accepted points to the collision output. */
@@ -347,7 +350,7 @@ class c_havok_capsule_triangle_update
 {
 public:
 	void havok_capsule_triangle_agent_update(
-		void const *capsule_body, void const *triangle_body, void const *input, void *collector);
+		void const *capsule_body, void const *triangle_body, void const *input, void *collision_output);
 };
 
 /* Filters hidden contacts across children before refreshing their manifolds.
@@ -356,10 +359,10 @@ class c_havok_convex_contact_welder
 {
 public:
 	void havok_convex_welder_update_contacts(
-		void const *first_body, void const *container_body, void const *input, void *collector);
+		void const *first_body, void const *container_body, void const *input, void *collision_output);
 	void havok_reversed_convex_welder_update(
 		void const *wrapper_body, void const *convex_body, void const *input,
-		s_havok_collision_output *collector);
+		s_havok_collision_output *collision_output);
 };
 
 /* Returns the agent chosen by the input dispatcher for this ordered pair of shapes. */
@@ -381,7 +384,7 @@ public:
 	virtual void linear_cast(void const *first_body, void const *second_body, void const *input,
 		void *collector, void *start_collector) {}
 	virtual void process_contacts(
-		void const *first_body, void const *second_body, void const *input, void *collector) {}
+		void const *first_body, void const *second_body, void const *input, void *collision_output) {}
 };
 
 #endif

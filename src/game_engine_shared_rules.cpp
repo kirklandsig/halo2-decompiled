@@ -460,27 +460,27 @@ void game_engine_clear_map_item_entries(s_netgame_entry_state *entries)
 	}
 }
 
-// Asks the engine about each of the eight team designators and records the ones it can use on this map.
+// Asks the engine about each of the eight bases (team designators) and records the ones it can use on this map.
 // @retail 0x157970
 void game_engine_find_supported_teams(void)
 {
 	if (game_engine_is_team_variant())
 	{
-		word teams = 0;
+		word present_bases = 0;
 
-		for (long team = 0; team < k_variant_team_limit; team++)
+		for (long base = 0; base < k_variant_team_limit; base++)
 		{
 			c_game_engine_interface *engine = game_engine_get();
 
-			if (!engine || engine->can_use_base(team))
+			if (!engine || engine->can_use_base(base))
 			{
-				if (!(teams & (1 << team)))
+				if (!(present_bases & (1 << base)))
 				{
-					teams |= 1 << team;
+					present_bases |= 1 << base;
 				}
 			}
 		}
-		game_engine_multiplayer_state()->present_bases = teams;
+		game_engine_multiplayer_state()->present_bases = present_bases;
 	}
 }
 
@@ -823,7 +823,7 @@ long statborg_get_team_score(long team)
 {
 	long result = NONE;
 
-	if (game_engine_statborg_inline() && game_engine_is_team_variant() && game_engine_team_is_active(team))
+	if (game_engine_statborg_inline() && game_engine_is_team_variant() && game_engine_team_has_participated(team))
 	{
 		result = game_engine_get_statborg()->teams[team].round_score;
 	}
@@ -856,8 +856,9 @@ static inline s_engine_player *engine_player_get(long player_index)
 	return (s_engine_player *)g_player_records->data + (player_index & k_player_slot_mask);
 }
 
-/* Tells whether a team has taken part in the match, even if all its players have left. */
-static inline bool engine_team_is_active(long team)
+/* Tells whether a team has taken part in the match, even if all its players have left.
+   This inline version of game_engine_team_has_participated keeps the test in its callers. */
+static inline bool engine_team_has_participated(long team)
 {
 	bool result = false;
 
@@ -1023,7 +1024,7 @@ long game_engine_count_sides(void)
 	{
 		for (long team = 0; team < k_variant_team_limit; team++)
 		{
-			if (engine_team_is_active(team))
+			if (engine_team_has_participated(team))
 			{
 				count++;
 			}
@@ -2230,7 +2231,7 @@ void game_engine_get_player_standing(long player_index, bool *leading, bool *tie
 
 		for (long team = 0; team < k_variant_team_limit; team++)
 		{
-			if (team != player->team && game_engine_team_is_active(team))
+			if (team != player->team && game_engine_team_has_participated(team))
 			{
 				long difference = statborg_get_team_score(team) - score;
 
@@ -3691,7 +3692,7 @@ long game_engine_choose_status_message(long player_index)
 		else
 		{
 			s_engine_player *player = engine_player_get(*player_reference);
-			long countdown = game_engine_multiplayer_state()->round_time;
+			long round_seconds = game_engine_multiplayer_state()->round_time;
 
 			// Explain why the player is waiting for a unit.
 			if (player->unit_index == NONE)
@@ -3725,7 +3726,7 @@ long game_engine_choose_status_message(long player_index)
 
 					if (*elapsed_reference < duration)
 						result = _notice_round_start;
-					else if (countdown != NONE && countdown != 0 && countdown < k_countdown_notice_threshold)
+					else if (round_seconds != NONE && round_seconds != 0 && round_seconds < k_countdown_notice_threshold)
 						result = _notice_countdown;
 					else if (result == NONE)
 					{
@@ -3806,7 +3807,7 @@ long game_engine_apply_weapon_set(long tag_index)
 		long weapon_set = g_current_game->signed_map_pickup_palette;
 		if (weapon_set == k_random_weapon_set)
 		{
-			s_game_id_halves ids = *(s_game_id_halves const *)&g_current_game->game_id_low;
+			s_game_id_halves ids = { g_current_game->game_id_low, g_current_game->game_id_high };
 			dword seed = (ids.game_id_low ^ ids.game_id_high) * k_random_multiplier + k_random_increment;
 			weapon_set = (long)(seed >> k_random_result_shift) % k_random_weapon_set_count + k_first_random_weapon_set;
 		}
@@ -4363,6 +4364,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 
 	// The penalty sets the earliest respawn. The individual delay adds the variant's interval.
 	// Both waits have a one-second minimum. Wave spacing uses the interval unchanged.
+	// The signed timer view preserves the stack layout here. The network view stores unsigned words.
 	s_game_engine_player_info *marker_state = (s_game_engine_player_info *)&game_engine_multiplayer_state()->players[(short)victim_index];
 	long interval = engine_seconds_to_ticks((real)engine_options()->respawn_delay_time);
 	long minimum = engine_seconds_to_ticks(k_minimum_respawn_seconds);
@@ -5071,7 +5073,7 @@ bool game_engine_teams_are_all_tied()
 	bool result = true;
 	for (long team = 0; team < k_variant_team_limit; ++team)
 	{
-		if (engine_team_is_active(team) && game_engine_rank_team(team) > 0)
+		if (engine_team_has_participated(team) && game_engine_rank_team(team) > 0)
 		{
 			result = false;
 			break;
@@ -5111,41 +5113,41 @@ bool game_engine_players_are_all_tied()
 void game_engine_give_starting_equipment(long unit_index)
 {
 	s_unit_record *unit = (s_unit_record *)engine_object_get(unit_index);
-	long first_limit, second_limit;
+	long grenade_0_limit, grenade_1_limit;
 	if (game_engine_multiplayer_state()->flags & k_at_least_nine_players)
 	{
-		first_limit = k_large_game_grenade_limit;
-		second_limit = first_limit;
+		grenade_0_limit = k_large_game_grenade_limit;
+		grenade_1_limit = grenade_0_limit;
 	}
 	else
 	{
-		first_limit = k_default_grenade_limit;
-		second_limit = first_limit;
+		grenade_0_limit = k_default_grenade_limit;
+		grenade_1_limit = grenade_0_limit;
 	}
-	long first_count = first_limit;
-	long second_count = 0;
-	unit_give_starting_weapons(unit_index, &first_count, &second_count);
+	long grenade_0_count = grenade_0_limit;
+	long grenade_1_count = 0;
+	unit_give_starting_weapons(unit_index, &grenade_0_count, &grenade_1_count);
 	if (!((bool)((g_current_game->rule_flags >> _variant_starting_grenades_bit) & 1)))
-		second_count = first_count = 0;
-	// Some weapon sets allow only the second or only the first kind of grenade.
+		grenade_1_count = grenade_0_count = 0;
+	// A set that allows only one type converts the other supply before applying the limit.
 	switch (g_current_game->map_pickup_palette)
 	{
 	case _weapon_set_plasma_pistol_and_slots_7_8:
 	case _weapon_set_slots_6_to_15:
-		second_count += first_count;
-		first_count = 0;
+		grenade_1_count += grenade_0_count;
+		grenade_0_count = 0;
 		break;
 	case _weapon_set_slots_0_to_5:
-		first_count += second_count;
-		second_count = 0;
+		grenade_0_count += grenade_1_count;
+		grenade_1_count = 0;
 		break;
 	}
-	if (first_count > first_limit)
-		first_count = first_limit;
-	if (second_count > second_limit)
-		second_count = second_limit;
-	unit->grenade_counts[0] = (byte)first_count;
-	unit->grenade_counts[1] = (byte)second_count;
+	if (grenade_0_count > grenade_0_limit)
+		grenade_0_count = grenade_0_limit;
+	if (grenade_1_count > grenade_1_limit)
+		grenade_1_count = grenade_1_limit;
+	unit->grenade_counts[0] = (byte)grenade_0_count;
+	unit->grenade_counts[1] = (byte)grenade_1_count;
 	engine_object_mark_dirty(unit_index, k_unit_update_grenades);
 }
 
@@ -5761,6 +5763,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 	long ticks_per_second = g_game_time_globals->ticks_per_second;
 	for (short i = 0; i < scenario->equipment_count; ++i)
 	{
+		// This is &scenario->equipment[i]. The byte base keeps the compiler's multiply before the addition.
 		s_scenario_netgame_equipment *placement = (s_scenario_netgame_equipment *)
 			(scenario->equipment_data + i * sizeof(s_scenario_netgame_equipment));
 

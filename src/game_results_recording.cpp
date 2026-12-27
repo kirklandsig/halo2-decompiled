@@ -17,9 +17,6 @@
 
 enum
 {
-	k_first_damage_range = k_results_statistic_count,
-	k_first_pair_range = k_first_damage_range + k_results_category_statistics,
-	k_first_medal_range = k_first_pair_range + k_results_pair_statistics,
 	_result_event_kill = 1,
 	_result_event_objective_holder = 2,
 	_result_event_flag_score = 3,
@@ -252,6 +249,7 @@ void game_results_add_medal(long player_index, long medal_index, long delta)
 }
 
 // Adds an event to the results, overwriting the oldest event when the buffer is full.
+// Each sample is one s_result_event copied as a block of dwords.
 // @retail 0x197120
 void game_results_append_event(const s_game_results_event_words *sample)
 {
@@ -262,6 +260,9 @@ void game_results_append_event(const s_game_results_event_words *sample)
 		g_game_results.sample_index = (event_index + 1) % (long)k_results_event_capacity;
 	}
 }
+
+/* The three event writers clear from &event.player_index to the end, leaving only the type byte.
+   Taking the union member's address directly can change the stack layout. */
 
 // Records a kill with the killer, victim, both positions, damage category and time.
 // Stores player slots and passes full player indices to the position lookup, which uses only the slot bits.

@@ -264,7 +264,7 @@ static __forceinline s_havok_transform_child_factory havok_sphere_welder_get_fac
 // signed separation first so each retained contact can rule out redundant hits at that distance or farther.
 // @retail 0x2fb150
 void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
-	void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *collector)
+	void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *collision_output)
 {
 	// The query and overlap code use different views of the same bodies and agent.
 	s_havok_sphere_weld_body const *sphere = (s_havok_sphere_weld_body const *)sphere_body;
@@ -316,7 +316,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		}
 		else
 		{
-			entry->agent->process_contacts(sphere, &part, input, collector);
+			entry->agent->process_contacts(sphere, &part, input, collision_output);
 		}
 	}
 
@@ -358,7 +358,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		if (contacts.data[k].contact_kind)
 		{
 			// The growable array view reserves one output point with room for its ID.
-			s_havok_sphere_weld_hit *hit = &((s_havok_sphere_weld_hits *)collector->points)->next_slot();
+			s_havok_sphere_weld_hit *hit = &((s_havok_sphere_weld_hits *)collision_output->points)->next_slot();
 			s_havok_triangle_contact_candidate const *kept = &contacts.data[k];
 			hit->point = kept->point;
 			hit->normal = kept->normal;
@@ -379,7 +379,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			}
 			else
 			{
-				collector->points->count--;
+				collision_output->points->count--;
 			}
 		}
 		else

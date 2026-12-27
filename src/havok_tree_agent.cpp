@@ -567,9 +567,9 @@ void c_havok_bounded_pair_agent::linear_cast(
 }
 
 void c_havok_bounded_pair_agent::process_collision(
-	void const *other_body, void const *tree_body, void const *input, s_havok_collision_output *collector)
+	void const *other_body, void const *tree_body, void const *input, s_havok_collision_output *collision_output)
 {
-	((c_havok_tree_contact_view *)this)->havok_tree_agent_collect_contacts(other_body, tree_body, input, collector);
+	((c_havok_tree_contact_view *)this)->havok_tree_agent_collect_contacts(other_body, tree_body, input, collision_output);
 }
 
 void c_havok_bounded_pair_agent::cleanup()

@@ -10,7 +10,7 @@
 // Tells whether a team has had a player in this match, even if all its players have left.
 // Returns false in a game without teams.
 // @retail 0x161e60
-bool game_engine_team_is_active(long team)
+bool game_engine_team_has_participated(long team)
 {
 	bool result = false;
 

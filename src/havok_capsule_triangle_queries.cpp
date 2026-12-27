@@ -547,7 +547,7 @@ struct s_havok_capsule_triangle_agent_layout
 // gave it while its separation stays below the tolerance, and gives the id back after that. A contact for
 // which the manager has no id is left out.
 // @retail 0x2f4440
-void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void const *capsule_body, void const *triangle_body, void const *input, void *collector)
+void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void const *capsule_body, void const *triangle_body, void const *input, void *collision_output)
 {
 	havok_timer_try_append("TtCapsuleTri");
 	s_havok_capsule_triangle_agent_layout *agent = (s_havok_capsule_triangle_agent_layout *)this;
@@ -565,7 +565,7 @@ void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void c
 					continue;
 				}
 			}
-			s_havok_capsule_triangle_kept_contact &kept = ((s_havok_capsule_triangle_results *)collector)->contacts->next_slot();
+			s_havok_capsule_triangle_kept_contact &kept = ((s_havok_capsule_triangle_results *)collision_output)->contacts->next_slot();
 			kept.point = points[i].point.value;
 			kept.normal = points[i].normal.value;
 			kept.id = agent->ids[i];

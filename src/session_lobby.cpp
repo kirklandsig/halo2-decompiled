@@ -489,7 +489,7 @@ void session_refresh_recent_players(void)
 		&& network_session_interface_get_id(&id, NULL))
 	{
 		if (!g_session_lobby_state.has_cached_membership || memcmp(&id, g_session_lobby_state.session_id,
-			sizeof(id)) != 0 || membership_version != g_session_lobby_state.membership_value)
+			sizeof(id)) != 0 || membership_version != g_session_lobby_state.membership_version)
 		{
 			long index;
 
@@ -506,7 +506,7 @@ void session_refresh_recent_players(void)
 			}
 		}
 		g_session_lobby_state.has_cached_membership = true;
-		g_session_lobby_state.membership_value = membership_version;
+		g_session_lobby_state.membership_version = membership_version;
 		memcpy(g_session_lobby_state.session_id, &id, sizeof(id));
 	}
 	else

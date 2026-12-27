@@ -417,6 +417,7 @@ short game_focus_cluster_get()
 		if (object_try_get(game->focus_object_index, NONE))
 		{
 			long object_index = object_get_root(g_current_game->focus_object_index);
+			// This form stands to match the original's code.
 			s_object_location_view *object = (s_object_location_view *)OBJECT_DATUM_AT(object_index);
 			if (TEST_FIELD_BIT(object->is_in_clusters) && object->location.cluster_index != NONE)
 				result = object->location.cluster_index;
