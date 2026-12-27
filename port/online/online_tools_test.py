@@ -256,6 +256,17 @@ class OnlineTools(unittest.TestCase):
         self.assertFalse(mesh.clear((0, 0, -199.75), (1, 1, -199.75)))
         self.assertTrue(mesh.clear((0, 0, -199.5), (1, 1, -199.5)))
 
+    def test_mesh_with_its_own_origin(self):
+        # The campaign planners set layer zero close to the part that they search.
+        mesh = menu_fight.Mesh()
+        mesh.low = 9.0
+        self.assertEqual(mesh.layers(8, 9.25), 0b111)
+        corners = [(0, 0, 9.25), (1, 0, 9.25), (1, 1, 9.25), (0, 1, 9.25)]
+        mesh.lay([(corners, (0, 0, 1))], None)
+        self.assertEqual(mesh.solid[0, 0], 0b100)
+        self.assertFalse(mesh.clear((0, 0, 9.25), (1, 1, 9.25)))
+        self.assertTrue(mesh.clear((0, 0, 9.5), (1, 1, 9.5)))
+
     def test_instance_limits(self):
         memory = Mock()
         memory.pointer.return_value = memory.word.return_value = 0

@@ -68,7 +68,7 @@ REQUESTED_ROUND_STATE, FINISHED = 0xc04, 2
 
 CELL = 0.2              # the grid's columns are this wide
 LAYER = 0.1             # and their solid parts are marked in layers this high
-LAYER_ORIGIN = -200.0   # world height at the bottom of layer zero
+LAYER_ORIGIN = -200.0   # world height at the bottom of layer zero, unless a mesh has its own (Mesh.low)
 STEP = 0.28             # a floor this much higher is walked onto
 JUMP = 0.6              # and this much higher is jumped onto
 DROP = 4.0              # a floor this much lower is dropped onto
@@ -100,9 +100,9 @@ RECOVERY_JUMP_TICKS = 8
 RECOVERY_SIDESTEP_TICKS = 15
 
 
-def layer_index(height):
-    """Return the bit index for a world height, clamped to zero below the grid."""
-    return max(0, int((height - LAYER_ORIGIN) / LAYER))
+def layer_index(height, origin):
+    """Return the bit index for a world height in layers counted from origin, clamped to zero below it."""
+    return max(0, int((height - origin) / LAYER))
 
 
 def flat(a, b):
@@ -156,12 +156,14 @@ class Memory:
 class Mesh:
     """The loaded structure's collision mesh on a grid: self.floors
     {(column x, y): [heights a player can stand at]} and self.solid
-    {(column x, y): a bit for each layer something solid is in}."""
+    {(column x, y): a bit for each layer something solid is in}.
+    self.low is the world height of layer zero. The campaign planners in
+    port/play and port/winplay set their own, close to the part they search."""
 
     PARTS = 4           # processes that lay a map's surfaces out side by side
 
     def __init__(self, memory=None):
-        self.floors, self.solid = {}, {}
+        self.floors, self.solid, self.low = {}, {}, LAYER_ORIGIN
         self.surfaces = self.instances = 0
         if memory is None:
             return
@@ -266,7 +268,7 @@ class Mesh:
         nx, ny, nz = normal
         d = nx * corners[0][0] + ny * corners[0][1] + nz * corners[0][2]
         xs = [c[0] for c in corners]
-        floor, solid, floors = math.floor, self.solid, self.floors
+        floor, solid, floors, low = math.floor, self.solid, self.floors, self.low
         for ix in range(int(floor(min(xs) / CELL)), int(floor(max(xs) / CELL)) + 1):
             px = (ix + 0.5) * CELL
             ys = []
@@ -279,7 +281,7 @@ class Mesh:
                             int(floor((max(ys) + 1e-4) / CELL - 0.5)) + 1):
                 z = (d - nx * px - ny * (iy + 0.5) * CELL) / nz
                 key = (ix, iy)
-                solid[key] = solid.get(key, 0) | 1 << layer_index(z)
+                solid[key] = solid.get(key, 0) | 1 << layer_index(z, low)
                 if nz >= SLOPE:
                     floors.setdefault(key, []).append(z)
 
@@ -321,7 +323,7 @@ class Mesh:
 
     def layers(self, low, high):
         """The bits of the layers from height LOW to HIGH."""
-        a, b = layer_index(low), layer_index(high)
+        a, b = layer_index(low, self.low), layer_index(high, self.low)
         return ((1 << (b - a + 1)) - 1) << a if b >= a else 0
 
     def body(self, x, y, z):
@@ -359,7 +361,7 @@ class Mesh:
             s = (ends + (d - 2.0 * ends) * i / n) / d
             x, y, z = (a[k] + s * (b[k] - a[k]) for k in range(3))
             column = (math.floor(x / CELL), math.floor(y / CELL))
-            if self.solid.get(column, 0) >> layer_index(z) & 1:
+            if self.solid.get(column, 0) >> layer_index(z, self.low) & 1:
                 return False
         return True
 
