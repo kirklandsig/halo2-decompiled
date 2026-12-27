@@ -549,12 +549,12 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 				;
 		}
 
-		long message_sequence;
+		long packet_sequence;
 		long size;
 		long round_trip_time;
 		long event;
-		for (event = stream->get_next_event(&message_sequence, &size, &round_trip_time); event != _packet_event_none;
-			event = stream->get_next_event(&message_sequence, &size, &round_trip_time))
+		for (event = stream->get_next_event(&packet_sequence, &size, &round_trip_time); event != _packet_event_none;
+			event = stream->get_next_event(&packet_sequence, &size, &round_trip_time))
 		{
 			if (event == _packet_event_delivered_early || event == _packet_event_delivered)
 			{
@@ -572,7 +572,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 				s_connection_client_iterator iterator;
 				connection_client_iterator_new(&iterator, _connection_client_delivered_flag);
 				while (link_connection_next_client(connection, &iterator))
-					iterator.client->message_delivered(message_sequence);
+					iterator.client->message_delivered(packet_sequence);
 			}
 			else if (event == _packet_event_delivered || event == _packet_event_early_turn || event == _packet_event_lost)
 			{
@@ -581,7 +581,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 				// Clients receive delivery and loss reports in send order when packets retire.
 				connection_client_iterator_new(&iterator, _connection_client_retired_flag);
 				while (link_connection_next_client(connection, &iterator))
-					iterator.client->message_retired(message_sequence, delivered);
+					iterator.client->message_retired(packet_sequence, delivered);
 				if (connection->owner)
 				{
 					bool late = false;
@@ -589,12 +589,13 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 					{
 						/* A reply must reach both limits to count as late.
 						   A lost packet always counts as late. */
-						long scaled = real_to_long((real)stream->m_round_trip_minimum *
+						long scaled_limit = real_to_long((real)stream->m_round_trip_minimum *
 							g_network_configuration.late_message_rtt_multiplier);
-						long padded = stream->m_round_trip_minimum + g_network_configuration.late_message_padding_time;
-						if (scaled > padded)
-							padded = scaled;
-						if (round_trip_time >= padded)
+						long late_threshold = stream->m_round_trip_minimum +
+							g_network_configuration.late_message_padding_time;
+						if (scaled_limit > late_threshold)
+							late_threshold = scaled_limit;
+						if (round_trip_time >= late_threshold)
 							late = true;
 					}
 					else

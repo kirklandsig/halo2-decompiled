@@ -67,8 +67,9 @@ enum
 enum
 {
 	k_hs_comparison_operands = 2,
+	k_hs_filter_all_objects = -1,
 	k_hs_filter_count = _hs_type_scenery - _hs_type_object + 1,
-	// The unit filter uses mask 1. Mask 0 has no function of its own: 23 is the verbose evaluator.
+	// The unit filter uses table entry 1. Entry 0 has no filter function of its own. Function 23 is the verbose evaluator.
 	k_hs_filter_function_base = _hs_function_unit_filter - 1,
 	k_hs_verbose_buffer_size = 1024,
 	k_hs_default_poll_interval = 30
@@ -1713,6 +1714,7 @@ extern char const g_hs_usage_expressions[] = "<expression(s)>";
 long hs_thread_allocate(long script_index, byte type);
 long hs_cast_primitive_value(long thread_index, short value_type, short type, long value);
 
+// Thread and expression indices carry a generation number above the pool slot number.
 inline s_hs_thread *hs_thread_get(long thread_index)
 {
 	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
@@ -2530,7 +2532,11 @@ extern s_hs_builtin_signature const g_hs_sequence_signature =
 };
 
 // The masks cover objects, units, vehicles, weapons, devices and scenery in script type order.
-extern short const g_hs_object_filter_mask_table[k_hs_filter_count] = { -1, k_object_unit_mask, k_object_vehicle_flag, k_object_weapon_flag, k_object_device_mask, k_object_scenery_flag };
+extern short const g_hs_object_filter_mask_table[k_hs_filter_count] =
+{
+	k_hs_filter_all_objects, k_object_unit_mask, k_object_vehicle_flag,
+	k_object_weapon_flag, k_object_device_mask, k_object_scenery_flag
+};
 
 // Evaluates a conversion from any object to one kind of object. The object index passes through only if the
 // object's type matches the mask of the function. A mismatch returns NONE.
@@ -2935,6 +2941,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 			if (!external)
 				index -= k_hs_engine_global_count;
 			short global_index = (index & k_hs_global_index_mask) | (external ? k_hs_external_global_flag : 0);
+			// The scenario branch reads g_scenario->globals[global_index & k_hs_global_index_mask].type.
 			// Byte addressing keeps the scenario type load at two bytes to match the original's code.
 			short type = (global_index & k_hs_external_global_flag) ?
 				g_hs_builtin_global_lookup_table[global_index & k_hs_global_index_mask]->type :
@@ -2961,6 +2968,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 				{
 					if (list_index != NONE)
 					{
+						// The two reads below are list->count and list->first_reference_index on s_script_object_list.
 						// The list address uses byte arithmetic to match the original's code.
 						byte *list = g_object_list_headers->data +
 							(list_index & k_record_pool_index_mask) * (long)sizeof(s_script_object_list);

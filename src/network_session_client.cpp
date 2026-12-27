@@ -294,6 +294,7 @@ void session_state_joining_check_target(c_session_state_joining *state_)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
 	c_network_game_session *target = state->owner->joining_session;
+	// One volatile read supplies the same state to all three tests.
 	long session_state = *(volatile long *)&target->state;
 	if (session_state != _network_session_state_joining)
 	{
@@ -443,6 +444,7 @@ void c_session_state_joining::session_state_joining_begin_by_id(bool can_join_pr
 void c_session_state_joining::session_state_joining_check_description(const s_session_description *description, long user_count)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
+	// The volatile loads take both build numbers in this order before the protocol test.
 	long minimum_version = *(volatile long *)&description->compatible_build;
 	long version = *(volatile long *)&description->build;
 	if (description->protocol == k_network_session_protocol && version >= k_game_build_number &&
@@ -501,6 +503,7 @@ void c_session_state_joining::session_state_joining_begin_with_description(const
 		memset(state->users, 0, sizeof(state->users));
 		memcpy(state->users, users, user_count * (long)sizeof(XUID));
 		state->destination.uses_local_addresses = description->unlisted;
+		// The destination stores the network library's ID, key and address in byte arrays.
 		*(XNKID *)state->destination.session_id = description->session_id;
 		*(XNKEY *)state->destination.session_key = description->key;
 		*(XNADDR *)state->destination.host_address = description->host_address;
@@ -683,6 +686,7 @@ bool network_session_build_game_roster(c_network_game_session *session)
 						rules, summary, (char)i, &players[i], hopper_index);
 			}
 
+			// The entire player array forms the players member of s_game_roster_players.
 			session->set_game_roster(&machines, (s_game_roster_players *)players);
 			if (session_state_is_live(session) && session->selected_difficulty != NONE)
 			{
@@ -945,6 +949,7 @@ bool __stdcall session_state_joining_connect(c_session_state_joining *state, boo
 	}
 	s_session_id id;
 	memset(&id, 0, sizeof(id));
+	// The join reads the ID, key and address from the destination's three byte arrays.
 	if (network_session_join(joining, ((s_session_state_joining_view *)state)->destination.network_mode,
 		((s_session_state_joining_view *)state)->destination.uses_local_addresses,
 		(const XNKID *)((s_session_state_joining_view *)state)->destination.session_id,

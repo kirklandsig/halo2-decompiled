@@ -32,7 +32,8 @@ struct s_simulation_distribution_dispatchers
 {
 	byte unknown0000[offsetof(s_simulation_distribution, replicated_entries)];
 	void *entity_table_vtable;
-	byte unknown209c[offsetof(s_simulation_distribution, events) - offsetof(s_simulation_distribution, replicated_entries) - 4];
+	byte unknown209c[offsetof(s_simulation_distribution, events) -
+		offsetof(s_simulation_distribution, replicated_entries) - sizeof(void *)];
 	void *event_dispatcher_vtable;
 };
 CHECK_OFFSET(s_simulation_distribution_dispatchers, entity_table_vtable, offsetof(s_simulation_distribution, replicated_entries));
@@ -160,7 +161,7 @@ long simulation_view_allocate(void **allocated_view, c_replication_view_storage 
 }
 
 // Fills the registry's tables with the definitions of 17 entity types and 26 event types.
-// Returns the two counts for the caller to store in the registry.
+// Writes the two counts through entity_count and event_count for the caller to store in the registry.
 // A definition's slot is its type number. The simulation uses the same numbers to look up priorities and
 // timeouts in the network configuration.
 // @retail 0x82240

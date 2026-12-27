@@ -12,6 +12,7 @@
 #include <string.h>
 #include "machine_portals.h"
 #include "object_datum.h"
+#include "placement_identifier.h"
 #include "bit_vector.h"
 
 void machine_portals_apply_initial_flags(void);
@@ -29,8 +30,7 @@ void machine_portals_initialize_for_bsp(void)
 
 enum
 {
-	k_portal_starts_closed_flag = 8,
-	k_bsp_specific_mapping_source = 0
+	k_portal_starts_closed_flag = 8
 };
 
 // Closes the portals that the BSP marks to start closed.
@@ -51,6 +51,8 @@ void machine_portals_apply_initial_flags(void)
 	}
 }
 
+// This view of s_placement_identifier compares type and source as unsigned bytes.
+// In s_object_common_datum they are object_type and placement_source after origin_bsp_index.
 struct s_object_mapping_key
 {
 	long identifier;
@@ -58,6 +60,7 @@ struct s_object_mapping_key
 	byte type;
 	byte source;
 };
+CHECK_SIZE(s_object_mapping_key, sizeof(s_placement_identifier));
 
 /* Each placed machine controls a range of portal references. Its key is the placement identifier
    described in placement_identifier.h. On the live object it spans identifier and identifier_info
@@ -71,9 +74,10 @@ struct s_object_mapping_entry
 
 struct s_mapped_object_view
 {
-	byte unknown000[0xa4];
+	byte unknown000[offsetof(s_object_common_datum, identifier)];
 	s_object_mapping_key key;
-	byte unknown0ac[0x1da - 0xac];
+	// The key ends just before name_index. The portal fields start at 0x1da in s_machine.
+	byte unknown0ac[0x1da - offsetof(s_object_common_datum, name_index)];
 	short first_portal_reference;
 	short portal_reference_count;
 };
@@ -125,7 +129,7 @@ void machine_portals_assign_references(void)
 			matches &= entry->key.identifier == key->identifier;
 			if (matches)
 			{
-				if (entry->key.source == k_bsp_specific_mapping_source)
+				if (entry->key.source == _placement_source_with_origin_bsp)
 					matches &= entry->key.origin_bsp_index == key->origin_bsp_index;
 				if (matches)
 				{

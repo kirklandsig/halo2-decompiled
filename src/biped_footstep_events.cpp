@@ -16,7 +16,7 @@ enum e_footstep_effect
 	_footstep_slow = 0,
 	_footstep_normal = 1,
 	_footstep_boost = 6,
-	_footstep_effect_for_event_10 = 7
+	_footstep_effect_for_animation_event_10 = 7
 };
 
 enum
@@ -103,7 +103,7 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 			biped_play_footstep_effect(biped_index, _effect_pivot, scale, k_movement_contact_point);
 			break;
 		case _animation_event_other_step_10:
-			biped_play_footstep_effect(biped_index, _footstep_effect_for_event_10, scale, k_movement_contact_point);
+			biped_play_footstep_effect(biped_index, _footstep_effect_for_animation_event_10, scale, k_movement_contact_point);
 			break;
 		}
 	}

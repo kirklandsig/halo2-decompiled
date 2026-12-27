@@ -699,6 +699,7 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 		s_bsp3d *collision = &bsp->instance_definitions[instance.definition_index].bsp;
 		bsp3d_get_plane(collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
 		matrix_transform_vector(&instance.transform, &plane.n, &plane.n);
+		// The translation along the normal adds to the plane distance.
 		plane.d = dot3f((vector3f const *)&instance.transform.position, &plane.n) + instance.transform.scale * plane.d;
 	}
 }
@@ -994,7 +995,7 @@ void item_align_to_surface(long object_index, vector3f const *surface_normal, po
 				cross3f(&marker.matrix.up, surface_normal, &axis);
 				vector3f_scale(&axis, 1.0f / root, &rotation.vector);
 				rotation.scalar = root * 0.5f;
-				quaternion_rotate_point(&rotation, (point3f const *)&marker.matrix.forward, (point3f *)&forward);
+				quaternion_rotate_point(&rotation, &marker.matrix.forward.xyz, &forward.xyz);
 			}
 			else
 			{

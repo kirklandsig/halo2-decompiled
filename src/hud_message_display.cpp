@@ -462,6 +462,7 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 	{
 		// The text callback receives the four corners of one letter as a flat array.
 		s_interface_quad_vertex *quad = (s_interface_quad_vertex *)vertices;
+		// Opposite corners give the center of the letter.
 		real center_x = (quad[0].position.x + quad[2].position.x) * 0.5f;
 		real center_y = (quad[0].position.y + quad[2].position.y) * 0.5f;
 
@@ -505,6 +506,7 @@ void hud_draw_player_messages(long local_player_index)
 	if (settings && local_player_index != NONE && !cutscene_is_playing() &&
 		game_engine_can_draw_hud(player_get_index(local_player_index)))
 	{
+		// s_local_player_assignments and s_players_globals share the short user_count field at offset 8.
 		// The number of local players is read through s_players_globals to match the original's code.
 		bool split_screen = ((s_players_globals *)g_local_player_assignments)->user_count > 1;
 		long font = split_screen ? k_hud_split_screen_message_font : k_hud_message_font;

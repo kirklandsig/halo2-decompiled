@@ -57,11 +57,15 @@ const byte *g_transport_zero_identifier = g_network_empty_identifier;
 extern const void *g_virtual_memory_allocator;
 c_data_allocator *g_memory_virtual_allocator = (c_data_allocator *)&g_virtual_memory_allocator;
 
+#define k_ipv4_upper_middle_byte_mask 0xff0000
+#define k_ipv4_lower_middle_byte_mask 0xff00
+
 // Converts an IPv4 address between host and network byte order. The masks pick out the two middle
 // bytes, which trade places with one-byte shifts. The outer bytes move three places each.
 static __inline dword byte_swap_long(dword address)
 {
-	return (((address & 0xff0000) | (address >> 16)) >> 8) | (((address << 16) | (address & 0xff00)) << 8);
+	return (((address & k_ipv4_upper_middle_byte_mask) | (address >> 16)) >> 8) |
+		(((address << 16) | (address & k_ipv4_lower_middle_byte_mask)) << 8);
 }
 
 // Looks up this console's own network address and returns true once it has one.
@@ -84,14 +88,15 @@ bool transport_title_address_update(void)
 			if (flags != XNET_GET_XNADDR_NONE)
 			{
 				g_transport_and_bandwidth_globals.has_own_address = true;
+				// The transport keeps the console address as a block of bytes the size of an XNADDR.
 				*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address = xna;
 				if (flags & (XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_DHCP | XNET_GET_XNADDR_PPPOE))
 				{
 					g_transport_and_bandwidth_globals.title_ip_address.address_length = k_ipv4_address_length;
 					// The original has the byte swap written out here, not the helper above.
 					g_transport_and_bandwidth_globals.title_ip_address.ipv4_address =
-						(((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) |
-						(((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
+						(((xna.ina.s_addr & k_ipv4_upper_middle_byte_mask) | (xna.ina.s_addr >> 16)) >> 8) |
+						(((xna.ina.s_addr << 16) | (xna.ina.s_addr & k_ipv4_lower_middle_byte_mask)) << 8);
 					g_transport_and_bandwidth_globals.title_ip_address.port = 0;
 				}
 				g_transport_and_bandwidth_globals.is_title_address_resolved = true;
@@ -211,13 +216,13 @@ long transport_security_get_connect_status(const s_network_address_and_port *add
 		in_addr.s_addr = ina;
 		switch (XNetGetConnectStatus(in_addr))
 		{
-		case 0:
+		case _transport_connect_status_idle:
 			return _transport_connect_status_idle;
-		case 1:
+		case _transport_connect_status_pending:
 			return _transport_connect_status_pending;
-		case 2:
+		case _transport_connect_status_connected:
 			return _transport_connect_status_connected;
-		case 3:
+		case _transport_connect_status_lost:
 			return _transport_connect_status_lost;
 		}
 	}
@@ -477,7 +482,7 @@ struct s_player_message_properties
 	char highest_level;
 	char has_reached_betrayal_limit;
 	char access_level;
-	byte unknown82[2];
+	byte unused_before_matchmaking_list_index[2];
 	long matchmaking_list_index;
 	short adjusted_level;
 	short hopper_level;

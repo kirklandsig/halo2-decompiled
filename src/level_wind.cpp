@@ -47,7 +47,7 @@ void level_wind_sample_noise(vector3f *out, real const *position, real scale, re
 /* These fields of the wind tag control noise and damping. */
 struct s_wind_noise_settings
 {
-	real unknown00[4];
+	s_wind_strength_settings strength_settings;
 	real noise_scale;
 	real noise_rate;
 	real damping;

@@ -3,6 +3,7 @@
 // @with src/liquid_draw.cpp src/record_pool.cpp
 
 #include "../../../src/liquids.cpp"
+#include "sprite_strip.h"
 #include "../network_limits/limits.h"
 
 enum { ROOM = k_liquid_maximum_arcs, ARCS = 8, BEHIND = 77 };
@@ -16,10 +17,8 @@ extern "C" void __cdecl port_game_note(char const *) { told++; }
 real __fastcall tag_function_evaluate(s_tag_data const *, real, real) { return 1.0f; }
 real __fastcall random_real_between(dword *, char const *, long, real, real) { return 0.5f; }
 
-struct s_noise_basis;
-struct s_noise_point;
 long __stdcall liquid_build_noise_arc(bool reduced, dword seed, const s_liquid_arc *arc,
-	const s_liquid_arc_noise *arc_noise, const s_noise_basis *basis, real amplitude, s_noise_point *points);
+	const s_liquid_arc_noise *arc_noise, const transform4x3f *basis, real amplitude, s_sprite_strip_point *points);
 
 static s_liquid_arc arcs[ARCS];
 static s_liquid_definition definition;
@@ -57,7 +56,7 @@ static void port_test(void)
 	static s_game_time_globals time;
 	static s_random_globals seeds;
 	static byte noise[k_liquid_arc_noise_size];
-	static real ends[2][13];
+	static transform4x3f ends[2];
 	s_record_pool *pool = (s_record_pool *)memory_before_a_wall(
 		sizeof(s_record_pool) + sizeof(dword) + sizeof(s_liquid_instance));
 
@@ -84,8 +83,8 @@ static void port_test(void)
 
 	arcs[0].subdivision_exponent = -1;
 	arcs[0].active_levels = 0xffff;
-	byte *points = memory_before_a_wall(257 * 0x18);
+	s_sprite_strip_point *points = (s_sprite_strip_point *)memory_before_a_wall(257 * sizeof(s_sprite_strip_point));
 	long count = liquid_build_noise_arc(false, 0, &arcs[0], (s_liquid_arc_noise const *)noise,
-		(s_noise_basis const *)ends, 0.0f, (s_noise_point *)points);
+		ends, 0.0f, points);
 	limit_check(count == 5, "an arc whose segments are numbered below zero has the first four");
 }

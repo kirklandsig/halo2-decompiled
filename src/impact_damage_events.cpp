@@ -117,6 +117,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 		entry->direction = contact->normal;
 		vector3f_normalize_or_default(&entry->direction, g_real_math_forward3d);
 		entry->attack_category = _damage_collision;
+		// This form stands to match the original's code.
 		s_collision_damage_material material = *(s_collision_damage_material const *)&contact->material_b;
 		*(s_collision_damage_material *)&entry->material_index = material;
 		entry->leaf_index = object->leaf_index;

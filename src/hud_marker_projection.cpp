@@ -72,7 +72,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	point.z = up->k * height + position->z;
 
 	s_hud_marker_icon_placement placement;
-	placement.size = 0.0f;
+	placement.extra_width_fraction = 0.0f;
 	placement.is_at_edge = false;
 	placement.is_offscreen = 0;
 	// As in the original, icons and borders never fade here. The pointer still tests the screen edge.
@@ -84,14 +84,14 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	/* The point on the screen, as an offset from the center of the view in halves of its size. */
 	// The camera starts with the world-to-camera transform. In camera space the point
 	// gives a direction from the eye, which the projection takes as a unit vector.
-	point3f transformed;
-	transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &point, &transformed);
-	vector3f_normalize_get_length((vector3f *)&transformed);
+	vector3f transformed;
+	transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &point, &transformed.xyz);
+	vector3f_normalize_get_length(&transformed);
 
 	point2f offset;
 	point2f normalized;
 	bool projected_inside_view = true;
-	if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed,
+	if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, &transformed,
 		&offset, (s_view const *)&g_render_view_storage.camera))
 	{
 		normalized.x =
@@ -106,8 +106,8 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	else
 	{
 		// When projection fails, the camera axes still give the direction to the edge.
-		normalized.x = transformed.x;
-		normalized.y = 0.0f - transformed.y;
+		normalized.x = transformed.i;
+		normalized.y = 0.0f - transformed.j;
 		projected_inside_view = false;
 	}
 
@@ -123,7 +123,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	// always takes this path, which scales the direction out to the ellipse.
 	if (!projected_inside_view || half_extent_product * half_extent_product <= ey * ey + ex * ex)
 	{
-		placement.size = 1.0f;
+		placement.extra_width_fraction = 1.0f;
 		placement.is_at_edge = true;
 		placement.is_offscreen = 1;
 		real scale = (real)sqrt((double)(half_extent_product * half_extent_product) / (ey * ey + ex * ex));

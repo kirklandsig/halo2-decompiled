@@ -56,10 +56,13 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 			{
 				s_session_join_destination destination;
 				destination.uses_local_addresses = selected->uses_local_addresses;
+				// These copies and the round trip time below read the session through the state, not through selected,
+				// to match the original's code.
 				memcpy(destination.session_id, &((s_search_session *)state->selected_session)->id, sizeof(selected->id));
 				memcpy(destination.session_key, &((s_search_session *)state->selected_session)->key, sizeof(selected->key));
 				memcpy(destination.host_address, &((s_search_session *)state->selected_session)->address, sizeof(selected->address));
 				destination.network_mode = _network_session_type_online;
+				// The host publishes the destination before asking to join on behalf of the party.
 				if (network_session_host_set_join_destination(party, (const s_session_join_destination *)&destination))
 				{
 					s_matchmaking_join_details details;

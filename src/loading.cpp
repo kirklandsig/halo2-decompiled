@@ -252,14 +252,15 @@ static __forceinline void loading_screen_idle(void)
 /* Draws the progress screen if a picture is due. Between progress frames, the disk thread copies several pieces of
    map data.
    Other steps, including retries after a read error, still advance once per frame. */
-static void loading_progress_frame_draw_when_due(real progress, bool asked_for_piece)
+static void loading_progress_frame_draw_when_due(real progress, bool was_in_copy_piece_state)
 {
 	dword const milliseconds_for_data = k_loading_copy_milliseconds;
 	static dword last_picture_time;
 	dword const elapsed = GetTickCount() - last_picture_time;
 
 	// With no buffer there is no disk work to wake us. Try again after the picture.
-	if (!map_copy_is_in_data() || (asked_for_piece && !g_cache_copy_globals.buffer) || elapsed >= milliseconds_for_data)
+	if (!map_copy_is_in_data() || (was_in_copy_piece_state && !g_cache_copy_globals.buffer) ||
+		elapsed >= milliseconds_for_data)
 	{
 		loading_progress_frame_draw(progress);
 		last_picture_time = GetTickCount();
@@ -371,7 +372,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 
 				// Advance the copy between frames and give the disk thread a turn.
 #if GAME_BUILD
-				bool const asked_for_piece = g_cache_copy_globals.state == _cache_copy_state_copy_piece;
+				bool const was_in_copy_piece_state = g_cache_copy_globals.state == _cache_copy_state_copy_piece;
 #endif
 				if (g_cache_copy_globals.done)
 				{
@@ -385,7 +386,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				else
 				{
 #if GAME_BUILD
-					loading_progress_frame_draw_when_due(progress, asked_for_piece);
+					loading_progress_frame_draw_when_due(progress, was_in_copy_piece_state);
 #else
 					loading_progress_frame_draw(progress);
 #endif

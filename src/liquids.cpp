@@ -44,7 +44,7 @@ s_record_pool *g_liquids;
    from fade_start_time (in game seconds) and end at endpoint, the origin until a projectile supplies a position. */
 struct s_liquid_instance
 {
-	short salt;
+	short salt; /* Generation number of this slot, stored in the high half of the liquid index. */
 	byte flags;
 	byte unused03;	/* Creation clears this byte. Nothing reads it. */
 	real fade_start_time;	/* k_liquid_no_fade_time for an effect-driven liquid */
@@ -207,6 +207,8 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real opacit
 static __forceinline long liquid_datum_get(s_record_pool *pool, long index)
 {
 	long result = NONE;
+	// The slot header holds s_liquid_instance::salt. The pool stride and header view
+	// preserve the original address calculation and the two-byte load.
 	if (index != NONE)
 		result = (((s_record_pool_slot *)(pool->data + index * pool->size))->salt << k_record_pool_salt_shift) | index;
 	return result;

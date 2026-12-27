@@ -271,6 +271,8 @@ CHECK_OFFSET(s_model_target, lock_on_flags, 0x14);
 struct s_model_permutation_mapping
 {
 	long name;
+	/* Bit 0 excludes this choice from the random draw when the variant supplies no choices.
+	   If all are excluded, the first permutation is still the fallback. */
 	byte flags;
 	signed char collision_index;
 	signed char physics_index;

@@ -41,13 +41,14 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 	{
 		point2f center = placement->position;
 		long submitted = 0;
+		real center_distance;
 		// Half the diagonal clears the pointer at any angle.
 		if (placement->is_at_edge)
-			pointer_height = (real)(sqrt(k_marker_icon_half_diagonal_squared) * placement->scale + pointer_height);
+			center_distance = (real)(sqrt(k_marker_icon_half_diagonal_squared) * placement->scale + pointer_height);
 		else
-			pointer_height = placement->scale * k_marker_icon_half_size + pointer_height + 1.0f;
-		real shift_x = -(placement->forward_i * pointer_height);
-		real shift_y = -(placement->forward_j * pointer_height);
+			center_distance = placement->scale * k_marker_icon_half_size + pointer_height + 1.0f;
+		real shift_x = -(placement->forward_i * center_distance);
+		real shift_y = -(placement->forward_j * center_distance);
 		center.x += shift_x;
 		center.y += shift_y;
 		for (index = 0; index < list->count; ++index)

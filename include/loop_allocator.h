@@ -21,12 +21,14 @@ public:
 	virtual void release(void *block) {}
 };
 
-/* The voice chat and UI pools take whole pages from the top of the current physical memory stage.
+enum { k_physical_memory_source_default = 2 };
+
+/* The voice chat, UI and saved game pools take whole pages from the top of the current physical memory stage.
    Releasing a pool does nothing. The pages become available again when the stage ends. */
 class c_physical_memory_source : public c_memory_source
 {
 public:
-	c_physical_memory_source() : unknown04(2) {}
+	c_physical_memory_source() : unused_value(k_physical_memory_source_default) {}
 
 	/* Allocates size bytes from the current physical memory stage, rounded up to whole pages.
 	   Returns NULL if the stage has no room or the address is zero. */
@@ -34,7 +36,7 @@ public:
 	virtual void release(void *block) {}
 
 	/* Allocation and release both ignore this value. */
-	long unknown04; /* Both the voice and UI sources set this to 2. */
+	long unused_value;
 };
 
 /* The pool links blocks by this header, immediately before the caller's data. */

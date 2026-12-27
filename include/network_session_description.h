@@ -60,7 +60,7 @@ struct s_session_description
 	short network_type;      /* an e_network_session_type */
 	short session_kind;      /* an e_network_session_kind */
 	short privacy;           /* an e_network_session_privacy */
-	byte unknown16[2];
+	byte padding_before_name[2];
 	wchar_t name[k_session_description_name_length];
 	XNKID session_id;
 	XNKEY key;
@@ -80,13 +80,13 @@ struct s_session_description
 		bool teams;
 		byte teams_byte;
 	};
-	byte unknownb1[3];
+	byte padding_before_clock_kind[3];
 	long clock_kind;         /* an e_session_clock_kind */
 	long clock_seconds;
 	short player_count;
 	s_session_player_identifier player_id_list[k_session_description_maximum_players];
 	wchar_t player_names[k_session_description_maximum_players][k_session_description_name_length];
-	byte unknown57e[2];
+	byte padding_before_player_scores[2];
 	long player_scores[k_session_description_maximum_players];
 	short player_teams[k_session_description_maximum_players];  /* NONE for no team */
 	s_player_appearance player_appearances[k_session_description_maximum_players];

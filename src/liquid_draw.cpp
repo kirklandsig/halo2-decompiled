@@ -20,6 +20,7 @@
 #include "layout_checks.h"
 
 #include "liquid_draw.h"
+#include "sprite_strip.h"
 #include "tag_function.h"
 #include "particle_properties.h"
 #include "vector_magnitudes.h"
@@ -170,16 +171,6 @@ void __stdcall liquid_noise_advance(s_liquid_arc_noise *arc_noise, const s_liqui
 	}
 }
 
-// The place and axes of one end of an arc, a transform4x3f with each vector kept as three components.
-struct s_noise_basis
-{
-	real scale;
-	real forward[3];
-	real left[3];
-	real up[3];
-	real origin[3];
-};
-
 // The noise at one point of an arc. x moves it along the forward axis of the start, y along the left axis.
 struct s_noise_pair
 {
@@ -187,22 +178,12 @@ struct s_noise_pair
 	real y;
 };
 
-// One s_sprite_strip_point with the position kept as three components.
-struct s_noise_point
-{
-	real position[3];
-	real half_width;
-	real half_height;
-	dword color;
-};
-CHECK_SIZE(s_noise_point, 0x18);
-
 CHECK_SIZE(s_liquid_strip, 0x38);
 
 extern short g_surface_material_none;
 long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_liquid_arc *arc, const s_liquid_arc_noise *arc_noise,
-	const s_noise_basis *basis, real amplitude, s_noise_point *points);
+	const transform4x3f *basis, real amplitude, s_sprite_strip_point *points);
 
 /* Draws a liquid from the draw queue: up to eight copies of each arc, faded with distance from the camera.
    A collision can shorten an arc and trigger the sounds and effects for the surface it hits. */
@@ -243,7 +224,7 @@ void __stdcall liquid_draw(void *payload_data)
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 
-	s_noise_point points[k_liquid_maximum_arc_points];
+	s_sprite_strip_point points[k_liquid_maximum_arc_points];
 	s_collision_test_result collision;
 	s_sound_position sound_position;
 	long sound_tags[k_material_effect_tag_pair_count];
@@ -385,7 +366,7 @@ void __stdcall liquid_draw(void *payload_data)
 				real amplitude = tag_function_evaluate(&arc->amplitude_curve, fraction, 0.0f);
 				real alpha_scale = tag_function_evaluate(&arc->alpha_curve, fraction, 0.0f);
 				long count = liquid_build_noise_arc(payload->is_weapon_view, copy_index << k_liquid_copy_seed_shift,
-					arc, arc_noise, (const s_noise_basis *)bases, amplitude, points);
+					arc, arc_noise, bases, amplitude, points);
 				if (count <= 1)
 					continue;
 
@@ -412,7 +393,7 @@ void __stdcall liquid_draw(void *payload_data)
 						points[k].half_width = tag_function_evaluate(&strip->half_width_curve, along_strip, 0.0f);
 						points[k].half_height = tag_function_evaluate(&strip->half_height_curve, along_strip, 0.0f);
 					}
-					sprite_strip_draw(arc->bitmap_tag_index, (s_sprite_strip_point const *)points, count, strip->bitmap_index,
+					sprite_strip_draw(arc->bitmap_tag_index, points, count, strip->bitmap_index,
 						1.0f, 0.0f, true, !(arc->flags & k_liquid_arc_no_perspective_flag), false);
 				}
 			}
@@ -435,7 +416,7 @@ void __stdcall liquid_draw(void *payload_data)
 // @retail 0x516d0
 long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_liquid_arc *arc, const s_liquid_arc_noise *arc_noise,
-	const s_noise_basis *basis, real amplitude, s_noise_point *points)
+	const transform4x3f *basis, real amplitude, s_sprite_strip_point *points)
 {
 	// Choose the subdivision level and clear the accumulated displacement and weights.
 #if GAME_BUILD
@@ -573,8 +554,8 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 
 	// Displace points along the line between the two origins using the horizontal and vertical curves.
 	vector3f delta;
-	vector3d_from_points3d((point3f const *)basis[_liquid_arc_start].origin,
-		(point3f const *)basis[_liquid_arc_end].origin, &delta);
+	vector3d_from_points3d(&basis[_liquid_arc_start].position,
+		&basis[_liquid_arc_end].position, &delta);
 	for (i = 0; i < count; i++)
 	{
 		real fraction = (real)i * point_step;
@@ -587,13 +568,15 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 			vertical = ((arc->vertical_bias + 1.0f) * 0.5f + vertical * ((1.0f - arc->vertical_bias) *
 				0.25f)) * vertical + (1.0f - arc->vertical_bias) * 0.25f;
 		}
-		vector3f_add_scaled((vector3f const *)basis[_liquid_arc_start].origin, &delta, fraction, (vector3f *)points[i].position);
-		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[_liquid_arc_start].forward,
+		// The vector sums translate the point along the arc and then along the two noise axes.
+		vector3f_add_scaled((vector3f const *)&basis[_liquid_arc_start].position, &delta, fraction,
+			(vector3f *)&points[i].position);
+		vector3f_add_scaled((vector3f const *)&points[i].position, &basis[_liquid_arc_start].forward,
 			tag_function_evaluate(&arc->horizontal_curve, fraction, 0.0f) * horizontal * amplitude,
-			(vector3f *)points[i].position);
+			(vector3f *)&points[i].position);
 		real vertical_scale = tag_function_evaluate(&arc->vertical_curve, fraction, 0.0f) * vertical * amplitude;
-		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[_liquid_arc_start].left, vertical_scale,
-			(vector3f *)points[i].position);
+		vector3f_add_scaled((vector3f const *)&points[i].position, &basis[_liquid_arc_start].left, vertical_scale,
+			(vector3f *)&points[i].position);
 		points[i].half_width = 1.0f;
 		points[i].half_height = 1.0f;
 		points[i].color = 0;

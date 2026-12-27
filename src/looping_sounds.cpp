@@ -485,7 +485,7 @@ struct s_looping_track_links
 // A sound in g_sound_sources while it plays on a track. The same storage as s_sound_playback.
 struct s_looping_track_sound
 {
-	short identifier;
+	short salt; /* Generation of this playback slot, distinct from the loop source identifier. */
 	char state;	/* e_sound_playback_state */
 	byte synch_count;
 	union
@@ -751,7 +751,7 @@ inline long looping_sound_track_has_next_sound(s_looping_track_state const *trac
 	if (track->playback_phase != track->next_phase)
 	{
 		long offset = g_looping_sound_reference_offset_table[track->next_phase];
-		if (*(long const *)((byte const *)definition + offset + offsetof(s_tag_reference, tag_index)) != NONE)
+		if (((s_tag_reference const *)((byte const *)definition + offset))->tag_index != NONE)
 			return true;
 	}
 	return false;
@@ -815,6 +815,7 @@ void __stdcall looping_sound_track_notify(long looping_sound_index, long definit
 		if (sound)
 		{
 			// For a looping sound the source marker points to its links in the track.
+			// Reading playing->loop.track_index through the callback argument keeps the original load.
 			s_looping_track_links const *tracking = (s_looping_track_links const *)source_marker;
 			byte *voice_notifications = &(sound->tracks + tracking->track_index)->voice_notification_count;
 			++*voice_notifications;
@@ -932,6 +933,7 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 			source->spatial.compressed_forward = vector3d_compress(g_real_math_forward3d);
 			source->spatial.velocity = *g_real_math_zero_vector3d;
 		}
+		// A detail sound stores its offset in the first three reals of the marker.
 		// Only world sounds measure the offset from the loop.
 		source->spatial.position = *(point3f const *)source_marker;
 		if (source->spatialization == _sound_spatialization_in_world)
@@ -1363,7 +1365,7 @@ bool looping_sound_track_advance_state(s_looping_sound_instance *sound, s_loopin
 	s_looping_sound_tag *definition = (s_looping_sound_tag *)g_tag_instances[sound->definition_index & k_tag_index_mask].bytes;
 	long offset = g_looping_sound_reference_offset_table[track->next_phase];
 	s_looping_track_definition *track_definition = &definition->tracks[playing->loop.track_index];
-	long definition_index = *(long *)((byte *)track_definition + offset + offsetof(s_tag_reference, tag_index));
+	long definition_index = ((s_tag_reference *)((byte *)track_definition + offset))->tag_index;
 	s_sound_definition *playback = (s_sound_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 	word_flags_set(&playing->flags, _sound_playback_transition_pending_bit, true);
 	bool result = false;

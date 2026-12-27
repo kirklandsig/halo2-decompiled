@@ -57,8 +57,8 @@ real hud_marker_draw_pointer(s_marker_list const *marker, s_hud_marker_icon_plac
 				point2f across;
 				across.x = -placement->forward_j;
 				across.y = placement->forward_i;
-				// placement->size is zero onscreen and one at the edge, where the width doubles.
-				real width_multiplier = placement->size + 1.0f;
+				// placement->extra_width_fraction is zero onscreen and one at the edge, where the width doubles.
+				real width_multiplier = placement->extra_width_fraction + 1.0f;
 				planar_scale(&across, width_multiplier, &across);
 				long height = (long)((bounds.y1 - bounds.y0) * bitmap->height * scale);
 				long half_width = (long)((bounds.x1 - bounds.x0) * bitmap->width * scale) / 2;

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Machine callbacks turn device power and position into motion for doors and gears.
-   They bind pathfinding sectors, move rigid bodies and update portals (the openings between parts
-   of the map) for visibility and sound.
+   They bind pathfinding sectors, move rigid bodies and update portals for visibility and sound.
+   A portal connects two clusters, the regions the game tests for visibility.
    Start at machine_tick. object_play_animation_event handles animation events for objects. */
 
 #include "object_kinds.h"
