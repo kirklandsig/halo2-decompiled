@@ -726,9 +726,21 @@ static int port_net_add_ways(struct port_net_way *ways, int count, int room, con
 	return count;
 }
 
+/* where a call to every console goes that is to stay on this computer */
+static const unsigned char *port_net_loopback_destination(void)
+{
+#ifdef __APPLE__
+	/* the Mac's loopback has no broadcast address: what is sent to 127.255.255.255 arrives nowhere */
+	static const unsigned char this_computer[4] = { 127, 0, 0, 1 };
+#else
+	static const unsigned char this_computer[4] = { 127, 255, 255, 255 };
+#endif
+	return this_computer;
+}
+
 int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 {
-	static const unsigned char everywhere[4] = { 255, 255, 255, 255 }, this_pc[4] = { 127, 255, 255, 255 };
+	static const unsigned char everywhere[4] = { 255, 255, 255, 255 };
 	const struct port_net_card_list *list;
 	unsigned char host[4];
 	unsigned int bases[PORT_NET_LINK_BASES_MAX + 2], base;
@@ -752,7 +764,7 @@ int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 		return count;
 	}
 	if (host[0] == 127)
-		return port_net_add_ways(ways, 0, room, this_pc, bases, base_count);
+		return port_net_add_ways(ways, 0, room, port_net_loopback_destination(), bases, base_count);
 	list = port_net_newest_cards();
 	for (i = 0; i < list->count; i++)
 	{

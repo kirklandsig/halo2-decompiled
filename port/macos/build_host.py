@@ -21,7 +21,7 @@ LLVM = "/opt/homebrew/opt/llvm@22/bin/"
 # the library's blocks, checksum, encode and pages are part of the image
 LEFT_OUT = re.compile(r"windows|alsa\.c|pulse\.c|evdev|older_linux|arm_faults|sse_fixup|window_system|runtime/memory|runtime/code_memory|runtime/places_linux|sound/android|"
                       r"runtime/player|"
-                      r"library/(blocks|checksum|encode|pages)|online/(online_host|voice_)")
+                      r"library/(blocks|checksum|encode|pages)|online/voice_")
 # libm: the same rules on both sides, and no addresses
 MATH = "acos asin atan atan2 cos exp fmod log log10 pow sin sqrt tan".split()
 
@@ -112,7 +112,7 @@ def compile_sources(out, obj, base, plugin, silent):
     for source in sorted(Path("port/macos/host").glob("*.c")) + [Path("port/macos/loader/loader.c")]:
         if source.name != "table.c":
             jobs.append((str(source), source.stem + ".o",
-                         plugged if source.name in ("compat.c", "crt.c", "net_off.c") else base))
+                         plugged if source.name in ("compat.c", "crt.c", "voice_off.c") else base))
     # the sound output: Apple's headers, and no address of the game's reaches it, so neither the pass nor compat.h
     output, audio = [], ["-framework", "AudioToolbox", "-framework", "CoreAudio"]
     if silent:

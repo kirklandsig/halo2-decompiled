@@ -2,6 +2,7 @@
    on the Mac. This file is built without that header: here the names are the system's own. */
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <mach/mach_time.h>
 #include <stdio.h>
@@ -9,10 +10,13 @@
 #include <pthread.h>
 #include <string.h>
 #include <sys/event.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "../pass/guest_bias.h"
+#include "sockets.h"
 #include "window.h"
 
 /* ---- waits until a time of a chosen clock ---- */
@@ -101,6 +105,59 @@ int port_mac_fallocate(int file, int mode, long long at, long long size)
     errno = EOPNOTSUPP;
     return -1;
 }
+
+/* ---- sockets (port/online/online_host_posix.c) ---- */
+
+#ifdef __APPLE__ /* test/on_linux_test.py builds this file too */
+int port_mac_socket(int family, int kind, int protocol)
+{
+    int s = socket(family, kind & ~PORT_MAC_SOCK_CLOEXEC, protocol), on = 1;
+    if (s >= 0) {
+        if (kind & PORT_MAC_SOCK_CLOEXEC)
+            fcntl(s, F_SETFD, FD_CLOEXEC);
+        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+    }
+    return s;
+}
+
+/* MESSAGE as the system can read it. The compiler pass moves an address that is handed to a system call into the window,
+   not one that lies in memory the call reads, and the system refuses the game's low ones (EFAULT). So PARTS gets the
+   message's parts with the addresses moved. The header returned points into PARTS, which the caller keeps until the call
+   is over. */
+#define PARTS_MOST 2
+
+static struct msghdr message_with_host_addresses(const struct msghdr *message, struct iovec *parts)
+{
+    struct msghdr copy = *message;
+    if (copy.msg_iovlen > PARTS_MOST) /* port/online sends two: the header and the game's bytes */
+        abort();
+    for (int i = 0; i < copy.msg_iovlen; ++i) {
+        parts[i] = message->msg_iov[i];
+        uint64_t at = (uint64_t)parts[i].iov_base;
+        if (at && at < 0x100000000ULL)
+            parts[i].iov_base = (void *)(GUEST_BIAS | at);
+    }
+    copy.msg_iov = parts;
+    return copy;
+}
+
+ssize_t port_mac_sendmsg(int s, const struct msghdr *message, int flags)
+{
+    struct iovec parts[PARTS_MOST];
+    struct msghdr copy = message_with_host_addresses(message, parts);
+    return sendmsg(s, &copy, flags);
+}
+
+ssize_t port_mac_recvmsg(int s, struct msghdr *message, int flags)
+{
+    struct iovec parts[PARTS_MOST];
+    struct msghdr copy = message_with_host_addresses(message, parts);
+    ssize_t read = recvmsg(s, &copy, flags);
+    message->msg_namelen = copy.msg_namelen;
+    message->msg_flags = copy.msg_flags;
+    return read;
+}
+#endif
 
 /* ---- threads, whose stacks lie in the window ---- */
 

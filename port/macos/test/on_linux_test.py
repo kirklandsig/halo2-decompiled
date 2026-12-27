@@ -7,7 +7,7 @@ Start at main() for the list of checks. The Python checks compile small C progra
 and files in port/macos/app and port/macos/host. HEADERS and CALLS stand in for Apple's headers and functions.
 
 The programs test disc copying, the application launcher, pages, heap blocks, streams, player messages,
-thread stacks, shutdown, language selection and the answers the game gets without a network.
+thread stacks, shutdown, language selection and the answers the game gets without a headset.
 The sound check examines the file lists in port/macos/sound/build.py.
 The keyboard check tests which lines of a key mapping apply to the Mac.
 
@@ -249,26 +249,17 @@ static int numbers(void)
 int main(int count, char **words) { return words[1][0] == 's' ? stacks() : numbers(); }
 """
 
-NET = r"""
-/* the answers of net_off.c by the words of online_host.h */
+VOICE = r"""
+/* the answers of voice_off.c by the words of online_host.h: no headset at a gamepad (0), and nobody is talking (-1; 0
+   would be a pause within a word) */
 #include <stdio.h>
-#include <string.h>
 #define PORT_ONLINE_NATIVE
 #include "online_host.h"
 int main(void)
 {
-    unsigned char address[4], name[PORT_NET_NAME], others[4 * PORT_NET_OTHERS], none[4 * PORT_NET_OTHERS] = {0};
-    unsigned base = 5;
-    memset(address, 1, sizeof(address));
-    memset(name, 1, sizeof(name));
-    memset(others, 1, sizeof(others));
-    if (port_net_title(NULL, NULL) != -1 || port_net_title(address, &base) != -1 || memcmp(address, none, 4) || base)
-        return printf("an address without a network\n"), 1;
-    if (port_net_own(name, others) != -1 || memcmp(name, none, sizeof(name)) || memcmp(others, none, sizeof(others)))
-        return printf("a name without an address\n"), 1;
-    if (port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM) != -1 || port_voice_headset(0) || port_voice_left(0) != -1)
-        return printf("a socket, a headset or somebody's talk\n"), 1;
-    return port_net_random(name, sizeof(name));
+    if (port_voice_headset(0) || port_voice_left(0) != -1)
+        return printf("a headset or somebody's talk\n"), 1;
+    return 0;
 }
 """
 
@@ -639,10 +630,10 @@ def threads():
     return bad
 
 
-# ---- without a network
-def network():
-    done = run(build("net", (NET,), ["host/net_off.c"], ["-I" + str(ROOT / "port" / "online")]))
-    return check(done.returncode == 0, "no network: no address, no name, no socket", "%s %s" % (done.returncode, done.stdout))
+# ---- without a headset
+def voice():
+    done = run(build("voice", (VOICE,), ["host/voice_off.c"], ["-I" + str(ROOT / "port" / "online")]))
+    return check(done.returncode == 0, "no headset: no voice", "%s %s" % (done.returncode, done.stdout))
 
 
 # ---- the player's language
@@ -751,7 +742,7 @@ def main():
         path = OUT / "apple" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#pragma once\n" + text)
-    parts = disc_images, application, heap, host_calls, threads, network, language, ends, keyboard_lines, sound_lists
+    parts = disc_images, application, heap, host_calls, threads, voice, language, ends, keyboard_lines, sound_lists
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
         bad = sum(pool.map(lambda part: part(), parts))
     print("%d failed" % bad)

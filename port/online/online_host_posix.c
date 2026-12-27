@@ -17,8 +17,13 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#ifdef __APPLE__
+#include <net/if_dl.h> /* a card's hardware address */
+#else
 #include <netpacket/packet.h>
+#endif
 #include <poll.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -405,6 +410,37 @@ static const unsigned char *port_net_interface(const struct ifaddrs *entry)
 	return (const unsigned char *)&((const struct sockaddr_in *)entry->ifa_addr)->sin_addr;
 }
 
+/* Copies the IPv4 address in MASK, an interface's netmask, to BYTES. */
+static void port_net_copy_ipv4_mask(const struct sockaddr *mask, unsigned char *bytes)
+{
+	const struct sockaddr_in *ipv4 = (const struct sockaddr_in *)mask;
+#ifdef __APPLE__
+	/* macOS cuts a mask off after its last byte that is not 0, and the length says where */
+	int mask_bytes = ipv4->sin_len - (int)offsetof(struct sockaddr_in, sin_addr);
+	memset(bytes, 0, 4);
+	if (mask_bytes > 0)
+		memcpy(bytes, &ipv4->sin_addr, mask_bytes < 4 ? (size_t)mask_bytes : 4);
+#else
+	memcpy(bytes, &ipv4->sin_addr, 4);
+#endif
+}
+
+/* The six bytes of the hardware address in ENTRY, or NULL when it holds none. */
+static const unsigned char *port_net_hardware_address(const struct ifaddrs *entry)
+{
+#ifdef __APPLE__
+	const struct sockaddr_dl *hardware = (const struct sockaddr_dl *)entry->ifa_addr;
+	if (!hardware || hardware->sdl_family != AF_LINK || hardware->sdl_alen != 6)
+		return NULL;
+	return (const unsigned char *)LLADDR(hardware);
+#else
+	const struct sockaddr_ll *hardware = (const struct sockaddr_ll *)entry->ifa_addr;
+	if (!hardware || hardware->sll_family != AF_PACKET || hardware->sll_halen != 6)
+		return NULL;
+	return hardware->sll_addr;
+#endif
+}
+
 int port_net_host_cards(struct port_net_card *cards, int room)
 {
 	struct ifaddrs *list, *entry;
@@ -419,7 +455,7 @@ int port_net_host_cards(struct port_net_card *cards, int room)
 		memset(&cards[count], 0, sizeof(cards[count]));
 		memcpy(cards[count].address, own, 4);
 		if (entry->ifa_netmask && entry->ifa_netmask->sa_family == AF_INET)
-			memcpy(cards[count].mask, &((const struct sockaddr_in *)entry->ifa_netmask)->sin_addr, 4);
+			port_net_copy_ipv4_mask(entry->ifa_netmask, cards[count].mask);
 		port_net_card_broadcast(&cards[count++], (entry->ifa_flags & IFF_BROADCAST) != 0);
 	}
 	freeifaddrs(list);
@@ -435,8 +471,8 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 	/* the hardware address is in an entry of its own, with the card's name */
 	for (entry = list; entry && count < room; entry = entry->ifa_next)
 	{
-		const struct sockaddr_ll *hardware = (const struct sockaddr_ll *)entry->ifa_addr;
-		if (!hardware || hardware->sll_family != AF_PACKET || hardware->sll_halen != 6)
+		const unsigned char *hardware = port_net_hardware_address(entry);
+		if (!hardware)
 			continue;
 		for (other = list; other; other = other->ifa_next)
 		{
@@ -444,7 +480,7 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 				break;
 		}
 		if (other)
-			memcpy(addresses + 6 * count++, hardware->sll_addr, 6);
+			memcpy(addresses + 6 * count++, hardware, 6);
 	}
 	freeifaddrs(list);
 	return count;

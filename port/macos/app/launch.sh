@@ -134,7 +134,7 @@ cr=$(printf '\r')
 while IFS= read -r line || [ -n "$line" ]; do
     line=${line%"$cr"}
     case $line in
-    HALO2_PORT_*=*)
+    HALO2_PORT_*=* | PORT_ONLINE_*=*)
         name=${line%%=*}
         case $name in *[!A-Z0-9_]*) continue ;; esac
         # the environment's own value counts before the file's

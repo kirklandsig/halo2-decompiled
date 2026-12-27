@@ -67,9 +67,6 @@ void port_pages_unlock(void) { pthread_mutex_unlock(&pages); }
 
 /* ---- the rest ---- */
 
-/* online_host.h's clock */
-unsigned port_net_milliseconds(void) { return (unsigned)(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000); }
-
 /* msvc_runtime.c writes through glibc's other name */
 long port_mac_write(int file, const void *bytes, unsigned long size) __asm__("__write");
 long port_mac_write(int file, const void *bytes, unsigned long size) { return write(file, bytes, size); }
