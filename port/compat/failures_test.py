@@ -77,6 +77,7 @@ static void port_test()
 }
 """
 
+EXPECTED_PICTURES_PER_SAMPLE = 200
 COUNTER = r"""
 #include "update_rate_test_count.c"
 
@@ -90,12 +91,12 @@ int main(void)
 	strcpy(file, "counts");
 	strcpy(work, "counts.new");
 	/* The first pass starts a picture. Each later pass finishes one. */
-	for (int i = 0; i < 201; i++)
+	for (int i = 0; i < PICTURES_PER_SAMPLE + 1; i++)
 	{
 		rate_enter(pass);
 		rate_enter(tick);
 	}
-	return pictures[0][1] != 200;
+	return pictures[0][1] != PICTURES_PER_SAMPLE;
 }
 """
 
@@ -158,7 +159,7 @@ def counts_on_a_full_disk(folder):
     counter = build(folder, "counter.c", COUNTER)
     subprocess.run([counter], cwd=folder, env={}, check=True)
     counts = Path(folder, "counts")
-    assert "pictures 0 1 200" in counts.read_text()
+    assert f"pictures 0 1 {EXPECTED_PICTURES_PER_SAMPLE}" in counts.read_text()
     # A failed write of the next sample must leave the last complete sample intact.
     counts.write_text("previous sample")
     Path(folder, "counts.new").symlink_to("/dev/full")

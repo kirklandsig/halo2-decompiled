@@ -114,7 +114,8 @@ class Arm:
     forms = [("-O2", 1)]
 
     def __init__(self, compiler, folder, kind):
-        self.compiler, self.kind, self.name = compiler, kind, ", " + {"arm": "32-bit ARM", "arm64-32": "64-bit ARM"}[kind]
+        self.compiler = compiler
+        self.name = ", " + {"arm": "32-bit ARM", "arm64-32": "64-bit ARM"}[kind]
         answers = game_tests.load("same_answers", ARM + "/same_answers.py")
         self.own = game_tests.load("link_arm", ARM + "/link_arm.py")
         self.target, self.cc, self.link, self.start = answers.KINDS[kind]
@@ -131,7 +132,6 @@ class Arm:
         pairs = obj + ".names"
         Path(pairs).write_text("".join("%s %s\n" % (name, name.replace("@", "~")) for name in names if "@" in name))
         must([self.objcopy, "--redefine-syms=" + pairs] + ["--rename-section=.init_array=game_starts"] * self.low + [obj])
-        return obj
 
     def joined(self, objects, stem, *more):
         return run(["clang", self.cc[0], *self.link, "-no-pie", "-pthread", "-Wl,--error-limit=0", "-Wl,--no-demangle", *objects, *more] +
@@ -173,6 +173,19 @@ class Arm:
         return run(self.start + [stem])
 
 
+def requested_systems(args, compiler, folder):
+    """Prepare the requested systems in run order, defaulting to Linux."""
+    systems = []
+    if args.wine:
+        systems.append(Wine(compiler, folder))
+    if args.arm:
+        for kind in ("arm", "arm64-32"):
+            systems.append(Arm(compiler, folder, kind))
+    if not systems:
+        systems.append(Linux(compiler, folder))
+    return systems
+
+
 def main(folder, what, description):
     ap = argparse.ArgumentParser(description=description, epilog=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--wine", action="store_true", help="as Windows programs, under Wine")
@@ -187,9 +200,7 @@ def main(folder, what, description):
     failed = total = 0
     with tempfile.TemporaryDirectory() as made, concurrent.futures.ThreadPoolExecutor(4) as pool:
         try:
-            systems = [Wine(compiler, made)] if args.wine else []
-            systems += [Arm(compiler, made, kind) for kind in ("arm", "arm64-32")] if args.arm else []
-            systems = systems or [Linux(compiler, made)]
+            systems = requested_systems(args, compiler, made)
         except Failed as why:
             sys.exit("%s: %s" % (what, why))
         runs = []
@@ -203,7 +214,8 @@ def main(folder, what, description):
             try:
                 done = job.result()
                 status, words = "status %d" % done.returncode, done.stdout + done.stderr
-                good = (done.returncode == 0) == bool(on or game_tests.words_of(test, "without"))
+                expect_success = bool(on or game_tests.words_of(test, "without"))
+                good = (done.returncode == 0) == expect_success
             except Failed as why:
                 status, words, good = "not built", str(why), False
             total += 1

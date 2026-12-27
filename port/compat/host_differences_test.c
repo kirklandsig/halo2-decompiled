@@ -169,6 +169,8 @@ static long long port_ulps(double a, double b)
 	return x > y ? x - y : y - x;
 }
 
+enum { port_x87_precision_mask = 0x300, port_x87_53_bits = 0x200, port_x87_64_bits = 0x300 };
+
 /* Sets the precision of the x87 unit on 32-bit x86.
    The game selects 53-bit precision with _control87. */
 static void port_x87_precision(unsigned short bits)
@@ -176,7 +178,7 @@ static void port_x87_precision(unsigned short bits)
 #if defined(__i386__)
 	unsigned short word;
 	__asm__ __volatile__("fnstcw %0" : "=m"(word));
-	word = (unsigned short)((word & ~0x300) | bits);
+	word = (unsigned short)((word & ~port_x87_precision_mask) | bits);
 	__asm__ __volatile__("fldcw %0" : : "m"(word));
 #else
 	(void)bits;
@@ -188,48 +190,31 @@ enum { PORT_ONE, PORT_TWO };
 struct port_function {
 	const char *name;
 	int arity;
-	double (*f1)(double);
-	double (*f2)(double, double);
-	long double (*l1)(long double);
-	long double (*l2)(long double, long double);
+	double (*double1)(double);
+	double (*double2)(double, double);
+	long double (*long_double1)(long double);
+	long double (*long_double2)(long double, long double);
 	double low, high;   /* the first argument's range */
 	double low2, high2; /* the second's */
+	/* Only functions with a float name take part in the second pass. */
+	const char *float_name;
+	float (*float1)(float);
+	float (*float2)(float, float);
 };
 
 static const struct port_function port_functions[] = {
-	{"sin", PORT_ONE, sin, 0, sinl, 0, -7, 7, 0, 0},
-	{"cos", PORT_ONE, cos, 0, cosl, 0, -7, 7, 0, 0},
-	{"tan", PORT_ONE, tan, 0, tanl, 0, -1.5, 1.5, 0, 0},
+	{"sin", PORT_ONE, sin, 0, sinl, 0, -7, 7, 0, 0, "sinf", sinf, 0},
+	{"cos", PORT_ONE, cos, 0, cosl, 0, -7, 7, 0, 0, "cosf", cosf, 0},
+	{"tan", PORT_ONE, tan, 0, tanl, 0, -1.5, 1.5, 0, 0, "tanf", tanf, 0},
 	{"asin", PORT_ONE, asin, 0, asinl, 0, -1, 1, 0, 0},
 	{"acos", PORT_ONE, acos, 0, acosl, 0, -1, 1, 0, 0},
 	{"atan", PORT_ONE, atan, 0, atanl, 0, -100, 100, 0, 0},
 	{"atan2", PORT_TWO, 0, atan2, 0, atan2l, -100, 100, -100, 100},
-	{"exp", PORT_ONE, exp, 0, expl, 0, -80, 80, 0, 0},
+	{"exp", PORT_ONE, exp, 0, expl, 0, -80, 80, 0, 0, "expf", expf, 0},
 	{"exp2", PORT_ONE, exp2, 0, exp2l, 0, -64, 64, 0, 0},
-	{"log", PORT_ONE, log, 0, logl, 0, 1e-6, 1e6, 0, 0},
+	{"log", PORT_ONE, log, 0, logl, 0, 1e-6, 1e6, 0, 0, "logf", logf, 0},
 	{"log10", PORT_ONE, log10, 0, log10l, 0, 1e-6, 1e6, 0, 0},
-	{"pow", PORT_TWO, 0, pow, 0, powl, 0, 100, -8, 8},
-};
-
-struct port_float_function {
-	const char *name;
-	int arity;
-	float (*f1)(float);
-	float (*f2)(float, float);
-	double (*d1)(double);
-	double (*d2)(double, double);
-	long double (*l1)(long double);
-	long double (*l2)(long double, long double);
-	double low, high, low2, high2;
-};
-
-static const struct port_float_function port_float_functions[] = {
-	{"sinf", PORT_ONE, sinf, 0, sin, 0, sinl, 0, -7, 7, 0, 0},
-	{"cosf", PORT_ONE, cosf, 0, cos, 0, cosl, 0, -7, 7, 0, 0},
-	{"tanf", PORT_ONE, tanf, 0, tan, 0, tanl, 0, -1.5, 1.5, 0, 0},
-	{"expf", PORT_ONE, expf, 0, exp, 0, expl, 0, -80, 80, 0, 0},
-	{"logf", PORT_ONE, logf, 0, log, 0, logl, 0, 1e-6, 1e6, 0, 0},
-	{"powf", PORT_TWO, 0, powf, 0, pow, 0, powl, 0, 100, -8, 8},
+	{"pow", PORT_TWO, 0, pow, 0, powl, 0, 100, -8, 8, "powf", 0, powf},
 };
 
 #define PORT_COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
@@ -257,12 +242,12 @@ static void port_double_test(const struct port_function *f, int cases)
 		volatile double y = port_uniform(f->low2, f->high2);
 		volatile double full, game;
 		volatile long double reference;
-		port_x87_precision(0x300);
-		full = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
-		reference = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
-		port_x87_precision(0x200);
-		game = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
-		port_x87_precision(0x300);
+		port_x87_precision(port_x87_64_bits);
+		full = f->arity == PORT_ONE ? f->double1(x) : f->double2(x, y);
+		reference = f->arity == PORT_ONE ? f->long_double1(x) : f->long_double2(x, y);
+		port_x87_precision(port_x87_53_bits);
+		game = f->arity == PORT_ONE ? f->double1(x) : f->double2(x, y);
+		port_x87_precision(port_x87_64_bits);
 		port_compare_answers(&host, full, (double)reference);
 		port_compare_answers(&changed, game, full);
 	}
@@ -272,7 +257,7 @@ static void port_double_test(const struct port_function *f, int cases)
 	       changed.doubles, changed.worst, changed.floats);
 }
 
-static void port_float_test(const struct port_float_function *f, int cases)
+static void port_float_test(const struct port_function *f, int cases)
 {
 	int i, wrong = 0, other_form = 0, changed = 0;
 	for (i = 0; i < cases; i++) {
@@ -280,35 +265,37 @@ static void port_float_test(const struct port_float_function *f, int cases)
 		volatile float y = (float)port_uniform(f->low2, f->high2);
 		volatile float host, in_double, game;
 		volatile long double reference;
-		port_x87_precision(0x300);
-		host = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
-		in_double = (float)(f->arity == PORT_ONE ? f->d1(x) : f->d2(x, y));
-		reference = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
-		port_x87_precision(0x200);
-		game = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
-		port_x87_precision(0x300);
+		port_x87_precision(port_x87_64_bits);
+		host = f->arity == PORT_ONE ? f->float1(x) : f->float2(x, y);
+		in_double = (float)(f->arity == PORT_ONE ? f->double1(x) : f->double2(x, y));
+		reference = f->arity == PORT_ONE ? f->long_double1(x) : f->long_double2(x, y);
+		port_x87_precision(port_x87_53_bits);
+		game = f->arity == PORT_ONE ? f->float1(x) : f->float2(x, y);
+		port_x87_precision(port_x87_64_bits);
 		wrong += host != (float)(double)reference;
 		other_form += host != in_double;
 		changed += game != host;
 	}
 	printf("math: %-6s the host's own: %6d floats differ from the long double result "
 	       "rounded, %6d from the double function rounded to float (port/compat/math.h's "
-	       "form); %d change under 53-bit x87 precision\n", f->name, wrong, other_form,
+	       "form); %d change under 53-bit x87 precision\n", f->float_name, wrong, other_form,
 	       changed);
 }
 
 static void port_math_test(int cases)
 {
-	int k;
+	int k, float_seed = port_float_seed;
 	printf("math: %d random arguments per function; double results against the host's long "
 	       "double result rounded to double, float results after rounding both to float\n", cases);
 	for (k = 0; k < PORT_COUNT(port_functions); k++) {
 		port_seed = port_first_seed + k;
 		port_double_test(&port_functions[k], cases);
 	}
-	for (k = 0; k < PORT_COUNT(port_float_functions); k++) {
-		port_seed = port_float_seed + k;
-		port_float_test(&port_float_functions[k], cases);
+	for (k = 0; k < PORT_COUNT(port_functions); k++) {
+		if (!port_functions[k].float_name)
+			continue;
+		port_seed = float_seed++;
+		port_float_test(&port_functions[k], cases);
 	}
 }
 

@@ -37,6 +37,7 @@ These rules reproduce the console compiler's order in about 19 out of 20 sums in
 import re
 import sys
 
+MAX_LOOKUP_DEPTH = 20
 NAME = r'%(?:"[^"]*"|[-\w$.]+)'
 VALUE = r'(?:%s|[-+.\w]+)' % NAME
 OWN = "contract"        # clang's flag on the arithmetic of the game's own lines
@@ -100,7 +101,7 @@ class Types:
         kind, at = self.read(words)
         parts = [p.strip() for p in words[at:].lstrip(" ,").split(",")]
         parts = [p for p in parts if p and not p.startswith(("align", "!"))]
-        pointer, distance, open_ = parts[0].split()[-1], 0, []
+        pointer, distance, variable_indices = parts[0].split()[-1], 0, []
         for i, part in enumerate(parts[1:]):
             number = part.split()[-1]
             if i == 0:
@@ -113,8 +114,18 @@ class Types:
             if re.fullmatch(r"-?\d+", number):
                 distance += int(number) * step
             else:
-                open_.append((number, step))
-        return pointer, distance, open_
+                variable_indices.append((number, step))
+        return pointer, distance, variable_indices
+
+
+def definition_lines(lines):
+    """Map each LLVM value name to the index of the line that defines it."""
+    definitions = {}
+    for i, line in enumerate(lines):
+        match = ANY.match(line)
+        if match:
+            definitions[match.group(1)] = i
+    return definitions
 
 
 class Body:
@@ -122,17 +133,13 @@ class Body:
 
     def __init__(self, lines, types):
         self.lines, self.types = lines, types
-        self.line = {}
+        self.line = definition_lines(lines)
         self.given = {}         # a variable's place: the line that first gives it a value
         self.changed = set()    # the variables that get more than one
         for i, line in enumerate(lines):
-            m = ANY.match(line)
-            if m:
-                self.line[m.group(1)] = i
             m = STORE.match(line)
-            if m:
-                if self.given.setdefault(m.group(1), i) != i:
-                    self.changed.add(m.group(1))
+            if m and self.given.setdefault(m.group(1), i) != i:
+                self.changed.add(m.group(1))
 
     def text(self, value):
         return self.lines[self.line[value]] if value in self.line else ""
@@ -142,32 +149,35 @@ class Body:
         The base includes any variable indices and their strides.
         When two bases match, compare the offsets to rank the addresses."""
         m = PLACE.match(self.text(pointer))
-        if m and depth < 20:
+        if m and depth < MAX_LOOKUP_DEPTH:
             try:
-                start, distance, open_ = self.types.place(m.group(2))
+                start, distance, variable_indices = self.types.place(m.group(2))
             except (ValueError, KeyError, AttributeError, IndexError, TypeError):
                 return ("?", pointer), 0
             root, before = self.where(start, depth + 1)
-            return (root, tuple((self.what(n, depth + 1), s) for n, s in open_)) if open_ else root, before + distance
+            if variable_indices:
+                indices = tuple((self.what(index, depth + 1), stride) for index, stride in variable_indices)
+                root = (root, indices)
+            return root, before + distance
         return self.what(pointer, depth + 1), 0
 
     def what(self, value, depth=0):
         """a value by what it is read from, so that two reads of one variable are the same"""
         line = self.text(value)
         m = LOAD.match(line)
-        if m and depth < 20:
+        if m and depth < MAX_LOOKUP_DEPTH:
             return ("read",) + self.where(m.group(2), depth + 1)
         m = re.match(r'^  %s = (sext|zext|trunc|bitcast) \S+ (%s) to ' % (NAME, NAME), line)
-        return self.what(m.group(2), depth + 1) if m and depth < 20 else value
+        return self.what(m.group(2), depth + 1) if m and depth < MAX_LOOKUP_DEPTH else value
 
     def higher(self, a, b):
         """whether the factor A ranks above B; None when this cannot be told"""
         a, b = LOAD.match(self.text(a)), LOAD.match(self.text(b))
         if not a or not b:
             return None
-        (root, far), (other, near) = self.where(a.group(2)), self.where(b.group(2))
+        (root, offset_a), (other, offset_b) = self.where(a.group(2)), self.where(b.group(2))
         if root == other:
-            return None if far == near else far > near
+            return None if offset_a == offset_b else offset_a > offset_b
         if root in self.given and other in self.given:
             return self.given[root] > self.given[other]
         return None
@@ -181,21 +191,20 @@ class Body:
                 return straight
         return bool(one and other is not False or other and one is not False)
 
+    def reads_field(self, value):
+        """whether a value is read through a pointer"""
+        m = LOAD.match(self.text(value))
+        return bool(m and self.where(m.group(2))[0][0] == "read")
+
     def behind_one_pointer(self, a, b):
         """whether the first factors of two products lie behind one pointer, that of A further on"""
-        m = LOAD.match(self.text(a.group(4)))
-        return bool(m and self.where(m.group(2))[0][0] == "read" and self.higher(a.group(4), b.group(4)))
+        return self.reads_field(a.group(4)) and bool(self.higher(a.group(4), b.group(4)))
 
     def at_changed(self, value):
         """whether a factor is read from the very place that a pointer variable holds, and the variable changes"""
         m = LOAD.match(self.text(value))
         root, distance = self.where(m.group(2)) if m else ("", 1)
         return not distance and root[0] == "read" and root[1] in self.changed
-
-    def reads_field(self, value):
-        """whether a value is read through a pointer"""
-        m = LOAD.match(self.text(value))
-        return bool(m and self.where(m.group(2))[0][0] == "read")
 
     def mark_readers(self, lines):
         """gives READS_FIELD to the steps that read one number from a field and have the other from elsewhere"""
@@ -293,12 +302,12 @@ def after(text):
         return text
 
     def work(lines):
-        at = {}
-        for i, line in enumerate(lines):
-            m = ANY.match(line)
-            if m:
-                at[m.group(1)] = i
-        steps = {name: m for name, i in at.items() for m in [STEP.match(lines[i])] if m and SQUARE in m.group(3)}
+        at = definition_lines(lines)
+        steps = {}
+        for name, i in at.items():
+            step = STEP.match(lines[i])
+            if step and SQUARE in step.group(3):
+                steps[name] = step
         for name, outer in steps.items():
             if outer.group(2) != "fadd":
                 continue

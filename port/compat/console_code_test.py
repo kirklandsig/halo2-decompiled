@@ -26,7 +26,6 @@ is missing."""
 
 import argparse
 import collections
-import csv
 import os
 import re
 import subprocess
@@ -46,7 +45,7 @@ KINDS = {"M": "f", "X": "v", "C": "b", "D": "b", "E": "b", "F": "s", "G": "s", "
 METHOD = re.compile(r"\?(?:\?[01]|\w+)@\w+@@(?:[AEIMQU][AB]|([CKS]))(?=E|[AGI])")
 PLACES = {"arguments": 12, "variables": 24, "size": 1024}  # the most that a test has room for (console_code/)
 
-Function = collections.namedtuple("Function", "name start port kinds variables taken")
+Function = collections.namedtuple("Function", "name start port kinds variables stack_words_popped")
 
 
 class Signature:
@@ -155,11 +154,11 @@ def choose(console, port, every, only):
         variables = variables_of(console, port, start) if kinds else None
         if variables is None:
             continue
-        _, _, steps, taken = console.facts[start]
+        _, _, steps, stack_words_popped = console.facts[start]
         short = re.match(r"\?(\?[01]|\w+)@(?:(\w+)@@(?!Y))?", name)
         short = "::".join(filter(None, (short.group(2), short.group(1))))
-        if taken is not None and (short in only if only else steps > 1 or every):
-            chosen.append(Function(short, start, port[name][0], kinds, variables, taken))
+        if stack_words_popped is not None and (short in only if only else steps > 1 or every):
+            chosen.append(Function(short, start, port[name][0], kinds, variables, stack_words_popped))
     return chosen
 
 
@@ -172,7 +171,7 @@ def table(console, chosen):
             lists.append("static struct global const globals_%d[] = {%s};" % (
                 i, ", ".join("{0x%x, 0x%x, %d}" % pair for pair in f.variables)))
         rows.append('\t{"%s", (void *)0x%x, 0x%x, "%s", \'%s\', \'%s\', %d, %s, %d},' % (
-            f.name, f.port, f.start, f.kinds.arguments, f.kinds.result, f.kinds.convention, f.taken,
+            f.name, f.port, f.start, f.kinds.arguments, f.kinds.result, f.kinds.convention, f.stack_words_popped,
             "globals_%d" % i if f.variables else "NULL", len(f.variables)))
     return "#define CONSOLE_BASE 0x%xu\n#define CONSOLE_SIZE 0x%xu\nstatic struct part const parts[] = {%s};\n%s\n" \
         "static struct function const functions[] = {\n%s\n};\n" % (console.base, console.size, parts, "\n".join(lists), "\n".join(rows))
@@ -235,6 +234,14 @@ def report(chosen, found, args):
     return 1 if bad or not compared else 0
 
 
+def console_names():
+    """Translate old identifiers and global addresses to the names used by the port."""
+    with open("docs/RENAMES.tsv", encoding="utf-8") as f:
+        rows = [line.rstrip("\n").split("\t")[:3] for line in f][1:]
+    with open("config/globals.csv", encoding="utf-8") as f:
+        return same_code.Names(rows, same_code.variables(f.read()))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tag", required=True, help="the linked game, a folder of build/port")
@@ -254,10 +261,7 @@ def main():
     if newer:
         print("%s is older than %d source files. A function whose arguments have changed since is left out without a word; "
               "tools/check.py makes the program anew" % (built, newer))
-    with open("docs/RENAMES.tsv", encoding="utf-8") as f:
-        rows = [line.rstrip("\n").split("\t")[:3] for line in f][1:]
-    with open("config/globals.csv", encoding="utf-8") as f:
-        names = same_code.Names(rows, [(row["address"], row["name"]) for row in csv.DictReader(f)])
+    names = console_names()
     console = console_program.Console(built, names)
     chosen = choose(console, port_symbols(program), args.all, args.show)
     found, told = answers(built, program, console, chosen, args.inputs, bool(args.show))

@@ -22,13 +22,14 @@ agrees."""
 
 import argparse
 import concurrent.futures
-import importlib.util
 import os
 import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import game_tests
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "port" / "compat"
@@ -235,8 +236,8 @@ MAIN = r"""
 static char stack[1 << 20] __attribute__((aligned(4096)));
 int main() {
 #ifdef __i386__
-	unsigned short word = 0x27f;
-	__asm__("fldcw %0" : : "m"(word));
+	unsigned short x87_53_bits_all_masked = 0x27f;
+	__asm__("fldcw %0" : : "m"(x87_53_bits_all_masked));
 #endif
 	pthread_attr_t own;
 	pthread_t thread;
@@ -253,15 +254,29 @@ def patterns():
             for m in re.finditer(r"^([TR]) (\w+)\(([^)]*)\) \{", text, re.M)]
 
 
-def program(prefix=""):
+def pattern_argument(kind, numbers):
+    """Select the input or output buffer for a pointer and consume one number for each scalar."""
+    if kind == "float *":
+        return "o"
+    if kind == "v3 *":
+        return "(v3 *)o"
+    if kind == "s_fields *":
+        return "(s_fields *)(o + 8)"
+    if kind == "float const *":
+        return "in"
+    if kind == "double":
+        return next(numbers) + " * 1.000000123"
+    return next(numbers)
+
+
+def program():
     """The program that runs the patterns. A float comes back on the float unit, so it is read as the double it is there."""
     declared, calls = [], []
     for kind, name, types in patterns():
         numbers = iter("abcd")
-        values = ["o" if t == "float *" else "(v3 *)o" if t == "v3 *" else "(s_fields *)(o + 8)" if t == "s_fields *" else "in" if t == "float const *" else
-                  next(numbers) + " * 1.000000123" if t == "double" else next(numbers) for t in types]
-        declared.append('extern "C" %s %s(%s) __asm__("%s%s");' % ("double" if kind == "R" else "void", name, ", ".join(types),
-                                                                  prefix, name))
+        values = [pattern_argument(t, numbers) for t in types]
+        result = "double" if kind == "R" else "void"
+        declared.append('extern "C" %s %s(%s) __asm__("%s");' % (result, name, ", ".join(types), name))
         calls.append("\tRUN(%s, %s%s(%s))" % (name, "r = " if kind == "R" else "", name, ", ".join(values)))
     return PROGRAM + "\n".join(declared) + "\nstatic void *all(void *) {\n" + "\n".join(calls) + "\n\treturn 0; }\n" + MAIN
 
@@ -295,7 +310,8 @@ def on_arm(folder):
 
 def results_on_arm(folder, kind, sse):
     """{pattern: checksum} of the patterns in objects for one kind of ARM, made as port/probe.py makes the game's"""
-    answers, probe = module("same_answers", "not_x86/same_answers.py"), module("port_probe", "../probe.py")
+    answers = game_tests.load("same_answers", HERE / "not_x86/same_answers.py")
+    probe = game_tests.load("port_probe", HERE / "../probe.py")
     _, flags, link, start = answers.KINDS[kind]
     # (a file in a folder src counts as one of the game's, and its line of flags says whether the console used SSE)
     folder = folder / ("%s-%d" % (kind, sse))
@@ -317,13 +333,6 @@ def results_on_arm(folder, kind, sse):
     return dict(line.split() for line in done.stdout.splitlines()) if not done.returncode else {}
 
 
-def module(name, path):
-    spec = importlib.util.spec_from_file_location(name, HERE / path)
-    loaded = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(loaded)
-    return loaded
-
-
 def left_alone(folder):
     """Commands whose disassembly has to match clang's own. [(what, whether it does)]"""
     plain = folder / "plain.cpp"
@@ -333,18 +342,20 @@ def left_alone(folder):
                        "\t*a = _mm_mul_ss(_mm_add_ss(_mm_add_ss(*a, *b), *b), _mm_sqrt_ss(*b)); }\n")
     out = []
     checks = "# +-fsanitize=%s +-Wno-unused-command-line-argument"      # (as clang takes them from CCC_OVERRIDE_OPTIONS)
-    for what, source, step, level in (("a file that is not the game's", plain, [], ["-O2"]),
-                                      ("a file without optimisation", plain, ["--whole"], ["-O0"]),
-                                      ("a file whose floats are to be clang's own", plain, ["--whole"], ["-O2", "-DPORT_PLAIN_FLOATS"]),
-                                      ("a file with checks of memory that the environment asks for", plain, ["--whole"], ["-O2"]),
-                                      ("a file with other checks that the environment asks for", plain, ["--whole"], ["-O2"]),
-                                      ("the vector calls", vectors, ["--whole"], ["-O2"])):
+    cases = (
+        ("a file that is not the game's", plain, [], ["-O2"], None),
+        ("a file without optimisation", plain, ["--whole"], ["-O0"], None),
+        ("a file whose floats are to be clang's own", plain, ["--whole"], ["-O2", "-DPORT_PLAIN_FLOATS"], None),
+        ("a file with checks of memory that the environment asks for", plain, ["--whole"], ["-O2"], "address"),
+        ("a file with other checks that the environment asks for", plain, ["--whole"], ["-O2"], "null,bounds"),
+        ("the vector calls", vectors, ["--whole"], ["-O2"], None),
+    )
+    for what, source, step, level, sanitizer in cases:
+        env = dict(os.environ, CCC_OVERRIDE_OPTIONS=checks % sanitizer) if sanitizer else None
         made = []
         for before in ([], [sys.executable, HERE / "float_unit.py"] + step):
             target = folder / "alone.o"
-            done = run(before + ["clang++"] + FLAGS + level + ["-c", "-o", target, source],
-                       env=dict(os.environ, CCC_OVERRIDE_OPTIONS=checks % ("address" if "memory" in what else "null,bounds"))
-                       if "environment" in what else None)
+            done = run(before + ["clang++"] + FLAGS + level + ["-c", "-o", target, source], env=env)
             text = run(["objdump", "-d", "--no-show-raw-insn", target]).stdout if not done.returncode else done.stderr
             made.append([line for line in text.splitlines() if "file format" not in line])
         out.append((what, made[0] == made[1] and len(made[0]) > 5))

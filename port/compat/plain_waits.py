@@ -128,7 +128,7 @@ class Code:
             heads = [block for block in part
                      if any(block in self.following[other] for other in self.blocks if other not in part)]
             reads = self.reads_of_exits(part, heads)
-            if reads and not self.writes_what(part, reads):
+            if reads and not self.may_change_exit_reads(part, reads):
                 found.append(reads)
             elif len(part) > 1 and heads:
                 # a wait may lie inside a loop that does other work
@@ -155,7 +155,7 @@ class Code:
             pending += re.findall(VALUE, text)
         return reads
 
-    def writes_what(self, part, reads):
+    def may_change_exit_reads(self, part, reads):
         """Return True if a store might change a value read by an exit condition.
         An exact address match always counts. Otherwise ignore a store to a local allocation.
         If all reads are global, also ignore a store to a different global address expression."""

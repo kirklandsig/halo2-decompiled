@@ -1,4 +1,5 @@
-/* port/compat/limits_test_host.c: what the tests of network_limits, file_limits and level_limits ask of the system. */
+/* Give the network, file and level limit tests a protected page after each buffer,
+   a way to flush reports before a fault and a CPU time limit on Linux. */
 #ifdef _WIN32
 __declspec(dllimport) void *__stdcall VirtualAlloc(void *address, unsigned long size, unsigned long kind, unsigned long access);
 __declspec(dllimport) int __stdcall VirtualProtect(void *address, unsigned long size, unsigned long access, unsigned long *before);
@@ -10,20 +11,26 @@ __declspec(dllimport) int __stdcall VirtualProtect(void *address, unsigned long 
 #endif
 int fflush(void *stream); /* the C library's; 0: every stream */
 
-enum { limit_page = 4096 };
+enum { limit_page = 4096, limit_first_address = 0x60000000, limit_alignment = 64 * 1024 };
+
+/* Round a byte count up to a multiple of alignment. */
+static unsigned limit_round_up(unsigned size, unsigned alignment)
+{
+	return (size + alignment - 1) / alignment * alignment;
+}
 
 /* A cleared block of memory whose last byte is the last one that may be touched. The game's addresses have four bytes. */
 void *limit_memory_before_a_wall(unsigned size)
 {
-	const unsigned pages = (size + limit_page - 1) / limit_page * limit_page;
+	const unsigned pages = limit_round_up(size, limit_page);
 #ifdef _WIN32
 	unsigned long before;
 	char *block = VirtualAlloc(0, pages + limit_page, 0x3000 /* reserved and there */, 4 /* read and write */);
 	VirtualProtect(block + pages, limit_page, 1 /* nothing */, &before);
 #else
-	static uintptr_t at = 0x60000000;
+	static uintptr_t at = limit_first_address;
 	char *block = mmap((void *)at, pages + limit_page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
-	at += (pages + 0x1ffffu) & ~0xffffu;
+	at += limit_round_up(pages, limit_alignment) + limit_alignment; /* Leave room for the protected page after the data. */
 	mprotect(block + pages, limit_page, PROT_NONE);
 #endif
 	return block + pages - size;
