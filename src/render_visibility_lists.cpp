@@ -72,7 +72,6 @@
 #include "object_lighting_cache.h"
 #include "decal_render_state.h"
 #include "animation_graph_lookups.h"
-#include "physical_memory_stages.h"
 
 #define k_decal_vertex_size_shift 4  // Each s_decal_quad_vertex occupies 16 bytes.
 
