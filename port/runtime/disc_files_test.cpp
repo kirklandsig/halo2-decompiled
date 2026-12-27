@@ -216,7 +216,7 @@ static bool refused(const char *path, DWORD access_mode, DWORD disposition, DWOR
 	return false;
 }
 
-static void only_read()
+static void refuses_to_write()
 {
 	static const char *const paths[] = {"d:\\maps\\a.map", "d:\\new.txt", "d:\\", "d:\\maps", "d:"};
 	static const DWORD dispositions[] = {CREATE_NEW, CREATE_ALWAYS, OPEN_EXISTING, OPEN_ALWAYS, TRUNCATE_EXISTING};
@@ -387,7 +387,7 @@ int main()
 {
 	test_own_root();
 	answers();
-	only_read();
+	refuses_to_write();
 	goes_and_comes();
 	several_readers();
 	map_packs();

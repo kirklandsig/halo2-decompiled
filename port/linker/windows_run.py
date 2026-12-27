@@ -316,7 +316,7 @@ class WindowsRun:
             self.row("desktop", self.desktop, self.args.windows_desktop + ", no display driver", "no status written"
                      if self.whole_status is None else "the program's status 0x%08X" % self.whole_status)
 
-    def add_report(self, rows, summary):
+    def append_report_rows(self, rows, summary):
         """Append this part of the report and keep its summary if it has one."""
         self.rows.extend(rows)
         if summary:
@@ -328,11 +328,11 @@ class WindowsRun:
         steps = RUNTIME_PAD_RE.findall(self.both)
         if steps:
             self.row("pad", "runtime", "%d lines; last: %s" % (len(steps), steps[-1]))
-        self.add_report(*data_words(self.both))
+        self.append_report_rows(*data_words(self.both))
         if cut:
             self.row("log", "cut", cut, "run.log")
             self.notes.append(cut)
-        self.add_report(*windows_thread_places(self.errors, self.code))
+        self.append_report_rows(*windows_thread_places(self.errors, self.code))
 
     def say_progress(self):
         unread = "; " + self.unread if self.unread else ""
@@ -361,7 +361,7 @@ class WindowsRun:
             obj = function[2] or ""             # (with no owner known every name counts)
             return not obj or obj.endswith(".obj") and ":" not in obj and not obj.startswith(WINDOWS_PORT_OBJECTS)
         words, rows = write_samples(self.out, self.sampler, self.sampler.where, game_code)
-        self.add_report(rows, "samples: " + words)
+        self.append_report_rows(rows, "samples: " + words)
         self.row("samples", "threads' places", self.requests.words(), "samples.tsv",
                  "%d lists in the run's standard error" % len(self.lists))
 

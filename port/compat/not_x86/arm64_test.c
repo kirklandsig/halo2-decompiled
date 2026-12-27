@@ -284,8 +284,8 @@ static void before_main(void)
 {
 	uint32_t *object = game_object();
 	const uint32_t *table = native_pointer(const uint32_t, object[0]);
-	typedef int get_function(void *, int);
-	get_function *get = native_pointer(get_function, table[0]);
+	typedef int native_table_getter(void *, int);
+	native_table_getter *get = native_pointer(native_table_getter, table[0]);
 	check("an object made before main, its table of 4-byte addresses, a call through it", get(object, 5) == 48 && object[1] == 42);
 	check("a variable set before main", game_order() == 200);
 }

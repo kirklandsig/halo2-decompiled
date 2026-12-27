@@ -162,7 +162,7 @@ def run_shapes_test(objs, log, report):
     return 0 if good else 1
 
 
-def shape_environment():
+def settings_for_shapes():
     """Start a level or pass test with two raster threads and no shape file unless the case selects one."""
     env = test_settings.fresh()
     env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
@@ -172,7 +172,7 @@ def shape_environment():
 
 def run_levels(exe, tag, words, settings):
     """Run levels_test.cpp and collect its status, output lines, counts and hashes. None selects the headless device."""
-    env = shape_environment()
+    env = settings_for_shapes()
     if settings is not None:
         env["HALO2_PORT_VULKAN_OPEN_SHAPES"] = "0"  # as on a card
         env.update(settings, **shape_vulkan_settings())
@@ -442,7 +442,7 @@ def run_own(exe, job):
     """one run of own_test.cpp: its status, its lines, the counts of its "own" line and its pictures' sums. A fourth word in
     the job names the list of shapes the run begins with"""
     tag, arguments, settings = job[:3]
-    env = shape_environment()
+    env = settings_for_shapes()
     if settings is not None:
         shapes = OUT / ("own-%s.shapes" % tag)
         shapes.unlink(missing_ok=True)
@@ -463,7 +463,7 @@ def run_own(exe, job):
 def fill_own_list(filler, full):
     """Run three levels of levels_test.cpp to write their shapes to full.
     The list contains more shapes than some runs can prepare at startup."""
-    env = shape_environment()
+    env = settings_for_shapes()
     env.update(shape_vulkan_settings(), HALO2_PORT_SHAPES=str(full), HALO2_PORT_OWN_SHAPES="0",
                HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2")
     run_test_program([filler, "levels", "3"], env)

@@ -197,18 +197,18 @@ class Game:
         bits = m.word(base + SLOT_SETTINGS + SETTING_FLAGS) or 0
         return (m.word(base + SLOT_SETTINGS + SETTING_LOOK, "<B"), bits & 1, bits >> 1 & 1)
 
-    def input_state(self, index):
+    def pad_input_address(self, index):
         """Return the address of the input record for gamepad index 0 to 3."""
         return self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * index
 
     def held(self, port, button):
         """Whether the game's last read of PORT (1 to 4) had BUTTON down."""
-        frames = self.input_state(port - 1) + INPUT_FRAMES
+        frames = self.pad_input_address(port - 1) + INPUT_FRAMES
         return bool(self.memory.word(frames + BUTTONS.index(button), "<B"))
 
     def sticks(self, pad):
         """Return the last four stick coordinates, or None. PAD is a slot index from 0 to 3."""
-        raw = self.memory.bytes(self.input_state(pad) + INPUT_STATE_SIZE - STICKS.size, STICKS.size)
+        raw = self.memory.bytes(self.pad_input_address(pad) + INPUT_STATE_SIZE - STICKS.size, STICKS.size)
         return STICKS.unpack(raw) if raw else None
 
     def sounds(self):

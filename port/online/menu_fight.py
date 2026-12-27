@@ -100,7 +100,7 @@ RECOVERY_JUMP_TICKS = 8
 RECOVERY_SIDESTEP_TICKS = 15
 
 
-def layer_index(height, origin):
+def mesh_layer_number(height, origin):
     """Return the bit index for a world height in layers counted from origin, clamped to zero below it."""
     return max(0, int((height - origin) / LAYER))
 
@@ -281,7 +281,7 @@ class Mesh:
                             int(floor((max(ys) + 1e-4) / CELL - 0.5)) + 1):
                 z = (d - nx * px - ny * (iy + 0.5) * CELL) / nz
                 key = (ix, iy)
-                solid[key] = solid.get(key, 0) | 1 << layer_index(z, low)
+                solid[key] = solid.get(key, 0) | 1 << mesh_layer_number(z, low)
                 if nz >= SLOPE:
                     floors.setdefault(key, []).append(z)
 
@@ -323,7 +323,7 @@ class Mesh:
 
     def layers(self, low, high):
         """The bits of the layers from height LOW to HIGH."""
-        a, b = layer_index(low, self.low), layer_index(high, self.low)
+        a, b = mesh_layer_number(low, self.low), mesh_layer_number(high, self.low)
         return ((1 << (b - a + 1)) - 1) << a if b >= a else 0
 
     def body(self, x, y, z):
@@ -361,7 +361,7 @@ class Mesh:
             s = (ends + (d - 2.0 * ends) * i / n) / d
             x, y, z = (a[k] + s * (b[k] - a[k]) for k in range(3))
             column = (math.floor(x / CELL), math.floor(y / CELL))
-            if self.solid.get(column, 0) >> layer_index(z, self.low) & 1:
+            if self.solid.get(column, 0) >> mesh_layer_number(z, self.low) & 1:
                 return False
         return True
 
