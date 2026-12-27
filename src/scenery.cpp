@@ -117,7 +117,8 @@ void scenery_find_lightmap_entry(long scenery_index)
 		if (render_model_index != NONE)
 		{
 			// The placement identifier begins with the unique ID and includes the origin BSP, type and source.
-			result = lightmap_find_object_entry((s_scenery_location *)&scenery->identifier,
+			// The lightmap compares the last two as unsigned bytes.
+			result = lightmap_find_object_entry((s_scenery_location *)&scenery->placement_identifier,
 				TAG_DATA(s_render_model_tag_view, render_model_index)->checksum);
 		}
 	}

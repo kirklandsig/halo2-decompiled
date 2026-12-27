@@ -124,6 +124,7 @@ enum
 
 #define k_boot_request_relevance 0.8f
 
+// Clears the entire creation record, including the fields that only some items send.
 static void item_creation_data_clear(s_item_creation_data *creation)
 {
 	memset(creation, 0, sizeof(s_item_creation_data));
@@ -719,10 +720,10 @@ bool c_game_engine_request_boot_player_event::decode(long data_size, void *paylo
 }
 
 // Estimates the smallest pending update of an item: that of the common object fields plus one presence bit. A pending
-// rest state caps the estimate at 12 bits. bits is the address of the result. The volatile read and the use of
-// pending_update for the result match the original's code.
+// rest state caps the estimate at 12 bits. All three estimators below receive the output address as a long.
+// The volatile read and the use of pending_update for the result match the original's code.
 // @retail 0xa04b0
-void c_item_type::estimate_update_bits(long entity, long pending_update, long bits)
+void c_item_type::estimate_update_bits(long entity, long pending_update, long bits_address)
 {
 	long const volatile *flags_parameter = &pending_update;
 	long flags_address = *flags_parameter;
@@ -730,13 +731,13 @@ void c_item_type::estimate_update_bits(long entity, long pending_update, long bi
 	long result = pending_update + k_item_extra_field_count;
 	if (((s_object_update_flags const *)flags_address)->flags & k_item_rest_flag)
 		result = k_item_rest_update_bits < result ? k_item_rest_update_bits : result;
-	*(long *)bits = result;
+	*(long *)bits_address = result;
 }
 
 // Estimates the smallest pending update of a device: that of the common object fields plus two presence bits. Either device
 // field caps the estimate at 26 bits. pending_update is used for the result to match the original's code.
 // @retail 0xa4110
-void c_device_type::estimate_update_bits(long entity, long pending_update, long bits)
+void c_device_type::estimate_update_bits(long entity, long pending_update, long bits_address)
 {
 	dword flags = ((s_object_update_flags const *)pending_update)->flags;
 	((s_object_update_flags const *)pending_update)->object_minimum_update_bits(&pending_update, this);
@@ -745,13 +746,13 @@ void c_device_type::estimate_update_bits(long entity, long pending_update, long 
 		result = k_device_position_update_bits;
 	if (flags & k_device_group_flag)
 		result = k_device_position_update_bits < result ? k_device_position_update_bits : result;
-	*(long *)bits = result;
+	*(long *)bits_address = result;
 }
 
 // Estimates the smallest pending update of a weapon: that of an item plus three presence bits. Pending changes cap the
 // result at 18 bits for the multiplayer flags, 19 for the objective slot and 40 for ammunition and battery use.
 // @retail 0xa23f0
-void c_weapon_type::estimate_update_bits(long entity, long pending_update, long bits)
+void c_weapon_type::estimate_update_bits(long entity, long pending_update, long bits_address)
 {
 	dword flags = ((s_object_update_flags const *)pending_update)->flags;
 	((s_object_update_flags const *)pending_update)->object_minimum_update_bits(&pending_update, this);
@@ -765,7 +766,7 @@ void c_weapon_type::estimate_update_bits(long entity, long pending_update, long 
 		result = k_weapon_objective_update_bits;
 	if (flags & k_weapon_ammo_flag)
 		result = k_weapon_ammo_update_bits < result ? k_weapon_ammo_update_bits : result;
-	*(long *)bits = result;
+	*(long *)bits_address = result;
 }
 
 /* The effect of an Assault bomb: 0 for a detonation or 1 for a return, and where it happens. The same bytes as

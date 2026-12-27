@@ -2117,7 +2117,7 @@ enum
 // Handles the leader's choice to start the countdown or open settings while the party is in the lobby.
 // Opening settings requests a countdown interruption and an update to the leader's editing status.
 // @retail 0x250fb3
-void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **controller, long *item)
+void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **controller, long *button_index)
 {
 	/* Taking the controller's address matches the original's code. */
 	s_controller_reference ***controller_reference = &controller;
@@ -2129,7 +2129,7 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 			set_team_choice_open(controller_index, false);
 		if (network_session_interface_local_is_lobby_leader())
 		{
-			switch ((short)*item)
+			switch ((short)*button_index)
 			{
 			case _lobby_button_start:
 				if (session_lobby_get_status(NULL) == _lobby_status_ready)

@@ -76,7 +76,7 @@ enum
 {
 	k_player_slot_bits = 5,
 	k_death_marker_duration_bits = 16,
-	k_death_position_bits = 96,
+	k_death_position_bits = sizeof(point3f) * CHAR_BIT,
 	k_speed_multiplier_bits = 16,
 	k_speed_multiplier_maximum = 0xffff,
 	k_waypoint_action_bits = 3,
@@ -147,6 +147,8 @@ enum
 
 /* The state of a multiplayer player as write_update and read_update see it. The host builds the same bytes as
    s_replicated_player_state and the client applies them as s_player_update.
+   The packet rate is the channel's limit. The received rate counts bits acknowledged by the other machine.
+   A kibibit is 1024 bits.
    The codec reads the death position as bytes, respawn_seconds as ten unsigned bits and the statistics one by one.
    The bits of an update stand for the fields in player_update_fields.h.
    Bit 0 covers the death marker's position and lifetime.
@@ -161,7 +163,7 @@ struct s_game_engine_player_update
 	byte waypoint_action;
 	byte unknown01[3];
 	long death_marker_duration_ticks;
-	byte death_position[12];
+	byte death_position[sizeof(point3f)];
 	real speed_scale;
 	bool has_teleporter_warning;
 	byte unknown19;
@@ -178,8 +180,8 @@ struct s_game_engine_player_update
 		byte unknown01;
 		short optional_samples[3];
 		short delay_milliseconds;
-		short packet_rate_tenths;
-		short received_rate_tenths;
+		short packets_per_second_tenths;
+		short received_kibibits_per_second_tenths;
 		short loss_percent;
 	} connection_statistics;
 };
@@ -307,8 +309,9 @@ void c_unit_type::describe_creation(s_creation_request *request, long observers,
 
 // Estimates the smallest update by adding 14 unit presence bits to the shared object estimate, then
 // taking the smaller sizes for selected groups. With no shared fields selected the result stays at 14.
+// The caller passes the address of the bit count as a long.
 // @retail 0x9df10
-void c_unit_type::estimate_update_bits(long entity, long pending_update, long bits)
+void c_unit_type::estimate_update_bits(long entity, long pending_update, long bits_address)
 {
 	s_object_update_flags const *flags = (s_object_update_flags const *)pending_update;
 	dword update_flags = flags->flags;
@@ -335,7 +338,7 @@ void c_unit_type::estimate_update_bits(long entity, long pending_update, long bi
 		if (result > k_camouflage_update_bits)
 			result = k_camouflage_update_bits;
 	}
-	*(long *)bits = result;
+	*(long *)bits_address = result;
 }
 
 // Stores the new identifier in the unit. All entities get the next salt at the same time, so the vehicle in
@@ -443,6 +446,7 @@ void c_game_engine_player_entity_definition::estimate_creation_bits(long entity,
 	*bits = k_player_slot_bits;
 }
 
+// Reports the relevance of creating this player for the receiving machines, or -1 for a fixed weight.
 // @retail 0x9aca0
 void c_game_engine_player_entity_definition::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
@@ -463,6 +467,7 @@ void c_game_engine_player_entity_definition::describe_update(long request, dword
 	string_format_bounded(buffer, buffer_size, "player update: relevance=%5.3f: period=%d", relevance, period);
 }
 
+// Counts one presence bit per player field for the smallest update.
 // @retail 0x9ad10
 void c_game_engine_player_entity_definition::estimate_update_bits(long entity, long pending_update, long *bits)
 {
@@ -644,6 +649,7 @@ void c_breakable_surface_group_entity_definition::estimate_creation_bits(long en
 	*bits = k_surface_group_index_bits;
 }
 
+// Reports the relevance of creating this surface group for the receiving machines, or -1 for a fixed weight.
 // @retail 0x9cdb0
 void c_breakable_surface_group_entity_definition::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
@@ -664,12 +670,14 @@ void c_breakable_surface_group_entity_definition::describe_update(long request, 
 	string_format_bounded(buffer, buffer_size, "breakable surface group update:relevance=%5.3f: period=%d", relevance, period);
 }
 
+// Counts one presence bit and one bit per surface for the group's mask.
 // @retail 0x9ce20
 void c_breakable_surface_group_entity_definition::estimate_update_bits(long entity, long pending_update, long *bits)
 {
 	*bits = s_breakable_surface_slot_tables::k_surface_group_size + 1;
 }
 
+// Copies the group number into the creation data.
 // @retail 0x9cfd0
 void c_breakable_surface_group_entity_definition::capture_creation_data(s_entity_slot *entity, long data_size, short *slot)
 {
@@ -1245,6 +1253,7 @@ void c_unit_melee_initiate_event_definition::describe(long queued_event, long co
 	string_format_bounded(buffer, buffer_size, "unit-melee-initiate: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
+// Writes the kind of melee attack, a normal strike or a lunge.
 // @retail 0x9fa40
 void c_unit_melee_initiate_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1280,6 +1289,7 @@ void c_vehicle_trick_event_definition::describe(long queued_event, long context,
 	string_format_bounded(buffer, buffer_size, "vehicle-trick: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
+// Writes the trick number for the vehicle.
 // @retail 0x9fd40
 void c_vehicle_trick_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1306,6 +1316,7 @@ void c_unit_grenade_initiate_event_definition::describe(long queued_event, long 
 	string_format_bounded(buffer, buffer_size, "unit-grenade-initiate: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
+// Writes the type of grenade the unit is about to throw.
 // @retail 0x9f1f0
 void c_unit_grenade_initiate_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1329,6 +1340,7 @@ void c_unit_board_vehicle_event_definition::describe(long queued_event, long con
 	string_format_bounded(buffer, buffer_size, "unit board vehicle: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
+// Writes the seat index shared by the vehicle events.
 // @retail 0x9ef50
 void c_unit_vehicle_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1375,6 +1387,7 @@ void c_damage_section_response_event_definition::describe(long queued_event, lon
 	string_format_bounded(buffer, buffer_size, "damage section response: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
+// Writes the damaged section and the index and kind of its response.
 // @retail 0x9c830
 void c_damage_section_response_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1395,6 +1408,7 @@ bool c_damage_section_response_event_definition::decode(long data_size, void *pa
 	return true;
 }
 
+// Writes the slot of the player this entity represents.
 // @retail 0x9ae30
 void c_game_engine_player_entity_definition::write_creation_data(long data_size, short const *player_slot, long observers, s_bitstream *stream)
 {
@@ -1455,8 +1469,8 @@ bool c_game_engine_player_entity_definition::write_update(long is_creation, long
 				stream_write_checked(stream, (word)update->connection_statistics.optional_samples[2], k_connection_sample_bits);
 			}
 			stream_write_checked(stream, (word)update->connection_statistics.delay_milliseconds, k_connection_sample_bits);
-			stream_write_checked(stream, (word)update->connection_statistics.packet_rate_tenths, k_connection_sample_bits);
-			stream_write_checked(stream, (word)update->connection_statistics.received_rate_tenths, k_connection_sample_bits);
+			stream_write_checked(stream, (word)update->connection_statistics.packets_per_second_tenths, k_connection_sample_bits);
+			stream_write_checked(stream, (word)update->connection_statistics.received_kibibits_per_second_tenths, k_connection_sample_bits);
 			stream_write_checked(stream, (word)update->connection_statistics.loss_percent, k_loss_percent_bits);
 		}
 		flags_writer_end(&writer);
@@ -1528,8 +1542,8 @@ bool c_game_engine_player_entity_definition::read_update(long is_creation, dword
 			update->connection_statistics.optional_samples[2] = (short)bitstream_read_number(stream, k_connection_sample_bits);
 		}
 		update->connection_statistics.delay_milliseconds = (short)bitstream_read_number(stream, k_connection_sample_bits);
-		update->connection_statistics.packet_rate_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
-		update->connection_statistics.received_rate_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
+		update->connection_statistics.packets_per_second_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
+		update->connection_statistics.received_kibibits_per_second_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
 		update->connection_statistics.loss_percent = (short)bitstream_read_number(stream, k_loss_percent_bits);
 		update_flags |= 1 << k_player_connection_statistics_field;
 	}

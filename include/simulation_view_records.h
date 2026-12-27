@@ -151,7 +151,9 @@ public:
 	long connection_index;  /* Link connection, or NONE when closed. */
 	long local_sequence;  /* Connection sequence when the channel opened. */
 	byte connection_callback[0x75 - 0x44];  /* Storage for the connection callback up to is_established. */
-	byte is_established;  /* Enables all clients in the connection callback. */
+	/* The host assigns state_id before the client confirms it. Both ends must reach _view_established
+	   with the same ID before the connection callback enables all clients. */
+	byte is_established;
 	byte unknown76[2];
 	bool is_synchronized;
 	byte unknown79[3];
@@ -196,8 +198,9 @@ public:
 	   Fails the view if the client is still stalling after at least two seconds. */
 	void set_stalling(bool stalling);
 
-	/* Returns true if entity sending is enabled and the other machine has yet to confirm
-	   creation of an entity required to finish joining. */
+	/* Returns true while sending is enabled and the joining client has yet to acknowledge creation
+	   of an entity whose definition marks it required_for_join. This includes creations the host
+	   has yet to send. */
 	bool has_pending_entity(void);
 
 	/* Returns true when the view has finished delivering the join data. In a synchronous game
@@ -476,7 +479,7 @@ public:
 	byte view_creation_enabled;  /* Allows the watcher to open views on established channels. */
 	long failed_join_count;
 	long recovery_start_time;  /* Network time in milliseconds when recovery began. */
-	long next_state_id;  /* Next ID the host assigns to an established view. */
+	long next_state_id;  /* ID the host will assign when both ends reach the handshake. */
 	long view_count;
 	c_simulation_view *views[k_machine_mask_bits - 1];  /* One per remote machine. */
 	s_simulation_world_player players[k_variant_player_limit];

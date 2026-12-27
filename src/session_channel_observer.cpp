@@ -12,8 +12,9 @@
    require a larger budget, and a larger budget can require a larger burst. A trial passes if delivery
    improves at an acceptable delay. An unconstrained cycle ends the trial without judging it or
    restoring the old limits.
-   The quality probe is something else, a single measurement of a new connection (network_qos.h). A callback
-   is what the simulation attaches to a connection, active on the machine that runs the simulation. */
+   The quality of service (QoS) probe is something else, a single measurement of a new connection
+   (network_qos.h). A callback is what the simulation attaches to a connection, active on the machine
+   that runs the simulation. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -1308,6 +1309,7 @@ void network_observer_channel_probe(s_network_observer *observer, long channel_i
 			if ((channel->owner_mask & (1 << owner)) && observer->owners[owner].key_index != NONE)
 			{
 				s_qos_target target;
+				// The lookup uses the console types for the same session ID, key and address.
 				*(s_session_id *)&target.session_id = observer->owners[owner].id;
 				target.key = *(XNKEY *)observer->owners[owner].key;
 				target.address = *(XNADDR *)channel->remote_id;

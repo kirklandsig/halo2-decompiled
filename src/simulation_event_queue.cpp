@@ -242,6 +242,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 	const long *entities, dword machine_mask, long size, const void *payload, long timeout)
 {
 	dword view_mask = 0;
+	// All view types qualify here. The machine mask selects recipients below.
 	s_view_iterator iterator = { (dword)NONE, 0 };
 	c_simulation_view *view;
 	while (world_next_view(distribution->world, &iterator, &view))
@@ -262,6 +263,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 			node->timeout = timeout;
 			if (entity_count > 0 && entities[0] != NONE)
 				node->first_entity_handle = entities[0];
+			// The two adjacent handles form the handles array in s_simulation_event_header.
 			for (long i = 1; i < entity_count; i++)
 			{
 				if (entities[i] != NONE)

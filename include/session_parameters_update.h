@@ -37,7 +37,7 @@ struct s_session_parameters_snapshot
 	byte has_listing_id;
 	byte listing_id[sizeof(XNKID)];
 	byte leader_is_editing;
-	byte unknown2a[0x2];
+	byte leader_is_editing_padding[0x2];
 	long lobby_mode; /* e_party_purpose */
 
 	byte is_countdown_active;

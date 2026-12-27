@@ -204,8 +204,8 @@ bool first_person_geometry_draw_lights(long mode)
 		g_render_view_storage.is_rendering_light = true;
 		dword flags = (short)shape.kind == _light_kind_sphere ? 1 << _view_light_is_omnidirectional_bit : 0;
 		bit_vector_set(&flags, _view_light_has_second_color_bit,
-			g_shader_input_state.colors.second.i > 0.0f || g_shader_input_state.colors.second.j > 0.0f ||
-			g_shader_input_state.colors.second.k > 0.0f);
+			g_shader_input_state.colors.secondary_color.i > 0.0f || g_shader_input_state.colors.secondary_color.j > 0.0f ||
+			g_shader_input_state.colors.secondary_color.k > 0.0f);
 		g_render_view_storage.flags = flags & ~k_view_light_shadow_flags;
 		draw_render_mode(_render_mode_shadow_receivers);
 		draw_render_mode(_render_mode_light_offscreen);

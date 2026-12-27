@@ -2,7 +2,8 @@
 /* Collects changes from a live object and compares saved object states at transmission precision.
    Start at simulation_object_collect_changes to follow an update from the live object.
    simulation_object_states_match clears the motion, scale, vitality and smoothing fields
-   in both copies even when the comparison fails. */
+   in both copies even when the comparison fails. Smoothing lets the displayed object
+   catch up gradually after a correction from another machine. */
 
 #include "simulation_object_state.h"
 #include "simulation_player_control_encoding.h"

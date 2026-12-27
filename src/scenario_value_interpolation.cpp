@@ -207,6 +207,7 @@ void interpolators_update(real frame_seconds)
 					state->current_time = time;
 					state->value = value;
 				}
+				// Even stopped ramps take their periodic flag from the curve header in the tag data.
 				if (((s_function_data const *)&definition->function)->header->type == _function_periodic)
 					state->periodic = true;
 				else

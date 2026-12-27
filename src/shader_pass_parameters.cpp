@@ -575,6 +575,7 @@ bool frame_mode_omits_screen_effects()
 	return g_frame_parameters.mode >= k_first_frame_mode_without_screen_effects && g_frame_parameters.mode <= k_last_unused_frame_mode;
 }
 
+// This declaration keeps the rounding operation out of line to match the original code.
 inline __declspec(noinline) long real_floored_to_long(real value);
 
 // Returns the greatest integer that is not above the value.
@@ -600,11 +601,11 @@ long real_floored_to_long(real value)
 // @retail 0x1bdf0
 void shader_inputs_mark_view_changed(void)
 {
-	g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.view_scalar_mask[0];
-	g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.view_scalar_mask[1];
-	g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.view_vector_mask[0];
-	g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.view_vector_mask[1];
-	g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.view_switch_mask;
+	g_shader_input_state.input_masks[_shader_input_mask_scalar_low] |= g_shader_input_change_masks.view_scalar_mask[0];
+	g_shader_input_state.input_masks[_shader_input_mask_scalar_high] |= g_shader_input_change_masks.view_scalar_mask[1];
+	g_shader_input_state.input_masks[_shader_input_mask_vector_low] |= g_shader_input_change_masks.view_vector_mask[0];
+	g_shader_input_state.input_masks[_shader_input_mask_vector_high] |= g_shader_input_change_masks.view_vector_mask[1];
+	g_shader_input_state.input_masks[_shader_input_mask_switches] |= g_shader_input_change_masks.view_switch_mask;
 }
 
 // Marks the shader inputs that need fresh values for the new light. A pass reads them again when it next uses them.
@@ -612,11 +613,11 @@ void shader_inputs_mark_view_changed(void)
 // @retail 0x1be50
 void shader_inputs_mark_light_changed(void)
 {
-	g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.light_scalar_mask[0];
-	g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.light_scalar_mask[1];
-	g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.light_vector_mask[0];
-	g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.light_vector_mask[1];
-	g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.light_switch_mask;
+	g_shader_input_state.input_masks[_shader_input_mask_scalar_low] |= g_shader_input_change_masks.light_scalar_mask[0];
+	g_shader_input_state.input_masks[_shader_input_mask_scalar_high] |= g_shader_input_change_masks.light_scalar_mask[1];
+	g_shader_input_state.input_masks[_shader_input_mask_vector_low] |= g_shader_input_change_masks.light_vector_mask[0];
+	g_shader_input_state.input_masks[_shader_input_mask_vector_high] |= g_shader_input_change_masks.light_vector_mask[1];
+	g_shader_input_state.input_masks[_shader_input_mask_switches] |= g_shader_input_change_masks.light_switch_mask;
 }
 
 // Selects the context that supplies function values and lighting to the shader.
@@ -628,16 +629,16 @@ void shader_inputs_set_context(void *context)
 	if (g_shader_input_context != context || !context)
 	{
 		g_shader_input_context = (s_shader_input_context *)context;
-		g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.object_scalar_mask[0];
-		g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.object_scalar_mask[1];
-		g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.object_vector_mask[0];
-		g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.object_vector_mask[1];
-		g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.object_switch_mask;
-		g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.object_lighting_scalar_mask[0];
-		g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.object_lighting_scalar_mask[1];
-		g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.object_lighting_vector_mask[0];
-		g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.object_lighting_vector_mask[1];
-		g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.object_lighting_switch_mask;
+		g_shader_input_state.input_masks[_shader_input_mask_scalar_low] |= g_shader_input_change_masks.object_scalar_mask[0];
+		g_shader_input_state.input_masks[_shader_input_mask_scalar_high] |= g_shader_input_change_masks.object_scalar_mask[1];
+		g_shader_input_state.input_masks[_shader_input_mask_vector_low] |= g_shader_input_change_masks.object_vector_mask[0];
+		g_shader_input_state.input_masks[_shader_input_mask_vector_high] |= g_shader_input_change_masks.object_vector_mask[1];
+		g_shader_input_state.input_masks[_shader_input_mask_switches] |= g_shader_input_change_masks.object_switch_mask;
+		g_shader_input_state.input_masks[_shader_input_mask_scalar_low] |= g_shader_input_change_masks.object_lighting_scalar_mask[0];
+		g_shader_input_state.input_masks[_shader_input_mask_scalar_high] |= g_shader_input_change_masks.object_lighting_scalar_mask[1];
+		g_shader_input_state.input_masks[_shader_input_mask_vector_low] |= g_shader_input_change_masks.object_lighting_vector_mask[0];
+		g_shader_input_state.input_masks[_shader_input_mask_vector_high] |= g_shader_input_change_masks.object_lighting_vector_mask[1];
+		g_shader_input_state.input_masks[_shader_input_mask_switches] |= g_shader_input_change_masks.object_lighting_switch_mask;
 	}
 }
 
@@ -751,9 +752,9 @@ void shader_pass_animate_textures(s_render_reset_state *shader, long group, long
 // Writes the requested parts of the texture coordinate transform into a vertex value and always returns true.
 // Rotation is in turns about the center of the texture.
 // @retail 0x1b790
-bool shader_texture_transform_get_components(s_render_reset_state const *shader, long index, real *out, long component)
+bool shader_texture_transform_get_components(s_render_reset_state const *shader, long material_texture_index, real *out, long component)
 {
-	s_shader_texture_slot const *texture = SHADER_STATE_TEXTURE_SLOT(shader, index);
+	s_shader_texture_slot const *texture = SHADER_STATE_TEXTURE_SLOT(shader, material_texture_index);
 	real sine = 0.0f;
 	real cosine = 1.0f;
 	real scale_u = texture->scale_u;
@@ -919,7 +920,7 @@ struct s_shader_value_entry
 	word output : 4;
 	word is_constant : 1;
 	word component : 5;
-	word texture : 3;
+	word material_texture_index : 3;
 	word unused : 3;
 	byte unknown2;
 	byte curve_range;
@@ -970,7 +971,7 @@ void __stdcall shader_load_animated_vertex_values(s_render_reset_state *shader, 
 				}
 			}
 			else
-				shader_texture_transform_get_components(shader, entry->texture, out, entry->component);
+				shader_texture_transform_get_components(shader, entry->material_texture_index, out, entry->component);
 			*changed[entry->is_constant] |= 1 << entry->output;
 			++entry;
 		}

@@ -114,8 +114,8 @@ public:
 	   in place of the distance test. The buffer holds size bytes. */
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
 
-	/* Writes the smallest pending update cost through bits. */
-	virtual void estimate_update_bits(long entity, long pending_update, long bits);
+	/* Writes the smallest pending update cost through bits_address. */
+	virtual void estimate_update_bits(long entity, long pending_update, long bits_address);
 };
 
 /* A projectile uses item motion and rest updates, with its firing player and target sent at creation. */
@@ -206,7 +206,7 @@ public:
 	virtual long get_creation_update_mask();
 	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
-	virtual void estimate_update_bits(long entity, long pending_update, long bits);
+	virtual void estimate_update_bits(long entity, long pending_update, long bits_address);
 };
 
 /* A device sends its position and group target independently as fractions from 0 to 1. It keeps no smoothed motion. */
@@ -258,7 +258,7 @@ public:
 	/* Returns false and leaves the motion block untouched. */
 	virtual bool get_smoothing(long state_size, s_entity_data *source, long *block);
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
-	virtual void estimate_update_bits(long entity, long pending_update, long bits);
+	virtual void estimate_update_bits(long entity, long pending_update, long bits_address);
 };
 
 #endif

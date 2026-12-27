@@ -62,16 +62,17 @@ public:
 };
 CHECK_SIZE(c_session_lobby_local_team, 4);
 
-typedef void (c_ui_screen::*session_choice_method)(s_controller_reference **controller, long *item);
+typedef void (c_ui_screen::*session_choice_method)(s_controller_reference **controller, long *button_index);
 
 /* Both lobby buttons send the controller and the button index to the same screen method.
-   The method reads the low 16 bits of item to distinguish Start from Settings. */
+   The button passes the address of its short index through a long pointer.
+   The method reads the low 16 bits to distinguish Start from Settings. */
 class c_session_choice_handler : public c_list_item_delegate
 {
 public:
 	c_session_choice_handler(c_ui_screen *owner, session_choice_method method) :
 		owner(owner), method(method) {}
-	virtual void invoke(s_controller_reference **controller, long *item);
+	virtual void invoke(s_controller_reference **controller, long *button_index);
 
 	c_ui_screen *owner;
 	session_choice_method method;
@@ -120,7 +121,7 @@ public:
 	void update_alone_hint_text();
 
 	/* Start the countdown or open Settings for the leader. Opening Settings requests a stop to the countdown. */
-	void handle_lobby_choice(s_controller_reference **controller, long *item);
+	void handle_lobby_choice(s_controller_reference **controller, long *button_index);
 
 	/* Handle lobby input and return true if the lobby or its base screen consumes the event.
 	   The lobby consumes events while a dialog is open or the party is absent.
@@ -155,9 +156,9 @@ public:
 CHECK_SIZE(c_session_lobby_screen, 0x1474);
 CHECK_OFFSET(c_session_lobby_screen, teams, 0x814);
 
-inline void c_session_choice_handler::invoke(s_controller_reference **controller, long *item)
+inline void c_session_choice_handler::invoke(s_controller_reference **controller, long *button_index)
 {
-	(owner->*method)(controller, item);
+	(owner->*method)(controller, button_index);
 }
 
 /* Returns 1 if any controller has a team selector open, which prevents the buttons from taking focus. */

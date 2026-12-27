@@ -3225,8 +3225,8 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 		g_shader_input_state.attached_object_index = NONE;
 	// Only the primary color takes the ranked strength. The secondary uses the smaller of its two distance fades.
 	s_light_source_frame const *input = (s_light_source_frame const *)light_frame;
-	g_shader_input_state.colors.first = input->primary_color;
-	copy_vector(&g_shader_input_state.colors.second, &input->secondary_color);
+	g_shader_input_state.colors.primary_color = input->primary_color;
+	copy_vector(&g_shader_input_state.colors.secondary_color, &input->secondary_color);
 	g_shader_input_state.intensity = input->intensity;
 	g_shader_input_state.unused_light_value = 0.0f;
 	g_shader_input_state.light_kind = light_shape->kind_low;
@@ -3238,12 +3238,12 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 			? input->distance_fade : input->secondary_color_fade;
 		g_shader_input_state.shadow_resolution_scale = input->shadow_resolution_scale;
 		g_shader_input_state.shadow_filter_fade = input->shadow_filter_fade;
-		g_shader_input_state.colors.first.i *= g_shader_input_state.primary_color_fade;
-		g_shader_input_state.colors.first.j *= g_shader_input_state.primary_color_fade;
-		g_shader_input_state.colors.first.k *= g_shader_input_state.primary_color_fade;
-		g_shader_input_state.colors.second.i *= g_shader_input_state.secondary_color_fade;
-		g_shader_input_state.colors.second.j *= g_shader_input_state.secondary_color_fade;
-		g_shader_input_state.colors.second.k *= g_shader_input_state.secondary_color_fade;
+		g_shader_input_state.colors.primary_color.i *= g_shader_input_state.primary_color_fade;
+		g_shader_input_state.colors.primary_color.j *= g_shader_input_state.primary_color_fade;
+		g_shader_input_state.colors.primary_color.k *= g_shader_input_state.primary_color_fade;
+		g_shader_input_state.colors.secondary_color.i *= g_shader_input_state.secondary_color_fade;
+		g_shader_input_state.colors.secondary_color.j *= g_shader_input_state.secondary_color_fade;
+		g_shader_input_state.colors.secondary_color.k *= g_shader_input_state.secondary_color_fade;
 	}
 	else
 	{
@@ -3254,7 +3254,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 	light_build_projection_constants(light_shape,
 		&g_shader_input_state.projection,
 		light_frame, light_definition,
-		&g_shader_input_state.colors.first, &g_shader_input_state.colors.second,
+		&g_shader_input_state.colors.primary_color, &g_shader_input_state.colors.secondary_color,
 		g_shader_input_state.intensity, &g_shader_input_state.color_halvings,
 		(vector4f *)g_shader_input_state.unshifted_projection_rows,
 		(vector4f *)(g_shader_input_state.unshifted_projection_rows + (long)k_light_projection_row_width));
@@ -3824,9 +3824,9 @@ void light_render(long light_tag_index, s_light_shape_view *light_shape, long li
 	g_render_view_storage.is_rendering_light = 1;
 	g_render_view_storage.flags = 0;
 	if ((!g_cutscene_globals || !g_cutscene_globals->is_playing) && light_definition->kind == _light_kind_sphere)
-		g_shader_input_state.colors.second.k = g_shader_input_state.colors.second.j = g_shader_input_state.colors.second.i = 0.0f;
+		g_shader_input_state.colors.secondary_color.k = g_shader_input_state.colors.secondary_color.j = g_shader_input_state.colors.secondary_color.i = 0.0f;
 	g_render_view_storage.flags = light_shape->kind_low == _light_kind_sphere ? 1 << _view_light_is_omnidirectional_bit : 0;
-	bit_vector_set(&g_render_view_storage.flags, _view_light_has_second_color_bit, g_shader_input_state.colors.second.i > k_least_second_color || g_shader_input_state.colors.second.j > k_least_second_color || g_shader_input_state.colors.second.k > k_least_second_color);
+	bit_vector_set(&g_render_view_storage.flags, _view_light_has_second_color_bit, g_shader_input_state.colors.secondary_color.i > k_least_second_color || g_shader_input_state.colors.secondary_color.j > k_least_second_color || g_shader_input_state.colors.secondary_color.k > k_least_second_color);
 	if (casts_shadow && !(bool)((g_render_view_storage.flags >> _view_light_is_omnidirectional_bit) & 1))
 	{
 		g_render_view_storage.flags |= (1 << _view_light_casts_shadow_bit) | (1 << _view_light_uses_full_shadow_map_bit);

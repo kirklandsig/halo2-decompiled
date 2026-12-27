@@ -180,7 +180,7 @@ long network_session_interface_get_lobby_mode(void)
 // Returns true if this machine requests a stop to the party's countdown.
 static inline bool session_interface_stop_countdown(c_network_game_session *session)
 {
-	return network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
+	return network_session_request_countdown_change(session, false, 0 /* seconds left */, _countdown_delay_none, 0);
 }
 
 // Returns true if the lobby leader requests the game rules, the simulation mode and a stop to the countdown.
@@ -986,7 +986,7 @@ bool network_session_interface_set_map_selection_and_stop_countdown(long campaig
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_map_selection(session, campaign_id, map_id, scenario_path) &&
-			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0 /* seconds left */, _countdown_delay_none, 0);
 	}
 	return result;
 }
@@ -1001,7 +1001,7 @@ bool network_session_interface_set_campaign_difficulty(short difficulty)
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_campaign_difficulty(session, difficulty) &&
-			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0 /* seconds left */, _countdown_delay_none, 0);
 	}
 	return result;
 }
@@ -1077,6 +1077,7 @@ bool network_session_interface_request_countdown_change(long user_index, bool st
 		s_session_interface_user *user = &g_network_session_interface_globals.users[user_index];
 		if (user->valid)
 		{
+			// The request takes the delaying player's XUID as 32-bit words.
 			if (network_session_request_countdown_change(session, start, countdown, delay_mode, (const long *)&user->xuid))
 				result = true;
 		}
@@ -1117,7 +1118,7 @@ void network_session_interface_add_user(c_network_game_session *session, long us
 	}
 	else if (elapsed >= g_network_configuration.player_add_retry_time)
 	{
-		if (network_session_player_add(session, user_index, (const XUID *)&user->xuid, user->controller_index,
+		if (network_session_player_add(session, user_index, &user->xuid, user->controller_index,
 			user->properties, user->voice_flags))
 			user->add_request_times[session_index] = session_interface_time_get();
 		else

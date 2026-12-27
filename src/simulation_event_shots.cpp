@@ -81,7 +81,7 @@ struct s_collision_event_data
 	point3f position;
 	vector3f normal;
 	short material_index;
-	short unknown32;
+	short padding_after_material;
 
 	s_collision_event_data()
 	{
@@ -96,7 +96,7 @@ CHECK_SIZE(s_collision_event_data, 0x34);
 struct s_collision_target_event_data : s_collision_event_data
 {
 	bool use_attached_effect;
-	byte unknown35[3];
+	byte padding_before_node[3];
 	long node_index;
 
 	s_collision_target_event_data()
@@ -193,6 +193,7 @@ void simulation_event_send_weapon_fire(
 					}
 
 					// Carried weapons take their aim target and direction from the gunner, or else the owner.
+					// The packet reads the unit's aim flags as an unsigned word.
 					if (aim_unit_index != NONE)
 					{
 						PORT_IF(shot_target_is_sent(EVENT_UNIT(aim_unit_index)->controlling_player, barrel,

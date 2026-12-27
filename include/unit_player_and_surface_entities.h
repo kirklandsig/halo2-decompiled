@@ -68,8 +68,8 @@ public:
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 	virtual void describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer);
 
-	/* Write the estimate through the address in bits. Include 14 unit presence bits. */
-	virtual void estimate_update_bits(long entity, long pending_update, long bits);
+	/* Write the estimate through the address in bits_address. Include 14 unit presence bits. */
+	virtual void estimate_update_bits(long entity, long pending_update, long bits_address);
 
 	/* Write the unit's placement, appearance and optional team. */
 	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);

@@ -2,7 +2,8 @@
 /* Network games use these methods of c_unit_type to create bipeds and keep their state in sync.
    The creation methods receive an s_entity_info whose type-specific bytes hold the appearance and team
    of an s_unit_entity_state. Updates add control, seating, aim, equipment and camouflage to the common
-   object fields. c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes.
+   object fields. Each group starts with a presence bit that tells the receiver whether its values follow.
+   c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes.
    Start with write_update on the machine that owns the unit, then read_update and apply_fields_to_object on the
    others. place_object creates the unit from the data that write_creation_data sent. */
 
