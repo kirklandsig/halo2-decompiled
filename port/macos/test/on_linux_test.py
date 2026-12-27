@@ -250,7 +250,8 @@ int main(int count, char **words) { return words[1][0] == 's' ? stacks() : numbe
 """
 
 VOICE = r"""
-/* the answers of voice_off.c by the words of online_host.h */
+/* the answers of voice_off.c by the words of online_host.h: no headset at a gamepad (0), and nobody is talking (-1; 0
+   would be a pause within a word) */
 #include <stdio.h>
 #define PORT_ONLINE_NATIVE
 #include "online_host.h"

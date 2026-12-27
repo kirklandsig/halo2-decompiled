@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "../pass/guest_bias.h"
+#include "sockets.h"
 #include "window.h"
 
 /* ---- waits until a time of a chosen clock ---- */
@@ -108,25 +109,24 @@ int port_mac_fallocate(int file, int mode, long long at, long long size)
 /* ---- sockets (port/online/online_host_posix.c) ---- */
 
 #ifdef __APPLE__ /* test/on_linux_test.py builds this file too */
-/* compat.h's SOCK_CLOEXEC */
-#define CLOEXEC_KIND 0x10000000
-
 int port_mac_socket(int family, int kind, int protocol)
 {
-    int s = socket(family, kind & ~CLOEXEC_KIND, protocol), on = 1;
+    int s = socket(family, kind & ~PORT_MAC_SOCK_CLOEXEC, protocol), on = 1;
     if (s >= 0) {
-        if (kind & CLOEXEC_KIND)
+        if (kind & PORT_MAC_SOCK_CLOEXEC)
             fcntl(s, F_SETFD, FD_CLOEXEC);
         setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
     }
     return s;
 }
 
-/* A message's parts, each moved into the window when its address is the game's. The pass moves an address that is
-   handed to a system call, not one that lies in memory the call reads, and the system refuses a low one (EFAULT). */
+/* MESSAGE as the system can read it. The compiler pass moves an address that is handed to a system call into the window,
+   not one that lies in memory the call reads, and the system refuses the game's low ones (EFAULT). So PARTS gets the
+   message's parts with the addresses moved. The header returned points into PARTS, which the caller keeps until the call
+   is over. */
 #define PARTS_MOST 2
 
-static struct msghdr moved(const struct msghdr *message, struct iovec *parts)
+static struct msghdr message_with_host_addresses(const struct msghdr *message, struct iovec *parts)
 {
     struct msghdr copy = *message;
     if (copy.msg_iovlen > PARTS_MOST) /* port/online sends two: the header and the game's bytes */
@@ -144,14 +144,14 @@ static struct msghdr moved(const struct msghdr *message, struct iovec *parts)
 ssize_t port_mac_sendmsg(int s, const struct msghdr *message, int flags)
 {
     struct iovec parts[PARTS_MOST];
-    struct msghdr copy = moved(message, parts);
+    struct msghdr copy = message_with_host_addresses(message, parts);
     return sendmsg(s, &copy, flags);
 }
 
 ssize_t port_mac_recvmsg(int s, struct msghdr *message, int flags)
 {
     struct iovec parts[PARTS_MOST];
-    struct msghdr copy = moved(message, parts);
+    struct msghdr copy = message_with_host_addresses(message, parts);
     ssize_t read = recvmsg(s, &copy, flags);
     message->msg_namelen = copy.msg_namelen;
     message->msg_flags = copy.msg_flags;

@@ -67,15 +67,16 @@ before. `sh port/macos/test/run.sh` builds the pass and a small image, loads it 
 ## Network play
 
 System link is the port's own ([port/online](../online/README.md)), the same files as on Linux but for the few lines
-that ask macOS about its network cards. There is no headset and no voice. What
-[Playing together](../online/docs/playing_together.md) says of the settings goes for the Mac too; in the application
-they go into `options.txt`. `PORT_ONLINE_ADDRESS=off` turns the network off.
+that ask macOS about its network cards. There is no headset and no voice. The
+settings in [Playing together](../online/docs/playing_together.md) go for the Mac too, but for the headset's, which do
+nothing here; in the application they go into `options.txt`. `PORT_ONLINE_ADDRESS=off` turns the network off.
 
 At the first search for games or the first new game, macOS asks whether "Halo 2 Port" may reach devices on the local
 network. Without it nobody is found; it can be turned on later in System Settings, Privacy & Security, Local Network.
 The application is signed ad hoc, so a newer build may be asked about again.
 
-Two copies on one Mac need their own saves folders, and nothing leaves the Mac with these settings:
+Two copies on one Mac need their own saves folders. With these settings nothing leaves the Mac, as long as
+`PORT_ONLINE_BROADCAST` is not set: the places it names are called first:
 
     HALO2_PORT_ROOT=ONE PORT_ONLINE_ADDRESS=127.0.0.1 PORT_ONLINE_PORT_BASE=51500 PORT_ONLINE_LINK_BASES=51600 ...
     HALO2_PORT_ROOT=TWO PORT_ONLINE_ADDRESS=127.0.0.1 PORT_ONLINE_PORT_BASE=51600 PORT_ONLINE_LINK_BASES=51500 ...

@@ -9,6 +9,7 @@ void port_voice_read_settings(void) {}
 
 int port_voice_headset(int port) { return 0; }
 int port_voice_capture(int port, unsigned char *frame) { return 0; }
+/* -1: this talker is not talking (0 would be a pause within a word) */
 int port_voice_left(unsigned int talker) { return -1; }
 void port_voice_mask(int port, float pitch, float whisper) {}
 void port_voice_play(unsigned int talker, const unsigned char *frame) {}
