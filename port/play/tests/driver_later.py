@@ -42,9 +42,9 @@ def later_conditions_in_order():
         assert d.s["watch_more"] == (*watches.device_specs(11), extra)
         d.s["later_threads"] = {3: 1}
         d.one_step(2.0, 200, {}, ORIGIN, AHEAD, "door")
-        assert d.s["ran"] == {3: 200} and goal_of(d) == "door"
+        assert d.s["ran"] == {3: 200} and d.goal == "door"
         d.one_step(2.1, 203, {extra: 0}, ORIGIN, AHEAD, "door")
-        assert d.s["ran"] == {3: 200} and goal_of(d) == "over"
+        assert d.s["ran"] == {3: 200} and d.goal == "over"
         assert "global 8 clear" in logs[-1], logs
 
 
