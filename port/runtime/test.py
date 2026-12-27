@@ -298,7 +298,7 @@ def run_once(test, program, data, env, shows, extra, outcome, log):
     (data / "input").mkdir(parents=True)   # an empty one, so that no test sees the PC's own gamepads
     tools.make_kept_times(data, program.name)
     output_checks.make_drives_folders(data, program.name)
-    map_pack_checks.make_pack_folder(program, data, mode)
+    program = map_pack_checks.make_pack_folder(program, data, mode)
     settings_run = output_checks.SettingsRun(extra, data) if test == output_checks.SETTINGS_TEST else None
     room = output_checks.PLACES_STACK.get(mode) if test == "places_test.cpp" else None
     before = (lambda: tools.stack_limit(room)) if room else settings_run.limit if settings_run else None

@@ -6,8 +6,8 @@ each fault, and what a helper reads of each pack. It gives a list of (PASS or FA
 
 import binascii
 from itertools import zip_longest
+import os
 import re
-import shutil
 import struct
 
 import report_cases
@@ -89,7 +89,7 @@ SAME_PACK = [
     ("t/content/again, whole", FILES["alone"], 1, [
         record_line(70011, FACTS + " It takes the place of pack 4, which has the same map without its file." + LISTED)], None)]
 LATER_PACKS = [
-    ("d/content/z1 five maps", patch_v3_file_summary(5 * RECORD), 5,
+    ("d/content/z1 five.map", patch_v3_file_summary(5 * RECORD), 5,
      [letters_line(letter, i * RECORD) for i, letter in enumerate("abcde")], None),
     ("d/content/z2 one bad record", patch_v3_file_summary(3 * RECORD), 3, [
         letters_line("f", 0), "pack {n}, byte 185340: 185340 bytes are no record: type 2, kind 1, sum wrong.",
@@ -108,7 +108,7 @@ LATER_PACKS = [
         letters_line("a", 0, FACTS + " Left out: pack 13 has the same map."), letters_line("q", RECORD),
         letters_line("q", 2 * RECORD, FACTS + " Left out: pack {n} has the same map."),
         "pack {n}: no record names 1 of its map files."], None),
-    ("d/content/z8 a drive/a/b/pack", FILES["alone"], 1, [letters_line("s", 0)], None),
+    ("d/content/z8 a drive.zip/a/b/pack", FILES["alone"], 1, [letters_line("s", 0)], None),
     ("d/content/z9 too deep", FILES["none"], 0, [], "too deep"),
     ("d/content/zip in a folder", FILES["none"], 0, ["1 packed file, such as a ZIP, beside the packs. The game reads only what is "
                                                      "unpacked."], "packed"),
@@ -157,11 +157,14 @@ MANY_FIRST = re.compile(r"65 found with 62 maps, 57 of them good\." + re.escape(
 
 # the runs that only look, as a player's start and the check of the PC have the program do. Each has one pack, whose map needs
 # a shared file that is not there: where the game finds it, or in a folder "content" that the game does not read, by the words
-# for its place
-IN_PLACE = "in its place"
+# for its place. The last has a ZIP file in the maps folder, of a copy whose path is as long as LONG_PATH: there is no
+# folder "content", and the path of one in the maps folder does not fit
+IN_PLACE, IN_LONG_PATH, LONG_PATH = "in its place", "in a long path", 1013
 ELSEWHERE = {"beside the program": "beside its program", "with the saves": "with your saves", "in maps": "inside the maps folder"}
 PACK_RUNS = [(None, {})] + [("the look before the game, a pack %s" % mode, {"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_DATA_CHECK": "1"})
-                            for mode in (IN_PLACE, *ELSEWHERE)]
+                            for mode in (IN_PLACE, *ELSEWHERE)] + [
+    ("the look before the game, a ZIP file %s" % IN_LONG_PATH,
+     {"HALO2_PORT_TEST_MODE": IN_LONG_PATH, "HALO2_PORT_DATA_CHECK": "1", "HALO2_PORT_DRIVE_D": "LONG"})]
 LOOK_PACK = ("d/content/a pack", FILES["alone"], 1, [record_line(
     70001, "Its file has 4096 bytes, version 8, this game's build, needs shared.map, which cannot be read." + NO_MATCH)], "disc")
 ELSEWHERE_LINES = [
@@ -170,16 +173,38 @@ ELSEWHERE_LINES = [
     "there. The folder: {root}/d/content"]
 
 
-def make_pack_folder(program, root, mode):
-    """the pack of a run that only looks. The one beside the program goes again as the next run begins"""
-    beside = program.parent / "content"
-    if program.stem != "map_packs_test":
-        return
-    shutil.rmtree(beside, ignore_errors=True)
-    folder = {IN_PLACE: root / LOOK_PACK[0], "beside the program": beside / "a pack", "with the saves": root / "content" / "a pack",
-              "in maps": root / "d" / "maps" / "content" / "a pack"}.get(mode)
-    if not folder:
-        return
+def long_folder(root):
+    """a folder in ROOT whose path has as many letters as LONG_PATH"""
+    path = root + "/d"
+    while len(path) < LONG_PATH:
+        path += "/" + "x" * min(200, LONG_PATH - len(path) - 1)
+    return path
+
+
+def make_pack_folder(program, root, mode, prefix=""):
+    """what a run that only looks finds. Gives the program to run: one in ROOT too, where the pack is beside it. PREFIX: how
+    the program is told a path"""
+    if program.stem != "map_packs_test" or not mode:
+        return program
+    if mode == IN_LONG_PATH:
+        maps = long_folder(prefix + str(root))[len(prefix):] + "/maps"
+        os.makedirs(maps)
+        with open(maps + "/a pack.zip", "wb") as file:
+            file.write(b"PK")
+        return program
+    # (the folder's name in another case where the port has to find it itself)
+    folder = {IN_PLACE: root / LOOK_PACK[0], "beside the program": root / "program" / "Content" / "a pack",
+              "with the saves": root / "CONTENT" / "a pack", "in maps": root / "d" / "maps" / "content" / "a pack"}[mode]
+    make_look_pack(folder)
+    if mode != "beside the program":
+        return program
+    beside = root / "program" / program.name
+    os.link(program, beside)
+    return beside
+
+
+def make_look_pack(folder):
+    """the pack of such a run: a patch.lvl with one record, and its map"""
     record = bytearray(RECORD)
     struct.pack_into("<III", record, 0, 2, 0, 1)        # its type, its sum, its kind
     record[0xc:0x11] = b"a_map"
@@ -188,7 +213,7 @@ def make_pack_folder(program, root, mode):
     made = bytearray(4096)
     struct.pack_into("<4sII", made, 0, b"daeh", 8, len(made))
     made[0x120:0x12e] = b"02.09.27.09809"
-    made[0x175] = made[0x18d] = 1                       # it needs a shared.map, made at this time
+    made[0x175] = 1                                     # it needs a shared.map, and the time that was made is 0
     made[0x7fc:0x800] = b"toof"
     folder.mkdir(parents=True)
     (folder / "patch.lvl").write_bytes(record)
@@ -213,6 +238,8 @@ def pack_line_checks(output, errors, mode):
     # a folder's name is the end of its line: the test's own root stands in front of what is known of it
     said = [re.sub(r"( The folder: ).*[/\\]([dt])[/\\]content(?=[/\\]|$)", r"\1{root}/\2/content", line) for line in said]
     said = [line.replace("\\", "/") if " The folder: " in line else line for line in said]
+    if mode == IN_LONG_PATH:
+        return [("PASS" if not said else "FAIL", "XFindFirstContent", "a ZIP file in the maps folder is no folder content there")]
     if mode:
         wanted = [line % ELSEWHERE[mode] if "%s" in line else line for line in ELSEWHERE_LINES] if mode in ELSEWHERE else \
             all_pack_lines("1 found with 1 map, 0 of them good.", [LOOK_PACK])

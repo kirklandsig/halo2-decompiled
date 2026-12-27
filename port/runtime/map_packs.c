@@ -126,28 +126,41 @@ static int port_ends_in(const char *name, const char *ending)
 	return dot && strcasecmp(dot, ending) == 0;
 }
 
-struct port_names port_maps_among(const struct port_names *names)
+/* whether a name in a folder is a file's; a folder may end in .map or .zip too */
+static int port_is_file(const char *folder, const char *name)
+{
+	char path[PORT_PATH_SIZE];
+	return port_join(path, folder, name) && !port_is_folder(path);
+}
+
+/* whether a name in a folder is a map file's */
+static int port_is_map(const char *folder, const char *name)
+{
+	return port_ends_in(name, ".map") && port_is_file(folder, name);
+}
+
+struct port_names port_maps_among(const struct port_names *names, const char *folder)
 {
 	struct port_names maps = {(char **)calloc((size_t)names->count + 1, sizeof(char *)), 0};
 	int i;
 	for (i = 0; maps.names && i < names->count; i++)
-		if (port_ends_in(names->names[i], ".map") && (maps.names[maps.count] = strdup(names->names[i])) != NULL)
+		if (port_is_map(folder, names->names[i]) && (maps.names[maps.count] = strdup(names->names[i])) != NULL)
 			maps.count++;
 	return maps;
 }
 
-static int port_has_maps(const struct port_names *names)
+static int port_has_maps(const struct port_names *names, const char *folder)
 {
 	int i;
-	for (i = 0; i < names->count && !port_ends_in(names->names[i], ".map"); i++)
+	for (i = 0; i < names->count && !port_is_map(folder, names->names[i]); i++)
 		;
 	return i < names->count;
 }
 
-/* whether a file has others packed into it, by its name */
-static int port_is_archive(const char *name)
+/* whether a name in a folder is that of a file with others packed into it */
+static int port_is_archive(const char *folder, const char *name)
 {
-	return port_ends_in(name, ".zip") || port_ends_in(name, ".rar") || port_ends_in(name, ".7z");
+	return (port_ends_in(name, ".zip") || port_ends_in(name, ".rar") || port_ends_in(name, ".7z")) && port_is_file(folder, name);
 }
 
 /* ---- the log's lines ---- */
@@ -292,7 +305,7 @@ static enum port_pack_fault port_pack_instead(const char *folder, int deeper)
 	int i;
 	for (i = 0; i < names.count; i++)
 	{
-		if (port_is_archive(names.names[i]))
+		if (port_is_archive(folder, names.names[i]))
 			port_blame(&fault, PACK_IS_PACKED);
 		else if (deeper && port_join(inner, folder, names.names[i]) && port_is_folder(inner))
 			port_blame(&fault, port_pack_instead(inner, deeper - 1));
@@ -310,12 +323,12 @@ static void port_packs_in(struct port_packs *found, const char *content)
 	struct port_line line = {"", 0};
 	char folder[PORT_PATH_SIZE];
 	int i, archives = 0;
-	if (port_is_pack(&names, content) || port_has_maps(&names))
+	if (port_is_pack(&names, content) || port_has_maps(&names, content))
 		port_pack_look(found, content, &names, PACK_IS_GOOD);
 	for (i = 0; i < names.count; i++)
 	{
 		const int here = found->packs;
-		archives += port_is_archive(names.names[i]);
+		archives += port_is_archive(content, names.names[i]);
 		if (!port_join(folder, content, names.names[i]) || !port_is_folder(folder))
 			continue;
 		port_packs_below(found, folder, PACK_DEPTH - 1);
@@ -342,26 +355,39 @@ static void port_packs_in(struct port_packs *found, const char *content)
 	port_names_free(&names);
 }
 
+/* whether a folder has one named "content", in whatever case, with packs in it */
+static int port_has_content(const char *folder)
+{
+	struct port_names names = port_names_in(folder);
+	char content[PORT_PATH_SIZE];
+	int i, has = 0;
+	for (i = 0; i < names.count && !has; i++)
+		has = strcasecmp(names.names[i], "content") == 0 && port_join(content, folder, names.names[i]) &&
+			port_pack_instead(content, PACK_DEPTH) != PACK_IS_GOOD;
+	port_names_free(&names);
+	return has;
+}
+
 /* There is no folder "content" where the game looks for one. A player may have made it in a likely place that is wrong: with
    packs in it there, the log says so and names the right one */
 static void port_packs_elsewhere(struct port_packs *found)
 {
-	static const char *const words[] = {"beside its program", "with your saves", "inside the maps folder"};
-	char contents[3][PORT_PATH_SIZE] = {"", "", ""}, folder[PORT_PATH_SIZE], shown[PORT_PATH_SIZE];
+	const char *where;
+	char folder[PORT_PATH_SIZE], shown[PORT_PATH_SIZE];
 	struct port_line line = {"", 0};
-	int i;
-	if (port_host_program_folder(folder, sizeof(folder)) == 0)
-		port_join(contents[0], folder, "content");
-	if (port_root_folder(folder, sizeof(folder)) == 0)
-		port_join(contents[1], folder, "content");
-	port_host_path("d:\\maps\\content", contents[2], sizeof(contents[2]));
-	for (i = 0; i < 3 && port_pack_instead(contents[i], PACK_DEPTH) == PACK_IS_GOOD; i++)
-		;
-	if (i == 3 || port_host_path("d:\\content", folder, sizeof(folder)) != 0)
+	if (port_host_program_folder(folder, sizeof(folder)) == 0 && port_has_content(folder))
+		where = "beside its program";
+	else if (port_root_folder(folder, sizeof(folder)) == 0 && port_has_content(folder))
+		where = "with your saves";
+	else if (port_host_path("d:\\maps", folder, sizeof(folder)) == 0 && port_has_content(folder))
+		where = "inside the maps folder";
+	else
+		return;
+	if (port_host_path("d:\\content", folder, sizeof(folder)) != 0)
 		return;
 	port_shown(folder, shown, sizeof(shown));
 	LINE_ADD(&line, "fault: the game does not read the folder content %s. Its place is beside the maps folder of your copy of the "
-		"game: move it there. The folder: %s", words[i], shown);
+		"game: move it there. The folder: %s", where, shown);
 	port_line_end(&found->faults, &line);
 }
 

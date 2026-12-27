@@ -42,8 +42,8 @@ struct port_names
 /* Lists the names in a folder in sorted order, leaving out those beginning with a dot.
    Returns an empty list if the folder is missing or cannot be opened. */
 struct port_names port_names_in(const char *folder);
-/* those of NAMES that are a map's, in a list of their own */
-struct port_names port_maps_among(const struct port_names *names);
+/* those of a folder's NAMES that are map files, in a list of their own */
+struct port_names port_maps_among(const struct port_names *names, const char *folder);
 void port_names_free(struct port_names *names);
 /* puts "FOLDER/NAME" into PATH; 0 when it does not fit */
 int port_join(char *path, const char *folder, const char *name);
@@ -113,8 +113,8 @@ enum port_packs_asker
 #define SHARED_MAPS 3
 struct port_shared_map
 {
-	int asked;
-	uint64_t made; /* when it was made; 0 when it cannot be read */
+	int asked, there; /* THERE: it can be read */
+	uint64_t made;    /* when it was made */
 };
 
 /* one look for packs: the packages for the game, and the log's lines on them */

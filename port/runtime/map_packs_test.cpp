@@ -340,9 +340,10 @@ static void add_later(const char *folder, const made_patch &made)
 
 static void make_later_packs()
 {
-	const char *folder = "d:\\content\\z1 five maps";
+	const char *folder = "d:\\content\\z1 five.map"; /* (a folder, and one more in it) */
 	made_patch patch;
 	begin_pack(folder, "abcde");
+	CreateDirectoryA("d:\\content\\z1 five.map\\notes.map", NULL);
 	for (char letter = 'a'; letter <= 'e'; letter++)
 		add_later(folder, map_of(letter));
 
@@ -392,17 +393,19 @@ static void make_later_packs()
 	add_record(folder, "PATCH_V3.LVL", map_of('q'));
 }
 
-/* a pack below folders that are none: as deep as one is looked for, and one deeper; one still packed into a file, in a
-   folder and beside the others; and one whose files lie in the folder content itself */
+/* a pack below folders that are none: as deep as one is looked for, and one deeper, both in folders that are called as
+   the ZIP file they came in; one still packed into a file, in a folder and beside the others; and one whose files lie in
+   the folder content itself */
 static void make_misplaced_packs()
 {
-	static const char *const folders[] = {"d:\\content\\z8 a drive", "d:\\content\\z8 a drive\\a", "d:\\content\\z8 a drive\\a\\b",
-		"d:\\content\\z9 too deep", "d:\\content\\z9 too deep\\a", "d:\\content\\z9 too deep\\a\\b", "d:\\content\\z9 too deep\\a\\b\\c"};
+	static const char *const folders[] = {"d:\\content\\z8 a drive.zip", "d:\\content\\z8 a drive.zip\\a",
+		"d:\\content\\z8 a drive.zip\\a\\b", "d:\\content\\z9 too deep", "d:\\content\\z9 too deep\\a",
+		"d:\\content\\z9 too deep\\a\\b.zip", "d:\\content\\z9 too deep\\a\\b.zip\\c"};
 	for (int i = 0; i < (int)(sizeof(folders) / sizeof(folders[0])); i++)
 		CreateDirectoryA(folders[i], NULL);
-	make_patch("d:\\content\\z8 a drive\\a\\b\\pack", map_of('s'));
-	make_map("d:\\content\\z8 a drive\\a\\b\\pack", "map_s.map", usual_map(), 1);
-	make_patch("d:\\content\\z9 too deep\\a\\b\\c\\pack", map_of('t'));
+	make_patch("d:\\content\\z8 a drive.zip\\a\\b\\pack", map_of('s'));
+	make_map("d:\\content\\z8 a drive.zip\\a\\b\\pack", "map_s.map", usual_map(), 1);
+	make_patch("d:\\content\\z9 too deep\\a\\b.zip\\c\\pack", map_of('t'));
 	CreateDirectoryA("d:\\content\\zip in a folder", NULL);
 	add_to_file("d:\\content\\zip in a folder", "A pack.ZIP", "PK", 2);
 	add_to_file("d:\\content", "beside.7z", "7z", 2);

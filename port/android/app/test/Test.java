@@ -341,6 +341,9 @@ public class Test {
         assert faulty.leftOut.equals(faults);
         assert found("downloads/x.jpg", "x.jpg").leftOut.isEmpty();
         assert found("x.zip").leftOut.get("chosen") == GameFiles.Fault.PACKED;
+        // A folder may be called as a map or a packed file is.
+        GameFiles named = found("pack.map/patch.lvl", "pack.map/x.map", "pictures.zip/1.jpg");
+        assert named.packs().equals(Collections.singleton("content/pack.map")) && named.leftOut.isEmpty();
 
         // The player may choose the pack's own folder. The folder content can be a pack and hold others.
         GameFiles chosen = found("patch.lvl", "x.map");

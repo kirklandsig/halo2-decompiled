@@ -131,19 +131,21 @@ static uint64_t port_time_at(const unsigned char *bytes)
 	return port_word_at(bytes) | (uint64_t)port_word_at(bytes + 4) << 32;
 }
 
-/* when the shared file NUMBER of the player's own copy was made; 0 when it cannot be read */
-static uint64_t port_shared_made(struct port_packs *found, int number)
+/* the shared file NUMBER of the player's own copy: whether it is there, and when it was made */
+static const struct port_shared_map *port_shared_look(struct port_packs *found, int number)
 {
 	struct port_shared_map *shared = &found->shared[number];
 	unsigned char header[MAP_HEADER_BYTES];
 	char console_path[64], path[PORT_PATH_SIZE];
 	if (shared->asked)
-		return shared->made;
+		return shared;
 	shared->asked = 1;
 	snprintf(console_path, sizeof(console_path), "d:\\maps\\%s", port_shared_maps[number]);
-	if (port_host_path(console_path, path, sizeof(path)) == 0 && port_read_start(path, header, sizeof(header)) == MAP_HEADER_BYTES)
+	shared->there = port_host_path(console_path, path, sizeof(path)) == 0 &&
+		port_read_start(path, header, sizeof(header)) == MAP_HEADER_BYTES;
+	if (shared->there)
 		shared->made = port_time_at(header + MAP_MADE);
-	return shared->made;
+	return shared;
 }
 
 /* whether the map was made for the shared files of the player's own copy: the
@@ -156,12 +158,13 @@ static int port_say_shared(struct port_packs *found, struct port_line *line, con
 	for (i = 0; i < SHARED_MAPS; i++)
 	{
 		const uint64_t needed = port_time_at(header + MAP_NEEDED + i * MAP_TIME_BYTES);
-		const uint64_t here = header[MAP_NEEDS + i] ? port_shared_made(found, i) : needed;
-		if (needed == here)
+		const struct port_shared_map *const here = header[MAP_NEEDS + i] ? port_shared_look(found, i) : NULL;
+		if (!here || (here->there && needed == here->made))
 			continue;
-		if (here)
+		if (here->there)
 			LINE_ADD(line, ", needs a %s %lu days %s than the one here", port_shared_maps[i],
-				(unsigned long)((needed > here ? needed - here : here - needed) / day), needed > here ? "newer" : "older");
+				(unsigned long)((needed > here->made ? needed - here->made : here->made - needed) / day),
+				needed > here->made ? "newer" : "older");
 		else
 			LINE_ADD(line, ", needs %s, which cannot be read", port_shared_maps[i]);
 		fits = 0;
@@ -423,7 +426,7 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 	const int has_patch = port_file_among(pack->files, pack->folder, PORT_PATCH_NAME, alone);
 	struct port_line line = {"", 0};
 	pack->several = port_file_among(pack->files, pack->folder, PORT_PATCHES_NAME, pack->patch);
-	pack->unnamed = port_maps_among(pack->files);
+	pack->unnamed = port_maps_among(pack->files, pack->folder);
 	pack->map_files = pack->unnamed.count;
 	if (!pack->several && has_patch)
 		snprintf(pack->patch, sizeof(pack->patch), "%s", alone);

@@ -556,11 +556,10 @@ class FamilyTest:
         root.mkdir()
         tools.make_kept_times(root, self.stem)
         output_checks.make_drives_folders(root, self.stem)
-        map_pack_checks.make_pack_folder(self.program, root, mode)
         env = self.environment(extra, root, small, letters)
         settings_run = output_checks.SettingsRun(extra, root, "Z:") if self.test == output_checks.SETTINGS_TEST else None
         out_path = self.build.out / (self.stem + (".%s" % mode if mode else ".letters" if letters else "") + ".out")
-        program = self.program_for(mode, root, part.log)
+        program = map_pack_checks.make_pack_folder(self.program_for(mode, root, part.log), root, mode, "Z:")
         if settings_run:
             program = settings_run.program(program)
         output, errors, code, problems = self.start(program, mode, env, out_path, part.log)

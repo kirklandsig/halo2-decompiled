@@ -918,8 +918,8 @@ def runs_of(test, runs, windows=False):
 
 
 def run_settings(extra, root, small, prefix=""):
-    """a run's extra environment with ROOT and SMALL put in"""
-    return {name: prefix + small if value == "SMALL" else
+    """a run's extra environment with ROOT, SMALL and LONG put in"""
+    return {name: prefix + small if value == "SMALL" else map_pack_checks.long_folder(prefix + str(root)) if value == "LONG" else
             prefix + str(root) + value[4:] if value.startswith("ROOT") else value for name, value in extra.items()}
 
 
