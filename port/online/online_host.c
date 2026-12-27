@@ -728,7 +728,13 @@ static int port_net_add_ways(struct port_net_way *ways, int count, int room, con
 
 int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 {
-	static const unsigned char everywhere[4] = { 255, 255, 255, 255 }, this_pc[4] = { 127, 255, 255, 255 };
+	static const unsigned char everywhere[4] = { 255, 255, 255, 255 };
+#ifdef __APPLE__
+	/* the Mac's loopback has no broadcast address: what is sent to 127.255.255.255 arrives nowhere */
+	static const unsigned char this_pc[4] = { 127, 0, 0, 1 };
+#else
+	static const unsigned char this_pc[4] = { 127, 255, 255, 255 };
+#endif
 	const struct port_net_card_list *list;
 	unsigned char host[4];
 	unsigned int bases[PORT_NET_LINK_BASES_MAX + 2], base;
