@@ -30,18 +30,9 @@
 #include "player_relocation.h"
 #include "record_pool.h"
 #include "cutscene_points.h"
+#include "trigger_volumes.h"
 
 #define k_vehicle_regroup_lift 1.0f
-
-// Cutscene flags and trigger volumes both carry a position, but their strides differ.
-struct s_switch_volume
-{
-	byte unknown00[0x24];
-	point3f corner;
-	byte unknown30[0x14];
-};
-CHECK_OFFSET(s_switch_volume, corner, 0x24);
-CHECK_SIZE(s_switch_volume, 0x44);
 
 // Reads the position member of scenario->cutscene_flags[index]. A trigger volume's corner
 // is at the same offset in a larger record. Keep byte strides when the compiler chooses
@@ -95,8 +86,8 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 	{
 		byte *player = iterator_reference->data->data +
 			iterator_reference->data->size * absolute_index;
-		// Read s_player_datum::identifier from the start of the record.
-// The byte cursor keeps the compiler from widening the identifier load.
+		// The high half of the handle is s_player_datum::identifier, the salt that distinguishes
+		// successive occupants of the same slot. The byte cursor prevents a wider load.
 		long index = (*(short *)player << k_record_pool_salt_shift) | absolute_index;
 		iterator_reference->index = absolute_index;
 		if (!(((s_player_datum *)player)->flags & k_player_has_left_flag))
@@ -141,10 +132,11 @@ void players_prepare_for_map_reset()
 // Moves the players after a trigger volume has switched the level to another structure BSP. The scenario can
 // shift all players and their vehicles together, then regroup the others at a flag or beside the player who
 // touched the trigger. Failed placement on foot requests an immediate respawn. Even without a switch, the game clears
-// every player's cluster and updates the dead flags.
+// every player's cluster (the region of the level occupied by the player) and updates the dead flags.
 // @retail 0x14b6a0
 void players_relocate_after_bsp_load()
 {
+	// The local assignments are the start of the player globals, which also hold the switch request.
 	s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
 	short trigger_index = globals->bsp_switch_trigger_index;
 	if (trigger_index != NONE)
@@ -163,8 +155,13 @@ void players_relocate_after_bsp_load()
 			if (record->origin_flag_index != NONE)
 				origin = REGROUP_POSITION(flags, record->origin_flag_index);
 			else
+			{
+				// This is scenario->trigger_volume_entries[record->trigger_volume_index].position.
+				// Indexing the array directly changes the code that selects the origin.
 				origin = (point3f *)(scenario->trigger_volumes +
-					record->trigger_volume_index * (long)sizeof(s_switch_volume) + offsetof(s_switch_volume, corner));
+					record->trigger_volume_index * (long)sizeof(s_scenario_trigger_volume) +
+					offsetof(s_scenario_trigger_volume, position));
+			}
 			vector3f offset;
 			offset.i = destination->x - origin->x;
 			offset.j = destination->y - origin->y;
@@ -213,7 +210,8 @@ void players_relocate_after_bsp_load()
 			bool have_destination = false;
 			bool have_alternate = false;
 			point3f destination, alternate;
-			// Each supplied flag must be clear. The game retries the same point unchanged.
+			// Each supplied flag must be clear. The collision test reads only the point at the start of a ray.
+			// The console retries the same point unchanged.
 			short regroup_flag = record->regroup_flag_index;
 			if (regroup_flag != NONE)
 			{

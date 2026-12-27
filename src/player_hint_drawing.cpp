@@ -34,6 +34,11 @@
 
 void player_hint_build_quad(short_rectangle2d const *bounds, point2f *points, long first_corner);
 
+#define k_hint_alternate_red 0.9647059f
+#define k_hint_alternate_green 0.8627451f
+#define k_hint_default_red 0.7137255f
+#define k_hint_default_green 0.85882354f
+
 enum
 {
 	k_first_alternate_style_model = 1,
@@ -69,7 +74,8 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
 		if (player_index != NONE)
 		{
-			s_player_datum *player = (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
+			s_player_datum *player = (s_player_datum *)(g_player_records->data +
+				(player_index & k_player_slot_mask) * (long)sizeof(s_player_datum));
 			alternate = player->settings.representation_byte == k_first_alternate_style_model ||
 				player->settings.representation_byte == k_second_alternate_style_model;
 		}
@@ -92,10 +98,11 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 	// Request all four textures before drawing any part of the panel.
 	if (shader_index != NONE && corner != NONE && diagonal != NONE && edge != NONE && center != NONE)
 	{
-		s_bitmap_data *corner_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[corner & 0xffff].bytes)->bitmaps;
-		s_bitmap_data *diagonal_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[diagonal & 0xffff].bytes)->bitmaps;
-		s_bitmap_data *edge_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[edge & 0xffff].bytes)->bitmaps;
-		s_bitmap_data *center_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[center & 0xffff].bytes)->bitmaps;
+		// Texture prediction takes the bitmap data view of the first element in each tag.
+		s_bitmap_data *corner_bitmap = (s_bitmap_data *)g_tag_instances[corner & k_tag_index_mask].bitmap->bitmaps;
+		s_bitmap_data *diagonal_bitmap = (s_bitmap_data *)g_tag_instances[diagonal & k_tag_index_mask].bitmap->bitmaps;
+		s_bitmap_data *edge_bitmap = (s_bitmap_data *)g_tag_instances[edge & k_tag_index_mask].bitmap->bitmaps;
+		s_bitmap_data *center_bitmap = (s_bitmap_data *)g_tag_instances[center & k_tag_index_mask].bitmap->bitmaps;
 		if (!bitmap_predict_texture(corner_bitmap))
 			result = false;
 		if (!bitmap_predict_texture(diagonal_bitmap))
@@ -119,6 +126,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 
 			// Fill the center with the whole texture.
 			short_rectangle2d piece = inner;
+			// The renderer takes the four points as a quad and the texture limits as a rectangle.
 			real coordinates[4];
 			coordinates[0] = 0.0f;
 			coordinates[1] = 1.0f;
@@ -224,7 +232,7 @@ void player_hint_draw(long local_player_index)
 		if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &betrayer_player_index))
 		{
 			// The prompt uses this HUD slot for the betrayer's name until text substitution finishes.
-			((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index = betrayer_player_index;
+			g_new_hud_state->betrayer_player_index = betrayer_player_index;
 			temporary[0] = 0;
 			if (player_can_boot_betrayer(player_index))
 				hud_get_message_text(g_hud_tag_settings->boot_betrayer_prompt, temporary);
@@ -233,7 +241,7 @@ void player_hint_draw(long local_player_index)
 			wcsncpy((wchar_t *)text, (wchar_t const *)temporary, k_engine_text_capacity - 1);
 			text[k_engine_text_capacity - 1] = 0;
 			parse_text_substitutions(text, k_engine_text_capacity);
-			((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index = NONE;
+			g_new_hud_state->betrayer_player_index = NONE;
 			show_betrayal_prompt = true;
 		}
 	}
@@ -258,8 +266,8 @@ void player_hint_draw(long local_player_index)
 			if (!entry)
 				return;
 			// The display limit is in seconds. Zero leaves the hint visible for its entire active period.
-			word delay = entry->display_limit_seconds;
-			if (delay && g_game_time_globals->ticks_per_second * delay <= state->elapsed_ticks)
+			word display_limit_seconds = entry->display_limit_seconds;
+			if (display_limit_seconds && g_game_time_globals->ticks_per_second * display_limit_seconds <= state->elapsed_ticks)
 				return;
 			string_handle = player_hint_get_string_id(state->current_hint_index);
 		}
@@ -281,14 +289,14 @@ void player_hint_draw(long local_player_index)
 	if (alternate)
 	{
 		color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
-		color.red = 0.9647059f;
-		color.green = 0.8627451f;
+		color.red = k_hint_alternate_red;
+		color.green = k_hint_alternate_green;
 	}
 	else
 	{
 		color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
-		color.red = 0.7137255f;
-		color.green = 0.85882354f;
+		color.red = k_hint_default_red;
+		color.green = k_hint_default_green;
 	}
 	color.blue = 1.0f;
 	default_color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
@@ -315,8 +323,8 @@ void player_hint_draw(long local_player_index)
 	limits.bottom = (short)(center_y + half_height);
 
 	// Wait for the panel textures before showing the message.
-	if (player_hint_draw_background((short_rectangle2d const *)&limits))
-		text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
+	if (player_hint_draw_background(&limits))
+		text_draw_string(&limits, text, NULL, NULL, 0, 1.0f, 0, NULL);
 }
 
 /* Builds a rectangle for a piece of the hint panel. first_corner selects where the top left corner

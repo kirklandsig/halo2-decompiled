@@ -48,7 +48,6 @@ enum
 	k_spawn_header_words = 2,
 	k_spawn_types_per_batch = 6,
 	k_team_designator_count = sizeof(((s_game_engine_globals *)0)->team_designators) / sizeof(short),
-	k_match_player_count = sizeof(((s_game_engine_globals *)0)->players) / sizeof(s_game_engine_player_state),
 	/* The layer of a living biped, _collision_layer_biped in physics_model_body_assembly.h. It is written again here
 	   because that header brings in the classes of the physics engine. */
 	k_spawn_contact_filter = 9,
@@ -477,25 +476,6 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 	}
 }
 
-// This view reads the death marker as a bool and its duration as a signed short.
-struct s_spawn_player_state_view
-{
-	bool has_death_marker;
-	byte unknown01[3];
-	point3f death_position;
-	short death_marker_duration_ticks;
-	byte unknown12[0x18 - 0x12];
-};
-CHECK_SIZE(s_spawn_player_state_view, sizeof(s_game_engine_player_state));
-CHECK_OFFSET(s_spawn_player_state_view, death_marker_duration_ticks, 0x10);
-
-struct s_spawn_engine_globals_view
-{
-	byte unknown00[offsetof(s_game_engine_globals, players)];
-	s_spawn_player_state_view players[k_match_player_count];
-};
-CHECK_SIZE(s_spawn_engine_globals_view, 0x6d8);
-
 // Tells whether the two teams are enemies in the current game type. Outside multiplayer no team is hostile.
 static inline bool spawn_is_opposing_team(short team, short other_team)
 {
@@ -546,10 +526,11 @@ void spawn_influences_collect_players(long player_index, s_spawn_influence_list 
 		{
 			if (!game_engine_get() || !game_engine_is_team_variant() || !spawn_is_opposing_team(player->team, other->team))
 			{
-				s_spawn_player_state_view *state =
-					&((s_spawn_engine_globals_view *)g_multiplayer_match_state)->players[other_index & k_player_slot_mask];
+				s_game_engine_player_state *state =
+					&g_multiplayer_match_state->players[other_index & k_player_slot_mask];
 
-				if (state->has_death_marker && state->death_marker_duration_ticks)
+				// The spawn test reads the marker as a bool and the network timer as a signed short.
+				if (*(bool *)&state->has_death_marker && (short)state->death_marker_duration_ticks)
 				{
 					spawn_influence_add_by_type(_spawn_death_marker, &state->death_position, list);
 				}

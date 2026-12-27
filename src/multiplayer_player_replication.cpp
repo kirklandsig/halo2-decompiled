@@ -110,7 +110,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 		}
 
 		// The local scoreboard uses the same connection samples sent to clients.
-		if (*mask & k_player_update_statistics_flag)
+		if (*mask & k_player_update_connection_statistics_flag)
 		{
 			if (simulation_update_player_connection_statistics(player_index, &state->connection_statistics))
 			{
@@ -118,7 +118,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 				long *match_stats = (long *)&g_multiplayer_match_state->connection_statistics[slot];
 				for (long i = 0; i < k_connection_statistics_longs; ++i)
 					match_stats[i] = ((long *)&state->connection_statistics)[i];
-				written_mask |= k_player_update_statistics_flag;
+				written_mask |= k_player_update_connection_statistics_flag;
 			}
 		}
 

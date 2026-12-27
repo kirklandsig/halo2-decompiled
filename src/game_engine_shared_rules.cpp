@@ -2203,7 +2203,7 @@ void game_engine_refresh_connection_statistics(void)
 		{
 			for (long i = 0; i < k_variant_player_limit; i++)
 			{
-				game_engine_player_mark_dirty((short)i, k_player_update_statistics_flag);
+				game_engine_player_mark_dirty((short)i, k_player_update_connection_statistics_flag);
 			}
 			globals->update_time = time->game_time;
 		}

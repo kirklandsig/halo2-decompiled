@@ -529,7 +529,7 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 			else
 				player->flags_word &= ~(long)k_player_blocking_teleporter_flag;
 		}
-		if (mask & k_player_update_statistics_flag)
+		if (mask & k_player_update_connection_statistics_flag)
 			memcpy(&g_multiplayer_match_state->connection_statistics[slot],
 				update->connection_statistics, sizeof(update->connection_statistics));
 		if (mask & k_player_update_lives_flag)

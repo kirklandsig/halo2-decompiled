@@ -1437,7 +1437,7 @@ bool c_game_engine_player_entity_definition::write_update(long is_creation, long
 		flags_writer_end(&writer);
 
 		// Only the first three samples depend on the validity bit.
-		if (flags_writer_begin(&writer, k_player_statistics_field, "netdebug-exists"))
+		if (flags_writer_begin(&writer, k_player_connection_statistics_field, "netdebug-exists"))
 		{
 			bitstream_write_flag(stream, update->connection_statistics.has_optional_samples);
 			if (update->connection_statistics.has_optional_samples)
@@ -1522,7 +1522,7 @@ bool c_game_engine_player_entity_definition::read_update(long is_creation, dword
 		update->connection_statistics.packet_rate_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
 		update->connection_statistics.received_rate_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
 		update->connection_statistics.loss_percent = (short)bitstream_read_number(stream, k_loss_percent_bits);
-		update_flags |= 1 << k_player_statistics_field;
+		update_flags |= 1 << k_player_connection_statistics_field;
 	}
 	// Lives and the betrayer slot both use zero for NONE.
 	if (bitstream_read_flag(stream))

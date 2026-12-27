@@ -20,7 +20,7 @@ byte player_is_walking(long player_index)
 	if (player->unit_index != NONE)
 	{
 		s_object_header_datum *header =
-			(s_object_header_datum *)g_object_headers->data + (player->unit_index & 0xffff);
+			(s_object_header_datum *)g_object_headers->data + (player->unit_index & k_object_pool_index_mask);
 		if ((1 << header->type) & k_object_biped_flag)
 		{
 			s_biped_record *biped = (s_biped_record *)header->object;

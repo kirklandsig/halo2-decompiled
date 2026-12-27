@@ -19,8 +19,9 @@ enum
 };
 
 // Use pink if the multiplayer tag or the requested team color is missing.
-color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
+color3f const *g_color_rgb_pink = &g_color_opaque_pink.rgb;
 
+// Returns the team color from the map, falling back to pink for a missing tag or invalid team.
 // @retail 0x7f720
 color3f team_get_color(short team)
 {
@@ -31,7 +32,7 @@ color3f team_get_color(short team)
 	if (multiplayer_globals_index != NONE)
 	{
 		s_multiplayer_globals_element *universal =
-			((s_multiplayer_globals *)g_tag_instances[multiplayer_globals_index & 0xffff].bytes)->universal;
+			((s_multiplayer_globals *)g_tag_instances[multiplayer_globals_index & k_tag_index_mask].bytes)->universal;
 
 		if (team_index >= 0 && team_index < universal->team_color_count)
 		{
@@ -54,6 +55,7 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 
 	if (use_default)
 	{
+		// The shared white triple is declared as a point, with one coordinate per color channel.
 		colors[0] = *(color3f const *)g_color_rgb_white;
 		colors[1] = *(color3f const *)g_color_rgb_white;
 	}
@@ -80,7 +82,7 @@ bool player_name_choose_random(word *name, long capacity)
 	if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE)
 	{
 		s_multiplayer_globals *settings =
-			(s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & 0xffff].bytes;
+			(s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 		if (settings->universal_count > 0)
 		{
 			s_multiplayer_globals_element *universal = settings->universal;
