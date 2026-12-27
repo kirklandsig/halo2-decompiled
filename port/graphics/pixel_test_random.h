@@ -175,15 +175,7 @@ static void draw_blends(void)
 	D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, 0x80c04010u);
 	DWORD seed = 20261215u;
 	D3DTexture *random = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
-	D3DLOCKED_RECT locked;
-	D3DTexture_LockRect(random, 0, &locked, NULL, 0);
-	for (DWORD y = 0; y < 16; y++)
-		for (DWORD x = 0; x < 16; x++)
-		{
-			seed = RANDOM_AFTER(seed);
-			((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = seed;
-		}
-	D3DTexture_UnlockRect(random, 0);
+	fill_random(random, 0, 16, 0, &seed);
 	plain_program(1, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)random);
 	/* the ground: four pixels a texel each way */

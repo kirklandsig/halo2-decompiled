@@ -80,8 +80,13 @@ with the console's roundings, the Windows one under Wine, in the prefix that `po
 puts a function in front of a C++ one, so the game's ones get another name in copies of their objects.
 
 **Two versions of the source.** `--compare` also answers whether a rewriting of the game's source changed the play. Keep
-`first.tsv` of the older source, give the same play to the newer one, and compare the two. Name a second run of the
-newer one behind them, so that what differs from run to run is left out. Where the play went another way, take back one
+`first.tsv` of the older source and give the same play to the newer one, twice. Then name three files: the newer
+source's first run, the older source's run, and the newer one's second run:
+
+    python3 port/checks/states.py --compare NEWER.tsv OLDER.tsv NEWER-AGAIN.tsv
+
+The first and the third file must be of the same source. What differs between those two is left out as the clock's or the
+machine's doing. In another order that hides what the rewriting changed. Where the play went another way, take back one
 change at a time and play again. The rounding step (`port/compat/float_unit.py`) is part of each build: a new rule there
 moves objects with no change in the source.
 
