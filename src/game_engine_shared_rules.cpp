@@ -786,16 +786,16 @@ void game_engine_update_teams_with_players(void)
 
 // Starts the local view at full black while map geometry loads and resets the displayed respawn delay.
 // @retail 0x1584c0
-void game_engine_on_local_player_spawned(long index)
+void game_engine_on_local_player_spawned(long user_index)
 {
 	long player_index = NONE;
 
-	if (index != NONE)
+	if (user_index != NONE)
 	{
-		player_index = g_local_player_assignments->entries[index];
+		player_index = g_local_player_assignments->entries[user_index];
 	}
-	game_engine_multiplayer_state()->timers[index] = 1.0f;
-	game_engine_multiplayer_state()->timer_flags |= 1 << index;
+	game_engine_multiplayer_state()->timers[user_index] = 1.0f;
+	game_engine_multiplayer_state()->timer_flags |= 1 << user_index;
 	if (player_index != NONE)
 	{
 		((s_engine_player *)g_player_records->data)[player_index & k_player_slot_mask].respawn_seconds = engine_options()->respawn_delay_time;

@@ -37,7 +37,7 @@ struct s_player_settings_block
 	byte name_and_colors[k_name_and_color_bytes];
 	union
 	{
-		char representation_index;
+		char representation_index; /* player model */
 		byte representation_byte;
 	};
 	/* The rest of s_player_appearance, then the group title at 0x50 and clan ID at 0x70. */
@@ -91,8 +91,8 @@ struct s_player_datum
 		k_appearance_size = 0x10,
 		k_key_words = 3,
 		k_active_camouflage_effect = 0,
-		/* Equipment kind 4 starts this timer. It counts down like camouflage,
-		   but the game applies no camouflage effect when it starts or expires. */
+		/* Equipment kind 4 starts this timer. It counts down like camouflage, and another pickup adds ticks.
+		   Only camouflage changes the unit when its timer starts, extends or expires. */
 		k_second_timed_effect = 1,
 		k_timed_effect_count = 2,
 		k_shot_log_capacity = 8
@@ -220,7 +220,7 @@ struct s_player_datum
 	real speed_scale;
 	/* The old name fades out before the new target takes its place. */
 	long name_target_index;
-	short unknown1a4; /* Set to NONE on joining or rejoining, never read. */
+	short unused_after_join; /* Set to NONE on joining or rejoining, never read. */
 	/* The game engine reads these countdowns as signed bytes. NONE means the timer is idle. */
 	byte seat_ticks; /* two seconds on entering a seat */
 	byte dead_ticks; /* one second on losing the unit */
@@ -295,7 +295,7 @@ CHECK_OFFSET(s_player_datum, spawn_protection_ticks, 0x194);
 CHECK_OFFSET(s_player_datum, effect_timers, 0x198);
 CHECK_OFFSET(s_player_datum, speed_scale, 0x19c);
 CHECK_OFFSET(s_player_datum, name_target_index, 0x1a0);
-CHECK_OFFSET(s_player_datum, unknown1a4, 0x1a4);
+CHECK_OFFSET(s_player_datum, unused_after_join, 0x1a4);
 CHECK_OFFSET(s_player_datum, seat_ticks, 0x1a6);
 CHECK_OFFSET(s_player_datum, dead_ticks, 0x1a7);
 CHECK_OFFSET(s_player_datum, alive_ticks, 0x1a8);

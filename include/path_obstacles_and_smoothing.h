@@ -1,5 +1,5 @@
 /* Actors steer around circles on the ground and shorten a route where they can walk straight
-   to a later step. */
+   to a later step. A marker gives a position and orientation for a move on an object. */
 
 #ifndef PATH_OBSTACLES_AND_SMOOTHING_H
 #define PATH_OBSTACLES_AND_SMOOTHING_H
@@ -88,12 +88,13 @@ bool __fastcall obstacle_list_add(
    or are skipped if it is NULL. So do friendly vehicles driving ahead when the actor is in a vehicle.
    The other objects in the way go to obstacles. unit_index and ignore_index name two objects
    to leave out. settings must not be NULL.
+   direction is the proposed movement. An optional actor_forward limits maneuvers by facing.
    flags holds k_obstacle_collect_ flags. Bits 0 to 2 enable the priority limits for ignoring, jumping over and smashing
    objects. Bits 3 to 5 check for vault, leap and climb markers. Bit 6 marks destructible obstacles. */
 void __stdcall obstacle_list_collect_nearby(
 	long actor_index, byte flags, s_path_settings const *settings, s_obstacle_list *obstacles,
 	s_obstacle_list *blocking_obstacles, point3f const *position, real radius, vector3f const *direction,
-	vector3f const *previous_direction, long unit_index, long ignore_index);
+	vector3f const *actor_forward, long unit_index, long ignore_index);
 
 /* Returns true if the ray hits an expanded circle strictly before maximum_distance and writes
    the nearest hit. Supply a unit direction. Each circle grows by radius.

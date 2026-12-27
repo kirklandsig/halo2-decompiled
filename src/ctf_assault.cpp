@@ -294,7 +294,7 @@ static inline void ctf_globals_changed(dword mask)
 long player_find_unit_item_of_type(long, long);
 bool player_iterator_next(long *iterator);
 
-bool object_change_color_store(long object_index, long index, point3f const *point);
+bool object_change_color_store(long object_index, long tint_index, point3f const *color);
 bool game_decides_own_outcomes();
 bool game_is_distributed_client();
 

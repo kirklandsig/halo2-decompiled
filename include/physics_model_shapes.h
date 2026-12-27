@@ -8,8 +8,8 @@
    that tracks what overlaps it) to its bounds shape and removes any transform.
    Returns the global material key, or zero if the model material index is NONE. The second key
    takes precedence if it names a global material. Otherwise the first key wins.
-   Always writes the separate surface material index to material_index. */
-long __fastcall physics_model_get_body_material(long tag_index, long body_index, short *material_index);
+   Always writes the separate surface material index to surface_material_index. */
+long __fastcall physics_model_get_body_material(long tag_index, long body_index, short *surface_material_index);
 
 /* Builds shapes in tag memory and replaces body and child keys with pointers. With restore set,
    runs the constructors again without resolving keys. This clears the tag element pointers that the

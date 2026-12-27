@@ -3,7 +3,11 @@
    users and controllers, their units and respawning, their settings, and what happens to them in each tick,
    from checking and applying their input to timers, boundaries and pickups. Also the screen flashes of
    pickups, the two tests that let a player hold back a checkpoint and the values of a player's emblem that
-   tags ask for. Start at players_update_spawns_and_actions and players_late_update, at the end. */
+   tags ask for. Start at players_update_spawns_and_actions and players_late_update, at the end.
+
+   A local user has a view on this machine. A player's unit is the biped or vehicle they control.
+   g_local_player_assignments covers the start of s_players_globals. The full record also maps
+   controllers to players and holds the list of machines. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -232,7 +236,7 @@ void players_deactivate_on_map_unload(void)
 	}
 }
 
-// Each representation supplies the unit tag and the variant used at spawn.
+// Each representation (player model) supplies the unit tag and the variant used at spawn.
 struct s_player_representation
 {
 	byte unknown00[0xb4];
@@ -673,12 +677,12 @@ void players_update_connections(void)
 // @retail 0x14dde0
 long players_first_active_local_player(void)
 {
-	s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
+	s_local_player_assignments *globals = g_local_player_assignments;
 	long result = NONE;
 
 	for (long i = 0; i < k_local_player_limit; i++)
 	{
-		if (globals->players_by_user[i] != NONE)
+		if (globals->entries[i] != NONE)
 		{
 			result = i;
 			break;
@@ -708,7 +712,7 @@ long players_next_active_local_player(long user_index)
 
 	for (long i = user_index; i < k_local_player_limit; i++)
 	{
-		if (((s_players_globals *)g_local_player_assignments)->players_by_user[i] != NONE)
+		if (g_local_player_assignments->entries[i] != NONE)
 		{
 			result = i;
 			break;
@@ -776,7 +780,8 @@ bool __stdcall players_find_shield_depleted_unit(long *unit_index)
 	return false;
 }
 
-// The checkpoint test reads the root flags and the airborne counter of a vehicle through this view.
+// The checkpoint test uses one view for a unit that can be a biped or a vehicle.
+// It reads the outside flag even when the root is another kind of object.
 struct s_unit_vehicle_view
 {
 	long definition_index;
@@ -870,8 +875,10 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 		}
 		else
 		{
+			// The pragmas keep the parent and vehicle lookups out of line here.
 #pragma inline_depth(0)
-			s_unit_vehicle_view *vehicle = (s_unit_vehicle_view *)object_try_get(object_get_controlling_parent(unit_object->parent_index), k_object_vehicle_flag);
+			s_vehicle_record *vehicle = (s_vehicle_record *)object_try_get(
+				object_get_controlling_parent(unit_object->parent_index), k_object_vehicle_flag);
 #pragma inline_depth()
 
 			if (vehicle &&
@@ -1096,16 +1103,16 @@ void __stdcall player_set_local_user(long player_index, long user_index)
 		{
 			player_control_set_unit(player->user_index, NONE);
 			first_person_user_set_unit(NONE, player->user_index, NONE);
-			((s_players_globals *)g_local_player_assignments)->players_by_user[player->user_index] = NONE;
-			((s_players_globals *)g_local_player_assignments)->user_count--;
+			g_local_player_assignments->entries[player->user_index] = NONE;
+			g_local_player_assignments->user_count--;
 			player->user_index = NONE;
 		}
 		else
 		{
 			player_set_local_user(player_index, NONE);
 			player->user_index = (short)user_index;
-			((s_players_globals *)g_local_player_assignments)->players_by_user[user_index] = player_index;
-			((s_players_globals *)g_local_player_assignments)->user_count++;
+			g_local_player_assignments->entries[user_index] = player_index;
+			g_local_player_assignments->user_count++;
 			player_control_set_unit(player->user_index, player->unit_index);
 
 			long representation_index = player->settings.representation_index;
@@ -1137,7 +1144,7 @@ void __stdcall player_update_controller_binding(long player_index, long controll
 		if (controller_index == NONE)
 		{
 			((s_players_globals *)g_local_player_assignments)->controller_player_indices[player->controller_index] = NONE;
-			((s_players_globals *)g_local_player_assignments)->bound_gamepad_count--;
+			g_local_player_assignments->bound_gamepad_count--;
 			player->controller_index = NONE;
 		}
 		else
@@ -1145,7 +1152,7 @@ void __stdcall player_update_controller_binding(long player_index, long controll
 			player_update_controller_binding(player_index, NONE);
 			player->controller_index = controller_index;
 			((s_players_globals *)g_local_player_assignments)->controller_player_indices[controller_index] = player_index;
-			((s_players_globals *)g_local_player_assignments)->bound_gamepad_count++;
+			g_local_player_assignments->bound_gamepad_count++;
 		}
 	}
 }
@@ -1194,7 +1201,7 @@ bool __stdcall player_spawn_unit(long player_index)
 					unit->object_flags &= ~(long)k_object_hidden_flag;
 					if (object_root_is_in_clusters(unit_index))
 					{
-						object_relink_attached_lights(unit_index, 0, 1, 0, false);
+						object_relink_attached_lights(unit_index, 0, k_add_attached_lights, 0, false);
 					}
 					object_refresh_cluster_record(unit_index);
 				}
@@ -1475,7 +1482,7 @@ void player_action_update_latches(long player_index, s_player_action *action)
 	}
 }
 
-void game_engine_on_local_player_spawned(long index);
+void game_engine_on_local_player_spawned(long user_index);
 
 /* Moves a player to another unit, or to none: unlinks the old unit, links the new one and tells the player's
    controls and first-person view. In a match the new unit starts with the maximum shield. Each unit is
@@ -1589,7 +1596,7 @@ void player_release_slot(long player_index)
 	objects_notify_player_removed(player_index);
 }
 
-bool object_change_color_store(long object_index, long index, point3f const *point);
+bool object_change_color_store(long object_index, long tint_index, point3f const *color);
 
 // Gives an object the player's emblem, player colors when enabled or its own tints otherwise,
 // and the player's team if it is a biped or vehicle.
@@ -1617,13 +1624,13 @@ void player_apply_object_appearance(long player_index, long object_index)
 void game_engine_on_player_index_changed(long previous_index, long player_index);
 
 // Returns the player in a slot of the pool, or NULL for an empty slot or an index out of range.
-static inline s_player_datum *player_get_absolute(long index)
+static inline s_player_datum *player_get_absolute(long slot_index)
 {
 	s_player_datum *result = NULL;
 	s_record_pool *pool = g_player_records;
-	if (index != NONE && index >= 0 && index < pool->high_water_index)
+	if (slot_index != NONE && slot_index >= 0 && slot_index < pool->high_water_index)
 	{
-		s_player_datum *player = (s_player_datum *)(pool->data + pool->size * index);
+		s_player_datum *player = (s_player_datum *)(pool->data + pool->size * slot_index);
 		if (player->identifier != 0)
 			result = player;
 	}
@@ -1633,11 +1640,11 @@ static inline s_player_datum *player_get_absolute(long index)
 // Swaps two slots, either of which may be empty. Match statistics follow the swap except on distributed clients.
 // The game engine in a match and the AI in campaign receive each moved player's new index.
 // @retail 0x14c320
-void players_swap_slots(long first, long second)
+void players_swap_slots(long first_slot_index, long second_slot_index)
 {
 	// The references keep the slot arguments on the stack throughout the swap.
-	long const *first_reference = &first;
-	long const *second_reference = &second;
+	long const *first_reference = &first_slot_index;
+	long const *second_reference = &second_slot_index;
 	s_player_datum *first_player = player_get_absolute(*first_reference);
 	s_player_datum *second_player = player_get_absolute(*second_reference);
 	long first_old = NONE;
@@ -1942,7 +1949,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	player->latched_object_index = NONE;
 	player->latched_marker_index = NONE;
 	player->speed_scale = 1.0f;
-	player->unknown1a4 = NONE;
+	player->unused_after_join = NONE;
 	player->name_target_index = NONE;
 	player->betrayer_player_index = NONE;
 	player->alive_ticks = NONE;
@@ -1971,7 +1978,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 			if (controller == NONE)
 			{
 				((s_players_globals *)g_local_player_assignments)->controller_player_indices[old_controller] = NONE;
-				--((s_players_globals *)g_local_player_assignments)->bound_gamepad_count;
+				--g_local_player_assignments->bound_gamepad_count;
 				current->controller_index = NONE;
 			}
 			else
@@ -1980,7 +1987,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 				player_update_controller_binding(player_index, none_controller);
 				current->controller_index = controller;
 				((s_players_globals *)g_local_player_assignments)->controller_player_indices[controller] = player_index;
-				++((s_players_globals *)g_local_player_assignments)->bound_gamepad_count;
+				++g_local_player_assignments->bound_gamepad_count;
 			}
 		}
 	}
@@ -2176,7 +2183,7 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 		unit_remove_carried_item(unit_index);
 	}
 
-	// Fire takes precedence over a melee press. A melee weapon can lunge
+	// With a weapon selected, fire takes precedence over a melee press. A melee weapon can lunge
 	// when the aim is strong enough and the target is far enough away.
 	if ((action->buttons & k_melee_button) || (action->buttons & k_fire_button))
 	{
@@ -2776,7 +2783,8 @@ void players_late_update(void)
 	}
 }
 
-__declspec(noinline) bool player_can_boot_betrayer(long);
+// The betrayal check stays out of line here to match the original's code.
+__declspec(noinline) bool player_can_boot_betrayer(long player_index);
 
 // Updates connections and spawns, rechecking multiplayer respawns in random order. Applies valid input
 // to controllable units. A local player without an active unit can respond to a prompt to boot a betrayer.

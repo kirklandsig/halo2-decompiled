@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* Chooses what players can use, take, enter or turn over. Start at player_find_interaction_target
    and player_touch_nearby_items near the end. They cover nearby objects, weapons, ammunition
-   and power-ups. players_save_loadouts records what players carry to the next level.
+   and power-ups. players_save_loadouts records the weapons and grenades players carry to the next level.
 
-   player_apply_unit_controls turns a player's action into controls for the unit.
-   players_add_visible_clusters collects the parts of the level visible to players.
+   A unit is a biped or vehicle. player_apply_unit_controls turns a player's action into controls for the unit.
+   players_add_visible_clusters collects the regions of the level (clusters) visible to players.
 
    For changes to players and their units, see player_leave_game, players_on_object_deleted
    and players_update_dead_flags. players_reapply_configurations checks settings after a team
@@ -78,6 +78,8 @@
 #include "player_on_foot.h"
 #include "unit_facing_axes.h"
 #include "creature_object_type.h"
+#include "bit_vector.h"
+#include "player_slots.h"
 
 enum
 {
@@ -328,7 +330,7 @@ void player_reset_weapon_selection(long player_index)
 // @retail 0x152340
 void players_update_dead_flags(void)
 {
-	s_game_players_view *census = (s_game_players_view *)g_local_player_assignments;
+	s_local_player_assignments *census = g_local_player_assignments;
 	s_record_pool_iterator iterator;
 	s_player_datum *player;
 
@@ -383,6 +385,7 @@ s_player_loadout *player_get_saved_loadout(long player_index)
 		alternate = true;
 	long i = 0;
 	byte const *identifier = (byte const *)player->key;
+	// The game options begin at game_type. Each roster entry holds two loadouts.
 	s_session_player *entry = ((s_game_options *)&g_current_game->game_type)->players;
 	s_player_loadout *result = 0;
 	while (i < k_variant_player_limit)
@@ -671,8 +674,8 @@ void player_leave_game(long player_index)
 	{
 		player_control_set_unit(local_player->user_index, NONE);
 		first_person_user_set_unit(NONE, local_player->user_index, NONE);
-		s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
-		globals->players_by_user[local_player->user_index] = NONE;
+		s_local_player_assignments *globals = g_local_player_assignments;
+		globals->entries[local_player->user_index] = NONE;
 		globals->user_count--;
 		local_player->user_index = NONE;
 	}
@@ -689,7 +692,7 @@ void player_leave_game(long player_index)
 	player->flags_word |= (long)k_player_has_left_flag;
 	player->leave_time = g_game_time_globals->game_time;
 	player->flags_word &= ~(long)k_player_connected_flag;
-	((s_players_globals *)g_local_player_assignments)->player_count--;
+	g_local_player_assignments->player_count--;
 	game_engine_on_player_left(*player_reference);
 }
 
@@ -721,6 +724,7 @@ static __forceinline void player_evaluate_vehicle_interaction(long object_index,
 			{
 				long target_index = NONE;
 				long seat_index = NONE;
+				// The seat lookup fills the low short of the slot initialized to NONE.
 				short rank = unit_get_enterable_seat(unit_index, object_index, &target_index, (short *)&seat_index);
 				if (rank != _seat_rank_none)
 				{
@@ -809,7 +813,7 @@ void players_save_loadouts(s_game_options *options)
 			long unit_index = player->unit_index;
 #if GAME_BUILD // a player kept back as the level ends takes along what the kept unit carries
 			if (unit_index == NONE)
-				unit_index = ((s_player_datum *)player)->kept_unit_index;
+				unit_index = player->kept_unit_index;
 #endif
 			if (unit_index != NONE)
 			{
@@ -919,12 +923,12 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 	// For a dual-wieldable pickup, discount the offhand weapon only if it stays selected.
 	for (long slot = 0; slot < k_unit_weapon_slot_count; slot++)
 	{
-		long held_weapon = unit->weapon_object_indices[slot];
-		if (held_weapon != NONE && !(bool)((player_weapon_flags(g_tag_instances,
-			held_weapon) >> (long)_weapon_exempt_from_limit_bit) & 1))
+		long inventory_weapon = unit->weapon_object_indices[slot];
+		if (inventory_weapon != NONE && !(bool)((player_weapon_flags(g_tag_instances,
+			inventory_weapon) >> (long)_weapon_exempt_from_limit_bit) & 1))
 		{
-			if (!weapon_can_dual_wield(weapon_index) || held_weapon != held[_unit_hand_offhand] ||
-				held_weapon != pending[_unit_hand_offhand])
+			if (!weapon_can_dual_wield(weapon_index) || inventory_weapon != held[_unit_hand_offhand] ||
+				inventory_weapon != pending[_unit_hand_offhand])
 				weapons_toward_limit++;
 		}
 	}
@@ -1037,7 +1041,8 @@ void players_add_visible_clusters(dword *bits, bool local_only)
 		{
 			dword cluster_bits[k_game_cluster_mask_words];
 			cluster_get_visible_clusters(cluster, (s_cluster_visibility_bits_view const *)table, cluster_bits);
-			for (long word_index = ((table->cluster_count + 31) >> 5) - 1; word_index >= 0; --word_index)
+			for (long word_index = ((table->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) - 1;
+				word_index >= 0; --word_index)
 				bits[word_index] |= cluster_bits[word_index];
 		}
 	}
@@ -1396,8 +1401,9 @@ void __stdcall players_rebind_to_controllers(void *local_machine_address, void *
 			player_set_local_user(state.iterator.datum_index, user);
 			player_update_controller_binding(state.iterator.datum_index, player->machine_controller_index);
 		}
+		// The cast follows the slot lookup to match the original's address calculation.
 		if (TEST_FIELD_BIT(g_player_slots[player->controller_index].signed_in))
-			*(long *)g_player_slots[player->controller_index].session_user_index = player->user_index;
+			((s_player_slot_view *)&g_player_slots[player->controller_index])->session_user_index = player->user_index;
 	}
 }
 
@@ -1410,6 +1416,7 @@ void players_reapply_configurations()
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
+	// The pool iterator returns the bytes of each player record.
 	byte *player;
 	while ((player = data_iterator_next_inlined(&iterator)) != NULL)
 	{
@@ -1419,9 +1426,10 @@ void players_reapply_configurations()
 	}
 }
 
-// Creates the weapon that a loadout slot describes. Uses the first weapon tag whose first barrel or melee damage
-// matches the saved kind, then restores rounds and charge. An empty slot (kind zero) returns NONE without setting
-// failed. A missing tag or failed creation sets failed and returns NONE.
+// Creates the weapon in a saved loadout slot and returns its object index. Uses the first weapon tag
+// whose first barrel or melee damage matches the saved kind, then restores rounds and charge.
+// An empty slot (kind zero) returns NONE without setting failed.
+// A missing tag or failed creation sets failed and returns NONE.
 // @retail 0x152a50
 long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_index, bool *failed)
 {
@@ -1623,6 +1631,7 @@ void player_apply_unit_controls(long player_index, long unit_index, s_player_act
 	control.desired_heading = desired_heading;
 	control.throttle = projected_movement;
 
+	// The control record carries the bits of each pressure in a long.
 	*(real *)&control.main_fire_pull = input->main_weapon_pressure;
 	*(real *)&control.offhand_fire_pull = input->offhand_weapon_pressure;
 	control.weapons = input->desired_weapons;

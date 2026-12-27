@@ -5,7 +5,8 @@
    of the score. An assist restarts the timer but adds no points at the default weight.
    Both mark the player's slot if the score reaches the limit. Each controller has a slot
    in g_player_slots. Too many boot requests take away the right to boot. The network
-   configuration sets the limits and decay times. */
+   configuration sets the limits and decay times. The slot view exposes the betrayal flag
+   beyond the controller profile. */
 
 #include "base_definitions.h"
 #include "network_configuration_records.h"
@@ -25,7 +26,7 @@ struct s_player_betrayal_timers
 {
 	dword level_time;
 	dword count_time;
-	long unknown8;
+	long unused_after_initialization;
 	dword update_time;
 };
 
@@ -53,7 +54,7 @@ PRIVATE inline s_player_betrayal_timers *player_betrayal_get_timers(long player_
 void player_betrayal_timers_initialize(void)
 {
 	memset(&g_player_betrayal_timers, 0, sizeof(g_player_betrayal_timers));
-	g_player_betrayal_timers.unknown8 = NONE;
+	g_player_betrayal_timers.unused_after_initialization = NONE;
 }
 
 // Lowers the shared betrayal score and boot count as their respective timers expire.

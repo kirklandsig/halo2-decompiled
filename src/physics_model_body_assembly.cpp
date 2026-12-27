@@ -10,6 +10,7 @@
 #include "bit_vector.h"
 #include "havok_shape_type_names.h"
 #include "object_kinds.h"
+#include "object_datum.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "render_model_tag.h"
@@ -43,8 +44,11 @@ struct s_physics_entry_section
 	short constraint_type;
 	short constraint_index;
 	byte flags;
-	byte unknown05[0xc - 5];
+	byte unknown05[3];
+	real strength;
 };
+CHECK_SIZE(s_physics_entry_section, 0xc);
+CHECK_OFFSET(s_physics_entry_section, strength, 8);
 
 /* A link between two nodes or a node and the world, with the constraints that make it up. */
 struct s_physics_entry
@@ -65,16 +69,6 @@ struct s_physics_model_owner
 	s_shape_block_table *physics_model_data;
 };
 CHECK_OFFSET(s_physics_model_owner, model, 0x44);
-
-/* An object's entry in g_object_headers. */
-struct s_assembled_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	byte *object;
-};
 
 /* Returns true if damage has loosened this constraint on the component's object.
    A loosened constraint no longer makes one body of the nodes that it joins.
@@ -126,7 +120,7 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 long havok_component_select_collision_layer(s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
 	long object_index = component->object_index;
-	long type = ((s_assembled_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].type;
+	long type = ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type;
 	s_physics_rigid_body *rigid_body = &owner->physics_model_data->rigid_bodies[rigid_body_index];
 	long result;
 

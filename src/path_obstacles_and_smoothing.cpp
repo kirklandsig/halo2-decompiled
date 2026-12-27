@@ -60,10 +60,12 @@ enum
 #define k_leap_span_margin 0.1f
 #define k_friendly_vehicle_clearance 4.0f
 #define k_obstacle_vertical_threshold 0.2f
+#define k_obstacle_vertical_weight_squared 4.0f
 #define k_retry_biped_speed 2.0f
 #define k_corner_cross_tolerance 0.0001f
 #define k_corner_side_tolerance 0.001
 #define k_path_corner_clearance 0.05
+#define k_corner_maximum_distance_factor_squared 4.0f
 
 /* Flag bits on an object, a biped's vitality flags and an object definition that exclude an object
    from obstacles. With restricted_spheres only spheres with k_obstacle_sphere_on_restricted_object_flag count. */
@@ -92,11 +94,11 @@ struct s_obstacle_definition_flags
 #define k_object_ai_destructible_flag 2 /* in the flags of s_object_ai_properties */
 
 /* Short view of s_object_ai_properties. The path search tests the destructible bit in a word.
-   Using the full record here changes the generated code. */
+   The skipped bytes include the dialogue kind. Using the full record here changes the generated code. */
 struct s_obstacle_ai_properties
 {
 	word flags; /* The low byte is flags_low there. */
-	byte field_2[0xc - 2];
+	byte unused_before_obstacle_priority[0xc - 2];
 	short obstacle_priority;
 };
 
@@ -117,7 +119,7 @@ struct s_obstacle_sphere
 /* Short view of a collision model */
 struct s_obstacle_collision_model_view
 {
-	byte field_0[0x24];
+	byte unused_before_sphere_count[0x24];
 	long count;
 	s_obstacle_sphere *spheres;
 };
@@ -289,7 +291,7 @@ struct s_obstacle_object_view
 	short team;
 	byte unknown13a[2];
 	long player_index;
-	real position;
+	real machine_open_fraction;
 	byte unknown144[0x1cc - 0x144];
 	byte machine_flags;
 	byte unknown1cd[0x248 - 0x1cd];
@@ -327,7 +329,7 @@ static inline s_obstacle_object_view *obstacle_object_get(long object_index)
 // @retail 0x2c0d60
 void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
     s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
-    vector3f const *direction, vector3f const *previous_direction, long unit_index, long ignore_index)
+    vector3f const *direction, vector3f const *actor_forward, long unit_index, long ignore_index)
 {
     short ignore_priority = 0;
     short smash_priority = 0;
@@ -345,9 +347,9 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         /* When the caller supplies the actor's facing direction, smashing, leaping and climbing
            require the proposed direction to be less than 30 degrees from it.
            Vaulting allows about 18 degrees. */
-        if (previous_direction)
+        if (actor_forward)
         {
-            real dot = dot3f(direction, previous_direction);
+            real dot = dot3f(direction, actor_forward);
             straight = dot > k_vault_approach_cosine;
             aligned = dot > k_cosine_30_degrees;
         }
@@ -370,6 +372,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     {
         straight = true;
     }
+
     // Without a unit, a slightly raised point identifies the search location.
     s_location location;
     if (unit_index != NONE) // the eight bytes of the location are copied as one number to match the original's code
@@ -472,7 +475,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             /* A door at 1 is fully open. */
             if (!(device->machine_flags & k_machine_is_obstacle_flag) ||
                 ((device->machine_flags & k_machine_is_clear_when_open_flag) &&
-                    (obstacle_object_get(object_index)->position == 1.0f || !(obstacle_object_get(object_index)->machine_flags & k_machine_not_automatic_flag))))
+                    (obstacle_object_get(object_index)->machine_open_fraction == 1.0f ||
+                        !(obstacle_object_get(object_index)->machine_flags & k_machine_not_automatic_flag))))
                 only_marked_spheres = true;
         }
         else if (type == _object_kind_crate)
@@ -490,6 +494,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             continue;
         s_object_definition const *definition =
             (s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+        // The bit field picks out the exclusion bit in the definition flags.
         if (TEST_FIELD_BIT(((s_obstacle_definition_flags const *)&definition->flags)->no_obstacle))
             continue;
         s_obstacle_ai_properties *ai_properties = NULL;
@@ -497,6 +502,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         dword obstacle_flags = 0;
         dword sphere_flags = 0;
         bool is_intact = true;
+
         // The actor avoids repeating a maneuver at the same obstacle.
         if (settings->transition_object_index != object_index && !skip_classification)
         {
@@ -627,6 +633,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         }
         if (definition->model_tag_index == NONE)
             continue;
+
         // The model tag begins with references. The second is the collision model (collision_model_index of
         // s_model_tag_view). It is read as a reference to match the original's code.
         s_tag_reference const *model =
@@ -639,6 +646,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             continue;
         transform4x3f object_matrix;
         object_compute_world_transform(object_index, &object_matrix);
+
         for (short s = 0; s < collision_model->count; ++s)
         {
             s_obstacle_sphere const *sphere = &collision_model->spheres[s];
@@ -667,7 +675,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             vector3f difference;
             vector3d_from_points3d(position, &center, &difference);
             /* The radius test doubles vertical separation before squaring it. */
-            real squared = difference.i * difference.i + difference.j * difference.j + difference.k * difference.k * 4.0f;
+            real squared = difference.i * difference.i + difference.j * difference.j +
+                difference.k * difference.k * k_obstacle_vertical_weight_squared;
             if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
                 continue;
             // A second attempt can ignore fast bipeds moving ahead.
@@ -916,13 +925,13 @@ void path_corner_build_waypoint(point2f const *points, point2f const *center, po
 		result->y = y;
 		point2f delta;
 		vector2d_from_points2d(center, result, &delta);
-		if (!(length_sq2f(&delta) > radius * radius * 4.0f))
+		if (!(length_sq2f(&delta) > radius * radius * k_corner_maximum_distance_factor_squared))
 		{
 			return;
 		}
 	}
 	point2f direction;
-	point2f normal;
+	point2f incoming_unit_direction;
 	vector2d_from_points2d(previous, points, &direction);
 #if GAME_BUILD
     /* As in path_normalize_planar_direction, the PC version keeps the unrounded y difference for one factor. */
@@ -937,14 +946,14 @@ void path_corner_build_waypoint(point2f const *points, point2f const *center, po
 #endif
 	else
 	{
-		path_scale_offset_direction(1.0f / magnitude, &direction, &normal);
+		path_scale_offset_direction(1.0f / magnitude, &direction, &incoming_unit_direction);
 	}
 	if (magnitude == 0.0f)
 	{
-		normal = *g_real_math_unit_j2d;
+		incoming_unit_direction = *g_real_math_unit_j2d;
 	}
-	result->x = points[0].x + normal.x * radius;
-	result->y = points[0].y + normal.y * radius;
+	result->x = points[0].x + incoming_unit_direction.x * radius;
+	result->y = points[0].y + incoming_unit_direction.y * radius;
 }
 
 /* Finds where a tangent from the point touches the circle. Of the two, as one looks from the point toward the center,
@@ -1213,6 +1222,7 @@ next_edge:;
 	}
 }
 
+// The corner comparison calls normalize2d out of line to match the original's code.
 __declspec(noinline) real normalize2d(point2f *v);
 
 /* Returns true to try the right corner first when routing around a blocking edge, false to try the left.

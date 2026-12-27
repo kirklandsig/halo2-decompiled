@@ -270,9 +270,9 @@ struct c_material_shape
 
 // Finds the material of a rigid body through the first shape it is made of. Returns the global material key, or zero
 // if the shape's material_index is NONE. The second key in the material entry takes precedence if it names a
-// global material. material_index receives surface_material_index.
+// global material. The surface material index is written even when the shape's material_index is NONE.
 // @retail 0x1eb020
-long physics_model_get_body_material(long tag_index, long body_index, short *material_index)
+long physics_model_get_body_material(long tag_index, long body_index, short *surface_material_index)
 {
 	__m128 buffer[k_shape_collection_child_buffer_vectors];
 	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
@@ -331,7 +331,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 			result = material_entry->key;
 		}
 	}
-	*material_index = shape_materials->surface_material_index;
+	*surface_material_index = shape_materials->surface_material_index;
 	return result;
 }
 
