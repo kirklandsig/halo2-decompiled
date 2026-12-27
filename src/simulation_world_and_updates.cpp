@@ -780,9 +780,10 @@ bool simulation_machine_is_ready(const s_machine_address *address)
 	return result;
 }
 
-// Confirms the players that every machine knows. The watcher must have the same key in that slot, the player must
-// still be in the game and not invalidated, and every client view counted by simulation_world_get_shared_players must
-// have the player.
+// Confirms players that the watcher and all participating client views recognize.
+// The watcher must have the same key in the slot. The player must still be in the game and must
+// not be invalidated. simulation_world_get_shared_players counts distributed views from the start
+// of transfer and synchronous views once the host marks them synchronized.
 // @retail 0x6a2e0
 void simulation_world_confirm_players(c_simulation_world_state *world)
 {
@@ -929,18 +930,19 @@ struct s_simulation_watcher_state
 CHECK_SIZE(s_simulation_watcher_state, sizeof(s_simulation_machine_list));
 
 // Copies a pending change to the machine mask and addresses, marks players on missing machines as
-// having left and clears the change flag.
+// having left and clears the change flag. With no change pending, it sets *has_machine_changes
+// to false and leaves *state untouched.
 // @retail 0x68350
-void simulation_take_machine_change(bool *valid, s_simulation_watcher_state *state)
+void simulation_take_machine_change(bool *has_machine_changes, s_simulation_watcher_state *state)
 {
 	s_simulation_world_owner *watcher = g_simulation_session_tracker;
-	*valid = false;
+	*has_machine_changes = false;
 	if (watcher->has_machine_changes)
 	{
 		state->machine_mask = watcher->machine_mask;
 		memcpy(state->machine_addresses, watcher->machine_addresses, sizeof(state->machine_addresses));
 		simulation_watcher_update_machines(watcher);
-		*valid = true;
+		*has_machine_changes = true;
 		watcher->has_machine_changes = false;
 	}
 }
@@ -1993,9 +1995,10 @@ void simulation_world_update(c_simulation_world_state *world)
 		view->update_baseline();
 }
 
-// Sends the tick that has just run to the clients, if this machine is the authority. A synchronous authority sends
-// the update through simulation_update_encode, which leaves the running flag and actor controls local. A distributed
-// authority sends player and actor controls. Every machine advances its expected tick sequence.
+// Distributes the update according to the host's simulation mode and advances the expected tick
+// sequence on every machine. A synchronous host sends the update through simulation_update_encode,
+// which leaves the running flag and actor controls local. A distributed host queues player and
+// actor controls in its client views. Clients send nothing here.
 // @retail 0x684e0
 void simulation_distribute_tick_update(byte *block)
 {
@@ -2358,11 +2361,11 @@ void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simula
 	{
 		block->tick_sequence = world->expected_tick_sequence;
 		block->game_time = g_game_time_globals->game_time;
-		bool *valid = (bool *)(update + (long)offsetof(s_simulation_block_data, has_machine_changes));
+		bool *has_machine_changes = (bool *)(update + (long)offsetof(s_simulation_block_data, has_machine_changes));
 		s_simulation_watcher_state *state =
 			(s_simulation_watcher_state *)(update + (long)offsetof(s_simulation_block_data, machine_list));
 		block->random_seed = g_random_seeds->deterministic_seed;
-		simulation_take_machine_change(valid, state);
+		simulation_take_machine_change(has_machine_changes, state);
 		simulation_watcher_collect_player_updates(g_simulation_session_tracker,
 			&block->player_update_count, block->player_updates);
 		bool active = simulation_is_running();

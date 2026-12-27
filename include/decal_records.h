@@ -63,9 +63,11 @@ struct s_decal_tag_settings
 		word flags;
 		byte low_flags;
 	};
-	short wrap_mode;  /* g_decal_wrap_settings_table */
+	short wrap_mode;  /* selects distance and angle limits for extending the decal onto neighboring faces
+	                     in g_decal_wrap_settings_table */
 	short layer;  /* e_decal_layer */
-	word nearby_limit;  /* how many alike may be close together, or 0 for any number */
+	word nearby_limit;  /* reject placement at this many recent nearby attempts with the same tag.
+	                       Zero skips both the test and the recording of attempts. */
 	byte unknown08[4];
 	long next_tag_index;  /* the next decal of the chain, placed together with this one, or NONE */
 	real minimum_radius;  /* radii in world units */

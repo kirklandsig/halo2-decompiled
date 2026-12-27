@@ -985,7 +985,8 @@ short game_engine_find_team_designator(long team)
 	return i;
 }
 
-// Returns true if a connected player who has not left belongs to a team and has a unit or can respawn.
+// Returns true if a connected player who has not left has a team number and either has a unit or can respawn.
+// In an individual game the player's slot serves as the team number.
 // A player without a unit needs a life left and no respawn hold. The countdown can still be running.
 // @retail 0x158a50
 bool game_engine_player_is_in_play(long player_index)
@@ -1034,8 +1035,9 @@ long game_engine_count_sides(void)
 	return count;
 }
 
-// Counts teams with players who have not left and how many of those teams are still in play.
-// A team stays in play if a player passes game_engine_player_is_in_play or has neither the connected
+// Counts sides with players who have not left and how many of those sides are still in play.
+// A side is a team. In an individual game each player has a separate team number.
+// A side stays in play if a player passes game_engine_player_is_in_play or has neither the connected
 // flag nor the has-left flag set. Stores the last such player's index, if any.
 // Either count can have a null output pointer.
 // @retail 0x158c00
@@ -1282,7 +1284,8 @@ bool game_engine_player_has_trait(long player_index, long trait)
 	return result;
 }
 
-// Tells whether the game options give a player the motion sensor, with an option of its own for juggernauts.
+// Returns true if the player has a motion sensor or no multiplayer engine is selected.
+// Juggernauts have their own motion sensor option.
 // @retail 0x15fef0
 bool game_engine_player_has_motion_sensor(long player_index)
 {
@@ -1626,7 +1629,7 @@ static inline s_engine_object *engine_object_get(long object_index)
 	return ((s_engine_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 }
 
-/* Marks fields of an object as changed, so that they are sent to the other machines. */
+/* Marks object fields for the host to check for changes before sending updates to other machines. */
 static inline void engine_object_mark_dirty(long object_index, dword mask)
 {
 	s_engine_object *object = engine_object_get(object_index);
@@ -1874,7 +1877,8 @@ bool game_engine_team_is_eliminated(long team)
 	return result;
 }
 
-/* Marks fields of a player's match state (k_player_update_*) as changed, so that they are sent to the clients. */
+/* Marks fields of a player's match state (k_player_update_*) for the host to check for changes
+   before sending updates to clients. */
 static inline void game_engine_player_mark_dirty(short absolute_index, dword mask)
 {
 	if (game_engine_get())
@@ -1983,7 +1987,8 @@ void game_engine_on_objective_dropped(long object_index, long unit_index)
 	game_engine_get()->on_objective_dropped(object_index, unit_index);
 }
 
-// Tells whether a player has shields by the game options, which can give them to juggernauts alone.
+// Returns true if the options give the player shields, no engine is selected or player_index is NONE.
+// The options can give shields to juggernauts alone.
 // @retail 0x15eb20
 bool game_engine_player_has_shields(long player_index)
 {
@@ -3256,7 +3261,7 @@ void game_engine_on_player_rejoined(long player_index)
 	}
 }
 
-/* Marks the speed factor of a player as changed, so that it is sent to the other machines.
+/* Marks a player's speed factor for comparison before the host sends updates to other machines.
    Only the host marks locally owned entities.
    Both state tests from simulation_entity_mark_changed are inlined here to match the original's code. */
 static __forceinline void engine_player_scale_mark_dirty(short index)
@@ -3586,9 +3591,10 @@ enum
 	k_waiting_text = 0x1900010a
 };
 
-// Writes the local player's status message and returns true when there is a message to show.
+// Formats the local player's status message and returns true if it selects a message to format.
+// A missing translation can leave the text empty even when the function returns true.
 // Outside play the message says the game is over, the round is over or the player is waiting.
-// During play suppress_score hides lead, tie and trailing notices. Returns false when there is nothing to show.
+// During play suppress_score hides lead, tie and trailing notices. Returns false if no message is selected.
 // @retail 0x15f120
 bool game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score)
 {
@@ -4545,7 +4551,8 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 			bonus_message = _bonus_chain_2;
 			kill_award = _kill_award_chain_2;
 		}
-		// Every fifth kill in one life can earn a bonus.
+		// Every fifth kill in one life can earn a bonus. A rapid kill chain takes priority
+		// for both the announcement and the award passed to the game type.
 		else if (streak == 5)
 		{
 			bonus_message = _bonus_streak_5;
@@ -5503,6 +5510,7 @@ void game_engine_clear_map_for_round(void)
 	{
 		// Clear temporary effects and rebuild scenario objects for the new round.
 		decals_delete_all_temporary();
+		// All bits set makes every surface intact and enables breaking again.
 		memset(g_breakable_surface_state, 0xff, (long)sizeof(s_breakable_surface_state));
 		contrails_delete_all();
 		effects_delete_all();
@@ -5516,9 +5524,10 @@ void game_engine_clear_map_for_round(void)
 	}
 }
 
-/* The seconds after which an object that lies around may be deleted. The second value of each table is for
-   games of more than eight players. Bodies and debris go after the inactivity time, and after the lifetime in
-   any case. */
+/* These tables give the cleanup times in seconds. The second value of each table is for games of more
+   than eight players. Bodies and debris expire when either the inactivity time or the lifetime runs out.
+   Debris must first be marked for collection and reach its earliest cleanup tick.
+   The lifetime starts at death for a body and at that cleanup tick for debris. */
 extern __declspec(align(8)) real const g_game_engine_item_lifetime_table[k_cleanup_population_count] = { 30.0f, 30.0f };
 extern real const g_game_engine_corpse_inactivity_table[k_cleanup_population_count] = { 30.0f, 5.0f };
 extern real const g_game_engine_corpse_lifetime_table[k_cleanup_population_count] = { 90.0f, 15.0f };

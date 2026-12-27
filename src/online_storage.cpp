@@ -192,7 +192,9 @@ word g_online_result_upload_port; /* 1000 in network byte order from the start (
 extern char const g_online_result_upload_path_literal[] = "/upload_server/stats.ashx";
 char const *g_online_result_upload_path = g_online_result_upload_path_literal;
 
-// Returns true if a connection attempt starts. The number of failed attempts selects the upload server.
+// Starts a connection to an upload server and returns true if the attempt starts.
+// The caller must have a valid list with at least one server. The number of failed attempts
+// selects the next server in rotation.
 // @retail 0xb40b0
 bool online_result_upload_connect()
 {

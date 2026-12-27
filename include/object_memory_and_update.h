@@ -113,8 +113,9 @@ void __stdcall object_free(long object_index);
    After growth read the object pointer again from the header. */
 bool __fastcall object_memory_append(long object_index, long block_offset, short size, long alignment_bits);
 
-/* Requests a post-physics update and wakes the root if it is active. The walk to wake attached units runs
-   even if the root is inactive. */
+/* Wakes the root object and requests its post-physics update if the root is active.
+   The root is the topmost parent or the object itself if unattached.
+   The walk to wake attached units runs even if the root is inactive. */
 void __fastcall object_request_late_update(long object_index);
 
 /* Returns true if the object or a descendant is a player-controlled biped or vehicle or an item

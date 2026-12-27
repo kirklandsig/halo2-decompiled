@@ -170,8 +170,9 @@ public:
 		return ((c_ui_widget *)(void *)this)->c_ui_widget::handle_event(event);
 	}
 
-	/* Return true if the given row or one of its descendants has focus.
-	   The event pointer carries the row widget. */
+	/* Return true if the given row matches the list's focused row.
+	   A row counts as focused when it or one of its descendants has focus.
+	   A null row matches when no row has focus. The event pointer carries the row widget. */
 	bool list_has_selected_item(s_widget_event *row)
 	{
 		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::focus_is_on_item((c_ui_widget *)row);

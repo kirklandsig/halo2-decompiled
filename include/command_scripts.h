@@ -232,7 +232,7 @@ long __fastcall command_script_enqueue(long actor_index, short script_index, lon
 bool __fastcall joint_command_script_start(
 	short scene_index, short script_index, long *actor_indices, short count);
 
-/* Transfers the thread to another actor and returns true if the transfer succeeds.
+/* Transfers the thread to another actor and returns true if that actor gets a new script with the thread.
    The old script gets the order to end. For a joint script, the transfer updates the participant
    list and copies the follower flag but leaves the new script's joint_index at NONE.
    Returns false for an unknown transfer mode or if the new script cannot be allocated. */

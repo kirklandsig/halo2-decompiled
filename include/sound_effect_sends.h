@@ -54,11 +54,11 @@ public:
 	// Sets the device's I3DL2 parameters on the reverb buffer and the filter on the left and right sends.
 	// I3DL2 includes reverb, obstruction and occlusion. Obstruction measures how much of the path
 	// to the listener is blocked. Occlusion measures the loss through doors.
-	virtual void set_i3dl2(s_sound_i3dl2_parameters *parameters, long unused);
+	virtual void set_i3dl2(s_sound_i3dl2_parameters *parameters, long unused_surround);
 	virtual void add_effect_sends(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins);
 	virtual void add_send(long mixbin, long channel_type, s_decibels gain, s_mixbin_settings *mixbins);
 	virtual void add_source_mixbins(s_sound_mixbin_source *source, bool rear, long channel_type, s_mixbin_settings *mixbins);
-	virtual void add_sends(s_sound_send_parameters *parameters, long unused, long channel_type, s_mixbin_settings *mixbins);
+	virtual void add_sends(s_sound_send_parameters *parameters, long unused_surround, long channel_type, s_mixbin_settings *mixbins);
 
 	void add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins);
 	void add_effect_sends_split(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins);

@@ -31,7 +31,7 @@ struct s_havok_query_box_transform
 // @retail 0x1cfb90
 void havok_component_update_query_bounds(s_havok_component *component, transform4x3f const *transform, void const *limits)
 {
-	if (component->query_bounds_volume)
+	if (component->query_bounds_volume_address)
 	{
 		s_vehicle_query_bounds const *bounds = (s_vehicle_query_bounds const *)limits;
 		s_havok_query_box_transform box;
@@ -54,6 +54,6 @@ void havok_component_update_query_bounds(s_havok_component *component, transform
 		// The box query takes the three rotation columns and translation as four vectors.
 		havok_box_compute_bounds((__m128 const *)&box.local_to_world, &box.half_extents.m_quad,
 			&box.local_center.m_quad, 0.0f, box.world_bounds);
-		((c_havok_query_bounds_volume *)component->query_bounds_volume)->havok_bounds_volume_set_corners(box.world_bounds);
+		((c_havok_query_bounds_volume *)component->query_bounds_volume_address)->havok_bounds_volume_set_corners(box.world_bounds);
 	}
 }

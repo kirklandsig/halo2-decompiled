@@ -545,10 +545,10 @@ void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibil
 	if (definition->flags & (k_light_spares_carrier_flag | k_light_without_carrier_shadow_flag | k_light_treats_carrier_apart_flag))
 	{
 		byte lights_carrier = (byte)~(definition->flags >> _light_spares_carrier_bit);
-		byte is_like_others = (byte)~(definition->flags >> _light_treats_carrier_apart_bit);
+		byte ignores_carrier_exclusions = (byte)~(definition->flags >> _light_treats_carrier_apart_bit);
 		byte shadows_carrier = (byte)~(definition->flags >> _light_without_carrier_shadow_bit);
-		byte is_lit = (lights_carrier | is_like_others) & 1;
-		byte has_shadow = (shadows_carrier | is_like_others) & 1;
+		byte is_lit = (lights_carrier | ignores_carrier_exclusions) & 1;
+		byte has_shadow = (shadows_carrier | ignores_carrier_exclusions) & 1;
 		light_update_visibility_flags(lists, parent_index, root_index, true, false, has_shadow != 0, is_lit != 0);
 	}
 	if (lists->clusters->count > 0 && (definition->flags & k_light_has_full_shadow_flag) && lists->clusters->count > 1)

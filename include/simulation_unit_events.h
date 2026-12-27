@@ -58,12 +58,12 @@ CHECK_SIZE(s_damage_section_response_event_data, 0xc);
 
 /* The host tells the other machines how a damaged object reacts. The attacker is a player slot or NONE.
    The flags are those of the damage report (k_damage_report_body_depleted and the rest in damage_report.h), of which
-   only bits 1 through 7 and bit 9 travel with the event. The stream also omits unknown04. */
+   only bits 1 through 7 and bit 9 travel with the event. The stream also omits unused_zero. */
 struct s_damage_aftermath_event_data
 {
 	long damage_definition_index;
 	// The sender leaves this zero. No damage calculation reads it.
-	long unknown04; /* cleared on receipt */
+	long unused_zero; /* cleared on receipt */
 	short attacker_slot_index;
 	union
 	{

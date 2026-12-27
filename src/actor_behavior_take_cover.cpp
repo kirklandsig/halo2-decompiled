@@ -1115,7 +1115,8 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 		return result;
 	}
 
-	// Ignore recent attacks during the grace period and on arrival.
+	// Clear the recent attacker flags during the grace period and on arrival.
+	// The exposure check still uses the actor's recorded threat level.
 	s_prop_node_view *node = NULL;
 	if (actor->prop_ref_index != NONE)
 		node = prop_node_get(actor->prop_ref_index);

@@ -1050,12 +1050,12 @@ bool simulation_watcher_update(s_simulation_world_owner *watcher)
 		c_network_game_session *session = watcher->session;
 		if (!session || !session->state)
 			goto failed;
-		bool live;
+		bool can_update_views;
 		if (session->is_session_host())
-			live = session->state == _network_session_state_hosting;
+			can_update_views = session->state == _network_session_state_hosting;
 		else
-			live = network_session_is_established(session);
-		if (live)
+			can_update_views = network_session_is_established(session);
+		if (can_update_views)
 		{
 			// Until the view update, result holds the session's host role and authority the world's.
 			result = session->is_session_host();

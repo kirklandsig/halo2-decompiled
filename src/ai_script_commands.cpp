@@ -3,6 +3,7 @@
 // An AI index selects a squad, a squad group, an actor or a starting location. Start with ai_actor_iterator_new
 // and ai_squad_iterator_new to see which actors or squads each selection yields.
 // Scripts can also queue command scripts, which direct the current actor's movement, targeting and animation.
+// A script definition can run on several actors. Each queue entry is a separate instance with its own orders.
 // Other commands control perception, health, dialogue and where an actor looks, or create a named flock.
 
 #include "object_kinds.h"
@@ -701,7 +702,7 @@ void ai_spawn_selection(long ai_index)
 			ai_squad_iterator_new_inline(&iterator, ai_index);
 			while (ai_squad_iterator_next(&iterator))
 				squad_spawn(NONE, iterator.squad_index, NONE, false, true);
-			g_ai_shared_state->last_spawned_index = ai_index;
+			g_ai_shared_state->last_spawn_selection = ai_index;
 		}
 		else if (type == _ai_index_type_starting_location)
 		{
@@ -712,7 +713,7 @@ void ai_spawn_selection(long ai_index)
 				starting_location_index < g_scenario->squads[(word)squad_index].count)
 			{
 				squad_spawn(1, squad_index, ai_index, false, true);
-				g_ai_shared_state->last_spawned_index = (word)squad_index;
+				g_ai_shared_state->last_spawn_selection = (word)squad_index;
 			}
 		}
 	}
@@ -752,7 +753,8 @@ bool ai_index_has_squad(long ai_index, long squad_index)
 	return result;
 }
 
-// Transfer the selected actors and squad vehicles. Actors waiting to rejoin wait for the new squad instead.
+// Transfer the selected actors and squad vehicles to the destination squad.
+// Unassigned actors waiting to rejoin a selected squad now wait for the destination squad.
 // @retail 0x274140
 void ai_transfer_to_squad(long ai_index, long squad_index)
 {
@@ -827,7 +829,7 @@ void ai_spawn_aboard_transports(long ai_index, long squad_ai_index)
 			squad_spawn(NONE, iterator.squad_index, NONE, false, true);
 			squad_board_transport_vehicles(target_squad_index, iterator.squad_index);
 		}
-		g_ai_shared_state->last_spawned_index = ai_index;
+		g_ai_shared_state->last_spawn_selection = ai_index;
 	}
 }
 
@@ -1195,7 +1197,7 @@ struct s_vehicle_load_candidate
 };
 CHECK_SIZE(s_vehicle_load_candidate, 0xc);
 
-// The loader sets individual bits of s_vehicle_entry_slot. Unlike s_cs_vehicle_entry_slot in
+// The loader sets individual bits of s_vehicle_entry_slot. Unlike the enter_vehicle order in
 // command_scripts.cpp, it skips the range check during the approach.
 struct s_vehicle_enter_slot
 {
@@ -1257,8 +1259,9 @@ PRIVATE int __cdecl vehicle_load_candidate_compare(void const *left, void const 
 	return 0;
 }
 
-// Offer each actor its best compatible seat. Actors already boarding choose
-// last. Within each group the nearest actor chooses first.
+// Offer each candidate its best compatible seat. Take the first 64 selected actors
+// who are not already riding this vehicle. Actors already boarding choose last.
+// Within each group the nearest actor chooses first.
 // @retail 0x274a50
 void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool immediate)
 {
@@ -1684,11 +1687,11 @@ short ai_get_maximum_alertness(long ai_index)
 
 /* Plays a sound on the actor's unit and returns its duration in seconds multiplied by wait_scale.
    The script waits for the scaled duration rounded to ticks. A negative tick count never expires.
-   Without a script, the same tick count extends the actor's fire delay only if it exceeds
-   the current delay. */
+   Without a script, the actor uses the low 16 bits of the tick count as a signed number.
+   This extends the actor's fire delay only if that number exceeds the current delay. */
 // @retail 0x2760a0
-real ai_play_sound_and_wait(long actor_index, long script_index, long label, long sound_index,
-	real wait_scale, real sound_scale)
+real ai_play_sound_and_wait(long actor_index, long command_script_instance_index, long label,
+	long sound_index, real wait_scale, real sound_scale)
 {
 	real duration;
 	sound_impulse_slot_play_permutation(sound_index, actor_datum_get(actor_index)->unit_index, sound_scale,
@@ -1703,9 +1706,9 @@ real ai_play_sound_and_wait(long actor_index, long script_index, long label, lon
 		fistp duration
 	}
 
-	if (script_index != NONE)
+	if (command_script_instance_index != NONE)
 	{
-		s_command_script *script = command_script_get(script_index);
+		s_command_script *script = command_script_get(command_script_instance_index);
 		real wait_ticks = (real)*(long *)&duration;
 		script->type = _script_order_wait;
 		script->primary_argument = wait_ticks;
@@ -2116,15 +2119,16 @@ CHECK_SIZE(s_ai_script_joint, 0x8c);
 // @retail 0x276860
 void command_script_transfer_to_actor(long ai_index, short mode)
 {
-	long script_index = g_command_script_current_index;
-	if (script_index != NONE)
+	long command_script_instance_index = g_command_script_current_index;
+	if (command_script_instance_index != NONE)
 	{
-		command_script_get(script_index)->type = _script_order_end;
+		command_script_get(command_script_instance_index)->type = _script_order_end;
 
 		s_ai_actor_iterator iterator;
 		ai_actor_iterator_new(ai_index, &iterator);
 		if (ai_actor_iterator_next(&iterator) && g_command_script_current_actor_index != iterator.actor_index)
-			command_script_transfer(script_index, mode, g_command_script_current_actor_index, iterator.actor_index);
+			command_script_transfer(command_script_instance_index, mode,
+				g_command_script_current_actor_index, iterator.actor_index);
 	}
 }
 
@@ -2205,16 +2209,16 @@ bool ai_has_command_script_queued(long ai_index, long script_definition_index)
 	s_actor_datum *actor = ai_actor_iterator_next(&iterator);
 	while (actor)
 	{
-		long script_index = actor->first_command_script_index;
-		while (script_index != NONE)
+		long command_script_instance_index = actor->first_command_script_index;
+		while (command_script_instance_index != NONE)
 		{
-			s_command_script *script = command_script_get(script_index);
+			s_command_script *script = command_script_get(command_script_instance_index);
 			if (script->script_index == script_definition_index)
 			{
 				result = true;
 				break;
 			}
-			script_index = script->next_index;
+			command_script_instance_index = script->next_index;
 		}
 		if (result)
 			break;
@@ -2234,10 +2238,10 @@ short ai_command_script_count(long ai_index)
 		long actor_index = ai_index_resolve_actor(ai_index);
 		if (actor_index != NONE)
 		{
-			long script_index = actor_datum_get(actor_index)->first_command_script_index;
-			while (script_index != NONE)
+			long command_script_instance_index = actor_datum_get(actor_index)->first_command_script_index;
+			while (command_script_instance_index != NONE)
 			{
-				script_index = command_script_get(script_index)->next_index;
+				command_script_instance_index = command_script_get(command_script_instance_index)->next_index;
 				count++;
 			}
 		}
@@ -2250,10 +2254,10 @@ short ai_command_script_count(long ai_index)
 // @retail 0x276990
 void command_script_move_to_point(long point_reference)
 {
-	long script_index = g_command_script_current_index;
-	if (script_index != NONE)
+	long command_script_instance_index = g_command_script_current_index;
+	if (command_script_instance_index != NONE)
 	{
-		s_command_script *script = command_script_get(script_index);
+		s_command_script *script = command_script_get(command_script_instance_index);
 		script->type = _script_order_move_to;
 		script->reference = point_reference;
 		script->primary_argument = 0.0f;
@@ -2419,10 +2423,10 @@ void command_script_approach_object(long object_index, real stop_distance, real 
 {
 	if (g_command_script_current_index != NONE)
 	{
-		long script_index = g_command_script_current_index;
-		s_command_script *script = command_script_get(script_index);
+		long command_script_instance_index = g_command_script_current_index;
+		s_command_script *script = command_script_get(command_script_instance_index);
 
-		command_script_clear_follow_target(script_index);
+		command_script_clear_follow_target(command_script_instance_index);
 		script->stop_distance_squared = stop_distance * stop_distance;
 		script->acquisition_radius_squared = acquisition_radius * acquisition_radius;
 		script->type = _script_order_follow;
@@ -2433,7 +2437,7 @@ void command_script_approach_object(long object_index, real stop_distance, real 
 
 		if (object_index != NONE)
 		{
-			s_command_script *aim_script = command_script_get(script_index);
+			s_command_script *aim_script = command_script_get(command_script_instance_index);
 
 			((s_command_script volatile *)aim_script)->has_aim_target = true;
 			((s_command_script volatile *)aim_script)->has_look_target = false;
@@ -2441,7 +2445,7 @@ void command_script_approach_object(long object_index, real stop_distance, real 
 			aim_script->aim_target_type = _script_target_object;
 			aim_script->aim_target_index = object_index;
 			// Setting the look target uses a second script lookup to match the original's code.
-			s_command_script *look_script = command_script_get(script_index);
+			s_command_script *look_script = command_script_get(command_script_instance_index);
 			look_script->has_look_target = true;
 			look_script->look_target_type = _script_target_object;
 			look_script->look_target_index = object_index;
@@ -2645,7 +2649,8 @@ void __stdcall ai_erase_selection(long ai_index)
 	}
 }
 
-/* Whether a seat is taken, or closed or reserved on its vehicle. */
+/* Return true if the seat is occupied or if its vehicle blocks or reserves it.
+   For other units, check only whether the seat is occupied. */
 PRIVATE __forceinline bool vehicle_seat_is_unavailable(long unit_index, short seat_index, s_slot_object_view *object)
 {
 	bool result = false;

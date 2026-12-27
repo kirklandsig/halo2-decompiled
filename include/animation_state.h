@@ -127,7 +127,7 @@ struct s_animation_state
 			long current_set;
 		};
 	};
-	real movement_blend; /* 0 plays only channel 0, 1 only channel 1 */
+	real movement_blend; /* Slow stride weight during movement blending. 0 selects the base stride, 1 the slow stride. */
 	vector3f transition_offset; /* from the transition's last position to the base animation's first */
 
 	s_animation_state();
@@ -261,6 +261,8 @@ struct s_animation_state
 	/* Find the base clip of a set in the current mode. */
 	c_animation_in_graph animation_get(long set, long weapon_class, long weapon_type);
 	/* Advance the iterator and return true if it finds another marker pair for this mode and weapon class.
+	   A marker gives a position and orientation on a model. The pair names a marker on a limb
+	   and the target marker on another model that the limb should reach.
 	   Return false at the end. */
 	bool pairs_iterate(s_graph_pair_iterator *iterator);
 	/* Build skeleton matrices below root as nodes_compute does. Reflect one node across the XZ plane
@@ -309,8 +311,10 @@ struct s_animation_state
 	   The returned index is NONE if neither exists. */
 	c_animation_in_graph overlay_or_animation_get(long weapon_class, long set, long weapon_type);
 
-	/* Find a hit reaction and return true if it starts on the channel. Try hit variants (0 to 10)
-	   before changing sides (0 to 3). Optional outputs get the selected side and variant on a match.
+	/* Find a hit reaction and return true if it starts on the channel.
+	   Supply a hit_variant from 0 to 10 and a hit_side from 0 to 3. Use 0 for an unspecified variant.
+	   Follow the variant fallback table before changing sides. Start each side at the requested variant.
+	   Optional outputs get the selected side and variant on a match, even if playback fails to start.
 	   Soft flinches start two ticks late. */
 	bool channel_play_indexed(c_animation_channel *channel, long set, short hit_side, short hit_variant,
 		short *found_hit_side, short *found_hit_variant);

@@ -52,7 +52,8 @@ struct s_slot_header
 };
 
 typedef short (__stdcall *t_slot_priority)(long actor_index);
-/* The console command script passes the low byte of the candidate slot address here.
+/* The chooser passes the candidate slot address to the evaluator. On the console,
+   the command script evaluator receives the low byte and ignores it.
    The port passes the whole address through t_slot_evaluate_argument. */
 typedef short (__stdcall *t_slot_evaluate)(long actor_index, s_slot *slot, bool candidate_slot_byte);
 typedef bool (__stdcall *t_slot_start)(long actor_index, s_slot *slot);
@@ -61,8 +62,9 @@ typedef void (__stdcall *t_slot_notify)(long actor_index, s_slot *slot, bool dyn
 /* Removal callbacks receive the removed index. Joint callbacks use the same word for the joint address. */
 typedef void (__stdcall *t_slot_release)(long actor_index, s_slot *slot, long index_or_joint);
 
-struct s_slot_target_list;
-typedef void (__stdcall *t_slot_list)(long actor_index, s_slot *slot, s_slot_target_list *list);
+/* Joint behaviors share the participant list. Only formations use the steering fields after it. */
+struct s_joint_control_view;
+typedef void (__stdcall *t_slot_list)(long actor_index, s_slot *slot, s_joint_control_view *list);
 
 /* The caller passes the new slot's address as the last argument of a choose callback.
    On PC a bool would preserve only one byte of the address that some evaluators need. */
@@ -230,7 +232,7 @@ struct s_slot_entry_iterator
 /* Each entry starts four bytes before its joint_participant in joint_state. The first overlaps
    the salt (which distinguishes successive uses of the joint slot) and state. Later entries start
    with the preceding participant's score. */
-struct s_slot_target_entry
+struct s_joint_participant_view
 {
 	long header_or_previous_score;
 	long actor_index;
@@ -240,7 +242,7 @@ struct s_slot_target_entry
 
 /* Formations read joint_state through the overlapping entries above. Their steering data
    starts at 0x80 where s_actor_joint_state reads the shared target. */
-struct s_slot_target_list
+struct s_joint_control_view
 {
 	union
 	{
@@ -249,7 +251,7 @@ struct s_slot_target_list
 			short salt;
 			short state;
 		};
-		s_slot_target_entry entries[k_maximum_joint_participants];
+		s_joint_participant_view entries[k_maximum_joint_participants];
 	};
 	real last_score;
 	short participant_count; /* includes accepted guests until they leave */
@@ -346,7 +348,8 @@ struct s_prop_datum;
 struct s_actor_object_observation;
 
 /* One reference in g_prop_references links an actor to an object it knows about.
-   See s_prop_datum in props.h for the reverse link and the list of observers. */
+   To find all observers of a prop, start at s_ai_prop::first_node_index and follow
+   s_prop_datum::next_for_prop. Both records are in props.h. */
 struct s_prop_node_view
 {
 	byte salt_and_gap[4];
@@ -412,19 +415,30 @@ CHECK_OFFSET(s_prop_view_fields, investigation_sector_index, 0x74);
 CHECK_OFFSET(s_prop_view_fields, investigation_destination.binding_index, 0x84);
 CHECK_OFFSET(s_prop_view_fields, last_position_visibility, 0x8c);
 
-/* This view of s_actor_object_observation in props.h reads just the height of the sight point
-   and skips the location in the level partition tree (BSP) before the path position. */
+/* This view of s_actor_object_observation in props.h skips the torso, velocity and location
+   in the level partition tree (BSP). Swarms aim at the sight point. For suppressive fire, actors
+   add its height above the target's position to the last position they saw. */
 struct s_prop_state_view
 {
 	long sample_ticks;
 	point3f position;
-	byte torso_velocity_location_and_sight_xy[0x38 - 0x10];
-	real sight_point_z;
+	byte torso_velocity_and_location[0x30 - 0x10];
+	union
+	{
+		point3f sight_point;
+		struct
+		{
+			real sight_point_xy[2];
+			real sight_point_z;
+		};
+	};
 	long vehicle_index;
 	long excluded_object_index;
 	long sector_index;
 	s_path_node_position path_position;
 };
+CHECK_OFFSET(s_prop_state_view, sight_point, 0x30);
+CHECK_OFFSET(s_prop_state_view, sight_point_z, 0x38);
 CHECK_OFFSET(s_prop_state_view, excluded_object_index, 0x40);
 CHECK_OFFSET(s_prop_state_view, sector_index, 0x44);
 CHECK_OFFSET(s_prop_state_view, path_position, 0x48);
@@ -492,7 +506,7 @@ struct s_actor_joint_target
 };
 
 /* The leader is the first actor in joint_state::participants. This view reads a shared
-   target where s_slot_target_list holds formation steering data. */
+   target where s_joint_control_view holds formation steering data. */
 struct s_actor_joint_state
 {
 	byte unknown00[4];

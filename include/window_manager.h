@@ -60,9 +60,9 @@ bool __fastcall window_manager_has_any_screen();
    Queued screens stay queued. */
 void __fastcall window_manager_online_menu_close();
 
-/* Shows the dialog for a failed logon, unless it is open already, and leaves both sessions. keep_sessions
-   prevents leaving for an invalid user or an account needing attention. Does nothing while connecting
-   or connected. */
+/* Shows the dialog for a failed logon and leaves both sessions. It skips the dialog if the shared
+   dialog window already shows it or has it queued. keep_sessions prevents leaving for an invalid
+   user or an account needing attention. Does nothing while connecting or connected. */
 void __fastcall dialog_show_online_logon_error(long error, bool keep_sessions);
 
 /* Copies the selected online player record to the caller if a destination is supplied. */
@@ -181,7 +181,9 @@ void __fastcall window_manager_open_postgame_statistics(void);
 /* Frees each window's previous screen without waiting for its closing animation. */
 void __fastcall window_manager_release_previous_screens(void);
 
-/* Clears focus for null or sets it to a screen or a widget in the current or queued screen. */
+/* Sets the focus of a window or clears it for null. A screen can take focus directly.
+   Any other widget must belong to the current or queued screen. Otherwise the focus stays unchanged.
+   Requires a valid window. Use the shared slot for the priority dialog, keyboard and online menu. */
 void __fastcall window_manager_set_focused_widget(long channel, long index, c_ui_widget *widget);
 
 /* Returns true if the focused widget in a ready window accepts this controller's input.

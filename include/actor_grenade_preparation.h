@@ -8,7 +8,8 @@
 struct s_path_node_position;
 union point3f;
 
-/* Return true if the actor finds a clear low arc from its head and saves the throw.
+/* Return true if the actor finds a clear trajectory from its head and saves the throw.
+   Request the low arc for a ballistic throw. A throw without gravity uses straight aim.
    Test the first 90 percent of flight time.
    Obstacle traces ignore target_vehicle_index, or all vehicles if the thrower is riding.
    A separate test checks each segment for friendly bipeds.

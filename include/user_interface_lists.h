@@ -322,7 +322,8 @@ class c_saved_variant_menu : public c_ui_item_list
 public:
 	c_saved_variant_menu(word user_flags);
 
-	/* Commits pending edits and restores the last variant for a lobby selection. */
+	/* Fills the list and commits pending edits. For lobby selection, it focuses the last
+	   variant chosen if that variant still appears in the list. */
 	virtual void initialize();
 	/* Rebuilds the list when editing ends or the player confirms deletion of an unreadable variant. */
 	virtual void update_tree();
@@ -723,7 +724,7 @@ public:
 };
 
 /* The multiplayer pause menu always offers Quit, Settings and Handicap. Game rules can add Change Teams.
-   The leader can set privacy in a network game and end the game outside matchmaking. */
+   Players on the leader's console also get Squad Privacy in a network game and End Game outside matchmaking. */
 class c_mp_pause_game_list : public c_ui_item_list
 {
 public:
@@ -940,7 +941,8 @@ public:
 };
 
 /* Campaign loading waits for the map, a full progress bar and the pause after the menu music.
-   A load failure or an open dialog makes the screen request a return once. */
+   A load failure or a dialog that is open or queued on a dialog or submenu channel makes the screen
+   request a return once. */
 class c_campaign_loading_screen : public c_ui_screen
 {
 public:
@@ -955,7 +957,8 @@ public:
 
 	/* Only _campaign_loading_chosen_map starts the selected map. */
 	long loading_mode;
-	/* A load failure or an open dialog requests a return only once. */
+	/* Records whether the screen has already requested a return after a load failure
+	   or because a dialog is open or queued. */
 	bool has_requested_return;
 };
 

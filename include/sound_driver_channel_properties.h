@@ -51,9 +51,11 @@ enum e_channel_property_bit
 
 struct s_looping_channel_properties;
 
-/* A sound's filter, two oscillators and effect blocks for the sound processor. interpolation, normally the
-   scale of the source, places each filter and oscillator setting between its two bounds, and seed starts
-   their random changes. sound_driver_channels.cpp reads it as s_sound_channel_parameters. */
+/* Holds a sound's filter, two oscillators and effect blocks for the sound processor.
+   The driver uses interpolation, normally the source scale, to calculate each filter and
+   oscillator setting from two bounds. Values outside 0 to 1 extend past those bounds.
+   The driver then adds a fixed offset and a random variation. seed starts the random sequence.
+   sound_driver_channels.cpp reads this record as s_sound_channel_parameters. */
 struct s_looping_effect_playback
 {
 	dword seed;

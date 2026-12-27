@@ -129,8 +129,9 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_obje
 	}
 }
 
-/* The directions to try around the target's root, in order. The first axis points opposite the target's travel,
-   so the search begins behind the target, then goes to either side and along the diagonals. */
+/* The directions to try around the target's root, in order. The search starts opposite the root's
+   horizontal motion, then tries either side and the diagonals. Without horizontal motion, it starts
+   opposite the horizontal component of the root's forward axis, or its up axis if it faces steeply upward. */
 extern vector3f const g_player_teleport_offset_table[k_teleport_direction_count] =
 {
 	{1, 0, 0},

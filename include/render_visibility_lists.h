@@ -123,8 +123,9 @@ void __fastcall first_person_geometry_reset(void);
    at the root of the object's attachment chain. */
 bool __fastcall object_is_in_first_person_view(long object_index);
 
-/* Returns the cached first-person model count, or 1 if the object's model tag names a render model
-   and 0 otherwise. The second case requires a model tag. */
+/* Returns the number of render models for the object. With uses_first_person_models set, it returns
+   the cached first-person count. Otherwise the object must have a model tag. The count is 1 if
+   that tag names a render model and 0 otherwise. */
 short __fastcall object_get_render_model_count(long object_index, bool uses_first_person_models);
 
 /* Requests the selected model sections and returns true if all of them are loaded.
@@ -160,7 +161,8 @@ bool __fastcall light_allowed_in_view_mode(long index);
 
 /* Returns true if the light should be drawn and its shape is ready.
    A light bright enough and allowed in this view goes through shape preparation.
-   Preparation and the view size and cluster tests must all pass. A first-person camera light needs no cluster. */
+   Preparation and the view size and cluster tests must all pass. The cluster test accepts a light
+   outside all clusters if its tag sets both the first-person and camera-following flags. */
 bool __fastcall light_should_draw(long index, s_light_shape *shape);
 
 /* Returns the render queue for a visible part. The view group always uses the view queue.

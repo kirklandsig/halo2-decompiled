@@ -1,5 +1,5 @@
 /* The game in progress, from the map and its rules to the players, actors and objects in it.
-   The clock, cameras, controls, HUD, sound and network all share this state.
+   The clock, cameras, controls, heads-up display (HUD), sound and network all share this state.
    The global variables stand near the end, grouped by subject, from g_current_game on. The records they
    point to come first. The largest are s_current_game for the map and the rules of the game,
    s_multiplayer_match_state for a match and its scores, s_loaded_scenario for what the map places in the level
@@ -516,7 +516,7 @@ struct s_statborg_player
 	short kill_streak;
 	short kill_chain;
 	byte unknown16[2];
-	long last_kill_time;  /* Game tick of the last kill, or NONE after a reset. */
+	long last_kill_time;  /* Game tick of the last kill. Death sets it to NONE. Adding round scores to match totals sets it to zero. */
 };
 
 /* The match keeps one set of scores and kill counts per team. */
@@ -1288,8 +1288,9 @@ struct s_collision_material_entry
 
 enum { k_baked_lighting_bytes = 0x54 };
 
-/* Baked lighting for a placed object in the structure BSP. object_match_baked_lighting compares
-   the original BSP only for placement source zero. */
+/* Baked lighting for a placed object in the structure BSP. object_match_baked_lighting matches
+   the object type, placement source and placement ID. Only _placement_source_with_origin_bsp
+   (zero) also requires the BSP where the object began to match. */
 struct s_baked_lighting_entry
 {
 	dword placement_id;
@@ -2067,7 +2068,7 @@ struct s_ai_globals
 	s_ai_projectile_event_history projectile_history;
 	bool grenades_enabled;
 	byte unit_list_storage[0x364 - 0x341];  /* s_ai_unit_list starts its count one byte in. */
-	long last_spawned_index;  /* Last script selection for spawning, initially NONE.
+	long last_spawn_selection;  /* Last script selection for spawning, initially NONE.
 	   A counted request records the selection even if nothing spawns.
 	   ai_spawn_selection records the squad for a single starting location. */
 	short sight_check_cursor;  /* Low half of the last actor index checked. */
@@ -2493,7 +2494,7 @@ extern real const g_view_fallback_horizontal_fov;
 extern real const g_character_flight_rest_threshold;
 
 /* Returns the next assigned local user after index. NONE starts at the first user or signals the end.
-   This copy of players_next_active_local_player stays inline where the original inlines it. */
+   This copy of next_user_with_a_player stays inline where the original inlines it. */
 static inline long local_player_next_inline(long index)
 {
 	long result = NONE;

@@ -53,14 +53,14 @@ struct s_damage_event
 	real distance;
 	real distance_scale;
 	bool in_shield_bypass_radius;
-	byte unknown69[3];
+	byte unused_after_shield_bypass[3];
 	vector3f cone_direction;
 	real remaining_vitality;
 	c_surface_material_index material_index; /* This type starts at NONE to match the original. */
 	short shot_identifier;
 	void const *material_response;
 	byte attack_category; /* Six bits for the damage kind and two for its modifier. */
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 };
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, ignored_object_index, 0x18);

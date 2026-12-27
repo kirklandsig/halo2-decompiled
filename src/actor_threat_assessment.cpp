@@ -238,7 +238,7 @@ void actor_call_out_attacker(long actor_index)
 		{
 			s_prop_datum *node = prop_ref_get(index);
 			s_ai_prop *prop = prop_get(node->prop_index);
-			if (!prop->was_attacker_callout_requested && prop->is_hostile && prop->damage_dealt >= k_attacker_callout_damage)
+			if (!prop->was_attacker_callout_requested && prop->is_hostile && prop->damage_to_clump >= k_attacker_callout_damage)
 			{
 				s_prop_tracking_view *view = prop_view_get_from_node(node);
 				// Compare elapsed ticks directly with a multiple of seconds per tick.
@@ -1903,7 +1903,8 @@ void actor_assess_combat_situation(long actor_index)
 					continue;
 				bool visible = true;
 				long reference = actor_resolve_object_prop(unit_index, actor_index, false);
-				// Use whichever approach is stronger, on the ground or relative to the vehicle.
+				// Use whichever direction of movement points more directly toward the actor,
+// relative to the ground or to the vehicle. Speed does not affect the comparison.
 				vector3f velocity = unit->velocity;
 				vector3f relative;
 				vector3d_from_points3d(&vehicle->velocity.xyz, &unit->velocity.xyz, &relative);
@@ -1942,8 +1943,9 @@ void actor_assess_combat_situation(long actor_index)
 					}
 				}
 				// Losing interest ends attention immediately below two seconds of accumulated attention.
-				// Otherwise the loss counter must exceed four seconds. Moving away doubles its rate,
-				// and facing the actor at close range doubles the rate of attention gain.
+				// Otherwise the loss counter must exceed four seconds. It advances twice as fast
+				// if the chosen direction of movement points away from the actor.
+				// Facing the actor at close range doubles the rate of attention gain.
 				if (score > 0.0f)
 				{
 					if (other_slot_chosen(actor, player_slot))

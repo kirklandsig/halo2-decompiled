@@ -1,6 +1,8 @@
 /* A weapon turns the holder's input into shots, reloads and animations. It spends ammunition and builds
-   heat during its tick, then fires pending shots after objects move. s_weapon_firing_view covers
-   the shared part of the weapon object. The full s_weapon in weapons.cpp adds the animation state.
+   heat during its tick, then fires pending shots after objects move. A replayed network event
+   fires its pending shots immediately. s_weapon_firing_view covers the shared part of the weapon
+   object. The full s_weapon in weapons.cpp adds the graph, clip and playback time for the
+   holder's animation.
    The enumerations before it name its states and those of its magazines, triggers and barrels. */
 
 #ifndef WEAPONS_H
@@ -9,13 +11,14 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Two values of reload_style in the weapon tag. A shot can interrupt the first kind of reload, which loads
-   rounds in several stages. With the other, the overheat loop can start as the firing animation of the second
-   barrel ends. */
+/* Values of weapon_behavior_style in the weapon tag. A shot can interrupt a staged reload.
+   The other styles blend the displayed round count during a reload or start the overheat loop
+   when the second barrel's firing animation ends. */
 enum
 {
-	_reload_style_interruptible = 1,
-	_reload_style_second_barrel_overheat = 3
+	_weapon_style_interruptible_reload = 1,
+	_weapon_style_blend_ammo_display = 2,
+	_weapon_style_second_barrel_overheat = 3
 };
 
 /* A flag of status_flags. Until it is set, the model of a drawn weapon does not show that the battery is ready. */
@@ -226,7 +229,7 @@ struct s_weapon_firing_view
 	byte pull_baseline;
 	char pull_direction;
 	char trigger_hold_ticks;
-	byte barrel_accumulator;  /* both barrels advance the HUD cycle */
+	byte barrel_accumulator;  /* both barrels advance the heads-up display (HUD) cycle */
 	byte unknown176;
 	union
 	{
@@ -245,7 +248,9 @@ struct s_weapon_firing_view
 	byte unknown198[0x19e - 0x198];
 	short draw_delay_ticks;
 	byte unknown1a0[2];
-	short second_barrel_shot_count;
+	// A positive value makes the first barrel use the second barrel's projectile and
+	// multiplies the first barrel's projectile count. The first muzzle to use it clears it.
+	short second_barrel_projectile_multiplier;
 	s_barrel_state_view barrels[k_weapon_barrel_slots];
 	union
 	{
@@ -273,7 +278,7 @@ CHECK_OFFSET(s_weapon_firing_view, charged_output_fraction, 0x188);
 CHECK_OFFSET(s_weapon_firing_view, switch_value, 0x18c);
 CHECK_OFFSET(s_weapon_firing_view, target_object_index, 0x194);
 CHECK_OFFSET(s_weapon_firing_view, draw_delay_ticks, 0x19e);
-CHECK_OFFSET(s_weapon_firing_view, second_barrel_shot_count, 0x1a2);
+CHECK_OFFSET(s_weapon_firing_view, second_barrel_projectile_multiplier, 0x1a2);
 CHECK_OFFSET(s_weapon_firing_view, barrels, 0x1a4);
 CHECK_OFFSET(s_weapon_firing_view, triggers, 0x20c);
 CHECK_OFFSET(s_weapon_firing_view, primary_trigger_state, 0x20c);

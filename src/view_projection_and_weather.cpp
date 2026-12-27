@@ -160,8 +160,8 @@ struct s_render_camera_viewport : s_camera_storage
 {
 };
 
-// Writes the left, right, bottom and top edges of the rectangle that the projection shows on screen.
-// Always returns true. These coordinates are in clip space, with the origin at the center of safe_area.
+// Writes the left, right, bottom and top edges of the rectangle that the projection shows on screen
+// and always returns true. These coordinates are in clip space, with the origin at the center of safe_area.
 // The bottom and top of safe_area are at -1 and 1. The viewport aspect sets the horizontal scale.
 // Cropped and offset views and all views in the main menu scenario set the detail override.
 // This favors more detailed materials and textures.

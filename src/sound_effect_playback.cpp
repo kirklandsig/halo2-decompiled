@@ -15,6 +15,7 @@
 #include <string.h>
 #include "sound_effect_playback.h"
 #include "looping_sounds.h"
+#include "looping_sound_tag_lookup.h"
 #include "record_pool.h"
 #include "local_cameras.h"
 #include "sound_playback.h"
@@ -675,27 +676,6 @@ extern s_sound_source_callbacks const g_sound_effect_entry_callback_table =
 	NULL
 };
 
-/* A looping sound's controller, a c_synchronized_sound_group (looping_sounds.cpp). */
-struct s_effect_controller_view
-{
-	long unknown00;
-	long owner_handle;
-	byte unknown08[0x1c - 8];
-};
-
-/* The effect reads playback_state as char and only the low flag byte of s_looping_sound_datum
-   in looping_sound_tag_lookup.h. */
-struct s_effect_looping_view
-{
-	short salt;
-	char playback_state;	/* e_object_looping_sound_state */
-	byte unknown03;
-	byte loop_flags;	/* e_object_looping_sound_bit */
-	byte unknown05[0x18 - 5];
-};
-
-CHECK_SIZE(s_effect_controller_view, 0x1c);
-CHECK_SIZE(s_effect_looping_view, 0x18);
 CHECK_OFFSET(s_sound_play_state, gain, 0x94);
 
 /* what the effect of a looping sound reads from it */
@@ -713,9 +693,10 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	s_sound_effect *effect = sound_effect_get(effect_index);
 
 	// Effects without a synchronization group use the fallback controller.
-	s_effect_controller_view *controller = (s_effect_controller_view *)g_sound_playback_fallback_controller;
+	c_synchronized_sound_group *controller = (c_synchronized_sound_group *)g_sound_playback_fallback_controller;
 	if (effect->controller_index != NONE)
-		controller = &((s_effect_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data)[effect->controller_index & k_record_pool_index_mask];
+		controller = &((c_synchronized_sound_group *)((s_record_pool *)g_looping_sound_controllers)->data)
+			[effect->controller_index & k_record_pool_index_mask];
 	long controller_owner_key = controller->owner_handle;
 	s_sound_source_location location;
 	location.flags = 0;
@@ -725,9 +706,10 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	// A companion loop can follow the state and track selection of the parent loop.
 	if (effect->type == _sound_effect_of_looping_sound)
 	{
-		s_effect_looping_view *looping = &((s_effect_looping_view *)g_object_looping_sounds->data)[effect->sound_index & k_record_pool_index_mask];
+		s_looping_sound_datum *looping = &((s_looping_sound_datum *)g_object_looping_sounds->data)[effect->sound_index & k_record_pool_index_mask];
 		loop_snapshot.alternate = (bool)((looping->loop_flags >> _object_looping_sound_alternate_bit) & 1);
-		loop_snapshot.playback_state = looping->playback_state;
+		// The request table uses the state as a signed byte.
+		loop_snapshot.playback_state = (char)looping->playback_state;
 	}
 
 	s_sound_companion_event_group *definition = effect->definition;

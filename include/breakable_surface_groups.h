@@ -33,8 +33,9 @@ void breakable_surface_initialize_for_bsp(void);
 /* Releases the groups and clears their tables when the structure bsp is unloaded. */
 void breakable_surface_dispose_from_bsp(void);
 
-/* Checks that a collision surface exists, is breakable and carries the given number. instance_index is the
-   instance, or NONE for the structure itself. */
+/* Returns true if surface_index names an existing breakable collision surface whose intact bit
+   number is breakable_index. instance_index selects a placed copy of the geometry, or NONE for
+   the structure itself. */
 bool __fastcall breakable_surface_matches_index(long instance_index, long surface_index, long breakable_index);
 
 /* Returns the intact bits in the loaded structure's game state. NONE selects the structure's

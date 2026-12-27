@@ -53,7 +53,7 @@ bool __fastcall network_link_add_route(
 	c_packet_link *link, long connection_index, long local_sequence, s_network_address_and_port const *address);
 
 /* Discards all routes and closes the connections the loop visits.
-   Closing a connection moves the last route into its slot.
+   Closing a connection moves the last route into its slot unless the removed route is already last.
    The loop skips that replacement, so some connections can stay open. */
 void __fastcall network_link_close_connections(c_packet_link *link);
 

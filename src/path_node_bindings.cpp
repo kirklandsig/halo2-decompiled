@@ -586,7 +586,9 @@ real path_point_world_distance(s_path_node_position const *first, point3f const 
 	return (real)sqrt(distance_squared);
 }
 
-// Gets the vector in the world from the first path point to the second.
+// Gets the vector from the first path point to the second in world space.
+// If both points share a binding that fails, the vector stays in their stored coordinates.
+// If the bindings differ, each point whose conversion fails keeps its stored coordinates.
 // @retail 0x210be0
 void path_point_vector_between(s_path_node_position const *first, s_path_node_position const *second, vector3f *out)
 {
@@ -607,7 +609,8 @@ void path_point_vector_between(s_path_node_position const *first, s_path_node_po
 	}
 }
 
-// Gets the vector in the world from a world position to a path point.
+// Gets the vector from a world position to a path point in world space.
+// If the point cannot be converted, it subtracts the start position from the stored coordinates.
 // @retail 0x210c90
 void path_point_vector_from_world(point3f const *start, s_path_node_position const *end, vector3f *out)
 {

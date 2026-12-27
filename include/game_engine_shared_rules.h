@@ -232,7 +232,8 @@ real __fastcall game_engine_get_maximum_shield(long player_index, long limit_typ
 /* Finds the team designator of the map that a team was given, or -1. */
 short __fastcall game_engine_find_team_designator(long team);
 
-/* Returns true if a connected player who has not left belongs to a team and has a unit or can respawn.
+/* Returns true if a connected player who has not left has a team number and either has a unit or can respawn.
+   In an individual game the player's slot serves as the team number.
    A player without a unit needs a life left and no respawn hold. The countdown can still be running. */
 bool __fastcall game_engine_player_is_in_play(long player_index);
 
@@ -262,8 +263,8 @@ bool __fastcall game_engine_is_active(void);
 /* Requests an e_match_round_state transition. Distributed clients leave this to the host. */
 void __fastcall game_engine_request_round_state(long request);
 
-/* Tells whether the game options give a player the motion sensor, with an option of its own for
-   juggernauts. */
+/* Returns true if the player has a motion sensor or no multiplayer engine is selected.
+   Juggernauts have their own motion sensor option. */
 bool __fastcall game_engine_player_has_motion_sensor(long player_index);
 
 /* Unlinks the object from its placement. Distributed clients clear only the object's link.
@@ -292,7 +293,8 @@ void __fastcall game_engine_on_objective_picked_up(long object_index, long unit_
 /* Records that nobody holds an objective item any more and tells the engine who dropped it. */
 void __fastcall game_engine_on_objective_dropped(long object_index, long unit_index);
 
-/* Tells whether a player has shields by the game options, which can give them to juggernauts alone. */
+/* Returns true if the options give the player shields, no engine is selected or player_index is NONE.
+   The options can give shields to juggernauts alone. */
 bool __fastcall game_engine_player_has_shields(long player_index);
 
 /* Draws objective markers for the player in the current view, if any. */
@@ -378,8 +380,9 @@ void __fastcall game_engine_on_vehicle_boarded(long unit_index, long vehicle_ind
    can spawn only on the matching slot in a 32-tick cycle. Returns true without a multiplayer engine. */
 bool __fastcall game_engine_update_player_respawn(long player_index);
 
-/* Ends a round when only one of several sides survives or none remain. If too few sides still have
-   players, the game ends too. */
+/* Ends a round when only one of several sides survives or none remain. A side is a team or,
+   in an individual game, a player. The same test ends the whole game if too few sides still
+   have players who have not left, counting even players who are out of lives. */
 void __fastcall game_engine_check_round_survivors(void);
 
 /* Updates the teams after a known player came back, tells the engine and announces it. */
@@ -403,7 +406,8 @@ void __fastcall game_engine_update_respawn_holds(void);
    The join announcement plays only after the first second of the game. */
 void __fastcall game_engine_on_player_joined(dword player_index);
 
-/* Writes the local player's status text and returns true when it writes a message.
+/* Formats the local player's status text and returns true if it selects a message to format.
+   A missing translation can leave the text empty even when the function returns true.
    The text can be a notice during play, a waiting message or the end-of-round or game message.
    size counts wide characters. During play suppress_score hides standings.
    Returns false if no message is selected, if the notice lacks a definition or text handle,
@@ -451,8 +455,9 @@ void __fastcall game_engine_update_round_clock();
    ordinary timer and stay if a player approaches or the game type refuses removal. */
 void __fastcall game_engine_remove_abandoned_objects(void);
 
-/* Reacts to a new state of the round (e_match_round_state). On entry to play, records the starting tick and resets
-   player life timers. On entry to the waiting state, clears the map. */
+/* Records the starting tick and resets player life timers on entry to play, or clears the map
+   on entry to the waiting state. round_state is an e_match_round_state.
+   King of the Hill also calls the engine's prepare_round on entry to play. */
 void __fastcall game_engine_on_round_state_changed(long round_state);
 
 /* Sets up the clock, map, respawns, items and scores for the round, then tells the engine. */

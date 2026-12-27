@@ -442,6 +442,8 @@ bool collision_trace_cylinder(
 // Returns true if the segment hits the prism and writes the fraction at first contact to hit_fraction.
 // A start inside gives zero. If the displacement along the normal has magnitude below 0.0001,
 // the start must be on or above the base and strictly below the outer face.
+// If the 2D cross product of the projected displacement and an edge has magnitude below 0.0001,
+// the test treats them as parallel. The projected start must then lie on or to the left of that edge.
 // Even a side hit gives the plane of the outer face.
 // @retail 0x2466b0
 bool collision_trace_prism(

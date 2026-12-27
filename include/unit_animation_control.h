@@ -163,9 +163,9 @@ bool __stdcall unit_animation_base_change(
 	long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool force,
 	long flags);
 
-/* Returns true if the name matches an action overlay or the base animation.
-   Stops the first matching overlay. If only the base matches, requests the default set.
-   A failed request still counts as a match. */
+/* Returns true if the name matches an action overlay or the requested set of a base clip.
+   The graph can supply a different set. Stops the first matching overlay.
+   If only the base matches, requests the default set. A failed request still counts as a match. */
 bool __fastcall unit_animation_stop_name(long unit_index, long name);
 
 /* Returns true if the named overlay starts, the current base request already has that name,
@@ -239,9 +239,9 @@ bool __fastcall unit_dialogue_react_to_damage(
    the unit acts it out and no lesser line starts over it. */
 void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, long playing_sound_index);
 
-/* Turns the unit's two eye nodes toward the point it was told to look at, or toward the camera of the
-   first local player if the unit's eyes follow the player. node_mask, which may be null, holds a bit
-   for each node to compute. */
+/* Turns each available eye toward the requested point or, if the unit follows the player,
+   toward the first active local player's camera. An explicit point takes precedence.
+   node_mask, which may be null, holds a bit for each node to compute. */
 void __fastcall unit_eyes_look_at_target(
 	long unit_index, dword const *node_mask, long node_count, transform4x3f *nodes);
 
@@ -251,9 +251,9 @@ void __fastcall unit_dialogue_spoken_line_advance(long unit_index);
 
 /* Advances the unit's animations one tick and returns true if a channel, fade or layer reports activity.
    Changes to the requested mode and set where allowed. The layout of animation_request is described
-   at k_animation_request_words. Only an explicit set makes the allow_idle byte count. It permits a
-   return to idle during a turn, opening, closing or squad spawn. The end of a death on the ground
-   can delete the unit. */
+   at k_animation_request_words. The allow_idle byte counts when the set is neither zero nor NONE,
+   including when it is _string_id_current. It permits a return to idle during a turn, opening,
+   closing or squad spawn. The end of a death on the ground can delete the unit. */
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request);
 
 /* Returns true if a hit starts an indexed flinch or death clip or the unit accepts the base set.

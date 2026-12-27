@@ -111,7 +111,8 @@ struct s_bitmap_data
 	byte level_bias; /* in hundredths of a level */
 	byte cache_format;
 	byte unknown18[4];
-	long data_offsets[s_bitmap_element::k_bitmap_level_count]; /* where the levels are in the map files, or NONE */
+	// Each location packs the map into the top two bits and the byte offset into the rest. NONE skips a level.
+	long data_locations[s_bitmap_element::k_bitmap_level_count];
 	long block_indices[s_bitmap_element::k_bitmap_level_count]; /* the entries of the levels in the cache, or NONE */
 	long level_sizes[s_bitmap_element::k_bitmap_level_count];
 	long level_addresses[s_bitmap_element::k_bitmap_level_count + 1]; /* the read of the extra slot is discarded */
@@ -940,7 +941,7 @@ long texture_cache_bitmap_level(s_bitmap_data const *bitmap, real scale)
 
 	for (long i = 0; i < s_bitmap_element::k_bitmap_level_count; i++)
 	{
-		if (bitmap->data_offsets[i] != NONE)
+		if (bitmap->data_locations[i] != NONE)
 		{
 			long size = bitmap->level_sizes[i];
 
@@ -1138,11 +1139,11 @@ bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool
 		long read_size = bitmap_data->level_sizes[level];
 		if (read_size & (k_cache_file_sector_size - 1))
 			read_size = (read_size | (k_cache_file_sector_size - 1)) + 1;
-		long data_offset = bitmap_data->data_offsets[level];
+		long data_location = bitmap_data->data_locations[level];
 		/* This value is not used. It is read to match the original's code. */
 		volatile long unused_level_address = bitmap_data->level_addresses[s_bitmap_element::k_bitmap_level_count];
 
-		entry->read_task_index = cache_file_queue_location_read(data_offset, read_size, (void *)address,
+		entry->read_task_index = cache_file_queue_location_read(data_location, read_size, (void *)address,
 			NULL, &entry->resident, _async_category_textures, priority);
 		entry->read_priority = priority;
 		g_texture_cache_frame_load_count++;
@@ -1165,7 +1166,7 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level,
 
 	if (request && (wait || priority > k_texture_read_priority_usual || !too_many_loads))
 	{
-		if (bitmap->data_offsets[level] != NONE && bitmap->level_sizes[level] &&
+		if (bitmap->data_locations[level] != NONE && bitmap->level_sizes[level] &&
 			(level == _bitmap_level_full || bitmap->level_sizes[level] > k_reduced_level_size_cutoff))
 		{
 			if (bitmap->block_indices[level] == NONE)
@@ -1219,7 +1220,7 @@ bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 	bool result = true;
 	for (long level = 0; level < s_bitmap_element::k_bitmap_level_count; level++)
 	{
-		if (bitmap->data_offsets[level] != NONE && bitmap->level_sizes[level] &&
+		if (bitmap->data_locations[level] != NONE && bitmap->level_sizes[level] &&
 			(level == _bitmap_level_full || bitmap->level_sizes[level] > k_reduced_level_size_cutoff))
 		{
 			bool waited;

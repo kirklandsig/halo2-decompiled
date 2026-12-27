@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The scenario's interpolators, called ramps here. Each moves a named value from a start to a target over time.
 // A tag function is the curve stored in the map that turns the raw value into the ramp's output.
-// A ramp can feed its value into another ramp or scale another's output.
+// A ramp can supply input to another ramp. It can also multiply the fraction that another
+// ramp's curve gives before that fraction is mapped to the scalar output range.
 // Scripts start ramps with interpolator_start. The game advances them in interpolators_update
 // on frames with positive elapsed game time.
 // Successful lookups, even reads, select the next ramp to toggle.
@@ -47,12 +48,12 @@ real __stdcall interpolator_evaluate(long index, real input)
 			if (((s_scenario_interpolators_view *)g_scenario)->interpolators[scale_index].scale_index == NONE)
 			{
 				s_tag_data *function_data = &definition->function;
-				real output = tag_function_evaluate_fraction(function_data, input, 0.0f);
+				real fraction = tag_function_evaluate_fraction(function_data, input, 0.0f);
 				s_interpolator_state *scale_state = &globals->states[definition->scale_index];
 				real scale = 0.0f;
 				if (scale_state)
 					scale = interpolator_evaluate(definition->scale_index, scale_state->value);
-				result = scale * output;
+				result = scale * fraction;
 				// Reading s_function_data::header through the generic address keeps the
 				// register allocation around the recursive call.
 				s_function_header const *header = (s_function_header const *)function_data->address;

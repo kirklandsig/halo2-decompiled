@@ -107,7 +107,7 @@ public:
 	virtual void initialize(void *settings, void *buffers, bool rear) = 0;
 	virtual void dispose() = 0;	/* empty in c_sound_effects */
 	/* Sets the reverb, obstruction and occlusion (which the device calls I3DL2) and the filter of the sends. */
-	virtual void set_i3dl2(void *parameters, long unused) = 0;
+	virtual void set_i3dl2(void *parameters, long unused_surround) = 0;
 };
 
 /* The whole state of the driver. It groups channels by stream type (mono, stereo or WMA). The effect sends

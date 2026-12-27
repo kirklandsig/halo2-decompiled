@@ -193,7 +193,8 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_charact
 		bool on_left_circle = side == _left_circle;
 		real center_distance = point2d_distance(&destination, circle_center);
 
-		// Use quarter turns when the waypoint is too close for a tangent.
+		// Use quarter turns when the distance from the circle center to the waypoint
+		// falls below the configured minimum for tangent turns.
 		if (center_distance < settings->minimum_tangent_distance)
 		{
 			g_actor_vehicle_turn_candidates[g_actor_vehicle_turn_candidate_count].arc_angle = k_half_pi;
@@ -364,6 +365,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	}
 	real clearance = settings->clearance_radius;
 
+	// A binding ties a sector to a moving object, so its path can turn with the object.
 	// Sector traces use path coordinates. Obstacle tests use world coordinates.
 	// Read actor->path_location.sector_index by byte displacement to keep the point
 	// address calculation after the binding lookup.
@@ -436,7 +438,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 			&trace_direction.xy, (point2f *)&right_point);
 		right_point.z = path_position->z;
 
-		// All three points advance by up to 45 degrees per step. The last step ends at the exit.
+		// The center and each unblocked side advance by up to 45 degrees per step.
+		// The last planned step ends at the exit.
 		short step_count = (short)ceil(fabs(turn->arc_angle) * k_turn_steps_per_radian);
 		real angle_cosine;
 		point2f rotated;

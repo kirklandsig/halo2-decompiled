@@ -72,8 +72,10 @@ static __forceinline void replication_node_get_priority(c_replication_event_chan
 }
 
 // Lists the events that this machine still needs and that have positive priority, as s_replication_event_candidate
-// in entries. Returns their number, at most max_count. An event already in flight is left out: a bit in
-// in_flight_mask means that a packet carries it and the delivery is still open. Also drops expired events.
+// in entries. Returns their number, at most max_count. Skips events already in flight. A bit in in_flight_mask
+// means that a packet carries the event and delivery is still open.
+// Drops expired events for this machine. An event can delay deletion of the entities it names.
+// The last recipient to finish with the event releases those holds and removes it from the queue.
 // @retail 0x970b0
 long c_replication_event_channel::list_candidates(long observers, long max_count, void *entries)
 {

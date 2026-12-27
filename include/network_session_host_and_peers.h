@@ -131,7 +131,9 @@ bool __fastcall network_session_host_seek_successor(c_network_game_session *sess
 bool __fastcall network_session_host_set_player_properties(
 	c_network_game_session *session, long player_index, const byte *properties);
 
-/* Returns true only while disbanding or in either stage of host handoff, even if this machine plans to stay. */
+/* Returns true while the host disbands the session, searches for a successor or waits for peers
+   to confirm it as the new host. The last state can follow a handoff or an election.
+   The host can plan to stay in the session. */
 bool __fastcall network_session_is_ending_or_moving(c_network_game_session *session);
 
 /* Returns the live session's language, or this machine's own without a live session. */
@@ -307,7 +309,8 @@ void __fastcall network_session_handle_join_abort_reply(
 
 /* Handles a departure request and returns true if the host acknowledges it and removes the member.
    The host then notifies the listener if there is one. While disbanding or changing hosts,
-   it keeps the roster and returns false. If the chosen successor leaves, the search starts again. */
+   it keeps the roster and returns false. The outgoing host restarts its search if its chosen
+   successor asks to leave. The new host records departures until it finishes the transition. */
 bool __fastcall network_session_member_leave(c_network_game_session *session, long member_index);
 
 /* Handles a settings request and returns true if the live host recognizes the remote sender and rejects

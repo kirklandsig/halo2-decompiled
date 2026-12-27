@@ -59,8 +59,9 @@ enum e_light_projection_mode
 	_light_depth_from_light = 2,
 };
 
-/* The projection mode for a switch. The original tests for _light_depth_from_near_plane alone and takes any other mode for
-   the second. Another compiler may drop a mode without a case. */
+/* Gives the switch its projection mode. On the PC, it maps every value except _light_depth_from_near_plane
+   to _light_depth_from_light. On the console, it passes the value through. The original tests only for
+   _light_depth_from_near_plane. Another compiler may drop a mode without a case. */
 #define LIGHT_DEPTH_MODE(mode) PORT_OR_CONSOLE( \
 	(int)((mode) == _light_depth_from_near_plane ? _light_depth_from_near_plane : _light_depth_from_light), mode)
 
@@ -264,7 +265,7 @@ struct s_light_projection_constants
 	real primary_red;
 	real primary_green;
 	real primary_blue;
-	real unknown6c;  /* fills up the row of four numbers */
+	real primary_color_padding;  /* fills up the row of four numbers */
 	real secondary_red;
 	real secondary_green;
 	real secondary_blue;

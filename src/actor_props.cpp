@@ -556,7 +556,7 @@ void prop_view_initialize(s_prop_tracking_view *view)
 	view->visibility = _perception_blocked;
 	view->last_position_visibility = _perception_blocked;
 	view->enemy_attention = 0.f;
-	view->weighted_damage_taken = 0.f;
+	view->weighted_damage_from_prop = 0.f;
 	view->unused_tracking_value = 0.f;
 	view->strength_advantage = 0.f;
 	view->has_remembered_position = false;
@@ -842,7 +842,8 @@ bool prop_is_marked_unreachable(long prop_ref_index)
 // @retail 0x25da00
 bool prop_is_last_position_checked(s_prop_node_view *node)
 {
-	// The tracking lookup takes the full reference behind the node view.
+	// The full reference supplies tracking_index for the original inline lookup.
+	// prop_node_view goes through prop_view_get_from_node.
 	s_prop_datum *datum = (s_prop_datum *)node;
 
 	if (node->state >= _prop_remembered)
@@ -1317,7 +1318,7 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 // Rates how well the actor sees a prop, from 0 (not at all) to 3.
 // perception_mode is the line-of-sight rating. Full sight allows all scores.
 // Limited sight caps the score at 1. A blocked view gives 0.
-// An actor in a blind squad, in activity mode 1 (low) or with suppressed perception sees nothing.
+// An actor sees nothing if it is blind, its squad is blind or its activity mode is 1 (low).
 // Camouflage above 0.05 for a player or 0.8 for others hides an enemy at any distance
 // and a friendly player beyond 4 units.
 // Only enemies and projectiles can require a facing test. Skip it for a prop the actor

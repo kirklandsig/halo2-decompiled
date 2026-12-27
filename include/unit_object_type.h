@@ -462,16 +462,18 @@ bool __stdcall units_find_attacking_or_dying(long *unit_index_out);
    slot 0 for NONE. Return NONE if none fits. A mode_name of NONE uses the seat label or current animation mode. */
 short __stdcall unit_find_next_weapon_slot(long unit_index, long mode_name, short slot, short direction);
 
-/* Clears references to the removed object in the crew, inventory, replicated seat and action data. If the
-   first hand is empty, selects another weapon for it. */
+/* Clear references to the removed object in the crew, inventory, replicated seat and action data.
+   If the primary hand is empty, set its desired slot to the next eligible weapon or NONE.
+   The weapon switch takes place separately. */
 void __stdcall unit_on_object_removed(long unit_index, long object_index);
 
 /* Show on the bodies of the unit and its gunner how the weapon fires, chambers a round or charges. Ignore
    stowed weapons. */
 void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, long weapon_state);
 
-/* Drop a weapon. Requests the drop of a held one and removes a stowed one directly. Set select_next to draw
-   another weapon in its place, which a drop from the offhand ignores. */
+/* Drop a weapon from the unit's inventory. The caller must supply a weapon in one of the unit's slots.
+   Request the drop of a held weapon and remove a stowed weapon directly. Set select_next to draw
+   another weapon in its place. The offhand ignores select_next. */
 void __fastcall unit_drop_weapon(long unit_index, long weapon_index, bool select_next);
 
 /* Return true if the center of mass of the object's outermost parent lies inside solid world geometry.

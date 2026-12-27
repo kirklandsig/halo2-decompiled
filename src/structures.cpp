@@ -62,9 +62,8 @@ static __forceinline bool structure_lightmap_available()
 bool lightmap_triangle_from_collision(s_collision_test_result const *collision, void *triangle_address)
 {
 	bool result = false;
-	// Both searches pass a byte buffer to the tracer as an s_collision_test_result.
-	byte local_collision[sizeof(s_collision_test_result)];
-	((s_collision_test_result *)local_collision)->material_type = NONE;
+	s_collision_trace_buffer local_collision;
+	local_collision.result.material_type = NONE;
 	if (!structure_lightmap_available())
 		return false;
 	s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)triangle_address;
@@ -86,8 +85,8 @@ bool lightmap_triangle_from_collision(s_collision_test_result const *collision, 
 			if (!(excluded | found))
 			{
 				search_level_geometry = collision_trace_line(k_collision_level_geometry_skip_surface_bit_1_mask,
-					&collision->point, g_real_math_down3d, NONE, NONE, (s_collision_test_result *)local_collision);
-				collision = (s_collision_test_result const *)local_collision;
+					&collision->point, g_real_math_down3d, NONE, NONE, &local_collision.result);
+				collision = &local_collision.result;
 			}
 		}
 		else
@@ -328,11 +327,11 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			collision->bsp_key);
 		s_render_model_section_triangles *section_triangles = &model->section_triangles[triangle->section_index];
 		// The node list follows the draw geometry at the start of the cached section.
-		s_render_model_section_geometry *section_mesh = (s_render_model_section_geometry *)section->geometry;
-		long node_count = section_mesh->node_count;
+		s_draw_geometry *section_mesh = section->geometry;
+		long node_count = ((s_render_model_section_geometry *)section_mesh)->node_count;
 		if (node_count <= 0)
 			goto done;
-		byte *nodes = section_mesh->nodes;
+		byte *nodes = ((s_render_model_section_geometry *)section_mesh)->nodes;
 		long section_node_index = NONE;
 		for (long node = 0; node < node_count; ++node)
 		{
@@ -363,14 +362,14 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			s_bsp3d_node *bsp_nodes = bsp->nodes;
 			if ((word)bsp_nodes[bsp_node].plane != (collision->bsp_surface_reference[_bsp_link_to_plane] & k_bsp3d_plane_index_mask))
 				continue;
-			section_mesh = (s_render_model_section_geometry *)section->geometry;
-			word *indices = section_mesh->geometry.indices + reference->first_index;
+			section_mesh = section->geometry;
+			word *indices = section_mesh->indices + reference->first_index;
 			point3f vertices[k_triangle_vertex_count];
 			long vertex_node;
 			long vertex = 0;
 			do
 			{
-				render_model_read_vertex_position(&section_mesh->geometry, indices[vertex],
+				render_model_read_vertex_position(section_mesh, indices[vertex],
 					bounds, &vertices[vertex], &vertex_node);
 				++vertex;
 			} while (vertex < k_triangle_vertex_count);
@@ -381,7 +380,8 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 				// The original searches while first_index is still NONE, so no part matches and part_index stays 0.
 				triangle->part_index = 0;
 				result = true;
-				s_draw_geometry const *mesh_geometry = &section_mesh->geometry;
+				// The part search keeps its own pointer to the same geometry in the original.
+				s_draw_geometry const *mesh_geometry = section_mesh;
 				for (long part = 0; part < mesh_geometry->part_count; ++part)
 				{
 					s_geometry_part_range const *part_range = &mesh_geometry->parts[part];
@@ -415,9 +415,9 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 {
 	s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)triangle_address;
 	long flags;
-	long attempts;
-	byte collision[sizeof(s_collision_test_result)];
-	((s_collision_test_result *)collision)->material_type = NONE;
+	long two_sided_misses;
+	s_collision_trace_buffer collision;
+	collision.result.material_type = NONE;
 	bool result = false;
 	*probe = *point;
 	flags = include_objects ? k_collision_lightmap_objects_mask : k_collision_lightmap_scenery_machines_mask;
@@ -426,15 +426,16 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 	triangle->cluster_index = NONE;
 	triangle->instance_index = NONE;
 	triangle->object_index = NONE;
-	attempts = 0;
+	two_sided_misses = 0;
 	bool retry;
 	// Trace along the line and take the triangle of the level or of a render model at each hit.
 	do
 	{
 		retry = false;
 		if (!collision_trace_line(flags, probe, displacement, ignore_object_index, NONE,
-			(s_collision_test_result *)collision)) break;
-		long object_index = ((s_collision_test_result *)collision)->struck_object_index;
+			&collision.result))
+			break;
+		long object_index = collision.result.struck_object_index;
 		bool search_level_geometry = true;
 		if (object_index != NONE)
 		{
@@ -453,19 +454,20 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 					// Retry from the same start, ignoring objects for this and later attempts.
 					flags = k_collision_level_geometry_skip_surface_bit_1_mask;
 					search_level_geometry = collision_trace_line(flags, probe, displacement, NONE, NONE,
-						(s_collision_test_result *)collision);
+						&collision.result);
 				}
 			}
 			else
-				result = render_model_get_lightmap_triangle((s_collision_test_result *)collision,
+				result = render_model_get_lightmap_triangle(&collision.result,
 					triangle->render_model_index, triangle);
 		}
 		if (search_level_geometry)
-			result = structure_get_lightmap_triangle((s_collision_test_result *)collision, triangle);
+			result = structure_get_lightmap_triangle(&collision.result, triangle);
 
 		// Each advance needs a new two-sided hit without a triangle. The whole search allows two advances.
-		if (!result && (((s_collision_test_result *)collision)->bsp_surface_flags[0] & k_surface_two_sided_flag) &&
-			++attempts < k_lightmap_trace_limit)
+		// Slot 0 is _collision_bsp_flags_surface in collision_queries.cpp. Slot 1 is the breakable index.
+		if (!result && (collision.result.bsp_surface_flags[0] & k_surface_two_sided_flag) &&
+			++two_sided_misses < k_lightmap_trace_limit)
 		{
 			probe->x += displacement->i * k_lightmap_trace_step;
 			probe->y += displacement->j * k_lightmap_trace_step;

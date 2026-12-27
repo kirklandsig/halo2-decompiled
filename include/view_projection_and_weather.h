@@ -92,7 +92,9 @@ void __fastcall layered_fog_update(void);
    portal_distance is the distance in world units to the nearest portal plane that leads straight from the camera's
    cluster to a visible cluster with this weather. It is -1 if the camera's cluster has this weather itself.
    It is k_weather_out_of_reach (render_lights_shadows_sky.cpp) if no such portal connects the clusters.
-   Points within 0.2 units of the camera fade as they approach it if they do not wrap around the box.
+   For points that the update does not mark as wrapped, the fade uses the distance from the camera
+   after removing whole box widths and heights from the camera-space coordinates. This can leave
+   the world position unchanged. Points fade as that distance falls below 0.2 units.
    A positive portal distance reduces their opacity further. */
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance);
 

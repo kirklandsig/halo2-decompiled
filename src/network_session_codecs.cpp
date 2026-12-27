@@ -494,9 +494,10 @@ CHECK_OFFSET(s_player_message_properties, team, offsetof(s_player_properties, te
 CHECK_OFFSET(s_player_message_properties, handicap, offsetof(s_player_properties, handicap));
 CHECK_OFFSET(s_player_message_properties, hopper_rating, offsetof(s_player_properties, hopper_rating));
 
-// Reads a player's properties from the bit stream and returns true if the length of the name, the appearance,
-// the team and the access level are valid. An absent clan ID clears both the ID and the clan name.
-// Missing playlist and rating values become NONE. The enclosing message checks for stream overflow.
+// Reads a player's properties and returns true if the stored name fits and the appearance, team
+// and access level are valid. A missing name terminator truncates the name and sets the stream error.
+// The enclosing message checks for that error and for stream overflow.
+// An absent clan ID clears both the ID and the clan name. Missing playlist and rating values become NONE.
 // @retail 0x7ca70
 byte player_properties_decode(s_bitstream *stream, void *destination)
 {

@@ -1249,8 +1249,8 @@ bool c_game_engine_markers::accepts_selector(long selector)
 	return result;
 }
 
-// Tells whether the rules give a carrier a bonus: camouflage, extra damage or damage resistance.
-// The general rules decide for other players.
+// Returns true if the player has the requested bonus. The carrier settings govern camouflage,
+// extra damage and damage resistance for carriers. The general rules decide for other players.
 // @retail 0x242010
 bool c_game_engine_markers::player_has_bonus(long player_index, long bonus_type)
 {
@@ -1471,14 +1471,14 @@ struct s_bomb_damage_event_view
 	real distance;
 	real distance_scale;
 	bool in_shield_bypass_radius;
-	byte unknown69[3];
+	byte unused_after_shield_bypass[3];
 	vector3f cone_direction;
 	real remaining_vitality;
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
 	byte attack_category;
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 };
 #undef s_bomb_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
@@ -2240,7 +2240,7 @@ void __stdcall ctf_objective_update(long object_index)
 		{
 			bool is_held = entry->carrier_player_index != NONE;
 			bool is_dropped = !is_held && (g_ctf_objective_table->flags[slot_index] & k_ctf_slot_away_from_home_flag);
-			for (long user_index = players_first_active_local_player(); user_index != NONE;
+			for (long user_index = first_user_with_a_player(); user_index != NONE;
 				user_index = players_next_occupied_local_slot(user_index))
 			{
 				long player_index = user_index == NONE ? NONE : g_local_player_assignments->entries[user_index];
@@ -2258,8 +2258,8 @@ void __stdcall ctf_objective_update(long object_index)
 			long target_team = assault_get_bomb_target_team(object_index);
 			if (target_team != NONE)
 			{
-				for (long target_user_index = players_first_active_local_player(); target_user_index != NONE;
-					target_user_index = players_next_active_local_player(target_user_index))
+				for (long target_user_index = first_user_with_a_player(); target_user_index != NONE;
+					target_user_index = next_user_with_a_player(target_user_index))
 				{
 					long target_player_index = target_user_index == NONE ? NONE : g_local_player_assignments->entries[target_user_index];
 					if (target_player_index != NONE && ctf_player_get(target_player_index)->team == target_team)

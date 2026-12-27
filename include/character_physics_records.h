@@ -194,7 +194,7 @@ struct s_biped_movement_input
 	short animation_graph_index;
 	short animation_index;
 	long support_component_index;
-	transform4x3f matrix; /* support's transform at the last contact */
+	transform4x3f matrix; /* Last transform saved for a platform or supporting body. */
 	vector3f support_normal;
 	real stun_fraction; /* fraction of stun recovery remaining */
 	vector3f direction; /* forward axis used to convert walking input to world motion */
@@ -222,7 +222,8 @@ struct s_biped_movement_input
 	real acceleration; /* acceleration limit in world units per second squared */
 	union
 	{
-		long direct_acceleration_bits; /* Copied as a 32-bit integer from the player settings. */
+		long direct_acceleration_bits; /* Limits horizontal acceleration in the air for walkers and ragdolls.
+		                                  Walking copies the value as a 32-bit integer from the player settings. */
 		real direct_acceleration;
 	};
 	c_shape_kind_view *requested_shape; /* NULL skips the standing test */

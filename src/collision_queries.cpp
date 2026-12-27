@@ -279,17 +279,17 @@ word collision_object_flags(long object_index)
 }
 
 // Tells whether a point lies inside the collision model of an object, of its children or of the objects that
-// follow it in the list. skip_test leaves out the flag, ignored object and bounding sphere tests, for those
-// that follow too.
+// follow it in the list. skip_object_filters_and_bounds bypasses the flag, ignored object and sphere
+// tests for this object and its siblings. Children still go through all three tests.
 // @retail 0x168e20
-bool __stdcall collision_point_inside_objects(long object_index, bool skip_test, dword flags,
+bool __stdcall collision_point_inside_objects(long object_index, bool skip_object_filters_and_bounds, dword flags,
 	point3f const *point, long ignore_object_index, long other_ignored_object_index)
 {
 	do
 	{
 		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 		s_collision_object *object = header->object;
-		if (!skip_test)
+		if (!skip_object_filters_and_bounds)
 		{
 			if (!collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index))
 				goto next;
@@ -472,11 +472,12 @@ void collision_result_set_surface(s_collision_result_surface_view *result, s_col
 
 // Returns true if the line hits an object in this list or its children nearer than the hit in result.
 // Each nearer hit replaces the previous one. The material comes from the object's model.
-// When skip_test is true, the whole list skips the object filters and bounding sphere tests.
+// With skip_object_filters_and_bounds, each sibling goes straight to the model test.
 // Recursive calls for children still run both tests.
 // @retail 0x169510
-bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, dword flags, dword test_flags, point3f const *point,
-	vector3f const *vector, long ignore_object_index, long other_ignored_object_index, s_collision_test_result *result)
+bool __stdcall collision_trace_object_chain(long object_index, bool skip_object_filters_and_bounds, dword flags,
+	dword test_flags, point3f const *point, vector3f const *vector, long ignore_object_index,
+	long other_ignored_object_index, s_collision_test_result *result)
 {
 	bool found = false;
 	s_collision_model_lookup lookup;
@@ -488,8 +489,9 @@ bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, d
 		s_collision_object *object = header->object;
 		// The original keeps a second pointer for the child and sibling links.
 		s_collision_object *saved_object = object;
-		if (skip_test || (collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index) &&
-			segment_intersects_sphere(point, vector, &object->center, object->radius)))
+		if (skip_object_filters_and_bounds ||
+			(collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index) &&
+				segment_intersects_sphere(point, vector, &object->center, object->radius)))
 		{
 			s_collision_model_lookup *lookup_pointer = &lookup;
 			if (lookup_pointer->initialize(object_index) &&
@@ -871,7 +873,8 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 				}
 				if (flags & k_collision_with_objects_flag)
 				{
-					// Test an object once even when it spans several clusters.
+					// Skip repeated object entries in the cluster lists. The walks through
+					// siblings and children do not check these marks.
 					s_object_cluster_reference *reference = NULL;
 					word object_flags = collision_flags_to_object_flags(flags);
 					word type_mask = (word)(((dword)flags >> k_collision_biped_bit) & k_object_all_types_mask);
@@ -1220,7 +1223,8 @@ bool collision_trace_instance(long instance_index, dword flags, dword test_flags
 }
 
 // Adds nearby collision shapes from this object, its following siblings and their children.
-// Once the object's bounding sphere overlaps the search sphere, a biped supplies its whole capsule.
+// Once the bounding spheres overlap, the query tries to add the biped's whole capsule.
+// It skips each sphere or cylinder that has no room in its array.
 // Vehicles, scenery, machines, controls and crates supply only the parts of their collision models
 // that the search sphere touches. height and thickness are as in collision_gather_instance_shapes.
 // @retail 0x16a280
@@ -1324,7 +1328,7 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 	real radius, long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes)
 {
 	// This view clears the three entries of shapes->counts with one record assignment.
-	s_shape_counts *counts = (s_shape_counts *)shapes;
+	s_shape_counts *counts = (s_shape_counts *)shapes->counts;
 	*counts = s_shape_counts();
 	dword test_world = flags & k_collision_level_flag;
 	byte query_requested = test_world;
@@ -1334,6 +1338,8 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 		// Gather touched leaves even when the query only wants instances or objects.
 		s_bsp_sphere_hits hits;
 		extent += k_collision_sphere_query_padding;
+		// The walk and the expansion below read two views of the same collision tree.
+		// The original loads g_structure_collision_bsp for both. g_structure_bsp3d is a separate global.
 		// The sphere walk tests the saved bytes one 32-bit word at a time.
 		bool found = collision_bsp_sphere_gather_hits((s_bsp3d *)g_structure_collision_bsp,
 			s_breakable_surface_slot_tables::k_surface_slot_count,
@@ -1404,7 +1410,7 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 			g_cluster_marks_storage.is_cluster_walk_active = false;
 		}
 	}
-	return counts->count[_collision_shape_sphere] != 0 || counts->count[_collision_shape_cylinder] != 0 || counts->count[_collision_shape_prism] != 0;
+	return shapes->sphere_count != 0 || shapes->cylinder_count != 0 || shapes->prism_count != 0;
 }
 
 // Fits a sphere against nearby shapes and returns true if at least one prism supplies a trace.

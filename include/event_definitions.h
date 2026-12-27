@@ -287,7 +287,8 @@ public:
 };
 
 /* Plays the effects of a projectile that hits the world and returns true even when it skips playback.
-   The payload is an s_projectile_impact_payload that ends after its material index. */
+   The material index is the last field sent. The decoded record includes the two bytes after
+   that index in s_projectile_impact_payload and ends just before use_attached_effect. */
 class c_projectile_impact_effect_event : public c_projectile_impact_event
 {
 public:

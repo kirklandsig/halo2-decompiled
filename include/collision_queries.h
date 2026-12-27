@@ -1,5 +1,5 @@
-/* Collision queries find what a line hits, whether a point is in solid space and which shapes
-   lie within a sphere. They also fit a sphere into free space.
+/* Collision queries find what a line hits, test whether a point is in solid space and gather
+   collision shapes near a sphere. They also fit a sphere into free space.
    A collision tree (BSP) divides space with planes. Its leaves identify open regions.
    The level groups leaves into clusters. A geometry instance places a reusable piece of the
    level at a particular position and orientation. Its intact mask has one bit for each

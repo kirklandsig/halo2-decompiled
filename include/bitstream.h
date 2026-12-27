@@ -139,8 +139,9 @@ __forceinline bool stream_overflowed(s_bitstream *stream)
 }
 
 /* Reads a string of 16-bit characters into buffer, up to count words including the terminator.
-   Like bitstream_read_wide_string, it truncates the string and fails the stream if the terminator
-   is missing. Supply count words and use count > 0. */
+   Like bitstream_read_wide_string, it replaces the last word with zero and sets the stream's
+   error flag if it reads count nonzero words. A read past the end can supply a zero, so check
+   for overflow afterward. Supply count words and use count > 0. */
 inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 {
 	long i;
@@ -157,7 +158,9 @@ inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 	}
 }
 
-/* Reads up to count bytes including the terminator. Truncates and flags an unterminated string. Use count > 0. */
+/* Reads a string into buffer, up to count bytes including the terminator. If it reads count
+   nonzero bytes, it replaces the last byte with zero and sets the stream's error flag.
+   A read past the end can supply a zero, so check for overflow afterward. Use count > 0. */
 inline void read_byte_string(s_bitstream *stream, byte *buffer, long count)
 {
 	long i;

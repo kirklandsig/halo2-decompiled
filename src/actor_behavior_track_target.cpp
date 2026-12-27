@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* To track a target out of sight (behavior 0x24), the actor heads for its last known position
    or a point chosen for investigation. It can call out after checking the area or abandoning the path.
-   A prop reference links the actor to the target. Its tracking view holds the search mode and destination.
+   Actors in a group (a clump) share a record of the target called a prop.
+   Each actor has its own prop reference. Its tracking view holds the search mode and destination.
    Start at actor_behavior_tracking_start near the end to see which destinations qualify.
    Then read actor_behavior_tracking_move to see how the actor checks them. */
 
@@ -215,7 +216,9 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 		search_mode = view->search_mode;
 		if (view->search_mode == _search_last_known_position)
 		{
-			// s_prop_view_fields ends before search_direction (0x94). Byte addressing keeps the three component calculations separate.
+			// This reads &((s_prop_tracking_view *)view)->search_direction.
+			// The shorter s_prop_view_fields ends before this member at 0x94.
+			// Byte addressing keeps the three component calculations separate.
 			vector3f *direction = (vector3f *)((byte *)view + (long)offsetof(s_prop_tracking_view, search_direction));
 			s_prop_state_view *observation = prop_node_state(node);
 			s_path_trace_result trace;

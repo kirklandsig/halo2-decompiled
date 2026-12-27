@@ -197,7 +197,8 @@ struct s_effect_particle_system_definition
 		{
 			word stops_on_first_expiry : 1;
 			word persists_offscreen : 1;
-			word recycles_particles : 1;  /* Restart expired particles without adding new ones. */
+			word recycles_particles : 1;  /* Restart expired particles while the system emits.
+                                        The emitter accumulates new particles only when its list is empty. */
 			word is_disabled : 1;  /* never created */
 			word inherits_velocity : 1;
 			word is_hidden : 1;
@@ -607,7 +608,8 @@ void particle_allocate_pools(void);
 void particle_systems_update_locations(void);
 
 /* Releases the system, its locations and all descendants. The caller must unlink the system first.
-   Clears its slot on the owning effect. */
+   If the system belongs to an effect and its definition comes from an effect tag,
+   this also clears its slot on the owning effect. */
 void __stdcall particle_system_destroy_tree(long particle_system_index);
 
 /* Remove from or append to the list whose first and last indices the caller supplies. */

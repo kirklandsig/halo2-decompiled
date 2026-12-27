@@ -418,9 +418,11 @@ void visibility_slots_begin_view(long view_index)
 	}
 }
 
-// Reads the view's test set from two frames ago. The target is 256 times the visible pixel count
-// divided by the slot's latest pixel total (at most 65535), capped at 255. Water uses it directly. Flares move
-// halfway down or 1/8 up toward it. Tag flags can increase these steps to 15/16 down or 1/2 up.
+// Updates visibility from the test set assigned to this view two frames ago.
+// A result can be older if a pending test kept the device from starting a new one.
+// The target is 256 times the visible pixel count divided by the slot's latest pixel total
+// (at most 65535), capped at 255. Water uses it directly. Flares move halfway down or 1/8 up
+// toward it. Tag flags can increase these steps to 15/16 down or 1/2 up.
 // @retail 0x20770
 void visibility_slots_read_results(void)
 {
@@ -900,11 +902,11 @@ PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sam
 void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position)
 {
-	// Callers pass &structure->samples. The count is read through the structure, the entries through source.
-	s_level_lightmap const *structure = g_level_baked_lighting->lighting;
-	if (structure->samples.count > 0)
+	// Callers pass &lightmap->samples. The count is read through the lightmap, the entries through source.
+	s_level_lightmap const *lightmap = g_level_baked_lighting->lighting;
+	if (lightmap->samples.count > 0)
 	{
-		long count = structure->samples.count;
+		long count = lightmap->samples.count;
 		if (!g_light_samples_animated)
 		{
 			if (count == 1)
@@ -1075,7 +1077,7 @@ void immediate_primitive_end(void)
 {
 	if (g_immediate_primitive_type != _immediate_primitive_none)
 	{
-		real size = 1.0f;
+		real line_width = 1.0f;
 		dword *device = (dword *)D3D__pDevice;
 		dword *push = (dword *)device[_device_push_current];
 		if (push >= (dword *)device[_device_push_limit])
@@ -1088,7 +1090,8 @@ void immediate_primitive_end(void)
 		device[_device_draw_flags] = flags & ~k_device_primitive_flags;
 		if (flags & k_device_fence_wanted_flag)
 			D3D::SetFence(1);
-		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(dword *)&size);
+		// The device takes the bits of the floating-point width in a 32-bit word.
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(dword *)&line_width);
 		g_immediate_primitive_type = _immediate_primitive_none;
 	}
 }
@@ -1226,10 +1229,10 @@ void shader_state_build_combiners(s_render_reset_state *state)
 	state->program.PSInputTexture = selection->input_texture;
 	state->program.PSDotMapping = selection->dot_mapping;
 	bool final = false;
-	for (long i = 0; i < SHADER_RANGE_COUNT(state->variant->combiner_range); ++i)
+	for (long i = 0; i < SHADER_RANGE_COUNT(state->variant->combiner_part_range); ++i)
 	{
 		s_shader_combiner_part *part = TABLE_ENTRY_BY(short, s_shader_combiner_part,
-			state->pass_definition->combiner_parts, SHADER_RANGE_FIRST(state->variant->combiner_range) + i);
+			state->pass_definition->combiner_parts, SHADER_RANGE_FIRST(state->variant->combiner_part_range) + i);
 		state->remapping[i] = (byte)output;
 		short source = part->switch_index;
 		s_shader_combiner_block *block;
@@ -1515,7 +1518,9 @@ PRIVATE __forceinline void configure_filter_textures(long const &source)
 // of an edge and stays at one farther out, including at the corners.
 // When low and high differ, the spread scales from zero at low to its full value at high.
 // The passes draw to target and alternate in turn. An alternate of NONE reuses source.
-// Copies the result to output unless output is NONE. Returns the target holding the result.
+// full_surface makes each pass cover the entire target. The optional copy to output covers
+// only the camera rectangle. An output of NONE skips the copy.
+// Returns the target holding the result.
 // @retail 0x21360
 long render_filter_radial_blur(long count, long source, real radius, real low, real high, long target,
 	long alternate, long output, bool configure, bool full_surface, real brightness_weight)
@@ -1708,10 +1713,11 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 
 bool g_bloom_mask_drawn;
 
-// Blurs color above the brightness threshold to make a glow at the given strength.
+// Makes a glow from color above the brightness threshold and any glow mask in the view's alpha.
+// The shader blurs both together. Strength scales the color and composite_alpha scales the mask.
+// The mask can still produce a glow when strength is zero.
 // Adds the glow to the view or replaces the view with it if discard_destination is set.
-// Blending reduces bloom over bright colors. If the renderer drew a glow mask in the view's alpha,
-// composite_alpha scales its contribution to the glow. Cutscene scripts can override the settings.
+// Blending reduces bloom over bright colors. Cutscene scripts can override the settings.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,
 	real brightness_weight, bool blend, bool discard_destination)

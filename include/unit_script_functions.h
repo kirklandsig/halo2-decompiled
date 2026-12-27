@@ -58,6 +58,8 @@ bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index);
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index);
 
 /* Requests entry into the first free, compatible seat with this nonzero label on the vehicle itself.
+   A vehicle can ride in any seat. Other riders need an animation mode named by the seat label.
+   The same compatibility test applies to vehicle_load_units_from_list.
    A living rider first requests immediate exit from its present seat, and only a unit without a parent
    then tries a seat. A refused request ends the search. */
 void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label);

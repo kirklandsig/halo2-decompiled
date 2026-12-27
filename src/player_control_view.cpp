@@ -625,8 +625,9 @@ PRIVATE inline void player_control_ease_pitch_limit(real target, real *limit)
 
 // Turns a local player's view by the given angles. A seat limits yaw relative to its marker,
 // a named position and orientation on the vehicle. Each pitch limit moves by at most 1/512 turn per call.
-// Motion pulls pitch toward the camera's resting pitch (pitch_auto_level) if it has one, or toward
-// level if recentering is enabled. The pull grows with speed and angular error.
+// Motion pulls pitch toward the camera's resting pitch (pitch_auto_level) after any adjustment
+// for vehicle tilt. If the adjusted pitch is zero, the view returns to level only when recentering
+// is enabled. The pull grows with speed and angular error.
 // @retail 0x187510
 void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, real pitch_delta)
 {

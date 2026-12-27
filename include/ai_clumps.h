@@ -176,8 +176,10 @@ void __fastcall clump_record_enemy_sighting(
    Losses below 20 percent are light, below 80 percent moderate and the rest heavy. */
 long __fastcall clump_classify_side_losses(long clump_index);
 
-/* Returns the actor's reference to the object or its swarm, or NONE if no reference is available. If the
-   clump lacks the prop, tries to create and share it, using the supplied priority after allocation. */
+/* Returns the index of the actor's reference to the object or its swarm, or NONE if none is available.
+   The caller must supply a biped, vehicle, projectile or creature. If the clump lacks the prop,
+   this function tries to create and share it. It applies the supplied priority after allocation.
+   If the prop already exists, it only looks for the actor's reference. It does not create a missing one. */
 long __fastcall clump_ensure_actor_prop_reference(long object_index, long actor_index, short priority);
 
 /* Adds the actor to the clump. The caller must first detach the actor from any previous clump.

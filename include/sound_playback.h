@@ -288,8 +288,11 @@ static inline void sound_apply_limited_delta(real *current, real delta, real max
 /* Returns the minimum distance in world units. The distance gain stays at 1 up to this distance.
    Playback uses at least 0.001 world units for this calculation. Direction and gain inversion
    can still change the result.
-   Both distance functions use the location override first, then the class if the sound tag
-   selects it for that distance, and otherwise the tag's playback bounds. */
+   Both distance functions take the address of an s_sound_source_location as an
+   s_sound_location_overrides pointer. They read the flags at the start of the location
+   and the distances near its end.
+   Both use the location override first, then the class if the sound tag selects it for
+   that distance, and otherwise the tag's playback bounds. */
 real __fastcall sound_get_minimum_distance(s_sound_location_overrides const *location, long definition_index);
 
 /* Returns the distance in world units at which the distance gain falls to zero.
@@ -311,8 +314,9 @@ void __fastcall sound_set_ambience(long ambience_index);
 /* Tell the driver that no more chunks will follow on this voice's stream. */
 void __fastcall sound_voice_mark_last_chunk(short voice_index);
 
-/* Gets the point from which a listener hears a sound: a point's position or, for a column, its horizontal position at
-   the listener's height.
+/* Gets the point from which a listener hears a sound. Pass the address of an
+   s_sound_source_location as an s_sound_location_source pointer.
+   A point uses its own position. A column uses its horizontal position at the listener's height.
    Other distance modes leave position untouched. */
 void __fastcall sound_source_get_position(
 	s_sound_location_source const *source, long listener_index, point3f *position);

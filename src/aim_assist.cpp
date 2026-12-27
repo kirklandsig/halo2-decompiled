@@ -1275,8 +1275,9 @@ static inline void vector3f_interpolate(vector3f const *start, vector3f const *e
 
 // Adjusts the shot direction and returns true if the weapon score is full and the seat
 // allows the resulting direction, or if distributed play uses a stored point directly.
-// Unless distributed play uses a stored point directly, the weapon's outer angle limits
-// how far a seated player's shot can turn from the direction supplied by the caller.
+// Unless distributed play uses a stored point directly, the outer angle limits how far
+// a seated player's shot can turn from the direction supplied by the caller.
+// With two weapons, both shots use the larger of their zoom-adjusted limits.
 // Traces a 128-unit ray along the view. The initial shot direction runs from the shot
 // origin (point) to the hit or, if the ray misses, to its endpoint. The primary or
 // secondary weapon score determines how far that direction bends toward the target.
@@ -1373,7 +1374,7 @@ bool player_adjust_shot_direction(long player_index, s_unit_aim_target const *st
 		if (vector3f_normalize_get_length(&aim_direction) == 0.0f)
 			aim_direction = *direction;
 
-		// A seated shooter can turn the shot only within the weapon's outer cone.
+		// A seated shooter's weapons share the same outer cone.
 		bool accepted;
 		{
 			vector3f result_direction;

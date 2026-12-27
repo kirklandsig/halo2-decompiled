@@ -322,10 +322,10 @@ void camera_track_sample(s_unit_definition_camera const *camera, real time, poin
 
 // Uses the unit's aim for the first person command unless a seat marker overrides it.
 // @retail 0x23c0e0
-void camera_build_unit_view_command(long object_index, s_observer_command *command)
+void camera_build_unit_view_command(long unit_index, s_observer_command *command)
 {
-	s_unit_record *unit = UNIT_RECORD_AT(object_index);
-	camera_build_first_person_command(object_index, &unit->aim_direction, command);
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	camera_build_first_person_command(unit_index, &unit->aim_direction, command);
 }
 
 // Finds the track time for a pitch in radians. The search assumes pitch increases along the track

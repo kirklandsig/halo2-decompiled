@@ -77,8 +77,8 @@ void dialog_multiple_choice_show(long channel, long window_slot, word user_flags
 	long title, long count, long *string_ids);
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long controller_index, long mode);
 
-// Gets the selected player as a friend record: a copy of the selected record or, for a player outside the friends
-// list, a new one with only the ID and the gamertag.
+// Gets a friend record for the selected player. Copies an existing friend record or builds one
+// from a user record using only the ID and gamertag.
 static __forceinline void online_selection_get_friend(s_target_player_selection *selection, XONLINE_FRIEND *friend_record)
 {
 	switch (selection->type)
@@ -381,7 +381,8 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 	long join_type = _pending_join_alone;
 	e_join_prompt prompt = _join_prompt_none;
 
-	// An invitation cannot be used once the friend goes offline.
+	// The record must mark the player online for either a direct join or an invitation.
+	// An invitation from a player selected by user record sets this flag when it builds the friend record.
 	if (!(flags & k_friend_is_online_flag))
 	{
 		dialog_ok_show(_window_channel_dialog, _dialog_join_host_not_found, k_window_channel_shared_window,
@@ -543,9 +544,9 @@ void __stdcall online_friend_join_selected(long controller_index)
 	online_friend_join_with_mode(controller_index, _friend_join_ask);
 }
 
-/* Starts joining the game that the selected player's message invites to. For a player outside the friends list the
-   game accepts the invitation and builds a friend record, and gives up without both a message and a session id. For a
-   friend, the existing record supplies the join target if either is missing.
+/* Starts joining the game in the selected player's invitation. If the selection holds a user record,
+   the game needs both a message and a nonzero session ID to build a friend record and accept the invitation.
+   If the selection already holds a friend record, that record supplies the join target when either is missing.
    The inbox stores the two halves of the invitation time in FILETIME order.
    The service takes the session ID as eight bytes, written here in one 64-bit store. */
 // @retail 0x238f3f

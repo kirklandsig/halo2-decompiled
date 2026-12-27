@@ -1,7 +1,9 @@
-/* How a biped moves, jumps, lands, fights and falls. The object callbacks also track ground contact,
-   place the biped after a vehicle exit and supply its collision and aiming shapes.
+/* Describes how a biped moves, jumps, lands, fights and falls. The object callbacks also track
+   ground contact, place the biped after a vehicle exit and supply its collision and aiming shapes.
    biped_tick_movement_and_animation prepares the move. biped_late_update handles the results
-   after physics. A fallen biped can become a ragdoll, a body of jointed parts. */
+   after physics. Fallen physics (_biped_physics_ragdoll) governs a dead biped or one that a stun
+   knocks down. A biped in this mode can slide on a sphere or become a ragdoll, a body of jointed
+   parts. */
 
 #ifndef BIPEDS_H
 #define BIPEDS_H

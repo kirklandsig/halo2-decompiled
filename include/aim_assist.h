@@ -11,6 +11,8 @@
    toward a target. Zoom narrows the primary angle and extends its range. The secondary
    pair stays unzoomed. Turning uses the larger zoom-adjusted angle and range from
    the two weapons in scaled_angle and scaled_range. The outer angle limits a seated player's shot.
+   Each weapon contributes the larger of its outer angle and shot angle, adjusted for zoom.
+   Both weapons use the larger of these limits.
    A target with zero tracking range uses default_tracking_range for lock-on and homing.
    Flag 8 marks active lock-on (mode 1). Flag 0x10 marks active homing (mode 2).
    Flag 0x20 marks a weapon ready to lock on. */
@@ -42,7 +44,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 
 /* Adjusts the shot direction and returns true if the weapon score is full and the seat
    allows the resulting direction, or if distributed play uses a stored point directly.
-   Unless distributed play uses a stored point directly, the weapon's outer angle limits
+   Unless distributed play uses a stored point directly, the shared outer angle limits
    how far a seated player's shot can turn from the direction supplied by the caller.
    A shot that exceeds this angle stops at the limit and returns false.
    stored_target must point to the unit's full aim_target, including its point, flags and scores.

@@ -560,8 +560,8 @@ void contrail_emit_at_markers(long contrail_index, short count, bool allow_coinc
 
 // Advances point states and removes expired points from the tail of each ribbon.
 // A new point enters its first state on its first update. Physics moves live points on later updates.
-// The oldest expired point stays until its newer neighbor also expires.
-// A lone expired point is freed immediately.
+// An expired tail stays until its newer neighbor also expires.
+// If the ribbon has just one point left and it has expired, free it immediately.
 // @retail 0x17c540
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 {

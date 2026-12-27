@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Builds views for the director and spectator cameras. Start at camera_director_on_update and
-   camera_spectator_on_update. The director flies freely or follows a script. The game never selects
-   the orbit mode defined here. The spectator watches a dead player or another target. */
+   camera_spectator_on_update. The spectator watches a dead player or another target.
+   The game never selects director control in camera_modes.cpp. The director can fly freely
+   or follow a script. Its own camera mode stays set to free flight, so it never selects orbit. */
 
 #include "angles.h"
 #include "object_kinds.h"

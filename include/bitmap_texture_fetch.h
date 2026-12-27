@@ -24,7 +24,8 @@ enum
 struct s_bitmap_data;
 struct D3DTexture;
 
-/* The renderer prefetches these fields of s_bitmap_element before looking up a texture. */
+/* Gives the renderer the fields of s_bitmap_element it uses to predict a texture request.
+   Before a lookup it prefetches the flags, the three block indices and the texture itself. */
 struct s_bitmap_predict_view
 {
 	byte unknown00[0xe];

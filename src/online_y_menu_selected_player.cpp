@@ -75,8 +75,9 @@ static inline XUID *selection_get_xuid(s_target_player_selection *selection)
 	return result;
 }
 
-/* friends_lists_get_user combines the friend flags from online_friend_state_get_flags with clan
-   invitation flags in bits 10 and 11. */
+/* friends_lists_get_user reads flags from the friends and clan members lists. The lists get
+   flags from online_friend_state_get_flags and online_presence_get_flags. Bit 9 marks a
+   message. Bits 10 and 11 mark incoming and outgoing clan invitations. */
 struct s_friend_user_flags
 {
 	dword online : 1;
@@ -86,10 +87,8 @@ struct s_friend_user_flags
 	dword game_invites_and_messages : 4;
 	dword has_incoming_clan_invite : 1;
 	dword has_outgoing_clan_invite : 1;
-	dword unknown12 : 20;
+	dword unused_high_bits : 20;
 };
-
-struct s_friend_presence_status;
 
 /* The screen that shows a player of the online lists and what can be done to that player. friend_game_details is
    the description of the session that the player is in. mode is an e_selected_player_source. */
@@ -409,21 +408,13 @@ void c_y_menu_player_selected_screen::update_unavailable_text()
 	}
 }
 
-/* The menu reads the two durations in s_friend_presence_status as signed minutes. */
-struct s_friend_elapsed_time
-{
-	long state;
-	dword lobby_privacy;
-	dword multiplayer_mode;
-	short elapsed_minutes;
-	short session_minutes;
-};
+enum { k_elapsed_minutes_per_hour = 60 };
 
 /* Returns true if it writes the friend's time in hours and minutes to result_string.
-   Uses the activity time if positive, otherwise the session time. If neither is positive,
-   returns false and leaves result_string alone. */
+   Reads both minute counts as signed shorts. Uses the activity time if positive, otherwise the session time.
+   If neither is positive, returns false and leaves result_string alone. */
 // @retail 0x2b6db1
-bool y_menu_format_elapsed_time(s_friend_elapsed_time *time, c_widget *screen, word *result_string)
+bool y_menu_format_elapsed_time(s_friend_presence_status *time, c_widget *screen, word *result_string)
 {
 	bool result = false;
 	s_string_buffer format;
@@ -431,18 +422,18 @@ bool y_menu_format_elapsed_time(s_friend_elapsed_time *time, c_widget *screen, w
 	long minutes;
 
 	format.text[0] = 0;
-	if (time->elapsed_minutes > 0)
+	if ((short)time->elapsed_minutes > 0)
 	{
-		minutes = time->elapsed_minutes % 60;
-		hours = time->elapsed_minutes / 60;
+		minutes = (short)time->elapsed_minutes % k_elapsed_minutes_per_hour;
+		hours = (short)time->elapsed_minutes / k_elapsed_minutes_per_hour;
 		format.load(screen, _player_text_activity_time);
 		unicode_string_format(result_string, format.text, hours, minutes);
 		result = true;
 	}
-	else if (time->session_minutes > 0)
+	else if ((short)time->session_minutes > 0)
 	{
-		minutes = time->session_minutes % 60;
-		hours = time->session_minutes / 60;
+		minutes = (short)time->session_minutes % k_elapsed_minutes_per_hour;
+		hours = (short)time->session_minutes / k_elapsed_minutes_per_hour;
 		format.load(screen, _player_text_session_time);
 		unicode_string_format(result_string, format.text, hours, minutes);
 		result = true;
@@ -725,7 +716,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 		status->widget_get_text_buffer()->set_text(message.text);
 	}
 	// A positive duration adds hours and minutes below the status.
-	if (time && y_menu_format_elapsed_time((s_friend_elapsed_time *)presence, (c_widget *)this, message.text))
+	if (time && y_menu_format_elapsed_time(presence, (c_widget *)this, message.text))
 	{
 		time->is_visible = true;
 		time->widget_get_text_buffer()->set_text(message.text);

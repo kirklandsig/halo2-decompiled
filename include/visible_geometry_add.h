@@ -25,8 +25,9 @@ struct s_shader_input_context;
    material, the renderer writes camouflage_strength for a camouflage pass or overlay_opacity
    otherwise. It multiplies the selected value by 256, truncates it and clamps it to 0 through 255.
    A negative strength gives zero.
-   group is the depth group index or NONE. A depth group keeps transparent surfaces together in the
-   draw order. For a material override in a group, position must point to a valid point.
+   group is the depth group index. Both NONE and k_no_depth_group mean no group.
+   A depth group keeps transparent surfaces together in the draw order.
+   For a material override in a group, position must point to a valid point.
    The renderer copies that point into the group even when the bounds are forced.
    Normally it projects the sphere given by position and radius to find the screen bounds.
    The caller or the renderer can force the bounds to cover everything or nothing. Unbounded bounds

@@ -1216,11 +1216,12 @@ void __stdcall item_update_motion(long object_index)
 					}
 					if (field_bit_test(collision.surface_flags, _surface_moves_things_bit) && collision.type == _collision_hit_level)
 					{
-						// The scrolling of the texture gives the surface a velocity, the flow. Below each limit
-						// the item gains speed in the direction in which it already moves: sideways across the
-						// flow, and along it, which is backward for an item that moves against the flow. A speed
-						// of zero counts as positive. Even a grazing hit adds a minimum amount of velocity
-					// along the surface normal.
+						// The scrolling texture gives the surface a velocity called the flow.
+						// Across the flow, the item accelerates in its current direction if its speed
+						// is below the sideways limit. Along the flow, it accelerates until it reaches
+						// the flow speed. Against the flow, it accelerates backward at any speed.
+						// Zero counts as positive in both tests. Even a grazing hit adds a minimum
+						// amount of velocity along the surface normal.
 						vector3f flow;
 
 						if (structure_get_surface_velocity(

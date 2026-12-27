@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The game advances the physics world for one tick, then requests late updates for objects
-   whose bodies may have moved. Cleanup can request deletion of objects in crowded islands, groups of bodies
-   that wake and sleep together. */
+   whose bodies may have moved. An island groups bodies that wake and sleep together.
+   Cleanup can request deletion of an object from an active island with more than 24 pairs
+   of dynamic bodies. */
 #include "havok_floating_point.h"
 #include "base_definitions.h"
 #include "havok_tree_agent_reuse.h"

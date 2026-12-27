@@ -407,8 +407,10 @@ void __fastcall damage_apply_remote_permutation(
    Processes delayed stages, kill requests, recharge and damage decay. */
 bool __fastcall object_advance_timers(long object_index);
 
-/* Records which constraints break or loosen and rebuilds physics if the object has a model and a physics component.
-   Each mask uses one bit per damage constraint. Breaking a constraint can detach regions from the root. */
+/* Records which constraints break or loosen when the object has damage info.
+   Each mask uses one bit per damage constraint. The object keeps these changes even without a physics component.
+   Rebuilds physics if the object has a model and a physics component.
+   Breaking a constraint can detach regions from the root. */
 void __stdcall damage_apply_constraint_changes(long object_index, short break_mask, short loosen_mask);
 
 /* Returns the address of the model's damage information, or zero for NONE or a missing model or block. */

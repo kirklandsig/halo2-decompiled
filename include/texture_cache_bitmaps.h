@@ -87,8 +87,9 @@ bool __fastcall texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap);
    allow half and quarter size respectively.
    When reduced sizes are allowed, shared pixels take precedence if the cache prefers them for this
    format or the original bias reaches the bitmap's minimum_scale. An available shared texture
-   cancels the wait unless the bitmap says to keep waiting. The resource wait countdown overrides
-   this choice for matching loads and makes them wait only on its last frame.
+   cancels the wait unless the bitmap says to keep waiting. A three-frame countdown can override
+   this choice for all loads or just those with cache format 3 when the game waits for the map
+   structure. These loads wait only on the last frame of the countdown.
    A full-size-only miss returns NULL. On other misses try the smallest resident level, then shared
    pixels, then a placeholder if still waiting or NULL. Uncached bitmaps supply their own texture. */
 D3DTexture *__fastcall texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);

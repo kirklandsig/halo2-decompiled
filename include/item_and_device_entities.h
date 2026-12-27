@@ -63,7 +63,8 @@ public:
 		return k_object_update_field_count + k_item_extra_field_count;
 	}
 
-	/* Reads the common creation fields and returns true if they are valid and the read fits in the stream. */
+	/* Reads the common creation fields and returns true if the definition is known, any map item
+	   is in range and the read fits in the stream. It does not check the scenario placement index. */
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 
 	/* Always returns true because a joining machine must receive the item before synchronization can finish. */
@@ -161,8 +162,9 @@ public:
 	virtual bool keeps_object(long object_index);
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
 
-	/* Reads the projectile's creation data and returns true if the common fields are valid,
-	   any firing player is in range and the entire read fits in the stream. */
+	/* Reads the projectile's creation data and returns true if the definition is known,
+	   any map item and firing player are in range and the entire read fits in the stream.
+	   It does not check the scenario placement index. */
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 };
 
@@ -182,7 +184,7 @@ public:
 	}
 
 	/* Builds the initial weapon state and returns true if the definition is an object definition.
-	   The objective slot starts at NONE. */
+	   On success, the objective slot starts at NONE. */
 	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);

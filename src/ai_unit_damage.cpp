@@ -51,7 +51,7 @@ void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, 
 			// The attacker raises its estimate of the victim's attention and records damage on the shared prop.
 			if (tracking_view)
 				tracking_view->enemy_attention += k_hit_attention_increase;
-			prop->damage_taken += amount;
+			prop->damage_from_clump += amount;
 		}
 
 		// Remember the controlling parent even if the attacker has no prop for this occupant.

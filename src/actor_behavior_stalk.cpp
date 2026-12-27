@@ -60,7 +60,7 @@ void __stdcall actor_behavior_stalk_tick(long actor_index, s_slot *slot, long jo
 
 // Makes the actor crouch, at rest and on the move, and aim at its target.
 // @retail 0x1b8370
-void __stdcall actor_behavior_stalk_sneak_up_crouch(long actor_index, s_slot *slot, s_slot_target_list *joint)
+void __stdcall actor_behavior_stalk_sneak_up_crouch(long actor_index, s_slot *slot, s_joint_control_view *joint)
 {
 	s_actor_view *actor = actor_get(actor_index);
 

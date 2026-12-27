@@ -36,7 +36,8 @@ bool __fastcall main_start_player_revert(void);
    game or match. */
 void __fastcall main_request_map_unload(void);
 
-/* Cancels any active map copy and waits for saved game storage to go idle before launching another program. */
+/* Marks any active map copy for cleanup and waits for saved game storage to go idle before launching
+   another program. It does not wait for the map copy to finish cleanup. */
 void __fastcall main_finish_background_work(void);
 
 /* Requests a checkpoint for the next pass. In a campaign, clears the HUD messages, plays the save sound

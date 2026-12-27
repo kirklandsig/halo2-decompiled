@@ -422,10 +422,12 @@ struct s_game_roster_players
 };
 CHECK_SIZE(s_game_roster_players, sizeof(((s_game_options *)0)->players));
 
-/* Each session player keeps two copies, the settings requested by their machine and those
-   assigned by the host. The codec (s_player_message_properties) and lobby (s_matchmaking_player)
-   read the clan name as wide characters and use signed levels so 0xff reads as NONE. s_match_player_properties in
-   session_states.cpp uses different field widths for the copy made when assigning teams. */
+/* Each session player keeps the settings their machine requests and those the host assigns.
+   The codec (s_player_message_properties) and lobby (s_matchmaking_player) read the clan name
+   as wide characters. The codec reads both level bytes as signed, so 0xff means NONE.
+   The lobby reads displayed_level as signed and highest_level as unsigned.
+   s_match_player_properties in session_states.cpp uses different field widths for the copy
+   made when assigning teams. */
 struct s_player_properties
 {
 	wchar_t name[k_session_player_name_length];

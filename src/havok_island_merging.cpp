@@ -1,9 +1,10 @@
 // @flags /O2 /GL- /GX
-// An island is a group of bodies that the physics solver advances together.
+// Merging two islands lets the physics solver advance both groups of bodies together.
 // havok_world_merge_islands, near the end, transfers bodies, actions and constraints to the first island.
-// Actions run on bodies each step. Constraints include joints and contacts.
 // It merges sorted collision records by endpoint ID and appends overlaps awaiting the next
-// bounding box sweep. It combines solver storage totals and preserves pending split and recovery requests.
+// bounding box sweep. It combines solver storage totals and preserves requests for a connectivity check or recovery.
+// Actions run on bodies each step. Constraints include joints and contacts.
+// Only disconnected groups of bodies split into separate islands.
 // Recovery cleans up an island after a change in its use of overflow memory.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
@@ -172,8 +173,8 @@ struct s_havok_merged_constraint
 
 struct s_havok_deferred_pair
 {
-	void *first;
-	long second;
+	void *first_endpoint_address;
+	long second_endpoint_address;
 };
 
 HAVOK_GROWABLE_ARRAY(s_havok_merged_bodies, s_havok_merged_body *);
@@ -197,7 +198,7 @@ public:
 	long result_count;
 	char pair_listener_and_world[0x24 - 0x1c];
 	long index;
-	char needs_split;
+	char needs_split_check;
 	bool active;
 	char sleep_and_sweep_state[0x3c - 0x2a];
 	s_havok_merged_bodies bodies;
@@ -289,7 +290,7 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		active_islands.data[other->index]->index = other->index;
 		active_islands.size--;
 
-		island->needs_split = island->needs_split || other->needs_split;
+		island->needs_split_check = island->needs_split_check || other->needs_split_check;
 		if (other->needs_recovery)
 		{
 			island->needs_recovery = true;

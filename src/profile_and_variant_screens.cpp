@@ -2290,7 +2290,7 @@ void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **contr
 	long controller_index = (*controller)->controller_index;
 	c_xbox_live_appear_offline_list *list = this;
 	bool end_edit = true;
-	bool resume_edit_after_save = true;
+	bool resume_edit_after_save_request = true;
 	// The slot supplies a saved profile. Both calls to profile_edit_begin use the menu view of those bytes.
 	s_player_profile profile;
 	long profile_index;
@@ -2299,7 +2299,7 @@ void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **contr
 	if (g_window_manager.profile_edit.profile_index == NONE)
 	{
 		profile_edit_begin(controller_index, (s_player_profile_settings *)&profile, profile_index);
-		resume_edit_after_save = false;
+		resume_edit_after_save_request = false;
 	}
 	else if (g_window_manager.profile_edit.profile_index != profile_index)
 	{
@@ -2317,7 +2317,7 @@ void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **contr
 	if (end_edit)
 	{
 		profile_edit_end();
-		if (resume_edit_after_save)
+		if (resume_edit_after_save_request)
 		{
 			controller_index = (*controller)->controller_index;
 			player_slot_get_profile(controller_index, &profile, &profile_index);
@@ -3671,14 +3671,14 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 			s_campaign_path_entry *level = level_find_campaign_scenario(k_main_campaign_id,
 				((s_level_datum *)data->data)[*item & k_record_pool_index_mask].map_id);
 
-			char const *name = level->map_path;
+			char const *map_path = level->map_path;
 			g_window_manager.campaign_map_id = level->map_id;
 			if (network_session_manager_is_leader())
 			{
 				session_lobby_set_map(k_main_campaign_id, level->map_id);
 			}
 			player_slots_set_campaign_level(level->map_id);
-			map_request_and_wait(name, _map_request_in_background);
+			map_request_and_wait(map_path, _map_request_in_background);
 			if (is_for_squad)
 			{
 				get_screen()->start_animation(_widget_animation_close);
@@ -3774,11 +3774,11 @@ void c_game_engine_variant_category_list::initialize()
 /* Returns true if the game type code stored in the row represents the given game engine.
    The default branch treats the code as Territories. Each saved file type is one greater
    than the corresponding game type code. The engines have a different order. */
-static __forceinline bool variant_category_is_game_engine(short row, long engine_type)
+static __forceinline bool variant_category_is_game_engine(short game_type_code, long engine_type)
 {
 	bool result;
 
-	switch (row)
+	switch (game_type_code)
 	{
 	case _game_type_row_slayer:
 		result = engine_type == _match_engine_slayer;
@@ -3863,7 +3863,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 
 	if (datum)
 	{
-		short row = datum->item;
+		short game_type_code = datum->item;
 
 		if (create)
 		{
@@ -3874,7 +3874,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			long file_index;
 
 			// The menu and saved files number game types differently.
-			switch (row)
+			switch (game_type_code)
 			{
 			case _game_type_row_slayer:
 				file_type = _saved_game_type_slayer;
@@ -3926,7 +3926,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			screen_parameters_initialize(&parameters, 0, 0, controller_mask,
 				_window_channel_menu, k_window_channel_shared_window, 0);
 			// Only the squad's variant list opens as a submenu.
-			switch (row)
+			switch (game_type_code)
 			{
 			case _game_type_row_slayer:
 				if (edit_settings)

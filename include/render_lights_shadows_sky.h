@@ -76,7 +76,8 @@ void __fastcall render_set_split_screen_detail(long view_count);
    Both use e_depth_layer_mode. split_distance is in world units from the camera.
    The renderer sets the depth range before checking for a transition or blackout. Either skips the
    scene. Otherwise _view_passes_none builds the queues and skips the scene passes. The renderer
-   restores the main target in all cases. */
+   always marks the depth layer inactive. After a near or far layer it also restores the frame
+   buffer as the main target and restores the full depth range. */
 void __stdcall render_view_passes(
 	long passes, bool draw_transparent, bool show_lens_flares, bool draw_bloom,
 	long queue_layer_mode, long layer_mode, real split_distance);
@@ -130,8 +131,11 @@ void __fastcall lens_flare_record_unpack(
 	real *alpha, real *amount, real *scale);
 
 /* Queues a lens flare for the player's view and returns true if it gets a visibility slot.
-   The slot tracks how much of the flare can be seen. Skips missing tags, nonpositive alpha and flares
-   excluded by strength, camera mode or distance. */
+   The slot tracks how much of the flare can be seen across frames.
+   kind is an e_visibility_slot_kind in visibility_slot.h. It identifies an object, effect,
+   light or sky as the source. owner_index identifies the source and is zero for the sky.
+   flare_index identifies the flare within that source.
+   Skips missing tags, nonpositive alpha and flares excluded by strength, camera mode or distance. */
 bool __fastcall lens_flare_queue_for_view(
 	long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position,
 	vector3f const *direction, color3f const *color, real alpha, real amount, real scale);
@@ -142,7 +146,8 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 
 /* Sets the light's colors, constants, screen bounds and shader for the following passes.
    For a game light, light_frame points at s_light_datum.frame and the renderer also reads the
-   fades that follow it. Uses the whole viewport for light_index NONE or no usable sphere overlap. */
+   fades that follow it. Uses the full display rectangle for light_index NONE or no usable
+   sphere overlap. On a split screen this rectangle includes the other players' views. */
 void __fastcall light_begin_rendering(
 	long light_index, s_light_frame_view *light_frame, s_light_shape_view *light_shape,
 	s_light_projection_definition *light_definition, real unused_scale, bool casts_shadow, real light_strength);
@@ -175,8 +180,9 @@ long __fastcall render_model_section_get_node(long section_index, long render_mo
    Only the group _render_queue_view, the camera view, also queues attached lens flares, sprite beams and liquids. */
 void __fastcall visible_objects_submit_attachments(short group, s_visibility_object_lists const *lists);
 
-/* Draws one depth-sorted group for an object with an extra overlay shader, over a copy of the scene. payload holds
-   the index of the depth group and the flags of the entries to draw. */
+/* Draws an object's overlay over a copy of the scene.
+   A depth group lets the renderer sort an object and its attachments together for an overlay
+   or camouflage. payload holds the index of the depth group and the flags of the entries to draw. */
 void __stdcall overlay_object_render(void *payload);
 
 /* Draws depth groups whose screen bounds do not overlap over a copy of the scene.

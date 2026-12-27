@@ -42,8 +42,8 @@ PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_squad_pool_iterator *it
 }
 
 // Binds eligible squads to the new BSP, reassigns actors, rebuilds pathfinding bindings and creates flocks.
-// A squad can qualify through a current member or an unassigned actor waiting to rejoin it.
-// Suspends active squads before returning eligible actors to their squads.
+// A squad qualifies if a current member or an unassigned actor meant for that squad can activate here.
+// Suspends active squads before eligible actors join their intended squads.
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()
 {
@@ -88,7 +88,7 @@ void ai_reassign_squads_and_flocks()
 			}
 		}
 
-		// Save the next link before moving an actor back to its previous squad.
+		// Save the next link before moving an actor to its intended squad.
 		long actor_cursor = g_ai_shared_state->first_unassigned_actor_index;
 		while (actor_cursor != NONE)
 		{
@@ -97,8 +97,8 @@ void ai_reassign_squads_and_flocks()
 			actor_cursor = actor->next_actor_index;
 			if (actor_can_activate(unassigned_actor) && actor_update_bsp_locations(unassigned_actor))
 			{
-				long previous_squad = actor->intended_squad_index;
-				if (previous_squad != NONE && squad_get(previous_squad)->bsp_index == (short)current_bsp)
+				long intended_squad = actor->intended_squad_index;
+				if (intended_squad != NONE && squad_get(intended_squad)->bsp_index == (short)current_bsp)
 				{
 					actor_remove_from_unassigned_list(unassigned_actor);
 					squad_add_actor(unassigned_actor, (short)actor->intended_squad_index, true);

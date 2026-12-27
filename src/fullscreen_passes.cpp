@@ -598,7 +598,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	render_device_unbind_resources();
 	if (restore)
 		havok_scratch_pool_initialize();
-	g_render_active_frame_mode = 0;
+	g_render_active_frame_mode = 0;  // No frame is active (k_no_active_frame in render_single_views.cpp).
 }
 
 // Clears the render memory, which is handed out in pieces during a frame, and its counts.
@@ -1678,7 +1678,9 @@ bool __stdcall screen_transition_distort_begin(long context)
 	/* Select the output target and bind the source and optional offset textures. */
 	g_fullscreen_pass_depth = g_render_far_depth;
 	surface_select_with_viewport(g_screen_transition_drawing.state.output_target, 0, false);
-	texture_stage_bind_render_target(0, (short)(g_screen_transition_drawing.state.is_distortion_enabled ? g_screen_transition_drawing.state.alternate_target_index : _render_target_frame_buffer));
+	// This pass selects a full target index before narrowing it to the low word (alternate_target).
+	texture_stage_bind_render_target(0, (short)(g_screen_transition_drawing.state.is_distortion_enabled ?
+		g_screen_transition_drawing.state.alternate_target_index : _render_target_frame_buffer));
 	sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 	sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -3514,13 +3516,12 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		   For sprites, stages 4 through 6 multiply by powers of two. Stage 7 applies
 		   the remaining factor and the first doubling, if needed. The gain adjusts
 		   the offset for a ramp that starts below zero before the later multiplications.
-		   Stage 4 biases the whole depth difference by one half. Stage 5 tests its
-		   high bit to choose between the calculated fade and the starting offset.
+
 		   In the magnified range, stages 6 and 7 also test the original depth's high
 		   byte. A depth beyond that range adds one to the fade.
 		   The final stage takes alpha from the extra texture or uses 1.
 		   The extra texture's alpha first gets multiplied by the vertex alpha.
-		   PSConstant0[4] starts the calculation of the whole difference.
+		   PSConstant0[4] supplies the half-unit bias for the sign test.
 		   PSConstant1[6] supplies the adjusted starting offset.
 		   PSConstant1[7] supplies the factors for the whole and fractional parts.
 		   PSFinalCombinerInputsABCD selects the fade or the starting offset
@@ -4232,6 +4233,7 @@ void render_world_view(s_camera_storage const *visibility_camera, long cluster, 
 	frame.mode = (short)view_mode;
 	frame.unused_view_flag = unused_view_flag;
 	frame.index = (short)view_index;
+	// This word becomes s_frame_storage::unused_view_word when the saved frame is activated.
 	frame.unknown04 = (word)unused_view_word;
 	// The saved frame stores RGB in the three coordinates of a point.
 	frame.clear_color = *(point3f const *)&((s_fog_state const *)fog_state)->background_color;

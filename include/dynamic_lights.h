@@ -1,4 +1,7 @@
 /* Manages lights placed by the level, attached to objects or created by effects.
+   An attachment follows a marker, a named position and orientation on a node of the object's
+   model. An effect can also make a light follow a node by giving its position and axes
+   relative to that node. This light counts as an effect light even while it follows the object.
    The light partition lists the lights that reach each cluster, a region of the level.
    The renderer uses these lists to find lights, fades them with distance and draws their
    beams and lens flares. */

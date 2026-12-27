@@ -35,7 +35,7 @@ bool __fastcall unit_dialogue_can_start(
 	long unit_index, short entry_index, short priority, long *previous_output, long *sound_tag_index);
 
 /* Marks the unit silent without stopping the sound.
-   If the line waited in the vocalization queue it has a record there, and the queue learns of the interruption. */
+   Tells the vocalization queue about the interruption if the line still has a record there. */
 void __fastcall unit_dialogue_stop(long unit_index);
 
 /* Replaces the current line without comparing priorities. The next update starts any pending sound.

@@ -147,7 +147,7 @@ bool __fastcall actor_has_reached_waypoint(
    count as unrestricted and pass this test at any distance. */
 bool __fastcall actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
-/* Return true if the solver finds a launch direction and a perched unit accepts any required leap request.
+/* Return true if the solver finds a launch direction and, if the unit is perched, the unit accepts the leap request.
    The solver can give a jump arc or aim straight at the target.
    Normal movement handles low jumps, so success need not queue a launch.
    The lowest set bit among the six height bits in jump_mask selects the initial speed.

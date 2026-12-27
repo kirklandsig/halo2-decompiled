@@ -626,7 +626,9 @@ real vocalization_get_player_weight(long object_index)
 }
 
 // A line's animation field selects one of these gestures and its entry in g_vocalization_animation_table.
-// Before a directed gesture the speaker turns to the line's target. An immediate one plays at once.
+// A directed gesture waits for the speaker to face the active look direction. A higher-priority look
+// can keep the speaker from turning toward the line's target. Without a target, the speaker requests
+// the gesture at once, as it does for an immediate gesture.
 enum e_dialogue_gesture
 {
 	_gesture_none = 0,
@@ -1546,7 +1548,8 @@ void vocalization_evaluate_rule(s_vocalization_table *table, s_vocalization_rule
 		definition = &table->entries[line_type];
 		base_weight = VOCALIZATION_FIELD(definition, real, weight);
 		eligible = true;
-		// Prefer specific matches. The two actor types use one-based indices.
+		// Prefer specific matches. The rule numbers actor classes from 1 and uses 0 for any class.
+		// target_type and source_type number them from 0 and use NONE for a missing class.
 		short required = rule->relation;
 		if (!required)
 		{

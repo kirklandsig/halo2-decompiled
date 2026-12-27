@@ -178,7 +178,8 @@ static __forceinline void join_request_release_memory(s_allocator_globals *heap,
 		heap->count--;
 }
 
-// Takes a request out of the queue and frees it. A request that is not in the queue is left alone.
+// Takes a request out of the queue and frees it. The caller must pass a non-null request.
+// A request that is not in the queue is left alone.
 // @retail 0x6ddb0
 void session_client_remove_request(c_session_client *client, s_session_request *request)
 {
@@ -273,6 +274,7 @@ inline bool network_session_members_ready(c_network_game_session *session, dword
 // @retail 0x6f090
 void session_state_joining_initialize(c_session_state_joining *joining, s_session_owner *owner)
 {
+	// This view names the destination, local users and lookup handles stored as bytes in the joining state.
 	s_session_state_joining_view *state = (s_session_state_joining_view *)joining;
 	state->owner = (s_session_owner_view *)owner;
 	state->index = _session_manager_state_joining;
@@ -293,8 +295,9 @@ void session_state_joining_initialize(c_session_state_joining *joining, s_sessio
 	state->last_cancel_request_time = 0;
 }
 
-// Checks how the connection to the target session stands. Once live, the target can replace the
-// current party. A closed target ends the attempt in failure.
+// Checks whether the target session is ready to replace the current party.
+// A live session has a roster and settings. It can still be about to end.
+// A live target is ready to replace the party. A closed target ends the attempt in failure.
 // @retail 0x6fc80
 void session_state_joining_check_target(c_session_state_joining *state_)
 {
@@ -772,10 +775,9 @@ void __stdcall session_client_answer_all_requests(c_session_client *client, long
 		s_session_request *next = request->next;
 		long rejection = reason;
 		if (!rejection)
-			rejection = network_session_evaluate_join_request(client->session,
-				(const s_session_join_request *)&request->remote);
+			rejection = network_session_evaluate_join_request(client->session, &request->remote);
 		network_session_reply_join_request(client->session, (long)request->sender_address,
-			(const s_session_join_request *)&request->remote, rejection);
+			&request->remote, rejection);
 		session_client_remove_request(client, request);
 		request = next;
 	}

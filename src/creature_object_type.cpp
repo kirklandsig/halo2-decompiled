@@ -179,9 +179,11 @@ void creature_control_set_defaults(s_creature_control_request *request)
 	request->up = *g_real_math_up3d;
 }
 
-// Chooses an idle or directional animation when the request allows movement animations.
+// Writes the movement animation name if uses_move_animation is true.
+// Pass an s_creature_animation_request through the control request pointer.
+// The helper reads uses_move_animation as a whole byte. The full control request stores several flags there.
 // Unattached walkers and ragdolls in the air use the rising animation for positive vertical velocity
-// and the airborne animation otherwise.
+// and the airborne animation otherwise. Other creatures use idle or a directional animation.
 // @retail 0x119500
 void creature_choose_move_animation(long object_index, long direction, s_creature_control_request *request)
 {
@@ -453,14 +455,14 @@ struct s_creature_damage_event_view
 	real distance;
 	real distance_scale;
 	bool in_shield_bypass_radius;
-	byte unknown69[3];
+	byte unused_after_shield_bypass[3];
 	vector3f cone_direction;
 	real remaining_vitality;
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
 	bool attack_category;
-	byte unknown85[3];
+	byte unused_after_attack_category[3];
 };
 #undef s_creature_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);

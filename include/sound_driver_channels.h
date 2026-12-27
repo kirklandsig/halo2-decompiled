@@ -47,8 +47,9 @@ void __fastcall sound_driver_set_mixbin_headroom(long mixbin, long headroom);
    A controller groups sounds that must start together. */
 void __stdcall sound_driver_synchronize_controller_streams(long controller_index);
 
-/* Return playback speed relative to the recording, with 1 for normal speed. Sample rates
-   other than 22050 and 44100 Hz use the pitch adjustment for 32000 Hz. */
+/* Return playback speed relative to the recording, with 1 for normal speed.
+   Pass an e_sound_sample_rate index in sample_rate_index. The driver uses the 32000 Hz
+   pitch adjustment for every index except _sound_sample_rate_22050 and _sound_sample_rate_44100. */
 real __fastcall sound_driver_channel_playback_rate(long channel_index, long sample_rate_index);
 
 /* Fill in the inclusive channel ranges by type, the channel masks by stream state and the mask of

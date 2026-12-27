@@ -197,7 +197,7 @@ void ai_globals_initialize_for_new_map(void)
 	globals->first_unassigned_actor_index = NONE;
 	globals->grenades_enabled = true;
 	globals->vocalizations_enabled = true;
-	globals->last_spawned_index = NONE;
+	globals->last_spawn_selection = NONE;
 	globals->last_player_shot_time = NONE;
 	globals->unused_index_pair_a.clear();
 	globals->unused_index_pair_b.clear();
@@ -463,7 +463,7 @@ s_record_pool *g_joint_command_scripts;
 s_record_pool *g_ai_flock_pool;
 void *g_ai_trigger_latched_flags;
 void *g_ai_scene_started_flags;
-void *g_ai_assault_state;
+s_ai_assault_state *g_ai_assault_state;
 short g_ai_event_audible_source_cluster;
 
 __declspec(noinline) hash_table *fixed_hash_table_allocate(char const *name, long data_size, long bucket_count,
@@ -507,7 +507,7 @@ void ai_allocate_game_state(void)
 	ai_initialize_direction_tables();
 	actor_behavior_tables_initialize();
 	g_ai_flock_pool = data_new_inlined("flocks", k_maximum_flocks, k_flock_record_size, 0, g_game_state_allocator);
-	g_ai_assault_state = game_state_reserve_block("ai 5047f4", NULL, sizeof(s_ai_assault_state));
+	g_ai_assault_state = (s_ai_assault_state *)game_state_reserve_block("ai 5047f4", NULL, sizeof(s_ai_assault_state));
 }
 
 // Unlink creatures from their swarms and invalidate the map pools before switching off the AI.
@@ -930,7 +930,8 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 			ignore = true;
 		}
 
-		// Some units count as threats only within four units, even for checkpoints.
+		// Reject some units if the stored distance exceeds four units, even for checkpoints.
+		// This limit applies before the check against the player's current position.
 		if (!actor->is_swarm &&
 			TEST_FIELD_BIT(((s_ai_threat_unit_definition *)g_tag_instances[
 				ai_threat_object_get(actor->unit_index)->definition_index & k_tag_index_mask].bytes)->is_close_range_threat) &&
@@ -1170,9 +1171,9 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 			if (object->parent_index != NONE)
 			{
 				long parent = object->parent_index;
-				long root = object_get_controlling_parent(parent);
-				if (headers[root & k_object_pool_index_mask].type == _object_kind_vehicle)
-					parent = root;
+				long controlling_parent_index = object_get_controlling_parent(parent);
+				if (headers[controlling_parent_index & k_object_pool_index_mask].type == _object_kind_vehicle)
+					parent = controlling_parent_index;
 				if (parent == actor->vehicle_index)
 					continue;
 			}
@@ -1430,7 +1431,7 @@ long __stdcall actor_create(long definition_index)
 				byte &assault_eligible = *(byte *)&definition_index;
 				assault_eligible = (byte)((assault_definition->flags >> (long)_character_assault_bit) & 1);
 				if (assault_eligible)
-					++((s_ai_assault_state *)g_ai_assault_state)->eligible_actor_count;
+					++g_ai_assault_state->eligible_actor_count;
 			}
 		}
 	}

@@ -1,7 +1,8 @@
 /* Rigid bodies share a motion layout and an interface for stepping the simulation.
    c_motion_fields holds the state and c_motion_dispatch declares the operations.
    The sweep records the center and angular travel during a step.
-   Each motion type determines how forces, impulses and solver results affect the body. */
+   Each motion type determines how forces, impulses and solver results affect the body.
+   Dynamic bodies respond to forces, keyframed bodies follow prescribed motion and fixed bodies stay put. */
 
 #ifndef HAVOK_MOTION_BASE_H
 #define HAVOK_MOTION_BASE_H
@@ -89,7 +90,7 @@ public:
 	};
 	float linear_damping;
 	float angular_damping;
-	char unknown1c[0x20 - 0x1c];
+	char space_before_aligned_vectors[0x20 - 0x1c];
 };
 
 /* The integrator updates a world velocity by adding a scaled vector or applying damping. */
@@ -207,10 +208,10 @@ public:
 	virtual void *write_state(
 		s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out) = 0;
 
-	/* Read the solver result and return the next result. Dynamic motions multiply the accumulated
-	   velocities by scale to get the mean velocities for the step and advance the pose.
-	   Keyframed motions advance with their prescribed velocities. Fixed motions stay in place.
-	   Both ignore the solver's velocities. */
+	/* Return the address just past this body's solver result. Dynamic motions read the result
+	   and multiply the accumulated velocities by scale to get the mean velocities for the step.
+	   They advance the pose at those velocities. Keyframed motions advance with their prescribed
+	   velocities. Fixed motions stay in place. Both ignore the solver's velocities. */
 	virtual void const *read_state(
 		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result) = 0;
 

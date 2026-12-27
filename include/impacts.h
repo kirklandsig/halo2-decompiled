@@ -175,7 +175,8 @@ long __fastcall impacts_last_sorted(void);
    use the same calculation. */
 real __fastcall impact_distance_squared_to_nearest_player(point3f const *point, long type);
 
-/* True if both components can take part in an impact. A biped can only while it uses its physics model. */
+/* Returns true if every biped in the contact uses its physics model.
+   Other object types pass this test. The level has no component and also passes. */
 bool __fastcall impact_components_valid(long component_a, long component_b);
 
 /* Copies a vehicle contact, clears its impulse and records slip above the sliding threshold.

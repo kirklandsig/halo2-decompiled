@@ -70,7 +70,8 @@ bool __stdcall unit_action_weapon_reload_update(long unit_index, long request_ty
    The same test passes if both load timers are NONE. */
 void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long request_type);
 
-/* Requests a weapon animation and returns true if it starts or is already playing as the base animation.
+/* Requests a weapon animation and returns true if it starts or its name matches the current
+   base request. The base can play a different clip under that name.
    The animation shows firing, chambering, charging, overheating or recovery. The request selects
    the hand and the barrel, magazine or trigger. Both hands use the default channel for firing
    and skip the overlay blend. Other offhand requests use the second channel. */
@@ -136,9 +137,10 @@ bool __stdcall unit_action_begin_opening(long unit_index, s_unit_request *reques
    animation. The playback options are the same as for opening. */
 bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *request);
 
-/* Requests a single animation, called an impulse, and returns true if it starts or is already
-   playing as the base animation. If the search finds it only in the default mode, the unit
-   tries to switch to that mode. It requests the animation even if the switch fails.
+/* Requests a single animation, called an impulse, and returns true if it starts or its name
+   matches the current base request. The base can play a different clip under that name.
+   If the search finds the animation only in the default mode, the unit tries to switch to
+   that mode. It requests the animation even if the switch fails.
    An unattached unit can also turn to the supplied heading. */
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request);
 

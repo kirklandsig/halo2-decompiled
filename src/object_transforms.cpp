@@ -755,9 +755,10 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 	}
 }
 
-// Samples an object's animation and function animations into node orientations, lets its types adjust them,
-// and blends from the last pose while a blend is on. node_mask holds the address of a bit vector
-// that selects the nodes to sample. Zero selects all nodes.
+// Samples an object's animation and the animations driven by its named values into node orientations.
+// Each type in the object's hierarchy can adjust the orientations, starting with the base type.
+// If a blend is running, the game then blends from the last pose. node_mask holds the address
+// of a bit vector that selects the nodes to sample. Zero selects all nodes.
 // @retail 0xbdb60
 void object_sample_animation_pose(long object_index, s_render_model_default_nodes *render_model, s_animation_state *state,
 	long node_mask, long node_count, byte *orientations)
@@ -789,9 +790,10 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 	}
 }
 
-// Changes an object's velocity and spin through the physics bodies of its root. The root is the outermost
+// Applies a velocity change and spin to the physics bodies of the object's root. The root is the outermost
 // object it is attached to, or the object itself if unattached. Both the object and its root need physics
-// components. Only a hit on the main body causes this function to wake the owner and store both velocities.
+// components. Only a hit on the main body makes this function wake the object that owns the root's
+// physics component and store both velocities on that object.
 // @retail 0xb7880
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
 	vector3f const *velocity_change, vector3f const *spin)
@@ -1072,8 +1074,9 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 		}
 		if (!render_model->node_count)
 			orientations[0] = *(rigid_transform_scaled *)g_real_math_identity_transform;
-		// The root comes from the animation or the object's position and axes.
-		// Network objects can smooth that position and orientation. Bit 0 of smoothing_flags
+		// An absolute root gives its own world transform. Otherwise the root pose is relative
+		// to the object's placement, including its attachment to a parent.
+		// Network objects can smooth the object's position and orientation. Bit 0 of smoothing_flags
 		// is k_object_smoothing_active in simulation_objects.cpp.
 		if (!bit_vector_test(mask, 0))
 		{

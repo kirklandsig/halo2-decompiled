@@ -405,7 +405,8 @@ void __stdcall parse_player_gamertag(long text_token, word *buffer)
 }
 
 /* Shows the minutes and seconds left on the lobby countdown. When the countdown ends, the clock
-   shows 0:00 while the game starts or runs. Outside these states it shows dashes. */
+   shows 0:00 while the party's own game starts or runs. It shows dashes during match start and play
+   and whenever neither the countdown nor a party game is active. */
 // @retail 0x22d730
 void __stdcall parse_countdown(long text_token, word *buffer)
 {

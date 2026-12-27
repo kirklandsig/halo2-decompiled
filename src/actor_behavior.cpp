@@ -86,8 +86,7 @@ enum
 	_flight_steering_reset = 0,
 	_firing_position_search_combat = 0,
 	k_retreat_path_exclusion_limit = 4,
-	_ignore_firing_direction = 1,
-	_request_retreat_animation = 0
+	_ignore_firing_direction = 1
 };
 
 #define k_vehicle_exit_check_delay_seconds 1.0f
@@ -505,7 +504,7 @@ void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *
 	actor->aiming_mode = _actor_aim_to_fire;
 	actor->aiming_direction_type = _actor_direction_path;
 	actor->firing_override_flags[_ignore_firing_direction] = true;
-	actor->animation_mode_flags[_request_retreat_animation] = true;
+	actor->animation_mode_flags[_actor_mode_request_retreat] = true;
 	actor->should_crouch_at_rest = true;
 	actor->unused_retreat_flag = true;
 	actor->should_weave = true;
@@ -670,8 +669,9 @@ short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, boo
 	return result;
 }
 
-/* Chooses a child of the wait behavior by priority. Requests a hold and has the actor aim at its
-   target if it has one. */
+/* Returns the chosen child's behavior type, the continue result to keep the current child,
+   or NONE to end the wait. Chooses by priority. Requests a hold and has the actor aim at
+   its target if it has one. */
 // @retail 0x1bd350
 short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -950,7 +950,9 @@ static inline s_prop_node_view *actor_behavior_prop_next(long *prop_ref_index)
 }
 
 // Chooses where to move during a close approach and always returns true, even without a new goal.
-// Approach a distant target directly. At close range favor firing positions farther from nearby enemies.
+// Beyond 5 units the actor approaches the target directly. The first position search starts below
+// 1.75 units. Between those thresholds this callback leaves the goal alone until a search has run.
+// Later searches can run anywhere within 5 units. They favor positions farther from nearby enemies.
 // @retail 0x1c1730
 bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 {

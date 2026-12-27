@@ -494,7 +494,7 @@ struct s_physics_object
 	short region_permutations_offset;
 };
 
-// This view separates the phantom, build and replacement bits grouped in outside_world_flags.
+// This view separates the phantom, build and replacement bits grouped in remaining_flags.
 // A phantom is a volume that tracks overlapping objects and can push them.
 // A component can use a replacement body when the game turns off its phantoms.
 struct s_havok_component_flags
@@ -1149,7 +1149,8 @@ void havok_trim_crowded_islands()
 	}
 }
 
-// Requests a late update for the object if its component belongs to the world.
+// Requests an update after physics if the entity's component belongs to the world.
+// For an attached object, the request goes to its outermost parent.
 // The console assumes the entity still has a component.
 // @retail 0x1c4a20
 void havok_entity_request_late_update(hkEntity const *entity)

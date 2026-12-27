@@ -1865,7 +1865,8 @@ void game_variant_show_type_icon(byte *variant, c_ui_widget *bitmap)
 	}
 }
 
-/* Close the profile, account selection and passcode screens when the game starts.
+/* Close the profile, account selection and passcode screens during the lobby countdown
+   or while the party's game starts or runs.
    The sound plays only once while a screen is closing. */
 // @retail 0x250eb7
 void c_session_lobby_screen::close_settings_screens()
@@ -2509,8 +2510,9 @@ enum
 	_text_choose_team_7 = 0x5000215
 };
 
-/* Fills the lobby's rows with the party's players: name, level, emblem, team and voice icon.
-   A local player's pending team choice overrides the party's team and adds a team name to the row.
+/* Fill the lobby's player rows with each player's name, level, emblem, team and voice icon.
+   A local player's pending team choice overrides the assigned team. The row shows the
+   team name or the no-team label in place of the player's name.
    The lobby hides all unused slots, including their voice icons. */
 // @retail 0x25042d
 void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, long lobby_mode, s_game_variant *variant,

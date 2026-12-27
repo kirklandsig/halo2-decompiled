@@ -104,7 +104,6 @@ enum
 	k_weapon_resource_request_ticks = 30,
 	k_minimum_weapon_animation_ticks = 1,
 	k_firing_pose_hold_ticks = 4,
-	_reload_style_blend_ammo_display = 2,
 	k_ammo_display_magazine = 0,
 	k_reload_display_start_tick = 0x2c,
 	k_sway_frame_count = 9,
@@ -182,7 +181,7 @@ struct s_first_person_weapon_definition
 	dword holds_firing_animation : 1;
 	dword : 14;
 	byte unknown130[0x292 - 0x130];
-	short reload_style;
+	short weapon_behavior_style;
 	byte unknown294[0x2a8 - 0x294];
 	long player_animation_count;
 	s_weapon_player_animation *player_animations;
@@ -198,7 +197,7 @@ struct s_first_person_weapon_definition
 	byte unknown2f0[0x308 - 0x2f0];
 	point3f first_person_offset;
 };
-CHECK_OFFSET(s_first_person_weapon_definition, reload_style, offsetof(s_weapon_definition, reload_style));
+CHECK_OFFSET(s_first_person_weapon_definition, weapon_behavior_style, offsetof(s_weapon_definition, weapon_behavior_style));
 CHECK_OFFSET(s_first_person_weapon_definition, player_animation_count, offsetof(s_weapon_definition, player_animation_count));
 CHECK_OFFSET(s_first_person_weapon_definition, player_animations, offsetof(s_weapon_definition, player_animations));
 CHECK_OFFSET(s_first_person_weapon_definition, preload_list, 0x2b8);
@@ -1174,7 +1173,7 @@ void first_person_weapon_animation_finished(long user_index, long equipped_slot_
 		{
 			next_animation = _animation_idle;
 		}
-		if (definition->reload_style == _reload_style_second_barrel_overheat && animation_name == _animation_fire_1)
+		if (definition->weapon_behavior_style == _weapon_style_second_barrel_overheat && animation_name == _animation_fire_1)
 		{
 			next_animation = _animation_overheated;
 		}
@@ -1688,7 +1687,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 			}
 
-			// Refresh the prediction periodically outside cutscenes.
+			// Request the resources on the weapon's preload list again at regular intervals outside cutscenes.
 			if (--weapon->resource_request_ticks <= 0 && !cutscene_is_playing())
 			{
 				first_person_weapon_request_resources(user_index, equipped_slot_index);
@@ -1873,9 +1872,9 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 				s_animation *ammo_animation = channel.animation_channel_get_clip();
 				long frame;
 
-				// Loaded rounds select the frame. For one reload style the display
+				// Loaded rounds select the frame. For one weapon style the display
 				// moves toward the available magazine load over five ticks.
-				if (definition->reload_style == _reload_style_blend_ammo_display &&
+				if (definition->weapon_behavior_style == _weapon_style_blend_ammo_display &&
 					(state->current_set == _animation_first_person_reload_empty ||
 						state->current_set == _animation_first_person_reload_partial))
 				{

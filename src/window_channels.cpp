@@ -1,8 +1,11 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-// The windows of the menus. Each c_window_channel is one window: it opens and closes its screens and passes input to
-// the widget with focus. Its kinds below add the main menu background, the menu history, the priority dialog and
+// Each menu window (c_window_channel) opens and closes its screens and passes input to
+// the widget with focus. A widget is a screen or one of its controls.
+// The window slot selects one controller's window or the shared window in a channel.
+// The derived classes add the main menu background, the menu history, the priority dialog and
 // the online prompt with its notices. The last part sorts a screen's widgets and draws them back to front.
-// The background blur follows the fade of the screens. A widget is a screen or one of its controls.
+// The background blur follows the fade of the screens. The rendering functions take the address
+// of the drawing rectangle as a long named window.
 // Input goes to the focused widget or the first parent that accepts the controller.
 // Start at c_window_channel::update and c_window_channel::render.
 
@@ -664,10 +667,11 @@ void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters
 			s_screen_request previous_request;
 			word users = active->user_flags;
 			screen_load_proc load = active->get_load_proc();
-			long window = active->get_window_slot();
+			long window_slot = active->get_window_slot();
 			long channel = active->get_channel();
 			screen_parameters_initialize(&previous_request, k_screen_skips_history_flag, 0,
-				users, channel, window, (long)load);
+				users, channel, window_slot, (long)load);
+			// The request's id array holds the focused widget ID and the selected list record.
 			active->save_focus((s_screen_focus *)previous_request.id);
 			window_channel_push_request(this, &previous_request, active->screen_id);
 		}
@@ -897,6 +901,7 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 			short icon_frame;
 
 			channel->notification_screen->start_animation(_widget_animation_open);
+			// The loader returns the new c_notification_screen through its screen base class.
 			((c_notification_screen *)channel->notification_screen)->set_text(message_entry_get_name(entry));
 			icon_frame = _notification_frame_message;
 			switch (channel->slots[index].message.type)
@@ -1082,7 +1087,8 @@ enum { k_drawn_widget_limit = 256 };
 /* Widgets whose depths differ by no more than this lie in one plane. */
 #define k_widget_depth_tolerance 0.001f
 
-// Collects the visible widgets of the tree for drawing. Children get space in the draw list before their parent.
+// Appends visible widgets to the draw list. A hidden parent hides its subtree.
+// Children get space before their parent when the list fills up.
 // @retail 0x23566a
 void __stdcall screen_collect_visible_widgets(c_ui_widget *widget, s_screen_sort_entry *entries, long *count)
 {

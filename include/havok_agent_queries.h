@@ -206,7 +206,8 @@ public:
 
 class c_havok_multisphere_contact_owner;
 
-/* A multisphere combines several spheres in one shape. The agent keeps the terms for computing
+/* Updates each sphere's contact with the triangle and appends accepted points to the collision output.
+   A multisphere combines several spheres in one shape. The agent keeps the terms for computing
    triangle weights and one contact ID per sphere.
    This view of c_havok_multisphere_triangle_agent gives the update a typed contact owner. */
 class c_havok_multisphere_update_view

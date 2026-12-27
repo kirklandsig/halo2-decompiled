@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* Each controller has a local player slot in g_player_slots. Its profile and online account determine
    what the network session and friends see. The profile also records campaign progress and gamepad settings.
+   This file also handles profile sign-in and sign-out, voice permissions, online tasks and profile saves.
    Start at player_slot_get_session_record for what the session sees, player_slot_update_friends_status for what
    friends see, controllers_update_menu_input for menu events and controller_reconnect_dialog_update for missing
    controllers. */
@@ -1207,6 +1208,7 @@ void player_slot_clear_online_user(long index)
 }
 
 // Signs the slot out. Clears the online user and local session user before releasing the profile and clearing the name.
+// Sign-out also resets unknown14 to NONE. The game never reads this field.
 // @retail 0x190d4b
 void player_slot_sign_out(long index)
 {
@@ -1283,8 +1285,7 @@ const real g_player_slot_horizontal_sensitivity_table[k_look_sensitivity_setting
 void player_slot_apply_gamepad_settings(long index)
 {
 	// The pointer goes straight to the controller settings to match the original's code.
-	s_controller_settings *settings = (s_controller_settings *)((byte *)controller_get(index) +
-		(long)offsetof(s_player_slot_view, profile.controller_flags));
+	s_controller_settings *settings = (s_controller_settings *)&controller_get(index)->profile.controller_flags;
 	s_gamepad_preferences preferences;
 
 	short vertical_index;
@@ -1408,9 +1409,10 @@ done:
 	return result;
 }
 
-/* Points the reconnect dialog at the last missing controller that a signed-in slot or a window needs.
-   Returns false so the update never requests a close. The update also runs while the dialog closes.
-   It pauses campaign play again even if no controller is missing. */
+/* Updates the reconnect dialog and always returns false so the update never requests a close.
+   The dialog shows the last missing controller that a signed-in slot or a window needs.
+   The update also runs while the dialog closes. It pauses campaign play again even if no
+   controller is missing. */
 // @retail 0x19119c
 bool __stdcall controller_reconnect_dialog_on_update(c_ui_screen *screen, long dialog_id)
 {

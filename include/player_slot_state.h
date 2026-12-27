@@ -158,9 +158,9 @@ long __fastcall player_slots_get_campaign_level(void);
    it. */
 void __fastcall controller_flag_for_reconnect(long index);
 
-/* Opens the dialog that asks a player to plug a required controller back in.
-   Only the flagged controller with the lowest index can open the dialog.
-   Opening it pauses the campaign and its sound if game time is running. */
+/* Requests the dialog that asks a player to plug a required controller back in.
+   Only the flagged controller with the lowest index can request the dialog.
+   The request pauses the campaign and its sound unless game time is already paused. */
 void __fastcall controller_reconnect_dialog_update(void);
 
 /* Gets the scenario path of the level that player_slots_get_campaign_level gives, or an empty string. */

@@ -70,8 +70,9 @@ enum
 #define k_detail_middle_distance 16.0f
 #define k_detail_far_distance 24.0f
 
-/* A batch stays in the draw list while the near edge of its bounding sphere is within its class's draw distance.
-   For each class, the fade starts at two thirds of that distance and ends at the full distance.
+/* Sets the draw distance, fade scale and fade bias for each class of ground detail.
+   A batch stays in the draw list while the near edge of its bounding sphere is within its class's draw distance.
+   The fade starts at two thirds of that distance and ends at the full distance.
    The scale is 1 / (end - start) and the bias is end / (end - start). */
 extern real g_placement_draw_distance_table[k_detail_distance_class_count];
 extern real g_placement_fade_scale_table[k_detail_distance_class_count];
@@ -127,8 +128,8 @@ struct c_online_files_initializer
 };
 static c_online_files_initializer initialize_online_files;
 
-/* Every minimum of the empty bounds is the largest number and every maximum the lowest, so that the first point added
-   sets both. */
+/* Sets up empty bounds so the first point added sets both limits on each axis.
+   Each minimum starts at the largest float and each maximum at the lowest. */
 extern s_bounds3d g_math_empty_bounds;
 extern real const g_real_math_lowest_float, g_real_math_highest_float;
 struct c_empty_bounds_initializer

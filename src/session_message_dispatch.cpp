@@ -267,7 +267,8 @@ void c_session_message_dispatcher::handle_host_transition(const s_session_id *me
 		network_session_become_host(session, session->session_mode == _network_session_mode_in_game);
 }
 
-// Passes on the notice of a machine that has become the host.
+// Passes on a machine's announcement that it is the host.
+// A new host announces the change. The current host can also answer an election this way.
 // @retail 0x94420
 void c_session_message_dispatcher::handle_host_reestablish(const s_session_id *message, const s_network_address_and_port *address)
 {
@@ -321,15 +322,15 @@ void c_session_message_dispatcher::handle_election(const s_session_id *message, 
 	c_network_game_session *session = network_session_manager_find_session(session_list, message);
 	long reason = 0;
 	bool has_identity = false;
-	bool skip_reply = false;
+	bool skip_refusal = false;
 	if (session)
 	{
 		if (network_session_handle_election(session, address, message, &reason, &has_identity, (s_session_member_identity *)&identity))
-			skip_reply = true;
+			skip_refusal = true;
 	}
 	else
 		reason = _election_refusal_no_session;
-	if (skip_reply)
+	if (skip_refusal)
 		return;
 	s_network_message_election_refuse reply;
 	memset(&reply, 0, sizeof(reply));

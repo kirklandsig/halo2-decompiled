@@ -305,21 +305,8 @@ struct s_joint_cs_datum
 	long thread_index;
 	s_joint_cs_participant participants[k_maximum_joint_cs_participants];
 	short leader;
-	bool unknown8a; /* Cleared at startup and never read. */
+	bool unused_startup_flag; /* Cleared at startup and never read. */
 	byte unknown8b;
-};
-
-/* What _script_order_enter_vehicle hands to the vehicle entry behavior: the first part of s_vehicle_entry_slot.
-   The order sets both the scripted and range flags. The loader in ai_script_commands.cpp clears the range flag. */
-struct s_cs_vehicle_entry_slot
-{
-	byte unknown00[0x1c];
-	long object_index;
-	short seat_index;
-	byte flags;
-	byte unknown23[0x28 - 0x23];
-	real near_radius;
-	real far_radius;
 };
 
 /* A step of an order for one participant, called by command_script_visit_participants.
@@ -576,7 +563,7 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 
 		joint->participant_count = count > k_maximum_joint_cs_participants ? (short)k_maximum_joint_cs_participants : count;
 		joint->scene_index = scene_index;
-		joint->unknown8a = false;
+		joint->unused_startup_flag = false;
 		// A failed push leaves later actors in their original roles.
 		for (short i = 0; i < joint->participant_count; i++)
 		{
@@ -625,7 +612,7 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 	return result;
 }
 
-// Transfers the thread to a new script on another actor and returns true if the transfer succeeds.
+// Transfers the thread to another actor and returns true if that actor gets a new script with the thread.
 // The mode replaces the destination queue, pushes to the front or appends to the end.
 // An unknown mode or a failed allocation returns false. The new script starts with default settings.
 // A joint script replaces the old actor in its participant list. The new script copies the follower
@@ -2401,15 +2388,18 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		if (!(state->action_flags & k_cs_action_behavior_started) && object_index == actor->unit_index)
 		{
 			long vehicle_index = cs->reference;
-			s_cs_vehicle_entry_slot *slot = (s_cs_vehicle_entry_slot *)g_command_script_behavior_parameters;
+			s_vehicle_entry_slot *slot = (s_vehicle_entry_slot *)g_command_script_behavior_parameters;
 
-			slot->seat_index = NONE;
-			slot->object_index = vehicle_index;
-			slot->near_radius = k_vehicle_enter_script_radius;
-			slot->far_radius = k_vehicle_enter_script_radius;
-			slot->flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag | (long)k_entry_has_vehicle_flag;
+			slot->selection.seat_index = NONE;
+			slot->selection.object_index = vehicle_index;
+			slot->selection.near_radius = k_vehicle_enter_script_radius;
+			slot->selection.far_radius = k_vehicle_enter_script_radius;
+			// The scripted order checks range on approach. The vehicle loader skips this check.
+			slot->selection.flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag |
+				(long)k_entry_has_vehicle_flag;
 			// The original reads the global slot pointer again for the second write to flags.
-			((s_cs_vehicle_entry_slot *)g_command_script_behavior_parameters)->flags |= (long)k_entry_may_switch_flag | (long)k_entry_scripted_flag;
+			((s_vehicle_entry_slot *)g_command_script_behavior_parameters)->selection.flags |=
+				(long)k_entry_may_switch_flag | (long)k_entry_scripted_flag;
 			state->action_flags |= k_cs_action_behavior_started;
 			*g_command_script_behavior_result = _behavior_vehicle_enter;
 			done = false;
@@ -2584,7 +2574,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						actor->uses_preparation_animation = state->direction.i * k_jump_preparation_slope_ratio > state->direction.j;
 						actor->has_jump_direction = true;
 						actor->jump_parameters.jump_direction = facing;
-						// Copy state->direction.xy into horizontal_jump_speed and vertical_jump_speed together.
+						// Separate stores to horizontal_jump_speed and vertical_jump_speed change the generated code.
 						// For a jump, direction.i holds horizontal speed and direction.j holds vertical speed.
 						*(vector2f *)&actor->jump_parameters.horizontal_jump_speed = *(vector2f *)&state->direction;
 						state->action_flags |= k_cs_action_jump_requested;

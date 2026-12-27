@@ -131,8 +131,9 @@ enum e_session_join_result
 };
 
 /* A player who delays the start resets the countdown to ten seconds. A player who shortens it
-   can skip ahead only as far as the last three seconds. When a machine still needs the map,
-   the host adds one second each time the timer reaches zero. */
+   can skip ahead only as far as the last three seconds. For the party's own game, the host
+   adds one second each time the timer reaches zero while a machine still needs the map.
+   For matchmaking, the host stops the timer at zero and checks playlist eligibility. */
 enum
 {
 	k_countdown_restart_seconds = 10,
@@ -361,7 +362,8 @@ bool __fastcall session_lobby_interrupt_countdown(long controller, long seconds)
    Returns zero when the timer ends, is inactive or another lobby status hides it. */
 long __fastcall session_lobby_countdown_seconds(void);
 
-/* True during the lobby countdown or while a party game starts or runs. Match start and play do not count. */
+/* Returns true while the lobby shows the countdown or a party game starts or runs.
+   A running timer hidden by another lobby status does not count. Match start and play do not count. */
 bool __fastcall session_lobby_is_counting_down_starting_or_playing(void);
 
 /* Returns true if the leader sets its editing flag or asks the host to set it.

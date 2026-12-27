@@ -51,6 +51,7 @@
 #include "glyph_cache.h"
 #include "saved_frames_storage.h"
 #include "projection_storage.h"
+#include "render_view_records.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
 #include "particle_tag_views.h"
@@ -751,7 +752,8 @@ D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real level_bias)
 	return fetch_bitmap_texture(bitmap, k_bitmap_fetch_load_flag, level_bias);
 }
 
-// Gets the bitmap's texture in its full size, waiting for it to load.
+// Requests the full-size texture, waits for it to load and returns it or null.
+// A failed request does not fall back to a smaller image or a placeholder.
 // @retail 0x1cfb0
 D3DTexture *bitmap_get_full_texture(s_bitmap_view *bitmap)
 {
@@ -947,8 +949,11 @@ bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool is_
 #define k_minimum_viewport_scale 0.0625f
 #define k_viewport_pixel_bias 0.03125f
 
-// Makes a render target the current one, with or without its depth buffer, and sets the viewport. Only the
-// targets that hold a view of the screen use the frame's bounds.
+// Selects a drawing surface and sets the viewport, with a depth buffer if requested and available.
+// Only targets that hold a view of the screen use the frame's bounds.
+// Supply a target with a drawing surface. _render_target_previous_frame and
+// _render_target_exposure_sample leave the surface null. Outside a small view,
+// the viewport setup reads the surface description for both.
 // @retail 0x14bc0
 void surface_select_with_viewport(short index, short element, bool use_depth)
 {
@@ -1337,6 +1342,7 @@ void texture_stages_apply()
 	IDirect3DBaseTexture8 **wanted = g_texture_stage_storage.textures[_texture_stage_row_next_draw];
 	for (long stage = 0; stage < k_texture_stage_count; wanted++, stage++)
 	{
+		// This form stands to match the original's code.
 		IDirect3DBaseTexture8 **current = wanted - k_texture_stage_count;
 		if (*current != *wanted)
 		{
@@ -3208,9 +3214,9 @@ bool render_device_create_basic()
 	return result;
 }
 
-// Builds a bitmap over the surface's pixels and returns true if the format is recognized.
-// On success the surface stays locked. An unknown format returns false before the lock,
-// after the function clears the bitmap and fills in its signature, dimensions and type.
+// Builds a bitmap over the surface's pixels and returns true if the device format maps to an e_bitmap_format.
+// On success the surface stays locked. Linear and unknown formats return false before the lock.
+// In both cases the function first clears the bitmap and fills in its signature, dimensions and type.
 // @retail 0x1d2f0
 bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap)
 {
@@ -4993,8 +4999,11 @@ again:
 	}
 }
 
-// Fills the texture stages of the shader state from a pass's list of bindings. A binding names a texture of
-// the material or one that the engine supplies, or clears the stage's bitmap tag.
+// Sets up the texture stages that a shader pass requests.
+// Material textures and available lightmaps set bits in texture_stage_mask for shader_state_bind_textures.
+// Other engine textures bind here. A binding with neither source clears the stage's bitmap tag.
+// A material binding copies the texture record to the stage before it checks the image size.
+// For a linear image the size update goes into the material record, leaving the stage's copy unchanged.
 // Every field is addressed from the state at each use to match the original's code.
 // @retail 0x18a90
 void shader_load_textures(s_render_reset_state *state, word const *range)
@@ -5071,7 +5080,8 @@ void shader_load_textures(s_render_reset_state *state, word const *range)
 }
 
 // Applies one shader pass through shader_pass_apply. It resets the shader state first if another draw changed it.
-// Every pass takes its lighting settings from the shader tag. A missing tag or a tag of another type gives zeros.
+// A shader tag supplies four lighting settings. NONE or another tag type clears those settings to zero.
+// The caller must still supply a valid tag. shader_pass_apply looks up the material using the original tag.
 // @retail 0x1bbf0
 void shader_pass_set(long tag, long group, long stage, long pass_index, long variant, real scale)
 {
@@ -5131,10 +5141,10 @@ struct s_shader_pass_lookup
 
 // Applies shader passes to a target and returns true if it applies at least one pass.
 // It selects the requested pass or all passes for NONE. It skips variants without a vertex program.
-// With copy set, each pass fills the target levels. Otherwise it only selects the target.
+// With fill_levels set, each pass fills the target levels. Otherwise it only selects the target.
 // @retail 0x16610
 bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, long variant,
-	long target, bool copy)
+	long target, bool fill_levels)
 {
 	bool result = false;
 	if (tag != NONE)
@@ -5172,7 +5182,7 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
 							texture_stages_apply();
 							g_render_state_cache[_render_state_cull_mode] = 0;
 							D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-							if (copy)
+							if (fill_levels)
 								render_target_fill_levels(target);
 							else
 								surface_select_with_viewport((short)target, 0, false);
@@ -6109,7 +6119,7 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
 	bitmap = g_glyph_cache.active ? g_glyph_cache.bitmap : 0;
 	if (!bitmap || !*text)
 		return;
-	/* Without bounds the text gets the safe area. The four fields from camera.top on are one rectangle. */
+	/* Without bounds the text gets the safe area. */
 	if (!bounds)
 	{
 		wanted_bounds = g_render_view_storage.camera.safe_area;
@@ -6121,7 +6131,8 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
 	}
 	if (!clip)
 	{
-		wanted_clip = *(short_rectangle2d const *)&g_render_view_storage.camera.top;
+		// s_view groups the camera's four viewport edges into the default clip rectangle.
+		wanted_clip = ((s_view const *)&g_render_view_storage.camera)->bounds;
 		text_rectangle_translate(&wanted_clip, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
 	}
 	else
@@ -6311,7 +6322,9 @@ PRIVATE __forceinline void text_convert_escapes(word const *text, dword *out)
 	} while (remaining > 0);
 }
 
-// Replaces a string's escapes and draws it with the given clip, scale and tint. The style supplies the shadow.
+// Replaces a string's escapes and draws it with the given clip, scale and tint.
+// The shadow argument goes into the quad material, where the drawing code does not read it.
+// The text style supplies the shadow drawn behind each character.
 // If supplied, position receives the final x and baseline when text layout runs.
 // @retail 0x1fa50
 void text_draw_string(short_rectangle2d const *bounds, word const *string, void const *clip,
@@ -8309,9 +8322,10 @@ CHECK_OFFSET(s_device_blank_counts, swaps, 4);
 
 dword g_vblank_last_swap_count;
 
-// Counts a vertical blank in g_vertical_blank_counts.current, on which the main loop waits
-// (main_frame_timing.cpp). Returns the blanks since the last swap of the buffers when a new swap has
-// happened, else 0. The device calls it outside the main thread, so the counts are volatile.
+// Counts a vertical blank and returns zero if the device's swap count stays the same.
+// When the swap count changes, returns the number of blanks since the previous observed change.
+// The main loop waits on g_vertical_blank_counts.current (main_frame_timing.cpp).
+// The device calls this function outside the main thread, so the counts are volatile.
 // @retail 0x14280
 long __fastcall render_device_count_vblanks(void const *vblank_data)
 {

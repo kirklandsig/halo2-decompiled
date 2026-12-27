@@ -202,6 +202,8 @@ void havok_world_create()
 	{
 		// The component listener decides which pairs need a search for the time of first contact.
 		// The world takes the small filter object inside the listener, which passes each question on to it.
+		// The contact threshold test rejects new contacts whose signed separation falls below a limit.
+		// Passing true registers the listener that flags those contacts for rejection.
 		((c_havok_world *)g_physics_simulation_world)->havok_world_set_pair_filter(
 			(byte *)&((c_havok_component_listener *)g_havok_component_listener)->pair_filter);
 		((c_havok_world *)g_physics_simulation_world)->havok_world_enable_contact_threshold(s_havok_world_option(true));

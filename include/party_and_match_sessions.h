@@ -179,7 +179,7 @@ void __fastcall network_session_end_round_early(c_network_game_session *session)
 
 /* Advance the current state and update the listings that advertise the party and the match.
    Do this only when the manager is initialized.
-   If the tracked session disappears, end the round early and keep its statistics. */
+   If the tracked session disappears, request an early end to the round and allow statistics. */
 void __fastcall network_session_manager_update(void);
 
 /* Leave the party session if it is still in use, even if departure has begun.
@@ -210,8 +210,8 @@ void __fastcall network_session_manager_clear_lobby_status_code(long unused_valu
 /* Returns the seconds left before the match starts, or NONE when no countdown runs. */
 long __fastcall network_session_manager_get_countdown_seconds(void);
 
-/* Ask the party to stop the search and end the online round without statistics.
-   This applies only during matchmaking. */
+/* Ask the party to stop the search. The manager first requests an early end to any online round
+   without statistics. Both actions apply only during matchmaking. */
 void __fastcall network_session_manager_request_matchmaking_stop(void);
 
 /* Returns true if the party is already in the pre-game lobby or a request to return there succeeds.

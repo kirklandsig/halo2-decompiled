@@ -214,7 +214,7 @@ class c_screen_history_channel : public c_window_channel
 public:
 	c_screen_history_channel();
 
-	/* Drops the history without freeing it. */
+	/* Forgets the history, screens, request and focus without freeing anything. */
 	virtual void clear();
 	/* Frees the screens. Only an unload preserves the history. */
 	virtual void dispose();

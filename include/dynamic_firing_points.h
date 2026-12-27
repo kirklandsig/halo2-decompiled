@@ -71,7 +71,7 @@ bool __fastcall dynamic_firing_points_project_marker(
 	long record_index, s_object_marker const *marker, short pose, point3f *output_world_point,
 	s_path_node_position *output, long *output_sector);
 
-/* Returns the first set for this object and type (0 for rings, 1 for cover), or NONE. */
+/* Returns the index of the first set for this object and type (0 for rings, 1 for cover), or NONE. */
 long __fastcall dynamic_firing_points_find(long owner, short type);
 
 /* Counts the actor as a user unless already attached to this set. The caller releases any old set. */

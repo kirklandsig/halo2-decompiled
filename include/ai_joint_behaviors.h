@@ -52,7 +52,7 @@ struct joint_participant
 
 /* Shared record in g_joint_states. The first participant leads. State 0 waits for replies,
    1 runs the behavior, 2 ends it and 3 ends it for lack of participants.
-   s_slot_target_list starts each entry four bytes before its participant. s_actor_joint_state
+   s_joint_control_view starts each entry four bytes before its participant. s_actor_joint_state
    reads the leader and target directly. */
 struct joint_state
 {
@@ -85,9 +85,9 @@ CHECK_OFFSET(joint_state, participants, 4);
 CHECK_OFFSET(joint_state, behavior_data, 0x80);
 CHECK_OFFSET(s_actor_joint_state, leader_index, 4);
 CHECK_OFFSET(s_actor_joint_state, target, 0x80);
-CHECK_OFFSET(s_slot_target_entry, actor_index, 4);
-CHECK_OFFSET(s_slot_target_list, participant_count, 0x7c);
-CHECK_OFFSET(s_slot_target_list, is_ready_to_advance, 0x80);
+CHECK_OFFSET(s_joint_participant_view, actor_index, 4);
+CHECK_OFFSET(s_joint_control_view, participant_count, 0x7c);
+CHECK_OFFSET(s_joint_control_view, is_ready_to_advance, 0x80);
 CHECK_OFFSET(s_joint_behavior_state, joint_index, 0x10);
 
 /* The functions down to joint_choose_behavior are callbacks in the behaviors' handlers. */

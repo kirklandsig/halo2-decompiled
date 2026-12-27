@@ -66,8 +66,8 @@ s_screen_pane *c_ui_screen::get_first_pane()
 	return result;
 }
 
-/* Checks whether the screen is drawable and visible and its animation delay has elapsed.
-   In a tab bar only the screen of the current tab can be drawn. */
+/* Returns true if the screen is drawable and visible, its animation delay has elapsed and it is
+   the current tab if it belongs to a tab bar. */
 // @retail 0x22f6ab
 bool c_ui_screen::can_render()
 {
@@ -289,8 +289,10 @@ bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 	return result;
 }
 
-// Checks for a window behind this screen in the same slot to determine background tint and blur.
-// The check treats the keyboard as underlying a submenu. A screen can ignore underlying windows.
+// Returns true if a current or queued screen in the same slot counts as lying behind this screen
+// for background tint and blur. The keyboard counts as behind a submenu even though it is drawn
+// in front of it. The background channel never counts. A screen that ignores underlying windows
+// always returns false.
 // @retail 0x23029a
 bool screen_has_underlying_window(c_ui_screen *screen)
 {

@@ -3068,7 +3068,8 @@ void __stdcall effect_submit_beams(s_effect_datum *effect)
 	}
 }
 
-// Queues lens flares and both kinds of beams and updates liquid opacity for running, visible events.
+// Queues lens flares, sprite beams and beams from the event's beam list for running, visible events.
+// Also updates liquid opacity.
 // @retail 0x176bb0
 void effects_submit_visible_parts(void)
 {

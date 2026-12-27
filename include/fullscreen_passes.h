@@ -155,7 +155,8 @@ bool __stdcall screen_transition_vertex(
 	long mode, real const *bounds, real const *corner, real *attribute, long unused);
 
 /* Loads the ranges, amounts and plane from the view's s_fog_state into the vertex shader.
-   Sets the device fog color and updates the moving sheets for the camera position and direction. */
+   The supplied camera position and direction determine the shader constants.
+   Sets the device fog color and updates the moving sheets using the active frame's camera. */
 void __fastcall fog_set_shader_constants(byte const *state, point3f const *position, vector3f const *direction);
 
 /* Returns true when it sets up the pixel shader to map depths from low to high in world units onto 0 to 1.

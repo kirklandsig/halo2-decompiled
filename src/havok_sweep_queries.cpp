@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
 // The sweep keeps the low and high endpoints of each box sorted on each axis.
-// A slot is a position in one of these lists. Each grid cell record marks a boundary
-// between intervals on x. It lists the boxes that overlap a box one grid step wide
-// at that boundary.
+// A slot is a position in one of these lists. Each box stores six slots, two per axis.
+// Each grid cell record marks a boundary between intervals on x. It lists the boxes
+// that overlap a box one grid step wide at that boundary.
 // Bounds queries return overlapping owners (havok_sweep_query_bounds) or build sorted endpoint lists
 // for later casts (havok_sweep_collect_endpoints). havok_sweep_reorder_boxes sorts the boxes along x
 // while preserving references to them. The two functions at the top are helpers, the search for a
@@ -120,9 +120,11 @@ struct s_havok_endpoint_list
 		data[size] = endpoint;
 		size++;
 	}
-	void append_from(s_havok_sweep_axis const &from, s_havok_sweep_box const &box, int slot)
+
+	// Appends the lower or upper endpoint selected for this axis.
+	void append_from(s_havok_sweep_axis const &from, s_havok_sweep_box const &box, int slot_selector)
 	{
-		append(from.data[box.slots[slot]]);
+		append(from.data[box.slots[slot_selector]]);
 	}
 };
 
@@ -345,6 +347,7 @@ void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_bounds const *bou
 	lists->axes[0].append(sentinel);
 	lists->axes[1].append(sentinel);
 	lists->axes[2].append(sentinel);
+	// In box mode the temporary list holds box addresses as machine words.
 	s_havok_sweep_box **kept = (s_havok_sweep_box **)found.data;
 	for (long remaining = found.size - 1; remaining >= 0; remaining--)
 	{

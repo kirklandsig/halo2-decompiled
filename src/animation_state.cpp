@@ -1511,6 +1511,8 @@ c_animation_in_graph s_animation_state::animation_get(long set, long weapon_clas
 }
 
 // Advances the iterator and returns true if it finds another marker pair for the current mode and weapon class.
+// A marker gives a position and orientation on a model. The pair names a marker on a limb
+// and the target marker on another model that the limb should reach.
 // Returns false after the last pair.
 // @retail 0x1cbce0
 bool s_animation_state::pairs_iterate(s_graph_pair_iterator *iterator)

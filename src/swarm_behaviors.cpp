@@ -5,7 +5,8 @@
    Attack, hold distance and scatter each have a handler with three main callbacks.
    The priority says how much the actor wants to begin the behavior. The evaluate callback decides whether
    it continues. The update_movement callback gives the order that swarm_creature_steering.cpp carries out.
-   A running behavior keeps its state in a slot of the actor.
+   A running behavior keeps its state in a slot of the actor. The three evaluators ignore the low byte
+   of the candidate slot address passed by the chooser.
    The body claim trigger can assign a creature to a body without changing the actor's running behavior.
    A prop is the record that a group of actors shares for a known object or swarm.
    Each actor has its own reference to the prop. Two actors can have different references
@@ -65,13 +66,13 @@ short g_actor_behavior_swarm_done = NONE;
 short g_actor_behavior_swarm_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_swarm_scatter_priority(long actor_index);
-short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_swarm_scatter_update_movement(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 void __stdcall actor_behavior_swarm_attack_update_movement(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index);
-short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte);
 void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
@@ -184,7 +185,7 @@ void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot)
 // range from the target. Scattering then lasts for the configured duration. Losing the target, swarm or settings
 // ends it at once.
 // @retail 0x256300
-short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	// With inlining disabled, spell out the actor and swarm lookups to avoid extra calls.
 	s_actor_view *actor = ((s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view)));
@@ -269,7 +270,7 @@ void __stdcall actor_behavior_swarm_scatter_update_movement(long actor_index, s_
 
 // Lets the attack go on while the actor has a target.
 // @retail 0x2564a0
-short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_swarm_done;
 
@@ -363,7 +364,7 @@ short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index)
 // Lets the swarm go on holding its distance while a non-swarm ally fights the same target nearby.
 // The ally can move farther from the target than it had to be to start the order.
 // @retail 0x256650
-short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_swarm_continue;
 

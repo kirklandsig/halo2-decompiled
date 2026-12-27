@@ -84,7 +84,8 @@ struct s_actor_combat_view
 	byte unknown715[3];
 	long burst_start_time; /* Start tick of the latest burst. NONE initially and during timed primary fire. */
 	real burst_distance; /* Head to initial aim point in world units, including scatter. */
-	/* Counts short misses from shots fired since the current burst at a prop began.
+	/* Counts short misses across bursts. Only shots fired since the latest burst began
+	   can change the count, and the firing target must be a prop.
 	   Movement resets the count and prevents further counting for that burst.
 	   Shots affected by gravity do not count. A shot at least half a unit short of
 	   burst_distance adds one unless it hits an object with the same root as the target.

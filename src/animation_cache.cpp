@@ -340,8 +340,9 @@ void animation_cache_update(void)
 
 /* Returns a block index or NONE. When retry_with_busy_blocks is set and space runs out,
    each of up to three retries advances the clock so blocks used this tick can be freed.
-   Blocks still loading are eligible too, but animation_cache_block_delete waits for their reads
-   before releasing them. */
+   Retries ignore the busy check but keep the age check. The allocator compares times as
+   unsigned values, so a negative backdated time can still protect a block.
+   Before freeing a block that is still loading, animation_cache_block_delete waits for its read. */
 // @retail 0x1234a0
 long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool retry_with_busy_blocks)
 {

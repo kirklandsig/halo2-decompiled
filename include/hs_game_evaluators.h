@@ -1,6 +1,8 @@
 /* These built-in functions let scripts control the game. Shared game state comes first.
-   The signatures follow the order of g_hs_functions_table, grouped by subject. Brackets
-   give the function indices. The remaining signatures are in hs_script_execution.h.
+   The signatures follow the order of g_hs_functions_table, grouped by subject.
+   Brackets give the range of function indices for each group. Some indices within
+   a range belong to hs_script_execution.h, which declares the remaining signatures.
+   Look up an exact index in g_hs_functions_table in hs_evaluation.cpp.
    Below the signatures, hs_thread_return_value begins the interpreter helpers and
    hs_objects_delete_by_type begins the game operations called by evaluators. */
 
@@ -120,7 +122,8 @@ extern s_hs_builtin_signature const g_hs_object_force_open_signature;
 extern s_hs_builtin_signature const g_hs_object_wake_signature;
 extern s_hs_builtin_signature const g_hs_actor_firing_block_signature;
 extern s_hs_builtin_signature const g_hs_actor_melee_restriction_signature;
-/* Skip the arguments and return zero. */
+/* Do nothing. Entry 68 takes no arguments and has a void result.
+   Its evaluator passes zero to the interpreter to finish the call. */
 extern s_hs_builtin_signature const g_hs_no_operation_68_signature;
 extern s_hs_builtin_signature const g_hs_object_body_vitality_signature;
 extern s_hs_builtin_signature const g_hs_object_shield_vitality_signature;
@@ -831,7 +834,9 @@ void __stdcall ai_erase_selection(long ai_index);
 /* Reveal targets for five seconds to selected observers that already have a reference to them. */
 void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index);
 
-/* Return a list of the selected units and swarm creatures, or NONE without a selection or free list. */
+/* Return a list of the selected units and swarm creatures.
+   An AI index of NONE or a lack of free lists gives NONE.
+   A selection with no actors gives an empty list if allocation succeeds. */
 long __stdcall ai_build_object_list(long ai_index);
 
 /* Assign seats to nearby actors on foot. Return the number that started boarding. */
@@ -926,10 +931,12 @@ long bink_playback_ticks_remaining(void);
    string data at the node's source offset. This includes global references and calls. */
 void __fastcall hs_bind_string_literals(void);
 
-/* Give the script zero without evaluating arguments, even when the signature lists them. */
+/* Finish a void script call without evaluating arguments, even when the signature lists them.
+   Pass zero to hs_thread_return_value to finish the call. */
 void __stdcall hs_evaluate_no_operation(short function_index, long thread_index, bool initialize);
 
-/* Evaluate the arguments for their side effects, discard their values and give the script zero. */
+/* Evaluate the arguments for their side effects and discard their values.
+   Pass zero to hs_thread_return_value to finish the void script call. */
 void __stdcall hs_evaluate_discard_evaluated_inputs(short function_index, long thread_index, bool initialize);
 
 #endif

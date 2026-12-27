@@ -17,8 +17,8 @@ enum e_player_slot_task
 	_player_slot_task_sign_out
 };
 
-/* True means the change finished immediately. A missing profile and all online task completions
-   report false, including a successful logon. */
+/* True means the change finished immediately. Sign-in reports false if the file index is NONE,
+   even for Guest. All online task completions report false, including a successful logon. */
 typedef void (__stdcall *player_sign_in_callback)(long controller_index, bool succeeded_immediately);
 
 /* The controller's pending choice of profile and online user. Signing in copies them to the slot. */

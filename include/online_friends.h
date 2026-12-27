@@ -42,7 +42,7 @@ struct s_online_friend
 
 /* The player menu decodes the friend's activity, lobby and game mode using online_player_status_texts.h.
    The time byte gives the upper end of an interval, from 1 to 600 minutes, for either the activity
-   or the session. The other duration stays zero. The menu reads both as signed shorts in s_friend_elapsed_time. */
+   or the session. The other duration stays zero. The menu reads both as signed shorts in y_menu_format_elapsed_time. */
 struct s_friend_presence_status
 {
 	long state;              /* the activity, such as _friend_presence_in_menus */

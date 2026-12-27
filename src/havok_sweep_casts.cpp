@@ -15,7 +15,8 @@
 // selects y and then z. Both casts reserve 16 extra bytes because the clear writes a full final block.
 // Box zero owns the sentinels at the ends of the axes. Its bit lies above the axis bits,
 // so a sentinel passes the test for a full overlap. A ray stops scanning that axis.
-// A moving box stops scanning that axis for the face that reaches the sentinel.
+// The leading face of a moving box stops scanning the axis when it reaches box zero.
+// The trailing face stops when box zero has at least one axis bit set after the toggle.
 enum
 {
 	k_havok_sweep_flag_block_bytes = 1 << k_havok_sweep_block_shift,
@@ -68,7 +69,8 @@ struct s_havok_stack_byte_array : s_havok_byte_array
 };
 
 // The ceiling of 65531 keeps the starting point of a ray and both starting corners of a box
-// below the upper sentinel, even in a collected list where the sentinel is 65532.
+// below the upper sentinel. havok_sweep_collect_endpoints builds shorter lists for boxes
+// that overlap the query bounds. Their upper sentinel is 65532.
 #define k_havok_sweep_cast_ceiling 65531.0f
 static __declspec(align(16)) const float g_havok_sweep_cast_ceiling[k_havok_sweep_lane_count] =
 {

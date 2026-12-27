@@ -103,8 +103,9 @@ void __stdcall biped_ragdoll_detach_platform(void *ragdoll, long object_index);
 void __fastcall biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input);
 
 /* Computes the fallen biped's velocity from s_biped_movement_input and writes it to s_biped_physics_move.
-   Updates the speed and settling counters. If a later collision sphere has room and the input allows
-   expansion, switches to that sphere and rebuilds the physics component. */
+   Updates the speed and settling counters. If keeps_small_shape is set, selects the first sphere even
+   when can_expand_shape is set. Otherwise, if expansion is allowed and a later sphere fits, switches
+   to the last one that fits and rebuilds the physics component. */
 void __fastcall biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output);
 
 #endif

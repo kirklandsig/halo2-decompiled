@@ -23,6 +23,7 @@
 #include "player_betrayal_prompt.h"
 #include "render_queue.h"
 #include "interface_bitmap_quad.h"
+#include "ui_widget_base.h"
 #include "player_hint_state.h"
 #include "shader_external_vector.h"
 #include "new_hud_state_and_layouts.h"
@@ -149,6 +150,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.left = inner.left;
 			piece.right = inner.right;
 			piece.bottom = inner.top;
+			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_top_left);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				edge, k_hint_panel_image, shader_index);
@@ -157,6 +159,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.bottom = bottom;
 			piece.left = inner.left;
 			piece.right = inner.right;
+			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_bottom_right);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				edge, k_hint_panel_image, shader_index);
@@ -165,6 +168,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.bottom = inner.bottom;
 			piece.top = inner.top;
 			piece.right = inner.left;
+			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_top_right);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				edge, k_hint_panel_image, shader_index);
@@ -173,6 +177,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.bottom = inner.bottom;
 			piece.left = inner.right;
 			piece.top = inner.top;
+			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_bottom_left);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				edge, k_hint_panel_image, shader_index);
@@ -182,6 +187,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.top = top;
 			piece.right = inner.left;
 			piece.bottom = inner.top;
+			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_top_left);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				corner, k_hint_panel_image, shader_index);
@@ -189,6 +195,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.right = right;
 			piece.bottom = bottom;
 			piece.left = inner.right;
+			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_bottom_right);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				corner, k_hint_panel_image, shader_index);
@@ -196,6 +203,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.top = top;
 			piece.right = right;
 			piece.bottom = inner.top;
+			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_top_left);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				diagonal, k_hint_panel_image, shader_index);
@@ -203,6 +211,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 			piece.top = inner.bottom;
 			piece.bottom = bottom;
 			piece.right = inner.left;
+			// This form stands to match the original's code.
 			player_hint_build_quad(&piece, points, _quad_bottom_right);
 			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates,
 				diagonal, k_hint_panel_image, shader_index);
@@ -242,6 +251,7 @@ void player_hint_draw(long local_player_index)
 	// Try the betrayal prompt first so the name substitution uses the right player.
 	if (local_player_index != NONE)
 	{
+		// This form stands to match the original's code.
 		long player_index = g_local_player_assignments->entries[local_player_index];
 		long betrayer_player_index;
 		if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &betrayer_player_index))
@@ -270,10 +280,12 @@ void player_hint_draw(long local_player_index)
 		else
 		{
 			s_player_hint_state *players = globals->players;
+			// This form stands to match the original's code.
 			long index = players[local_player_index].current_hint_index;
 			s_player_hint_state *state = &players[local_player_index];
 			if (index == NONE)
 				return;
+			// This form stands to match the original's code.
 			s_player_hint_transition *transition = &players[local_player_index].transitions[index];
 			// A hint can stay visible for a grace period after its conditions end.
 			if (transition->state != _hint_active && transition->state != _hint_grace_period)

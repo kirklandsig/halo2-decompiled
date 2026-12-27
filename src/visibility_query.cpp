@@ -106,9 +106,10 @@ bool __stdcall visibility_cluster_sort_compare(long first, long second, void con
 	return collection->clusters[first].index > collection->clusters[second].index;
 }
 
-// Finds the clusters that a sphere reaches through the portals and sorts them by cluster index. A nonpositive
-// radius keeps just the starting cluster. The clusters get no view volumes, though only the count for the first
-// camera is cleared.
+// Finds the clusters that a sphere reaches through portals. The clusters stay in discovery order.
+// The order array lists their positions by increasing cluster index.
+// A nonpositive radius keeps just the starting cluster. The clusters get no view volumes.
+// Only the count for the first camera is cleared.
 // @retail 0x132d60
 void visibility_find_clusters_in_sphere(s_visibility_query *query)
 {
@@ -1229,6 +1230,10 @@ void visibility_intersect_queries(s_visibility_query *query,
 // Finds what a camera sees, a light reaches or an object's shadow may fall on, and returns the query that holds it.
 // The result becomes the current query for drawing. The next use of that query overwrites its results.
 // Lights and shadows share a query. Only the sphere search tests distance from center against radius.
+// A light or shadow query can use the camera's results as its filter. A cluster with geometry
+// must appear in the filter's cluster list for this pass to collect its geometry or its instances.
+// Objects and instances missing from their filter lists can still enter the results with both
+// lighting and shadow flags clear. A portal search also records where the two views overlap.
 // If cluster is NONE, the query looks up its location from center. The search by level visibility
 // bits uses the supplied cluster and finds no clusters for NONE. The camera can still collect
 // first-person lights outside all clusters if the lookup finds a cluster.

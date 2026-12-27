@@ -711,7 +711,10 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 	bool is_permanent, short sequence_index, long ignore_nearby_limit,
 	s_decal_preparation *preparation, s_decal_chain_state *state);
 
-// Projects the chain and returns true if clipping produces any polygons, even if creation fails.
+// Projects successive decals on the same hit and returns true if clipping produces any polygons,
+// even if creation fails. Each decal's tag can name the next decal and let it reuse the random
+// choices for size, rotation and sprite sequence. The chain ends when there is no next tag,
+// the hit has no end cluster, or preparation or creation fails.
 // A transform selects an instance. A null transform selects the level. sequence_index selects
 // the sprite sequence (NONE for a random choice). A nonzero ignore_nearby_limit skips the nearby decal limit.
 // @retail 0x17ee20

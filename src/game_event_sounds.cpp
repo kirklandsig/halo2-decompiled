@@ -32,7 +32,7 @@ struct s_queued_event_sound
 	long sound_index;
 	dword playback_index;
 	byte is_playing;
-	byte unknown09;
+	byte padding_before_delay_ticks;
 	short delay_ticks;
 };
 
@@ -173,6 +173,7 @@ s_event_history_entry *game_event_sound_get_history(s_event *key)
 	if (is_new)
 	{
 		g_game_event_sounds.history[history_index].hash = hash;
+		// All bits set marks each sound index as NONE, a free slot for this event.
 		memset(g_game_event_sounds.history[history_index].sound_indices, 0xff,
 			sizeof(g_game_event_sounds.history[history_index].sound_indices));
 	}

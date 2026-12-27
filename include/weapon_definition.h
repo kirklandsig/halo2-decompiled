@@ -38,7 +38,9 @@ enum
 	_trigger_action_fire_reversed = 3
 };
 
-/* What happens when a full charge has been held for too long, and the flag of a trigger. */
+/* These actions apply when the full charge timer reaches zero. Releasing a full charge
+   without a release delay also clears the timer and runs this check.
+   The last constant is the trigger flag that lets a press block a hold. */
 enum
 {
 	_charge_expired_detonate = 1,
@@ -86,7 +88,8 @@ enum { k_weapon_aim_offset_count = 3 };
 // A barrel controls the rate of fire, the rounds a shot costs and the projectiles it creates.
 // A shot blends the normal spread and damage settings with the alternate ones. The blend comes from the
 // unit's other hand, or from dual wielding if the weapon has uses_dual_wield_spread.
-// A positive accumulator_scale multiplies this barrel's contribution to the HUD cycle shared by both barrels.
+// A positive accumulator_scale multiplies this barrel's contribution to the heads-up display (HUD)
+// cycle shared by both barrels.
 // A nonzero firing_permutation_threshold sets the firing level above which the model takes on its firing
 // appearance. The model changes back when the level falls below the threshold.
 // A positive shot_output_setting raises the model's shot_output to 1 at each accepted shot.
@@ -157,6 +160,9 @@ struct s_weapon_barrel_definition
 	long area_damage_index;
 	real shot_pulse_setting;
 	real shot_output_setting;
+	// Extra shots in one tick multiply the rounds required. Each accepted attempt adds heat
+	// and incurs any battery cost once, even on battery failure. Weapons with drains_on_hit
+	// skip the battery cost here and use charge on qualifying melee kills in campaign instead.
 	real heat_per_shot;
 	real battery_cost_per_shot;
 	byte unknownac[4];
@@ -401,8 +407,10 @@ struct s_weapon_definition
 	long animation_weapon_class;
 	long animation_weapon_type;
 	short objective_type;  /* zero for ordinary weapons, see weapon_get_special_kind */
-	short reload_style;  /* 1 allows staged reloads, 2 blends the ammo display, 3 follows the second barrel's firing animation
-	                     with the overheated animation. The heat threshold still determines whether the weapon overheats. */
+	/* 1 allows staged reloads, 2 blends the ammo display during a reload, 3 follows the second barrel's
+	   firing animation with the overheated animation. The heat threshold still determines whether the
+	   weapon overheats. The _weapon_style_* values are in weapons.h. */
+	short weapon_behavior_style;
 	short tracking_mode;  /* nonzero counts a fully charged trigger as tracking */
 	byte unknown296[0x2a8 - 0x296];
 	long player_animation_count;
@@ -461,7 +469,7 @@ CHECK_OFFSET(s_weapon_definition, hand_marker_name, 0x284);
 CHECK_OFFSET(s_weapon_definition, animation_weapon_class, 0x288);
 CHECK_OFFSET(s_weapon_definition, animation_weapon_type, 0x28c);
 CHECK_OFFSET(s_weapon_definition, objective_type, 0x290);
-CHECK_OFFSET(s_weapon_definition, reload_style, 0x292);
+CHECK_OFFSET(s_weapon_definition, weapon_behavior_style, 0x292);
 CHECK_OFFSET(s_weapon_definition, hud_layout_index, 0x2b4);
 CHECK_OFFSET(s_weapon_definition, magazine_count, 0x2c0);
 CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);

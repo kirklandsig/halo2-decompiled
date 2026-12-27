@@ -30,6 +30,9 @@ enum e_weapon_animation_timing
 /* first_person_weapon_state_animation chooses the animation. unit_set_first_person_state
    selects the hand and weapon_reload_first_person_state distinguishes empty magazines.
    The 0 and 1 on fire and failed-shot states identify the barrel. Either hand can use these states.
+   Both alternate draw states select the same animation. unit_set_first_person_state sends both
+   to the primary hand. When the opposite weapon awaits recovery, the draw code requests
+   _first_person_draw_alternate_0 for either hand.
    States 5 and 6 request the animation string IDs 0x8000063 and 0x9000062 respectively.
    Both can interrupt only idle or random idle and return to idle when they finish. */
 enum e_held_weapon_view_state
@@ -86,6 +89,8 @@ struct point2f;
 extern point2f *g_real_math_zero_euler2d;
 
 /* Writes up to marker_count named markers in world space and returns the number written.
+   Both marker lookup functions below use the s_object_marker record from object_markers.h.
+   Callers cast their output buffer to s_first_person_marker *, which adds no fields.
    Uses the arms model for the arms marker. Each model has a node map that matches its
    moving parts by name to nodes in the weapon's animation graph.
    Requires a first person camera and the selected model's node map.

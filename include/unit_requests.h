@@ -1,5 +1,7 @@
-/* A unit request pairs an action with the arguments it needs. Start with e_unit_request_type
-   in unit_request_dispatch.h and find the corresponding member of s_unit_request below.
+/* A unit request names an action and supplies any arguments it needs. Start with
+   e_unit_request_type in unit_request_dispatch.h. Some actions need only the type.
+   For example, the reload type selects both the hand and the magazine.
+   For actions that take arguments, find the corresponding member of s_unit_request below.
    At the end of this file, unit_request_dispatch sends a filled request and unit_request_by_type
    sends one with zeroed arguments. The type selects a handler from g_unit_request_definition_table. */
 
@@ -16,7 +18,7 @@ enum
 	k_unit_impulse_facing_components = 2
 };
 
-/* The caller fills only the member selected by e_unit_request_type in unit_request_dispatch.h.
+/* The caller sets type and fills only the union member the action needs, if any.
    The handler copies any state needed on later ticks into the unit's action block. */
 struct s_unit_request
 {

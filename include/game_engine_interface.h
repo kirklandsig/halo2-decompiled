@@ -51,7 +51,7 @@ public:
 	   The round is active and the host has already tried to create the match entities. */
 	virtual void on_game_started() {}
 	virtual void draw_objective_markers(long player_index) {}
-	/* Game modes draw their markers on the heads-up display for one local user slot here.
+	/* Draws the game mode's markers on the heads-up display for one local user.
 	   The default draws nothing. */
 	virtual void draw_player_hud(long local_user_index) {}
 	virtual void update_player(long player_index) {}

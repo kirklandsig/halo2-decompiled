@@ -635,9 +635,11 @@ void __stdcall object_looping_sound_update(long datum_index)
 					sound->playback_state = _object_looping_sound_started;
 				}
 
-				// Mark a completed loop silent and request a stop. Only explicitly controlled loops
-				// honor that request. Otherwise the object function can start the loop again.
-				// If playback continues, update its controller.
+				// A true result means the source can stop updating the loop. Mark it silent and
+				// request a stop. Only explicitly controlled loops honor that request.
+				// Otherwise the object function can start the loop again.
+				// On a false result, update the controller if the loop has one. This also happens
+				// when the sound system fails to create a playback instance.
 				if (looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller_owner_key,
 					&location, request, request_flags, 0.0f))
 				{

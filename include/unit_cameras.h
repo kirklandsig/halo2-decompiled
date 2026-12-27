@@ -18,7 +18,7 @@ extern real g_camera_first_person_fov_scale;
 void __fastcall camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward);
 
 /* Build the first person command from the unit's aim, or from a seat marker that overrides it. */
-void __fastcall camera_build_unit_view_command(long object_index, s_observer_command *command);
+void __fastcall camera_build_unit_view_command(long unit_index, s_observer_command *command);
 
 /* Build the first person view from the look angles and zoom of the local player that s_camera_update_input
    names. That local slot must have a player assigned. Store the new field of view in radians at previous_fov

@@ -2590,8 +2590,12 @@ enum e_voice_playback
 	_voice_playback_at_position     /* on the speakers, from where the talker is */
 };
 
-// Chooses the voice route for a listener and a talker in a game (e_voice_route).
-// The sender sets talks_by_radio when the talker has radio recipients. The same packet can
+// Chooses how a listener can hear a talker in a game (e_voice_route).
+// Radio lets a live talker reach players on the same side regardless of distance.
+// In games without sides, every remote player in the world qualifies.
+// The White button or D-pad up starts a transmission. In voice_radio_effects.cpp,
+// voice_observer_update_local_talkers builds the list of radio recipients.
+// The sender sets talks_by_radio when that list has recipients. The same packet can
 // reach nearby opponents. Those in range qualify for nearby chat.
 // voice_route_apply_port_state then checks mutes and output settings.
 // @retail 0x57c20
@@ -3472,7 +3476,8 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel,
 	byte *channel_data, long size, bool relay)
 {
 	long consumed;
-	// The outer packet check leaves the last queue slot free. This check accepts a full queue.
+	// The outer packet reader accepts 1 to 15 entries per channel. This check accepts 1 to 16.
+// The outgoing queue has 16 slots. voice_channel_add_packet clears it before the 16th entry.
 	if (voice_packet_clamp_value(((s_voice_channel_header *)channel_data)->entry_count, 1,
 		k_maximum_voice_queue_entries) != ((s_voice_channel_header *)channel_data)->entry_count)
 	{

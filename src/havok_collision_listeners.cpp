@@ -9,7 +9,8 @@
 // on_island_activated tries to rebuild missing agents.
 // Other callbacks handle boundary removals and track overflow memory during collision detection
 // and island merges. The game also tests contact alignment and whether a body may use a velocity
-// sweep here. It can walk the bodies of active islands, inactive islands or both.
+// sweep here. A sweep tests the space a body crosses during a physics step.
+// The island iterator can walk the bodies of active islands, inactive islands or both.
 #include "layout_checks.h"
 #include "havok_contact_response.h"
 #include "havok_shape_type_names.h"
@@ -254,7 +255,7 @@ void c_havok_overlap_listener::havok_boundary_on_overlap_end(s_havok_overlap_rem
 			if (component_index != NONE)
 			{
 				s_havok_component *component = havok_component_get(component_index);
-				component->outside_world_flags &= ~k_havok_component_outside_world_flag;
+				component->remaining_flags &= ~k_havok_component_outside_world_flag;
 			}
 		}
 	}
@@ -528,10 +529,10 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 			if (*agent_slot && (*agent_slot)->owner)
 			{
 				// The original looks up both bodies again after creating the agent.
-				hkRigidBody *active_first = first->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)first->entity : NULL;
-				hkRigidBody *active_second = second->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)second->entity : NULL;
-				if ((active_first->m_motion->kind_code() != _havok_motion_kind_keyframed && !active_first->m_fixed) ||
-					(active_second->m_motion->kind_code() != _havok_motion_kind_keyframed && !active_second->m_fixed))
+				hkRigidBody *first_body_again = first->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)first->entity : NULL;
+				hkRigidBody *second_body_again = second->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)second->entity : NULL;
+				if ((first_body_again->m_motion->kind_code() != _havok_motion_kind_keyframed && !first_body_again->m_fixed) ||
+					(second_body_again->m_motion->kind_code() != _havok_motion_kind_keyframed && !second_body_again->m_fixed))
 				{
 					if (island->context->first_contact_filter()->allows_first_contact_search(first, second).m_bool)
 						island->entries[i].search_step = 0;
@@ -563,12 +564,11 @@ long g_havok_island_merge_start_overflow_bytes;
 bool g_havok_island_recovery_pending;
 
 // Marks an island for recovery when the amount of extra memory borrowed by physics changes.
-// The changed flag is needs_overflow_recovery in c_havok_simulation_island.
-// havok_recover_pending_islands checks this flag.
+// havok_recover_pending_islands can then freeze or remove objects to free memory.
 struct s_havok_island_overflow_state
 {
 	byte unknown00[0xae];
-	bool changed;
+	bool needs_overflow_recovery;
 };
 
 // Remembers the island whose collisions are found next and how much overflow memory is in use before that.
@@ -587,7 +587,7 @@ void __cdecl havok_collision_detection_end_tracking(s_havok_island_overflow_stat
 	g_havok_collision_detection_island = NULL;
 	if (havok_overflow_bytes_used() - g_havok_collision_detection_start_overflow_bytes)
 	{
-		island->changed = true;
+		island->needs_overflow_recovery = true;
 		g_havok_island_recovery_pending = true;
 	}
 }
@@ -607,7 +607,7 @@ void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *isla
 	g_havok_merging_island = NULL;
 	if (havok_overflow_bytes_used() - g_havok_island_merge_start_overflow_bytes)
 	{
-		island->changed = true;
+		island->needs_overflow_recovery = true;
 		g_havok_island_recovery_pending = true;
 	}
 }
@@ -745,34 +745,34 @@ void c_havok_component_listener::on_contact_added(void *event)
 	if (added->rejected != _contact_event_rejected)
 	{
 		hkEntity *first_body = havok_contact_get_root_entity(added->body_a);
-		hkEntity *other_body = havok_contact_get_root_entity(added->second_body);
-		if (first_body && other_body)
+		hkEntity *second_body = havok_contact_get_root_entity(added->second_body);
+		if (first_body && second_body)
 		{
 			real first_scale = 1.0f;
-			real other_scale = 1.0f;
+			real second_scale = 1.0f;
 			// The rigid body supplies the material and motion. The mass queries use the motion's inverse mass.
 			if (((c_havok_rigid_body *)first_body)->material_kind == _contact_response_constraint &&
-				((c_havok_rigid_body *)other_body)->material_kind == _contact_response_constraint &&
+				((c_havok_rigid_body *)second_body)->material_kind == _contact_response_constraint &&
 				((hkRigidBody *)first_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
 				((hkRigidBody *)first_body)->m_motion->kind_code() != _havok_motion_kind_fixed &&
-				((hkRigidBody *)other_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
-				((hkRigidBody *)other_body)->m_motion->kind_code() != _havok_motion_kind_fixed &&
+				((hkRigidBody *)second_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
+				((hkRigidBody *)second_body)->m_motion->kind_code() != _havok_motion_kind_fixed &&
 				havok_mass_ratio_is_extreme(((s_mass_owner *)first_body)->get_body_mass(),
-					((s_mass_owner *)other_body)->get_body_mass()))
+					((s_mass_owner *)second_body)->get_body_mass()))
 			{
-				havok_contact_compute_mass_scales((s_mass_owner *)first_body, (s_mass_owner *)other_body, &first_scale, &other_scale);
-				havok_contact_set_mass_scales(added->contact_manager, first_body, other_body, first_scale, other_scale);
+				havok_contact_compute_mass_scales((s_mass_owner *)first_body, (s_mass_owner *)second_body, &first_scale, &second_scale);
+				havok_contact_set_mass_scales(added->contact_manager, first_body, second_body, first_scale, second_scale);
 			}
 
 			// The recorder takes the receiving side first. Both material views begin with a shape pointer.
 			if (added->receiving_entity == first_body)
 				havok_component_record_contact_and_impact(this, false, first_scale, added->contact_manager, added->contact_id,
 					(s_havok_material_body *)added->body_a, (s_havok_material_body *)added->second_body,
-					first_body, other_body, &added->second_body->shape);
+					first_body, second_body, &added->second_body->shape);
 			else
-				havok_component_record_contact_and_impact(this, true, other_scale, added->contact_manager, added->contact_id,
+				havok_component_record_contact_and_impact(this, true, second_scale, added->contact_manager, added->contact_id,
 					(s_havok_material_body *)added->second_body, (s_havok_material_body *)added->body_a,
-					other_body, first_body, &added->body_a->shape);
+					second_body, first_body, &added->body_a->shape);
 		}
 	}
 }

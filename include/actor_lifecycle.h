@@ -71,7 +71,9 @@ CHECK_OFFSET(s_actor_spawn_placement, command_script_index, 0x60);
    6 units beyond the radius. */
 s_actor_moving *__fastcall actor_find_next_nearby(s_actor_point_request *request);
 
-/* Search around point in world units. The filter tests each clump's hostility toward team. */
+/* Set up a search for actors within radius world units of point.
+   The filter tests each clump's hostility toward team.
+   Call actor_find_next_nearby to get each result. */
 void __fastcall actor_radius_iterator_initialize(
 	s_actor_point_request *request, short team, const point3f *point, short filter, real radius);
 
@@ -86,8 +88,9 @@ void __fastcall actor_record_impulse(long actor_index, const vector3f *direction
    direction shorter than 0.0001. */
 bool __fastcall actor_get_movement_direction(long actor_index, void *direction_out);
 
-/* Return true for a nonzero combat direction when the actor has a target, runs combat behavior
-   and tracks a threat above the perceived level. */
+/* Copy the actor's combat direction to direction and return true if the copied vector is nonzero.
+   If the actor lacks a firing target, is not running combat behavior or does not track its
+   current target above the perceived threat level, leave direction unchanged and return false. */
 bool __fastcall actor_get_firing_direction(long actor_index, vector3f *direction);
 
 /* Returns the vertical speed for the character's jump height class, in world units per second.

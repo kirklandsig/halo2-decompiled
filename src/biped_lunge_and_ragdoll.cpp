@@ -124,7 +124,7 @@ struct s_biped_lunge_state
 	bool braking;
 	byte pad4d[3];
 	real braking_speed; // Speed to shed, in world units per tick. At least the residual speed.
-	real braking_distance; // The gap to the endpoint when braking began.
+	real braking_distance; // The gap to the endpoint when braking begins, or the minimum step if the gap is smaller.
 	vector3f initial_aim; // The biped's code saves its aim here when the lunge begins.
 };
 CHECK_OFFSET(s_biped_lunge_state, fast, 0xc);
@@ -845,8 +845,9 @@ static inline bool movement_point_sample(s_havok_component *component,
 	return true;
 }
 
-// Converts s_biped_movement_input into the fallen biped's velocity in s_biped_physics_move. Also switches to a
-// later collision sphere when it has room, which rebuilds the physics component.
+// Computes the fallen biped's velocity from s_biped_movement_input and writes it to s_biped_physics_move.
+// If the biped must keep the small sphere, selects the first sphere. Otherwise, if expansion is allowed,
+// selects the last later sphere that fits and rebuilds the physics component if the sphere changes.
 // After ground friction, animation steering and the settling test, add the change in platform velocity
 // and restore the 40 percent of surface velocity set aside at the start.
 // Each use casts input because a typed local changes the code the original compiler generates.

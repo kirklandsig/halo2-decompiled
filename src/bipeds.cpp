@@ -139,6 +139,7 @@
 enum
 {
 	k_exit_placement_attempts = 2,
+	k_exit_allow_downward = 1,
 	k_ground_region_bits = 5,
 	k_ground_region_mask = 0x1f,
 	k_ground_permutation_mask = 0xff,
@@ -562,11 +563,11 @@ bool __stdcall biped_on_create(long biped_object_index, long placement, long out
 /* Classifies an animation set by how it moves the biped. Idle and turns share a class, steps and
    airborne sets share another, and all other sets form the third. */
 // @retail 0xdd300
-char biped_animation_get_movement_class(long name)
+char biped_animation_get_movement_class(long animation_set)
 {
 	char movement_class = _movement_other;
 
-	switch (name)
+	switch (animation_set)
 	{
 	case _animation_turn_right:
 	case _animation_turn_left:
@@ -1136,7 +1137,7 @@ struct s_biped_damage_event_view
 	byte unknown7e[0x84 - 0x7e];
 	t_whole_byte attack_category; /* A kind of damage and two flags. Here true means _damage_fatal_fall
 	                                (1 in damage.h), for both fatal falls and kill volumes. See damage.cpp. */
-	byte unknown85[0x88 - 0x85];
+	byte unused_after_attack_category[0x88 - 0x85];
 };
 #undef s_biped_damage_event_view
 
@@ -1516,8 +1517,8 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 	s_unit_animation_control const *animation_control = (s_unit_animation_control const *)((byte *)biped + control_offset);
 	short state_offset = biped->animation_state_offset;
 	s_animation_state *state = (s_animation_state *)((byte *)biped + state_offset);
-	long animation_id = state->current_set;
-	bool scripted_animation = animation_id == _animation_scripted;
+	long animation_set = state->current_set;
+	bool scripted_animation = animation_set == _animation_scripted;
 	long standing_shape = 0;
 	real boost;
 	point3f position;
@@ -1613,8 +1614,9 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 	}
 
 	// Pass the body velocity here. Walking physics accounts for platform motion.
-	long turn_id = state->current_set;
-	bool turning = turn_id == _animation_turn_left || turn_id == _animation_turn_right;
+	// The second read of current_set matches the original's code.
+	long turn_animation_set = state->current_set;
+	bool turning = turn_animation_set == _animation_turn_left || turn_animation_set == _animation_turn_right;
 	s_character_physics_component *physics = (s_character_physics_component *)&biped->physics_mode;
 
 	character_physics_initialize_movement_input(movement_input, physics, state, speed_scale, biped->havok_component_index,
@@ -2342,20 +2344,23 @@ void biped_get_ground_location(long biped_object_index, long *surface, long *sec
 }
 
 /* Sets the exiting biped upright and looks for a clear spot near it, then near the vehicle.
-   For a player leaving a root vehicle, the first pass requires a spot reachable from the vehicle.
-   The second pass drops that restriction. */
+   Both searches allow a spot below the starting point. The last argument to object_move_to_clear_spot
+   grants that permission. For a player leaving a root vehicle, the first pass requires a spot
+   reachable from the vehicle. The second pass drops that restriction. */
 // @retail 0xe0070
 void biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index)
 {
 	s_biped *biped = BIPED_GET(biped_object_index);
-	long root_index = object_get_controlling_parent(vehicle_index);
+	// The search follows parts added by the model variant. An ordinary attachment ends it.
+	long controlling_parent_index = object_get_controlling_parent(vehicle_index);
 	long attempt;
 	bool success = false;
 
-	if (root_index != NONE &&
-		((1 << ((s_biped_header *)g_object_headers->data)[root_index & k_object_pool_index_mask].type) & k_object_vehicle_flag))
+	if (controlling_parent_index != NONE &&
+		((1 << ((s_biped_header *)g_object_headers->data)[
+			controlling_parent_index & k_object_pool_index_mask].type) & k_object_vehicle_flag))
 	{
-		vehicle_index = root_index;
+		vehicle_index = controlling_parent_index;
 	}
 	biped->forward.k = 0.0f;
 	if (vector3f_normalize_get_length(&biped->forward) == 0.0f)
@@ -2372,14 +2377,16 @@ void biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index)
 		real radius;
 
 		biped_get_collision_capsule(biped_object_index, &center, &height, &radius);
-		success = object_move_to_clear_spot(biped_object_index, path_source_index, NULL, 0, 0, radius * 2.0f, 1);
+		success = object_move_to_clear_spot(biped_object_index, path_source_index, NULL, 0, 0,
+			radius * 2.0f, k_exit_allow_downward);
 		if (!success)
 		{
 			s_object_common_datum *vehicle = BIPED_HEADER_AT(vehicle_index).object;
 			point3f point = vehicle->bounds_center;
 			real vehicle_radius = vehicle->bounds_radius;
 
-			success = object_move_to_clear_spot(biped_object_index, path_source_index, &point, 0, 0, vehicle_radius, 1);
+			success = object_move_to_clear_spot(biped_object_index, path_source_index, &point, 0, 0,
+				vehicle_radius, k_exit_allow_downward);
 		}
 	}
 }
@@ -2943,8 +2950,8 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 
 bool biped_melee_target_is_reachable(vector3f const *measurement, bool melee_weapon);
 
-/* Turns a vector about an axis by the angle with this sine and cosine. It is right only for a vector square
-   to the axis. */
+/* Rotates the direction about the axis using the supplied sine and cosine.
+   The axis must have unit length and the direction must be perpendicular to it. */
 PRIVATE inline void biped_rotate(vector3f *direction, vector3f const *axis, real sine, real cosine)
 {
 	vector3f cross;
@@ -3001,12 +3008,12 @@ bool __stdcall biped_update_facing(long biped_object_index, long *animation_requ
 			}
 			else if (biped->physics_mode != _biped_physics_vertical_animation)
 			{
-				long name = state->active_stance;
+				long stance_name = state->active_stance;
 				bool skip_idle_turn = false;
 
-				if (name != _unit_mode_ignores_facing)
+				if (stance_name != _unit_mode_ignores_facing)
 				{
-					if (name == _unit_mode_skip_idle_turn)
+					if (stance_name == _unit_mode_skip_idle_turn)
 					{
 						skip_idle_turn = true;
 					}
@@ -3232,15 +3239,15 @@ bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *
 {
 	s_havok_component *component = havok_component_get(BIPED_GET(biped_object_index)->havok_component_index);
 	point3f const *position = biped_rigid_body_position(component, rigid_body_index);
-	point3f origin;
+	point3f center_of_mass;
 	transform4x3f matrix;
 	bool result = false;
 
-	real_point3d_set(&origin, position->x, position->y, position->z);
+	real_point3d_set(&center_of_mass, position->x, position->y, position->z);
 	havok_component_rigid_body_matrix_get(rigid_body_index, component, &matrix);
 	// The solid test reads only the origin at the start of a ray.
 	if (parent_moved || collision_point_is_inside_solid((k_collision_geometry_and_objects_mask | k_collision_scenery_flag),
-		(s_vehicle_ray const *)&origin, biped_object_index, NONE))
+		(s_vehicle_ray const *)&center_of_mass, biped_object_index, NONE))
 	{
 		// Test the path to the parent pivot before aligning the child pivot.
 		if (parent_body_index != NONE)
@@ -3300,9 +3307,9 @@ bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *
 			}
 
 			// Move the body with the pivot. If still embedded, try turning it toward the center.
-			placed.x = (target.x - child_world.x) + origin.x;
-			placed.y = (target.y - child_world.y) + origin.y;
-			placed.z = (target.z - child_world.z) + origin.z;
+			placed.x = (target.x - child_world.x) + center_of_mass.x;
+			placed.y = (target.y - child_world.y) + center_of_mass.y;
+			placed.z = (target.z - child_world.z) + center_of_mass.z;
 			delta.i = placed.x - target.x;
 			delta.j = placed.y - target.y;
 			delta.k = placed.z - target.z;
@@ -3340,14 +3347,15 @@ bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *
 		{
 			vector3f shift;
 
-			shift.i = origin.x - matrix.position.x;
-			shift.j = origin.y - matrix.position.y;
-			shift.k = origin.z - matrix.position.z;
-			origin = *point;
-			origin.z -= radius - k_ragdoll_clearance;
-			matrix.position.x = origin.x - shift.i;
-			matrix.position.y = origin.y - shift.j;
-			matrix.position.z = origin.z - shift.k;
+			// The body keeps the same offset between its transform origin and its center of mass.
+			shift.i = center_of_mass.x - matrix.position.x;
+			shift.j = center_of_mass.y - matrix.position.y;
+			shift.k = center_of_mass.z - matrix.position.z;
+			center_of_mass = *point;
+			center_of_mass.z -= radius - k_ragdoll_clearance;
+			matrix.position.x = center_of_mass.x - shift.i;
+			matrix.position.y = center_of_mass.y - shift.j;
+			matrix.position.z = center_of_mass.z - shift.k;
 			havok_component_rigid_body_matrix_set(rigid_body_index, component, &matrix);
 		}
 		result = true;
@@ -3789,7 +3797,7 @@ void __stdcall biped_manage_fall_and_tumble(long biped_object_index, long *anima
 	s_biped *biped = BIPED_GET(biped_object_index);
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
 	s_animation_state *state = (s_animation_state *)((byte *)biped + biped->animation_state_offset);
-	long name;
+	long animation_set;
 
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
@@ -3827,15 +3835,15 @@ void __stdcall biped_manage_fall_and_tumble(long biped_object_index, long *anima
 		}
 		biped_update_tumble_rotation(biped_object_index);
 	}
-	name = state->current_set;
-	if (name == _animation_prepare_jump || name == _animation_rising)
+	animation_set = state->current_set;
+	if (animation_set == _animation_prepare_jump || animation_set == _animation_rising)
 		animation_request[1] = _animation_rising;
 	else
 		animation_request[1] = _animation_airborne;
 }
 
-/* Sets the up vector square to the facing and the given side. If they give none, the biped takes the default
-   facing and up. */
+/* Sets the biped's up vector perpendicular to both its facing and the supplied side vector.
+   If their cross product has zero length, restores the default facing and up vectors. */
 PRIVATE inline void biped_set_up_from_side(s_biped *biped, vector3f const *side)
 {
 	cross3f_staged(side, &biped->forward, &biped->up);
@@ -3846,7 +3854,8 @@ PRIVATE inline void biped_set_up_from_side(s_biped *biped, vector3f const *side)
 	}
 }
 
-/* Turns a biped by its angular velocity over one tick and keeps its facing and up vector square. */
+/* Rotates the biped by its angular velocity over one tick and keeps its facing and up vectors
+   perpendicular to each other. */
 // @retail 0xe3910
 void biped_update_tumble_rotation(long biped_object_index)
 {
@@ -3869,9 +3878,11 @@ void biped_update_tumble_rotation(long biped_object_index)
 	biped_set_up_from_side(biped, &side);
 }
 
-/* Requests dialogue after over a second airborne and over four seconds since weapon input, at most
-   twice a second. A missed downward probe and an unsafe projected landing trigger the fall line.
-   Otherwise the turn rate and tilt distinguish a stable ride from a tumble. */
+/* Requests a line for a vehicle rider about a fall, a tumble or a stable ride.
+   The vehicle must be airborne for over a second and the rider must go over four seconds without
+   weapon input. Requests occur at most twice a second. A missed downward probe and an unsafe
+   projected landing trigger the fall line. Otherwise the turn rate and tilt distinguish a stable
+   ride from a tumble. */
 // @retail 0xe3380
 void __stdcall biped_request_vehicle_airborne_dialogue(long biped_object_index)
 {
@@ -4220,7 +4231,7 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 	vector3f raw;
 	vector3f velocity;
 	vector3f relative;
-	bool riding;
+	bool has_platform_velocity;
 	bool result = false;
 	real along;
 
@@ -4231,7 +4242,7 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 
 	// Measure the shortfall along the biped's up axis in the platform frame.
 	jump = definition->biped.jump_velocity;
-	riding = object_get_platform_velocity(biped_object_index, &ground, false);
+	has_platform_velocity = object_get_platform_velocity(biped_object_index, &ground, false);
 	result = true;
 	if (biped->player_index != NONE)
 	{
@@ -4242,7 +4253,7 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 	object_root_read_velocities(biped_object_index, &raw, NULL);
 	velocity = raw;
 	relative = raw;
-	if (riding)
+	if (has_platform_velocity)
 	{
 		relative.i -= ground.i;
 		relative.j -= ground.j;
@@ -4263,15 +4274,15 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 	// returns true.
 	if (biped->actor_index != NONE)
 	{
-		long name = state->current_set;
+		long animation_set = state->current_set;
 
-		result = actor_apply_jump_velocity(biped->actor_index, &velocity, name == _animation_prepare_jump ||
-			name == _animation_rising);
+		result = actor_apply_jump_velocity(biped->actor_index, &velocity, animation_set == _animation_prepare_jump ||
+			animation_set == _animation_rising);
 		if (!result)
 		{
 			goto done;
 		}
-		if (riding)
+		if (has_platform_velocity)
 		{
 			velocity.i += ground.i;
 			velocity.j += ground.j;
@@ -4365,7 +4376,7 @@ void biped_play_pivot_effect(long biped_object_index)
 {
 	s_biped *biped = BIPED_GET(biped_object_index);
 	s_animation_state *state;
-	long name;
+	long animation_set;
 	bool timed = false;
 
 	// After steps or airborne motion, idle and turns advance the timer.
@@ -4393,8 +4404,8 @@ void biped_play_pivot_effect(long biped_object_index)
 	if (!timed)
 	{
 		state = (s_animation_state *)((byte *)biped + biped->animation_state_offset);
-		name = state->current_set;
-		if (name != _animation_turn_left && name != _animation_turn_right)
+		animation_set = state->current_set;
+		if (animation_set != _animation_turn_left && animation_set != _animation_turn_right)
 		{
 			return;
 		}

@@ -695,8 +695,9 @@ public:
 	   Some children, such as a screen's title, are part of their parent. */
 	void delete_children();
 
-	/* Advance to the supplied time in milliseconds. A finished opening starts idle playback.
-	   A finished closing queues the root screen for removal. */
+	/* Advance the widget's animation to the supplied time in milliseconds.
+	   A screen starts idle playback when it finishes opening.
+	   Only a root screen queues itself for removal when it finishes closing. */
 	void update(dword time);
 	/* Copy the transition and start its delay now, with no offset and unit scale. */
 	void set_animation(s_ui_transition_state *definition);
@@ -709,6 +710,9 @@ public:
 	/* Returns the topmost parent as a screen without checking its type.
 	   A detached screen returns itself and a detached control returns NULL. */
 	c_ui_screen *get_screen();
+
+	/* Returns true if this widget has a parent or is itself a screen.
+	   Like get_screen, this test assumes the topmost parent is a screen. */
 	bool has_screen();
 
 	/* Returns true when this widget or one of its descendants has the window's focus. */
@@ -1100,7 +1104,9 @@ public:
 	/* Fills the row from its current record. The row supplies itself and the list's skin index. */
 	virtual void bind_item_row(c_ui_widget *item, long skin_index) = 0;
 
-	/* A row counts as focused when any widget in it has focus. */
+	/* Returns true if item equals the focused row.
+	   A row counts as focused when it or any descendant has focus.
+	   A NULL item gives true when no row has focus. */
 	virtual bool focus_is_on_item(c_ui_widget *item);
 
 	/* get_list_definition returns the first list definition in the current pane, or NULL if absent.
@@ -1118,8 +1124,9 @@ public:
 	/* Returns the record index of the focused row, or NONE if no row has focus or the row is empty. */
 	long get_focused_datum();
 
-	/* Keeps the focused row in place and fills its neighbors from the records on either
-	   side of datum. A dynamic screen uses the low 16 bits of datum as its pane offset. */
+	/* Assigns datum to the focused row without moving focus. Fills the neighboring rows
+	   from the records on either side of datum. Does nothing if no row has focus.
+	   A dynamic screen uses the low 16 bits of datum as its pane offset. */
 	void assign_items(long datum);
 
 	/* Select by full record index or by pool slot. Scroll to an offscreen record if needed.

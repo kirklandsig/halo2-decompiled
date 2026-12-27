@@ -18,6 +18,7 @@
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
 #include "actor_datum.h"
+#include "ai.h"
 #include "unit_record.h"
 #include "globals.h"
 #include "actor_path_movement.h"
@@ -637,9 +638,9 @@ long actor_choose_animation_mode(long actor_index)
 	else
 	{
 		result = _animation_mode_default;
-		if (actor->animation_mode_flags[1])
+		if (actor->animation_mode_flags[_actor_mode_request_skip_idle_turn])
 			result = _unit_mode_skip_idle_turn;
-		else if (actor->animation_mode_flags[0])
+		else if (actor->animation_mode_flags[_actor_mode_request_retreat])
 			result = _animation_mode_retreat;
 		else if (actor->is_pursuing_aggressively &&
 			(actor->animation_mode == _animation_flinch || actor_has_animation_mode(actor_index, _animation_flinch)))
@@ -827,7 +828,7 @@ bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f co
 		NULL, NULL, NULL, NULL, NULL);
 }
 
-/* Return true if the solver finds a launch direction and a perched unit accepts any required leap request.
+/* Return true if the solver finds a launch direction and, if the unit is perched, the unit accepts the leap request.
    Ask for the high arc. The solver can also aim straight at the target. In that case it
    leaves the minimum speed and both launch speed components untouched.
    Prefer a second solution at minimum speed plus 0.03 when forced or when the minimum is below
@@ -909,7 +910,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 	return result;
 }
 
-// Return true if the solver finds a launch direction and the unit accepts any required leap from a perch.
+// Return true if the solver finds a launch direction and, if the unit is perched, the unit accepts the leap request.
 // The solver can give a jump arc or aim straight at the target.
 // The lowest jump class on the link sets the initial speed, up to the character's limit.
 // A forced jump or one without a mask starts at the character's own speed.
@@ -1386,7 +1387,8 @@ PRIVATE inline real movement_normalize2d(point2f *direction)
 }
 
 // Return the steering correction in radians for the approach to a waypoint.
-// Measure the angle between the headings to the waypoint and to the adjusted approach point.
+// Move the approach point sideways to adjust the turn. Measure the angle between
+// the heading to the original waypoint and the heading to this new point.
 // Give it a negative sign if the outgoing heading turns left from the heading to the waypoint.
 // At the destination (type 0), use the final facing to place the turn center.
 // At an earlier waypoint (type 1), use the heading of the next segment.

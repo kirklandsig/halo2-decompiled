@@ -358,13 +358,13 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 						contact->normal = havok_capsule_triangle_normalized(
 							_mm_add_ps(edge_normal, _mm_mul_ps(face_normal_factor, normal)));
 						__m128 const axis_fraction4 = havok_capsule_triangle_splat(axis_fraction);
-						float const depth = -distance;
+						float const negative_distance = -distance;
 						contact->point = _mm_add_ps(
 							_mm_add_ps(
 								_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, axis_fraction4), ends[0]),
 								_mm_mul_ps(axis_fraction4, ends[1])),
-							_mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - depth), contact->normal.value));
-						contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = depth - combined_radius;
+							_mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - negative_distance), contact->normal.value));
+						contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = negative_distance - combined_radius;
 					}
 				}
 			}

@@ -724,7 +724,8 @@ PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameter
 			break;
 		}
 
-		// Read straight into the caller's body buffer or verify one scratch buffer at a time.
+		// Read into the caller's body buffer or use the scratch buffer one chunk at a time.
+// Each read contributes to the signature checked after the whole body is read.
 		case _signed_file_read_body:
 			if (parameters->body_offset < parameters->body_size)
 			{
@@ -851,7 +852,8 @@ struct s_signed_file_write_parameters
 #pragma pack(pop)
 
 // Advances a signed write by one step: zeros for the header, the body, the real header, then the signature.
-// The header stays blank until the body is written, so a write that was cut off cannot pass for a good one.
+// Keep the header blank while writing the body so an interrupted body write leaves no usable header.
+// The real header reaches disk before the new signature.
 // With a null header, the task extends short files with a zero signature and leaves larger files alone.
 // @retail 0x2adb10
 PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *parameters_view, long parameters_size)

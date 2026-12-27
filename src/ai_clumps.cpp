@@ -4,7 +4,7 @@
 // may announce. Start at clump_update_all, near the top.
 // Each actor gets its own reference to a shared prop if the reference pool has room.
 // The reference links into the actor's list of objects and the prop's list of observers.
-// A swarm shares one prop across creatures.
+// A swarm is a group of creatures controlled by one actor. They share one prop.
 // The pool lookups written out here and the inline helpers below match the original's code.
 
 #include "object_kinds.h"
@@ -733,6 +733,7 @@ void clump_unlink_actor_reference(s_prop_datum *node)
 {
 	s_actor_view *actor = actor_get(node->actor_index);
 	long removed;
+	// The link to replace is actor->first_prop_ref_index at the head, otherwise previous->next_index.
 	// Byte offsets locate the actor's list head and the preceding node's next link to match the original's code.
 	if (node->previous_index == NONE)
 	{
@@ -1025,6 +1026,8 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 				}
 				break;
 			case _object_kind_creature:
+				// The creature's ai_offset locates its s_object_ai_data. The swarm_handle there
+				// lets the first creature stand for the entire swarm in this pass.
 				// Scoring reads creature fields by byte offset to match the original's code.
 				if (*(long *)((byte *)object + (long)offsetof(s_creature_datum, controller_type)) == _creature_controller_swarm)
 				{
@@ -1253,8 +1256,8 @@ struct s_prop_copy_view
 	bool is_player_controlled;
 	bool is_ignored;
 	byte unknown27;
-	long damage_taken;
-	long damage_dealt;
+	long damage_from_clump;
+	long damage_to_clump;
 	byte was_enemy_seen;
 	byte was_gaze_acknowledged;
 	byte was_search_start_announced;
@@ -1348,8 +1351,8 @@ void clump_prop_initialize(s_ai_prop *prop, short type, long object_index, s_clu
 	prop->current_area.entry_index = NONE;
 	prop->current_area.block_or_type = NONE;
 	prop->last_attack_callout_time = NONE;
-	prop->damage_dealt = 0.0f;
-	prop->damage_taken = 0.0f;
+	prop->damage_to_clump = 0.0f;
+	prop->damage_from_clump = 0.0f;
 	prop->is_body_claimed = false;
 	prop->history_count = 0;
 	prop->history_index = 0;
@@ -1367,8 +1370,8 @@ void clump_prop_initialize(s_ai_prop *prop, short type, long object_index, s_clu
 void clump_prop_copy_observations(s_prop_copy_view *destination, s_prop_copy_view const *source)
 {
 	destination->awareness_state = source->awareness_state;
-	destination->damage_dealt = source->damage_dealt;
-	destination->damage_taken = source->damage_taken;
+	destination->damage_to_clump = source->damage_to_clump;
+	destination->damage_from_clump = source->damage_from_clump;
 	destination->state = source->state;
 	destination->history_index = source->history_index;
 	destination->history_count = source->history_count;
@@ -1864,8 +1867,10 @@ void clump_merge_knowledge(long destination_index, long source_index)
 	}
 }
 
-// Returns the actor's reference to the object or its swarm, or NONE if no reference is available.
-// If the clump lacks the prop, tries to create and share it, using the supplied priority after allocation.
+// Returns the index of the actor's reference to the object or its swarm, or NONE if none is available.
+// The caller must supply a biped, vehicle, projectile or creature. If the clump lacks the prop,
+// this function tries to create and share it. It applies the supplied priority after allocation.
+// If the prop already exists, it only looks for the actor's reference. It does not create a missing one.
 // @retail 0x26ace0
 long clump_ensure_actor_prop_reference(long object_index, long actor_index, short priority)
 {

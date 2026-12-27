@@ -57,7 +57,7 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
 	havok_entity_get_body_indices(other_body, &other_component_index, &other_rigid_body_index);
 	s_havok_component *component = havok_component_get(component_index);
 	long result = NONE;
-	if (!TEST_FIELD_BIT(component->outside_world_flags & k_havok_component_outside_world_flag))
+	if (!TEST_FIELD_BIT(component->remaining_flags & k_havok_component_outside_world_flag))
 	{
 		long added_index;
 		s_havok_component *other_component = other_component_index == NONE ? NULL : havok_component_get(other_component_index);

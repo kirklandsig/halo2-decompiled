@@ -76,7 +76,10 @@ struct s_friend_clan_id
 struct s_friend
 {
 	byte salt[2];
-	short list_index; /* Order supplied by the list update, before the menu sorts it. */
+	/* Friends use their position in the service results. Invitation senders use the order in which
+	   the list adds them. Roster entries use their roster position plus the number of senders added.
+	   Skipping the local user can leave a gap. Sorting moves the references and leaves this index alone. */
+	short list_index;
 	union
 	{
 		XUID xuid;
@@ -133,8 +136,9 @@ void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen);
    even if the task fails. */
 void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen);
 
-/* Clears the cached clan record after a rank change, a member removal or a declined or blocked invitation.
-   The cache is cleared even if the task fails. */
+/* Ends the wait for a clan edit and clears the cached clan record even if the task fails.
+   The edit changes a rank, removes a member, cancels an invitation or declines or blocks one.
+   A failure also opens an error dialog. */
 void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen);
 
 /* Returns true when the friends task has results, even if it is still running. */
@@ -163,8 +167,9 @@ bool __fastcall clan_user_is_only_leader(long controller_index, XUID const *clan
    name_length is the capacity in wide characters. */
 void __fastcall title_name_get(WCHAR *name, long name_length, DWORD title_id);
 
-/* Closes tasks and forgets the user. dispose frees all five pools. Otherwise empties only
-   the friends, clan members and sorted references. */
+/* Closes tasks and forgets the user. If dispose is true, it frees all five pools.
+   Otherwise it empties only the friends, clan members and sorted references.
+   All three pools must exist in that case. */
 void __fastcall friends_list_reset(bool dispose);
 
 /* Gets the name of an e_clan_rank. */

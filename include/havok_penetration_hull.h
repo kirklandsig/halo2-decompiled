@@ -1,7 +1,7 @@
 /* The penetration search grows a hull around the origin. Each vertex is a support point on the
    first shape minus one on the second, both in the first shape's coordinates. A support point
    lies farthest along a search direction. The two shapes use opposite directions.
-   The search starts with a simplex, four points forming a tetrahedron.
+   Hull construction starts once the search has a simplex of four points forming a tetrahedron.
    The horizon is the loop of edges between faces visible from a new point and faces that stay.
    c_havok_penetration_hull finds that loop and joins each edge to the point with a triangle. */
 
@@ -172,7 +172,7 @@ public:
 	c_havok_penetration_hull(__m128 const *corner_0, __m128 const *corner_1,
 		__m128 const *corner_2, __m128 const *corner_3);
 	void havok_hull_build_initial_tetrahedron();
-	void clear_marks();
+	void clear_face_marks_and_horizon_edges();
 
 	// Finds a face by projecting the origin onto each face's plane and crossing an edge
 	// when the projection lies outside it. The walk skips the edge it just crossed.

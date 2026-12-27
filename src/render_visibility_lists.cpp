@@ -853,9 +853,9 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 		s_object_common_datum *object = ((s_object_header_datum *)(g_object_headers->data + offset))->object;
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
-		long model_tag = model->render_model_index;
-		s_render_model_tag_view *geometry = (s_render_model_tag_view *)g_tag_instances[model_tag & k_tag_index_mask].bytes;
-		*tag = model_tag;
+		long render_model_index = model->render_model_index;
+		s_render_model_tag_view *geometry = (s_render_model_tag_view *)g_tag_instances[render_model_index & k_tag_index_mask].bytes;
+		*tag = render_model_index;
 		// The repeated lookup and the overwritten count match the original code.
 		object = ((s_object_header_datum *)(g_object_headers->data + offset))->object;
 		**count_reference = (dword)(long)object->node_matrices_size / sizeof(transform4x3f);
@@ -983,7 +983,7 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 
 // Returns true if the light should be drawn and its shape is ready.
 // A light bright enough and allowed in this view must pass shape preparation.
-// It must also lie in a cluster or follow the camera in first person.
+// It must also lie in a cluster unless its tag sets both the first-person and camera-following flags.
 // A light for small views is left out of all others.
 // @retail 0x31590
 bool light_should_draw(long index, s_light_shape *shape)

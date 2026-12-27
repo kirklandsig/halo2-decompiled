@@ -235,7 +235,7 @@ short __stdcall actor_behavior_cover_regroup_gather_candidates(long actor_index,
 // The PC version also requests target aim if the target or tracking record is missing.
 // The original assumes both exist.
 // @retail 0x1bed40
-void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *slot, s_slot_target_list *list)
+void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *slot, s_joint_control_view *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_view_fields *view = PORT_ONLY(actor->prop_ref_index == NONE ? NULL :) prop_node_view(prop_node_get(actor->prop_ref_index));

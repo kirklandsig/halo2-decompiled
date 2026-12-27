@@ -891,7 +891,7 @@ struct s_projectile_attached_payload
 		byte target_node_flag;
 	};
 	short node_index;
-	real position[3];
+	point3f position;
 	s_world_location location;
 };
 CHECK_OFFSET(s_projectile_attached_payload, location, 0x10);
@@ -905,7 +905,7 @@ void c_projectile_attached_event::encode(long data_size, void const *payload, s_
 	stream_write_bit(stream, event->has_target_node);
 	if (event->has_target_node)
 		stream_write_checked(stream, event->node_index, k_impact_node_bits);
-	simulation_write_position(stream, event->position, k_attachment_position_bits, false);
+	simulation_write_position(stream, event->position.n, k_attachment_position_bits, false);
 	bitstream_write_buffer(stream, event->location.bytes, k_world_location_bits);
 }
 
@@ -919,7 +919,7 @@ bool c_projectile_attached_event::decode(long data_size, void *payload, s_bitstr
 		event->node_index = (short)bitstream_read_number(stream, k_impact_node_bits);
 	else
 		event->node_index = NONE;
-	simulation_read_position(stream, event->position, k_attachment_position_bits);
+	simulation_read_position(stream, event->position.n, k_attachment_position_bits);
 	bitstream_read_buffer(stream, event->location.bytes, k_world_location_bits);
 	return true;
 }
@@ -1303,7 +1303,7 @@ bool c_projectile_attached_event::apply(long entity_count, long const *entities,
 			PORT_RETURN_IF(target != NONE && !object_has_node(target, event->node_index), false);
 			if ((event->target_node_flag && event->node_index != NONE) || (!event->target_node_flag && event->node_index == NONE))
 			{
-				projectile_attach_at_impact(projectile, target, event->node_index, (point3f const *)event->position, location);
+				projectile_attach_at_impact(projectile, target, event->node_index, &event->position, location);
 				result = true;
 			}
 		}

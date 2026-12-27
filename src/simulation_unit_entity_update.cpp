@@ -552,7 +552,7 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 		if (vehicle_index != NONE)
 		{
 			s_unit_record *vehicle = (s_unit_record *)OBJECT_DATUM_AT(vehicle_index);
-			// Leave the rider on foot if the parent is not a unit or lacks this seat.
+			// Clear the seat assignment if the parent is not a unit or lacks this seat.
 			if (!((1 << vehicle->object_type) & k_object_unit_mask) || vehicle_seat_index < 0 ||
 				vehicle_seat_index >=
 					((s_unit_definition *)g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes)->unit.seats.count)
@@ -580,7 +580,8 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 		armed_unit->weapon_set_version = armed_unit->weapon_selection_version;
 	}
 
-	// Accept an empty slot or a valid weapon definition. The replacement takes the packed loadout as a dword.
+	// Accept an empty slot or a valid weapon definition. The replacement takes the weapon set
+	// version and the selected slot for each hand together in one dword.
 	long slot_index = 0;
 	dword definition_flag;
 	do

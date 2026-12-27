@@ -26,7 +26,8 @@ union vector3f;
 
 /* A position in a scenario zone or a dynamic set. Scoring uses its prefix as
    s_firing_position_source_record. The writer uses s_dynamic_firing_position for the point copy.
-   Flag 8 calls for a cluster lookup. k_firing_position_cover_flag marks possible cover at an edge or object marker.
+   With flag 8 set, scoring looks up the region of the level (cluster) just above the position instead of using
+   the stored cluster_index. k_firing_position_cover_flag marks possible cover at an edge or object marker.
    k_firing_position_perch_flag marks a perch and k_firing_position_standing_flag allows standing. With neither, the
    position is in the air. k_firing_position_faces_up_flag makes it face straight up. */
 struct s_firing_position_definition_view

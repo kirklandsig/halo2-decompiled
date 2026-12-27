@@ -108,7 +108,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 				motion_kind = _havok_motion_kind_fixed;
 			if (all_keyframed && motion_kind != _havok_motion_kind_fixed &&
 				(definition->node_index == NONE ||
-					!(((s_physics_model_node *)tables->nodes)[definition->node_index].flags & k_physics_node_keeps_motion_flag)))
+					!(tables->physics_nodes[definition->node_index].flags & k_physics_node_keeps_motion_flag)))
 				motion_kind = _havok_motion_kind_keyframed;
 			motion_kinds[definition_index] = (char)motion_kind;
 		}

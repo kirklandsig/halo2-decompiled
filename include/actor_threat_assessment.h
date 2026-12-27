@@ -136,7 +136,8 @@ real __fastcall actor_get_prop_notice_increment(long actor_index, long prop_ref_
 void __fastcall actor_assess_combat_situation(long actor_index);
 
 /* Update one prop immediately even without detection. A sleeping actor does nothing.
-   A swarm uses the creature nearest the last known position and skips the update if it has none. */
+   An actor with a swarm observes from the creature nearest the prop's last known position.
+   If the swarm has no creature, the actor skips the update. */
 void __fastcall actor_force_prop_update(long actor_index, long prop_ref_index);
 
 #endif

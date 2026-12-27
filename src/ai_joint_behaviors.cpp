@@ -272,7 +272,9 @@ void joint_send_invitations(s_joint_invitation_message const *invitation, long l
 }
 
 // Adds the actor to the count of accepted participants and always returns true.
-// Records the joint and the actor's place in its behavior slot, then clears the invitation.
+// Records the joint and the actor's place in its behavior slot.
+// Sets the invitation type to NONE. The caller can still read the joint index
+// until the invitation slot is reused.
 // @retail 0x26ecc0
 bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_behavior_state *behavior)
 {

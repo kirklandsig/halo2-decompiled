@@ -75,7 +75,7 @@ static void port_test(void)
 	g_object_headers = pool_of(&header);
 	model.rigid_bodies = definitions;
 	model.node_count = NODES;
-	model.nodes = (byte *)nodes;
+	model.physics_nodes = nodes;
 
 	limit_check(bodies_of(1, false) == 1 && bodies_of(20, true) == 20 && notes == 0, "an object gets its model's bodies");
 	limit_check(bodies_of(PLACES, false) == PLACES && notes == 0, "32 of them");

@@ -51,8 +51,11 @@ CHECK_OFFSET(s_unit_entity_state, appearance, 0x10);
 CHECK_OFFSET(s_unit_entity_state, team_index, 0x20);
 
 /* The simulation calls these definitions through c_simulation_entity_definition in simulation_entity_table.h.
-   Sizes are in bytes. In write_update, written_flags is the address of the mask to extend with fields
-   that fit after reserving reserved_bits. Success need not mean every requested field fit. */
+   Sizes are in bytes. Each presence bit tells the receiver whether a field follows.
+   For players and surface groups, write_update writes the requested fields that fit and returns
+   true if there is room for all presence bits and the caller's reserved_bits.
+   All three writers add the fields they write to the mask at written_flags.
+   A writer can succeed even when no requested field fits. */
 
 /* The simulation uses the common object handlers for the rest of the unit's lifetime. */
 class c_unit_type : public c_object_type_definition

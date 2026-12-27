@@ -6,7 +6,9 @@
 // a triangle and finally a tetrahedron. The tetrahedron supplies the first four hull faces.
 // The search expands the face with the smallest signed distance from the origin until
 // the next support point adds too little height.
-// If expansion fails, the search retries with a smaller simplex and then with small random offsets.
+// The horizon is the boundary between the faces visible from the new point and those that remain.
+// If the horizon search or the addition of a vertex fails, the search retries with a smaller
+// simplex and then with small random offsets. If the hull fills, it supplies a contact without a retry.
 
 #include <math.h>
 #include "havok_query_transform.h"
@@ -187,9 +189,12 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 // needs only that one vertex. If the caller supplies a single pair within tolerance,
 // the search discards it and starts empty. If the supplied triangle is collinear or the
 // supplied tetrahedron is nearly flat, the search drops the last vertex and tries again.
-// A newly built collinear triangle gives zero depth. So does a triangle for which neither
-// support direction gives enough height. If the fourth vertex passes that test but the
-// tetrahedron fails the volume test, the search returns 2.
+// A newly built collinear triangle gives zero depth. Otherwise the search tests both sides
+// of the triangle. It multiplies each support height by the length of the triangle normal.
+// If the larger product falls below tolerance, the depth is zero. If the fourth vertex
+// passes that test but the tetrahedron fails the volume test, the search returns 2.
+// The first vertex and zero-depth cases set the contact weight to one half, independent
+// of the weights used to blend the points. The hull leaves the contact weight unchanged.
 // Returns 1 when the hull fills. The distance can be the negative of a discarded face's distance.
 // Returns 2 if the hull exhausts its retries or the simplex fails to grow. Exhausted retries still
 // produce a contact from the hull. Failure during simplex growth can leave the output untouched.
@@ -429,8 +434,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					status = _penetration_query_hull_full;
 					break;
 				}
-				// The horizon is the boundary between the faces visible from the new point
-				// and those that remain. Each horizon edge needs one new face. The horizon walk
+				// Each horizon edge needs one new face. The horizon walk
 				// put discarded faces back in the pool, so their slots count toward the available space.
 				long face_room = hull.face_capacity_and_flags & k_havok_array_capacity_mask;
 				face_room -= hull.face_count;

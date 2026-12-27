@@ -80,9 +80,10 @@ PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_compon
 }
 
 // Marks the links that the body walk should consider, with one bit per link.
-// A link qualifies if it has no constraints or at least one flagged constraint that damage
-// has not loosened. The walk still checks motion and whether a constrained link has an intact
-// constraint. The intact constraint can be a different one.
+// A link without constraints qualifies here. The walk checks motion later.
+// A constrained link needs a constraint flagged to hold the nodes together that damage has
+// not loosened. The walk also needs a constraint that is neither loose nor broken.
+// The two constraints can differ.
 // @retail 0x1d6560
 void __stdcall physics_model_build_link_mask(s_havok_component *component, s_physics_model_owner *owner, dword *mask)
 {
@@ -182,10 +183,11 @@ long havok_component_select_collision_layer(s_havok_component *component, long m
 struct s_physics_component_walk : s_havok_component
 {
 	void physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *motion_kinds,
-		dword const *entry_mask, s_physics_body_groups *groups, void *start_node, long parent, long current,
-		char *output, long *output_count, void *body_limit, dword *visited, bool *anchored_to_world);
+		dword const *entry_mask, s_physics_body_groups *groups, void *start_node_index, long parent, long current,
+		char *output, long *output_count, void *body_capacity, dword *visited, bool *anchored_to_world);
 };
 
+// Returns the index of the object whose damage state determines which constraints still hold.
 static __forceinline long component_object_index(s_havok_component *component)
 {
 	return component->object_index;
@@ -210,13 +212,13 @@ static __forceinline bool link_has_intact_constraint(s_havok_component *componen
 // with bodies unless animation drives the first body there (keyframed). A link with constraints needs an intact
 // constraint. A link without constraints requires that neither node's first body is fixed.
 // A masked link to the world with an intact constraint sets anchored_to_world so the caller fixes the group.
-// The first call puts the starting node index in both start_node and current.
-// The walk uses current. It forwards start_node and body_limit unchanged and ignores parent.
-// Both pointer arguments carry integers. Nothing checks that output has room.
+// The first call puts the starting node index in both start_node_index and current.
+// The walk uses current. It forwards start_node_index and body_capacity unchanged and ignores parent.
+// Both integers travel as pointers to match the original code. Nothing checks that output has room.
 // @retail 0x1d6630
 void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *motion_kinds,
-	dword const *entry_mask, s_physics_body_groups *groups, void *start_node, long parent, long current,
-	char *output, long *output_count, void *body_limit, dword *visited, bool *anchored_to_world)
+	dword const *entry_mask, s_physics_body_groups *groups, void *start_node_index, long parent, long current,
+	char *output, long *output_count, void *body_capacity, dword *visited, bool *anchored_to_world)
 {
 	s_havok_component *component = this;
 	// Active phantoms, volumes that track what overlaps them, disable replacement.
@@ -301,8 +303,8 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 					*anchored_to_world = true;
 				else if (first_body != NONE)
 					static_cast<s_physics_component_walk *>(component)->physics_model_collect_linked_bodies(
-						owner, motion_kinds, entry_mask, groups, start_node, current, next,
-						output, output_count, body_limit, visited, anchored_to_world);
+						owner, motion_kinds, entry_mask, groups, start_node_index, current, next,
+						output, output_count, body_capacity, visited, anchored_to_world);
 			}
 		}
 	}

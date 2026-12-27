@@ -14,6 +14,7 @@
 #include "collision_model_lookup.h"
 #include "object_tag_definitions.h"
 #include "model_tag.h"
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
@@ -90,7 +91,7 @@ long c_havok_empty_shape::shape_kind()
 	return _havok_shape_type_empty;
 }
 
-// Returns zero reach in every direction.
+// Returns zero for the distance the empty shape extends from its origin in any direction.
 // @retail 0x1efac0
 real c_havok_empty_shape::reach(long)
 {
@@ -240,24 +241,32 @@ bool s_collision_model_walk::advance()
    The collision iterator compares each index with 0xff before treating it as signed. */
 struct s_collision_permutation_mapping
 {
-	byte unknown00[5];
+	long name;
+	byte flags;
 	byte collision_index;
-	byte unknown06[2];
+	signed char physics_index;
+	byte unknown07;
 };
+CHECK_SIZE(s_collision_permutation_mapping, sizeof(s_model_permutation_mapping));
+CHECK_OFFSET(s_collision_permutation_mapping, collision_index, offsetof(s_model_permutation_mapping, collision_index));
 
 struct s_collision_region_mapping
 {
-	byte unknown00[4];
+	long name;
 	byte collision_index;
-	byte unknown05[3];
+	signed char physics_index;
+	byte unknown06[2];
 	long permutation_count;
 	s_collision_permutation_mapping *permutations;
 };
+CHECK_SIZE(s_collision_region_mapping, sizeof(s_model_region_mapping));
+CHECK_OFFSET(s_collision_region_mapping, collision_index, offsetof(s_model_region_mapping, collision_index));
+CHECK_OFFSET(s_collision_region_mapping, permutations, offsetof(s_model_region_mapping, permutations));
 
 /* The region mappings of s_model_tag_view. */
 struct s_model_collision_mappings
 {
-	byte unknown00[0x70];
+	byte fields_before_region_count[offsetof(s_model_tag_view, region_count)];
 	long region_count;
 	s_collision_region_mapping *regions;
 };

@@ -785,7 +785,7 @@ void c_sound_effects::add_effect_sends(s_sound_send_parameters *parameters, bool
 // Sets the reverb, by the device's I3DL2 parameters for the echoes of a room, and the filter of the left and right
 // sends.
 // @retail 0x2aef50
-void c_sound_effects::set_i3dl2(s_sound_i3dl2_parameters *parameters, long unused)
+void c_sound_effects::set_i3dl2(s_sound_i3dl2_parameters *parameters, long unused_surround)
 {
 	DSFILTERDESC filter;
 
@@ -893,7 +893,7 @@ void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rea
 
 // Adds a sound at a given level for each of the four speakers, and to the reverb.
 // @retail 0x2af920
-void c_sound_effects::add_sends(s_sound_send_parameters *parameters, long unused, long channel_type, s_mixbin_settings *mixbins)
+void c_sound_effects::add_sends(s_sound_send_parameters *parameters, long unused_surround, long channel_type, s_mixbin_settings *mixbins)
 {
 	bool alternate = TEST_FLAG(parameters->flags, _sound_send_direct_speaker_bins_bit) != 0;
 	s_decibels reverb_level = parameters->level_offset + parameters->level;

@@ -182,9 +182,10 @@ bool __fastcall simulation_update_read_from_buffer(void *block, byte *source, lo
 void __fastcall simulation_world_submit_local_actions(
 	c_simulation_world_state *world, s_player_action *actions, dword mask);
 
-/* Sends the tick that has just run to the clients, if this machine hosts. A synchronous host sends the tick
-   without the running flag or actor controls. A distributed host sends player and actor controls. Every
-   machine advances its expected sequence to the tick after this one. */
+/* Distributes the update according to the host's simulation mode and advances the expected
+   sequence on every machine to the tick after this one. A synchronous host sends the tick
+   without the running flag or actor controls. A distributed host queues player and actor
+   controls in its client views. Clients send nothing here. */
 void __fastcall simulation_distribute_tick_update(byte *block);
 
 /* Disconnects the world, releases its views and clears the player and actor slots. Distributed games also

@@ -27,7 +27,7 @@ static void port_test(void)
 	g_prop_references = &props;
 	for (int i = 0; i < 20000; i++)
 	{
-		s_slot_target_list list;
+		s_joint_control_view list;
 		s_prop_view_fields *view = (s_prop_view_fields *)port_view;
 		bool none = i & 1;
 

@@ -31,8 +31,8 @@ byte *g_havok_component_listener;
 // @retail 0x1d1540
 void havok_component_add_to_world(s_havok_component *component)
 {
- if (component->query_bounds_volume)
-  ((c_contact_query_world *)g_physics_simulation_world)->add((void *)component->query_bounds_volume);
+ if (component->query_bounds_volume_address)
+  ((c_contact_query_world *)g_physics_simulation_world)->add((void *)component->query_bounds_volume_address);
  if (component->query_shape_volume)
   ((c_contact_query_world *)g_physics_simulation_world)->add(component->query_shape_volume);
 

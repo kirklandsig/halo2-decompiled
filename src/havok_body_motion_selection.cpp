@@ -115,9 +115,11 @@ struct s_havok_body_inertia_matrix
 };
 
 // Creates the requested kind of motion at the given position and rotation. Keyframed motion ignores
-// mass, inertia and center of mass. Any-dynamic motion compares the three diagonal inertia terms: it selects
-// sphere motion if the differences between each two of them add up to less than a tenth of the sum of all
-// three, and diagonal inertia otherwise.
+// mass, inertia and center of mass. Sphere motion uses one moment of inertia for all three axes.
+// Diagonal inertia motion uses a separate moment for each axis.
+// Any-dynamic motion selects sphere motion if the three absolute pairwise differences between
+// the diagonal inertia terms add up to less than a tenth of their sum. Otherwise it selects
+// diagonal inertia motion.
 // @retail 0x311940
 static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void const *position, void const *rotation,
 	float mass, s_havok_body_inertia_matrix const *inertia_matrix, void const *local_center_of_mass)
@@ -190,8 +192,8 @@ inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 // @retail 0x311ba0
 c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *description) : c_havok_physics_entity(description)
 {
-	bool const never_moves = description->dynamics_kind == _havok_motion_kind_fixed;
-	if (never_moves)
+	bool const starts_fixed = description->dynamics_kind == _havok_motion_kind_fixed;
+	if (starts_fixed)
 	{
 		is_immovable = true;
 		motion = (c_havok_body_motion *)new c_havok_fixed_motion(&description->transform_translation, &description->orientation);

@@ -698,7 +698,7 @@ struct s_havok_component
 			dword uses_physics_model : 1;
 			/* Bit 0 marks an object outside the world and blocks contact creation.
 			   The other bits include phantom, replacement body and surface velocity flags. */
-			dword outside_world_flags : 20;
+			dword remaining_flags : 20;
 		};
 		struct
 		{
@@ -734,9 +734,9 @@ struct s_havok_component
 	s_havok_component_contact_array contacts;
 	s_havok_component_phantom_overlap_array *phantom_overlaps;
 	/* For vehicles, query_shape_volume holds the friction point query volume moved by
-	   havok_component_transform_set. The second volume is a box. */
+	   havok_component_query_shape_transform_set. The second volume is a box. */
 	class c_havok_placed_query_shape *query_shape_volume;
-	long query_bounds_volume;
+	long query_bounds_volume_address;
 
 	/* Leaves the world if necessary, then releases the bodies and the phantom overlap list. */
 	~s_havok_component();
@@ -942,7 +942,7 @@ void __fastcall havok_component_delete(long component_index);
 
 /* Moves the vehicle's friction point volume to the supplied pose if the vehicle has one.
    The volume must already belong to a world. */
-void __fastcall havok_component_transform_set(s_havok_component *component, transform4x3f const *matrix);
+void __fastcall havok_component_query_shape_transform_set(s_havok_component *component, transform4x3f const *matrix);
 
 /* Builds the bodies that the type of the object asks for (0 biped, 1 vehicle, 7 machine, 11 crate, 12
    creature). If any body is awake, copies the object's velocities to bodies that are neither fixed
@@ -1016,8 +1016,9 @@ void __fastcall havok_component_keyframe_body(
    This uses the full distance or angle before subtracting the desired value.
    scale_by_mass divides acceleration by mass when mass exceeds 0.001.
    force_acceleration bypasses the stopping test. When allow_change_against_step is false,
-   the current velocity is the lower bound for a step above 0.001 and the upper bound otherwise.
-   A step can still carry the velocity through zero.
+   the clamp uses the current velocity as its lower bound for a step above 0.001 and its upper
+   bound otherwise. If the current velocity already exceeds the speed limit in the direction
+   of the step, the clamp can still slow the body. A step can still carry the velocity through zero.
    Writes the magnitude of velocity / limit to ratio, or zero when the magnitude of limit is at most 0.001. */
 real __fastcall havok_phantom_compute_velocity_change(
 	bool allow_change_against_step, bool scale_by_mass, real mass, real current_distance_or_angle, real acceleration,
@@ -1089,8 +1090,10 @@ void __fastcall havok_constraint_resolve_body_frames(
 	s_list_rigid_bodies const *mapping, hkTransform *frame_b, hkRigidBody **body_a, hkRigidBody **body_b,
 	s_component_frame_pair const *pair);
 
-/* Refreshes geometry and impulse per unit mass. The second body reverses the normal and the first
-   supplies material properties. Can request a damage check and push existing contacts on moving surfaces. */
+/* Refreshes the contact geometry and impulse per unit mass for the receiving body.
+   The component stores that body as A. If Havok lists it second, is_second_body is true
+   and the stored normal reverses. Otherwise the component supplies friction and restitution
+   to Havok. The update can request a damage check and push existing contacts on moving surfaces. */
 void __fastcall havok_component_update_contact(
 	s_havok_component_contact *contact, c_havok_contact_manager_view *contact_manager,
 	bool is_new_contact, bool is_second_body, long component_index, long rigid_body_index);

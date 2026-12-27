@@ -200,8 +200,9 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
    Only alliances with the player team can break over incidents. */
 void ai_create_team_alliance(short team_a, short team_b);
 
-/* Offer empty vehicle seats to selected actors, with nearby actors first and actors already
-   boarding last. Immediate boarding skips the approach and entry animation.
+/* Offer empty seats to the first 64 selected actors who are not already riding this vehicle.
+   Actors already boarding choose last. Within each group the nearest actor chooses first.
+   Immediate boarding skips the approach and entry animation.
    For loading and exiting, the low word of filter_range selects the first scenario seat filter.
    The high word gives the number of filters. NONE allows any seat. */
 void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool immediate);
@@ -243,15 +244,18 @@ short ai_get_maximum_alertness(long ai_index);
 
 /* Play the sound on the actor's unit with sound_scale clamped to [0, 1]. Return its duration in
    seconds times wait_scale, or zero if playback fails. The script waits for the scaled duration
-   rounded to ticks. A negative tick count never expires. If script_index is NONE, extend the
-   actor's firing delay only if it is shorter than the scaled duration in ticks. */
+   rounded to ticks. A negative tick count never expires. If command_script_instance_index is NONE,
+   the low 16 bits of the tick count give a signed delay. It extends the actor's firing delay
+   only if it exceeds the current delay. */
 real ai_play_sound_and_wait(
-	long actor_index, long script_index, long label, long sound_index, real wait_scale, real sound_scale);
+	long actor_index, long command_script_instance_index, long label,
+	long sound_index, real wait_scale, real sound_scale);
 
 /* Return true if the selection resolves to one actor and its peeking unit accepts the request
    to return to the cover pose that matches its peek. */
 bool ai_request_cover_pose(long ai_index);
 
+/* The queue commands take a script definition. Each queue entry is a separate instance. */
 /* Append to each selected actor's queue. */
 void ai_enqueue_command_script(long ai_index, short script_index);
 
@@ -370,8 +374,8 @@ bool __fastcall ai_has_player_in_range(long ai_index, real distance);
    point in the reference does not matter. */
 void __fastcall command_script_move_to_nearest(long point_reference);
 
-/* Moves the current actor's unit, with everything it is attached to, to a script point and turns it
-   towards another point. Both points must be valid. Only flyers tilt. The actor then holds position. */
+/* Move the root of the current actor's attachment hierarchy to a script point and turn it
+   toward another point. Both points must be valid. Only flyers tilt. The actor then holds position. */
 void __fastcall command_script_teleport_actor(long point_reference, long facing_point_reference);
 
 #endif

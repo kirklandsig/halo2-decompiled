@@ -69,9 +69,11 @@ real __fastcall point_to_segment_distance_squared(
    beyond an end of its segment, the test centers a sphere of the given radius on that end.
    The other segment must start inside the sphere or enter it before its far end.
    Exactly one radius counts except in these sphere tests.
-   If the squared length of the vectors' cross product is below 0.0001, the test uses averaged
-   projections that can overestimate the separation. This can happen even for short segments
-   at right angles. */
+   If the squared length of the vectors' cross product is below 0.0001, the test projects
+   both ends of each segment onto the other. It moves projections beyond an end back to
+   that end and takes the midpoint of the two projections on each segment. A segment
+   of length 0.01 or less uses its start instead. The two chosen points can be farther
+   apart than the closest points, even for short segments at right angles. */
 long __fastcall segments_are_within_radius(
 	point3f const *first_start, vector3f const *first_vector,
 	point3f const *second_start, vector3f const *second_vector, real radius);
@@ -97,10 +99,13 @@ bool __fastcall point_is_on_triangle(
    must hold eight points, because maximum_vertex_count is not looked at. */
 long __fastcall box3f_get_corners(box3f const *box, long maximum_vertex_count, point3f vertices[]);
 
-/* Returns squared distance between segments. Each vector runs from start to end.
-   If the squared length of the vectors' cross product is below 0.0001, the function uses
-   averaged projections that can overestimate the distance. This can happen even for
-   short segments at right angles. */
+/* Returns the squared distance between segments. Each vector runs from start to end.
+   If a closest point on either infinite line lies beyond an end, the function tests
+   that end against the other segment. It takes the lesser distance when both ends
+   need testing. Each test treats a segment of length 0.01 or less as its start.
+   If the squared length of the vectors' cross product is below 0.0001, the function
+   instead uses the midpoints of the projections described above segments_are_within_radius.
+   Both shortcuts can overestimate the distance, even for short segments at right angles. */
 real __fastcall segment_to_segment_distance_squared(
 	point3f const *first_start, vector3f const *first_vector,
 	point3f const *second_start, vector3f const *second_vector);

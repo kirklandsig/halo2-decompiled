@@ -544,7 +544,7 @@ struct s_sound_effect_data
 {
 	dword effect_mask;
 	byte flags;	/* e_sound_effect_data_flag */
-	byte unknown05[3];
+	byte unused_header_bytes[3];
 	word offset;
 	word size;
 	byte parameters[sizeof(dword)];	/* first word of a variable-length payload */
@@ -679,7 +679,7 @@ struct s_sound_lfo_parameters
 
 // The filter and both oscillators are optional. They draw from one random sequence.
 // Playback clears the two unused words when it loads the defaults. The driver skips them.
-// They occupy the slots called unknown08 and unknown0c in s_sound_playback_effects.
+// The same words appear in s_sound_playback_effects.
 // The driver reads the data and byte count of s_sound_effect_buffer as unsigned words.
 struct s_sound_channel_parameters
 {

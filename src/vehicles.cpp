@@ -6,6 +6,7 @@
 // callbacks. The tag holds the settings shared by vehicles of one kind. A marker is a named
 // position and orientation on the model. A contact represents a wheel or another friction point.
 // Hover points support the vehicle above the ground. The ground effects use rays from markers.
+// Model inputs are named values such as wheel spin that the game reads through vehicle_query_function_value.
 
 #include "angles.h"
 #include "tag_groups.h"
@@ -572,7 +573,7 @@ struct s_vehicle_header
 #define VEHICLE_DEFINITION_GET(vehicle) ((s_vehicle_tag_definition *)g_tag_instances[(vehicle)->definition_index & k_tag_index_mask].bytes)
 
 // The records of bits below name the flags of a vehicle and its tag. The macros after them read a word of flags
-// through these names.
+// through these names. The casts let the same storage serve for bit tests and whole-word updates.
 
 // Each prevent-sleep bit lets one control keep the physics awake.
 struct s_vehicle_definition_bits
@@ -757,8 +758,9 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	vehicle->ground_sector_index = NONE;
 	vehicle->ground_bsp_key = NONE;
 
-	// The next animation graph lookup fills all the overlays again. Each overlay adds motion
-	// to the base pose, for example the spin of a wheel.
+	// Clear the cached overlays. vehicle_visit_animation_values looks them up again once
+	// the animation graph, weapon class and weapon type are known. Each overlay adds
+	// motion to the base pose, for example the spin of a wheel.
 	vehicle->animation_graph_index = NONE;
 	VEHICLE_OVERLAY(vehicle, _overlay_steering).graph_index = NONE;
 	VEHICLE_OVERLAY(vehicle, _overlay_steering).index = NONE;
@@ -1024,6 +1026,7 @@ PRIVATE inline void vehicle_approach(real *value, s_vehicle_rates const *rates, 
 /* Updates the brake, handbrake and boost flags and applies the selected steering mode. Flight raises
    nonnegative throttle to at least g_vehicle_flight_minimum_throttle. On vehicles that can boost, a boost
    request or trick sets full forward input except during rolls, which set full sideways input instead.
+   Steering toward a heading writes the eased angle in radians to heading_error.
    Direct steering leaves heading_error at zero. */
 // @retail 0xef4f0
 void __stdcall vehicle_update_controls(long vehicle_index, real *heading_error)
@@ -1244,7 +1247,9 @@ PRIVATE __forceinline void reset_vehicle_contact(s_friction_point *contact)
 }
 
 // Updates a contact's normal, material and compression from the collision query.
-// A miss resets all three. A hit also supplies the surface velocity used to measure slip.
+// A miss resets all three and leaves the surface velocity and contact handle unchanged.
+// A hit clears the handle and copies the surface velocity. The slip calculation uses
+// that velocity only when has_surface_velocity is set.
 // @retail 0x207ab0
 void vehicle_apply_contact_result(
 	s_vehicle_physics_state *state, long contact_index, s_query_batch_result const *result)
@@ -1290,8 +1295,9 @@ void vehicle_update_ground_effects(long vehicle_index);
 void __stdcall vehicle_update_contact_timers(long vehicle_index, s_vehicle_physics_state *state);
 
 /* Updates driving, suspension and animation for one tick and returns whether the vehicle needs to stay awake.
-   The no-drive type skips the entire drive switch. At rest with idle controls, the suspension can settle once more
-   before the vehicle skips further physics steps. */
+   A fast fall can damage riders. The no-drive type skips the entire drive switch.
+   At rest with idle controls, the suspension can settle once more before the vehicle skips
+   further physics steps. */
 // @retail 0xefde0
 bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 {
@@ -3558,8 +3564,9 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 }
 
 /* Measures suspension compression and returns true if it requests the suspension sound.
-   A change in compression alone does not give a true result. Rays run along the vehicle's down axis
-   from markers on node zero. With stagger_and_smooth set, each ray runs every fourth tick and
+   A change in the stored compression requests a late pose update. A change in compression alone
+   does not give a true result. Rays run along the vehicle's down axis from markers on node zero.
+   With stagger_and_smooth set, each ray runs every fourth tick and
    compression moves halfway to the latest sample each tick. The caller clears this option when
    the vehicle is at rest with idle controls. All rays then run at once and compression takes the
    full sample without playing a sound. */
@@ -3659,7 +3666,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool stagger_and_sm
 							if (TEST_FIELD_BIT(component->is_in_world))
 							{
 								// The component stores the address of its query volume as a long.
-								query_volume = (c_havok_bounds_volume_ray_query *)component->query_bounds_volume;
+								query_volume = (c_havok_bounds_volume_ray_query *)component->query_bounds_volume_address;
 							}
 						}
 
@@ -3994,11 +4001,11 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 			/* Root tracking uses the displacement since the previous update directly, without dividing by dt.
 			   The reference and the second lookup match the original's code. */
 			bool const &tracked = word_flag_is_set(_vehicle_tracks_root_bit, &vehicle->driving_flags);
-			vector3f const *velocity = tracked ? &vehicle->root_displacement : &vehicle->linear_velocity;
+			vector3f const *measured_motion = tracked ? &vehicle->root_displacement : &vehicle->linear_velocity;
 			bool tracked_speed = word_flag_is_set(_vehicle_tracks_root_bit, &vehicle->driving_flags);
 			vehicle = VEHICLE_GET(vehicle_index);
 			real speed = tracked_speed ? vehicle->root_speed : vehicle->speed;
-			real moving = vehicle_get_limit_fraction((real)fabs(dot3f(&vehicle->forward, velocity)),
+			real moving = vehicle_get_limit_fraction((real)fabs(dot3f(&vehicle->forward, measured_motion)),
 				vehicle_get_control_limit(vehicle_index, _limit_speed));
 			real driven = vehicle_get_limit_fraction((real)fabs(speed), vehicle_get_control_limit(vehicle_index, _limit_forward));
 			real blend = ((vehicle->airborne_ticks * k_vehicle_airborne_blend_rate) + 1.0f) * 0.5f;
@@ -4359,12 +4366,14 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	// With zero or reverse speed commanded, limit horizontal braking and leave lift to gravity compensation.
 	if (0.0f >= vehicle->controls.speed)
 	{
-		vector3f next;
-		vector3f_add(&acceleration, &linear_velocity, &next);
+		// The sign test adds acceleration directly, without multiplying by the tick duration.
+		vector3f velocity_plus_acceleration;
+		vector3f_add(&acceleration, &linear_velocity, &velocity_plus_acceleration);
 		for (long axis = 0; axis < (long)NUMBEROF(acceleration.n); axis++)
 		{
 			bool nonpositive_acceleration = 0.0f >= acceleration.n[axis];
-			acceleration.n[axis] = (next.n[axis] >= 0.0f) == nonpositive_acceleration ? acceleration.n[axis] : 0.0f - linear_velocity.n[axis];
+			acceleration.n[axis] = (velocity_plus_acceleration.n[axis] >= 0.0f) == nonpositive_acceleration ?
+				acceleration.n[axis] : 0.0f - linear_velocity.n[axis];
 		}
 		acceleration.k = 0.0f;
 	}
@@ -4545,7 +4554,7 @@ void __stdcall vehicle_update_contact_timers(long vehicle_index, s_vehicle_physi
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	s_vehicle_tag_definition *definition = VEHICLE_DEFINITION_GET(vehicle);
-	real upside_down = definition->type == _vehicle_flight ? -k_flight_inversion_limit : 0.0f;
+	real inverted_contact_threshold = definition->type == _vehicle_flight ? -k_flight_inversion_limit : 0.0f;
 	bool touching = false;
 	long i;
 
@@ -4580,7 +4589,7 @@ void __stdcall vehicle_update_contact_timers(long vehicle_index, s_vehicle_physi
 		}
 		vehicle->airborne_ticks = 0;
 		// Inverted contact must last for consecutive ticks.
-		if (upside_down > vehicle->up.k)
+		if (inverted_contact_threshold > vehicle->up.k)
 		{
 			if (vehicle->inverted_contact_ticks < k_vehicle_counter_max)
 			{

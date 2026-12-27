@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* A session gives each machine up to four player slots and reserves places for players still joining.
-   The host sends membership changes to peers and publishes a roster summary for matchmaking.
+   The host sends changes to the live roster to peers. For matchmaking it publishes a separate
+   list of parties and their players, including players still joining.
    If the host disappears, the peers compare which machines they can reach to elect a replacement.
    Start at network_session_build_membership_update, at the end. */
 

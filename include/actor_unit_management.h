@@ -76,9 +76,9 @@ void __fastcall actor_reassign_squad_membership(long actor_index, short squad_in
    blocks its path, and tells its behaviors and its command script. */
 void __fastcall actor_on_object_deleted(long actor_index, long object_index);
 
-/* Detaches the actor from its unit or swarm and frees the actor. The unit stays in the game.
-   Counting a casualty preserves the squad's member count and updates the casualty count
-   if the assault tracks this actor. */
+/* Detach the actor from its unit or swarm and free the actor. The unit stays in the game.
+   Counting a casualty preserves the squad's member count. If the character has the assault
+   flag, it also adds to the casualty count used to decide when actors call out an assault. */
 void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty);
 
 /* Returns the new actor index or NONE. Creation failure leaves the previous controller in place.

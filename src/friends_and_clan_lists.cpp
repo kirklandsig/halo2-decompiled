@@ -233,8 +233,9 @@ void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen)
 	player_slot_send_session_record(screen->get_controller_index());
 }
 
-// Clears the cached clan record after a rank change, a member removal or a declined or blocked invitation.
-// The cache is cleared even if the task fails.
+// Ends the wait for a clan edit and clears the cached clan record even if the task fails.
+// The edit changes a rank, removes a member, cancels an invitation or declines or blocks one.
+// A failure also opens an error dialog.
 // @retail 0x1a2d2f
 void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen)
 {
@@ -542,8 +543,9 @@ void title_name_get(WCHAR *name, long name_length, DWORD title_id)
 		online_get_title_name(title_id, name, name_length);
 }
 
-// Closes all tasks of the lists and forgets the user. dispose frees the lists; without it the friends and the
-// clan members are only emptied.
+// Closes all tasks of the lists and forgets the user. If dispose is true, it frees all five pools.
+// Otherwise it empties the friends, clan members and sorted references. All three pools must exist
+// in that case. The two clan lookup tables retain their contents.
 // @retail 0x1a35c8
 void friends_list_reset(bool dispose)
 {

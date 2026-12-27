@@ -43,7 +43,8 @@ bool __fastcall sound_driver_voice_create_buffer(long voice_index);
 
 /* Store the game's volume and filter settings and mark each voice for a full update.
    Clamp all four linear gains to [0, 1]. Only the first three affect the mix.
-   Copy the filter cutoff in hertz and gain in decibels. Update the sends at frame end. */
+   Copy the filter cutoff in hertz and gain in decibels. At frame end, update the left,
+   right and reverb sends. Each send routes a copy of the sound to a mixing bus. */
 void __fastcall sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
 
 /* Update a voice's position and how much its surroundings muffle it.

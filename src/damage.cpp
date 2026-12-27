@@ -72,6 +72,7 @@
 #include "value_limits.h"
 #include "port_differences.h"
 
+// A tag is a named block of game data in the map.
 // Object slots and tag entries hold untyped data. The casts below select the record for each kind.
 // object_get_damage_info and character_vitality_settings_get return record addresses as longs.
 // Effects and damage use the same layout for the player, object and team credited with a hit.
@@ -198,7 +199,9 @@ struct s_damage_table
 	s_tag_block_of<s_damage_group> damage_groups;
 };
 
-/* object_advance_timers clears all three kill requests and applies them except on distributed clients.
+/* These flags record the object's damage, recovery and pending death.
+   When the object has damage info, object_advance_timers clears all three kill requests.
+   It applies them except on distributed clients.
    shield_is_overcharging marks a shield charging to triple strength. defers_vehicle_death delays death
    while riders remain. last_rider_died triggers it on a later tick. In damage_apply_to_body, cannot_die
    keeps body vitality at or above 0.0001. */
@@ -1669,7 +1672,9 @@ bool damage_permutation_can_advance_state(long region_index, long permutation_in
 	return result;
 }
 
-/* Applies the hit to the shield and passes overflow to the body. Overcharging blocks the hit.
+/* Applies the hit to the shield and passes overflow to the body.
+   While the shield overcharges, it loses no vitality and passes no damage to the body.
+   Blasts and collisions can still damage regions through model markers.
    Inside the bypass radius the body keeps the full hit as well as any overflow. Strong hits, damage
    through an empty shield and a shield drain inside that radius can delay recharge. */
 // @retail 0xd9110
@@ -2162,8 +2167,8 @@ void damage_apply_area_at_marker(long object_index, s_damage_owner const *owner,
 	}
 }
 
-/* Searches all model variants for attachments at the named marker. For each matching tag, destroys
-   every variant child with that tag, even if object_create_variant_objects put it at another marker. */
+/* Destroys every variant child whose tag appears at the named marker in any model variant.
+   This includes children that object_create_variant_objects put at another marker. */
 // @retail 0xd9ff0
 void damage_destroy_permutation_children(long object_index, long parent_marker_name)
 {
@@ -2219,6 +2224,9 @@ bool weapon_barrel_set_damaged(long weapon_index, long barrel_index);
 void item_start_detonation(long object_index);
 void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_contrail, real remaining_seconds);
 
+// The immediate vehicle exit slot belongs to g_unit_request_definition_table.
+// This view names its first callback handle and takes the request as a void pointer.
+// The dispatcher calls that callback as s_unit_request_definition::perform (unit_request_ticks.h).
 struct s_unit_event_handler
 {
 	bool (__stdcall *handle)(long unit_index, void *event);
@@ -2500,7 +2508,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 		}
 	}
 
-	// Force the occupant of the named seat to exit.
+	// Request an immediate exit for the occupant of the named seat.
 	long seat_name = permutation->seat_name;
 
 	if (seat_name && seat_name != NONE && ((1 << object->type) & k_object_unit_mask))
@@ -2752,7 +2760,7 @@ void simulation_event_send_damage_aftermath(long object_index, s_damage_report c
 
 /* Records recent damage, applies impulses, scores deaths and triggers unit reactions.
    Some melee kills drain the equipped weapon. The campaign melee recharge modifier
-   gives an armed player one shield for another kind of melee kill, up to triple strength.
+   gives an armed player one full shield for an ordinary melee kill, up to triple strength.
    Destroys the object if the report requests deletion. Passes the report to the network
    code, which decides whether to send it. */
 // @retail 0xd9640
