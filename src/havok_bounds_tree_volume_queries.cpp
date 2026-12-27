@@ -32,11 +32,7 @@ enum
 struct s_havok_tree_walk_state
 {
 	long offset;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long values[4];
-#else
-	long values[1];
-#endif
+	long values[HAVOK_TREE_VALUE_SLOTS];
 	long corner[3];
 	long shift;
 };
@@ -402,7 +398,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			continue;
 		}
 		// These commands name one of four slots, but the console's state has only the first. There the others
-		// are written past it, into the corner of the copy. With GAME_BUILD all four have room.
+		// are written past it, into the corner of the copy. In the PC version all four have room.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:
@@ -753,7 +749,7 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			continue;
 		}
 		// These commands name one of four slots, but the console's state has only the first. There the others
-		// are written past it, into the corner of the copy. With GAME_BUILD all four have room.
+		// are written past it, into the corner of the copy. In the PC version all four have room.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:

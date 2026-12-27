@@ -25,6 +25,7 @@
 #include "unit_record.h"
 #include "player_datum.h"
 #include "player_profile_storage.h"
+#include "port_differences.h"
 
 enum
 {
@@ -81,9 +82,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	input_context.gamepad = NULL;
 	player_control_read_gamepad(player_record->controller_index, player_record->user_index, frame_seconds, elapsed_seconds,
 		&input_context, &input_sample);
-#if GAME_BUILD
-	port_mouse_look(acting_player_index, &input_sample.yaw_delta, &input_sample.pitch_delta);
-#endif
+	PORT_ONLY(port_mouse_look(acting_player_index, &input_sample.yaw_delta, &input_sample.pitch_delta);)
 
 	// A new confirm press can still request a cutscene revert while input is blocked.
 	byte input_blocked = window_manager_is_input_captured(player_record->controller_index) | main_has_pending_request() |

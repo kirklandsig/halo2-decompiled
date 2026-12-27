@@ -32,9 +32,8 @@
 #include "moving_platform_velocity.h"
 #include "game_havok_world.h"
 #include "simulation_entity_create.h"
-#if GAME_BUILD
 #include "campaign_players.h"
-#endif
+#include "port_differences.h"
 
 // Direct writes to the member make the port read a full dword for a word update.
 #define PLATFORM_FLAGS(biped) (*(word *)((byte *)(biped) + offsetof(s_object_common_datum, rigid_body_flags)))
@@ -185,18 +184,7 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
 		state->any_player_dead = false;
 		if (unit->parent_index != NONE)
 			object_detach_by_type(unit_index);
-#if GAME_BUILD
-		// Two players can need their units back at the same time. The player's own
-		// kept unit follows the player through a slot swap and a checkpoint.
-		if (campaign_has_extra_players())
-		{
-			player->kept_unit_index = unit_index;
-			players_update_dead_flags();
-			if (target_index == NONE && !player->is_initial_spawn)
-				campaign_retry_placement();
-			return;
-		}
-#endif
+		PORT_LEAVE_IF(campaign_keep_unit(player_index, unit_index, target_index));
 		((s_players_globals *)g_local_player_assignments)->reserved_unit_index = unit_index;
 	}
 }
@@ -412,15 +400,11 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 	}
 	else
 	{
-#if GAME_BUILD
 		// At the start of a level another teammate may still have room.
-		if (target_index != NONE && !play_effect && player->is_initial_spawn && campaign_has_extra_players())
-			return false;
+		PORT_RETURN_IF(target_index != NONE && !play_effect && player->is_initial_spawn && campaign_has_extra_players(), false);
 		// A vehicle without room after a BSP switch: the rider gets out and tries on foot, for which the unit is needed.
 		// The original gives the unit up here and then goes on without one.
-		if (play_effect && unit->parent_index != NONE)
-			return false;
-#endif
+		PORT_RETURN_IF(play_effect && unit->parent_index != NONE, false);
 		player_reserve_unit_for_respawn(player_index, target_index);
 	}
 	return result;

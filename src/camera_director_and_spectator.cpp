@@ -471,15 +471,9 @@ enum { _biped_fatal_fall_checked_bit = 15 };
 
 PRIVATE __forceinline void camera_spectator_get_forward(s_camera_spectator_state const *spectator, vector3f *direction)
 {
-#if GAME_BUILD
-	double cosine = cos(spectator->pitch); /* The PC keeps the original precision here. */
-	direction->i = (real)(cos(spectator->yaw) * cosine);
-	direction->j = (real)(sin(spectator->yaw) * cosine);
-#else
 	real cosine = (real)cos(spectator->pitch);
 	direction->i = (real)cos(spectator->yaw) * cosine;
 	direction->j = (real)sin(spectator->yaw) * cosine;
-#endif
 	direction->k = (real)sin(spectator->pitch);
 }
 

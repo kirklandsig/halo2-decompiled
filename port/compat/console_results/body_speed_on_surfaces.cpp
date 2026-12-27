@@ -1,6 +1,7 @@
 // Checks the velocity a body gets from moving surfaces. The console adds each unrounded speed to the running
 // sum, then rounds the sum. It compares the lengths of the summed normals and velocities with 0.0001
 // before rounding either length.
+// @only -O2: without optimization a root is rounded before it is held against its limit.
 
 #include "../../../src/havok_components.cpp"
 #include <string.h>

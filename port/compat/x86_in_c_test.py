@@ -65,7 +65,6 @@ BLOCKS = {
     "to_matrix": ("rotation_to_matrix", 0, "rotation matrix epsilon big one done sign"),
     "between": ("rotation_between", 0, "a b t result"),
     "load": ("rotation_load", 0, "packed result"),
-    "load_macro": ("rotation_load_macro", 0, "packed result"),
     "blend_macro": ("rotation_blend_macro", 0, "a b result t0 t1"),
     "shorter": ("rotation_blend_shorter", 0, "destination source fraction sign"),
     "multiply": ("rotation_product", 0, "a b sign result"),
@@ -78,7 +77,6 @@ ELSEWHERE = {
     ("time_stamp", 1): "port/runtime/time_stamp_test.cpp",
     ("time_stamp", 2): "port/runtime/time_stamp_test.cpp",
     ("scale", 0): "a product in plain C",
-    ("inverse", 1): "port/compat/reciprocal_test.py: the block is the port's own macro",
 }
 
 
@@ -158,22 +156,13 @@ def names_do_not_matter(source, found):
 
 
 def block_text(source, found, names):
-    """Return the assembly with the wrapper's operand names and the macro definitions it needs."""
-    file, code, text, instructions, source_names = found
+    """Return the assembly with the wrapper's operand names."""
+    file, _, text, _, source_names = found
     renames = dict(zip(source_names, names))
     lines = [line if line.lstrip().startswith("#") else
              source.OPERAND.sub(lambda m: renames.get(m.group(0), m.group(0)), line)
              for line in re.sub(r"\\[ \t]*$", "", text, flags=re.M).split("\n")]
-    before = []
-    for macro in sorted({m.group(0) for m in (re.match(r"[A-Z]\w*", line) for line in instructions) if m}):
-        if macro.startswith("PORT_"):
-            continue
-        choice = re.search(r"^#if[^\n]*\n(?:#define %s\b[^\n]*\n|#else[^\n]*\n)+#endif" % macro, code, re.M)
-        if not choice:
-            sys.exit("%s: a block has the macro %s for an instruction, and its definition (an #if with two #define lines) "
-                     "is not where this test looks for it, in the same file" % (file, macro))
-        before.append("#undef %s\n%s\n" % (macro, choice.group(0)))
-    return "/* %s */\n%s%s\n" % (file, "".join(before), "\n".join(lines))
+    return "/* %s */\n%s\n" % (file, "\n".join(lines))
 
 
 def write_blocks(source, found):

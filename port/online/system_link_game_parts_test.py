@@ -37,6 +37,8 @@ def calls_of(path, function):
         text = f.read()
     text = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
     text = re.sub(r"^#if GAME_BUILD\n(.*?)(?:^#else\n.*?)?^#endif\n", r"\1", text, flags=re.S | re.M)
+    # PORT_OR_CONSOLE(the port's form, the console's), include/port_differences.h
+    text = re.sub(r"\bPORT_OR_CONSOLE\((\w+\([^()]*\)), \w+\([^()]*\)\)", r"\1", text)
     body = re.search(r"^(?:static )?void %s\(void\)\n\{\n(.*?)^\}" % function, text, flags=re.S | re.M)
     if body is None:
         return None

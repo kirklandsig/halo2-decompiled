@@ -10,6 +10,7 @@
 #include "havok_agent_table.h"
 #include "havok_phantom_agent.h"
 #include "havok_shape_type_names.h"
+#include "havok_virtual_methods.h"
 
 // Only the end notification is called through this view of the shape.
 // Slots 5 and 10 are shape_kind and pair_added in c_havok_phantom_shape_view.
@@ -154,38 +155,22 @@ public:
 
 	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)
 
-#if GAME_BUILD
-	// The PC build supplies the virtual calls in the order of the original table at 0x412be4.
-	// The casts select the shared query handlers and the cleanup view of this agent.
-	// The destructor comes first. The last two entries keep the original body order and ignore filter updates.
-	virtual void get_penetrations(long first_body, long second_body,
-		long collision_input, c_havok_body_pair_listener *listener)
-	{
-		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_penetrations(
-			first_body, second_body, collision_input, listener);
-	}
-	virtual void get_closest_points(long first_body, long second_body, long collision_input, long collector)
-	{
-		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(
-			first_body, second_body, collision_input, collector);
-	}
-	virtual void linear_cast(long first_body, long second_body,
-		long collision_input, long collector, long start_collector)
-	{
-		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_cast(
-			first_body, second_body, collision_input, collector, start_collector);
-	}
-	virtual void process_collision(long first_body, long second_body,
-		long collision_input, long collision_output)
-	{
-		((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(
-			first_body, second_body, collision_input, collision_output);
-	}
-	virtual void cleanup() { ((c_havok_phantom_agent_view *)this)->havok_phantom_agent_cleanup(); }
-	virtual void is_swapped(bool *result) { *result = false; }
-	virtual void update_filter(long first_body, long second_body, long collision_input) {}
-#endif
+	HAVOK_AGENT_METHODS
 };
+
+// The agent's table, in the order of the original's at 0x412be4. A phantom hears of bodies that come and go and nothing
+// else, so most of the calls do nothing.
+DEFINE_HAVOK_AGENT_METHODS(c_havok_phantom_agent,
+	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_penetrations(
+		(long)a, (long)b, (long)input, (c_havok_body_pair_listener *)collector),
+	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(
+		(long)a, (long)b, (long)input, (long)collector),
+	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_cast(
+		(long)a, (long)b, (long)input, (long)collector, (long)start_collector),
+	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(
+		(long)a, (long)b, (long)input, (long)output),
+	((c_havok_phantom_agent_view *)this)->havok_phantom_agent_cleanup(),
+	(void)0)
 
 // Follows parent links to the outermost body that the phantom listener receives.
 inline s_havok_collidable_view const *havok_collidable_get_root(s_havok_collidable_view const *collidable)

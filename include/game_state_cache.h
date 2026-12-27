@@ -45,12 +45,8 @@ void __stdcall game_state_cache_lock_release(void *address, long user_data);
 void __fastcall game_state_cache_write(short slot);
 
 /* Reads the selected checkpoint and returns true if the slot is marked valid and the byte count
-   equals the full state size. Waits for any pending write first. The console reads into the live
-   game state. The port reads into the caller's buffer. An invalid slot or a short read gives false. */
-#if GAME_BUILD /* The port reads into memory beside the running game, which stays whole when the read fails. */
-bool __fastcall game_state_cache_read(short slot, void *memory);
-#else
+   equals the full state size. Waits for any pending write first. It reads into the live game state, so the
+   PC version does not call it (game_state_read_back.h). An invalid slot or a short read gives false. */
 bool __fastcall game_state_cache_read(short slot);
-#endif
 
 #endif

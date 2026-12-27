@@ -14,6 +14,7 @@
 #include "online_message_entries.h"
 #include "ui_drawing_and_resources.h"
 #include "layout_checks.h"
+#include "port_differences.h"
 #include <xtl.h>
 #include <xonline.h>
 
@@ -157,12 +158,9 @@ public:
 	virtual void dispose();
 	/* Picks the fade for the focused screen and restarts the animation when the state changes. */
 	virtual void update();
-#if GAME_BUILD
-	/* Frees the background screens without saving a reload request, as in the original.
-	   Without this override the PC version would run c_window_channel::unload_screens,
-	   which also keeps a request to load the current screen again. */
-	virtual void unload_screens() { dispose(); }
-#endif
+	/* Frees the background screens without saving a reload request, as in the original. The base class would keep a
+	   request to load the current screen again. */
+	PORT_ONLY(virtual void unload_screens() { dispose(); })
 	/* Recreates the background for this map without a saved request. */
 	virtual void reload_screen();
 
@@ -627,22 +625,6 @@ public:
 };
 
 extern c_window_manager g_window_manager;
-
-/* Some fields of the window manager are also used under global names, such as g_window_manager_time_ms. In
-   the PC version globals.h maps those names to the fields, so that there is one copy of each. The matching
-   build keeps them as separate globals, because the original's code needs it so. */
-#if GAME_BUILD
-/* Check the addresses used by globals.h against the class layout. */
-#include "globals.h"
-CHECK_LAYOUT(offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54d598 &&
-	offsetof(c_window_manager, shell_mode) == 0x54d5a8 - 0x54d598 &&
-	offsetof(c_window_manager, depth_range) == 0x54d5ac - 0x54d598 &&
-	offsetof(c_window_manager, time_milliseconds) == 0x54d5b8 - 0x54d598 &&
-	offsetof(c_window_manager, profile_edit) == 0x54e5d0 - 0x54d598 &&
-	offsetof(c_window_manager, is_campaign_resume_requested) == 0x54e7cc - 0x54d598 &&
-	offsetof(c_window_manager, was_campaign_chosen) == 0x54e7cd - 0x54d598 &&
-	offsetof(c_window_manager, music_and_content_status) == 0x54e7f4 - 0x54d598);
-#endif
 
 /* True if the window has a current or queued screen. One whose previous screen is still closing counts as empty. */
 bool window_channel_has_screen(c_window_channel *window);

@@ -38,6 +38,7 @@
 #include "screen_ids.h"
 #include "online_clan_name_cache.h"
 #include "game_option_records.h"
+#include "window_manager_variables.h"
 
 #pragma intrinsic(memcpy)
 
@@ -46,10 +47,6 @@ static inline void widget_set_user_flags(c_ui_widget *widget, word user_flags)
 {
 	widget->user_flags = user_flags;
 }
-
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern char g_window_manager_shell_mode;
-#endif
 
 /* The images of a tab, and the frames that they show. */
 enum

@@ -73,15 +73,7 @@ void light_build_projection_constants(
 	}
 
 	// Scale depth by the negative reciprocal of the distance from the light or near plane to the far plane.
-#if GAME_BUILD
-	/* The original tests for mode 1 alone, so any other mode runs the second case, and lights have mode 0 while one
-	   level gives way to the next. The PC version spells this out, because its compiler may drop a mode
-	   without a case. */
-	switch (light_definition->projection_mode == _light_depth_from_near_plane ?
-		_light_depth_from_near_plane : _light_depth_from_light)
-#else
-	switch (light_definition->projection_mode)
-#endif
+	switch (LIGHT_DEPTH_MODE(light_definition->projection_mode))
 	{
 	case _light_depth_from_near_plane:
 		if (cone)
@@ -138,12 +130,7 @@ void light_build_projection_constants(
 	}
 
 	// The depth row, and the falloff near the light
-#if GAME_BUILD
-	switch (light_definition->projection_mode == _light_depth_from_near_plane ?
-		_light_depth_from_near_plane : _light_depth_from_light) /* as above */
-#else
-	switch (light_definition->projection_mode)
-#endif
+	switch (LIGHT_DEPTH_MODE(light_definition->projection_mode))
 	{
 	case _light_depth_from_near_plane:
 	{

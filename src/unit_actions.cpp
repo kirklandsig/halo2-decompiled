@@ -121,6 +121,7 @@
 #include "collision_queries.h"
 #include "view_projection_and_weather.h"
 #include "object_velocity_change.h"
+#include "port_differences.h"
 
 // Variants of a requested animation, overlay channels, blends of an impulse, lookup flags and the event of a blow.
 enum
@@ -4407,10 +4408,7 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 
 					open.type = _unit_request_open;
 					open.playback_options.finish_immediately = false;
-#if GAME_BUILD
-					// The console leaves this byte unset. A stray 1 pauses the deployed weapon.
-					open.playback_options.should_hold_animation = false;
-#endif
+					PORT_SET(open.playback_options.should_hold_animation, false); // a stray 1 pauses the deployed weapon
 					unit_action_begin_opening(deployed_index, &open);
 					actor_behavior_record_deployed_weapon(current->actor_index, deployed_index);
 					object_request_deletion(weapon_index);

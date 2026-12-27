@@ -63,18 +63,20 @@ void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
    leaves later bytes alone. Check for overflow before using the result. */
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 
-/* Reads one bit (bitstream_read_flag) and moves on by one. Bits past the end of the data are false, except
-   for the first one on the console: its test lets that one through and takes it from the next byte. With
-   GAME_BUILD it is false like the others. */
+/* Whether the data has a bit at this position. end is the number of its bits. The console lets the first bit past the
+   end through and takes it from the next byte. The PC version does not. */
+#if GAME_BUILD
+#define STREAM_HOLDS_BIT(position, end) position < end
+#else
+#define STREAM_HOLDS_BIT(position, end) position <= end
+#endif
+
+/* Reads one bit (bitstream_read_flag) and moves on by one. Bits past the end of the data are false (STREAM_HOLDS_BIT). */
 inline bool stream_read_bit(s_bitstream *stream)
 {
 	long position = stream->bit_position;
 	bool bit = false;
-#if GAME_BUILD /* The first bit after the end of the data is not read here and stays false. */
-	if (position < (stream->size_in_bytes << k_bits_per_byte_shift))
-#else
-	if (position <= (stream->size_in_bytes << k_bits_per_byte_shift))
-#endif
+	if (STREAM_HOLDS_BIT(position, (stream->size_in_bytes << k_bits_per_byte_shift)))
 		bit = (stream->data[position / k_stream_bits_per_byte] &
 			(1 << (position % k_stream_bits_per_byte))) != 0;
 	stream->bit_position = position + 1;

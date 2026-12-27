@@ -61,9 +61,7 @@
 #include "weapons.h"
 #include "cutscene_state.h"
 #include "player_relocation.h"
-#if GAME_BUILD
 #include "campaign_players.h"
-#endif
 #include "damage.h"
 #include "damage_report.h"
 #include "player_timed_effects.h"
@@ -94,6 +92,8 @@
 #include "value_limits.h"
 #include "angles.h"
 #include "teleporters.h"
+#include "whole_byte.h"
+#include "port_differences.h"
 
 enum
 {
@@ -1164,10 +1164,7 @@ static inline s_players_globals *players_get_globals()
 bool __stdcall player_spawn_unit(long player_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
-#if GAME_BUILD
-	bool start_beside_teammate = player->kept_unit_index != NONE && player->is_initial_spawn &&
-		campaign_find_unit_to_start_beside(player_index) != NONE;
-#endif
+	PORT_ONLY(bool starts_beside_teammate = campaign_first_unit_was_kept(player_index);)
 	bool result = false;
 	long unit_index;
 
@@ -1215,14 +1212,8 @@ bool __stdcall player_spawn_unit(long player_index)
 
 			player_get_representation(player_index, &tag_index, &model_variant);
 			short location_index = (short)player_choose_spawn_location(player_index, tag_index, true, false);
-#if GAME_BUILD /* a level has two starting places: a third and a fourth player begin beside a teammate */
-			if (location_index == NONE && g_scenario->starting_location_count > 0 &&
-				campaign_find_unit_to_start_beside(player_index) != NONE)
-			{
-				location_index = 0;
-				start_beside_teammate = player->is_initial_spawn;
-			}
-#endif
+			// A level has two starting places: a third and a fourth player begin beside a teammate.
+			PORT_ONLY(starts_beside_teammate |= campaign_share_starting_place(player_index, &location_index);)
 			if (location_index != NONE && tag_index != NONE)
 			{
 				s_players_globals *globals = players_get_globals();
@@ -1321,13 +1312,7 @@ bool __stdcall player_spawn_unit(long player_index)
 		}
 	}
 
-#if GAME_BUILD
-	if (result)
-		player->waits_for_ride = false;
-	// On later spawns the countdown already chose a grounded teammate.
-	if (result && start_beside_teammate)
-		result = campaign_start_beside_teammate(player_index);
-#endif
+	PORT_ONLY(result = result && campaign_finish_spawn(player_index, starts_beside_teammate);)
 	if (result)
 	{
 		// Spawn protection lasts one second. Effects and input from the last life are cleared.
@@ -1570,9 +1555,7 @@ void player_release_slot(long player_index)
 	player_set_unit(player_index, NONE);
 	player_set_local_user(player_index, NONE);
 	player_update_controller_binding(player_index, NONE);
-#if GAME_BUILD
-	campaign_release_kept_unit(player_index);
-#endif
+	PORT_ONLY(campaign_release_kept_unit(player_index);)
 	record_pool_release(g_player_records, player_index);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
@@ -2480,11 +2463,7 @@ void players_update_respawn_countdown(void)
 	if (last_unit != NONE)
 	{
 		bool failed = false;
-#if GAME_BUILD
-		// Check the whole group before a respawn can change who is riding.
-		bool all_ride = campaign_all_players_ride();
-		bool is_retry = globals->bypass_respawn_checks;
-#endif
+		PORT_ONLY(s_campaign_respawn const respawn = campaign_respawn_begin();)
 		iterator.data = g_player_records;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
@@ -2494,21 +2473,7 @@ void players_update_respawn_countdown(void)
 			if (!(player->flags_word & k_player_has_left_flag) && (player->flags_word & k_player_connected_flag) && player->unit_index == NONE)
 			{
 				long index = iterator.datum_index;
-#if GAME_BUILD
-				// Leave placement beside a teammate to the initial spawn.
-				if ((player->flags_word & k_player_initial_spawn_flag) && campaign_find_unit_to_start_beside(index) != NONE)
-					continue;
-				// A player who fell still has to wait for the next countdown.
-				if (is_retry && campaign_player_has_fallen(index))
-					continue;
-				if (player->waits_for_ride && all_ride)
-				{
-					globals->bypass_respawn_checks = false;
-					globals->respawn_delay_ticks = game_seconds_to_ticks_round(k_coop_respawn_seconds);
-					failed = true;
-					continue;
-				}
-#endif
+				PORT_CONTINUE_IF(campaign_respawn_must_wait(&respawn, index, &failed));
 				if (!player_spawn_unit(index) || !player_teleport_biped(index, last_unit, &last_position))
 					failed = true;
 			}
@@ -2574,11 +2539,7 @@ struct s_teleporter_damage_event_view
 	short shot_identifier;
 	void const *material_response;
 	// The port uses a byte so copies preserve all bits of the category.
-#if GAME_BUILD
-	byte attack_category;
-#else
-	bool attack_category;
-#endif
+	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
 	byte unknown85[3];
 };
 #undef s_teleporter_damage_event_view
@@ -2805,11 +2766,8 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		}
 		else if (g_current_game->game_type == _game_state_campaign && g_current_game->simulation_mode != _simulation_distributed_client)
 		{
-#if GAME_BUILD
 			// A first spawn with a kept unit must wait until the cutscene ends.
-			if ((flags & k_player_initial_spawn_flag) && player->kept_unit_index != NONE && cutscene_is_playing())
-				continue;
-#endif
+			PORT_CONTINUE_IF((flags & k_player_initial_spawn_flag) && player->kept_unit_index != NONE && cutscene_is_playing());
 			if (flags & k_player_initial_spawn_flag)
 				player_spawn_unit(index);
 			else if (game_is_cooperative() && game_allows_cooperative_respawn())

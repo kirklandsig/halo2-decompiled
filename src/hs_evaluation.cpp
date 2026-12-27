@@ -16,6 +16,8 @@
 #include "hs_game_evaluators.h"
 #include "string_format.h"
 #include "object_base_type.h"
+#include "hs_returned_value.h"
+#include "port_differences.h"
 
 enum
 {
@@ -1140,10 +1142,6 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 /* hs_cast_table_initialize fills the table by requested type (row) and source type (column). */
 t_hs_type_cast_proc g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
-#if GAME_BUILD
-extern short const g_hs_type_size_table[k_hs_type_count];
-#endif
-
 /* Converts the result to the type the caller expects, stores it in the caller's result slot
    and pops the call frame. A passthrough function forwards its result without conversion. */
 // @retail 0x209ae0
@@ -1163,18 +1161,7 @@ void hs_thread_return_value(long thread_index, long value)
 		returned_type = g_scenario->scripts[node->script_index].return_type;
 	wanted_type = node->type;
 
-#if GAME_BUILD
-	/* Some console evaluators leave the upper bytes untouched. The PC version uses the same byte
-	   counts as script comparisons to zero-extend bytes and sign-extend shorts consistently.
-	   Script calls and passthrough functions skip this extension. Script results can still need a cast. */
-	if (!(node->flags & _hs_expression_node_flag_script_call))
-	{
-		if (g_hs_type_size_table[returned_type] == (long)sizeof(byte))
-			value = (byte)value;
-		else if (g_hs_type_size_table[returned_type] == (long)sizeof(short))
-			value = (short)value;
-	}
-#endif
+	PORT_SET_IF(!(node->flags & _hs_expression_node_flag_script_call), value, hs_returned_value_widen(returned_type, value));
 
 	if (returned_type != wanted_type && returned_type != _hs_type_passthrough)
 	{

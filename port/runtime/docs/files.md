@@ -47,7 +47,7 @@ Slots 0 and 1 hold the two shared maps, 2 the menu, 3 a multiplayer map and 4 an
   (`port_make_writable` in `files.c`), and so is one on the log on Linux and on the lock file on Windows. A drive's own
   folder keeps its mark: the player is told.
 - **How fast a copy goes.** The game normally advances a copy one step per picture. In the menus
-  `map_copy_advance_for_picture` in `src/loading.cpp` asks for the next piece as soon as the last one finishes.
+  `map_copy_advance_for_picture` in `include/map_copy_pace.h` asks for the next piece as soon as the last one finishes.
   The loading screen can copy several pieces between pictures. It sleeps until the file thread finishes a piece
   or the next picture is due. Pieces are up to 1 MB, or 256 KB at the lowest priority
   (`src/cache_copy_state_machine.cpp`). During play and for steps such as retries the pace stays one step per picture.

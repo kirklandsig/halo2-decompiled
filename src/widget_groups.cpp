@@ -19,13 +19,10 @@
 #include "record_pool.h"
 #include "color_conversion.h"
 #include "value_limits.h"
+#include "window_manager_variables.h"
 
 c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point, long index,
 	s_widget_grid_block *definition);
-
-#if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
 
 /* What a widget of a group shows of the item: the string id of a bitmap's role or of a text. */
 enum e_widget_role

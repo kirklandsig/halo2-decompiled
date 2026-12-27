@@ -62,9 +62,7 @@
 #include "string_handles.h"
 #include "vector_magnitudes.h"
 #include "value_limits.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
 
 // Object slots and tag entries hold untyped data. The casts below select the record for each kind.
 // object_get_damage_info returns the address of the model's damage settings as a long.
@@ -3098,13 +3096,8 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 		long index = object_index;
 		while (index != NONE)
 		{
-#if GAME_BUILD /* The console writes the 17th past the end of objects. */
-			if (object_count == NUMBEROF(objects))
-			{
-				port_game_note("this level has a chain of more than 16 attached objects: a hit does not reach the outer ones");
-				break;
-			}
-#endif
+			PORT_BREAK_WITH_NOTE_IF(object_count == NUMBEROF(objects),
+				"this level has a chain of more than 16 attached objects: a hit does not reach the outer ones");
 			objects[object_count++] = index;
 			index = DAMAGE_OBJECT(index)->parent_object_index;
 		}

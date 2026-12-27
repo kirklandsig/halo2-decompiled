@@ -16,6 +16,7 @@
 #include "game_loop_status.h"
 #include "player_slot_state.h"
 #include "user_interface_allocator.h"
+#include "window_manager_variables.h"
 
 enum
 {
@@ -106,10 +107,6 @@ long __stdcall saved_game_progress_can_finish(dword elapsed_ms)
 		result = 1;
 	return result;
 }
-
-#if !GAME_BUILD // The port reads this clock from the window manager.
-extern dword g_window_manager_time_ms;
-#endif
 
 // Returns 1 and the save's result to the progress screen once a single save is done and the screen may close.
 // Until then returns 0 and the message to show.

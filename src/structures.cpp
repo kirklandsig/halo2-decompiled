@@ -29,6 +29,7 @@
 #include "quaternion_and_segment_math.h"
 #include "object_queries.h"
 #include "render_model_vertex_positions.h"
+#include "port_differences.h"
 
 enum { k_triangle_vertex_count = 3 };
 
@@ -127,23 +128,22 @@ struct s_flat_instance_definition
 CHECK_SIZE(s_flat_instance_definition, sizeof(s_structure_instance_definition));
 
 /* Copies a vertex position from the first stream if the vertex array exists and the index is in range. */
-static inline bool structure_section_get_vertex(s_draw_geometry const *section, long index, point3f *point)
+static inline bool structure_section_get_vertex(s_draw_geometry const *section, long index, point3f *point
+	PORT_ALSO(bool *any_vertex))
 {
 	s_geometry_stream const *stream = &section->streams[0];
 	point3f const *vertices = (point3f const *)(stream->description.data + stream->description.offset);
 
-	/* The original leaves the result unset on a failure. Its three calls are inlined, share one flag and only
-	   ever set it to true. */
-#if GAME_BUILD
-	bool result = false; /* the caller keeps the shared flag */
-#else
-	bool result;
-#endif
+	/* The original leaves the result unset on a failure. Its three calls are inlined and share one flag for all
+	   triangles, which is only ever set to true. So once a vertex has been read, a later one that cannot be read keeps
+	   its point from the triangle before. In the PC version any_vertex is that flag. */
+	bool result PORT_ONLY(= *any_vertex);
 	if (vertices && index >= 0 && index < stream->description.vertex_count)
 	{
 		*point = vertices[index];
 		result = true;
 	}
+	PORT_SET(*any_vertex, result);
 	return result;
 }
 
@@ -196,13 +196,8 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 		do {} while (false);
 	}
 
-#if GAME_BUILD
-	/* The original has one flag for the corners of all triangles and only ever sets it to true. Once a corner
-	   has been read, a later one that cannot be read keeps its point from the triangle before. The PC version
-	   spells this out. */
-	bool any_corner = false;
-	point3f vertices[k_triangle_vertex_count] = {};
-#endif
+	PORT_ONLY(bool any_vertex = false;)
+	PORT_ONLY(point3f vertices[k_triangle_vertex_count] = {};)
 	triangle->part_lookup_zero = 0;
 	// Each triangle at the leaf that lies in the plane of the hit
 	if (section)
@@ -232,9 +227,7 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 			long zero_out;
 			long part_index;
 			long part_offset;
-#if !GAME_BUILD
-			point3f vertices[k_triangle_vertex_count];
-#endif
+			CONSOLE_ONLY(point3f vertices[k_triangle_vertex_count];)
 			bool valid = true;
 
 			// Look up the triangle's part, load its vertices and test whether they contain the hit point.
@@ -242,15 +235,7 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 			geometry_part_list_find_index(reference->first_index, (s_geometry_part_list const *)section, &zero_out, &part_index, &part_offset);
 			for (long vertex = 0; vertex < k_triangle_vertex_count; vertex++)
 			{
-#if GAME_BUILD
-				if (valid)
-				{
-					any_corner |= structure_section_get_vertex(section, indices[vertex], &vertices[vertex]);
-					valid = any_corner;
-				}
-#else
-				valid = valid && structure_section_get_vertex(section, indices[vertex], &vertices[vertex]);
-#endif
+				valid = valid && structure_section_get_vertex(section, indices[vertex], &vertices[vertex] PORT_ALSO(&any_vertex));
 			}
 			if (valid && point_is_on_triangle(&point, &vertices[0], &vertices[1], &vertices[2], &triangle->u, &triangle->v))
 			{

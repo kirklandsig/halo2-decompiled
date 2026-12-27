@@ -111,14 +111,7 @@ s_slot_action_handler g_actor_behavior_patrol =
    a unit vector and so has to run first. */
 static __forceinline real actor_patrol_score_area(real distance, vector3f const *direction, vector3f const *facing)
 {
-#if GAME_BUILD
-	/* The PC version uses double precision here, because the console rounds neither the products nor their
-	   sum before the subtraction. */
-	return (real)((double)direction->k * facing->k + (double)direction->j * facing->j +
-		(double)direction->i * facing->i - distance * k_patrol_distance_penalty);
-#else
 	return (real)(dot3f(direction, facing) - distance * k_patrol_distance_penalty);
-#endif
 }
 
 // Chooses the highest-scoring untried area and returns true if the patrol can proceed.

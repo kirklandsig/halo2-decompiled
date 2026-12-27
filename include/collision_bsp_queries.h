@@ -116,7 +116,7 @@ struct s_bsp_sphere_hits
 };
 
 /* Copies vertex positions in order around the surface and returns the number copied.
-   points must have room for every vertex. GAME_BUILD stops after eight vertices.
+   points must have room for every vertex. The PC version stops after eight vertices.
    The original console code can write a ninth vertex past the caller's eight slots. */
 short __fastcall collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index, point3f *points);
 

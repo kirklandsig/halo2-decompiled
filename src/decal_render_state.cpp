@@ -22,21 +22,13 @@
 #include "bitmap_tag_lookups.h"
 #include "layout_checks.h"
 
-#if GAME_BUILD
 #include <new.h>
 #include "shader_cache.h"
+#include "port_differences.h"
 
-// The start-up code of the original builds the shader cache in place. The PC version does it here, as nothing
-// later would.
+// The original's start-up code builds the shader cache in place.
 CHECK_SIZE(s_shader_cache, sizeof(g_shader_cache.binding_cache));
-
-struct c_shader_cache_initializer
-{
-	c_shader_cache_initializer() { ::new (g_shader_cache.binding_cache) s_shader_cache; }
-};
-
-static c_shader_cache_initializer g_shader_cache_initializer;
-#endif
+PORT_ONLY(static s_shader_cache *const g_shader_cache_in_place = ::new (g_shader_cache.binding_cache) s_shader_cache;)
 
 // A color combiner is a pixel shader stage that multiplies two pairs of inputs and can add
 // the products. The second stage blends the bitmap with one of these constant inputs.

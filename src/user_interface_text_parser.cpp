@@ -54,6 +54,8 @@
 #include "online_player_status_texts.h"
 #include "game_loop.h"
 #include "game_time_conversion.h"
+#include "window_manager_variables.h"
+#include "port_differences.h"
 
 enum
 {
@@ -74,21 +76,12 @@ wchar_t g_parse_last_map_name[k_parse_buffer_length];
 /* The name of the game type follows the name of the variant, and parse_gametype writes to it as the end of
    the variant's name. The PC version therefore keeps both in one array. The original's code needs two
    variables. */
-#if GAME_BUILD
-wchar_t g_parse_last_variant_name[2 * k_parse_buffer_length];
-#define g_parse_last_gametype_name (g_parse_last_variant_name + k_parse_buffer_length)
-#else
-wchar_t g_parse_last_variant_name[k_parse_buffer_length];
-wchar_t g_parse_last_gametype_name[k_parse_buffer_length];
-#endif
+wchar_t g_parse_last_variant_name[PORT_OR_CONSOLE(2 * k_parse_buffer_length, k_parse_buffer_length)];
+CONSOLE_ONLY(wchar_t g_parse_last_gametype_name[k_parse_buffer_length];)
 wchar_t g_parse_last_leader_name[k_parse_buffer_length];
 long g_parse_last_hopper_index;
 long g_parse_last_player_count;
 long g_parse_last_protocol_name_id;
-
-#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
-extern dword g_window_manager_time_ms;
-#endif
 
 /* Writes the text for a special character into buffer, which has room for 256 characters. text_token is
    the character itself, so that one procedure can serve several of them. */
@@ -255,7 +248,7 @@ void __stdcall parse_gametype(long text_token, word *buffer)
 		localized_text_copy(string_list_index, name_id, (word *)&g_parse_last_variant_name[k_parse_buffer_length]);
 	}
 done:
-	parse_copy(buffer, g_parse_last_gametype_name);
+	parse_copy(buffer, PORT_OR_CONSOLE(g_parse_last_variant_name + k_parse_buffer_length, g_parse_last_gametype_name));
 }
 
 /* Shows the name of the session's variant or, if there is none, of the variant being edited. */
@@ -626,14 +619,11 @@ unchanged:
 // @retail 0x22d99e
 void __stdcall parse_live_ui_driver_gamertag(long text_token, word *buffer)
 {
-	/* The console uses the fixed address of szGamertag. The PC finds it in the window manager's
-	   copy of XONLINE_USER, after the three double words of the user's account ID (XUID). */
-#if GAME_BUILD
-	ascii_string_to_unicode(((XONLINE_USER const *)g_window_manager.online_menu_user.data)->szGamertag,
+	// The console's code has the address of szGamertag as a number. The PC version finds it in the window manager's copy
+	// of XONLINE_USER, after the three double words of the user's account ID (XUID).
+	ascii_string_to_unicode(
+		PORT_OR_CONSOLE(((XONLINE_USER const *)g_window_manager.online_menu_user.data)->szGamertag, (const char *)0x54e438),
 		buffer, k_parse_buffer_length);
-#else
-	ascii_string_to_unicode((const char *)0x54e438, buffer, k_parse_buffer_length);
-#endif
 }
 
 /* Shows the clan name of the user who opened the online menu. */

@@ -33,9 +33,7 @@
 #include "main_requests.h"
 #include "game_state_modules.h"
 #include "zlib_block_decompress.h"
-#if GAME_BUILD // the size that packed data says it unpacks to
 #include "zlib_block_compress.h"
-#endif
 #include "network_memory_dispose.h"
 #include "simulation_remote_machine_view.h"
 #include "game_loop.h"
@@ -55,6 +53,7 @@
 #include "object_queries.h"
 #include "simulation_player_updates.h"
 #include "window_manager.h"
+#include "port_differences.h"
 
 #define k_all_view_types 0xffffffff
 #define k_bits_per_kibibit_real 1024.0f
@@ -955,12 +954,9 @@ bool world_buffer_complete(c_simulation_world_state *world, long size)
 		long decompressed_size;
 		byte *destination = g_game_state_globals.base_address;
 		game_state_modules_call_before_load(0);
-#if GAME_BUILD /* The host sends this size, and more than the game state would be written past its end. */
-		if (zlib_block_get_unpacked_size(world->buffer, *size_reference) == k_game_state_size &&
+		// The host sends this size, and more than the game state would be written past its end.
+		if (PORT_AND_FIRST(zlib_block_get_unpacked_size(world->buffer, *size_reference) == k_game_state_size)
 			zlib_block_decompress(world->buffer, *size_reference, destination, &decompressed_size) &&
-#else
-		if (zlib_block_decompress(world->buffer, *size_reference, destination, &decompressed_size) &&
-#endif
 			decompressed_size == k_game_state_size)
 			result = true;
 		else

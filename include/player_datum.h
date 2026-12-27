@@ -7,6 +7,7 @@
 
 #include "machine_address.h"
 #include "layout_checks.h"
+#include "port_differences.h"
 
 /* Masks for callers that read the low byte of the player flags. */
 enum
@@ -163,12 +164,8 @@ struct s_player_datum
 		signed char signed_secondary_melee_ticks;
 		byte secondary_melee_ticks_byte;
 	};
-#if GAME_BUILD
-	bool waits_for_ride; /* delays a campaign respawn while all teammates with units are riding */
-	byte unknown42[2];
-#else
-	byte unknown41[3];
-#endif
+	PORT_OR_CONSOLE(bool waits_for_ride; byte unknown42[2], byte unknown41[3]); /* waits_for_ride: a campaign respawn is
+		waiting because all teammates with units ride */
 	union
 	{
 		s_player_settings_block settings; /* verified settings */

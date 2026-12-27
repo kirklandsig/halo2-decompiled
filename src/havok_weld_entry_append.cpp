@@ -2,11 +2,10 @@
 // The convex welder reserves an entry for each convex part it tests, even when the
 // part's agent finds no contact.
 #include "welded_contact_entries.h"
-#if GAME_BUILD
+#include "port_differences.h"
 #include <string.h>
-#endif
 
-// The new entry starts with both flags clear. GAME_BUILD also clears the rest of the entry.
+// The new entry starts with both flags clear. The PC version also clears the rest of the entry.
 struct s_havok_blank_weld_entry
 {
 	__m128 contact_and_surface[7];
@@ -29,10 +28,8 @@ s_havok_weld_entry_block *c_havok_weld_entry_array::havok_weld_entry_append()
 	s_havok_blank_weld_entry blank;
 	blank.has_contact = false;
 	blank.is_weldable = false;
-#if GAME_BUILD
 	// The copy reads every field. A missed contact sorts with zero separation.
-	memset(&blank, 0, sizeof(blank));
-#endif
+	PORT_ONLY(memset(&blank, 0, sizeof(blank));)
 	// The explicit constructor call builds the entry in place to match the original's code.
 	blocks.next_slot().s_havok_weld_entry_block::s_havok_weld_entry_block((s_havok_weld_entry_block const &)blank);
 	return &blocks.data[blocks.size - 1];

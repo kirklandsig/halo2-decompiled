@@ -19,6 +19,7 @@
 #include "network_session_reservation_find.h"
 #include "matchmaking_hopper.h"
 #include "matchmaking_hopper_list.h"
+#include "port_differences.h"
 
 /* The highest level and rating in the roster summary. A hopper is a matchmaking playlist, and each player has a
    level and a rating in it. The summary uses five bits for both counts and party indices.
@@ -704,10 +705,8 @@ void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *s
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 {
 	summary->party_count = bitstream_read_number(stream, k_session_count_bits);
-#if GAME_BUILD /* Either count can say 31, and session_summary_valid looks at them only after the lists are filled. */
-	if (summary->party_count > NUMBEROF(summary->party_session_ids))
-		return false;
-#endif
+	// Either count can say 31, and session_summary_valid looks at them only after the lists are filled.
+	PORT_RETURN_IF(summary->party_count > NUMBEROF(summary->party_session_ids), false);
 	for (long i = 0; i < summary->party_count; i++)
 	{
 		bitstream_read_buffer(stream, &summary->party_session_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
@@ -719,10 +718,7 @@ byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 	}
 
 	summary->player_count = bitstream_read_number(stream, k_session_count_bits);
-#if GAME_BUILD
-	if (summary->player_count > NUMBEROF(summary->player_users))
-		return false;
-#endif
+	PORT_RETURN_IF(summary->player_count > NUMBEROF(summary->player_users), false);
 	for (long j = 0; j < summary->player_count; j++)
 	{
 		bitstream_read_buffer(stream, &summary->player_users[j], sizeof(XUID) * k_stream_bits_per_byte);

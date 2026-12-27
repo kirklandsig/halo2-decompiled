@@ -28,9 +28,7 @@
 #include "structure_geometry.h"
 #include "player_input_lifecycle.h"
 #include "physical_memory_bounds.h"
-#if GAME_BUILD
 #include "campaign_players.h"
-#endif
 #include <string.h>
 
 /* The build number in network sessions, map caches and saved results. */
@@ -2090,30 +2088,7 @@ CHECK_OFFSET(s_ai_player, previous_airborne_ticks, 0x18);
 CHECK_OFFSET(s_ai_player, overturn_line_requested, 0x19);
 CHECK_SIZE(s_ai_player, 0x1c);
 
-#if GAME_BUILD
-/* With three or four campaign players the port keeps the extra AI records beyond the saved blocks.
-   This leaves the first two records and the blocks that follow them at their original sizes. */
-extern s_ai_player *g_extra_ai_player_records;
-
-/* The AI indexes all campaign players through one pointer. The next global follows it
-   immediately in console memory, so this record must stay the size of that pointer. */
-struct s_ai_player_records
-{
-	s_ai_player *first_two;
-
-	/* Returns the AI record for the campaign player at this index. Slots zero and one
-	   are in the saved block. The two extra slots follow the saved blocks. */
-	s_ai_player &operator[](long index) const
-	{
-		return index < k_default_campaign_players ? first_two[index] :
-			g_extra_ai_player_records[index - k_default_campaign_players];
-	}
-};
-
-#define MAXIMUM_AI_PLAYERS campaign_ai_player_count()
-#else
-#define MAXIMUM_AI_PLAYERS 2
-#endif
+#include "campaign_ai_players.h"
 
 /* The decal system restores these callbacks and the page cache allocator after loading a game. */
 struct s_decal_vertex_cache_view
@@ -2377,11 +2352,7 @@ extern bool g_havok_components_enabled;
 
 /* Actors, the groups they belong to and what they know about other objects. */
 extern s_ai_globals *g_ai_shared_state;
-#if GAME_BUILD
-extern s_ai_player_records g_ai_player_records;
-#else
-extern s_ai_player *g_ai_player_records;
-#endif
+extern AI_PLAYER_RECORDS g_ai_player_records;
 extern s_record_pool *g_actors;
 extern s_record_pool *g_squads;
 extern s_record_pool *g_clumps;  /* Actors that share what they know. */
@@ -2438,28 +2409,6 @@ extern s_player_slots_storage g_player_slots;
 /* The preferences and mapped input for each controller (player_input_lifecycle.h).
    Connection status seeds has_mapped_state. The input mapper then updates it as samples arrive. */
 extern byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
-
-#if GAME_BUILD
-/* The port clears the grace timer along with the input. The console keeps a separate variable
-   to preserve the code of player_control_read_gamepad. */
-#define g_input_gamepad_change_grace_start_time \
-	(((s_player_gamepad_storage *)g_input_gamepad_globals)->change_grace_start_time)
-
-/* These five names refer to fields of the same window manager in the port. The console needs them
-   separate because joining them moves the manager's data and changes code. */
-class c_window_manager;
-extern c_window_manager g_window_manager;
-
-/* The five are shell_mode, the three depths in depth_range and time_milliseconds of c_window_manager. The class
-   is in window_channels.h, which includes this header, so its fields are not known here. They are found by their
-   console addresses, counted from the console's window manager at 0x54d598. window_channels.h checks them. */
-#define WINDOW_MANAGER_FIELD(type, address) (*(type *)((byte *)&g_window_manager + ((address) - 0x54d598)))
-#define g_window_manager_shell_mode WINDOW_MANAGER_FIELD(char, 0x54d5a8)
-#define g_window_manager_near_depth WINDOW_MANAGER_FIELD(real, 0x54d5ac)
-#define g_window_manager_reference_depth WINDOW_MANAGER_FIELD(real, 0x54d5b0)
-#define g_window_manager_far_depth WINDOW_MANAGER_FIELD(real, 0x54d5b4)
-#define g_window_manager_time_ms WINDOW_MANAGER_FIELD(dword, 0x54d5b8)
-#endif
 
 /* The simulation tracks the shared world and the session that owns it. A failed update
    requests a halt on the next frame. */

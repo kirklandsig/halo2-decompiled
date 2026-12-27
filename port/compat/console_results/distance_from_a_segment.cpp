@@ -1,5 +1,6 @@
 // Check a point's squared distance from a segment. The console sums the segment's squared components
-// in y, z, x order and the projection's products in x, z, y order.
+// in y, z, x order and the projection's products in x, z, y order. The port adds them as the source has them, which may
+// change the last digits.
 
 #include "../../../src/quaternion_and_segment_math.cpp"
 #include "check.h"
@@ -28,7 +29,7 @@ static void port_test(void)
 	{
 		real squared = point_to_segment_distance_squared((point3f const *)distances[i],
 			(point3f const *)&distances[i][3], (vector3f const *)&distances[i][6]);
-		wrong += memcmp(&squared, &distances[i][9], 4) != 0;
+		wrong += !port_same_but_last_digits(&squared, (real const *)&distances[i][9], 1);
 	}
 	printf("%d of 6 distances otherwise than the console's\n", wrong);
 	port_check(!wrong, "a point's distance from a segment");

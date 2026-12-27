@@ -116,10 +116,6 @@
 
 // The packed shader words specify how each stage combines color and alpha (pixel_shader_words.h).
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
-#if !GAME_BUILD // in the game build these are entries of g_render_state_cache (render_state_cache.h)
-extern dword  g_render_state_depth_function;
-extern dword g_render_state_depth_write_enabled;
-#endif
 PRIVATE inline dword select_global_vertex_shader(long index);
 PRIVATE inline bool apply_pixel_shader_program(D3DPIXELSHADERDEF const *program);
 byte g_light_shader_rendering, g_light_bitmap_missing_seen;
@@ -134,6 +130,8 @@ extern byte g_first_person_rendering;
 #include "render_model_matrix_set.h"
 #include "floor_to_long.h"
 #include "vector_magnitudes.h"
+#include "port_differences.h"
+#include "render_depth_state.h"
 
 /* Where a quad over all of _render_target_small_first starts and ends, as the device counts pixels */
 #define k_first_pixel_center 0.53125f
@@ -4433,9 +4431,8 @@ void transparent_queue_add_merged_groups(void)
 	}
 }
 
-#if !GAME_BUILD // in the game build these are entries of g_render_state_cache (render_state_cache.h)
- dword  g_render_state_depth_function, g_render_state_depth_write_enabled;
-#endif
+CONSOLE_ONLY(dword g_render_state_depth_function;)
+CONSOLE_ONLY(dword g_render_state_depth_write_enabled;)
 
 enum
 {
@@ -4648,14 +4645,12 @@ void sprite_set_default_states(void)
 		/* Turns the alpha test off and clears the color sign of stage 0. The barrier is there to match the
 		   original's code. */
 		D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 0);
-#if GAME_BUILD // the port's device may still draw by its tables beside the game, so they are its own
-		D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
-#else
-		D3D__DirtyFlags |= D3DDIRTYFLAG_TEXTURE_STATE_0;
-		_ReadWriteBarrier();
-		D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
-		D3D__TextureState[0][D3DTSS_COLORSIGN] = 0;
-#endif
+		// The port's device may still draw by its tables beside the game, so they are its own.
+		PORT_ONLY(D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);)
+		CONSOLE_ONLY(D3D__DirtyFlags |= D3DDIRTYFLAG_TEXTURE_STATE_0;)
+		CONSOLE_ONLY(_ReadWriteBarrier();)
+		CONSOLE_ONLY(D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;)
+		CONSOLE_ONLY(D3D__TextureState[0][D3DTSS_COLORSIGN] = 0;)
 		D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 		g_render_state_cache[_render_state_alpha_blend_enabled] = 1;
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
@@ -7814,10 +7809,8 @@ void __stdcall font_render_cache_add_character(long character_index)
 	if (font_cache_character_render_index_get(character_index) != NONE)
 		return;
 	s_font_character_header *header = font_cache_character_get_header(character_index);
-#if GAME_BUILD /* The console's code gives the character a place first and never asks whether its pixels came. */
-	if (!font_cache_character_copy_pixels(character_index, pixels))
-		return;
-#endif
+	// The console gives the character a place first and never asks whether its pixels came.
+	PORT_LEAVE_IF(!font_cache_character_copy_pixels(character_index, pixels));
 	bool removed = false;
 	// A new line when the character does not fit behind the last one
 	if (header->width + g_glyph_cache.cursor.fields.x > k_glyph_bitmap_size)
@@ -7868,9 +7861,7 @@ void __stdcall font_render_cache_add_character(long character_index)
 	font_render_entry_get(slot)->character_index = character_index;
 	font_render_entry_get(slot)->position.x = g_glyph_cache.cursor.fields.x;
 	font_render_entry_get(slot)->position.y = g_glyph_cache.y;
-#if !GAME_BUILD
-	font_cache_character_copy_pixels(character_index, pixels);
-#endif
+	CONSOLE_ONLY(font_cache_character_copy_pixels(character_index, pixels);)
 	// The device may still read the pixels of a character that was taken off, so wait for it in that case.
 	long wait = 0;
 	if (removed)

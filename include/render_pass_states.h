@@ -9,6 +9,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
+#include "port_differences.h"
 
 /* The scale argument of light_begin_rendering is unused for both world and first-person lights. */
 #define k_unused_light_render_scale 1024.0f
@@ -54,6 +55,11 @@ enum e_light_projection_mode
 	_light_depth_from_near_plane = 1,  /* to the far plane */
 	_light_depth_from_light = 2,
 };
+
+/* The projection mode for a switch. The original tests for _light_depth_from_near_plane alone and takes any other mode for
+   the second. Another compiler may drop a mode without a case. */
+#define LIGHT_DEPTH_MODE(mode) PORT_OR_CONSOLE( \
+	(int)((mode) == _light_depth_from_near_plane ? _light_depth_from_near_plane : _light_depth_from_light), mode)
 
 /* How a drawn color joins the color in the target. The tables of render_state_set_blend_mode
    (src/render_pass_states.cpp) hold the factors. */

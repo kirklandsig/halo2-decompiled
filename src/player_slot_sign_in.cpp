@@ -22,6 +22,7 @@
 #include "dialog_callbacks.h"
 #include "settings_and_options_screens.h"
 #include "friends_and_clan_lists.h"
+#include "window_manager_variables.h"
 
 void __stdcall player_slot_set_profile(long player, s_player_profile_settings *settings, long profile_index);
 long online_logon_add_user(long player, XONLINE_USER *user);
@@ -335,9 +336,6 @@ void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 	}
 }
 
-#if !GAME_BUILD // The PC build reads the time from the window manager in globals.h.
-extern dword g_window_manager_time_ms;
-#endif
 /* Records the window manager time in milliseconds when the screen last handled a logon result. */
 dword g_player_slot_logon_finish_time;
 

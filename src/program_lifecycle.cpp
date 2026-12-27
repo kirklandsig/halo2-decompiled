@@ -22,6 +22,7 @@
 #include "async.h"
 #include <float.h>
 #include "game_startup.h"
+#include "port_differences.h"
 
 /* program_run reserves physical memory, starts the game, runs the main loop and releases
    the reservation. program_initialize and program_dispose manage the devices and caches. */
@@ -65,16 +66,11 @@ bool program_initialize()
 }
 
 #include "font_loading_storage.h"
-#if GAME_BUILD
-/* The job queue's thread, two locks and semaphore are fields of async_globals (async.h). As separate globals
-   they would be second copies that nothing sets. The other build has them to match the original's code. */
-#define g_async_worker_handle async_globals.thread
-#define g_async_unused_task_lock async_globals.free_list_mutex
-#define g_async_queued_task_lock async_globals.work_list_mutex
-#define g_async_work_semaphore async_globals.work_semaphore
-#else
-HANDLE g_async_worker_handle, g_async_unused_task_lock, g_async_queued_task_lock, g_async_work_semaphore;
-#endif
+/* Fields of async_globals (async.h) that the original's code uses as variables of their own */
+CONSOLE_ONLY(HANDLE g_async_worker_handle;)
+CONSOLE_ONLY(HANDLE g_async_unused_task_lock;)
+CONSOLE_ONLY(HANDLE g_async_queued_task_lock;)
+CONSOLE_ONLY(HANDLE g_async_work_semaphore;)
 
 // Shuts down sound, rendering and the caches, closes the job thread handles and frees the pool.
 // @retail 0x12080
@@ -93,10 +89,10 @@ void program_dispose()
 	font_cache_pixels_dispose();
 	font_cache_dispose();
 	memset(&g_font_loading_storage.entries, 0, sizeof(g_font_loading_storage.entries));
-	CloseHandle(g_async_worker_handle);
-	CloseHandle(g_async_work_semaphore);
-	CloseHandle(g_async_queued_task_lock);
-	CloseHandle(g_async_unused_task_lock);
+	CloseHandle(PORT_OR_CONSOLE(async_globals.thread, g_async_worker_handle));
+	CloseHandle(PORT_OR_CONSOLE(async_globals.work_semaphore, g_async_work_semaphore));
+	CloseHandle(PORT_OR_CONSOLE(async_globals.work_list_mutex, g_async_queued_task_lock));
+	CloseHandle(PORT_OR_CONSOLE(async_globals.free_list_mutex, g_async_unused_task_lock));
 	if (g_static_memory_pool.base)
 	{
 		VirtualFree((void *)g_static_memory_pool.base, 0, MEM_RELEASE);

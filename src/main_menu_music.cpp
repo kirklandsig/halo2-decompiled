@@ -13,6 +13,7 @@
 #include "loading.h"
 #include "map_tags_and_load_progress.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 enum
 {
@@ -23,10 +24,6 @@ enum
 
 /* The idle timer clears this flag one silence interval before the attract movie is due. */
 extern bool g_attract_mode_music_allowed;
-
-#if !GAME_BUILD // The PC version keeps the interface clock in the window manager.
-extern dword g_window_manager_time_ms;
-#endif
 
 /* Returns the tag index of the menu's looping sound, or NONE without the interface globals. */
 // @retail 0x235b46

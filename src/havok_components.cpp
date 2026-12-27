@@ -81,6 +81,8 @@
 #include "havok_component_query_volumes.h"
 #include "object_queries.h"
 #include "vector_magnitudes.h"
+#include "float_rounding.h"
+#include "port_differences.h"
 
 enum
 {
@@ -2143,9 +2145,10 @@ struct s_component_surface_mesh
 	s_component_surface *surfaces;
 };
 
-PRIVATE __forceinline real component_surface_length(vector3f const *vector)
+PRIVATE __forceinline unrounded_real component_surface_length(vector3f const *vector)
 {
-	return (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
+	return (unrounded_real)sqrt(PORT_UNROUNDED(vector->i) * vector->i + PORT_UNROUNDED(vector->j) * vector->j +
+		PORT_UNROUNDED(vector->k) * vector->k);
 }
 
 /* Replaces the body's surface velocity pointer. The word is copied first to match the original's code. */
@@ -2206,19 +2209,10 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
 		body->surface_velocity_mode = _surface_velocity_none;
 		return;
 	}
-#if GAME_BUILD
-	/* The console tests the length against 0.0001 before it rounds it to a real, and divides by the rounded
-	   one. */
-	double unrounded_length = sqrt((double)normal.k * normal.k + (double)normal.j * normal.j +
-								   (double)normal.i * normal.i);
-	real length = (real)unrounded_length;
-	if (!(fabs(unrounded_length) < k_minimum_normalizable_length))
-#else
-	real length = component_surface_length(&normal);
+	unrounded_real length = component_surface_length(&normal);
 	if (!(fabs(length) < k_minimum_normalizable_length))
-#endif
 	{
-		vector3f_scale(&normal, 1.0f / length, &normal);
+		vector3f_scale(&normal, 1.0f / PORT_ROUNDED(length), &normal);
 	}
 	else
 		normal = *g_real_math_up3d;
@@ -2240,26 +2234,9 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
 		if (!structure_get_surface_velocity(materials[i], &material_velocity))
 			material_velocity = *g_real_math_zero_vector3d;
 		vector3f_add(&velocity, &material_velocity, &velocity);
-#if GAME_BUILD
-		/* The console adds the unrounded length to the sum and rounds once. */
-		speed_sum = (real)(sqrt((double)material_velocity.k * material_velocity.k +
-			(double)material_velocity.j * material_velocity.j +
-			(double)material_velocity.i * material_velocity.i) + speed_sum);
-#else
 		speed_sum += component_surface_length(&material_velocity);
-#endif
 	}
-#if GAME_BUILD
-	{
-		/* Here too the console tests the length before it rounds it. */
-		double unrounded_speed = sqrt((double)velocity.k * velocity.k + (double)velocity.j * velocity.j +
-									  (double)velocity.i * velocity.i);
-		if (!(fabs(unrounded_speed) < k_minimum_normalizable_length))
-			vector3f_scale(&velocity, 1.f / (real)unrounded_speed, &velocity);
-	}
-#else
 	normalize3d(&velocity);
-#endif
 
 	vector3f const *scaled = vector3f_scale(&velocity,
 		(TEST_FIELD_BIT(component->ignores_surface_velocity) ? 1.0f : k_conveyor_speed_scale) * speed_sum / material_count,
@@ -2427,7 +2404,6 @@ struct s_component_node_body_model
 // @retail 0x1cfe70
 long havok_component_last_mapped_body(s_havok_component *component, long node_index)
 {
-#if !GAME_BUILD // The result does not need this search, which never ends if neither the node nor its parent has a body.
 	s_component_transform_definition *definition = (s_component_transform_definition *)g_tag_instances[
 		((s_component_transform_header *)g_object_headers->data)[
 			component->object_index & k_record_pool_index_mask].object->definition_index & k_tag_index_mask].bytes;
@@ -2451,6 +2427,7 @@ long havok_component_last_mapped_body(s_havok_component *component, long node_in
 				}
 			}
 			current_node = node->parent;
+			PORT_ONLY(break;) // the search has no use, and it would not end
 		} while (node->parent != NONE && model_body_index == NONE);
 	}
 	if (model_body_index == NONE)
@@ -2461,7 +2438,6 @@ long havok_component_last_mapped_body(s_havok_component *component, long node_in
 				break;
 		}
 	}
-#endif
 	long result = NONE;
 	for (long i = 0; i < component->rigid_bodies.size; i++)
 	{

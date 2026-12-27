@@ -2,6 +2,7 @@
 // Sphere motion uses the solver's velocities to advance the body and saves them
 // so it can return to an intermediate point in the step.
 #include "sphere_motion.h"
+#include "float_rounding.h"
 
 // Moves and turns the body by its saved velocities, forward or backward in time.
 // The product of the two arguments is the signed time to replay. The rewind passes
@@ -9,16 +10,11 @@
 // The quaternion rotates the local centre of mass to recover the body's origin from its world centre.
 __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float first_time_factor, float second_time_factor)
 {
-#if GAME_BUILD
-	/* The sweep distance is worked out from the unrounded replay time, as in the original. */
-	double signed_time = (double)first_time_factor * second_time_factor;
-#else
-	float signed_time = first_time_factor * second_time_factor;
-#endif
+	unrounded_real signed_time = PORT_UNROUNDED(first_time_factor) * second_time_factor;
 	previous_centre_and_sweep = world_centre_and_fraction;
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(signed_time), saved_linear);
-	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED
-		havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * signed_time;
+	previous_centre_and_sweep.m128_f32[3] =
+		PORT_UNROUNDED(havok_motion_as_vector(saved_angular).xyz_length()) * sweep_radius * signed_time;
 
 	// The quaternion views use the same four floats as the stored rotation.
 	// Masking off the fourth lane makes the spin a quaternion with zero scalar part.

@@ -10,6 +10,7 @@
 #include "globals.h"
 #include "network_message_types.h"
 #include "network_session_messages.h"
+#include "port_differences.h"
 #include <string.h>
 #include <xtl.h>
 
@@ -87,7 +88,7 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_net
 
 // Unpacks a request to join a session and checks for overflow and a negative player count.
 // A matchmaking request without a common group clears the group ID. Other join types leave it untouched.
-// Only GAME_BUILD checks that the players fit in the arrays before reading them.
+// Only the PC version checks that the players fit in the arrays before reading them.
 // @retail 0x000acfa0
 bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_network_message_join_request *message)
 {
@@ -97,10 +98,7 @@ bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_net
 	bitstream_read_buffer(stream, &message->request.party_session_id, k_session_id_bits);
 	bitstream_read_buffer(stream, &message->request.member_identity, k_member_identity_bits);
 	message->request.player_count = bitstream_read_number(stream, k_session_count_bits);
-#if GAME_BUILD /* The count can say 31. */
-	if (message->request.player_count > MAXIMUM_PLAYERS_PER_SESSION)
-		return false;
-#endif
+	PORT_RETURN_IF(message->request.player_count > MAXIMUM_PLAYERS_PER_SESSION, false); // the count can say 31
 	for (long i = 0; i < message->request.player_count; i++)
 	{
 		bitstream_read_buffer(stream, &message->request.player_identities[i], k_user_id_bits);

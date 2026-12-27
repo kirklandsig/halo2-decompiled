@@ -131,6 +131,7 @@
 #include "object_memory_and_update.h"
 #include "collision_result.h"
 #include "vector_magnitudes.h"
+#include "port_differences.h"
 
 matrix3x3 g_camera_tumbling_axes = {
 	{ 1.0f, 0.0f, 0.0f },
@@ -516,19 +517,6 @@ bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_
 byte g_render_placements_enabled;
 real g_render_object_screen_size_scale, g_render_split_screen_share;
 
-#if GAME_BUILD
-/* the player's setting, or NONE before it is read */
-static long g_split_screen_full_detail = NONE;
-
-/* Whether this is a split screen that keeps the detail of a single view, by the player's setting */
-bool split_screen_has_full_detail()
-{
-	if (g_split_screen_full_detail == NONE)
-		g_split_screen_full_detail = port_split_screen_full_detail();
-	return g_render_split_screen_active && g_split_screen_full_detail;
-}
-#endif
-
 // Sets the level of detail and enables or disables drawing passes according to the number of views.
 // Split screen reduces object detail and disables shadows, the bloom mask, placements and the passes
 // _render_mode_before_lights and _render_mode_after_lights.
@@ -572,11 +560,8 @@ void render_set_split_screen_detail(long view_count)
 		g_render_object_detail_level_limit = 4;
 		break;
 	}
-#if GAME_BUILD
-	/* The walls' cheaper forms are chosen by this scale: that of one view, if the player asks for it. */
-	if (split_screen_has_full_detail())
-		g_render_detail_scale = 0.85f;
-#endif
+	// The walls' cheaper forms are chosen by this scale: that of one view, if the player asks for it.
+	PORT_SET_IF(split_screen_has_full_detail(), g_render_detail_scale, 0.85f);
 	g_render_shadows_enabled = enabled;
 	g_render_pass_before_lights_enabled = enabled;
 	g_render_glow_pass_enabled = enabled;
@@ -1975,16 +1960,9 @@ bool render_project_sphere_to_screen(point3f const *point, real radius, real *sc
 /* Gives the vector of length 1 that points along a heading and an elevation, both in radians. */
 PRIVATE __forceinline void direction_from_angle_pair(s_angle_pair const *angles, vector3f *direction)
 {
-#if GAME_BUILD
-	/* The PC build keeps the cosine products in double precision until assignment. */
-	double cosine = cos(angles->elevation);
-	direction->i = (real)(cos(angles->heading) * cosine);
-	direction->j = (real)(sin(angles->heading) * cosine);
-#else
 	real cosine = (real)cos(angles->elevation);
 	direction->i = (real)cos(angles->heading) * cosine;
 	direction->j = (real)sin(angles->heading) * cosine;
-#endif
 	direction->k = (real)sin(angles->elevation);
 }
 

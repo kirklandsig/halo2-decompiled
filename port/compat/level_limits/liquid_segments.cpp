@@ -9,7 +9,6 @@ enum { POINTS = k_liquid_maximum_arc_points, LEVELS = k_liquid_noise_level_count
 
 static long told;
 extern "C" void __cdecl port_game_note(char const *) { told++; }
-long __fastcall liquid_get_arc_count(s_liquid_definition const *definition) { return definition->arc_count; }
 real __fastcall tag_function_evaluate(s_tag_data const *, real, real) { return 1.0f; }
 
 static s_liquid_arc arc;

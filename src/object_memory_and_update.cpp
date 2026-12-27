@@ -49,9 +49,8 @@
 #include "damage.h"
 #include "effect_instances.h"
 #include "contrail_points.h"
-#if GAME_BUILD
 #include "campaign_players.h"
-#endif
+#include "port_differences.h"
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -803,11 +802,8 @@ static __forceinline bool object_relative_has_player(s_object_common_datum *obje
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)
 {
-#if GAME_BUILD
 	// A unit kept back for its player, and what it carries, name no player. They must outlast a change of structure.
-	if (campaign_unit_is_kept(object_get_root(object_index)))
-		return true;
-#endif
+	PORT_RETURN_IF(campaign_unit_is_kept(object_get_root(object_index)), true);
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
 	long player_index = NONE;

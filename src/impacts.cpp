@@ -122,13 +122,8 @@ long g_impacts_by_priority[k_maximum_impacts];
 
 // The original takes the cosine of 45 radians. The literal keeps the same value
 // without adding a startup call to the console build.
-#if GAME_BUILD
-#define k_impact_matching_angle_radians 45.0
-real g_impact_matching_normal_cosine = (real)cos(k_impact_matching_angle_radians);
-#else
 #define k_impact_matching_cosine 0.52532196f
 real g_impact_matching_normal_cosine = k_impact_matching_cosine;
-#endif
 
 // Round the tick count with the current x87 rounding mode.
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)

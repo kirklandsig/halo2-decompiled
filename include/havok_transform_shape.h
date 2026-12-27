@@ -9,9 +9,8 @@
 #include "child_transform_sizes.h"
 #include "havok_reference.h"
 #include "layout_checks.h"
-#if GAME_BUILD // The PC build uses the child transform for virtual calls.
-#include "child_transform.h"
-#endif
+#include "havok_virtual_methods.h"
+#include "port_differences.h"
 
 /* The factory builds a transform shape from the child pointer and four placement columns.
    s_havok_transform_shape_description starts with a null child and the identity transform.
@@ -45,73 +44,16 @@ public:
 	}
 	static void operator delete(void *object)
 	{
-#if GAME_BUILD
-		/* The PC build frees the fixed size used by the child transform because no size was stored. */
-		g_havok_block_allocator->release_block(object, k_transform_shape_size, block_category);
-#else
 		// This path reads size_and_flags without setting it during allocation or construction, as in the original.
 		g_havok_block_allocator->release_block(object,
-			((c_havok_referenced_object *)object)->size_and_flags, block_category);
-#endif
+			PORT_OR_CONSOLE(k_transform_shape_size, ((c_havok_referenced_object *)object)->size_and_flags), block_category);
 	}
 
 	c_havok_reference_counted *child;
 	__m128 transform[k_havok_transform_column_count];
 
 	c_havok_transform_shape(s_havok_transform_shape_input const &info);
-#if GAME_BUILD
-	/* Releases the child when the wrapper is destroyed.
-	   The port uses the matching layouts of c_child_transform and c_physics_transform_shape. */
-	virtual ~c_havok_transform_shape() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); }
-
-	/* Returns the full name length. A missing name returns zero and leaves buffer alone.
-	   A name of size bytes or more leaves no terminator. */
-	virtual unsigned int copy_name(char *buffer, unsigned int size)
-	{
-		return part()->c_part_registry::copy_name(buffer, size);
-	}
-
-	/* Registers the shape's name. A null name removes the registry entry. */
-	virtual void set_name(char const *name) { part()->c_part_registry::set_name(name); }
-	virtual void *get_type_descriptor() { return part()->c_physics_transform_shape::get_type_descriptor(); }
-	/* The base implementation ignores this call. */
-	virtual void add_referenced_object(dword value) { part()->c_part_registry::add_referenced_object(value); }
-	virtual long shape_kind() const { return part()->c_physics_transform_shape::shape_kind(); }
-
-	/* Composes matrix with the local placement before asking the child for its bounds. */
-	virtual void get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds)
-	{
-		part()->c_physics_transform_shape::get_bounds(matrix, tolerance, bounds);
-	}
-
-	/* Returns the extent along a unit direction, including the child offset. */
-	virtual float reach(__m128 const &direction) const
-	{
-		return part()->c_physics_transform_shape::reach(direction);
-	}
-
-	/* Casts the ray in child coordinates and returns a nonzero value on a hit.
-	   On a hit, it rotates the normal back to the caller's frame. */
-	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
-	{
-		return part()->c_physics_transform_shape::cast_ray(ray, hit);
-	}
-
-	/* Reports hits on the child with the parent key and the combined placement. */
-	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body,
-		void *collector) const
-	{
-		part()->c_physics_transform_shape::collect_hit(ray, body, collector);
-	}
-
-private:
-	c_physics_transform_shape *part() const
-	{
-		CHECK_LAYOUT(offsetof(c_havok_transform_shape, child) == offsetof(c_physics_transform_shape, child) &&
-			offsetof(c_havok_transform_shape, transform) == offsetof(c_physics_transform_shape, transform));
-		return (c_physics_transform_shape *)(void *)this;
-	}
-#endif
+	HAVOK_TRANSFORM_SHAPE_METHODS(c_havok_transform_shape)
 };
 
 CHECK_SIZE(c_havok_transform_shape, c_havok_transform_shape::k_transform_shape_size);

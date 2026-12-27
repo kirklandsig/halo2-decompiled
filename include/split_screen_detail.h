@@ -14,12 +14,22 @@ extern "C" long __cdecl port_split_screen_full_detail(void) PORT_C_LABEL("port_s
 inline long port_split_screen_full_detail(void) { return 0; }
 #endif
 
+extern byte g_render_split_screen_active;
+
+/* the player's setting, or NONE before the file that includes this has read it */
+static long g_split_screen_full_detail = NONE;
+
 /* Returns true while the screen is split and the player asked for full detail. A single view always gives false. The
-   setting is read once, at the first call (render_lights_shadows_sky.cpp).
+   setting is read once, at the first call.
    render_set_split_screen_detail then keeps the detail of walls at the scale of a single view, and
    light_transfer_light_object lights an object anew where a window shows it at another level of detail than an
    earlier window did. */
-bool __fastcall split_screen_has_full_detail();
+static inline bool split_screen_has_full_detail()
+{
+	if (g_split_screen_full_detail == NONE)
+		g_split_screen_full_detail = port_split_screen_full_detail();
+	return g_render_split_screen_active && g_split_screen_full_detail;
+}
 
 #endif
 

@@ -61,6 +61,7 @@
 #include "player_slots.h"
 #include "player_slot_sign_in.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 /* In this file a call through a cast to a base class of the window goes by its virtual table, and a call on the window
    itself is direct. Both forms stand to match the original's code. */
@@ -1356,9 +1357,6 @@ bool session_user_has_ui_focus(long session_user_index)
 
 void player_slots_refresh_profile_indices(void);
 short player_slot_count_active(void);
-#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
-extern dword g_window_manager_time_ms;
-#endif
 
 /* Sends input to the first shared window with a current or queued screen. If the event is still unhandled,
    the first such window in the controller's own slot gets it. A window that is not ready for input counts
@@ -1512,10 +1510,6 @@ done:
 	g_window_manager.was_campaign_chosen = false;
 }
 
-#if !GAME_BUILD // The PC version keeps these in the window manager (globals.h).
-extern char g_window_manager_shell_mode;
-extern real g_window_manager_near_depth, g_window_manager_reference_depth, g_window_manager_far_depth;
-#endif
 void player_slots_initialize();
 
 // Clears the windows, assigns their controller indices and initializes the player slots and menu selections

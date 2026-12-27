@@ -41,6 +41,8 @@
 #include "link_connection.h"
 #include "saved_preferences.h"
 #include "async.h"
+#include "map_copy_pace.h"
+#include "port_differences.h"
 
 void global_preferences_write_if_changed(void);
 
@@ -105,11 +107,7 @@ void main_loop_run_frame(void)
 
 	// done means the last file operation has finished and the map copy can take its next step.
 	if (g_cache_copy_globals.done)
-#if GAME_BUILD
-		map_copy_advance_for_picture();
-#else
-		cache_copy_advance();
-#endif
+		PORT_OR_CONSOLE(map_copy_advance_for_picture(), cache_copy_advance());
 	map_load_request_update();
 
 	if (!g_main_loop_suspended)

@@ -10,6 +10,7 @@
 #include "actor_behavior_cover_regroup.h"
 #include "actor_behavior_cover_triggers.h"
 #include "x87_round.h"
+#include "port_differences.h"
 
 enum
 {
@@ -229,20 +230,15 @@ short __stdcall actor_behavior_cover_regroup_gather_candidates(long actor_index,
 
 // Keep the weapon lowered. Request aim at the target while its last position is unchecked and in full view.
 // Otherwise look at the last other actor in the list, regardless of its invitation status.
-// GAME_BUILD also requests target aim if the target or tracking record is missing.
+// The PC version also requests target aim if the target or tracking record is missing.
 // The original assumes both exist.
 // @retail 0x1bed40
 void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
-#if GAME_BUILD
-	s_prop_view_fields *view = actor->prop_ref_index == NONE ? NULL : prop_node_view(prop_node_get(actor->prop_ref_index));
-	if (!view || (view->last_position_visibility <= _perception_full && !view->is_last_position_checked))
-#else
-	s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
+	s_prop_view_fields *view = PORT_ONLY(actor->prop_ref_index == NONE ? NULL :) prop_node_view(prop_node_get(actor->prop_ref_index));
 
-	if (view->last_position_visibility <= _perception_full && !view->is_last_position_checked)
-#endif
+	if (PORT_OR_FIRST(!view) view->last_position_visibility <= _perception_full && !view->is_last_position_checked)
 	{
 		actor->aiming_mode = _actor_aim_while_moving;
 		actor->aiming_direction_type = _actor_direction_target;

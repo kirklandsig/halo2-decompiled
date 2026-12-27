@@ -57,11 +57,7 @@ struct s_havok_bounds_walk
 	long corner[k_havok_grid_axis_count];
 	long key_base;
 	long depth;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long values[4];
-#else
-	long values[1];
-#endif
+	long values[HAVOK_TREE_VALUE_SLOTS];
 };
 
 struct __declspec(align(16)) s_havok_cell_range : s_havok_bounds_walk
@@ -403,7 +399,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		}
 
 		// On the console, slots 1 through 3 write past the one-element array.
-		// GAME_BUILD has room for all four. If the walk copies the parent's state
+		// The PC version has room for all four. If the walk copies the parent's state
 		// after this write, only slot zero is explicitly saved and restored.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
@@ -582,11 +578,7 @@ struct s_havok_sphere_walk
 	long corner[k_havok_grid_axis_count];
 	long key_base;
 	long shift;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long values[4];
-#else
-	long values[1];
-#endif
+	long values[HAVOK_TREE_VALUE_SLOTS];
 };
 
 // Converts a sphere coordinate or radius to an integer using the current rounding mode.
@@ -875,7 +867,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		}
 
 		// On the console, slots 1 through 3 write past the one-element array.
-		// GAME_BUILD has room for all four. If the walk copies the parent's state
+		// The PC version has room for all four. If the walk copies the parent's state
 		// after this write, only slot zero is explicitly saved and restored.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:

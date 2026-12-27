@@ -46,12 +46,7 @@ PRIVATE real const g_input_stick_diagonal_angle_table[4] =
    before the direction adjustment for diagonal travel. */
 PRIVATE real const k_stick_limit = 1.0f;
 
-/* The PC version uses a literal numerator so the step can be computed at compile time. */
-#if GAME_BUILD
-PRIVATE real const k_stick_step = 1.0f / 32767.0f;
-#else
 PRIVATE real const k_stick_step = k_stick_limit / 32767.0f;
-#endif
 
 PRIVATE __forceinline real input_clamp_stick_axis(real value)
 {

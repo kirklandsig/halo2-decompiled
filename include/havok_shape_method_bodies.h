@@ -1,0 +1,189 @@
+/* The bodies of the shape methods in havok_virtual_methods.h, for the PC version alone. A shape that is made at run time
+   has the layout of a shape in the tags, so each method calls the one of that class. */
+
+#ifndef HAVOK_SHAPE_METHOD_BODIES_H
+#define HAVOK_SHAPE_METHOD_BODIES_H
+
+#if GAME_BUILD
+
+#include "child_transform.h"
+#include "havok_sphere_cast.h"
+#include "layout_checks.h"
+#include "physics_part_tables.h"
+#include "triangle_shape.h"
+
+/* The high bit of an object's size says that it has a name. */
+enum
+{
+	k_havok_named_object_flag = 0x8000,
+	k_havok_named_object_size_mask = 0x7fff
+};
+
+#define DEFINE_HAVOK_NAME_METHODS(own_class, tag_class) \
+	unsigned int own_class::copy_name(char *buffer, unsigned int size) \
+	{ \
+		return as_tag_shape(this)->tag_class::copy_name(buffer, size); \
+	} \
+	void own_class::set_name(char const *name) { as_tag_shape(this)->tag_class::set_name(name); } \
+	void *own_class::get_type_descriptor() { return as_tag_shape(this)->tag_class::get_type_descriptor(); } \
+	void own_class::add_referenced_object(dword object) { as_tag_shape(this)->tag_class::add_referenced_object(object); }
+
+#define DEFINE_HAVOK_SHAPE_DESTRUCTOR(own_class, tag_class) \
+	own_class::~own_class() \
+	{ \
+		if (size_and_flags & k_havok_named_object_flag) \
+		{ \
+			size_and_flags &= (long)k_havok_named_object_size_mask; \
+			as_tag_shape(this)->tag_class::set_name(0); \
+		} \
+	}
+
+#define DEFINE_HAVOK_SHAPE_QUERIES(own_class, tag_class) \
+	long own_class::shape_kind() const { return as_tag_shape(this)->tag_class::shape_kind(); } \
+	void own_class::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const \
+	{ \
+		as_tag_shape(this)->tag_class::get_bounds(transform, tolerance, out); \
+	} \
+	float own_class::reach(__m128 const *direction) const { return as_tag_shape(this)->tag_class::reach(direction); } \
+	s_havok_sphere_cast_answer own_class::cast_ray(s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const \
+	{ \
+		return as_tag_shape(this)->tag_class::cast_ray(segment, hit); \
+	} \
+	void own_class::collect_hit(void const *query, s_havok_hit_body_view const *body, \
+		c_havok_ray_hit_collector *collector) const \
+	{ \
+		as_tag_shape(this)->tag_class::collect_hit(query, body, collector); \
+	} \
+	s_havok_shape_vertex_layout own_class::get_descriptor() const \
+	{ \
+		return as_tag_shape(this)->tag_class::get_descriptor(); \
+	} \
+	void own_class::get_support(__m128 const *direction, __m128 *out) const \
+	{ \
+		as_tag_shape(this)->tag_class::get_support(direction, out); \
+	} \
+	void own_class::gather(unsigned short const *offsets, int count, __m128 *out) const \
+	{ \
+		as_tag_shape(this)->tag_class::gather(offsets, count, out); \
+	} \
+	void own_class::get_first_vertex(__m128 *out) const { as_tag_shape(this)->tag_class::get_first_vertex(out); } \
+	long own_class::vertex_limit() const { return as_tag_shape(this)->tag_class::vertex_limit(); }
+
+#define DEFINE_AS_TAG_SHAPE(own_class, tag_class) \
+	CHECK_SIZE(own_class, sizeof(tag_class)); \
+	static inline tag_class *as_tag_shape(own_class const *shape) { return (tag_class *)(void *)shape; }
+
+#define DEFINE_HAVOK_SPHERE_METHODS(own_class) \
+	CHECK_LAYOUT(offsetof(own_class, radius) == offsetof(c_physics_sphere_shape, radius)); \
+	DEFINE_AS_TAG_SHAPE(own_class, c_physics_sphere_shape) \
+	DEFINE_HAVOK_SHAPE_DESTRUCTOR(own_class, c_physics_sphere_shape) \
+	DEFINE_HAVOK_NAME_METHODS(own_class, c_physics_sphere_shape) \
+	DEFINE_HAVOK_SHAPE_QUERIES(own_class, c_physics_sphere_shape) \
+	__m128 *own_class::get_vertices(__m128 *out) const { return as_tag_shape(this)->c_physics_sphere_shape::get_vertices(out); }
+
+/* first and second are the own class's names of the two end points. */
+#define DEFINE_HAVOK_CAPSULE_QUERIES(own_class, first, second) \
+	CHECK_LAYOUT(offsetof(own_class, radius) == offsetof(c_physics_capsule_shape, radius)); \
+	CHECK_LAYOUT(offsetof(own_class, first) == offsetof(c_physics_capsule_shape, endpoint_a)); \
+	CHECK_LAYOUT(offsetof(own_class, second) == offsetof(c_physics_capsule_shape, endpoint_b)); \
+	DEFINE_AS_TAG_SHAPE(own_class, c_physics_capsule_shape) \
+	DEFINE_HAVOK_SHAPE_QUERIES(own_class, c_physics_capsule_shape) \
+	long *own_class::get_vertex_storage(long index) \
+	{ \
+		return as_tag_shape(this)->c_physics_capsule_shape::get_vertex_storage(index); \
+	}
+#define DEFINE_HAVOK_CAPSULE_METHODS(own_class, first, second) \
+	DEFINE_HAVOK_CAPSULE_QUERIES(own_class, first, second) \
+	DEFINE_HAVOK_SHAPE_DESTRUCTOR(own_class, c_physics_capsule_shape) \
+	DEFINE_HAVOK_NAME_METHODS(own_class, c_physics_capsule_shape)
+#define DEFINE_HAVOK_TEMPORARY_CAPSULE_METHODS(own_class, first, second) \
+	DEFINE_HAVOK_CAPSULE_QUERIES(own_class, first, second) \
+	void *own_class::get_type_descriptor() { return as_tag_shape(this)->c_physics_capsule_shape::get_type_descriptor(); }
+
+/* The destructor is that of c_child_transform, which lets go of the child. */
+#define DEFINE_HAVOK_TRANSFORM_SHAPE_METHODS(own_class) \
+	CHECK_LAYOUT(offsetof(own_class, child) == offsetof(c_physics_transform_shape, child) && \
+		offsetof(own_class, transform) == offsetof(c_physics_transform_shape, transform)); \
+	static inline c_physics_transform_shape *as_tag_shape(own_class const *shape) \
+	{ \
+		return (c_physics_transform_shape *)(void *)shape; \
+	} \
+	own_class::~own_class() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); } \
+	DEFINE_HAVOK_NAME_METHODS(own_class, c_physics_transform_shape) \
+	long own_class::shape_kind() const { return as_tag_shape(this)->c_physics_transform_shape::shape_kind(); } \
+	void own_class::get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds) \
+	{ \
+		as_tag_shape(this)->c_physics_transform_shape::get_bounds(matrix, tolerance, bounds); \
+	} \
+	float own_class::reach(__m128 const &direction) const \
+	{ \
+		return as_tag_shape(this)->c_physics_transform_shape::reach(direction); \
+	} \
+	c_havok_child_ray_result own_class::cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const \
+	{ \
+		return as_tag_shape(this)->c_physics_transform_shape::cast_ray(ray, hit); \
+	} \
+	void own_class::collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const \
+	{ \
+		as_tag_shape(this)->c_physics_transform_shape::collect_hit(ray, body, collector); \
+	}
+
+/* A triangle, whose class stands in a source file and so has its methods in place. c_triangle_shape and its base answer
+   with types of their own. */
+#define HAVOK_TRIANGLE_METHODS(own_class) \
+	virtual ~own_class() \
+	{ \
+		if (size_and_flags & k_havok_named_object_flag) \
+		{ \
+			size_and_flags &= k_havok_named_object_size_mask; \
+			part()->c_triangle_shape::set_name(0); \
+		} \
+	} \
+	virtual unsigned int copy_name(char *buffer, unsigned int size) { return part()->c_triangle_shape::copy_name(buffer, size); } \
+	virtual void set_name(char const *name) { part()->c_triangle_shape::set_name(name); } \
+	virtual void *get_type_descriptor() { return part()->c_triangle_shape::get_type_descriptor(); } \
+	virtual void add_referenced_object(dword object) { part()->c_triangle_shape::add_referenced_object(object); } \
+	virtual long shape_kind() const { return part()->c_triangle_shape::shape_kind(); } \
+	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const \
+	{ \
+		part()->c_triangle_shape::get_bounds(transform, tolerance, out); \
+	} \
+	virtual float reach(__m128 const *direction) const { return part()->c_triangle_shape::reach(direction); } \
+	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const \
+	{ \
+		return part()->c_triangle_shape::cast_ray(input, output); \
+	} \
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const \
+	{ \
+		part()->c_triangle_shape::collect_hit(query, body, collector); \
+	} \
+	virtual s_havok_shape_vertex_layout get_descriptor() const { return part()->c_triangle_shape::get_descriptor(); } \
+	virtual __m128 *get_vertices(__m128 *out) const { return part()->c_triangle_shape::get_vertices(out); } \
+	virtual void get_support(__m128 const *direction, __m128 *out) const \
+	{ \
+		part()->c_triangle_shape::get_support(direction, out); \
+	} \
+	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const \
+	{ \
+		part()->c_triangle_shape::gather(offsets, count, out); \
+	} \
+	virtual void get_first_vertex(__m128 *out) const { part()->c_triangle_shape::get_first_vertex(out); } \
+	virtual long vertex_limit() const { return part()->c_triangle_shape::vertex_limit(); } \
+	c_triangle_shape *part() const \
+	{ \
+		CHECK_LAYOUT(offsetof(own_class, radius) == offsetof(c_triangle_shape, radius) && \
+			offsetof(own_class, corners) == offsetof(c_triangle_shape, corners) && \
+			sizeof(own_class) == sizeof(c_triangle_shape)); \
+		return (c_triangle_shape *)(void *)this; \
+	}
+
+#else
+
+#define DEFINE_HAVOK_SPHERE_METHODS(own_class)
+#define DEFINE_HAVOK_CAPSULE_METHODS(own_class, first, second)
+#define DEFINE_HAVOK_TEMPORARY_CAPSULE_METHODS(own_class, first, second)
+#define DEFINE_HAVOK_TRANSFORM_SHAPE_METHODS(own_class)
+
+#endif
+
+#endif

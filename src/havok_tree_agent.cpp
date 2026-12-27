@@ -535,55 +535,11 @@ void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 
 // @retail 0x2ebae0 destructor c_havok_reversed_bounded_agent
 
-#if GAME_BUILD
-// The PC game calls these seven methods through the agent's virtual table. They follow the
-// destructor in the same order as in the original table at 0x412a98.
-void c_havok_bounded_pair_agent::get_penetrations(
-	void const *other_body, void const *tree_body, void const *input, void *collector)
-{
-	((c_havok_tree_penetration_query *)this)->havok_tree_agent_penetrations(other_body, tree_body, input,
-		collector);
-}
-
-void c_havok_bounded_pair_agent::get_closest_points(
-	void const *other_body, void const *tree_body, void const *input, void *collector)
-{
-	((c_havok_tree_closest_points *)this)->havok_tree_agent_closest_points(other_body, tree_body, input, collector);
-}
-
-void c_havok_bounded_pair_agent::linear_cast(
-	void const *other_body, void const *tree_body, void const *input, void *collector, void *start_collector)
-{
-	((c_havok_tree_linear_cast *)this)->havok_tree_agent_linear_cast(other_body, tree_body, input, collector,
-		start_collector);
-}
-
-void c_havok_bounded_pair_agent::process_collision(
-	void const *other_body, void const *tree_body, void const *input, s_havok_collision_output *collector)
-{
-	((c_havok_tree_contact_view *)this)->havok_tree_agent_collect_contacts(other_body, tree_body, input, collector);
-}
-
-void c_havok_bounded_pair_agent::cleanup()
-{
-	havok_tree_agent_cleanup();
-}
-
-// Writes false to indicate that this agent receives the tree second and does not swap the bodies.
-// This method shares the code of c_havok_stream_writer::seek_supported, which also reports false.
-void c_havok_bounded_pair_agent::is_swapped(bool *result)
-{
-	*result = false;
-}
-
-// Updates the child agents when the collision filter changes.
-// The virtual signature follows the reversed agent. Here the tree comes second,
-// so both arguments need casts for the common filter update.
-void c_havok_bounded_pair_agent::update_filter(
-	s_havok_tree_body_view const *other_body, s_havok_tree_type_view **tree_body,
-	s_havok_tree_filter_context const *context)
-{
-	havok_tree_agent_update_filter((s_havok_tree_type_view **)other_body,
-		(s_havok_tree_body_view const *)tree_body, context);
-}
-#endif
+// The table of the agent above, in the order of the original's at 0x412a98. The tree is the second body.
+DEFINE_HAVOK_AGENT_METHODS(c_havok_bounded_pair_agent,
+	((c_havok_tree_penetration_query *)this)->havok_tree_agent_penetrations(a, b, input, collector),
+	((c_havok_tree_closest_points *)this)->havok_tree_agent_closest_points(a, b, input, collector),
+	((c_havok_tree_linear_cast *)this)->havok_tree_agent_linear_cast(a, b, input, collector, start_collector),
+	((c_havok_tree_contact_view *)this)->havok_tree_agent_collect_contacts(a, b, input, output),
+	havok_tree_agent_cleanup(),
+	havok_tree_agent_update_filter((s_havok_tree_type_view **)a, (s_havok_tree_body_view const *)b, context))

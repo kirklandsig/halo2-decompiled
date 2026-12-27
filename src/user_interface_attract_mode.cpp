@@ -18,6 +18,7 @@
 #include "record_pool.h"
 #include "game_loop.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 enum { k_disc_movie_suffix = 60 };
 
@@ -27,10 +28,6 @@ enum e_disc_movie
 	_disc_movie_attract = 0,
 	_disc_movie_intro
 };
-
-#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
-extern dword g_window_manager_time_ms;
-#endif
 
 /* The idle timer requests silence before the attract movie is due. The music player decides
    when to stop the loop. The delay is the total idle time before the movie, in milliseconds. */

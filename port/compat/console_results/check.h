@@ -11,6 +11,27 @@ static void port_check(bool right, char const *what)
 	port_failed += !right;
 }
 
+/* Whether each of COUNT numbers is the console's but for its last digits: a small number is as near as the largest of
+   them. Where only the picture, the sound or a choice hangs on a function, the port adds and rounds as the source is
+   written (docs/float_rounding.md). */
+static bool port_same_but_last_digits(float const *ours, float const *console, int count)
+{
+	float largest = 0.0f;
+
+	for (int i = 0; i < count; i++)
+	{
+		float size = console[i] < 0.0f ? -console[i] : console[i];
+		largest = size > largest ? size : largest;
+	}
+	for (int i = 0; i < count; i++)
+	{
+		float difference = ours[i] > console[i] ? ours[i] - console[i] : console[i] - ours[i];
+		if (!(difference <= largest * 1e-6f))
+			return false;
+	}
+	return true;
+}
+
 /* the game's random step, and its result as a float in [0, 1] */
 static unsigned long port_seed;
 static float port_draw(void)

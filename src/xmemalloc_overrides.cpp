@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include "xmemalloc_overrides.h"
+#include "port_differences.h"
 
 /* Allocator IDs intercepted by XMemAlloc and XMemFree. The game routes both voice IDs to the same voice
    pool and does not distinguish them, so they go by their numbers. */
@@ -24,9 +25,8 @@ LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T size, DWORD attributes);
 void *g_sound_driver_static_block;
 bool g_sound_driver_static_block_used;
 
-#if !GAME_BUILD // The PC version links these in place of the library's.
-__forceinline LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes);
-#endif
+// The PC version links these in place of the library's.
+CONSOLE_ONLY(__forceinline LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes);)
 
 // Allocates memory according to the allocator ID and object type. Both voice IDs use the currently selected
 // voice pool and ignore the other attributes. Every type 1 sound driver request gets the same static block.
@@ -46,9 +46,7 @@ LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
 	}
 }
 
-#if !GAME_BUILD // The PC version links these in place of the library's.
-__forceinline void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes);
-#endif
+CONSOLE_ONLY(__forceinline void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes);)
 
 // Releases memory according to the allocator ID. Voice allocations return to the currently selected pool.
 // Freeing the sound driver's static block only marks it available. All other allocations use the default release.

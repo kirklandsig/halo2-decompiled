@@ -14,6 +14,7 @@
 #include "havok_contact_queries.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
+#include "port_differences.h"
 
 // Box and sphere queries drop the same 16 fractional bits at the root.
 #define k_havok_grid_units_per_root_cell 65536.0f
@@ -157,11 +158,7 @@ struct s_havok_ray_walk_state
 	long depth;
 	float scale;
 	long key_base;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long values[4];
-#else
-	long values[1];
-#endif
+	long values[HAVOK_TREE_VALUE_SLOTS];
 };
 
 // Both endpoints use the coordinates of the current tree level.
@@ -539,7 +536,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			continue;
 		}
 		// On the console, slots 1 through 3 write past the one-element array.
-		// GAME_BUILD has room for all four. If the walk copies the parent's state
+		// The PC version has room for all four. If the walk copies the parent's state
 		// after this write, only slot zero is explicitly saved and restored.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
@@ -640,10 +637,7 @@ reached:
 	{
 		return;
 	}
-#if GAME_BUILD
-	// The PC build must explicitly align the buffer for 16-byte shape vectors.
-	__declspec(align(16))
-#endif
+	PORT_ONLY(__declspec(align(16))) // for the vectors of the shape
 	char buffer[k_havok_leaf_shape_buffer_size];
 	// The collection lookup takes a mutable receiver even for a ray query.
 	c_havok_raycast_leaf *leaf = ((c_havok_raycast_collection *)shape)->leaf_at_key(key, buffer);

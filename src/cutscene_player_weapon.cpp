@@ -19,9 +19,7 @@
 #include "unit_object_type.h"
 #include "player_lifecycle.h"
 #include "local_player_lookup.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
 
 // Returns the object from a live slot in the supplied pool of headers.
 __forceinline s_object_common_datum *object_pool_get_object(s_record_pool *objects, long object_index)
@@ -45,8 +43,8 @@ enum
 	_weapon_class_rank_3_too = 0x700071f
 };
 
-/* The weapon tags to choose from. There is room for four. On the console nothing checks that limit. With
-   GAME_BUILD the list of a biped's weapons ends at the fourth. */
+/* The weapon tags to choose from. There is room for four. On the console nothing checks that limit. In
+   the PC version the list of a biped's weapons ends at the fourth. */
 enum { k_cutscene_weapon_candidate_count = 4 };
 struct s_tag_candidates
 {
@@ -138,13 +136,8 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 						long definition_weapon_tag = ((s_tag_reference const *)definition->unit.weapons.address)[entry_index].tag_index;
 						if (definition_weapon_tag != NONE)
 						{
-#if GAME_BUILD /* The console writes the fifth past the end of the list. */
-							if (candidates.count == NUMBEROF(candidates.tags))
-							{
-								port_game_note("this level has a character with more than 4 weapons: a cutscene takes no other");
-								break;
-							}
-#endif
+							PORT_BREAK_WITH_NOTE_IF(candidates.count == NUMBEROF(candidates.tags),
+								"this level has a character with more than 4 weapons: a cutscene takes no other");
 							long position = candidates.count++;
 							candidates.tags[position] = definition_weapon_tag;
 						}

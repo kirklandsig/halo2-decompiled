@@ -21,11 +21,7 @@ bool __fastcall game_state_profile_read_header(
 /* Reads the whole saved game state and waits for completion. The port returns true only if the read
    succeeds and the signature matches. The console returns no status. Neither undoes writes to state
    if the signature check fails. */
-#if GAME_BUILD
-bool __fastcall game_state_profile_read(long profile_index, void *state, long size);
-#else
 void __fastcall game_state_profile_read(long profile_index, void *state, long size);
-#endif
 
 /* Writes a game state to a profile, waits and returns true if the write or reservation succeeds.
    A NULL state reserves space for the state and its signature. A file that is already large enough

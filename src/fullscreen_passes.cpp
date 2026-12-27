@@ -84,6 +84,8 @@
 #include "vertex_inputs.h"
 #include "object_drawing_state.h"
 #include "vector_magnitudes.h"
+#include "render_depth_state.h"
+#include "port_differences.h"
 
 #define k_real_epsilon 0.0001f
 #define k_radians_per_degree 0.017453292f
@@ -945,6 +947,18 @@ __inline long find_table_entry(
 	}
 	return NONE;
 }
+
+/* Takes the light of an object out of the table if it is for another level of detail, and returns whether it did. The last
+   entry takes its place. */
+PORT_ONLY(static bool light_transfer_forget_other_detail(long object_index, long detail_level)
+{
+	s_light_transfer_entry *entry = &g_light_transfer_objects[find_table_entry(object_index)];
+
+	if (entry->detail_level == detail_level)
+		return false;
+	*entry = g_light_transfer_objects[--g_light_transfer_entry_count];
+	return true;
+})
 
 CHECK_SIZE(s_sample_point, k_light_transfer_float_vertex_bytes);
 CHECK_LAYOUT(k_light_transfer_values_per_vertex * sizeof(short) == k_light_transfer_packed_vertex_bytes);
@@ -2201,10 +2215,6 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 }
 
 #include "texture_stage_dimensions.h"
-#if !GAME_BUILD // in the PC version these are entries of the render state table (render_state_cache.h)
-
-extern dword g_render_state_depth_function, g_render_state_depth_write_enabled;
-#endif
 bool render_target_get_size(long index, long *width, long *height);
 
 
@@ -2671,20 +2681,9 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 			if (g_light_transfer_objects[i].object_index == object_index)
 				found = true;
 		}
-#if GAME_BUILD
-		/* The light fits one level of detail alone. An earlier window may have shown the object at another one: it
-		   is then lit anew, and the last entry takes the place of the old one. The original leaves the object
-		   without light in this window, a flat shape. */
-		if (found && split_screen_has_full_detail())
-		{
-			s_light_transfer_entry *entry = &g_light_transfer_objects[find_table_entry(object_index)];
-			if (entry->detail_level != detail_level)
-			{
-				*entry = g_light_transfer_objects[--g_light_transfer_entry_count];
-				found = false;
-			}
-		}
-#endif
+		// The light fits one level of detail alone. An earlier window may have shown the object at another one. The
+		// original then leaves the object without light in this window, a flat shape.
+		PORT_SET_IF(found && split_screen_has_full_detail() && light_transfer_forget_other_detail(object_index, detail_level), found, false);
 		if (found || g_light_transfer_entry_count >= k_light_transfer_object_limit)
 			goto done;
 		g_light_transfer_objects[g_light_transfer_entry_count].object_index = object_index;

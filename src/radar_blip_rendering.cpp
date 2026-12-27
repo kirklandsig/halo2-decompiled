@@ -23,6 +23,7 @@
 #include "render_globals_definition.h"
 #include "depth_of_field_layers.h"
 #include "pixel_shader_words.h"
+#include "render_depth_state.h"
 
 /* Indices into the globals tag's interface tag list (interface.cpp). */
 enum
@@ -49,10 +50,6 @@ enum
 struct s_bitmap_view;
 void combiner_program_set(D3DPIXELSHADERDEF const *program);
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
-#if !GAME_BUILD // On PC, render_state_cache.h maps the depth function to a table entry.
-extern dword g_render_state_depth_function;
-
-#endif
 
 /* True if the bitmaps of the blips were loaded when the image was started; else the sensor is not drawn. */
 byte g_motion_sensor_blips_ready;

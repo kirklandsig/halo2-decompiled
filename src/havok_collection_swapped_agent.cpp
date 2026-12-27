@@ -13,10 +13,8 @@
 #include "havok_collection_swapped_agent.h"
 #include "havok_collection_queries.h"
 #include "havok_collection_swapped_cast.h"
-
-#if GAME_BUILD // the PC version passes pairs and hits on through these collectors
-#include "havok_flip_collectors.h"
-#endif
+#include "havok_flip_forwarding.h"
+#include "port_differences.h"
 
 // Both destructors of c_havok_collection_agent release the child array if it has outgrown
 // the space inside the agent. The deleting destructor can also free the agent itself.
@@ -84,18 +82,7 @@ class c_havok_collection_pair_swapper : public c_havok_collection_stop_collector
 public:
 	c_havok_collection_pair_swapper(s_havok_early_out_collector *target) : target(target) {}
 	virtual ~c_havok_collection_pair_swapper() {}
-#if GAME_BUILD
-	/* Forwards the pair with the bodies back in the caller's order.
-	   In the original's table this slot is c_havok_flip_body_pair_collector::add.
-	   With the empty function below, the PC version would lose the pairs found. */
-	virtual void add_pair(long first, long second)
-	{
-		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
-			(s_havok_child_query_body const *)first, (s_havok_child_query_body const *)second);
-	}
-#else
-	virtual void add_pair(long first, long second) {}
-#endif
+	virtual void add_pair(long first, long second) { HAVOK_FORWARD_FLIPPED_PAIR(first, second) }
 
 	s_havok_early_out_collector *target;
 };
@@ -116,17 +103,7 @@ class c_havok_collection_hit_flipper : public c_havok_collection_nearest_base
 public:
 	c_havok_collection_hit_flipper(void *target) : target(target) {}
 	virtual ~c_havok_collection_hit_flipper() {}
-#if GAME_BUILD
-	/* Moves the point to the other body, reverses the normal and forwards the hit in the caller's order.
-	   In the original's table this slot is c_havok_flip_point_collector::add.
-	   With the empty function below, the PC version would lose the hits found. */
-	virtual void add_hit(void const *hit)
-	{
-		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);
-	}
-#else
-	virtual void add_hit(void const *hit) {}
-#endif
+	virtual void add_hit(void const *hit) { HAVOK_FORWARD_FLIPPED_CONTACT(hit) }
 
 	void *target;
 };
@@ -138,15 +115,7 @@ class c_havok_collection_cast_flipper : public c_havok_collection_nearest_base
 public:
 	c_havok_collection_cast_flipper(__m128 const &direction, void *target) : direction(direction), target(target) {}
 	virtual ~c_havok_collection_cast_flipper() {}
-#if GAME_BUILD
-	/* Moves the hit back into the original cast's frame, reverses the normal and forwards the hit
-	   with the bodies swapped back. The queries call this slot for every hit, so the PC version
-	   needs it. In the original's table it is c_havok_flip_cast_collector::add. */
-	virtual void add_hit(void const *hit)
-	{
-		((c_havok_flip_cast_collector *)(void *)this)->c_havok_flip_cast_collector::add((s_havok_collision_point const *)hit);
-	}
-#endif
+	PORT_ONLY(virtual void add_hit(void const *hit) { HAVOK_FORWARD_FLIPPED_SWEEP_HIT(hit) })
 
 	__m128 direction;
 	void *target;

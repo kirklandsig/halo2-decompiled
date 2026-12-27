@@ -91,9 +91,7 @@
 #include "sound_effect_tracks.h"
 #include "player_hint_state.h"
 #include "bloom_overrides.h"
-#if GAME_BUILD // the third and the fourth player of a campaign on one screen
 #include "campaign_players.h"
-#endif
 #include "sound_driver_voices_and_fades.h"
 #include "simulation_entity_create.h"
 #include "object_base_type.h"
@@ -154,6 +152,7 @@
 #include "sound_driver_channels.h"
 #include "cutscene_points.h"
 #include "value_limits.h"
+#include "port_differences.h"
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -509,10 +508,8 @@ inline void object_list_prepend_player_unit(long list_index, long object_index)
 long object_list_from_players(void)
 {
 	long list_index = object_list_create();
-#if GAME_BUILD /* Without a free list the console writes the players far past the last one. */
-	if (list_index == NONE || campaign_list_player_units(list_index))
-		return list_index;
-#endif
+	// Without a free list the console writes the players far past the last one.
+	PORT_RETURN_IF(list_index == NONE || campaign_list_player_units(list_index), list_index);
 	s_record_pool *players = g_player_records;
 	long player_index = data_datum_index(players, record_pool_get_next_used_index(players, 0));
 	while (player_index != NONE)
@@ -1737,9 +1734,7 @@ void __stdcall hs_evaluate_object_visibility(short function_index, long thread_i
 		long object_index = arguments[0].long_integer;
 		if (object_index != NONE)
 			object_hide_or_show(object_index, arguments[1].boolean);
-#if GAME_BUILD // Hide the extra players during the scene too.
-		campaign_players_hide_with_unit(object_index, arguments[1].boolean);
-#endif
+		PORT_ONLY(campaign_players_hide_with_unit(object_index, arguments[1].boolean);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -2744,13 +2739,10 @@ void __stdcall hs_evaluate_object_place_at_flag(short function_index, long threa
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-#if GAME_BUILD // Bring the extra players along even when one of the first two stays behind.
-		long partner = campaign_script_partner(arguments[0].long_integer);
-#endif
+		// Bring the extra players along even when one of the first two stays behind.
+		PORT_ONLY(long partner = campaign_script_partner(arguments[0].long_integer);)
 		hs_object_apply_cutscene_flag(arguments[0].long_integer, arguments[1].short_integer, true, true);
-#if GAME_BUILD
-		campaign_player_follows_to_flag(partner, arguments[0].long_integer, arguments[1].short_integer);
-#endif
+		PORT_ONLY(campaign_player_follows_to_flag(partner, arguments[0].long_integer, arguments[1].short_integer);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -2770,11 +2762,9 @@ void __stdcall hs_evaluate_object_orientation(short function_index, long thread_
 	if (arguments)
 	{
 		hs_object_apply_cutscene_flag(arguments[0].long_integer, arguments[1].short_integer, false, true);
-#if GAME_BUILD
-		if (arguments[1].short_integer != NONE)
-			hs_object_apply_cutscene_flag(campaign_script_partner(arguments[0].long_integer),
-				arguments[1].short_integer, false, true);
-#endif
+		PORT_IF(arguments[1].short_integer != NONE)
+		PORT_ONLY(hs_object_apply_cutscene_flag(campaign_script_partner(arguments[0].long_integer),
+			arguments[1].short_integer, false, true);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4407,9 +4397,7 @@ void __stdcall hs_unit_request_exit(short function_index, long thread_index, boo
 			if (unit->parent_index != NONE && unit->seat_index != NONE)
 				unit_request_by_type(unit_index, _unit_request_vehicle_exit);
 		}
-#if GAME_BUILD
-		unit_leave_seat_by_mode(campaign_script_partner(unit_index), _seat_exit_normal);
-#endif
+		PORT_ONLY(unit_leave_seat_by_mode(campaign_script_partner(unit_index), _seat_exit_normal);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4429,9 +4417,7 @@ void __stdcall hs_unit_exit_by_mode(short function_index, long thread_index, boo
 	if (arguments)
 	{
 		unit_leave_seat_by_mode(arguments[0].long_integer, arguments[1].short_integer);
-#if GAME_BUILD
-		unit_leave_seat_by_mode(campaign_script_partner(arguments[0].long_integer), arguments[1].short_integer);
-#endif
+		PORT_ONLY(unit_leave_seat_by_mode(campaign_script_partner(arguments[0].long_integer), arguments[1].short_integer);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4541,13 +4527,7 @@ void __stdcall hs_vehicle_load_units(short function_index, long thread_index, bo
 	{
 		result.short_integer = vehicle_load_units_from_list(arguments[0].long_integer, arguments[1].long_integer,
 			arguments[2].long_integer);
-#if GAME_BUILD // The extra players wait for the two scripted machines.
-		if (result.short_integer > 0)
-		{
-			long reference_index;
-			campaign_players_wait_for_rider(script_list_head_object(arguments[2].long_integer, &reference_index));
-		}
-#endif
+		PORT_ONLY(campaign_players_wait_for_riders(result.short_integer, arguments[2].long_integer);)
 		hs_thread_return_value(thread_index, result.bits);
 	}
 }
@@ -4830,9 +4810,7 @@ void __stdcall hs_unit_set_motion_stopped(short function_index, long thread_inde
 	if (arguments)
 	{
 		unit_set_motion_stopped(arguments[0].long_integer, arguments[1].boolean);
-#if GAME_BUILD
-		unit_set_motion_stopped(campaign_script_partner(arguments[0].long_integer), arguments[1].boolean);
-#endif
+		PORT_ONLY(unit_set_motion_stopped(campaign_script_partner(arguments[0].long_integer), arguments[1].boolean);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4856,10 +4834,8 @@ void __stdcall hs_unit_apply_starting_profile(short function_index, long thread_
 	{
 		unit_apply_starting_profile(arguments[0].long_integer, arguments[1].short_integer, arguments[2].boolean,
 			arguments[3].boolean);
-#if GAME_BUILD
-		unit_apply_starting_profile(campaign_script_partner(arguments[0].long_integer), arguments[1].short_integer,
-			arguments[2].boolean, arguments[3].boolean);
-#endif
+		PORT_ONLY(unit_apply_starting_profile(campaign_script_partner(arguments[0].long_integer),
+			arguments[1].short_integer, arguments[2].boolean, arguments[3].boolean);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -11116,10 +11092,8 @@ void __stdcall hs_player_mark_flag(short function_index, long thread_index, bool
 		long player_index = unit_get_player_index(unit_index);
 		if (player_index != NONE)
 			hud_nav_set_player_waypoint(player_index, navpoint_index, false, cutscene_flag_index, vertical_offset);
-#if GAME_BUILD
-		unit_activate_nav_point(navpoint_index, campaign_script_partner(unit_index),
-			false, cutscene_flag_index, vertical_offset);
-#endif
+		PORT_ONLY(unit_activate_nav_point(navpoint_index, campaign_script_partner(unit_index),
+			false, cutscene_flag_index, vertical_offset);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -11140,10 +11114,8 @@ void __stdcall hs_player_mark_object(short function_index, long thread_index, bo
 	{
 		unit_activate_nav_point(arguments[0].short_integer, arguments[1].long_integer, true,
 			arguments[2].long_integer, arguments[3].real_value);
-#if GAME_BUILD
-		unit_activate_nav_point(arguments[0].short_integer, campaign_script_partner(arguments[1].long_integer),
-			true, arguments[2].long_integer, arguments[3].real_value);
-#endif
+		PORT_ONLY(unit_activate_nav_point(arguments[0].short_integer, campaign_script_partner(arguments[1].long_integer),
+			true, arguments[2].long_integer, arguments[3].real_value);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -11209,9 +11181,7 @@ void __stdcall hs_player_unmark_flag(short function_index, long thread_index, bo
 		long player_index = unit_get_player_index(unit_index);
 		if (player_index != NONE)
 			hud_nav_remove_player_waypoint(player_index, false, cutscene_flag_index);
-#if GAME_BUILD
-		unit_deactivate_nav_point(campaign_script_partner(unit_index), false, cutscene_flag_index);
-#endif
+		PORT_ONLY(unit_deactivate_nav_point(campaign_script_partner(unit_index), false, cutscene_flag_index);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -11231,9 +11201,8 @@ void __stdcall hs_player_unmark_object(short function_index, long thread_index, 
 	if (arguments)
 	{
 		unit_deactivate_nav_point(arguments[0].long_integer, true, arguments[1].long_integer);
-#if GAME_BUILD
-		unit_deactivate_nav_point(campaign_script_partner(arguments[0].long_integer), true, arguments[1].long_integer);
-#endif
+		PORT_ONLY(unit_deactivate_nav_point(campaign_script_partner(arguments[0].long_integer),
+			true, arguments[1].long_integer);)
 		hs_thread_return_value(thread_index, 0);
 	}
 }

@@ -32,9 +32,7 @@
 #include "settings_and_options_screens.h"
 #include "game_loop.h"
 #include "window_manager.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
 #include <new>
 #include <string.h>
 
@@ -282,24 +280,7 @@ bool game_state_core_read(char const *name, void *buffer, dword size)
 	return result;
 }
 
-#if GAME_BUILD
-enum { k_checkpoint_read_attempts = 5 };
-
-/* The port reads into a separate buffer so a short read cannot overwrite part of the running game. */
-static dword g_state_read_back[k_game_state_size / sizeof(dword)];
-
-/* Returns true once g_state_read_back holds a complete checkpoint with a matching header. */
-static bool game_state_read_last_save(s_arena_header const *saved_header)
-{
-	for (long attempt = 0; attempt < k_checkpoint_read_attempts; attempt++)
-	{
-		if (game_state_cache_read(g_game_state_globals.slot, g_state_read_back) &&
-			game_state_headers_match(saved_header, (s_arena_header const *)g_state_read_back))
-			return true;
-	}
-	return false;
-}
-#endif
+#include "game_state_read_back.h"
 
 // Restores the selected checkpoint. A failed check before the read requests a level restart.
 // The port requests the main menu if none of five attempts reads a full state with a matching header.
@@ -341,26 +322,16 @@ void game_state_restore_selected_save(dword revert_flags)
 					else
 						callback_flags &= ~k_load_keep_cinematic_music_flag;
 
-#if GAME_BUILD /* A persistent header mismatch leaves the console in the retry loop below. */
-					if (!game_state_read_last_save(&saved_header))
-					{
-						port_game_note("the last checkpoint cannot be read, so the game goes back to the main menu");
-						main_menu_request(_menu_open_reason_none);
-						return;
-					}
-					game_state_modules_call_before_load(callback_flags);
-					memcpy(g_game_state_globals.base_address, g_state_read_back, k_game_state_size);
-#else
+					PORT_LEAVE_IF(!game_state_checkpoint_read_back(&saved_header));
 					// Retry until the header in memory matches, regardless of the read result. It matches before
 					// the read too, so a read that fails without touching it ends the loop.
 					game_state_modules_call_before_load(callback_flags);
 					for (;;)
 					{
-						game_state_cache_read(g_game_state_globals.slot);
+						PORT_OR_CONSOLE(game_state_take_read_back(), game_state_cache_read(g_game_state_globals.slot));
 						if (game_state_headers_match(&saved_header, g_game_state_globals.arena))
 							break;
 					}
-#endif
 					game_state_modules_call_after_load(callback_flags);
 					return;
 				}
@@ -377,16 +348,10 @@ void game_state_restore_selected_save(dword revert_flags)
 void game_state_load_from_profile(long profile_index)
 {
 	s_arena_header saved_header;
-#if GAME_BUILD /* The port checks and loads one copy. The console rereads the file over the running game. */
-	bool is_read = game_state_profile_read(profile_index, g_state_read_back, k_game_state_size);
-	saved_header = *(s_arena_header const *)g_state_read_back;
-	if (!is_read)
-		port_game_note("the saved campaign cannot be read, so the level starts from its beginning");
-	if (is_read && game_state_header_fits_build(&saved_header))
-#else
-	if (game_state_profile_read_header(profile_index, &saved_header, sizeof(saved_header), k_game_state_size) &&
+	// The console reads the header, and then the file once more over the running game.
+	if (PORT_OR_CONSOLE(game_state_profile_read_back(profile_index, &saved_header),
+			game_state_profile_read_header(profile_index, &saved_header, sizeof(saved_header), k_game_state_size)) &&
 		game_state_header_fits_build(&saved_header))
-#endif
 	{
 		network_session_manager_reset();
 		((s_game_options *)saved_header.session_options)->simulation_mode = _simulation_local;
@@ -398,11 +363,8 @@ void game_state_load_from_profile(long profile_index)
 			game_state_headers_match(&saved_header, g_game_state_globals.arena))
 		{
 			game_state_modules_call_before_load(k_load_local_game_flags);
-#if GAME_BUILD
-			memcpy(g_game_state_globals.base_address, g_state_read_back, k_game_state_size);
-#else
-			game_state_profile_read(profile_index, g_game_state_globals.base_address, k_game_state_size);
-#endif
+			PORT_OR_CONSOLE(game_state_take_read_back(),
+				game_state_profile_read(profile_index, g_game_state_globals.base_address, k_game_state_size));
 			game_state_modules_call_after_load(k_load_local_game_flags);
 			game_state_write_next_copy();
 			g_game_state_globals.was_loaded_from_profile = true;
@@ -438,19 +400,10 @@ void game_state_restore_from_core_file(char const *name)
 		if (structure_change(core_header.loaded_level_part, true) &&
 			game_state_headers_match(&core_header, g_game_state_globals.arena))
 		{
-#if GAME_BUILD /* A short read on the console can leave part of the old game state in place. */
-			if (!game_state_core_read(name, g_state_read_back, k_game_state_size))
-			{
-				port_game_note("a core file ends early, so the game goes back to the main menu");
-				main_menu_request(_menu_open_reason_none);
-				return;
-			}
+			PORT_LEAVE_IF(!game_state_core_read_back(name));
 			game_state_modules_call_before_load(k_load_local_game_flags);
-			memcpy(g_game_state_globals.base_address, g_state_read_back, k_game_state_size);
-#else
-			game_state_modules_call_before_load(k_load_local_game_flags);
-			game_state_core_read(name, g_game_state_globals.base_address, k_game_state_size);
-#endif
+			PORT_OR_CONSOLE(game_state_take_read_back(),
+				game_state_core_read(name, g_game_state_globals.base_address, k_game_state_size));
 			game_state_modules_call_after_load(k_load_local_game_flags);
 			return;
 		}

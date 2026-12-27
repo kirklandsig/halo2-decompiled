@@ -17,6 +17,7 @@
 #include "havok_query_transform.h"
 #include "havok_shuffle_orders.h"
 #include "sphere_box_contact.h"
+#include "havok_virtual_methods.h"
 
 enum
 {
@@ -57,20 +58,7 @@ public:
 		s_havok_capsule_segment_body const *second_body, s_havok_contact_query_input const *input,
 		s_havok_capsule_capsule_results *results);
 
-#if GAME_BUILD
-	// The PC version calls the agents through their virtual table, so it needs the seven entries that follow
-	// the destructor in the original's table. They are defined at the end of this file.
-	virtual void get_penetrations(void const *first_body, void const *second_body, void const *input, void *collector);
-	virtual void get_closest_points(void const *first_body, void const *second_body, void const *input, void *collector);
-	virtual void linear_cast(void const *first_body, void const *second_body, void const *input, void *collector, void *start);
-	virtual void process_collision(s_havok_capsule_segment_body const *first_body,
-		s_havok_capsule_segment_body const *second_body, s_havok_contact_query_input const *input,
-		s_havok_capsule_capsule_results *results);
-	// Releases the active contact IDs and deletes the agent.
-	virtual void cleanup();
-	virtual void is_swapped(bool *result);
-	virtual void update_filter(void const *first_body, void const *second_body, void const *input);
-#endif
+	HAVOK_AGENT_METHODS
 };
 
 // Creates a capsule-capsule agent with all three contact slots unused.
@@ -514,54 +502,16 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	havok_timer_try_append("Et");
 }
 
-#if GAME_BUILD
-// The entries of the virtual table that the class above declares for the PC version. Each passes the call on
-// to the function that the original's table has in that place. is_swapped gives its answer itself.
 #include "pair_agent_base.h"
 #include "havok_capsule_capsule_queries.h"
 #include "havok_capsule_triangle.h"
 
-// Reports the pair if the capsules overlap strictly.
-void c_havok_capsule_capsule_agent::get_penetrations(void const *first_body, void const *second_body, void const *input, void *collector)
-{
-	((c_havok_capsule_capsule_overlap_view *)this)->havok_capsule_capsule_agent_penetrations(first_body, second_body, input, collector);
-}
-
-// Reports the closest contact on the second capsule within tolerance.
-void c_havok_capsule_capsule_agent::get_closest_points(void const *first_body, void const *second_body, void const *input, void *collector)
-{
-	((c_havok_capsule_capsule_closest_view *)this)->havok_capsule_capsule_agent_closest(first_body, second_body, input, collector);
-}
-
-// Sweeps the first capsule and reports starting contacts to the optional start collector.
-void c_havok_capsule_capsule_agent::linear_cast(void const *first_body, void const *second_body, void const *input, void *collector, void *start)
-{
-	((c_havok_pair_cast_agent *)this)->havok_pair_agent_linear_cast(first_body, second_body, input, collector, start);
-}
-
-// Updates contact IDs and appends the accepted points.
-void c_havok_capsule_capsule_agent::process_collision(
-	s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body,
-	s_havok_contact_query_input const *input, s_havok_capsule_capsule_results *results)
-{
-	havok_capsule_capsule_agent_update(first_body, second_body, input, results);
-}
-
-// Releases the active IDs and deletes the agent.
-void c_havok_capsule_capsule_agent::cleanup()
-{
-	((c_havok_three_contact_view *)this)->havok_three_contact_agent_cleanup();
-}
-
-// Reports that the agent preserves the incoming order.
-void c_havok_capsule_capsule_agent::is_swapped(bool *result)
-{
-	*result = false;
-}
-
-// Ignores filter changes for this pair.
-void c_havok_capsule_capsule_agent::update_filter(void const *first_body, void const *second_body, void const *input)
-{
-	((c_havok_pair_cast_agent *)this)->ignore_filter_change(first_body, second_body, input);
-}
-#endif
+// The agent's table, in the order of the original's.
+DEFINE_HAVOK_AGENT_METHODS(c_havok_capsule_capsule_agent,
+	((c_havok_capsule_capsule_overlap_view *)this)->havok_capsule_capsule_agent_penetrations(a, b, input, collector),
+	((c_havok_capsule_capsule_closest_view *)this)->havok_capsule_capsule_agent_closest(a, b, input, collector),
+	((c_havok_pair_cast_agent *)this)->havok_pair_agent_linear_cast(a, b, input, collector, start_collector),
+	havok_capsule_capsule_agent_update((s_havok_capsule_segment_body const *)a, (s_havok_capsule_segment_body const *)b,
+		(s_havok_contact_query_input const *)input, (s_havok_capsule_capsule_results *)output),
+	((c_havok_three_contact_view *)this)->havok_three_contact_agent_cleanup(),
+	((c_havok_pair_cast_agent *)this)->ignore_filter_change(a, b, context))

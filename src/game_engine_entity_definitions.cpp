@@ -28,6 +28,7 @@
 #include "multiplayer_score_tracking.h"
 #include "simulation_relevance.h"
 #include "string_format.h"
+#include "port_differences.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
@@ -865,7 +866,7 @@ bool c_territories_globals_entity_definition::write_update(long is_creation, lon
 }
 
 // Reads the holders and each player's territory and progress when present. The result is false for
-// an empty update or invalid team data. GAME_BUILD also rejects out-of-range territory indices.
+// an empty update or invalid team data. The PC version also rejects out-of-range territory indices.
 // @retail 0x9a8d0
 bool c_territories_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -889,10 +890,8 @@ bool c_territories_globals_entity_definition::read_update(long is_creation, dwor
 		if (stream_read_bit(stream))
 		{
 			update->current_territory[player] = (char)(bitstream_read_number(stream, k_territory_index_bits) - 1);
-#if GAME_BUILD /* The four bits reach territory 14, which a client that becomes the host would look up. */
-			if (update->current_territory[player] >= k_maximum_territories)
-				valid = false;
-#endif
+			// The four bits reach territory 14, which a client that becomes the host would look up.
+			PORT_SET_IF(update->current_territory[player] >= k_maximum_territories, valid, false);
 			update->hud_progress[player] = (byte)bitstream_read_number(stream, k_capture_progress_bits);
 			read |= 1 << (player + (long)_first_territory_player_bit);
 		}

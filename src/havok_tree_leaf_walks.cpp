@@ -4,7 +4,7 @@
 // Start with havok_tree_append_last_leaf. havok_tree_append_first_leaf follows the other side
 // of each split.
 // The warnings below about a single declared entry describe the console layout of
-// s_havok_tree_position. With GAME_BUILD set, values has room for all four slots.
+// s_havok_tree_position. In the PC version values has room for all four slots.
 
 #include <xmmintrin.h>
 #include "havok_tree_visibility.h"

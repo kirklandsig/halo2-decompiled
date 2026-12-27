@@ -129,6 +129,7 @@
 #include "object_datum.h"
 #include "physics_model_body_assembly.h"
 #include "value_limits.h"
+#include "whole_byte.h"
 #include <stddef.h>
 
 enum
@@ -462,11 +463,7 @@ struct s_biped
 	vector3f looking_direction;
 	byte unknown198[0x1b0 - 0x198];
 	vector3f control;
-#if GAME_BUILD
-	byte aiming_mode; /* a number and not a bool: a recorded animation puts any value here */
-#else
-	bool aiming_mode;
-#endif
+	t_whole_byte aiming_mode; /* a recorded animation puts any value here */
 	byte unknown1bd[0x1fc - 0x1bd];
 	short seat_index;
 	byte unknown1fe[0x212 - 0x1fe];
@@ -1191,11 +1188,7 @@ struct s_biped_damage_event_view
 	byte unknown14[0x7c - 0x14];
 	short material_index;
 	byte unknown7e[0x84 - 0x7e];
-#if GAME_BUILD
-	byte attack_category; /* a kind of damage and two flags: see damage.cpp */
-#else
-	bool attack_category;
-#endif
+	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
 	byte unknown85[0x88 - 0x85];
 };
 #undef s_biped_damage_event_view

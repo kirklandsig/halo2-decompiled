@@ -66,6 +66,7 @@
 #pragma intrinsic(memset, memcpy, memcmp)
 
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 // Only the leader sees Start and Settings. They regain focus when the party is in the lobby,
 // no local player is choosing a team and the game is not starting.
@@ -1968,10 +1969,6 @@ void c_session_lobby_screen::reset_teams_on_game_change(byte *variant)
 	}
 	was_team_game = (byte)session_lobby_is_team_game((s_game_variant *)variant);
 }
-
-#if !GAME_BUILD // In the PC game, globals.h maps this clock to the window manager's time field.
-extern dword g_window_manager_time_ms;
-#endif
 
 enum { k_lobby_status_code_milliseconds = 3000 };
 

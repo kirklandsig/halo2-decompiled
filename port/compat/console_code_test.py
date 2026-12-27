@@ -10,7 +10,8 @@ console's code. (An old one will not do: a function that did not match yet is no
 pointer, none of the system), calls each and the port's function of the same name on the same made-up input, and compares
 what comes back and what they write, bit by bit, ignoring returned pointers and treating two NaNs in memory or a
 float result as equal. So it finds the last digit of a float that the port rounds elsewhere than the console. The input is made of numbers, for the records that a function is given and for the game's variables that it
-uses; which words of these are pointers or counts is learnt by trying (console_code/learn.h and truths.h).
+uses; which words of these are pointers or counts is learnt by trying (console_code/learn.h and truths.h). The registers in
+which the console's function takes its arguments stand in its code (registers.py); which argument is in which is tried (ways.h).
 
 The port's functions are those of a linked game, the player's kind:
 
@@ -37,12 +38,12 @@ sys.path.insert(1, str(Path(__file__).resolve().parent / "console_code"))
 import console_program                                    # noqa: E402
 
 WHY_NOT = {-1: "no way to call it found", -2: "more than one way to call it fits", -3: "made-up input leads it nowhere",
-           -4: "it wrote over the test, or took too long"}
+           -4: "it wrote over the test, ended the program or took too long"}
 KINDS = {"M": "f", "X": "v", "C": "b", "D": "b", "E": "b", "F": "s", "G": "s", "H": "i", "I": "i", "J": "i", "K": "i"}
 METHOD = re.compile(r"\?(?:\?[01]|\w+)@\w+@@(?:[AEIMQU][AB]|([CKS]))(?=E|[AGI])")
-PLACES = {"arguments": 12, "variables": 24, "size": 1024}  # the most that a test has room for (console_code/)
+PLACES = {"arguments": 16, "variables": 24, "size": 1024}  # the most that a test has room for (console_code/)
 
-Function = collections.namedtuple("Function", "name start port kinds variables taken")
+Function = collections.namedtuple("Function", "name start port kinds variables taken registers")
 
 
 class Signature:
@@ -150,7 +151,7 @@ def choose(console, port, every, only):
         short = re.match(r"\?(\?[01]|\w+)@(?:(\w+)@@(?!Y))?", name)
         short = "::".join(filter(None, (short.group(2), short.group(1))))
         if taken is not None and (short in only if only else steps > 1 or every):
-            chosen.append(Function(short, start, port[name][0], kinds, variables, taken))
+            chosen.append(Function(short, start, port[name][0], kinds, variables, taken, console.registers.taken_by(start)))
     return chosen
 
 
@@ -162,8 +163,8 @@ def table(console, chosen):
         if f.variables:
             lists.append("static struct global const globals_%d[] = {%s};" % (
                 i, ", ".join("{0x%x, 0x%x, %d}" % pair for pair in f.variables)))
-        rows.append('\t{"%s", (void *)0x%x, 0x%x, "%s", \'%s\', \'%s\', %d, %s, %d},' % (
-            f.name, f.port, f.start, f.kinds.arguments, f.kinds.result, f.kinds.convention, f.taken,
+        rows.append('\t{"%s", (void *)0x%x, 0x%x, "%s", \'%s\', \'%s\', %d, 0x%x, %s, %d},' % (
+            f.name, f.port, f.start, f.kinds.arguments, f.kinds.result, f.kinds.convention, f.taken, f.registers,
             "globals_%d" % i if f.variables else "NULL", len(f.variables)))
     return "#define CONSOLE_BASE 0x%xu\n#define CONSOLE_SIZE 0x%xu\nstatic struct part const parts[] = {%s};\n%s\n" \
         "static struct function const functions[] = {\n%s\n};\n" % (console.base, console.size, parts, "\n".join(lists), "\n".join(rows))
@@ -171,7 +172,7 @@ def table(console, chosen):
 
 def answers(built, program, console, chosen, inputs, show):
     """{function: (how often its answer changed from one input to the next, how many answers are not the console's or a
-    number of WHY_NOT)}, and what the test had to tell"""
+    number of WHY_NOT, how many inputs there was time for)}, and what the test had to tell"""
     with tempfile.TemporaryDirectory(prefix="console-code-") as folder:
         (Path(folder) / "functions.h").write_text(table(console, chosen))
         library = folder + "/test.so"
@@ -184,7 +185,7 @@ def answers(built, program, console, chosen, inputs, show):
     if done.returncode:
         sys.exit("the test ended with %d:\n%s" % (done.returncode, (done.stdout + done.stderr)[-1000:]))
     lines = done.stdout.splitlines()
-    return {row[0]: (int(row[1]), int(row[2])) for row in (line.split("\t") for line in lines) if len(row) == 3}, \
+    return {row[0]: tuple(map(int, row[1:])) for row in (line.split("\t") for line in lines) if len(row) == 4}, \
         [line[2:] for line in lines if line.startswith("# ")]
 
 
@@ -203,7 +204,7 @@ def report(chosen, found, args):
     """Prints differences and a summary, or each function with --list; the exit status"""
     compared, bad, without, reasons = 0, 0, collections.Counter(), known_differences()
     for name in sorted({f.name for f in chosen}):
-        variety, differ = found.get(name, (0, -4))       # (one that crashed or went on for ever said nothing)
+        variety, differ, tried = found.get(name, (0, -4, 0))       # (one that crashed or went on for ever said nothing)
         if differ < 0 or variety < 20:
             why = WHY_NOT.get(differ, "it gives nearly the same answer to every input")
             without[why] += 1
@@ -214,7 +215,7 @@ def report(chosen, found, args):
         known = reasons.get(name)
         bad += bool(differ) and not known
         if differ:
-            print("%s %s: %d of %d results otherwise%s" % ("known" if known else "FAIL ", name, differ, args.inputs,
+            print("%s %s: %d of %d results otherwise%s" % ("known" if known else "FAIL ", name, differ, tried,
                                                            ": " + known if known else ""))
         elif known:
             print("ok    %s: as on the console now, take it out of known.txt" % name)
@@ -229,7 +230,7 @@ def report(chosen, found, args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tag", required=True, help="the linked game, a folder of build/port")
-    ap.add_argument("--inputs", type=int, default=5000, help="for each function (default 5,000)")
+    ap.add_argument("--inputs", type=int, default=5000, help="the most for each function (default 5,000)")
     ap.add_argument("--all", action="store_true", help="also the functions with no float arithmetic of their own")
     ap.add_argument("--list", action="store_true", help="name every function")
     ap.add_argument("--show", metavar="FUNCTION", nargs="+", default=[],

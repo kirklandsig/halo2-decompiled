@@ -22,6 +22,7 @@
 #include "havok_sphere_contact_welding.h"
 #include "havok_sphere_triangle_creation.h"
 #include "havok_empty_agent_singleton.h"
+#include "havok_virtual_methods.h"
 
 #define k_havok_sphere_weld_deep_separation -0.1f
 
@@ -31,44 +32,17 @@ class c_havok_sphere_welder : public c_havok_bounded_pair_agent
 public:
 	c_havok_sphere_welder(long contact_manager) : c_havok_bounded_pair_agent(contact_manager) {}
 
-#if GAME_BUILD
-	// These methods test the sphere against the wrapped tree, update contacts and apply filter changes.
-	// Each query views the same agent through its own interface.
-	// The agent keeps the original body order.
-	// The PC version routes queries through the virtual table, as in the original table at 0x412fb0.
-	// The base supplies cleanup and is_swapped in slots five and six after the destructor.
-	virtual void get_penetrations(void const *sphere_body, void const *wrapper_body,
-		void const *input, void *collector)
-	{
-		((c_havok_tree_penetration_query *)this)->havok_welder_agent_penetrations(
-			sphere_body, wrapper_body, input, collector);
-	}
-	virtual void get_closest_points(void const *sphere_body, void const *wrapper_body,
-		void const *input, void *collector)
-	{
-		((c_havok_tree_closest_points *)this)->havok_welder_agent_closest_points(
-			sphere_body, wrapper_body, input, collector);
-	}
-	virtual void linear_cast(void const *sphere_body, void const *wrapper_body,
-		void const *input, void *collector, void *start_collector)
-	{
-		((c_havok_tree_linear_cast *)this)->havok_welder_agent_linear_cast(
-			sphere_body, wrapper_body, input, collector, start_collector);
-	}
-	virtual void process_collision(void const *sphere_body, void const *wrapper_body,
-		void const *input, s_havok_collision_output *collector)
-	{
-		((c_havok_sphere_contact_welder *)this)->havok_sphere_welder_update_contacts(
-			sphere_body, wrapper_body, input, collector);
-	}
-	virtual void update_filter(s_havok_tree_body_view const *sphere_body, s_havok_tree_type_view **wrapper_body,
-		s_havok_tree_filter_context const *context)
-	{
-		// The virtual signature has the reversed agent's types. This call has the sphere first.
-		havok_welder_update_filter((s_havok_tree_type_view **)sphere_body, (s_havok_tree_body_view const *)wrapper_body, context);
-	}
-#endif
+	HAVOK_AGENT_METHODS
 };
+
+// The welder's table, in the order of the original's at 0x412fb0.
+DEFINE_HAVOK_AGENT_METHODS(c_havok_sphere_welder,
+	((c_havok_tree_penetration_query *)this)->havok_welder_agent_penetrations(a, b, input, collector),
+	((c_havok_tree_closest_points *)this)->havok_welder_agent_closest_points(a, b, input, collector),
+	((c_havok_tree_linear_cast *)this)->havok_welder_agent_linear_cast(a, b, input, collector, start_collector),
+	((c_havok_sphere_contact_welder *)this)->havok_sphere_welder_update_contacts(a, b, input, output),
+	c_havok_bounded_pair_agent::cleanup(),
+	havok_welder_update_filter((s_havok_tree_type_view **)a, (s_havok_tree_body_view const *)b, context))
 
 // Makes the welder for a pair of bodies.
 // The fourth factory argument supplies the contact manager for the child agents.

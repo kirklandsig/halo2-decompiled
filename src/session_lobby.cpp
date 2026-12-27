@@ -59,9 +59,9 @@
 #include "map_types.h"
 #include "online_player_status_texts.h"
 #include "value_limits.h"
-#if GAME_BUILD // how many players a campaign on one screen takes
+#include "window_manager_variables.h"
 #include "campaign_players.h"
-#endif
+#include "port_differences.h"
 
 #define k_map_fraction_per_percent 0.01f
 
@@ -531,9 +531,6 @@ long session_count_signed_in_controllers(void)
 	return count;
 }
 
-#if !GAME_BUILD // The PC version shares the window manager's clock through globals.h.
-extern dword g_window_manager_time_ms;
-#endif
 bool session_hopper_is_party_unrestricted(void);
 
 // Returns the next controller index, or NONE after the last. Unlike player_slot_iterate_next, the walk
@@ -2069,12 +2066,10 @@ long session_lobby_get_status(real *progress)
 						}
 					}
 				}
-#if GAME_BUILD /* The port also allows three or four players on one screen. */
-				if (local_players < k_console_campaign_player_limit || local_players > port_campaign_players() ||
+				if (PORT_OR_CONSOLE(
+						local_players < k_console_campaign_player_limit || local_players > CAMPAIGN_PLAYER_LIMIT,
+						local_players != k_console_campaign_player_limit) ||
 					total_players != local_players)
-#else
-				if (local_players != k_console_campaign_player_limit || total_players != local_players)
-#endif
 				{
 					result = _lobby_status_wrong_players_or_teams;
 				}

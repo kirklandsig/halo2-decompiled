@@ -14,6 +14,7 @@
 #include "globals.h"
 #include "animation_node_decoders.h"
 #include "animation_channel_decoders.h"
+#include "estimate_instructions.h"
 
 /* Read and normalize the node's single quantized quaternion. All frames share this rotation. */
 // @retail 0x28c470
@@ -86,11 +87,7 @@ void animation_codec_blend_screen_rotation_interpolate()
 		movaps xmm6, xmm0
 		shufps xmm6, xmm6, 0x11
 		addps xmm0, xmm6
-#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the PC version's own routine for this instruction */
-		PORT_RSQRTPS_XMM0
-#else
-		rsqrtps xmm0, xmm0
-#endif
+		ESTIMATE_INVERSE_ROOTS_XMM0
 		mov edx, result
 		mulps xmm2, xmm0
 		movaps [edx], xmm2

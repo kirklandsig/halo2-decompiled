@@ -14,6 +14,7 @@
 #include "x87_round.h"
 #include "ui_widgets.h"
 #include "render_pass_states.h"
+#include "port_differences.h"
 
 enum
 {
@@ -27,10 +28,8 @@ enum
 #define k_idle_arrow_opacity 0.5f
 #define k_arrow_alpha_scale 255.0f
 
-// On PC, globals.h reads the clock directly from the window manager.
-#if !GAME_BUILD
-dword g_window_manager_time_ms;
-#endif
+// In the PC version the clock is a field of the window manager (window_manager_variables.h).
+CONSOLE_ONLY(dword g_window_manager_time_ms;)
 
 /* Gives the list's items the user flags of the list and makes them its children. */
 // @retail 0x24bb60

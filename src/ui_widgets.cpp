@@ -31,6 +31,7 @@
 #include "timed_effects.h"
 #include "scoreboard_cells.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 enum
 {
@@ -102,10 +103,6 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 	output->right = measured.right;
 	output->bottom = measured.bottom;
 }
-
-#if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
 
 #include "camera_storage.h"
 

@@ -537,7 +537,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			commands += 5;
 			continue;
 		}
-		// Commands select one of four slots. With GAME_BUILD the state has room for all four. The console's holds only
+		// Commands select one of four slots. In the PC version the state has room for all four. The console's holds only
 		// slot zero, and any other slot writes past the array, as in the original code. record_value
 		// saves slot zero before the first writable-state request can overwrite copy with the parent's state.
 		case _havok_tree_command_set_value_8_slot_0:

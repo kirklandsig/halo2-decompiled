@@ -24,6 +24,7 @@
 #include "physics_model_shapes.h"
 #include "material_impact_response.h"
 #include "physics_model_blocks.h"
+#include "port_differences.h"
 
 enum
 {
@@ -254,16 +255,10 @@ struct c_material_shape
 	virtual void cast_ray_slot() {}
 	virtual void collect_hit_slot() {}
 	virtual void child_count_slot() {}
-#if GAME_BUILD
- /* get_child occupies the slot of c_havok_shape_collection::make_shape, which takes the child buffer. */
- virtual long first_key() { return NONE; }
- virtual void next_key_slot() {}
- virtual c_material_shape *get_child(long key, void *buffer) { return NULL; }
-#else
- virtual long first_key(void *buffer) { return NONE; }
- virtual void next_key_slot() {}
- virtual c_material_shape *get_child(long key) { return NULL; }
-#endif
+	/* get_child takes the child buffer. The matching build gives it to first_key. */
+	virtual long first_key(CONSOLE_ONLY(void *buffer)) { return NONE; }
+	virtual void next_key_slot() {}
+	virtual c_material_shape *get_child(long key PORT_ALSO(void *buffer)) { return NULL; }
 };
 
 // Finds the material of a rigid body through the first shape it is made of. Returns the global material key, or zero
@@ -290,13 +285,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 		(kind > _havok_shape_type_multisphere && kind <= _havok_shape_type_triangle_collection);
 	if (collection_kind)
 	{
-#if GAME_BUILD
-  /* The whole-game build and native port pass the buffer to get_child.
-     The build that checks the original machine code passes it to first_key. */
-  shape = shape->get_child(shape->first_key(), buffer);
-#else
-  shape = shape->get_child(shape->first_key(buffer));
-#endif
+  shape = shape->get_child(shape->first_key(CONSOLE_ONLY(buffer)) PORT_ALSO(buffer));
 		if (shape->shape_kind() == _havok_shape_type_bounding_volume)
 		{
 			shape = shape->child;

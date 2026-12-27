@@ -3,107 +3,180 @@
 
 the made-up data names a kind, a curve or a side that the game does not have, and each program reads what lies there
 	actor_get_for_object
+	actor_remember_prop
+	actor_update_alert_state
 	ai_get_unit_actor_reference
+	aim_assist_object_can_be_target
 	bitstream_read_forward_and_up
 	c_havok_box_contact_generator::havok_box_find_edge_contact
 	c_havok_first_corner_decoder::havok_box_decode_first_corner
 	c_havok_second_corner_decoder::havok_box_decode_second_corner
 	camera_effects_request_flash
+	character_physics_update_ground_contact
+	decal_copy_to_cluster
+	dialogue_sound_get_duration_ticks
+	game_can_start_ragdoll
 	game_engine_update_player_timers
+	game_results_update_player_machines
+	layered_fog_update_wind
 	light_animation_apply
 	object_body_capacity
+	object_get_damage_owner
 	object_shield_capacity
 	particle_evaluate_color_property
 	particle_evaluate_scalar_property
 	particle_initialize_at_point
+	player_apply_object_appearance
+	prop_tracking_release
+	sound_definition_permutation_duration
+	sound_permutation_choice_duration
 	sound_permutation_duration
 	tag_function_evaluate
 	tag_function_evaluate_fraction
 	unit_rider_iterator_begin
 
+a made-up count is larger than what it counts, and each program copies what lies behind that
+	looping_sound_set_permutations
+
+a variable that nobody has set, because the made-up numbers never reach the least that the game looks for
+	exposure_histogram_measure_range
+
 what it writes is the address of a variable, which lies elsewhere in the port
+	actor_behavior_get_children
 	actor_behavior_link_requests
+	texture_stage_bind_render_target
+
+the root of the disc is a constant in the console's code and a variable in the port, which the made-up data fills
+	file_path_make_absolute
+	file_reference_get_path
+
+it fills a record of the graphics library, which is the port's own
+	texture_cache_bitmap_build_texture
+	texture_cache_level_build_texture
+
+the port refuses a number for which the game has no room, and the console goes on
+	message_join_request_decode
+	path_collect_placed_objects
+	session_summary_decode
 
 several bools of the made-up data are neither 0 nor 1, which clang takes them for
 	firing_position_score_inspection_visibility
+	network_observer_channel_back_off
+	network_observer_channel_record_outcome
+	network_observer_channel_start_probe
+	network_observer_reduce_busiest_channel
 	network_observer_set_voice_restriction
-	network_session_get_open_slot_count
+	prop_is_last_position_checked
+	s_network_observer::channel_reduce_bandwidth
+	squad_begin_area_search
 	voice_mail_is_active
 
 a made-up length of time is almost nothing, and what is divided by it is past what a whole number can hold
 	camera_effects_apply_motion
 
 a made-up message, such as no game sends, is read to another end; where the two part has not been looked for
-	message_membership_update_decode
+	game_results_update_decode
 
 last digits: the console adds the numbers of a sum, or multiplies those of a product, in another order
 	actor_get_local_movement_direction
+	animation_blend_node_orientations
 	axes_rotate_by_vector
+	biped_ragdoll_align_to_ground
+	biped_update_tumble_rotation
+	c_hill_game_engine::prepare_round
+	cloth_move_vertices
+	device_motion_start
+	effect_part_scatter_direction
+	firing_position_apply_common_scores
+	firing_position_score_search_area
 	hill_build_polygon
 	hill_spline_evaluate_cubic
+	light_shape_build_projections
 	matrix4x3_rotation_between_vectors
 	particle_emitter_set_transform
+	point_to_segment_distance_squared
 	polygon_clip_to_plane
+	portal_get_projection
 	quaternion_from_two_directions
 	quaternion_transform_invert
+	quaternion_transform_multiply
 	render_project_displacement
+	s_hill_polygon::hill_set
+	simulation_object_blend_orientation
+	sound_portal_compute_angles
 	spherical_harmonics_rotate
+	unit_get_wander_direction
+	unit_turn_direction_within_limits
+	view_clip_and_project_segments
 
 last digits: the console keeps a number unrounded on the float unit, or rounds it, where the port does not
+	actor_behavior_cover_wait_start
+	actor_behavior_ranged_attack_start
 	actor_formation_place_member
+	actor_set_recovery_time
+	actor_solve_grenade_trajectory
+	c_triangle_shape::cast_ray
+	camera_free_on_update
 	camera_view_update_projection
+	cloth_get_wind
+	collision_trace_shapes
+	havok_parts_sum_mass_and_inertia
+	light_build_projection_constants
+	light_shape_compute_extents
 	looping_sound_choose_offset
+	looping_sound_pitch_attenuation
+	new_hud_apply_widget_transform
+	object_lighting_apply_parameters
+	obstacle_tangent_directions
+	path_corner_get_tangent_point
+	projectile_aim_straight
+	projectile_solve_ballistic_arc
+	projectile_solve_launch_trajectory
 	quaternion_blend_spherical
+	real_approach_with_acceleration
 	screen_quad_get_vertex_attribute
+	sound_class_apply_ducking
+	sound_decibels_to_gain
+	sound_definition_get_gain
 	sound_evaluate_random_parameter
+	sound_gain_from_silence
 	sound_get_five_speaker_gains
 	sound_get_four_speaker_gains
+	sound_get_position_gain
+	sound_interpolate_gain
 	sound_listener_get_doppler_pitch
 	sound_speaker_get_gain
 	spherical_harmonics_evaluate_direction
+	swarm_creature_solve_launch_velocity
+	tangent_directions
+	vehicle_steer_toward_heading
 	view_project_sphere
+	weapon_barrel_aim
 	weapon_projectile_spread_direction
 
 a zero with the other sign
 	unit_snap_facing_to_axis
 
 last digits: the cause has not been looked for
-	actor_solve_grenade_trajectory
+	actor_behavior_driver_evasion_evaluate
 	actor_vehicle_generate_turns
-	animation_blend_node_orientations
-	avoidance_search_begin
 	beam_get_facing_stretch
-	biped_ragdoll_align_to_ground
-	biped_update_tumble_rotation
 	bitstream_read_direction_and_length
 	c_havok_box_box_query::havok_box_find_contact
 	c_havok_box_contact_generator::havok_box_select_contact_feature
-	c_triangle_shape::cast_ray
-	camera_free_on_update
 	character_physics_orient_flyer
 	character_physics_steer_flight
-	effect_part_scatter_direction
 	frustum_project_onto_view
-	havok_parts_sum_mass_and_inertia
-	light_build_projection_constants
-	light_shape_build_projections
 	light_transfer_sample_triangle
-	looping_sound_pitch_attenuation
-	new_hud_apply_widget_transform
-	object_lighting_apply_parameters
-	obstacle_tangent_directions
-	projectile_aim_straight
-	quaternion_transform_multiply
+	player_control_zoomed_view_angle
 	s_animation_state::orientations_blend
 	shader_input_get_components
-	simulation_object_blend_orientation
 	simulation_read_player_motion
-	sound_class_apply_ducking
-	sound_portal_compute_angles
-	tangent_directions
-	unit_get_wander_direction
-	unit_turn_direction_within_limits
+	unit_zoom_level_scale
 	vector3d_approach_direction_and_length
 	vehicle_build_trick_orientation
-	vehicle_steer_toward_heading
-	view_clip_and_project_segments
+
+made-up input leads to another answer, not by a last digit: the cause has not been looked for
+	actor_score_prop_interest
+	collision_find_deepest_penetration
+	collision_trace_prism

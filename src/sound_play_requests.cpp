@@ -30,6 +30,7 @@
 #include "sound_definition_bounds.h"
 #include "sound_permutation_timing.h"
 #include "vector_magnitudes.h"
+#include "port_differences.h"
 
 enum
 {
@@ -77,12 +78,9 @@ void sound_marker_initialize(short node_index, point3f const *position, vector3f
 	description->direction = *direction;
 	description->holder_index = NONE;
 	description->node_index = node_index == NONE ? (char)0 : (char)node_index;
-#if GAME_BUILD
-	/* sound_marker_is_equal compares the whole marker for voice sharing. Clear the padding
-	   and the gains here so unused bytes cannot make otherwise identical markers differ. */
-	description->padding[0] = description->padding[1] = 0;
-	description->left_gain = description->right_gain = 0;
-#endif
+	// sound_marker_is_equal compares the whole marker for voice sharing, the unused bytes too.
+	PORT_ONLY(description->padding[0] = description->padding[1] = 0;)
+	PORT_ONLY(description->left_gain = description->right_gain = 0;)
 
 	if (object_index != NONE && sound_source_is_weapon_linked(tag_index, object_index))
 	{

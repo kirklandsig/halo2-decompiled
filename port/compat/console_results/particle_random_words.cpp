@@ -1,5 +1,6 @@
 // port/compat/console_results/particle_random_words.cpp: a new particle's four random words
 // (src/particle_spawning.cpp). Each is the upper half of one draw.
+// @only -O2: without optimization the fraction of a draw is rounded before it is cut to a word.
 
 #include "../../../src/particle_spawning.cpp"
 #include "check.h"

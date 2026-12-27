@@ -46,6 +46,7 @@
 #include "structure_location.h"
 #include "camera_modes.h"
 #include "vector_basis_and_quaternion.h"
+#include "port_differences.h"
 
 enum
 {
@@ -1192,10 +1193,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 				aim_target->primary_score = candidate.score;
 				aim_target->secondary_score = candidate.secondary_score;
 				turn_rates->k = (weights.flags & k_aim_limits_force_full_turn_flag) ? 1.0f : candidate.scaled_score;
-#if GAME_BUILD
-				if (port_mouse_aims(player_handle))
-					turn_rates->k = 0.0f;
-#endif
+				PORT_SET_IF(port_mouse_aims(player_handle), turn_rates->k, 0.0f);
 
 				// Follow the target's motion relative to the player.
 				vector3f own_velocity;
@@ -1355,13 +1353,10 @@ bool player_adjust_shot_direction(long player_index, s_unit_aim_target const *ma
 		bool accepted;
 		{
 			vector3f result_direction;
-#if GAME_BUILD
 			// A tracking-only shot skips aim correction but still records an accepted full-strength target
 			// for actors that hear the shot.
-			if (shot_tracks_only(player_index, target->aim_flags_low))
-				result_direction = aim_direction;
-			else
-#endif
+			PORT_SET(result_direction, aim_direction);
+			PORT_IF(!shot_tracks_only(player_index, target->aim_flags_low))
 			vector3f_interpolate(&aim_direction, &target_direction, blend_strength, &result_direction);
 
 			real length_squared = length_sq3f(&result_direction);

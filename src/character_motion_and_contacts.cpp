@@ -23,6 +23,7 @@
 #include "game_havok_world.h"
 #include "character_physics_flight.h"
 #include "vector_magnitudes.h"
+#include "float_rounding.h"
 
 enum
 {
@@ -251,12 +252,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 		squared += control.i * control.i;
 		if (squared > 1.0f)
 		{
-#if GAME_BUILD
-			/* The original does not round scale before it multiplies with it. */
-			double scale = 1.0 / sqrt((double)squared);
-#else
-			real scale = 1.0f / (real)sqrt(squared);
-#endif
+			unrounded_real scale = 1.0f / (unrounded_real)sqrt(squared);
 			control.i = (real)(control.i * scale);
 			control.j = (real)(control.j * scale);
 		}

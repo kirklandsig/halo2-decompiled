@@ -74,6 +74,7 @@
 #include "physical_memory.h"
 #include "sound_speaker_gains.h"
 #include "sound_effect_impulses.h"
+#include "port_differences.h"
 
 enum
 {
@@ -918,15 +919,10 @@ void sound_voice_restart_stream(short voice_index)
 		{
 			s_sound_playback *sound = SOUND_PLAYBACK_GET(voice->sound_index);
 			s_sound_definition *definition = sound_definition_get(sound->definition_index);
-#if GAME_BUILD
-			/* The first argument indexes the channel tables and the second indexes the format tables.
-			   The console passes these two arguments in reverse order. */
-			long offset = sound_format_duration_to_bytes((char)definition->type, (char)definition->format,
+			// The first argument indexes the channel tables and the second the format tables. The console swaps the two.
+			long offset = sound_format_duration_to_bytes(
+				PORT_OR_CONSOLE((char)definition->type, (char)definition->format), PORT_OR_CONSOLE((char)definition->format, (char)definition->type),
 				(char)definition->sample_rate_index, voice->playback_time);
-#else
-			long offset = sound_format_duration_to_bytes((char)definition->format, (char)definition->type,
-				(char)definition->sample_rate_index, voice->playback_time);
-#endif
 
 			offset -= sound_permutation_chunks_size(voice->chunk_index, voice->permutation);
 			sound_driver_reset_channel(voice->channel_index, offset);
@@ -1358,14 +1354,7 @@ real sound_get_distance_gain(long definition_index, s_sound_location_overrides c
 real sound_get_position_gain(s_sound_location_overrides const *location, vector3f const *offset, long definition_index,
 	vector3f const *direction)
 {
-#if GAME_BUILD
-	/* The original rounds this sum at each step and takes the root of the rounded value. Other lengths add
-	   their products unrounded, so the PC version keeps the sum in a variable here. */
-	real offset_length_squared = PORT_ROUNDED(length_sq3f(offset));
-	real distance_gain = sound_get_distance_gain(definition_index, location, (real)sqrt(offset_length_squared));
-#else
 	real distance_gain = sound_get_distance_gain(definition_index, location, (real)sqrt(length_sq3f(offset)));
-#endif
 	real cone_gain = 1.0f;
 	if ((TEST_FIELD_BIT(location->override_inner_cone_angle) || TEST_FIELD_BIT(location->override_outer_cone_angle) ||
 		!(sound_definition_get(definition_index)->flags & _sound_definition_no_cone_flag)) &&

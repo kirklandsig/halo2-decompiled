@@ -16,6 +16,8 @@
 #include "gamepad_preferences.h"
 #include "movie_player.h"
 #include "player_lifecycle.h"
+#include "port_differences.h"
+#include "gamepad_change_grace.h"
 
 /* The look speeds of sensitivity 3, in degrees per second. */
 #define k_default_look_sensitivity_horizontal 120.0f
@@ -57,9 +59,7 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 }
 
 /* The PC version keeps the grace timer in g_input_gamepad_globals so clearing the record resets it. */
-#if !GAME_BUILD
-dword g_input_gamepad_change_grace_start_time;
-#endif
+CONSOLE_ONLY(dword g_input_gamepad_change_grace_start_time;)
 dword g_input_gamepad_first_insertion_time;
 
 /* Records the first gamepad insertion and ends eligible movies on a gamepad change.

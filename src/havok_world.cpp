@@ -54,9 +54,8 @@
 #include "havok_component_body_creation.h"
 #include "contact_rule_filter.h"
 #include "havok_collection_agent.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "port_differences.h"
+#include "havok_making_room.h"
 
 #include "havok_world.h"
 #include "havok_simulation_island.h"
@@ -804,31 +803,18 @@ enum
 // Tries to evict objects until the world has 846 entities or fewer.
 // Insertion calls this at 850 entities or more. The incoming component is exempt.
 // The search tries fixed and inactive islands before active ones.
-// The console repeats the last attempt if it finds no candidate. GAME_BUILD stops in that case
-// or after 32 successful eviction calls that fail to reduce the count.
+// The console repeats the last attempt if it finds no candidate. The PC version stops (havok_making_room.h).
 // @retail 0x1c51c0
 void havok_enforce_entity_limit(long component_index)
 {
 	bool search_active_islands = false;
 	long attempt = _havok_evict_garbage;
-#if GAME_BUILD
-	/* The console repeats the last attempt for ever if nothing can go. The world has room for more bodies, so here
-	   they stay. A copy of another machine's object is only rebuilt. That makes no room, and its new bodies come
-	   here again. */
-	enum { k_rebuild_limit = 32 };
-	static bool is_making_room;
-	long rebuild_count = 0;
-
-	if (is_making_room)
-		return;
-	is_making_room = true;
-#endif
+	PORT_ONLY(c_havok_making_room room;)
+	PORT_LEAVE_IF(room.is_nested());
 
 	while (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
 	{
-#if GAME_BUILD
-		long count_before = g_havok_world_entity_count;
-#endif
+		PORT_ONLY(room.begin_attempt();)
 		if (!havok_evict_object(attempt, search_active_islands, false, true, component_index))
 		{
 			if (attempt < _havok_evict_uncontrolled_units)
@@ -840,21 +826,12 @@ void havok_enforce_entity_limit(long component_index)
 				search_active_islands = true;
 				attempt = _havok_evict_garbage;
 			}
-#if GAME_BUILD
-			else
-				break;
-#endif
+			PORT_ONLY(else break;)
 		}
-#if GAME_BUILD
-		else if (g_havok_world_entity_count >= count_before && ++rebuild_count == k_rebuild_limit)
-			break;
-#endif
+		PORT_ONLY(else if (room.is_stuck()) break;)
 	}
-#if GAME_BUILD
-	is_making_room = false;
-	if (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
-		port_game_note("this level has more than 846 solid bodies at once, and none of them may go: they all stay");
-#endif
+	PORT_ONLY(if (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
+		port_game_note("this level has more than 846 solid bodies at once, and none of them may go: they all stay");)
 }
 
 struct s_physics_object_flags_view
@@ -1183,12 +1160,9 @@ void havok_trim_crowded_islands()
 void havok_entity_request_late_update(hkEntity const *entity)
 {
 	long component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
-#if GAME_BUILD
 	// Memory cleanup can remove a sleeping body's component before this step's late updates.
 	// The console passes NONE to havok_component_get, which masks it to slot 0xffff.
-	if (component_index == NONE)
-		return;
-#endif
+	PORT_LEAVE_IF(component_index == NONE);
 	s_havok_component *component = havok_component_get(component_index);
 	if (TEST_FIELD_BIT(component->is_in_world))
 		object_request_late_update(component->object_index);

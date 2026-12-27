@@ -108,15 +108,9 @@ CHECK_SIZE(s_fog_base_layer, 0x18);
 // Writes the unit vector for a heading and an elevation. Keep the angle pair together for the original compiler.
 __forceinline void fog_direction_from_angles(vector3f *out, s_angle_pair const *angles)
 {
-#if GAME_BUILD
-	double pitch_cosine = cos(angles->elevation); /* not rounded to a real, as in the original */
-	out->i = (real)(cos(angles->heading) * pitch_cosine);
-	out->j = (real)(sin(angles->heading) * pitch_cosine);
-#else
 	real pitch_cosine = (real)cos(angles->elevation);
 	out->i = (real)cos(angles->heading) * pitch_cosine;
 	out->j = (real)sin(angles->heading) * pitch_cosine;
-#endif
 	out->k = (real)sin(angles->elevation);
 }
 

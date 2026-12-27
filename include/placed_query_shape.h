@@ -16,6 +16,7 @@
 #include "layout_checks.h"
 #include "havok_overlap_dispatcher.h"
 #include "physics_allocator.h"
+#include "havok_virtual_methods.h"
 
 /* A volume keeps listeners or overlapping bodies here. The high capacity bit marks borrowed storage. */
 struct s_havok_volume_pointer_array
@@ -129,22 +130,7 @@ public:
 	virtual ~c_havok_overlap_volume();
 	virtual void *get_type_descriptor();
 	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)
-#if GAME_BUILD
-	/* The PC game needs these slots for calls from the world. */
-	/* Returns the volume kind, zero for a box and one for a placed shape. */
-	virtual long kind() = 0;
-	virtual void get_bounds(__m128 *out) const = 0;
-	/* Adds an entering body to the overlap list if the listeners accept it.
-	   With duplicate checking on, listeners still hear about a duplicate but the volume
-	   skips insertion. Placed shapes ignore bodies without a shape on both entry and removal. */
-	virtual void add_body(void *item, bool check_duplicates) = 0;
-	/* Notifies listeners even for an absent body. A box removes the first match and a placed
-	   shape removes the last. The last entry fills the gap. */
-	virtual void remove_body(void *entry) = 0;
-	virtual void empty_overlap_callback();
-	/* The world passes a bounds record, which begins with the two corners. */
-	void get_bounds(s_havok_query_volume_bounds *out) { get_bounds(&out->minimum); }
-#endif
+	HAVOK_OVERLAP_VOLUME_METHODS
 
 	/* Reports changed overlaps and closes gaps in the listener list. Does nothing outside a world. */
 	void havok_volume_update_overlaps(s_havok_query_volume_bounds const *bounds);
@@ -175,19 +161,7 @@ public:
 	c_havok_placed_query_shape(s_havok_placed_shape_description const *description);
 	virtual ~c_havok_placed_query_shape();
 	virtual void *get_type_descriptor();
-#if GAME_BUILD
-	/* The PC game calls these methods through the placed shape. Derived classes supply all but get_bounds. */
-	virtual void get_bounds(__m128 *out) const;
-	/* Places the volume at start and updates its overlaps for the whole path to cast->end
-	   in world space. The volume stays at start. The optional start collector gets initial contacts. */
-	virtual void cast_bodies(
-		__m128 const *start, s_havok_volume_cast_request const *cast,
-		void *collector, void *start_collector) = 0;
-	/* Both queries test overlapping bodies in reverse order and report to the supplied collector. */
-	virtual void query_closest_points(long collector) = 0;
-	virtual void query_penetrations(long collector) = 0;
-	virtual void set_shape(c_havok_query_volume_shape *shape) = 0;
-#endif
+	HAVOK_PLACED_SHAPE_METHODS
 
 	void *shape_kind; /* Integer shape kind used as a row index in the world's query tables. */
 	s_havok_query_volume_bounds bounds; /* Start of body.placement. Queries compute fresh bounds separately. */

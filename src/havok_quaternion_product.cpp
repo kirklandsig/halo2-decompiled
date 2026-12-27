@@ -5,6 +5,7 @@
 
 #include "havok_motion_integration.h"
 #include "havok_joint_solver.h"
+#include "float_rounding.h"
 
 inline __m128 havok_quaternion_vector_cross(__m128 const &a, __m128 const &b)
 {
@@ -35,11 +36,6 @@ void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_qua
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(products, products, k_havok_splat_z),
 		_mm_add_ss(_mm_shuffle_ps(products, products, k_havok_splat_y), products)));
-#if GAME_BUILD
-	/* The PC version keeps the scalar product in double precision until it subtracts the
-	   vector dot product. This matches the original single rounding at the store. */
-	vector.m128_f32[3] = (float)((double)left.vector.m128_f32[3] * right.vector.m128_f32[3] - dot);
-#else
-	vector.m128_f32[3] = left.vector.m128_f32[3] * right.vector.m128_f32[3] - dot;
-#endif
+	// One rounding, as in the original, where the difference is stored.
+	vector.m128_f32[3] = PORT_UNROUNDED(left.vector.m128_f32[3]) * right.vector.m128_f32[3] - dot;
 }

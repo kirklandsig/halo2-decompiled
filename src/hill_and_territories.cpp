@@ -57,6 +57,7 @@
 #include "render_queue_sources.h"
 #include "flexible_surface_calls.h"
 #include "value_limits.h"
+#include "port_differences.h"
 
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
 	dword draw, t_transparent_draw_callback callback, void *context, point3f const *position);
@@ -1354,10 +1355,7 @@ long c_territories_game_engine::get_event_token_text(long token, long token_leng
 		case 7:
 			string_handle = _territory_name_7;
 			break;
-#if GAME_BUILD /* A message can name a territory up to 14. One past the eighth has no name. */
-		default:
-			return 0;
-#endif
+		PORT_ONLY(default: return 0;) // a message can name a territory up to 14, and one past the eighth has no name
 		}
 		scenario_get_string(string_handle, text);
 		result = unicode_string_format_get_length(destination, remaining, L"%s", text);

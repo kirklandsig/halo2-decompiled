@@ -25,6 +25,7 @@
 #include "tag_groups.h"
 #include "layout_checks.h"
 #include "sound_mixbins.h"
+#include "window_manager_variables.h"
 
 #define k_bink_frame_copy_high_bit 0x80000000
 
@@ -57,9 +58,6 @@ void *g_bink_allocations[k_maximum_bink_allocations];
 long g_bink_allocation_count;
 long g_bink_available_memory_kb = NONE;
 dword g_attract_mode_idle_start_time;
-#if !GAME_BUILD // The PC game reads this clock directly from the window manager.
-extern dword g_window_manager_time_ms;
-#endif
 
 /* The calls into the Bink library, which decodes the movies. */
 int __stdcall bink_is_frame_pending(void *movie);

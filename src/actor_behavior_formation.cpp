@@ -23,6 +23,7 @@
 #include "ai.h"
 #include "command_scripts.h"
 #include "ai_path_locations.h"
+#include "port_differences.h"
 
 enum
 {
@@ -407,11 +408,7 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 		else
 		{
 			s_actor_view *actor = actor_get(actor_index);
-#if GAME_BUILD
-			// Alertness can outlast the target used to choose a side.
-			if (actor->prop_ref_index == NONE)
-				break;
-#endif
+			PORT_BREAK_IF(actor->prop_ref_index == NONE); // alertness can outlast the target used to choose a side
 			point3f *target = &prop_node_state(prop_node_get(actor->prop_ref_index))->position;
 			point2f direction;
 
@@ -668,13 +665,9 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				heading.j = route_vector.j;
 				if (normalize2d(&heading.xy) == 0.0f)
 					heading = *g_real_math_unit_i2d;
-				/* The original does not set origin on this path. */
-#if GAME_BUILD
-				/* The original goes on with route_vector as origin, because it lies in the same memory. The
-				   game build copies it there and gives the point no object to be relative to. */
-				origin.point = route_vector.xyz;
-				origin.binding_index = NONE;
-#endif
+				// The original does not set origin on this path and goes on with route_vector, which lies in the same memory.
+				PORT_SET(origin.point, route_vector.xyz);
+				PORT_SET(origin.binding_index, NONE);
 				origin_sector = start_point->sector_index;
 				has_script_route = true;
 			}

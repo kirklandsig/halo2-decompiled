@@ -9,6 +9,7 @@
 
 #include "layout_checks.h"
 #include "havok_query_transform.h"
+#include "havok_tree_commands.h"
 #include <xmmintrin.h>
 
 struct s_havok_sweep_grid;
@@ -70,11 +71,7 @@ struct s_havok_grid_sweep_state
 	long precision_bits; /* Each subdivision adds the number of bits in its shift. */
 	float scale; /* Current cell units per world unit. */
 	long key_base;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long values[4];
-#else
-	long values[1];
-#endif
+	long values[HAVOK_TREE_VALUE_SLOTS];
 };
 
 struct s_havok_sweep_grid_basis;

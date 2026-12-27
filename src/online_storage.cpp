@@ -184,13 +184,7 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
    which include g_upload_storage. */
 s_http_connection g_online_result_upload_connection;
 
-#if GAME_BUILD
-/* The original sets the upload port from zero to 1000 in network byte order at startup.
-   The PC version initializes it here. */
-word g_online_result_upload_port = htons(1000);
-#else
-word g_online_result_upload_port;
-#endif
+word g_online_result_upload_port; /* 1000 in network byte order from the start */
 extern char const g_online_result_upload_path_literal[] = "/upload_server/stats.ashx";
 char const *g_online_result_upload_path = g_online_result_upload_path_literal;
 

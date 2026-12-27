@@ -10,9 +10,7 @@
 #include "havok_solver_rows.h"
 #include "havok_constraint_dependencies.h"
 #include "layout_checks.h"
-#if GAME_BUILD
 #include "float_rounding.h"
-#endif
 #include <math.h>
 
 // Added to every diagonal, so that two bodies that nothing can move still give a finite reciprocal.
@@ -543,11 +541,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 	s_havok_jacobian_body_input const *body_a = input->a;
 	s_havok_jacobian_body_input const *body_b = input->b;
 	float total_impulse = 0.0f;
-#if GAME_BUILD
-	float inverse_count = PORT_ROUNDED(1.0f / count); /* PORT_ROUNDED marks the values that the original stores. */
-#else
-	float inverse_count = 1.0f / count;
-#endif
+	float inverse_count = PORT_ROUNDED(1.0f / count); /* PORT_ROUNDED and PORT_ROUND mark what the original stores. */
 
 	// The header links this set of rows to the bodies and the result slot for each contact.
 	__m128 *first_terms = output->terms;
@@ -602,25 +596,15 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		// The stored distance starts as separation plus bias. Shift part of it into
 		// this row's correction and carry only a nonpositive distance into the next step.
 		float distance = property->distance;
-#if GAME_BUILD
 		float gap = PORT_ROUNDED(point->position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] - distance);
 		float margin = PORT_ROUNDED(-property->bias - gap);
 		float shift = PORT_ROUNDED(contact_minimum(distance * k_havok_contact_shift_fraction, input->maximum_shift));
 		float adjusted_distance = PORT_ROUNDED(distance + shift);
-#else
-		float gap = point->position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] - distance;
-		float margin = -property->bias - gap;
-		float shift = contact_minimum(distance * k_havok_contact_shift_fraction, input->maximum_shift);
-		float adjusted_distance = distance + shift;
-#endif
 		float separation = gap - shift;
 		if (shift + shift + k_havok_contact_correction_margin < margin)
 		{
-#if GAME_BUILD
-			adjusted_distance = PORT_ROUNDED(adjusted_distance - margin);
-#else
 			adjusted_distance -= margin;
-#endif
+			PORT_ROUND(adjusted_distance);
 			separation += margin;
 		}
 		if (fabs(separation) < k_havok_contact_separation_cutoff)
@@ -649,9 +633,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 			double current_diagonal = row->b.m128_f32[k_havok_row_diagonal_lane];
 			float inverse_determinant = 1.0f / (float)(previous_diagonal * current_diagonal - coupling * coupling);
 			previous_row[0].b.m128_f32[k_havok_row_own_factor_lane] = inverse_determinant * current_diagonal;
-#if GAME_BUILD
-			inverse_determinant = PORT_ROUNDED(inverse_determinant); /* The original stores it after the first product. */
-#endif
+			PORT_ROUND(inverse_determinant); /* stored after the first product */
 			row->b.m128_f32[k_havok_row_own_factor_lane] = inverse_determinant * previous_diagonal;
 			((s_havok_normal_pair_operation *)(operation - 1))->coupling = -(inverse_determinant * coupling);
 			havok_contact_advance_operation_cursor(op, operation);
@@ -775,9 +757,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		float second_diagonal = row[-1].b.m128_f32[k_havok_row_diagonal_lane];
 		float inverse_determinant = 1.0f / (first_diagonal * second_diagonal - coupling * coupling);
 		row[-2].b.m128_f32[k_havok_row_own_factor_lane] = inverse_determinant * second_diagonal;
-#if GAME_BUILD
-		inverse_determinant = PORT_ROUNDED(inverse_determinant); /* The original stores it after the first product. */
-#endif
+		PORT_ROUND(inverse_determinant); /* stored after the first product */
 		row[-1].b.m128_f32[k_havok_row_own_factor_lane] = inverse_determinant * first_diagonal;
 		friction_op->results = &state->tangent_impulse_a;
 		friction_op->coupling = -(inverse_determinant * coupling);

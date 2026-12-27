@@ -43,9 +43,7 @@
 #include "simulation_entity_create.h"
 #include "player_lifecycle.h"
 #include "player_datum.h"
-#if GAME_BUILD
 #include "campaign_players.h"
-#endif
 #include "player_control_view.h"
 #include "player_interaction.h"
 #include "bipeds.h"
@@ -78,6 +76,8 @@
 #include "player_on_foot.h"
 #include "unit_facing_axes.h"
 #include "creature_object_type.h"
+#include "port_differences.h"
+#include "float_rounding.h"
 
 enum
 {
@@ -346,13 +346,8 @@ void players_update_dead_flags(void)
 		{
 			census->every_player_is_dead = false;
 		}
-#if GAME_BUILD
-		else if (player->kept_unit_index != NONE)
-		{
-			// This player has not fallen, but only a living teammate can bring the player back.
-		}
-#endif
-		else
+		// A player with a kept unit has not fallen, but only a living teammate can bring the player back.
+		else PORT_IF(player->kept_unit_index == NONE)
 		{
 			census->any_player_dead = true;
 		}
@@ -492,10 +487,7 @@ void __stdcall players_on_object_deleted(long object_index)
 				player_set_unit(iterator.datum_index, NONE);
 				players_update_dead_flags();
 			}
-#if GAME_BUILD
-			if (player->kept_unit_index == object_index)
-				player->kept_unit_index = NONE;
-#endif
+			PORT_SET_IF(player->kept_unit_index == object_index, player->kept_unit_index, NONE);
 			if (player->last_shot_target_index == object_index)
 			{
 				player->last_shot_target_index = NONE;
@@ -654,9 +646,7 @@ void player_leave_game(long player_index)
 	}
 
 	// Detach the unit and remove the player from the world before releasing the user and controller slots.
-#if GAME_BUILD
-	campaign_release_kept_unit(*player_reference);
-#endif
+	PORT_ONLY(campaign_release_kept_unit(*player_reference);)
 	player_set_unit(*player_reference, NONE);
 	player->previous_unit_index = NONE;
 	// Read the flag through its address to match the original's code.
@@ -807,10 +797,8 @@ void players_save_loadouts(s_game_options *options)
 		if (loadout)
 		{
 			long unit_index = player->unit_index;
-#if GAME_BUILD // a player kept back as the level ends takes along what the kept unit carries
-			if (unit_index == NONE)
-				unit_index = ((s_player_datum *)player)->kept_unit_index;
-#endif
+			// A player kept back as the level ends takes along what the kept unit carries.
+			PORT_SET_IF(unit_index == NONE, unit_index, ((s_player_datum *)player)->kept_unit_index);
 			if (unit_index != NONE)
 			{
 				s_unit_record *unit = (s_unit_record *)interaction_object_get(g_object_headers, unit_index);
@@ -1515,12 +1503,7 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
 		real square = xy.y * xy.y + xy.x * xy.x;
 		if (square > 1.0f)
 		{
-#if GAME_BUILD
-			/* The PC version keeps the scale in double precision to match the original calculation. */
-			double inverse = 1.0 / sqrt(square);
-#else
-			real inverse = 1.0f / (real)sqrt(square);
-#endif
+			unrounded_real inverse = 1.0f / (unrounded_real)sqrt(square);
 			xy.x *= inverse;
 			xy.y *= inverse;
 		}
@@ -1592,12 +1575,7 @@ void player_apply_unit_controls(long player_index, long unit_index, s_player_act
 	long controlled_unit_index = player->unit_index;
 	long player_unit_index = player->unit_index;
 
-#if GAME_BUILD
-	/* The PC version keeps the cosine in double precision to match the original calculation. */
-	double cos_pitch = cos(input->facing_pitch);
-#else
-	real cos_pitch = (real)cos(input->facing_pitch);
-#endif
+	unrounded_real cos_pitch = (unrounded_real)cos(input->facing_pitch);
 	vector3f facing;
 	facing.i = (real)(cos(input->facing_yaw) * cos_pitch);
 	facing.j = (real)(sin(input->facing_yaw) * cos_pitch);

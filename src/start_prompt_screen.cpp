@@ -30,6 +30,7 @@
 #include "signin_screen.h"
 #include "movie_player.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 // Requests the texture of every bitmap in a bitmap tag. A tag index of NONE does nothing.
 // The texture request loop is inlined here to match the original's code.
@@ -49,10 +50,6 @@ static __forceinline void bitmap_tag_load(long tag_index)
 }
 
 bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite);
-
-#if !GAME_BUILD // in the PC version this is a field of the window manager (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
 
 enum
 {

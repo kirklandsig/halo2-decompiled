@@ -20,6 +20,8 @@
 #include "animation_keyframe_decoders.h"
 #include "animation_uncompressed_decoders.h"
 #include "value_limits.h"
+#include "estimate_instructions.h"
+#include "port_differences.h"
 
 /* the last callback of every codec; it always returns 0 */
 char __stdcall animation_codec_noop(long unused1, long unused2, long unused3, long unused4);
@@ -225,10 +227,9 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			g_sampling_settings.blend_method = _animation_blend_method_blend;
 			g_sampling_settings.blend_weight = weight;
 		}
-#if GAME_BUILD /* A direct write has no place for a second sample (see "Two frames"). A blend by 1 gives the pose. */
-		else if (blend_frames)
-			g_sampling_settings.blend_method = _animation_blend_method_blend;
-#endif
+		// A direct write has no place for a second sample (see "Two frames"). A blend by 1 gives the pose.
+		PORT_SET_IF(blend_frames && g_sampling_settings.blend_method == _animation_blend_method_write,
+			g_sampling_settings.blend_method, _animation_blend_method_blend);
 
 		/* The bit flags follow the animated data: one bit vector of whole dwords each for rotation,
 		   translation and scale, first those of the static data, then those of the animated data. */
@@ -470,11 +471,7 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 		movaps xmm4, xmm0
 		shufps xmm4, xmm4, 0x11
 		addps xmm0, xmm4
-#if GAME_BUILD && defined(PORT_RSQRTPS_XMM0) /* the PC version's own routine for this instruction */
-		PORT_RSQRTPS_XMM0
-#else
-		rsqrtps xmm0, xmm0
-#endif
+		ESTIMATE_INVERSE_ROOTS_XMM0
 		mulps xmm1, xmm0
 		movaps [eax], xmm1
 	}
@@ -1170,11 +1167,7 @@ __forceinline void quaternion_blend(quaternionf *destination, quaternionf const 
 		movaps xmm7, xmm0
 		shufps xmm7, xmm7, 0x55
 		addss xmm0, xmm7
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0) /* the PC version's own routine for this instruction */
-		PORT_RSQRTSS_XMM0
-#else
-		rsqrtss xmm0, xmm0
-#endif
+		ESTIMATE_INVERSE_ROOT_XMM0
 		shufps xmm0, xmm0, 0
 		mulps xmm2, xmm0
 		mov eax, destination

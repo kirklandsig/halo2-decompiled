@@ -69,13 +69,10 @@
 #include "props.h"
 #include "ai_team_sides.h"
 #include "bit_vector.h"
+#include "port_differences.h"
+#include "campaign_players.h"
 
-#if GAME_BUILD
-s_ai_player_records g_ai_player_records;
-s_ai_player *g_extra_ai_player_records;
-#else
-s_ai_player *g_ai_player_records;
-#endif
+AI_PLAYER_RECORDS g_ai_player_records;
 
 enum e_dialogue_threat_level
 {
@@ -138,11 +135,7 @@ inline void ai_players_reset(void)
 {
 	long i;
 
-#if GAME_BUILD // Clear all slots, including players who may join later.
-	for (i = 0; i < MAXIMUM_CAMPAIGN_PLAYERS; i++)
-#else
-	for (i = 0; i < MAXIMUM_AI_PLAYERS; i++)
-#endif
+	for (i = 0; i < MAXIMUM_CAMPAIGN_PLAYERS; i++) // the slots of players who may join later, too
 	{
 		g_ai_player_records[i].player_index = NONE;
 		g_ai_player_records[i].unit_index = NONE;
@@ -491,14 +484,8 @@ void actor_storage_initialize(void)
 void ai_allocate_game_state(void)
 {
 	g_ai_shared_state = (s_ai_globals *)game_state_reserve_block("ai globals", NULL, sizeof(s_ai_globals));
-#if GAME_BUILD
-	// Extra players use the end of saved memory so the original blocks keep their offsets.
-	g_ai_player_records.first_two = (s_ai_player *)game_state_reserve_block(
-		"ai players", NULL, k_ai_player_slot_count * sizeof(s_ai_player));
-	g_extra_ai_player_records = (s_ai_player *)(g_game_state_globals.base_address + k_game_state_cpu_bytes) - k_ai_player_slot_count;
-#else
-	g_ai_player_records = (s_ai_player *)game_state_reserve_block("ai players", NULL, MAXIMUM_AI_PLAYERS * sizeof(s_ai_player));
-#endif
+	g_ai_player_records = (s_ai_player *)game_state_reserve_block("ai players", NULL, k_ai_player_slot_count * sizeof(s_ai_player));
+	PORT_ONLY(campaign_reserve_extra_ai_players();)
 	ai_globals_clear();
 	actor_storage_initialize();
 	swarm_storage_initialize();
@@ -1441,13 +1428,8 @@ bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f con
 {
 	bool result = true;
 	long blocker = NONE;
-#if GAME_BUILD
-	// The collector appends players even when the other bipeds fill the array.
-	s_ai_capsule_view capsules[k_maximum_friendly_fire_capsules + MAXIMUM_CAMPAIGN_PLAYERS];
-#else
-	// As in the original, players added after the other bipeds can run past the end of this array.
-	s_ai_capsule_view capsules[k_maximum_friendly_fire_capsules];
-#endif
+	// The collector appends players even when the other bipeds fill the array. On the console they run past its end.
+	s_ai_capsule_view capsules[k_maximum_friendly_fire_capsules PORT_ONLY(+ MAXIMUM_CAMPAIGN_PLAYERS)];
 	short count = ai_collect_friendly_fire_capsules(actor_index, k_maximum_friendly_fire_capsules, capsules);
 	for (short i = 0; i < count; i++)
 	{

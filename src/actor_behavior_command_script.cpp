@@ -10,6 +10,7 @@
 #include "actor_behavior.h"
 #include "command_scripts.h"
 #include "props.h"
+#include "port_differences.h"
 
 enum
 {
@@ -65,15 +66,10 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 			(g_actor_behavior_allowed_types[type >> k_behavior_type_word_shift] &
 				(1 << (type & k_behavior_type_bit_mask))) && child->state == _slot_running &&
-#if GAME_BUILD
-			/* Pass the whole address so the child evaluator can fill in the candidate slot. */
-			g_actor_behavior_handler_table[type]->evaluate_argument(actor_index, child, candidate_slot) ==
-				g_actor_behavior_result_continue)
-#else
-			/* The original call reads just the first byte of the address as a bool. */
-			g_actor_behavior_handler_table[type]->evaluate(actor_index, child, *(bool *)&candidate_slot) ==
-				g_actor_behavior_result_continue)
-#endif
+			/* The child evaluator fills in the candidate slot. The original passes just the first byte of its address,
+			   as a bool. */
+			g_actor_behavior_handler_table[type]->PORT_OR_CONSOLE(evaluate_argument, evaluate)(actor_index, child,
+				PORT_OR_CONSOLE(candidate_slot, *(bool *)&candidate_slot)) == g_actor_behavior_result_continue)
 		{
 			result = g_actor_behavior_result_continue;
 		}

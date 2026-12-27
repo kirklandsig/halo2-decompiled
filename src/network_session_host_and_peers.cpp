@@ -43,6 +43,8 @@
 #include "network_session_host_choice.h"
 #include "party_and_match_sessions.h"
 #include "network_lifecycle.h"
+#include "join_request_sender.h"
+#include "port_differences.h"
 
 // Placeholder until the host chooses a seed for the game.
 #define k_session_initial_random_seed 0xdeadbeef
@@ -3820,13 +3822,7 @@ bool __stdcall network_session_handle_join_request(c_network_game_session *sessi
 {
 	s_session_join_request request;
 	memcpy(&request, &((const s_network_message_join_request *)message)->request, sizeof(request));
-#if GAME_BUILD
-	// The request must come from the machine that it names, since a machine asks for itself alone.
-	XNADDR sender;
-	if (!transport_security_resolve_address(address, session->uses_local_addresses, NULL, NULL, NULL, &sender) ||
-		memcmp(&sender, &request.member_identity, sizeof(sender)) != 0)
-		return true;
-#endif
+	PORT_RETURN_IF(!join_request_names_its_sender(&request, address, session->uses_local_addresses), true);
 	long reason = network_session_evaluate_join_request(session, &request);
 	if (reason == _join_refusal_none && session->listener)
 		session->listener->session_client_receive_join_request(address, &request);
@@ -4579,11 +4575,8 @@ bool __stdcall network_session_handle_election(c_network_game_session *session,
 	// A new election starts with this machine's proposal.
 	if (compare_proposals)
 	{
-#if GAME_BUILD // Only a member's proposal starts one. An unknown machine gets its refusal all the same.
-		if (session->state != _network_session_state_election && sender != NONE)
-#else
-		if (session->state != _network_session_state_election)
-#endif
+		// On the console a stranger's proposal starts one too. It gets its refusal all the same.
+		if (session->state != _network_session_state_election PORT_AND(sender != NONE))
 			network_session_enter_state_election(session);
 		if (sender == NONE || sender == session->local_member_index)
 		{

@@ -2,6 +2,7 @@
 // A transform shape copies its placement from the description and retains the child for later queries.
 
 #include "havok_transform_shape.h"
+#include "havok_shape_method_bodies.h"
 
 // @retail 0x2dec70
 c_havok_transform_shape::c_havok_transform_shape(s_havok_transform_shape_input const &info) : c_havok_shape_base(info)
@@ -13,3 +14,5 @@ c_havok_transform_shape::c_havok_transform_shape(s_havok_transform_shape_input c
 	child = info.child;
 	child->reference_count++;
 }
+
+DEFINE_HAVOK_TRANSFORM_SHAPE_METHODS(c_havok_transform_shape)

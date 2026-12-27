@@ -74,7 +74,7 @@ void __fastcall light_samples_update(void);
 /* Caches light in each node's coordinates and returns true even when it skips the object.
    Each region uses up to two nodes. section_indices selects a section for each region at this
    detail level. The center is unused. A full table (24 objects) skips new objects and returns true.
-   A repeat object normally keeps its entry and returns true. In GAME_BUILD with full detail in
+   A repeat object normally keeps its entry and returns true. In the PC version with full detail in
    split screen, a change of detail level discards the old entry and lights the object again.
    Only a failed render memory allocation returns false. */
 bool __stdcall light_transfer_light_object(

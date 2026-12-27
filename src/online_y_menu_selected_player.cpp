@@ -38,6 +38,7 @@
 #include "localized_definition_text.h"
 #include "screen_ids.h"
 #include "game_time_conversion.h"
+#include "window_manager_variables.h"
 
 void qos_release(long handle);
 
@@ -480,9 +481,6 @@ void y_menu_show_friend_title(XONLINE_FRIEND const *friend_, c_widget *screen)
 #include "network_qos.h"
 #include "session_search_results.h"
 #include "online_clan_name_cache.h"
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
 
 /* Shows the player's name, with the clan's name when it is known, and the detail rows. The details come in
    two steps: the task finds the friend's session, then a probe of its host (qos_handle) brings the
@@ -727,9 +725,6 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 	}
 }
 
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
 long online_match_session_find(XNKID const *session_id);
 
 // Displays one detail and advances to the next free row.

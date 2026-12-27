@@ -46,6 +46,7 @@
 #include "bitstream_reading_and_writing.h"
 #include "simulation_position_encoding.h"
 #include "value_limits.h"
+#include "port_differences.h"
 
 // The creation mask selects which pending updates may accompany unit creation. The sizes in bits are those of the
 // creation data and of the smallest update with each group of fields, presence bits included.
@@ -966,11 +967,8 @@ bool c_unit_board_vehicle_event_definition::apply(long entity_count, long const 
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
-#if GAME_BUILD /* The message can name any object here. The other vehicle events look at its type. */
-	if (unit_index != NONE && ((1 << TYPED_OBJECT_HEADER(unit_index)->type) & k_object_unit_mask))
-#else
-	if (unit_index != NONE)
-#endif
+	// The message can name any object here. The other vehicle events look at its type.
+	if (unit_index != NONE PORT_AND((1 << TYPED_OBJECT_HEADER(unit_index)->type) & k_object_unit_mask))
 	{
 		s_unit_record *unit = UNIT_OBJECT(unit_index);
 		long vehicle_index = simulation_entity_get_object(entities[1]);
@@ -1566,15 +1564,13 @@ void c_breakable_surface_group_entity_definition::write_creation_data(long data_
 }
 
 // Reads the new group number and returns true if the stream contains the whole number and it is not NONE.
-// GAME_BUILD also requires a group number from 0 through 7.
+// The PC version also requires a group number from 0 through 7.
 // @retail 0x9ceb0
 bool c_breakable_surface_group_entity_definition::read_creation_data(long data_size, short *group_index, s_bitstream *stream)
 {
 	bitstream_read_buffer(stream, group_index, k_surface_group_index_bits);
-#if GAME_BUILD /* The loops in collect_state_changes and apply_update let some surface numbers below zero through. */
-	if (*group_index < 0 || *group_index >= k_surface_group_count)
-		return false;
-#endif
+	// The loops in collect_state_changes and apply_update let some surface numbers below zero through.
+	PORT_RETURN_IF(*group_index < 0 || *group_index >= k_surface_group_count, false);
 	if (stream->bit_position <= stream->size_in_bytes * CHAR_BIT && *group_index != NONE)
 		return true;
 	return false;

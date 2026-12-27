@@ -21,6 +21,7 @@
 #include "matrix_products.h"
 #include "vector_basis_and_quaternion.h"
 #include "sound_level_constants.h"
+#include "estimate_instructions.h"
 
 enum
 {
@@ -421,12 +422,7 @@ void __stdcall matrix4x3_from_orientation(
 		movss dword ptr [ecx + 0x24], xmm0
 		jmp done
 	big:
-#if GAME_BUILD && defined(PORT_RCPSS_XMM1_XMM0)
-		/* The PC build can use its own reciprocal estimate for consistency across processors. */
-		PORT_RCPSS_XMM1_XMM0
-#else
-		rcpss xmm1, xmm0
-#endif
+		ESTIMATE_INVERSE_XMM1_XMM0
 		/* Refine the reciprocal with one Newton-Raphson step and double it to 2 / norm_squared. */
 		mulss xmm0, xmm1
 		mulss xmm0, xmm1

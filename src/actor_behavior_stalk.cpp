@@ -14,6 +14,7 @@
 #include "actor_threat_assessment.h"
 #include "object_queries.h"
 #include "actor_props.h"
+#include "port_differences.h"
 
 enum
 {
@@ -143,11 +144,7 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 	{
 		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)target);
 		s_prop_view_fields *view = prop_node_view(target);
-#if GAME_BUILD
-		// A visible target can still have no attention rating.
-		if (!view)
-			return 0;
-#endif
+		PORT_RETURN_IF(!view, 0); // a visible target can still have no attention rating
 		vector3f velocity;
 		object_root_read_velocities(target->object_index, &velocity, NULL);
 		if (!(target->distance > k_stalk_minimum_distance &&

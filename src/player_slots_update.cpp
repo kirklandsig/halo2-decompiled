@@ -18,10 +18,7 @@
 #include "online_teams.h"
 #include "online_clan_name_cache.h"
 #include "session_local_users.h"
-
-#if !GAME_BUILD // The PC build reads the time from the window manager in globals.h.
-extern dword g_window_manager_time_ms;
-#endif
+#include "window_manager_variables.h"
 
 // The online lookups write XONLINE_TEAM and XONLINE_TEAM_MEMBER directly into the slot.
 // s_player_slot_view in player_slots.h uses the menu's views of those records.

@@ -32,9 +32,7 @@
 #include "vector3d_compression.h"
 #include "sound_play_requests.h"
 #include "color_packing.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "level_limits.h"
 
 enum
 {
@@ -102,22 +100,6 @@ void liquid_noise_randomize(s_liquid_arc_noise *arc_noise)
 	arc_noise->time_offsets[_liquid_noise_opacity_offset] = random_next_real(seed, NULL, 0);
 }
 
-#if GAME_BUILD
-/* Returns how often the four segments of an arc are halved. Six times make the 256 segments that the arrays hold. The
-   console takes the level's number unchecked. The PC version keeps it between 0 and 6. */
-static long liquid_get_arc_exponent(long exponent)
-{
-	enum { k_liquid_maximum_exponent = 6 };
-
-	if (exponent > k_liquid_maximum_exponent)
-	{
-		port_game_note("this level has a liquid with arcs of more than 256 segments: they are drawn with 256");
-		return k_liquid_maximum_exponent;
-	}
-	return exponent < 0 ? 0 : exponent;
-}
-#endif
-
 s_liquid_arc_noise g_liquid_shared_noise;
 bool g_liquid_shared_noise_randomized;
 
@@ -134,11 +116,7 @@ static __forceinline void liquid_clock_advance(real *time_offset, real elapsed)
 // @retail 0x507e0
 void __stdcall liquid_noise_advance(s_liquid_arc_noise *arc_noise, const s_liquid_arc *arc, real elapsed)
 {
-#if GAME_BUILD
-	long level_count = liquid_get_arc_exponent(arc->subdivision_exponent) + k_liquid_noise_base_level_count;
-#else
-	long level_count = arc->subdivision_exponent + k_liquid_noise_base_level_count;
-#endif
+	long level_count = LIQUID_ARC_EXPONENT(arc) + k_liquid_noise_base_level_count;
 	if (!arc_noise)
 	{
 		arc_noise = &g_liquid_shared_noise;
@@ -249,11 +227,7 @@ void __stdcall liquid_draw(void *payload_data)
 	long sound_tags[k_material_effect_tag_pair_count];
 	long effect_tags[k_material_effect_tag_pair_count];
 
-#if GAME_BUILD
-	for (long arc_index = 0; arc_index < liquid_get_arc_count(definition); arc_index++)
-#else
-	for (long arc_index = 0; arc_index < definition->arc_count; arc_index++)
-#endif
+	for (long arc_index = 0; arc_index < LIQUID_ARC_COUNT(definition); arc_index++)
 	{
 		s_liquid_arc *arc = &definition->arc_list[arc_index];
 		if (arc->strip_count > 0 && arc->copies > 0)
@@ -438,14 +412,8 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_noise_basis *basis, real amplitude, s_noise_point *points)
 {
 	// Choose the subdivision level and clear the accumulated displacement and weights.
-#if GAME_BUILD
-	long exponent = liquid_get_arc_exponent(arc->subdivision_exponent);
-	if (reduced)
-		exponent = LIQUID_MAX(exponent - k_liquid_reduced_detail_level_drop, 0);
-#else
-	long exponent = reduced ? LIQUID_MAX(arc->subdivision_exponent - k_liquid_reduced_detail_level_drop, 0) :
-		arc->subdivision_exponent;
-#endif
+	long exponent = reduced ? LIQUID_MAX(LIQUID_ARC_EXPONENT(arc) - k_liquid_reduced_detail_level_drop, 0) :
+		LIQUID_ARC_EXPONENT(arc);
 	long count = (k_liquid_base_segment_count << exponent) + 1;
 	long level_count = exponent + k_liquid_noise_base_level_count;
 	real point_step = 1.0f / (real)(count - 1);

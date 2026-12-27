@@ -43,6 +43,7 @@
 #include "matrix_products.h"
 #include "game_loop.h"
 #include "local_players.h"
+#include "port_differences.h"
 
 enum
 {
@@ -802,6 +803,15 @@ static inline real camera_shake_random_fraction(dword *seed)
 	return (real)(_random(seed, 0, 0) * (1.f / 65535.f));
 }
 
+/* A number from -1 to 1 for one axis of a shake. In the PC version the caller has drawn it, for three axes at once. */
+#define SHAKE_FRACTION PORT_OR_CONSOLE(shake, (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f))
+PORT_ONLY(static inline real camera_shake_draw_shared_fraction(dword *seed)
+{
+	_random(seed, 0, 0);
+	_random(seed, 0, 0);
+	return camera_shake_random_fraction(seed) * 2.0f - 1.0f;
+})
+
 static inline void point3f_set_coordinates(point3f *point, real x, real y, real z)
 {
 	point->z = z;
@@ -875,35 +885,20 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 		}
 		s_random_globals *random = g_random_seeds;
 		g_rumble_state->shake_scale = amount;
-#if GAME_BUILD
-		/* The original draws three random numbers before it reads any of them, so the three angles share the
-		   last one, and so do the three offsets. The PC version keeps that; the code below would give each
-		   axis a number of its own when built for the PC. */
-		_random(&random->seed, 0, 0);
-		_random(&random->seed, 0, 0);
-		real shake = camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f;
-		matrix4x3_from_euler_angles(shake * camera_effects->shake_angles[0] * amount,
-			shake * camera_effects->shake_angles[1] * amount,
-			shake * camera_effects->shake_angles[2] * amount, &transform);
-		point3f pos_offset;
-		_random(&random->seed, 0, 0);
-		_random(&random->seed, 0, 0);
-		shake = camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f;
-		point3f_set_coordinates(&pos_offset, shake * camera_effects->shake_distance.y * amount,
-			shake * camera_effects->shake_distance.x * amount,
-			shake * camera_effects->shake_distance.z * amount);
-#else
+		// The original draws three random numbers before it reads any of them, so the three angles share the last one, and
+		// so do the three offsets. Another compiler would give each axis a number of its own.
+		PORT_ONLY(real shake = camera_shake_draw_shared_fraction(&random->seed);)
 		matrix4x3_from_euler_angles(
-			(camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_angles[0] * amount,
-			(camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_angles[1] * amount,
-			(camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_angles[2] * amount,
+			SHAKE_FRACTION * camera_effects->shake_angles[0] * amount,
+			SHAKE_FRACTION * camera_effects->shake_angles[1] * amount,
+			SHAKE_FRACTION * camera_effects->shake_angles[2] * amount,
 				&transform);
 		point3f pos_offset;
+		PORT_SET(shake, camera_shake_draw_shared_fraction(&random->seed));
 		point3f_set_coordinates(&pos_offset,
-			(camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_distance.y * amount,
-			(camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_distance.x * amount,
-			(camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_distance.z * amount);
-#endif
+			SHAKE_FRACTION * camera_effects->shake_distance.y * amount,
+			SHAKE_FRACTION * camera_effects->shake_distance.x * amount,
+			SHAKE_FRACTION * camera_effects->shake_distance.z * amount);
 		real_point3d_set(&transform.position, pos_offset.x, pos_offset.y, pos_offset.z);
 		matrix4x3_concatenate(matrix, &transform, matrix);
 	}

@@ -35,6 +35,7 @@
 #include "mp_pause_game.h"
 #include "game_loop.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 /* A window is in use while it has a current or queued screen. */
 #define WINDOW_IN_USE(window) window_channel_has_screen(window)
@@ -402,10 +403,6 @@ bool window_manager_main_menu_focused(void)
 	}
 	return result;
 }
-
-#if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
-extern dword g_window_manager_time_ms;
-#endif
 
 enum { k_menu_focus_lost_milliseconds = 200 };
 

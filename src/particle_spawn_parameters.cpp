@@ -12,6 +12,7 @@
 #include "normalize3d.h"
 #include "particle_spawn_parameters.h"
 #include "random_numbers.h"
+#include "estimate_instructions.h"
 
 #define k_shortest_particle_lifetime 0.01f /* seconds */
 #define k_minimum_particle_speed 0.0001f
@@ -23,11 +24,7 @@ PRIVATE __forceinline real particle_inverse_sqrt(real squared)
 	real inverse;
 	__asm
 	{
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM) /* the PC version's own routine for this instruction */
-		PORT_RSQRTSS_XMM0_FROM(squared)
-#else
-		rsqrtss xmm0, squared
-#endif
+		ESTIMATE_INVERSE_ROOT_XMM0_FROM(squared)
 		movss inverse, xmm0
 	}
 	return inverse;

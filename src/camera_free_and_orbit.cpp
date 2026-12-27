@@ -28,15 +28,9 @@
 
 PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state const *state, vector3f *direction)
 {
-#if GAME_BUILD
-	double cosine = cos(state->pitch); /* kept as a double, as the original's float unit does not round it */
-	direction->i = (real)(cos(state->yaw) * cosine);
-	direction->j = (real)(sin(state->yaw) * cosine);
-#else
 	real cosine = (real)cos(state->pitch);
 	direction->i = (real)cos(state->yaw) * cosine;
 	direction->j = (real)sin(state->yaw) * cosine;
-#endif
 	direction->k = (real)sin(state->pitch);
 }
 

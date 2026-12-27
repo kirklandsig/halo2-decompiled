@@ -115,6 +115,8 @@
 #include "visible_geometry_parts.h"
 #include "render_single_views.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
+#include "port_differences.h"
 
 c_ui_screen *__stdcall level_select_screen_load_campaign(s_screen_parameters *parameters);
 c_ui_screen *__stdcall level_select_screen_load_squad(s_screen_parameters *parameters);
@@ -3386,15 +3388,10 @@ void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long in
 			{
 				word *name = (word *)L"";
 
-#if GAME_BUILD
-				// The text widget copies the name below both branches.
-				word hopper_name[k_matchmaking_hopper_name_length];
-#endif
+				PORT_ONLY(word hopper_name[k_matchmaking_hopper_name_length];) // the text widget copies the name below both branches
 				if (item->is_hopper)
 				{
-#if !GAME_BUILD
-					word hopper_name[k_matchmaking_hopper_name_length];
-#endif
+					CONSOLE_ONLY(word hopper_name[k_matchmaking_hopper_name_length];)
 
 					if (matchmaking_hopper_get_name(item->index, hopper_name))
 					{
@@ -6203,10 +6200,6 @@ void c_emblem_widget::render(long screen_rect_address)
 			definition->bitmap_index, definition->shader_tag_index);
 	}
 }
-
-#if !GAME_BUILD // The PC build reads the clock in milliseconds from the window manager.
-extern dword g_window_manager_time_ms;
-#endif
 
 #define k_slowest_animated_image 0.001f
 

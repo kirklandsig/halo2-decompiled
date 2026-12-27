@@ -5,10 +5,8 @@
 #include <xmmintrin.h>
 #include "havok_collection_swapped_cast.h"
 #include "havok_collection_queries.h"
-
-#if GAME_BUILD // the PC version passes hits on through this collector
-#include "havok_flip_collectors.h"
-#endif
+#include "havok_flip_forwarding.h"
+#include "port_differences.h"
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_collection_cast_lanes] =
 {
@@ -48,15 +46,7 @@ class c_havok_cast_flip_collector : public c_havok_cast_nearest_base
 public:
 	c_havok_cast_flip_collector(__m128 const &direction, void *target) : direction(direction), target(target) {}
 	virtual ~c_havok_cast_flip_collector() {}
-#if GAME_BUILD
-	/* Moves the hit back into the original cast's frame, reverses the normal and forwards the hit
-	   with the bodies swapped back. The queries call this slot for every hit, so the PC version
-	   needs it. In the original's table it is c_havok_flip_cast_collector::add. */
-	virtual void add_hit(void const *hit)
-	{
-		((c_havok_flip_cast_collector *)(void *)this)->c_havok_flip_cast_collector::add((s_havok_collision_point const *)hit);
-	}
-#endif
+	PORT_ONLY(virtual void add_hit(void const *hit) { HAVOK_FORWARD_FLIPPED_SWEEP_HIT(hit) })
 
 	__m128 direction;
 	void *target;

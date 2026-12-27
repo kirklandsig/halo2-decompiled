@@ -6,6 +6,7 @@
 #include <xmmintrin.h>
 #include "real_math_types.h"
 #include "havok_growable_array.h"
+#include "havok_tree_commands.h"
 
 enum { k_havok_maximum_plane_groups = 8 };
 
@@ -40,11 +41,7 @@ void __cdecl havok_tree_collect_in_sphere(
 struct s_havok_tree_position
 {
 	long offset;
-#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
-	long values[4];
-#else
-	long values[1];
-#endif
+	long values[HAVOK_TREE_VALUE_SLOTS];
 };
 
 HAVOK_GROWABLE_ARRAY(s_havok_tree_leaf_offsets, long);

@@ -14,9 +14,7 @@
 #include "session_options.h"
 #include "game_loop.h"
 #include "ai_team_sides.h"
-#if GAME_BUILD // how many players a campaign on one screen takes
 #include "campaign_players.h"
-#endif
 
 enum
 {
@@ -136,11 +134,7 @@ bool __stdcall session_options_are_valid(const s_game_options *options)
 				options->selected_difficulty < _game_difficulty_legendary + 1;
 			if (options->is_cooperative)
 			{
-#if GAME_BUILD /* three or four on one screen, where the player asks for them */
-				valid = valid && player_count > 1 && player_count <= port_campaign_players();
-#else
-				valid = valid && player_count > 1 && player_count <= k_console_campaign_player_limit;
-#endif
+				valid = valid && player_count > 1 && player_count <= CAMPAIGN_PLAYER_LIMIT;
 			}
 			else
 			{

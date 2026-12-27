@@ -31,6 +31,7 @@
 #include "record_pool.h"
 #include "cutscene_points.h"
 #include "trigger_volumes.h"
+#include "port_differences.h"
 
 #define k_vehicle_regroup_lift 1.0f
 
@@ -211,22 +212,16 @@ void players_relocate_after_bsp_load()
 			bool have_alternate = false;
 			point3f destination, alternate;
 			// Each supplied flag must be clear. The collision test reads only the point at the start of a ray.
-			// The console retries the same point unchanged.
+			// The console tests a point inside solid ground for ever. In the PC version it counts as no flag.
+#define FLAG_IS_IN_SOLID_GROUND(point) \
+	collision_point_is_inside_solid(k_collision_level_geometry_mask, (s_vehicle_ray const *)&point, NONE, NONE)
 			short regroup_flag = record->regroup_flag_index;
 			if (regroup_flag != NONE)
 			{
 				s_cutscene_flag *flag = &scenario->cutscene_flags[regroup_flag];
 				point3f point = flag->position;
-#if GAME_BUILD /* The console's code tests a flag inside solid ground for ever. Here it counts as no flag. */
-				have_destination = !collision_point_is_inside_solid(k_collision_level_geometry_mask,
-					(s_vehicle_ray const *)&point, NONE, NONE);
-#else
-				while (collision_point_is_inside_solid(k_collision_level_geometry_mask,
-					(s_vehicle_ray const *)&point, NONE, NONE))
-				{
-				}
-				have_destination = true;
-#endif
+				CONSOLE_ONLY(while (FLAG_IS_IN_SOLID_GROUND(point)) {})
+				have_destination = PORT_OR_CONSOLE(!FLAG_IS_IN_SOLID_GROUND(point), true);
 				destination = point;
 			}
 			short alternate_flag = record->alternate_flag_index;
@@ -234,16 +229,8 @@ void players_relocate_after_bsp_load()
 			{
 				s_cutscene_flag *flag = &scenario->cutscene_flags[alternate_flag];
 				point3f point = flag->position;
-#if GAME_BUILD
-				have_alternate = !collision_point_is_inside_solid(k_collision_level_geometry_mask,
-					(s_vehicle_ray const *)&point, NONE, NONE);
-#else
-				while (collision_point_is_inside_solid(k_collision_level_geometry_mask,
-					(s_vehicle_ray const *)&point, NONE, NONE))
-				{
-				}
-				have_alternate = true;
-#endif
+				CONSOLE_ONLY(while (FLAG_IS_IN_SOLID_GROUND(point)) {})
+				have_alternate = PORT_OR_CONSOLE(!FLAG_IS_IN_SOLID_GROUND(point), true);
 				alternate = point;
 				alternate.z += k_vehicle_regroup_lift;
 			}

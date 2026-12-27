@@ -26,15 +26,15 @@
 #include "render_filters_and_visibility.h"
 #include "render_targets.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
+#include "port_differences.h"
 
-// The port reads these fields through the window manager in globals.h.
-#if !GAME_BUILD
-char g_window_manager_shell_mode;
-extern dword g_window_manager_time_ms;
-real g_window_manager_near_depth;
-real g_window_manager_reference_depth;
-real g_window_manager_far_depth;
-#endif
+// In the PC version these are fields of the window manager (window_manager_variables.h).
+CONSOLE_ONLY(char g_window_manager_shell_mode;)
+CONSOLE_ONLY(real g_window_manager_near_depth;)
+CONSOLE_ONLY(real g_window_manager_reference_depth;)
+CONSOLE_ONLY(real g_window_manager_far_depth;)
+CHECK_WINDOW_MANAGER_VARIABLES
 
 __declspec(noinline) void window_channel_blur_background(real fade);
 void window_channel_load_menu_background(c_window_channel *channel);

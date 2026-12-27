@@ -23,6 +23,8 @@
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "vector_basis_and_quaternion.h"
+#include "port_differences.h"
+#include "float_rounding.h"
 
 enum
 {
@@ -157,20 +159,24 @@ PRIVATE inline void write_aim_strength(s_bitstream *stream, real strength)
 	bitstream_write_number(stream, quantized, k_aim_strength_bits);
 }
 
+/* Two zero strengths say that the target is only tracked. Weak help from a gamepad would round to the same signal, so it is
+   not sent. */
+PORT_ONLY(static bool aim_target_is_sent(s_aim_target_result const *state)
+{
+	bool is_tracked = state->primary_strength == 0.0f && state->secondary_strength == 0.0f;
+
+	return state->entity_identifier != NONE && (is_tracked ||
+		PORT_ROUNDED(state->primary_strength * k_aim_strength_scale) > k_aim_half_step ||
+		PORT_ROUNDED(state->secondary_strength * k_aim_strength_scale) > k_aim_half_step);
+})
+
 // Writes the optional aim target and its strengths to the stream. The console sends targets with positive
 // strength. On PC two zero strengths mean tracking only.
 // @retail 0xab5e0
 void simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream)
 {
-#if GAME_BUILD
-	// Omit weak gamepad assistance that would round to the tracking signal.
-	bool tracking = state->primary_strength == 0.0f && state->secondary_strength == 0.0f;
-	if (state->entity_identifier != NONE && (tracking ||
-		PORT_ROUNDED(state->primary_strength * k_aim_strength_scale) > k_aim_half_step ||
-		PORT_ROUNDED(state->secondary_strength * k_aim_strength_scale) > k_aim_half_step))
-#else
-	if ((state->primary_strength > 0.0f || state->secondary_strength > 0.0f) && state->entity_identifier != NONE)
-#endif
+	if (PORT_OR_CONSOLE(aim_target_is_sent(state),
+		(state->primary_strength > 0.0f || state->secondary_strength > 0.0f) && state->entity_identifier != NONE))
 	{
 		stream_write_bit(stream, true);
 		real primary = state->primary_strength > 0.0f ? state->primary_strength : 0.0f;

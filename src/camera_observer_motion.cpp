@@ -1122,24 +1122,6 @@ struct s_portal_projection_cache
    g_real_math_empty_bounds3d (frustum_projection.cpp) all six. */
 s_bounds3d g_math_empty_bounds;
 box2f *g_real_math_empty_bounds2d = (box2f *)&g_math_empty_bounds;
-#if GAME_BUILD
-/* The bounds are zero until the program starts, which sets every minimum to the largest number and every
-   maximum to the lowest, so that the first point added sets both. */
-extern real const g_real_math_lowest_float, g_real_math_highest_float;
-struct c_empty_bounds_initializer
-{
-	c_empty_bounds_initializer()
-	{
-		g_math_empty_bounds.x0 = g_real_math_highest_float;
-		g_math_empty_bounds.x1 = g_real_math_lowest_float;
-		g_math_empty_bounds.y0 = g_real_math_highest_float;
-		g_math_empty_bounds.y1 = g_real_math_lowest_float;
-		g_math_empty_bounds.z0 = g_real_math_highest_float;
-		g_math_empty_bounds.z1 = g_real_math_lowest_float;
-	}
-};
-static c_empty_bounds_initializer initialize_empty_bounds;
-#endif
 
 CHECK_SIZE(s_visibility_window_outline, 0x18);
 CHECK_OFFSET(s_visibility_window, rect, 0xc);

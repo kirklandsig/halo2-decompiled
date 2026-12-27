@@ -62,9 +62,8 @@ CALLS = [
     ("lowest_bit", "bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, 0);"),
     ("lowest_bit_or_none", "mov ecx, -1 ; bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, -1);"),
     ("highest_bit", "bsr eax, $1 ; mov $2, eax", "$2 = x86_bsr($1, $2);"),
-    ("inverse_root", "PORT_RSQRTSS_XMM0_FROM($1) ; rsqrtss xmm0, $1 ; movss $2, xmm0", "x86_rsqrtss(&($2), x86_read($1));"),
-    ("inverse", "rcpss xmm0, $1 ; movss $2, xmm0", "x86_rcpss(&($2), x86_read($1));"),
-    ("inverse", "PORT_RCPSS_XMM0_FROM($1) ; movss $2, xmm0", "x86_rcpss(&($2), x86_read($1));"),
+    ("inverse_root", "ESTIMATE_INVERSE_ROOT_XMM0_FROM($1) ; movss $2, xmm0", "x86_rsqrtss(&($2), x86_read($1));"),
+    ("inverse", "ESTIMATE_INVERSE_XMM0_FROM($1) ; movss $2, xmm0", "x86_rcpss(&($2), x86_read($1));"),
     ("pack_alpha", "fld $1 ; fld $2 ; fmulp st(1), st(0) ; fistp $3 ; shl $3, 24",
      "$3 = x86_pack_alpha(x86_read($1), x86_read($2));"),
     ("pack_color3", "20 instructions, 563b6552", "$3 = x86_pack_color3f((float const *)($1), x86_read($2));"),
@@ -82,15 +81,14 @@ CALLS = [
     # a function without a frame of its own, whose first two pointers come in registers: the names are its parameters'
     ("transform_product", "69 instructions, f1c6965e",
      "x86_transform_product((float const *)($1), (float const *)($2), (float *)($3)); return (long)($3);"),
-    ("rotation_to_matrix", "75 instructions, 94b06308",
+    ("rotation_to_matrix", "74 instructions, be66625e",
      "x86_orientation_to_matrix((float const *)($1), x86_read($3), x86_read($5), (float *)($2));"),
-    ("rotation_between", "22 instructions, 789115c6",
+    ("rotation_between", "21 instructions, 6e89a633",
      "x86_rotation_between((float const *)($1), (float const *)($2), x86_read($3), (float *)($4));"),
-    ("rotation_load", "23 instructions, e80a418e", "x86_rotation_load($1, (float *)($2));"),
-    ("rotation_load_macro", "22 instructions, 68238e1f", "x86_rotation_load($1, (float *)($2));"),
-    ("rotation_blend_macro", "39 instructions, ef6af73f",
+    ("rotation_load", "22 instructions, d02c8847", "x86_rotation_load($1, (float *)($2));"),
+    ("rotation_blend_macro", "39 instructions, 6aeeccf9",
      "x86_rotation_blend($1, $2, x86_read($4), x86_read($5), (float *)($3));"),
-    ("rotation_blend_shorter", "32 instructions, f61d2e75",
+    ("rotation_blend_shorter", "31 instructions, 9dd69b46",
      "x86_rotation_blend_shorter((float *)($1), (float const *)($2), x86_read($3));"),
     ("rotation_product", "25 instructions, 6b541f20",
      "x86_rotation_product((float const *)($1), (float const *)($2), (float *)($4));"),
@@ -186,7 +184,7 @@ OPERAND = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|\d\w*")
 
 def numbered(instructions):
     """(the block as CALLS has it, its names in their order). A macro of the source's own that stands for an
-    instruction is MACRO. The port's (port/compat/msvc.h) keep their names"""
+    instruction is MACRO. The estimates of an inverse (include/estimate_instructions.h) keep their names"""
     names, lines = [], []
 
     def number(m):
@@ -202,7 +200,7 @@ def numbered(instructions):
     for line in instructions:
         m = re.match(r"(\w+)(?![\w:])(.*)$", line)
         first, others = m.groups() if m else ("", line)
-        if first[:1].isupper() and not first.startswith("PORT_"):
+        if first[:1].isupper() and not first.startswith("ESTIMATE_"):
             first = "MACRO"
         lines.append(re.sub(r"\bst\b(?!\()", "st(0)", first + OPERAND.sub(number, others)))
     text = " ; ".join(lines)

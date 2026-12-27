@@ -54,6 +54,22 @@ inline void send_shot_target(long player_index, s_object_aim_target *source, s_a
 		result->primary_strength = result->secondary_strength = 0.0f;
 }
 
+/* Takes a target whose two strengths are zero for one that serves only shots that track it. */
+inline void restore_tracking_target(s_object_aim_target *target)
+{
+	if (!target->primary_aim_strength && !target->secondary_aim_strength)
+	{
+		target->primary_aim_strength = 1.0f;
+		target->aim_flags |= k_aim_tracking_only;
+	}
+}
+
+#define SEND_SHOT_TARGET(player_index, source, result) send_shot_target(player_index, source, result)
+
+#else
+
+#define SEND_SHOT_TARGET(player_index, source, result) simulation_aim_target_to_entity(source, result)
+
 #endif
 
 #endif

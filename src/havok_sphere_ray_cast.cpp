@@ -8,9 +8,7 @@
 #include <xmmintrin.h>
 #include "havok_sphere_cast.h"
 #include "havok_dot_products.h"
-#if GAME_BUILD
 #include "float_rounding.h"
-#endif
 
 #define k_havok_ray_shift_radii_squared 100.0f
 
@@ -62,12 +60,7 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 	numerator += projection;
 	if (numerator >= length_squared || numerator < 0.0f)
 		return s_havok_sphere_cast_answer(false);
-#if GAME_BUILD
-	/* The original has stored numerator by now, and so rounded it. */
-	float fraction = PORT_ROUNDED(numerator) / length_squared;
-#else
-	float fraction = numerator / length_squared;
-#endif
+	float fraction = PORT_ROUNDED(numerator) / length_squared; // stored by now, and so rounded
 	hit->fraction = fraction;
 	__m128 scale = _mm_set_ps1(fraction);
 	__m128 point = _mm_add_ps(

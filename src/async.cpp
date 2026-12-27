@@ -7,6 +7,7 @@
 #include "async.h"
 #include "map_copy_signal.h"
 #include "sound_playback.h"
+#include "port_differences.h"
 #include <string.h>
 
 enum
@@ -224,10 +225,7 @@ void async_work_loop(void)
 		{
 			if (callback_result == _async_callback_complete && node->done)
 				*node->done = true;
-#if GAME_BUILD
-			if (node->category == _async_category_map_copy) // the loading screen may be waiting for the disk
-				port_copy_finished();
-#endif
+			PORT_ONLY(if (node->category == _async_category_map_copy) port_copy_finished();) // for the loading screen
 			async_task_unlink(node);
 			WaitForSingleObject(async_globals.free_list_mutex, INFINITE);
 			node->next = async_globals.free_list;

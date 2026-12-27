@@ -37,23 +37,12 @@ bool game_state_profile_read_header(long profile_index, void *header, long heade
 // Reads the whole saved game state and waits for completion. The port returns true only if the read
 // succeeds and the signature matches. The console returns no status. A signature mismatch leaves
 // the bytes already read in the destination.
-#if GAME_BUILD
-bool game_state_profile_read(long profile_index, void *state, long size)
-#else
 // @retail 0x124800
 void game_state_profile_read(long profile_index, void *state, long size)
-#endif
 {
 	s_saved_game_file_task_view task;
-#if GAME_BUILD
-	if (!saved_game_auxiliary_read_begin(profile_index, NULL, 0, state, size, &task))
-		return false;
-	async_wait_until_done(&task.done, true);
-	return task.succeeded;
-#else
 	if (saved_game_auxiliary_read_begin(profile_index, NULL, 0, state, size, &task))
 		async_wait_until_done(&task.done, true);
-#endif
 }
 
 // Writes a game state to a profile, waits and returns true if the write or reservation succeeds.

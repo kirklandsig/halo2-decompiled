@@ -1,4 +1,5 @@
 // Checks how the renderer turns a light's two angles into a direction by comparing each component with the console.
+// @only -O2: without optimization each sine and cosine is rounded before the product.
 
 #include "../../../src/render_lights_shadows_sky.cpp"
 #include "check.h"

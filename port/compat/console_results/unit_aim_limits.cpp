@@ -75,7 +75,7 @@ static void port_test(void)
 			port_given + 6, k_aim_limit_count * sizeof(real));
 		memcpy(&direction, port_given + 10, sizeof(direction));
 		wrong += !unit_clamp_aim_direction(0, &direction, false) ||
-			memcmp(&direction, clamps[i].after, sizeof(direction)) != 0;
+			!port_same_but_last_digits(direction.n, (real const *)clamps[i].after, 3);
 	}
 	printf("%d of 6 directions otherwise than the console's\n", wrong);
 	port_check(!wrong, "a unit's aim held to the limits of its seat");

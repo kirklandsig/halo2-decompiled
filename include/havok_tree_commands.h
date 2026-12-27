@@ -5,6 +5,8 @@
 #ifndef HAVOK_TREE_COMMANDS_H
 #define HAVOK_TREE_COMMANDS_H
 
+#include "port_differences.h"
+
 /* A cell spans 255 steps along an axis. Each split limit fits in one byte. To recover the limit,
    multiply the byte by the number of coordinates in the split. Subtract 255 for each coordinate
    that the split subtracts. For example, the limit for y - z is twice the byte minus 255. */
@@ -127,5 +129,9 @@ enum e_havok_tree_command
 	_havok_tree_command_set_value_32_slot_2 = 0x6a,
 	_havok_tree_command_set_value_32_slot_3 = 0x6b
 };
+
+/* The slots for those values in the state of a walk. The console has room for the first alone, so a command that names
+   another writes past it. */
+#define HAVOK_TREE_VALUE_SLOTS PORT_OR_CONSOLE(4, 1)
 
 #endif

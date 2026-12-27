@@ -1,4 +1,5 @@
 // Check the direction of fog given two angles. Compare each component with the console.
+// @only -O2: without optimization each sine and cosine is rounded before the product.
 
 #include "../../../src/cluster_sky_fog.cpp"
 #include "check.h"

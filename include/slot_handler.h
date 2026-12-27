@@ -28,6 +28,7 @@
 #include "x87_round.h"
 #include "ai_clumps.h"
 #include "layout_checks.h"
+#include "port_differences.h"
 
 /* Behavior types index the table of handlers and a set with one bit for each allowed type. */
 enum
@@ -63,11 +64,7 @@ typedef void (__stdcall *t_slot_list)(long actor_index, s_slot *slot, s_slot_tar
 
 /* The caller passes the new slot's address as the last argument of a choose callback.
    On PC a bool would preserve only one byte of the address that some evaluators need. */
-#if GAME_BUILD
-typedef long t_slot_choice_argument;
-#else
-typedef bool t_slot_choice_argument;
-#endif
+typedef PORT_OR_CONSOLE(long, bool) t_slot_choice_argument;
 typedef short (__stdcall *t_slot_choose)(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
 /* Stores two kinds of callbacks in the handler records. See the signatures used to call them

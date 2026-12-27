@@ -50,6 +50,7 @@
 #include "game_loop.h"
 #include "character_tag_accessors.h"
 #include "value_limits.h"
+#include "port_differences.h"
 
 enum
 {
@@ -2259,13 +2260,8 @@ void clump_update_prop_list(long clump_index)
 	while ((object = (s_slot_object_view *)object_advance_walk(&iterator)) != NULL)
 	{
 		short cluster = ((s_object_common_datum *)object)->location.cluster_index;
-#if GAME_BUILD
 		// For NONE the console reads the high bit of the iterator signature just before the mask.
-		// Include those objects explicitly on the PC.
-		if (cluster == NONE || clusters[cluster >> k_cluster_word_shift] & (1 << (cluster & k_cluster_bit_mask)))
-#else
-		if (clusters[cluster >> k_cluster_word_shift] & (1 << (cluster & k_cluster_bit_mask)))
-#endif
+		if (PORT_OR_FIRST(cluster == NONE) clusters[cluster >> k_cluster_word_shift] & (1 << (cluster & k_cluster_bit_mask)))
 			clump_collect_prop_candidates(iterator.object_index, clump, candidates, &count);
 	}
 	g_object_search_marks.active = false;

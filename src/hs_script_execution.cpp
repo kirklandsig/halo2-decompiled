@@ -36,6 +36,7 @@
 #include "script_object_list.h"
 #include "object_list_storage.h"
 #include "reference_lists.h"
+#include "port_differences.h"
 
 // Indices into g_hs_functions_table.
 enum
@@ -1879,11 +1880,7 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 			break;
 		}
 		}
-#if GAME_BUILD
-		/* The original sets only the low byte and leaves three bytes of stack data.
-		   The PC version clears them so every build returns the same 32-bit value. */
-		result.bits = 0;
-#endif
+		PORT_SET(result.bits, 0); // the original sets only the low byte and leaves three of the stack's
 
 		result.byte_value = comparison;
 		hs_thread_return_value(thread_index, result.bits);
@@ -1925,10 +1922,7 @@ void __stdcall hs_evaluate_compare_typed_values(short function_index, long threa
 		bool equal = memcmp(arguments, arguments + 1, g_hs_type_size_table[types[0]]) == 0;
 		if (function_index == _hs_function_not_equal)
 			equal = !equal;
-#if GAME_BUILD
-		/* The PC version clears the three unused bytes for a consistent result across builds. */
-		result.bits = 0;
-#endif
+		PORT_SET(result.bits, 0); // the unused bytes too
 		result.byte_value = equal;
 		hs_thread_return_value(thread_index, result.bits);
 	}
@@ -2274,10 +2268,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	else
 	{
 		script_value returned;
-#if GAME_BUILD
-		/* The PC version clears the three unused bytes for a consistent result across builds. */
-		returned.bits = 0;
-#endif
+		PORT_SET(returned.bits, 0); // the unused bytes too
 		returned.byte_value = *result;
 		hs_thread_return_value(thread_index, returned.bits);
 	}
@@ -2629,11 +2620,8 @@ void hs_thread_run(long thread_index)
 		{
 			short function_index = expression->function_index;
 
-#if GAME_BUILD /* Function 3 has no code, so the console's code jumps to address 0. Here it gives zero. */
-			if (!g_hs_functions_table[function_index]->evaluate)
-				hs_thread_return_value(thread_index, 0);
-			else
-#endif
+			// Function 3 has no code, so the console jumps to address 0. Here it gives zero.
+			PORT_ONLY(if (!g_hs_functions_table[function_index]->evaluate) hs_thread_return_value(thread_index, 0); else)
 			g_hs_functions_table[function_index]->evaluate(function_index, thread_index, initialize);
 		}
 		else

@@ -32,6 +32,8 @@
 #include "simulation_object_correction_choice.h"
 #include "simulation_object_motion.h"
 #include "value_limits.h"
+#include "port_differences.h"
+#include "float_rounding.h"
 
 enum
 {
@@ -239,14 +241,10 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 							definition->barrels[trigger->barrel_index].projectile_mode == _weapon_projectile_local)
 						{
 							result->trigger_active[hand][trigger_index] = true;
-#if GAME_BUILD
 							// The barrel's address stands in bytes because indexing the array compiles to other code.
-							if (shot_target_is_sent(unit->controlling_player, (byte *)definition->barrels
+							PORT_IF(shot_target_is_sent(unit->controlling_player, (byte *)definition->barrels
 								+ trigger->barrel_index * (long)sizeof(s_weapon_barrel_definition), source))
-								result->send_aim_target = true;
-#else
 							result->send_aim_target = true;
-#endif
 						}
 						break;
 					}
@@ -257,11 +255,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 
 	// Both hands use the same target. Resolve it once after checking all the triggers.
 	if (result->send_aim_target)
-#if GAME_BUILD
-		send_shot_target(unit->controlling_player, source, &result->aim_target);
-#else
-		simulation_aim_target_to_entity(source, &result->aim_target);
-#endif
+		SEND_SHOT_TARGET(unit->controlling_player, source, &result->aim_target);
 }
 
 // Packs the player's action and the unit's weapon activity into a simulation control packet.
@@ -328,16 +322,9 @@ void simulation_control_to_actor_state(const s_simulation_control_packet *input,
 {
 	unit_control_state_set_defaults(state);
 	vector3f *direction = &state->target_direction;
-#if GAME_BUILD
-	// The PC version keeps the cosines and sine in double precision through the horizontal products.
-	double pitch_cos = cos(input->facing_pitch);
-	direction->i = (real)(cos(input->facing_yaw) * pitch_cos);
-	direction->j = (real)(sin(input->facing_yaw) * pitch_cos);
-#else
-	real pitch_cos = (real)cos(input->facing_pitch);
-	direction->i = pitch_cos * (real)cos(input->facing_yaw);
-	direction->j = pitch_cos * (real)sin(input->facing_yaw);
-#endif
+	unrounded_real pitch_cos = (unrounded_real)cos(input->facing_pitch);
+	direction->i = pitch_cos * (unrounded_real)cos(input->facing_yaw);
+	direction->j = pitch_cos * (unrounded_real)sin(input->facing_yaw);
 	direction->k = (real)sin(input->facing_pitch);
 	state->desired_heading = state->target_direction;
 	state->head_direction = state->target_direction;

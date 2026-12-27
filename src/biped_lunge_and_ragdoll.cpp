@@ -35,6 +35,7 @@
 #include "physics_part_tables.h"
 #include "havok_multisphere_query.h"
 #include "value_limits.h"
+#include "port_differences.h"
 #include <float.h>
 #include <xmmintrin.h>
 
@@ -787,10 +788,8 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 	transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
 	for (long index = state->sphere_shape_index + 1; index < k_fallen_sphere_count; index++)
 	{
-#if GAME_BUILD /* The console reads on past the last one, and the body can take what stands there for its shape. */
-		if (index >= movement->definition->dead_sphere_shapes.count)
-			break;
-#endif
+		// The console reads on past the last one, and the body can take what stands there for its shape.
+		PORT_BREAK_IF(index >= movement->definition->dead_sphere_shapes.count);
 		s_physics_transformed_sphere const *shape =
 			&((s_physics_transformed_sphere const *)movement->definition->dead_sphere_shapes.address)[index];
 		real radius = MAX(g_havok_contact_margin, shape->sphere.radius - clearance);

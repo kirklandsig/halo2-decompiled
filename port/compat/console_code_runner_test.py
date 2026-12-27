@@ -29,8 +29,8 @@ static unsigned __attribute__((stdcall, used)) other_pixel(unsigned red, unsigne
 }
 
 static struct function const functions[] = {
-	{"identity", identity, (unsigned)identity, "i", 'i', 'G', 1, NULL, 0},
-	{"pixel", pixel, (unsigned)other_pixel, "iii", 'i', 'G', 3, NULL, 0}
+	{"identity", identity, (unsigned)identity, "i", 'i', 'G', 1, 0, NULL, 0},
+	{"pixel", pixel, (unsigned)other_pixel, "iii", 'i', 'G', 3, 0, NULL, 0}
 };
 
 /* (the comparison runs ahead of this, and ends the program) */
@@ -99,8 +99,8 @@ def main():
             else:
                 rows = sorted(result.stdout.splitlines())
                 good = (result.returncode == 0 and len(rows) == 2 and
-                        re.fullmatch(r"identity\t[1-9]\d*\t0", rows[0]) and
-                        re.fullmatch(r"pixel\t[1-9]\d*\t[1-9]\d*", rows[1]))
+                        re.fullmatch(r"identity\t[1-9]\d*\t0\t500", rows[0]) and
+                        re.fullmatch(r"pixel\t[1-9]\d*\t[1-9]\d*\t500", rows[1]))
             print(f"{fault or count or 'missing count'}: {'ok' if good else 'FAIL'}")
             failed += not good
         return int(bool(failed))

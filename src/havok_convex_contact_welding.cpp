@@ -248,7 +248,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		}
 	}
 
-	// Sorting and refresh read an unset distance on a miss, as in the original. GAME_BUILD supplies zero.
+	// Sorting and refresh read an unset distance on a miss, as in the original. The PC version supplies zero.
 	// Only a hit can hide later contacts here. Culling swaps hidden entries out of the active range.
 	long active_count = welded.size;
 	for (long i = 0; i < active_count; i++)

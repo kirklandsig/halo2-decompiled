@@ -5,7 +5,7 @@
 
 /* Adds an entity to the physics world. If the world has 850 entities or more, the game first tries to evict
    objects until 846 or fewer entities remain. It spares the incoming component. When nothing more can go,
-   the console's code keeps trying. With GAME_BUILD the game can stop above 846 instead. After insertion,
+   the console's code keeps trying. In the PC version the game can stop above 846 instead. After insertion,
    it queues sleep only if requested and the body is alone in an active, non-fixed island, the group of
    bodies it is solved with. It then recovers pending islands. */
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep);

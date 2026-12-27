@@ -25,7 +25,7 @@ bool __stdcall visibility_cluster_sort_compare(long first, long second, void con
 
 /* Allocates a bit vector from the query's pool. A nonpositive request returns NULL. If the vector would fill or
    overrun the pool, returns the start of the pool without advancing pool_used. The bits can overlap earlier
-   allocations. With GAME_BUILD a vector larger than the whole pool gets NULL instead. */
+   allocations. In the PC version a vector larger than the whole pool gets NULL instead. */
 dword *__fastcall visibility_allocate_bit_vector(long bit_count, s_visibility_query *query);
 
 /* Allocates the shared buffer and the two queries, one for the camera and one for lights and shadows. */

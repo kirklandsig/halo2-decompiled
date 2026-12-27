@@ -133,12 +133,7 @@ BLOCK void between(real const *a, real const *b, real t, real *result)
 BLOCK void load(void const *packed, real *result)
 {
 #include IN(load)
-}
-BLOCK void load_macro(void const *packed, real *result)
-{
-#include IN(load_macro)
-}
-BLOCK void blend_macro(void const *a, void const *b, real t0, real t1, real *result)
+}BLOCK void blend_macro(void const *a, void const *b, real t0, real t1, real *result)
 {
 #include IN(blend_macro)
 }

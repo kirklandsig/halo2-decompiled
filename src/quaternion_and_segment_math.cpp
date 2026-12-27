@@ -243,21 +243,11 @@ real point_to_segment_distance_squared(
 {
 	real result;
 
-#if GAME_BUILD // The console adds the products in the squared length and dot product in different orders. The order affects rounding.
-	real length_squared = displacement->j * displacement->j + displacement->k * displacement->k +
-		displacement->i * displacement->i;
-	if (length_squared > k_real_epsilon)
-#else
 	if (length_sq3f(displacement) > k_real_epsilon)
-#endif
 	{
 		vector3f v;
 		vector3d_from_points3d(segment_start, point, &v);
-#if GAME_BUILD
-		real t = (v.i * displacement->i + v.k * displacement->k + v.j * displacement->j) / length_squared;
-#else
 		real t = dot3f(&v, displacement) / length_sq3f(displacement);
-#endif
 		vector3f offset;
 		vector3f_add_scaled(&v, displacement, -(t < 0.f ? 0.f : (t > 1.f ? 1.f : t)), &offset);
 		result = length_sq3f(&offset);

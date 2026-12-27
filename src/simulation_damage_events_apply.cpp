@@ -35,6 +35,7 @@
 #include "sound_play_requests.h"
 #include "player_lifecycle.h"
 #include "teleporters.h"
+#include "port_differences.h"
 
 enum
 {
@@ -141,10 +142,9 @@ bool c_breakable_surface_damage_event_definition::apply(long entity_count, long 
 		damage.material_index = NONE;
 		damage.definition_index = event->damage_definition_index;
 		damage.direction = event->direction;
-#if GAME_BUILD /* The surface has to be there, as for a melee hit below. */
-		if (!breakable_surface_matches_index(event->instance_index, event->collision_surface_index, event->breakable_index))
-			return false;
-#endif
+		// The surface has to be there, as for a melee hit below.
+		PORT_RETURN_IF(!breakable_surface_matches_index(event->instance_index, event->collision_surface_index,
+			event->breakable_index), false);
 		if (*g_breakable_surface_state && damage.definition_index != NONE)
 			breakable_surface_play_effects(event->instance_index, event->breakable_index,
 				(s_surface_shatter_event const *)&damage, event->collision_surface_index);

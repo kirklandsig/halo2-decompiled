@@ -1,4 +1,5 @@
 // Checks the free camera's forward vector for a given yaw and pitch against the console's.
+// @only -O2: without optimization each sine and cosine is rounded before the product.
 
 #include "../../../src/camera_free_and_orbit.cpp"
 #include "check.h"

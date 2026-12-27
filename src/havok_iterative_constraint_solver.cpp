@@ -21,9 +21,7 @@
 #include "havok_solver_dispatch.h"
 #include "havok_matrix_compare.h"
 #include <math.h>
-#if GAME_BUILD
-#include "float_rounding.h" // PORT_ROUNDED marks the values that the original stores, and so rounds.
-#endif
+#include "float_rounding.h"
 
 // The sizes of rows that are solved together, in vectors.
 #define k_linear_pair_vectors (2 * k_havok_linear_row_vectors)
@@ -390,9 +388,7 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 						first_pair_velocity_change_1 =
 							last_vector[-k_row_1_linear_back].m128_f32[k_havok_row_error_lane] * step->error_scale
 							- velocity_1 * step->velocity_scale;
-#if GAME_BUILD
-						velocity_change_0 = PORT_ROUNDED(velocity_change_0);
-#endif
+						PORT_ROUND(velocity_change_0);
 						float own_factor_0 = last_vector[-k_row_0_angular_b_back].m128_f32[k_havok_row_own_factor_lane];
 						shared_impulse_0 = own_factor_0 * velocity_change_0
 							+ first_pair_velocity_change_1
@@ -400,10 +396,8 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 						first_pair_own_factor_1 = last_vector[0].m128_f32[k_havok_row_own_factor_lane];
 						shared_impulse_1 = first_pair_own_factor_1 * first_pair_velocity_change_1
 							+ velocity_change_0 * OPERATION_FLOAT(op, s_havok_normal_pair_operation, coupling);
-#if GAME_BUILD
-						shared_impulse_0 = PORT_ROUNDED(shared_impulse_0);
-						shared_impulse_1 = PORT_ROUNDED(shared_impulse_1);
-#endif
+						PORT_ROUND(shared_impulse_0);
+						PORT_ROUND(shared_impulse_1);
 
 						// Neither contact may pull. When one of the two would, the other gets the impulse that it needs
 						// by itself, or none when that would pull too.
@@ -462,19 +456,15 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 							- velocity_0 * step->velocity_scale;
 						float velocity_change_1 = row[1].linear.m128_f32[k_havok_row_error_lane] * step->error_scale
 							- velocity_1 * step->velocity_scale;
-#if GAME_BUILD
-						velocity_change_0 = PORT_ROUNDED(velocity_change_0);
-#endif
+						PORT_ROUND(velocity_change_0);
 						float own_factor_0 = row[0].b.m128_f32[k_havok_row_own_factor_lane];
 						float impulse_0 = own_factor_0 * velocity_change_0
 							+ velocity_change_1 * OPERATION_FLOAT(op, s_havok_normal_pair_operation, coupling);
 						float own_factor_1 = row[1].b.m128_f32[k_havok_row_own_factor_lane];
 						float impulse_1 = own_factor_1 * velocity_change_1
 							+ velocity_change_0 * OPERATION_FLOAT(op, s_havok_normal_pair_operation, coupling);
-#if GAME_BUILD
-						impulse_0 = PORT_ROUNDED(impulse_0);
-						impulse_1 = PORT_ROUNDED(impulse_1);
-#endif
+						PORT_ROUND(impulse_0);
+						PORT_ROUND(impulse_1);
 
 						// Neither contact may pull. When one of the two would, the other gets the impulse that it needs
 						// by itself, or none when that would pull too.
@@ -541,11 +531,9 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 						- velocity_0 * step->velocity_scale;
 					float velocity_change_1 = row[1].linear.m128_f32[k_havok_row_error_lane] * step->friction_scale
 						- velocity_1 * step->velocity_scale;
-#if GAME_BUILD
-					spin_impulse = PORT_ROUNDED(spin_impulse);
-					velocity_change_0 = PORT_ROUNDED(velocity_change_0);
-					velocity_change_1 = PORT_ROUNDED(velocity_change_1);
-#endif
+					PORT_ROUND(spin_impulse);
+					PORT_ROUND(velocity_change_0);
+					PORT_ROUND(velocity_change_1);
 					contact_friction_limit = OPERATION_FLOAT(op, s_havok_contact_friction_operation, maximum);
 					shared_impulse_0 = velocity_change_0 * row[0].b.m128_f32[k_havok_row_own_factor_lane]
 						+ velocity_change_1 * OPERATION_FLOAT(op, s_havok_contact_friction_operation, coupling);
@@ -568,9 +556,7 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 						spin->b.m128_f32[k_havok_row_error_lane] *= kept_share;
 					}
 					spin_impulse *= OPERATION_FLOAT(op, s_havok_contact_friction_operation, radius);
-#if GAME_BUILD
-					spin_impulse = PORT_ROUNDED(spin_impulse);
-#endif
+					PORT_ROUND(spin_impulse);
 					add_linear_impulse_to_bodies(shared_impulse_0, row, body_pair);
 					total_impulse[0] += shared_impulse_0;
 					add_linear_impulse_to_bodies(shared_impulse_1, row + 1, body_pair);
@@ -596,15 +582,11 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 						- velocity_0 * step->velocity_scale;
 					float velocity_change_1 = row[1].linear.m128_f32[k_havok_row_error_lane] * step->friction_scale
 						- velocity_1 * step->velocity_scale;
-#if GAME_BUILD
-					velocity_change_0 = PORT_ROUNDED(velocity_change_0);
-					velocity_change_1 = PORT_ROUNDED(velocity_change_1);
-#endif
+					PORT_ROUND(velocity_change_0);
+					PORT_ROUND(velocity_change_1);
 					float limit = OPERATION_FLOAT(op, s_havok_contact_friction_operation, maximum);
 					float limit_squared = limit * limit;
-#if GAME_BUILD
-					limit_squared = PORT_ROUNDED(limit_squared);
-#endif
+					PORT_ROUND(limit_squared);
 					float own_factor_0 = row[0].b.m128_f32[k_havok_row_own_factor_lane];
 					float impulse_0 = own_factor_0 * velocity_change_0
 						+ velocity_change_1 * OPERATION_FLOAT(op, s_havok_contact_friction_operation, coupling);
@@ -679,9 +661,7 @@ long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigne
 							* OPERATION_FLOAT(op, s_havok_angular_limit_operation, softness) - velocity;
 						if (velocity_change > 0.0f)
 						{
-#if GAME_BUILD
-							velocity_change = PORT_ROUNDED(velocity_change);
-#endif
+							PORT_ROUND(velocity_change);
 							float impulse = velocity_change * row->a.m128_f32[k_havok_row_mass_lane];
 							add_angular_impulse_to_bodies(impulse, row, body_pair);
 							*total_impulse += impulse;

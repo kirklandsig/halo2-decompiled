@@ -71,6 +71,7 @@
 #include "ai_team_sides.h"
 #include "props.h"
 #include "object_script_values.h"
+#include "port_differences.h"
 
 enum
 {
@@ -143,11 +144,8 @@ s_slot_group_handler g_actor_behavior_root =
 		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-#if GAME_BUILD
-	actor_behavior_choose_prioritized, (long)NUMBEROF(g_actor_behavior_root_child_table), g_actor_behavior_root_child_table
-#else
-	0, 0, 0
-#endif
+	PORT_OR_CONSOLE(actor_behavior_choose_prioritized, 0), PORT_OR_CONSOLE((long)NUMBEROF(g_actor_behavior_root_child_table), 0),
+	PORT_OR_CONSOLE(g_actor_behavior_root_child_table, 0)
 };
 
 s_slot_action_handler g_actor_behavior_idle =
@@ -851,10 +849,7 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 // @retail 0x1c1590
 short __stdcall actor_behavior_keep_distance_priority(long actor_index)
 {
-#if GAME_BUILD
-	if (actor_get(actor_index)->prop_ref_index == NONE)
-		return k_actor_priority_none;
-#endif
+	PORT_RETURN_IF(actor_get(actor_index)->prop_ref_index == NONE, k_actor_priority_none);
 	short result = k_actor_priority_none;
 
 	if (actor_get(actor_index)->is_close_approach_enabled)
@@ -893,10 +888,7 @@ void __stdcall actor_behavior_keep_distance_stop(long actor_index, s_slot *slot)
 // @retail 0x1c1670
 short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
-#if GAME_BUILD
-	if (actor_get(actor_index)->prop_ref_index == NONE)
-		return g_actor_behavior_result_none;
-#endif
+	PORT_RETURN_IF(actor_get(actor_index)->prop_ref_index == NONE, g_actor_behavior_result_none);
 	s_keep_distance_slot_state *state = (s_keep_distance_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
@@ -951,10 +943,7 @@ static inline s_prop_node_view *actor_behavior_prop_next(long *prop_ref_index)
 // @retail 0x1c1730
 bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 {
-#if GAME_BUILD
-	if (actor_get(actor_index)->prop_ref_index == NONE)
-		return true;
-#endif
+	PORT_RETURN_IF(actor_get(actor_index)->prop_ref_index == NONE, true);
 	s_keep_distance_slot_state *state = (s_keep_distance_slot_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -1017,10 +1006,7 @@ bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 // @retail 0x1c18f0
 void __stdcall actor_behavior_keep_distance_control(long actor_index, s_slot *slot)
 {
-#if GAME_BUILD
-	if (actor_get(actor_index)->prop_ref_index == NONE)
-		return;
-#endif
+	PORT_LEAVE_IF(actor_get(actor_index)->prop_ref_index == NONE);
 	s_keep_distance_slot_state *state = (s_keep_distance_slot_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);

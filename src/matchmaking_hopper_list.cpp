@@ -32,6 +32,7 @@
 #include "zlib_block_decompress.h"
 #include "texture_cache_allocation_retry.h"
 #include "online_storage.h"
+#include "port_differences.h"
 
 enum
 {
@@ -489,11 +490,7 @@ bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_bloc
 				true) &&
 				file_ref_read(&file, sizeof(*block), block, true))
 			{
-#if GAME_BUILD /* The console's code takes any number of maps, also one past the end of the block. */
-				result = block->map_count <= k_hopper_map_limit;
-#else
-				result = true;
-#endif
+				result = true PORT_AND(block->map_count <= k_hopper_map_limit); // the console takes any number of maps
 			}
 			file_ref_close(&file);
 		}

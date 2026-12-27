@@ -80,6 +80,8 @@
 #include "damage_report.h"
 #include "structure_geometry.h"
 #include "value_limits.h"
+#include "port_differences.h"
+#include "float_rounding.h"
 
 enum e_projectile_action
 {
@@ -492,12 +494,9 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 		(s_model_tag_view *)g_tag_instances[
 			((s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->model_tag_index &
 				k_tag_index_mask].bytes;
-#if GAME_BUILD /* Another machine can send an index for which the model has no target. */
-	long marker_name = target->marker_index >= 0 && target->marker_index < model->target_count ?
-		model->targets[target->marker_index].marker_name : (long)_marker_unit_body;
-#else
-	long marker_name = model->targets[target->marker_index].marker_name;
-#endif
+	// Another machine can send an index for which the model has no target.
+	long marker_name = PORT_ONLY(target->marker_index < 0 || target->marker_index >= model->target_count ?
+		(long)_marker_unit_body :) model->targets[target->marker_index].marker_name;
 	s_object_marker markers[k_aim_marker_capacity];
 
 	if (object_find_markers(object_index, marker_name, markers, NUMBEROF(markers), false) > 0)
@@ -1526,16 +1525,9 @@ struct s_projectile_aim_angles
 // Converts the guidance yaw and pitch to a direction for the wandering aim point.
 static __forceinline void projectile_aim_direction_from_angles(vector3f *out, s_projectile_aim_angles const *angles)
 {
-#if GAME_BUILD
-	// On the PC, round the products to real after multiplying in double precision.
-	double cosine_pitch = cos(angles->pitch);
-	out->i = (real)(cos(angles->yaw) * cosine_pitch);
-	out->j = (real)(sin(angles->yaw) * cosine_pitch);
-#else
-	real cosine_pitch = (real)cos(angles->pitch);
-	out->i = (real)cos(angles->yaw) * cosine_pitch;
-	out->j = (real)sin(angles->yaw) * cosine_pitch;
-#endif
+	unrounded_real cosine_pitch = (unrounded_real)cos(angles->pitch);
+	out->i = (unrounded_real)cos(angles->yaw) * cosine_pitch;
+	out->j = (unrounded_real)sin(angles->yaw) * cosine_pitch;
 	out->k = (real)sin(angles->pitch);
 }
 

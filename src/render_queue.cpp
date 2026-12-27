@@ -69,6 +69,7 @@
 #include "render_sky_reflection.h"
 #include "texture_creation.h"
 #include "vector_magnitudes.h"
+#include "port_differences.h"
 
 enum
 {
@@ -1194,11 +1195,9 @@ void water_update_transform(s_water_plane_view const *state)
 		aspect *= 1.5f;
 	real half_angle = MIN(g_frame_storage.camera.angle * 0.5f, k_water_maximum_half_angle);
 	real view_tangent = tanf(half_angle) * aspect;
-#if GAME_BUILD
-	/* The width above leaves out the screen's margins, which a television hid and a PC's display shows. So the mesh
-	   reaches the left and right edges of the view as well, whatever the view's shape. */
-	view_tangent = MAX(view_tangent, MAX(0.0f - g_frame_storage.view_left_edge, g_frame_storage.view_right_edge));
-#endif
+	// The width above leaves out the screen's margins, which a television hid and a PC's display shows. So the mesh
+	// reaches the left and right edges of the view as well, whatever the view's shape.
+	PORT_SET(view_tangent, MAX(view_tangent, MAX(0.0f - g_frame_storage.view_left_edge, g_frame_storage.view_right_edge)));
 	real width_scale = MAX(view_tangent / tangent, 1.0f);
 	if (1.0f < width_scale)
 		width_scale *= k_water_width_margin;

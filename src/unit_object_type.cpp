@@ -142,6 +142,11 @@
 #include "object_lifecycle.h"
 #include "physics_model_body_assembly.h"
 #include "value_limits.h"
+#include "whole_byte.h"
+#include "port_differences.h"
+#include "unrounded_products.h"
+#include "float_rounding.h"
+#include "unit_aim_directions.h"
 
 // Each hand uses a different part of the input word to build the same weapon commands.
 enum
@@ -514,11 +519,7 @@ struct s_unit_damage_event_view
 	short material_index;
 	short shot_identifier;
 	void const *material_response;
-#if GAME_BUILD
-	byte attack_category; /* The PC version keeps the six damage kind bits and the two-bit modifier. See damage.cpp. */
-#else
-	bool attack_category;
-#endif
+	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
 	byte unknown85[3];
 };
 CHECK_OFFSET(s_unit_damage_event_view, cluster_and_bsp, 0x20);
@@ -2003,13 +2004,8 @@ void unit_begin_wandering(long unit_index)
 
 	if (!TEST_FIELD_BIT((unit->state_flags >> _unit_wander_bit) & 1))
 	{
-#if GAME_BUILD
-		// The PC version reserves all three components written by actor_get_movement_direction.
-		// The original reserves two, so the third write overruns the array.
-		real actor_vector[3];
-#else
-		real actor_vector[2];
-#endif
+		// actor_get_movement_direction writes three components. The original overruns its array with the third.
+		real actor_vector[PORT_OR_CONSOLE(3, 2)];
 		real range;
 
 		bit_vector_set(&unit->state_flags, _unit_wander_bit, true);
@@ -3392,12 +3388,7 @@ static __forceinline void vector_scale_in_place(vector3f *vector, real scale)
 // returns zero for them.
 static inline real vector_normalize_in_place(vector3f *vector)
 {
-#if GAME_BUILD
-	/* one expression, so that the sum is not rounded first */
-	real length = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
-#else
-	real length = (real)sqrt(length_sq3f(vector));
-#endif
+	real length = (real)sqrt(length_sq3f_unrounded(vector));
 
 	if (!(fabs(length) < k_real_epsilon))
 	{
@@ -4379,11 +4370,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 	return moved;
 }
 
-#if GAME_BUILD
-static void unit_direction_from_angles(vector3f *direction, double yaw, double pitch);
-#else
-static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch);
-#endif
+static void unit_direction_from_angles(vector3f *direction, unrounded_real yaw, unrounded_real pitch);
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *vector);
 static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *vector);
 
@@ -4436,14 +4423,7 @@ bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bo
 		}
 		transform4x3f matrix;
 		matrix4x3_from_position_and_axes(&matrix, g_real_math_origin3d, &forward, &up);
-#if GAME_BUILD
-		// The addition order affects the last bit of the sum.
-		forward.i = matrix.forward.k * direction->k + matrix.forward.j * direction->j + matrix.forward.i * direction->i;
-		forward.j = matrix.left.k * direction->k + matrix.left.j * direction->j + matrix.left.i * direction->i;
-		forward.k = matrix.up.k * direction->k + matrix.up.j * direction->j + matrix.up.i * direction->i;
-#else
 		unit_vector_to_frame(&forward, &matrix, direction);
-#endif
 		vector2f angles; /* the yaw in i, the pitch in j */
 
 		angles.i = (real)atan2(forward.j, forward.i);
@@ -4473,23 +4453,12 @@ bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bo
 		// Only a clipped direction needs to be rebuilt.
 		if (clamped)
 		{
-#if GAME_BUILD
-			/* The original rounds only the three results. Rounded earlier, the direction can lie on the other
-			   side of the limit when it is tested the next time. */
-			double cosine = cos((double)angles.j);
-			double forward_part = cos((double)angles.i) * cosine;
-			double left_part = sin((double)angles.i) * cosine;
-			double up_part = sin((double)angles.j);
-
-			direction->i = (real)(matrix.up.i * up_part + matrix.left.i * left_part + matrix.forward.i * forward_part);
-			direction->j = (real)(matrix.up.j * up_part + matrix.left.j * left_part + matrix.forward.j * forward_part);
-			direction->k = (real)(matrix.up.k * up_part + matrix.left.k * left_part + matrix.forward.k * forward_part);
-#else
 			vector3f clamped_direction;
 
 			unit_direction_from_angles(&clamped_direction, angles.i, angles.j);
 			unit_vector_from_frame(direction, &matrix, &clamped_direction);
-#endif
+			// Rounded that early, the direction can lie on the other side of the limit when it is tested the next time.
+			PORT_ONLY(unit_direction_from_frame_angles(direction, &matrix, &angles);)
 		}
 	}
 	return clamped;
@@ -6469,26 +6438,14 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 }
 
 /* a direction from a yaw and a pitch */
-#if GAME_BUILD
-// Only the three final direction components are rounded to float to match the original's code.
-static void unit_direction_from_angles(vector3f *direction, double yaw, double pitch)
+static void unit_direction_from_angles(vector3f *direction, unrounded_real yaw, unrounded_real pitch)
 {
-	double cosine = cos(pitch);
+	unrounded_real cosine = (unrounded_real)cos(pitch);
 
-	direction->i = (real)(cos(yaw) * cosine);
-	direction->j = (real)(sin(yaw) * cosine);
+	direction->i = (unrounded_real)cos(yaw) * cosine;
+	direction->j = (unrounded_real)sin(yaw) * cosine;
 	direction->k = (real)sin(pitch);
 }
-#else
-static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch)
-{
-	real cosine = (real)cos(pitch);
-
-	direction->i = (real)cos(yaw) * cosine;
-	direction->j = (real)sin(yaw) * cosine;
-	direction->k = (real)sin(pitch);
-}
-#endif
 
 // Turns a world direction into its parts along the frame's forward, left and up axes. The input is copied first so
 // that the output can be the same vector.
@@ -6530,10 +6487,6 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	{
 		unit_vector_to_frame(&local_current_direction, frame, current);
 		unit_vector_to_frame(&local_desired_direction, frame, desired);
-#if GAME_BUILD
-		// The addition order affects the last bit of the sum.
-		local_desired_direction.j = frame->left.i * desired->i + frame->left.k * desired->k + frame->left.j * desired->j;
-#endif
 	}
 	else
 	{
@@ -6599,25 +6552,14 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	if (speed_magnitude != 0.0f)
 	{
 		vector3f predicted;
-#if GAME_BUILD
-		// The predicted turn angle, next yaw and next pitch use double precision to match the original's code.
-		double angle = (double)speed_magnitude * tick_seconds;
-#else
-		real angle = speed_magnitude * tick_seconds;
-#endif
+		unrounded_real angle = PORT_UNROUNDED(speed_magnitude) * tick_seconds;
 
 		predicted = local_current_direction;
 		vector3f_rotate_about_axis(&predicted, &axis, (real)sin(angle), (real)cos(angle));
 		vector2f predicted_angles;
 		vector3f_get_yaw_and_pitch(&predicted_angles, &predicted);
-#if GAME_BUILD
-		real ticks_per_second = 1.0f / tick_seconds; // Both axes use the same reciprocal.
-		speed.i = (predicted_angles.i - current_angles.i) * ticks_per_second;
-		speed.j = (predicted_angles.j - current_angles.j) * ticks_per_second;
-#else
 		speed.i = (predicted_angles.i - current_angles.i) / tick_seconds;
 		speed.j = (predicted_angles.j - current_angles.j) / tick_seconds;
-#endif
 	}
 	else
 	{
@@ -6690,20 +6632,10 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	vector3f direction;
 	vector3f next;
 	unit_direction_from_angles(&direction, angles.i, angles.j);
-#if GAME_BUILD
-	double next_yaw = (double)new_speed.i * tick_seconds + angles.i;
-	double next_pitch = (double)new_speed.j * tick_seconds + angles.j;
-#else
-	real next_yaw = new_speed.i * tick_seconds + angles.i;
-	real next_pitch = new_speed.j * tick_seconds + angles.j;
-#endif
+	unrounded_real next_yaw = PORT_UNROUNDED(new_speed.i) * tick_seconds + angles.i;
+	unrounded_real next_pitch = PORT_UNROUNDED(new_speed.j) * tick_seconds + angles.j;
 	unit_direction_from_angles(&next, next_yaw, next_pitch);
-#if GAME_BUILD
-	// Near one the order of addition affects the last bit.
-	real dot = next.i * direction.i + next.k * direction.k + next.j * direction.j;
-#else
 	real dot = dot3f(&next, &direction);
-#endif
 	if (-1.0f > dot)
 	{
 		dot = -1.0f;
@@ -6714,12 +6646,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	}
 	cross3f(&direction, &next, velocity);
 	vector3f_normalize_get_length(velocity);
-#if GAME_BUILD
-	// The division of acos(dot) by tick_seconds uses double precision to match the original's code.
-	real turn = (real)(acos(dot) / tick_seconds);
-#else
 	real turn = arccosine_clamped(dot) / tick_seconds;
-#endif
 	if (turn > max_speed)
 	{
 		turn = max_speed;

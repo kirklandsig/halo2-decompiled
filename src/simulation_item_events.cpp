@@ -47,9 +47,8 @@
 #include "devices.h"
 #include "unit_object_type.h"
 #include "weapons.h"
-#if GAME_BUILD // whether an object has the node that a message names
-#include "object_nodes_access.h"
-#endif
+#include "message_checks.h"
+#include "port_differences.h"
 
 /* The one object of each entity type and event kind. simulation_definitions_register gives them their
    numbers. */
@@ -942,29 +941,7 @@ void c_projectile_effect_event::encode(long data_size, void const *payload, s_bi
 	}
 }
 
-#if GAME_BUILD
-/* Tells whether the game has texts and sounds for a group of events. The four bits of a message reach 15, and
-   game_engine_event_find_response knows no table for 5, 7 and the numbers after the last group. */
-static bool event_group_has_responses(long group)
-{
-	switch (group)
-	{
-	case _game_event_group_general:
-	case _game_event_group_kill_bonus:
-	case _game_event_group_slayer:
-	case _game_event_group_ctf:
-	case _game_event_group_oddball:
-	case _game_event_group_king_of_the_hill:
-	case _game_event_group_juggernaut:
-	case _game_event_group_territories:
-	case _game_event_group_assault:
-		return true;
-	}
-	return false;
-}
-#endif
-
-// Reads a game event and returns true in GAME_BUILD only if the game has responses for its group.
+// Reads a game event and returns true in the PC version only if the game has responses for its group.
 // The console decoder always returns true. The fields follow their order in s_event.
 // A bit of 1 stands for a player or team that is NONE. For the count one such bit stands for 0
 // and a second one for 1. The territory number, sent plus one, comes only with type 9 (Territories).
@@ -1000,11 +977,7 @@ bool c_game_engine_event::decode(long data_size, void *payload, s_bitstream *str
 		event->territory_index = (short)(bitstream_read_number(stream, k_event_territory_bits) - 1);
 	else
 		event->territory_index = 0;
-#if GAME_BUILD
-	return event_group_has_responses(event->type);
-#else
-	return true;
-#endif
+	return PORT_OR_CONSOLE(event_group_has_responses(event->type), true);
 }
 
 /* the material index that means no surface */
@@ -1294,7 +1267,7 @@ bool c_device_touch_event::apply(long entity_count, long const *entities, long d
 // Returns true if it calls projectile_attach_at_impact for an unparented projectile.
 // The projectile attaches to the second entity's object or to the world if there is no such object.
 // The node flag must agree with the presence of a node index. This test does not check the target.
-// GAME_BUILD also checks that a target object has the specified node.
+// The PC version also checks that a target object has the specified node.
 // @retail 0xa1520
 bool c_projectile_attached_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1310,10 +1283,8 @@ bool c_projectile_attached_event::apply(long entity_count, long const *entities,
 			s_world_location const *location = &event->location;
 			if (event->location.cluster_index == NONE && event->location.leaf_index == NONE)
 				location = 0;
-#if GAME_BUILD /* The projectile takes its place from this node's matrix. */
-			if (target != NONE && !object_has_node(target, event->node_index))
-				return false;
-#endif
+			// The projectile takes its place from this node's matrix.
+			PORT_RETURN_IF(target != NONE && !object_has_node(target, event->node_index), false);
 			if ((event->target_node_flag && event->node_index != NONE) || (!event->target_node_flag && event->node_index == NONE))
 			{
 				projectile_attach_at_impact(projectile, target, event->node_index, (point3f const *)event->position, location);

@@ -47,6 +47,7 @@
 #include "player_slot_sign_in.h"
 #include "saved_game_storage.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *parameters);
 long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *properties);
@@ -1668,10 +1669,6 @@ bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard)
 	}
 	return true;
 }
-
-#if !GAME_BUILD // On PC, globals.h reads the timer directly from the window manager to avoid a second copy.
-extern dword g_window_manager_time_ms;
-#endif
 
 #define k_opaque_white 0xffffffff
 

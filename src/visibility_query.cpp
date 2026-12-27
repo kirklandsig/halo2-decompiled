@@ -50,11 +50,9 @@
 #include "cluster_reference_lists.h"
 #include "array_sort.h"
 #include "ai.h"
+#include "port_differences.h"
 #include <stddef.h>
 #include <xmmintrin.h>
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
 
 #define k_pi 3.1415927f
 
@@ -313,7 +311,7 @@ long visibility_query_begin(s_visibility_query *query, long mode, s_planar_camer
 
 // Allocates a bit vector from the query's pool. Returns NULL for a nonpositive bit count.
 // A request that would fill or exceed the pool returns its start without advancing pool_used and can overlap earlier
-// allocations. With GAME_BUILD a vector larger than the whole pool gets NULL instead.
+// allocations. In the PC version a vector larger than the whole pool gets NULL instead.
 // @retail 0x1332b0
 dword *visibility_allocate_bit_vector(long bit_count, s_visibility_query *query)
 {
@@ -321,13 +319,8 @@ dword *visibility_allocate_bit_vector(long bit_count, s_visibility_query *query)
 	if (bit_count > 0)
 	{
 		long word_count = (bit_count + k_visibility_bit_mask) >> k_visibility_word_shift;
-#if GAME_BUILD /* The console's code gives out the whole pool, and the bits then go past its end. NULL shows all parts. */
-		if (word_count > k_visibility_query_pool_words)
-		{
-			port_game_note("a piece of this level has more than 16,384 parts: all of them are drawn");
-			return NULL;
-		}
-#endif
+		PORT_RETURN_WITH_NOTE_IF(word_count > k_visibility_query_pool_words, NULL, // NULL shows all parts
+			"a piece of this level has more than 16,384 parts: all of them are drawn");
 		result = query->pool;
 		if (query->pool_used + word_count < k_visibility_query_pool_words)
 		{

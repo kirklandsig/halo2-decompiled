@@ -20,9 +20,7 @@
 #include "render_visibility_lists.h"
 #include "render_device.h"
 #include "items.h"
-#if GAME_BUILD
-#include "game_notes.h"
-#endif
+#include "level_limits.h"
 
 enum
 {
@@ -107,18 +105,6 @@ struct s_liquid_callbacks
 	void (__stdcall *release)(long);
 	void (__stdcall *update)(real);
 };
-
-#if GAME_BUILD
-// Returns how many arcs of a liquid the game uses. The console takes them all, though each liquid has room for the noise
-// of three.
-long liquid_get_arc_count(s_liquid_definition const *definition)
-{
-	if (definition->arc_count <= k_liquid_maximum_arcs)
-		return definition->arc_count;
-	port_game_note("this level has a liquid with more than 3 arcs: the rest of them is left out");
-	return k_liquid_maximum_arcs;
-}
-#endif
 
 // Returns the noise record of one arc. Each liquid has room for three of 80 bytes. The caller supplies the arc index.
 // An inactive pool or a liquid index of NONE gives a null result.
@@ -285,11 +271,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 				}
 				liquid->opacity = opacity;
 				liquid->tag_index = tag_index;
-#if GAME_BUILD
-				for (long i = 0; i < liquid_get_arc_count(definition); i++)
-#else
-				for (long i = 0; i < definition->arc_count; i++)
-#endif
+				for (long i = 0; i < LIQUID_ARC_COUNT(definition); i++)
 					liquid_noise_randomize((s_liquid_arc_noise *)(liquid->arc_noise + i * k_liquid_arc_noise_size));
 			}
 		}
@@ -419,11 +401,7 @@ void __stdcall liquids_update(real step)
 				liquid->fade_start_time = time;
 			if ((liquid->flags & k_liquid_active_flag) && liquid->object_index != NONE)
 			{
-#if GAME_BUILD
-				for (long i = 0; i < liquid_get_arc_count(definition); i++)
-#else
-				for (long i = 0; i < definition->arc_count; i++)
-#endif
+				for (long i = 0; i < LIQUID_ARC_COUNT(definition); i++)
 					liquid_noise_advance((s_liquid_arc_noise *)(liquid->arc_noise + i * k_liquid_arc_noise_size),
 						&definition->arc_list[i], *step_reference);
 			}

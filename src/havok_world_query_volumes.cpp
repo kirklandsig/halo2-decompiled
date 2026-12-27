@@ -7,6 +7,7 @@
 #include "havok_reference.h"
 #include "havok_island_membership.h"
 #include "havok_world_membership_events.h"
+#include "port_differences.h"
 
 class c_havok_volume_disposer
 {
@@ -17,13 +18,10 @@ public:
 class c_havok_world_query_volume : public c_havok_overlap_volume
 {
 public:
-#if !GAME_BUILD
-	// In the PC game, c_havok_overlap_volume supplies these slots so the world can ask any
-	// volume for its bounds through slot 6. Slots 0 through 4 belong to the reference object.
-	// Slot 5 tells a box (0) from a placed shape (1). Nothing in this file calls it.
-	virtual long kind() { return 0; }
-	virtual void get_bounds(s_havok_query_volume_bounds *bounds) {}
-#endif
+	// The world asks a volume for its kind and its bounds through these two slots. In the PC version
+	// c_havok_overlap_volume has them.
+	CONSOLE_ONLY(virtual long kind() { return 0; })
+	CONSOLE_ONLY(virtual void get_bounds(s_havok_query_volume_bounds *bounds) {})
 };
 
 // Returns the volume's index in the world list, or -1 if the volume is absent.

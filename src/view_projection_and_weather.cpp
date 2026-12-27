@@ -49,6 +49,7 @@
 #include "render_filters_and_visibility.h"
 #include "map_types.h"
 #include "value_limits.h"
+#include "estimate_instructions.h"
 
 enum
 {
@@ -1033,11 +1034,7 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 	real result;
 	__asm
 	{
-#if GAME_BUILD && defined(PORT_RSQRTSS_XMM0_FROM)
-		PORT_RSQRTSS_XMM0_FROM(magnitude)
-#else
-		rsqrtss xmm0, magnitude
-#endif
+		ESTIMATE_INVERSE_ROOT_XMM0_FROM(magnitude)
 		movss result, xmm0
 	}
 	return result;

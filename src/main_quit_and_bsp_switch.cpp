@@ -23,6 +23,7 @@
 #include "window_manager.h"
 #include "game_loop.h"
 #include "local_players.h"
+#include "window_manager_variables.h"
 
 // Switches to the section of the map (BSP) that was asked for and clears the request.
 // The first local campaign player gets the same message as for a cancelled switch.
@@ -59,9 +60,6 @@ void main_perform_change_bsp(void)
 #include "screen_widgets.h"
 #include "party_and_match_sessions.h"
 #include "settings_and_options_screens.h"
-#if !GAME_BUILD // The PC version keeps the interface clock in the window manager.
-extern dword g_window_manager_time_ms;
-#endif
 
 // Allocates space on the interface heap and returns null if both attempts fail.
 // If the first attempt fails, the window manager closes old screens before the retry.

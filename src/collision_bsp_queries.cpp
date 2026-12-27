@@ -15,6 +15,7 @@
 #include "collision_bsp2d.h"
 #include "collision_shape_tests.h"
 #include "structure_geometry.h"
+#include "port_differences.h"
 
 #define k_bsp_leaf_two_sided_flag 1
 
@@ -69,10 +70,7 @@ short collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index,
 	long edge_index = start_edge_index;
 	do
 	{
-#if GAME_BUILD /* The caller has room for 8 corners. The console's code writes a ninth one past them. */
-		if (point_count >= k_prism_vertex_limit)
-			break;
-#endif
+		PORT_BREAK_IF(point_count >= k_prism_vertex_limit); // the caller has room for 8 corners
 		s_collision_bsp_edge const *edge = &geometry->edges[edge_index];
 		bool is_reversed = edge->reverse_surface_index == surface_index;
 		points[point_count++] = geometry->vertices[edge->endpoints[is_reversed]].position;

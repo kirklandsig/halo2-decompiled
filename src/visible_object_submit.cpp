@@ -21,6 +21,7 @@
 #include "visibility_query.h"
 #include "object_render_request_submit.h"
 #include "render_visibility_lists.h"
+#include "port_differences.h"
 
 // Returns the distance between two points, worked out in doubles.
 PRIVATE __forceinline real visible_object_get_distance(point3f const *first_point, point3f const *second_point)
@@ -107,12 +108,9 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	request.depth_group_counter = group_counter;
 	request.depth_group_index = group_index;
 	request.override_material_index = NONE;
-#if GAME_BUILD
-	/* The original sets the type only for an object with a depth group but tests it for every object, so for
-	   the others it reads what the stack held. NONE is the value object_render_request_submit uses for no
-	   group. */
-	request.depth_group_type = NONE;
-#endif
+	// The original sets the type only for an object with a depth group but tests it for every object. NONE is the
+	// value object_render_request_submit uses for no group.
+	PORT_SET(request.depth_group_type, NONE);
 	request.is_camouflage_pass = false;
 	request.camouflage_strength = 0.0f;
 	request.overlay_opacity = 0.0f;

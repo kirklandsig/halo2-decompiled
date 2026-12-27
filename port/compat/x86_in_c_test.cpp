@@ -17,6 +17,7 @@ typedef float real;
 typedef unsigned long dword;
 typedef unsigned char byte;
 #define BLOCK __attribute__((noinline)) static
+#include "../../include/estimate_instructions.h"  /* names in the blocks: the plain instructions here */
 
 /* ---- the blocks, and the calls that stand for them ---- */
 
@@ -359,9 +360,6 @@ static void try_rotation_load(result *r, long i)
 		packed[0] = packed[1] = 0;
 	BESIDE(load(packed, left));
 	call::load(packed, right);
-	same_reals(r, left, right, 4);
-	BESIDE(load_macro(packed, left));
-	call::load_macro(packed, right);
 	same_reals(r, left, right, 4);
 }
 

@@ -46,6 +46,7 @@
 #include "online_player_status_texts.h"
 #include "settings_menu_rows.h"
 #include "screen_ids.h"
+#include "window_manager_variables.h"
 
 /* The labels of the wait screen. */
 enum
@@ -1146,9 +1147,6 @@ void friends_list_update()
 }
 
 long network_clock_now(void);
-#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
-extern dword g_window_manager_time_ms;
-#endif
 
 /* Makes the lists for the user of a controller and starts the tasks that fill them. */
 // @retail 0x1a303b

@@ -38,7 +38,7 @@ long __fastcall direction_pack_unit_vector(vector3f const *direction);
 
 /* Unpacks a direction index into a unit vector and returns its length before normalization.
    The highest 5 of the 17 bits select the face. The console's code requires a face from 0 to 19.
-   Under GAME_BUILD the index of any other face becomes the last valid index. */
+   In the PC version the index of any other face becomes the last valid index. */
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
 /* Builds two unit axes perpendicular to direction. Returns the second axis length before normalization. */

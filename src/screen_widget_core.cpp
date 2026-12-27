@@ -15,6 +15,7 @@
 #include "ui_drawing_and_resources.h"
 #include "online_y_menu.h"
 #include "window_manager_events.h"
+#include "window_manager_variables.h"
 
 /* Returns the definition of a screen from the interface tags, or null if there is none for its screen ID. */
 // @retail 0x22f871
@@ -265,10 +266,6 @@ void c_widget::screen_get_string(long string_handle, word *buffer)
 			localized_text_copy(definition->string_list_index, string_handle, buffer);
 	}
 }
-
-#if !GAME_BUILD // On PC, globals.h reads the timer directly from the window manager to avoid a second copy.
-extern dword g_window_manager_time_ms;
-#endif
 
 // Checks whether a lower channel uses the same window slot, starting with the next lower channel.
 // @retail 0x230265

@@ -455,21 +455,18 @@ long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream
 	{
 		for (;;)
 		{
-			// Read both prefix bits against the same limit. The inclusive test allows a bit at the limit.
+			// Read both prefix bits against the same limit.
 			long prefix_capacity = stream->size_in_bytes;
 			prefix_capacity <<= k_bits_per_byte_shift;
-#if GAME_BUILD /* The bit at the limit is the first behind the data. */
-			prefix_capacity--;
-#endif
 			long position = stream->bit_position;
 			bool relative = false;
-			if (position <= prefix_capacity)
+			if (STREAM_HOLDS_BIT(position, prefix_capacity))
 				relative = (stream->data[position / k_stream_bits_per_byte] &
 					(1 << (position % k_stream_bits_per_byte))) != 0;
 			stream->bit_position = position + 1;
 			long second_position = stream->bit_position;
 			bool second_bit = false;
-			if (second_position <= prefix_capacity)
+			if (STREAM_HOLDS_BIT(second_position, prefix_capacity))
 				second_bit = (stream->data[second_position / k_stream_bits_per_byte] &
 					(1 << (second_position % k_stream_bits_per_byte))) != 0;
 			stream->bit_position = second_position + 1;
@@ -525,12 +522,9 @@ long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream
 			// A final fragment carries its bit count minus one, even for a full block.
 			long length_capacity = stream->size_in_bytes;
 			length_capacity <<= k_bits_per_byte_shift;
-#if GAME_BUILD
-			length_capacity--;
-#endif
 			long last_flag_position = stream->bit_position;
 			bool is_final_fragment = false;
-			if (last_flag_position <= length_capacity)
+			if (STREAM_HOLDS_BIT(last_flag_position, length_capacity))
 				is_final_fragment = (stream->data[last_flag_position / k_stream_bits_per_byte] &
 					(1 << (last_flag_position % k_stream_bits_per_byte))) != 0;
 			stream->bit_position = last_flag_position + 1;

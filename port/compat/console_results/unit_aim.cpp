@@ -1,5 +1,6 @@
 // Check one tick of a unit's turn toward its desired aim.
 // Compare both direction and turning speed with the console's results.
+// @only -O2: without optimization a step of the turn is rounded where the console keeps it.
 
 #include "../../../src/unit_object_type.cpp"
 #include "../../../src/clamped_arccosine.cpp"

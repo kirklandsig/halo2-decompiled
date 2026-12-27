@@ -72,6 +72,7 @@
 #include "object_queries.h"
 #include "path_point_positions.h"
 #include "tag_links.h"
+#include "port_differences.h"
 
 enum
 {
@@ -1890,17 +1891,13 @@ void squad_update_statistics(long squad_index)
 	s_squad_actor_iterator iterator;
 	squad_actors_begin(&iterator, squad_index);
 	s_actor_datum *actor;
-#if GAME_BUILD
 	// An actor with neither a unit nor a swarm reuses the last count. If it is the first
 	// actor in the walk, the console still has the squad index in the count register.
-	word count = (word)squad_index;
-#endif
+	PORT_ONLY(word count = (word)squad_index;)
 	while ((actor = squad_actors_next(&iterator)) != NULL)
 	{
 		real health = 0.0f;
-#if !GAME_BUILD
-		word count;  /* An actor without a unit or swarm leaves count unset. */
-#endif
+		CONSOLE_ONLY(word count;)  /* An actor without a unit or swarm leaves count unset. */
 		if (actor->unit_index != NONE)
 		{
 			health = object_get(actor->unit_index)->body_vitality;

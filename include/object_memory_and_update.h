@@ -112,7 +112,7 @@ bool __fastcall object_memory_append(long object_index, long block_offset, short
 void __fastcall object_request_late_update(long object_index);
 
 /* Checks the object and its descendants for a player-controlled biped or vehicle or an item held by a
-   player. For ancestors, only player-controlled bipeds and vehicles count. In GAME_BUILD a root unit
+   player. For ancestors, only player-controlled bipeds and vehicles count. In the PC version a root unit
    kept for a campaign player also counts, along with everything attached to it. */
 bool __stdcall object_is_tied_to_player(long object_index);
 
