@@ -348,7 +348,7 @@ int port_save_settle(const char *folder)
 	{
 		const char *side = strstr(name, PORT_SAVE_SIDE);
 		if (side && snprintf(path, sizeof(path), "%s/%.*s", folder, (int)(side - name), name) < (int)sizeof(path) &&
-			snprintf(side_path, sizeof(side_path), "%s/%s", folder, name) < PORT_PATH_SIZE &&
+			snprintf(side_path, sizeof(side_path), "%s/%s", folder, name) < (int)sizeof(side_path) &&
 			port_side_settle(side_path, path) != 0)
 			result = -1;
 	}

@@ -307,6 +307,19 @@ static bool may_be_unlisted(const char *path, int way)
 	return way >= WAY_UNLISTED && !is_there(name);
 }
 
+/* The folder of all saves has the longest path in which the game can still open a campaign: a newer file beside it, whose
+   path is longer, is found all the same. (saves_test.py makes the folder) */
+static void longest_path()
+{
+	copied_save(g_one, 1);
+	small_campaign(g_one, "auxilary.bin", 1);
+	small_campaign(g_one, "auxilary.bin.port-new-00000abc", 2);
+	signed_file(g_one, g_waiting, 2);
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "newer files that wait are found where the paths are as long as they can be", list() == 1 &&
+		read_back(file_in(g_one, "profile"), PROFILE) == 2 && read_back(file_in(g_one, "auxilary.bin"), PROFILE) == 2);
+}
+
 /* Every STATE_ROWS-th state from the state ROW on, so that three programs can share them. */
 enum { STATE_ROWS = 3 };
 

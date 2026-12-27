@@ -104,10 +104,10 @@ class Part:
         self.outputs.append(output)
         return output, code
 
-    def start(self, mode, host="plain", step=0):
+    def start(self, mode, host="plain", step=0, **settings):
         """one start of the program; what it finds of the saves the one before left is counted"""
         output, code = self.end(self.begin({"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_TEST_HOST": host,
-                                            "HALO2_PORT_TEST_STEP": str(step)}))
+                                            "HALO2_PORT_TEST_STEP": str(step), **settings}))
         for what, _, _, _, state in LOOK.findall(output):
             self.tally.setdefault(what, []).append(state)
         return output, code
@@ -122,10 +122,11 @@ SAID = {
               "the name of the save in the folder 00000001 - Copy cannot be read now. It could be the same one"),
     "unread": ("has a file that may be newer than the one the game reads", "may have a delete or a new name to finish",
                "is not in the game's list, since its name cannot be read now", "has a file that cannot be read or changed now")}
+LONGEST_ROOT = 1023 - len("/00000001/auxilary.bin")     # of a folder of saves in which the game can still open a campaign
 
 
-def steps(part, mode="steps", step=0):
-    output, code = part.start(mode, step=step)
+def steps(part, mode="steps", step=0, **settings):
+    output, code = part.start(mode, step=step, **settings)
     part.found += re.findall(r"^(PASS|FAIL) (\S+) (.*)$", output, re.M)
     if mode in SAID and not step:       # (the first of several parts has them all)
         silent = [words for words in SAID[mode] if words not in output]
@@ -133,6 +134,16 @@ def steps(part, mode="steps", step=0):
             mode, "; it lacks: " + "; ".join(silent) if silent else ""))
     if "\ndone ok" not in "\n" + output and not any(state == "FAIL" for state, _, _ in part.found):
         part.note(False, "CloseHandle", "the checks of mode %s end with status %s" % (mode, code))
+
+
+def long_path(part):
+    """the mode long path, with the saves in folders in folders until their path is as long as it can be"""
+    folder = part.prefix + str(part.root)
+    while len(folder) < LONGEST_ROOT:
+        rest = LONGEST_ROOT - len(folder)
+        folder += "/" + "d" * (200 if rest > 202 else rest - 1)
+    os.makedirs(folder[len(part.prefix):])
+    steps(part, "long path", HALO2_PORT_DRIVE_U=folder)
 
 
 def cut(host):
@@ -289,7 +300,7 @@ def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
     before a folder's name for the program (Wine's drive)."""
     kills = KILLS if kills is None else kills
     parts = [("steps", steps), ("broken", lambda part: steps(part, "broken")), ("scanner", lambda part: steps(part, "scanner")),
-             ("names", lambda part: steps(part, "names")), ("pair", pair)]
+             ("names", lambda part: steps(part, "names")), ("long path", long_path), ("pair", pair)]
     parts += [("unread%d" % row, functools.partial(steps, mode="unread", step=row)) for row in range(STATE_ROWS)]
     # (Windows has no flush of a folder's names)
     parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]

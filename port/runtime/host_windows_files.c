@@ -922,11 +922,12 @@ static int port_link_status(const unsigned short *wide, struct port_file_data *d
 }
 
 /* a name's status, asked of the file itself (above, "Status"), or of the
-   link's own entry. Trailing separators are taken off first, even after a
-   file's name, where Linux's stat refuses them */
+   link's own entry. It takes a name as long as an open does. Trailing
+   separators are taken off first, even after a file's name, where Linux's
+   stat refuses them */
 static int port_name_status(const char *path, struct stat *status, int of_the_link)
 {
-	char trimmed[1024];
+	char trimmed[PORT_HOST_WIDE_SIZE];
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
 	size_t length = strlen(path);
 	struct port_file_data data;
