@@ -53,6 +53,8 @@ def changes_check(lines, where):
 # the script modes' gamepad script: start held for 60 of the game's reads, after
 # the first 30 (by reads and not by the clock, so a busy PC changes nothing)
 SCRIPT_LINES = "# the window test's gamepad script\n30r   press start-button 60r\n"
+# one that takes all four ports, so that none is left for the keyboard and mouse
+SCRIPT_FOUR_PADS = "".join("30r   %spress start-button 60r\n" % pad for pad in ("", "pad 2 ", "pad 3 ", "pad 4 "))
 
 
 # the walk key (docs/controls.md "Your own keys"): what a held key of the

@@ -3,12 +3,16 @@
 
    A phone's chip may keep what a shader marks so (RelaxedPrecision) in 16-bit floats, or some of it and
    the rest in full. The drivers on a PC work out all of it in full, so no picture drawn there shows what
-   comes of it. The game's fog ramps take a pixel's depth apart into bytes and ask whether one of them is at
-   least the byte where the fog starts. Equal bytes come to exactly one half, the least that counts.
+   comes of it. Two kinds of the game's programs go wrong:
 
-   Here that sum is made for every byte as the ramps' combiners make it, with both numbers in full, and with
-   the texel alone in half precision, which goes wrong. Then the words of the shaders are read: a program that
-   chooses so has no mark at all, and a plain one has marks. */
+   - its fog ramps take a pixel's depth apart into bytes and ask whether one of them is at least the byte
+     where the fog starts. Equal bytes come to exactly one half, the least that counts;
+   - its blurs take the mean of two texels, again and again. The mean of two neighboring bytes lies halfway
+     between them and has to go down each time, or the picture grows brighter.
+
+   Here both sums are made for every byte, in full and in half precision, which goes wrong. Then the words of
+   the shaders are read: a program of either kind has no mark at all, and a plain one has marks. The last part
+   goes through all the passes that the game draws with no material (graphics_own.c) and counts them. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -18,6 +22,7 @@
 
 #include "../graphics.h"
 #include "../graphics_shader.h"
+#include "../graphics_shapes.h"
 
 #define TEST_NAME "half"
 #include "host_test.h"
@@ -59,6 +64,35 @@ static void check_equal_bytes(void)
 	printf("half precision: %d of 256 start bytes go wrong with the texel alone in it\n", half);
 }
 
+/* the byte that the mean of a byte and the next one comes to: with the texels in half precision, the sum too, both or
+   neither, and in full from there on, as the lighter way's shader ends */
+static int mean_byte(int byte, int half_texels, int half_sum)
+{
+	float a = (float)byte / 255.0f, b = (float)(byte + 1) / 255.0f, mean;
+	if (half_texels)
+	{
+		a = half_of(a);
+		b = half_of(b);
+	}
+	mean = (half_sum ? half_of(a + b) : a + b) * 0.5f;
+	return (int)nearbyintf((mean - PORT_RASTER_NUDGE) * 255.0f);
+}
+
+/* The mean of each byte and the next one goes down in full precision, and for some bytes up in half. */
+static void check_means(void)
+{
+	int full = 0, texels = 0, all = 0, k;
+	for (k = 0; k < 255; k++)
+	{
+		full += mean_byte(k, 0, 0) != k;
+		texels += mean_byte(k, 1, 0) != k;
+		all += mean_byte(k, 1, 1) != k;
+	}
+	test_check("in full floats the mean of two neighboring bytes always goes down", full == 0);
+	test_check("in half precision it goes up for some, also with the texels alone in it", texels > 0 && all > 0);
+	printf("half precision: %d of 255 means go up with the texels alone in it, %d with the sum too\n", texels, all);
+}
+
 /* how many ids a shader marks for half precision, or -1 without a shader */
 static int marks_of(struct port_shader_key const *key)
 {
@@ -86,19 +120,26 @@ static struct port_shader_key key_of(int stages, int light)
 	return key;
 }
 
-int main(void)
+/* The texel times the vertex color: such a program may work in half precision, but never on the exact way. */
+static void check_plain_program(void)
 {
-	struct port_shader_key plain = key_of(1, 1), ramp = key_of(3, 1), exact = key_of(3, 0);
+	struct port_shader_key plain = key_of(1, 1);
 	int marks;
-	check_equal_bytes();
-	/* the texel times the vertex color */
 	plain.stage_rgb_in[0] = 0x08040000;
 	plain.stage_rgb_out[0] = 0xc0;
 	plain.final_abcd = 0xc;
 	plain.final_efg = 0x1c00;
 	marks = marks_of(&plain);
 	test_check("a plain program's colors may be in half precision", marks > 1);
-	/* depth_ramp_set_pixel_shader's first three stages: the depth's two bytes, each less the start's, and the choice */
+	printf("half precision: %d marks in the plain program\n", marks);
+	plain.light = 0;
+	test_check("the exact way's shaders have no such mark", marks_of(&plain) == 0);
+}
+
+/* The first three stages of depth_ramp_set_pixel_shader: the depth's two bytes, each less the start's, and the choice. */
+static void check_choosing_program(void)
+{
+	struct port_shader_key ramp = key_of(3, 1);
 	ramp.stage_rgb_in[0] = 0x08010802;
 	ramp.stage_rgb_out[0] = 0x3045;
 	ramp.stage_rgb_in[1] = 0x04201140;
@@ -109,9 +150,90 @@ int main(void)
 	ramp.stage_rgb_out[2] = 0x4d00;
 	ramp.final_abcd = 0xd;
 	test_check("a program that chooses by such a sum has no such mark", marks_of(&ramp) == 0);
-	memcpy(exact.stage_rgb_in, plain.stage_rgb_in, sizeof(exact.stage_rgb_in));
-	memcpy(exact.stage_rgb_out, plain.stage_rgb_out, sizeof(exact.stage_rgb_out));
-	test_check("the exact way's shaders have no such mark", marks_of(&exact) == 0);
-	printf("half precision: %d marks in the plain program\n", marks);
+	ramp.alpha_function = 0x206;
+	test_check("nor has its alpha test", marks_of(&ramp) == 0);
+}
+
+/* Programs that take the mean of two texels, each way the game writes it, and one that is none. */
+static void check_averaging_programs(void)
+{
+	struct port_shader_key halved = key_of(1, 1), weighed = key_of(1, 1), alpha = key_of(1, 1), blend = key_of(1, 1);
+	halved.stage_rgb_in[0] = 0x08200920;       /* both times one, the sum halved */
+	halved.stage_rgb_out[0] = 0x30c00;
+	weighed.stage_rgb_in[0] = 0x0aa00ba0;      /* both times one half */
+	weighed.stage_rgb_out[0] = 0xc00;
+	alpha.stage_alpha_in[0] = 0x18201920;      /* of the alphas alone */
+	alpha.stage_alpha_out[0] = 0x30c00;
+	blend.stage_rgb_in[0] = 0x1c013c02;        /* two constants weighed by R0's alpha, half as bright: a material's */
+	blend.stage_rgb_out[0] = 0x30c00;
+	test_check("a program that halves the sum of two texels has no such mark", marks_of(&halved) == 0);
+	test_check("nor has one that adds half of each, nor one that does so to the alphas alone",
+		marks_of(&weighed) == 0 && marks_of(&alpha) == 0);
+	test_check("a program that makes a blend half as bright keeps its marks", marks_of(&blend) > 1);
+}
+
+/* ---- the game's own passes ---- */
+
+/* what count_pass has counted: all of them, those worked out in full, of these the blurs and those that choose, and the
+   blurs that are not in full */
+struct pass_counts { int all, full, blurs, choose, missed; };
+
+/* whether the pass whose states are set blurs a picture: all four stages read one that lies in rows or that the game
+   has drawn into */
+static int pass_blurs(struct port_level_pass const *pass)
+{
+	int stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		struct D3DPixelContainer const *picture = (struct D3DPixelContainer const *)port_graphics.textures[stage];
+		if (!picture || !(picture->Size || pass->surfaces >> stage & 1))
+			return 0;
+	}
+	return 1;
+}
+
+/* Counts one of the game's own passes by the marks of its shader. */
+static int count_pass(struct port_level_pass const *pass, void *context)
+{
+	struct pass_counts *counts = context;
+	struct port_pixel_state state;
+	struct port_shader_key key;
+	int const blurs = pass_blurs(pass);
+	int marks, k, chooses = 0;
+	if (!port_pixel_begin_ahead(&state))
+		return 1;
+	port_shader_key_of(&state, &key);
+	key.light = 1;
+	key.depth = 0;
+	for (k = 0; k < 8; k++)
+		chooses |= ((key.stage_rgb_out[k] | key.stage_alpha_out[k]) & 0x4000) != 0;
+	marks = marks_of(&key);
+	counts->all++;
+	counts->full += marks == 0;
+	counts->blurs += marks == 0 && blurs;
+	counts->choose += marks == 0 && chooses;
+	counts->missed += marks != 0 && (blurs || chooses);
+	return 1;
+}
+
+static void check_own_passes(void)
+{
+	struct pass_counts counts = {0, 0, 0, 0, 0};
+	port_own_passes(PORT_OWN_ALWAYS, 1, count_pass, &counts);
+	test_check("every pass of the game's own that blurs or chooses is worked out in full",
+		counts.blurs > 0 && counts.choose > 0 && !counts.missed);
+	test_check("and no other", counts.full == counts.blurs + counts.choose);
+	printf("half precision: of the game's own %d passes %d are worked out in full, %d that blur and %d that choose\n",
+		counts.all, counts.full, counts.blurs, counts.choose);
+}
+
+int main(void)
+{
+	check_equal_bytes();
+	check_means();
+	check_plain_program();
+	check_choosing_program();
+	check_averaging_programs();
+	check_own_passes();
 	return test_done();
 }

@@ -287,6 +287,30 @@ static int port_light_chooses(struct port_shader_key const *key)
 	return 0;
 }
 
+/* Whether half of a combiner stage, its colors or its alpha, takes the mean of two numbers: both times one and the sum
+   halved, or both times one half and added. */
+static int port_light_mean(DWORD inputs, DWORD outputs)
+{
+	DWORD const weights = inputs & 0x00ff00ffu, one = 0x00200020u, one_half = 0x00a000a0u;
+	int const added = (outputs & 0xf00) != 0, halved = (outputs >> 15 & 7) == 6;
+	return added && weights == (halved ? one : one_half);
+}
+
+/* Whether the pixel program averages. The game's blurs do, over and over on the same picture: the glow, the depth of
+   field, the rays of a light, a shadow's soft edge. A mean often lies halfway between two steps of a color and has to
+   go down (PORT_RASTER_NUDGE). Half precision moves it by up to 64 times the nudge, up as often as down, and a picture
+   grows brighter with each pass. So such a program is worked out in full precision too. */
+static int port_light_averages(struct port_shader_key const *key)
+{
+	DWORD const stages = (key->combiners & 0xff) < 8 ? key->combiners & 0xff : 8;
+	DWORD k;
+	for (k = 0; k < stages; k++)
+		if (port_light_mean(key->stage_rgb_in[k], key->stage_rgb_out[k]) ||
+			port_light_mean(key->stage_alpha_in[k], key->stage_alpha_out[k]))
+			return 1;
+	return 0;
+}
+
 /* Tests whether every stage uses a mode that allows half-precision texels.
    These modes never use a texel to locate another texture read. */
 static int port_light_colours_alone(struct port_shader_key const *key)
@@ -310,7 +334,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	int n;
 	memset(f, 0, sizeof(*f));
 	f->key = key;
-	f->colours_relaxed = !port_light_chooses(key);
+	f->colours_relaxed = !port_light_chooses(key) && !port_light_averages(key);
 	f->texels_relaxed = f->colours_relaxed && port_light_colours_alone(key);
 	port_spirv_start(s);
 	s->light = 1;
@@ -329,15 +353,15 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 		port_fragment_program(f, out);
 	else
 		memcpy(out, f->loaded[0], sizeof(out));
-	s->relaxed = 1;
+	s->relaxed = f->colours_relaxed;
 	if (key->alpha_function)
 		port_fragment_alpha_test(f, out[3]);
 	s->relaxed = 0;
 	if (key->stencils)
 		out[0] = out[2];
-	/* Subtract PORT_RASTER_NUDGE as the exact shader does. The game's glow averages a picture several times, and
-	   with halves rounded up each pass would make it brighter. Half precision would lose so small a step, so neither
-	   the sum nor the shader's output is marked for it. */
+	/* Subtract PORT_RASTER_NUDGE as the exact shader does, so that a value halfway between two steps goes down. Half
+	   precision would lose so small a step, so neither the difference nor the shader's output is marked for it. A
+	   program that has to give such values exactly is worked out in full before it comes here (port_light_averages). */
 	nudge = port_const_f(s, PORT_RASTER_NUDGE);
 	for (n = 0; n < 4; n++)
 		out[n] = port_sub(s, out[n], nudge);

@@ -28,8 +28,8 @@ sys.dont_write_bytecode = True              # (no compiled copies left in port/w
 from demo_test import demo_checks  # noqa: E402
 from test_tools import (ABSENT_LIBRARY, asked_for, CHANGES, changes_check, driver, environment, EVENTS_RE, frame_lines,
     FRAME_RE, frame_summary, key_states_differ, KEYS_ALONE, KEYS_REFUSED, keys_scripts, KEYS_TWINS, literal, ON, ONLY,
-    ONLY_USED, OUT, PARTS, RATE_RE, ROOM_CASES, ROOT, run, SAFE_DRIVERS, SCRIPT_LINES, state_said, STATE_SETTING,
-    symbols, TEST_MAP, TEST_ROOM, walk_value, WINDOW, windows_cc)  # noqa: E402
+    ONLY_USED, OUT, PARTS, RATE_RE, ROOM_CASES, ROOT, run, SAFE_DRIVERS, SCRIPT_FOUR_PADS, SCRIPT_LINES, state_said,
+    STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value, WINDOW, windows_cc)  # noqa: E402
 from wine_test import wine_checks  # noqa: E402
 
 sys.path.append(str(ROOT / "port"))
@@ -736,6 +736,20 @@ def script_runs(exe, log, checks, notes):
                        "%s: the opening line says the window's port and the one left to the script" % label))
         checks.append(("PASS" if "port runtime: gamepad script: " in err and "a gamepad in the first port" in err
                        else "FAIL", "script", "%s: the runtime's script ran in the first port" % label))
+    # a script with four gamepads leaves the window no port, and its lines say so
+    script = OUT / "four-gamepads-script.txt"
+    script.write_text(SCRIPT_FOUR_PADS)
+    for label, more, wanted in (("ports-taken", {"HALO2_PORT_GAMEPAD_SCRIPT": str(script)}, "no gamepad port to read"),
+                                ("ports-free", {}, r"\d+ reads of port 1")):
+        c, out, err = run_mode(exe, label, ["summary"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="1", **more), log)
+        checks += c
+        lines = window_lines(err)
+        said = [line for line in lines if RATE_RE.match(line)]
+        checks.append(("PASS" if len(said) == 6 and all(re.search(r", %s; the window's own" % wanted, line) for line in said)
+                       else "FAIL", "script", "%s: each of the %d lines of counts names the port that the keyboard and "
+                       "mouse have, or that they have none" % (label, len(said))))
+        checks.append(("PASS" if any("unplugged: the four gamepad ports are taken" in line for line in lines) == bool(more)
+                       else "FAIL", "script", "%s: so does the opening line" % label))
     # the scripted keyboard and mouse beside the scripted
     # gamepad, the same steps: every read the same state (docs/scripts_and_counts.md,
     # "A scripted keyboard and mouse")
