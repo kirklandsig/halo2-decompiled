@@ -360,17 +360,9 @@ static struct
 static void port_library_read_back(unsigned width, unsigned height)
 {
 	const size_t bytes = (size_t)width * height * 4;
-	if (bytes > port_library_kept.room)
-	{
-		unsigned char *more = realloc(port_library_kept.pixels, bytes);
-		if (more)
-		{
-			port_library_kept.pixels = more;
-			port_library_kept.room = bytes;
-		}
-	}
 	port_library_kept.width = port_library_kept.height = 0;
-	if (bytes <= port_library_kept.room && port_library.read_pixels(port_library_drawing.renderer, NULL,
+	if (port_window_reserve_pixels(&port_library_kept.pixels, &port_library_kept.room, bytes) &&
+		port_library.read_pixels(port_library_drawing.renderer, NULL,
 			PORT_LIBRARY_XRGB32, port_library_kept.pixels, (int)width * 4) == 0)
 	{
 		port_library_kept.width = width;
@@ -500,15 +492,7 @@ static unsigned char *port_library_scratch(size_t bytes)
 {
 	static unsigned char *scratch;
 	static size_t room;
-	if (bytes > room)
-	{
-		unsigned char *more = realloc(scratch, bytes);
-		if (!more)
-			return NULL;
-		scratch = more;
-		room = bytes;
-	}
-	return scratch;
+	return port_window_reserve_pixels(&scratch, &room, bytes) ? scratch : NULL;
 }
 
 /* a frame drawn into the window's surface: 1, or 0. The surface is asked for at each frame, since the library makes

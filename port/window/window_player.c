@@ -44,6 +44,7 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 /* the mouse's buttons, which stand behind the keys in the list of presses */
 #define PORT_WINDOW_BUTTONS 8
 #define PORT_WINDOW_PRESSES (PORT_WINDOW_KEYS + PORT_WINDOW_BUTTONS)
+#define PORT_WINDOW_WHEEL_LIMIT 4 /* most notches waiting in either direction */
 /* the game's own dead zone of a thumbstick, on each axis (input_gamepads.cpp,
    input_thumbstick_dead_zone) */
 #define PORT_WINDOW_DEAD_ZONE 9000
@@ -66,6 +67,7 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
    as in a level's loading (seconds) */
 #define PORT_WINDOW_AWAY 1.0
 #define PORT_WINDOW_FOURTH 3 /* the port of the fourth gamepad */
+#define PORT_WINDOW_ALL_PORTS ((1u << (PORT_WINDOW_FOURTH + 1)) - 1u)
 static const char port_window_shares[] = "four gamepads are plugged in: the last one and the keyboard are one player's";
 
 /* what the game's reads had last, kept until an update has seen it
@@ -616,7 +618,8 @@ static void port_window_pads_away(int away)
 	unsigned ports = 0;
 	pthread_mutex_lock(&port_window_player_lock);
 	if (away && port_window_player.had_focus)
-		ports = 15u & ~(port_window_player.port >= 0 && !port_window_player.beside ? 1u << port_window_player.port : 0);
+		ports = PORT_WINDOW_ALL_PORTS &
+			~(port_window_player.port >= 0 && !port_window_player.beside ? 1u << port_window_player.port : 0);
 	pthread_mutex_unlock(&port_window_player_lock);
 	if (port_gamepad_away)
 		port_gamepad_away(ports);
@@ -747,7 +750,11 @@ void port_window_wheel(int steps, int scripted)
 	if (port_window_mouse_counts(scripted))
 	{
 		steps += port_window_player.wheel_waiting;
-		port_window_player.wheel_waiting = steps > 4 ? 4 : steps < -4 ? -4 : steps;
+		if (steps < -PORT_WINDOW_WHEEL_LIMIT)
+			steps = -PORT_WINDOW_WHEEL_LIMIT;
+		if (steps > PORT_WINDOW_WHEEL_LIMIT)
+			steps = PORT_WINDOW_WHEEL_LIMIT;
+		port_window_player.wheel_waiting = steps;
 	}
 	pthread_mutex_unlock(&port_window_player_lock);
 }

@@ -398,15 +398,14 @@ int PORT_WINDOW_CALL port_window_wanted(void)
 	return wanted;
 }
 
-/* Reduces the scale until the window's natural size fits within PORT_WINDOW_LARGEST
-   pixels on each axis or the scale reaches 1, whichever comes first. */
-static void port_window_limit_scale(unsigned width, unsigned height)
+/* Reduce the scale until the window fits both limits or reaches scale 1. */
+static void port_window_limit_scale(unsigned width, unsigned height, unsigned max_width, unsigned max_height)
 {
 	unsigned window_width, window_height;
 	for (;;)
 	{
 		port_window_natural_size(width, height, port_window.scale, &window_width, &window_height);
-		if (port_window.scale <= 1 || (window_width <= PORT_WINDOW_LARGEST && window_height <= PORT_WINDOW_LARGEST))
+		if (port_window.scale <= 1 || (window_width <= max_width && window_height <= max_height))
 			return;
 		port_window.scale--;
 	}
@@ -418,21 +417,18 @@ static void port_window_limit_scale(unsigned width, unsigned height)
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height)
 {
 	unsigned frame_width = port_window.opening_width, frame_height = port_window.opening_height;
+	unsigned max_width = PORT_WINDOW_LARGEST, max_height = PORT_WINDOW_LARGEST;
 	port_window.free_width = free_width;
 	port_window.free_height = free_height;
 	if (port_window.scale_auto)
 	{
 		port_window.scale = free_width && free_height ? PORT_WINDOW_SCALE_MOST : 1;
-		port_window_limit_scale(frame_width, frame_height);
-		for (;;)
-		{
-			port_window_natural_size(frame_width, frame_height, port_window.scale, width, height);
-			if (port_window.scale <= 1 || (*width <= free_width && *height <= free_height))
-				break;
-			port_window.scale--;
-		}
+		if (free_width < max_width)
+			max_width = free_width;
+		if (free_height < max_height)
+			max_height = free_height;
 	}
-	port_window_limit_scale(frame_width, frame_height);
+	port_window_limit_scale(frame_width, frame_height, max_width, max_height);
 	port_window_natural_size(frame_width, frame_height, port_window.scale, width, height);
 }
 
@@ -599,7 +595,7 @@ static void port_window_follow(unsigned width, unsigned height)
 	port_window.backend->size(&now_width, &now_height);
 	if (!port_window.fullscreen && now_width == old_width && now_height == old_height)
 	{
-		port_window_limit_scale(width, height);
+		port_window_limit_scale(width, height, PORT_WINDOW_LARGEST, PORT_WINDOW_LARGEST);
 		port_window_natural_size(width, height, port_window.scale, &new_width, &new_height);
 		if (new_width != old_width || new_height != old_height)
 			port_window.backend->resize(new_width, new_height);
@@ -685,7 +681,12 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	if (!pixels || !width || !height || width > PORT_WINDOW_LARGEST || height > PORT_WINDOW_LARGEST || pitch < width * 4)
 		return 0;
 	state = port_window_state();
-	if (state == PORT_WINDOW_OFF ? !port_window_begin(width, height) : state != PORT_WINDOW_OPEN)
+	if (state == PORT_WINDOW_OFF)
+	{
+		if (!port_window_begin(width, height))
+			return 0;
+	}
+	else if (state != PORT_WINDOW_OPEN)
 		return 0;
 	if (width != port_window.frame_width || height != port_window.frame_height)
 		port_window_follow(width, height);

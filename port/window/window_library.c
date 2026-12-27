@@ -241,7 +241,7 @@ static struct
 	int came;   /* a motion was in the queue this time */
 } port_library_pointer;
 
-static void port_library_pointer_moves(double now)
+static void port_library_pointer_resized(double now)
 {
 	port_library_pointer.untold = port_library_mouse.captured && port_library_on_wayland();
 	port_library_pointer.at = now;
@@ -320,7 +320,7 @@ static void port_library_window_event(int what, uint32_t time, double now)
 	{
 	case PORT_LIBRARY_SIZE_CHANGED:
 	case PORT_LIBRARY_RESIZED:
-		port_library_pointer_moves(now);
+		port_library_pointer_resized(now);
 		port_window_on_resize();
 		break;
 	case PORT_LIBRARY_EXPOSED:

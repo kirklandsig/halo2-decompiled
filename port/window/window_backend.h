@@ -14,6 +14,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 #include "window.h" /* the events' parts and the messages' kinds */
 
@@ -26,6 +27,22 @@ struct port_window_picture
 	unsigned area_width, area_height;
 	unsigned x, y, width, height;
 };
+
+/* Return 1 if the buffer has room for the requested bytes.
+   On failure keep the previous allocation and capacity. */
+static inline __attribute__((always_inline)) int port_window_reserve_pixels(unsigned char **pixels,
+	size_t *capacity, size_t bytes)
+{
+	if (bytes > *capacity)
+	{
+		unsigned char *more = (unsigned char *)realloc(*pixels, bytes);
+		if (!more)
+			return 0;
+		*pixels = more;
+		*capacity = bytes;
+	}
+	return 1;
+}
 
 /* ---- a backend ---- */
 
@@ -105,6 +122,9 @@ const unsigned char *port_window_library_drawn(unsigned *width, unsigned *height
 
 #ifdef _WIN32
 extern const struct port_window_backend port_window_system_backend;
+struct port_system_rect;
+/* Return 1 if the two Windows rectangles have the same four edges. */
+int port_system_same(const struct port_system_rect *a, const struct port_system_rect *b);
 /* For tests: one of the system's calls, by its name in the system's library, handed to a
    stand-in from now on and at a later opening; NULL gives the system's own back. 1 when the
    name is one of those that can be (window_system_calls.c) */

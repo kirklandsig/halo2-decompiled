@@ -448,18 +448,18 @@ static void port_window_map_change(struct port_window_map *map, const struct por
 /* one line read into the map; 0 when it is none for the keyboard of this system */
 static int port_window_map_line(struct port_window_map *map, const char *text, size_t length, unsigned own_key)
 {
-	struct port_window_piece line = port_window_trimmed(text, length), first, name;
+	struct port_window_piece line = port_window_trimmed(text, length), rest = line, first, name;
 	struct port_window_map changes = {.count = 0};
 	int whole;
 	if (!port_window_is_for_keys(line))
 		return 0;
-	first = port_window_trimmed(line.at, port_window_until(line, ','));
+	port_window_field(&rest, &first);
 	whole = port_window_named(first.at, first.length, "keyboard");
 	if (whole)
 	{
 		map->count = 0;
 		map->name[0] = 0;
-		port_window_field(&line, &first);
+		line = rest;
 		/* (with room for the words that a change puts behind it) */
 		if (port_window_field(&line, &name))
 			snprintf(map->name, sizeof(map->name), "%.*s", name.length < 50 ? (int)name.length : 50, name.at);

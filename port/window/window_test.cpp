@@ -54,6 +54,7 @@ extern "C" void __cdecl port_window_library_keep_drawn(int on);
 extern "C" const unsigned char *__cdecl port_window_library_drawn(unsigned int *width, unsigned int *height);
 
 enum { HOST_RTLD_NOW = 2 };
+enum { HOST_SIGINT = 2, HOST_SIGTERM = 15 };
 /* the host's clocks: the steady one, and the calling thread's own CPU time */
 enum { HOST_CLOCK_STEADY = 1, HOST_CLOCK_THREAD_CPU = 3 };
 
@@ -65,6 +66,13 @@ static double host_seconds(int clock)
 }
 
 /* ---- the window library, as the test reaches it (README.md) ---- */
+
+enum
+{
+	LIBRARY_EVENT_BYTES = 56, /* sizeof(SDL_Event) in SDL 2 */
+	LIBRARY_VIDEO = 0x20, LIBRARY_RENDER_ACCELERATED = 0x2,
+	LIBRARY_FULLSCREEN = 0x1, LIBRARY_SHOWN = 0x4, LIBRARY_HIDDEN = 0x8
+};
 
 union library_event
 {
@@ -81,7 +89,7 @@ union library_event
 	struct { unsigned int kind, time, window, which, buttons; int x, y, dx, dy; } motion;
 	struct { unsigned int kind, time, window, which; unsigned char button, pressed, clicks, unused; int x, y; } button;
 	struct { unsigned int kind, time, window, which; int x, y; unsigned int direction; } wheel;
-	unsigned char bytes[56];
+	unsigned char bytes[LIBRARY_EVENT_BYTES];
 };
 
 struct library_format { unsigned int format; void *palette; unsigned char bits, bytes; };
@@ -199,7 +207,7 @@ static void push_window(int what)
 /* key positions (USB HID usage) */
 enum
 {
-	KEY_A = 4, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_F = 9, KEY_G = 10, KEY_I = 12, KEY_J = 13, KEY_K = 14, KEY_L = 15, KEY_V = 25,
+	KEY_A = 4, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_F = 9, KEY_G = 10, KEY_I = 12, KEY_K = 14, KEY_L = 15, KEY_V = 25,
 	KEY_Q = 20, KEY_S = 22, KEY_W = 26, KEY_1 = 30, KEY_ENTER = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44,
 	KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_LCTRL = 224, KEY_F10 = 67, KEY_F11 = 68,
 	KEY_KEYPAD_ENTER = 88, KEY_LALT = 226, KEY_RSHIFT = 229, KEY_RALT = 230
@@ -225,13 +233,19 @@ static void make_frame(unsigned int width, unsigned int height, unsigned int pit
 		}
 }
 
+/* Look up the library's window by the ID in the port's status. */
+static void *test_window()
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	return g_window_from_id(status.window_id);
+}
+
 /* the window's surface against the frame, each frame pixel scale x scale;
    the pixels that differ, or -1 when the surface cannot be read or is the wrong size */
 static long compare_window(unsigned int width, unsigned int height, unsigned int pitch, unsigned int scale)
 {
-	struct port_window_status status;
-	port_window_read_status(&status);
-	void *window = g_window_from_id(status.window_id);
+	void *window = test_window();
 	library_surface *surface = window ? g_window_surface(window) : 0;
 	if (!surface || !surface->pixels || !surface->format ||
 		(surface->format->format != LIBRARY_XRGB32 && surface->format->format != LIBRARY_ARGB32))
@@ -248,13 +262,6 @@ static long compare_window(unsigned int width, unsigned int height, unsigned int
 				wrong++;
 		}
 	return wrong;
-}
-
-static void *test_window()
-{
-	struct port_window_status status;
-	port_window_read_status(&status);
-	return g_window_from_id(status.window_id);
 }
 
 static bool library_mapped()
@@ -313,12 +320,9 @@ static void start_input()
 	XInitDevices(1, types);
 }
 
-static unsigned long g_test_frame_calls;
-
 static int present_test_frame()
 {
 	make_frame(320, 240, 320 * 4, 9);
-	g_test_frame_calls++;
 	return port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
@@ -349,10 +353,11 @@ static bool open_window_and_pad(int expect_port)
 
 /* whether the library makes an accelerated 2-D renderer on this
    host's driver (SDL_VIDEODRIVER, test.py), for a hidden window of
-   its own (0x8: hidden), asked here without the window's code */
+   its own, asked here without the window's code */
 static bool library_accelerates()
 {
-	void *(__cdecl *start)(unsigned int) = 0, *(__cdecl *create)(const char *, int, int, int, int, unsigned int) = 0;
+	int (__cdecl *start)(unsigned int) = 0;
+	void *(__cdecl *create)(const char *, int, int, int, int, unsigned int) = 0;
 	void *(__cdecl *renderer)(void *, int, unsigned int) = 0;
 	void *made = 0;
 	if (load_library())
@@ -361,10 +366,10 @@ static bool library_accelerates()
 		*(void **)&create = host_dlsym(g_library, "SDL_CreateWindow");
 		*(void **)&renderer = host_dlsym(g_library, "SDL_CreateRenderer");
 	}
-	if (start && create && renderer && ((int (__cdecl *)(unsigned int))start)(0x20) == 0)
+	if (start && create && renderer && start(LIBRARY_VIDEO) == 0)
 	{
-		void *window = create("accelerates", 0, 0, 64, 48, 0x8);
-		made = window ? renderer(window, -1, 0x2) : 0;
+		void *window = create("accelerates", 0, 0, 64, 48, LIBRARY_HIDDEN);
+		made = window ? renderer(window, -1, LIBRARY_RENDER_ACCELERATED) : 0;
 	}
 	return made != 0;
 }
@@ -410,7 +415,7 @@ static bool run_mode(const char *mode, int words, char **word)
 	else if (test_same(mode, "close-handler") || test_same(mode, "quit-handler"))
 		mode_close_handler(test_same(mode, "quit-handler"));
 	else if (test_same(mode, "interrupt") || test_same(mode, "terminate"))
-		mode_signal(test_same(mode, "interrupt") ? 2 : 15);
+		mode_signal(test_same(mode, "interrupt") ? HOST_SIGINT : HOST_SIGTERM);
 	else
 		return false;
 	return true;

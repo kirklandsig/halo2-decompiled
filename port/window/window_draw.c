@@ -54,11 +54,11 @@ static void port_window_shape(unsigned frame_width, unsigned frame_height, unsig
 	*down = port_window_view.wide ? 3 * frame_height : frame_height;
 }
 
-/* the width of a picture of the shape across:down and the given height,
-   to the nearest pixel */
-static unsigned port_window_width_for(unsigned height, unsigned across, unsigned down)
+/* Scale one dimension by the given ratio and round to the nearest pixel. */
+static inline __attribute__((always_inline)) unsigned port_window_scaled_length(unsigned length,
+	unsigned numerator, unsigned denominator)
 {
-	return (unsigned)(((unsigned long long)height * across * 2 + down) / (2ull * down));
+	return (unsigned)(((unsigned long long)length * numerator * 2 + denominator) / (2ull * denominator));
 }
 
 void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_width, unsigned area_height,
@@ -76,12 +76,12 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 		/* the frame's height times the largest whole factor whose picture
 		   fits. When even the unscaled picture does not fit, any size */
 		unsigned factor = area_height / frame_height;
-		while (factor >= 1 && port_window_width_for(frame_height * factor, across, down) > area_width)
+		while (factor >= 1 && port_window_scaled_length(frame_height * factor, across, down) > area_width)
 			factor--;
 		if (factor >= 1)
 		{
 			height = frame_height * factor;
-			width = port_window_width_for(height, across, down);
+			width = port_window_scaled_length(height, across, down);
 		}
 	}
 	if (!height)
@@ -90,13 +90,13 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 		{
 			/* the area is no wider than the shape: any bars above and below */
 			width = area_width;
-			height = (unsigned)(((unsigned long long)area_width * down * 2 + across) / (2ull * across));
+			height = port_window_scaled_length(area_width, down, across);
 		}
 		else
 		{
 			/* wider: bars at the sides */
 			height = area_height;
-			width = port_window_width_for(area_height, across, down);
+			width = port_window_scaled_length(area_height, across, down);
 		}
 	}
 	if (width < 1)
@@ -119,7 +119,7 @@ void port_window_natural_size(unsigned frame_width, unsigned frame_height, unsig
 	unsigned across, down;
 	port_window_shape(frame_width, frame_height, &across, &down);
 	*height = frame_height * scale;
-	*width = port_window_width_for(*height, across, down);
+	*width = port_window_scaled_length(*height, across, down);
 }
 
 /* ---- the filter ---- */
@@ -442,7 +442,7 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
 	const unsigned factor = width && across % width == 0 ? across / width : 0;
 	const unsigned *columns;
 	unsigned y, x, last = 0, factor_x, factor_y;
-	int any = 0;
+	int have_previous_row = 0;
 	if (port_window_smoothing(width, height, across, down, &factor_x, &factor_y) != PORT_WINDOW_NEAREST &&
 		port_window_draw_smooth(area, area_pitch, pixels, width, height, pitch, picture, factor_x, factor_y))
 		return;
@@ -459,12 +459,12 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
 		}
 		/* the frame's row nearest this row's centre. The same as the last one: that is copied */
 		source = ((2 * (y - top) + 1) * height) / (2 * down);
-		if (any && source == last)
+		if (have_previous_row && source == last)
 		{
 			memcpy(row, area + (y - 1) * area_pitch, (size_t)area_width * 4);
 			continue;
 		}
-		any = 1;
+		have_previous_row = 1;
 		last = source;
 		from = pixels + (size_t)source * pitch;
 		port_window_black(row, left);

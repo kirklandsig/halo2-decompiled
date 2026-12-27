@@ -328,6 +328,12 @@ static int port_window_script_reached(const struct port_window_when *when, const
 	return (when->in_reads ? (double)now->reads : now->seconds) >= when->value;
 }
 
+/* Fill the gap with the last press so the caller can check the same slot again. */
+static void port_window_script_remove_held(int i)
+{
+	port_window_script.held[i] = port_window_script.held[--port_window_script.held_count];
+}
+
 /* the presses whose time is over: whether there was one */
 static int port_window_script_let_go(const struct port_window_moment *now)
 {
@@ -340,7 +346,7 @@ static int port_window_script_let_go(const struct port_window_moment *now)
 			i++;
 			continue;
 		}
-		port_window_script.held[i] = port_window_script.held[--port_window_script.held_count];
+		port_window_script_remove_held(i);
 		port_window_script_press(&held, 0);
 		port_window_script_say(&held, "up", now);
 		any = 1;
@@ -376,7 +382,7 @@ static void port_window_script_unhold(const struct port_window_input *input)
 	int i = 0;
 	while (i < port_window_script.held_count)
 		if (port_window_script.held[i].input.kind == input->kind && port_window_script.held[i].input.code == input->code)
-			port_window_script.held[i] = port_window_script.held[--port_window_script.held_count];
+			port_window_script_remove_held(i);
 		else
 			i++;
 }

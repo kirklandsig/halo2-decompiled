@@ -40,7 +40,9 @@ struct s_player_input_sample_view
 /* how long the start and back buttons have been down */
 struct s_player_menu_buttons
 {
-	byte unknown00[0xa];
+	byte unknown00[_gamepad_action_start];
+	byte start_frames_down;
+	byte back_frames_down;
 };
 bool input_is_using_flight_controls(long gamepad_index);
 
@@ -53,10 +55,10 @@ static s_player_datum const *mouse_look_player(long player_index)
    now: always, or while steering a hover or flight vehicle */
 static bool mouse_look_is_inverted(long gamepad_index)
 {
-	s_gamepad_preferences const *preferences =
-		(s_gamepad_preferences const *)(g_input_gamepad_globals + gamepad_index * sizeof(s_gamepad_preferences));
-	return preferences->is_look_inverted ||
-		(preferences->is_flight_look_inverted && input_is_using_flight_controls(gamepad_index));
+	s_player_gamepad_storage const *gamepads = (s_player_gamepad_storage const *)g_input_gamepad_globals;
+	s_gamepad_preferences const &preferences = gamepads->preferences[gamepad_index];
+	return preferences.is_look_inverted ||
+		(preferences.is_flight_look_inverted && input_is_using_flight_controls(gamepad_index));
 }
 
 /* What part of the turn is left, as for the sticks: zoomed, the turn is as much
@@ -111,7 +113,7 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 	   scene may allow one direction alone. The game's function also lets go of
 	   the buttons that a script waits for, as this input has none: that mask is
 	   put back. */
-	s_player_menu_buttons const no_buttons = {{0}};
+	s_player_menu_buttons const no_buttons = {};
 	dword waiting = g_player_control_globals->input_lock_mask;
 	player_control_update_action_flags(&look, &no_buttons);
 	g_player_control_globals->input_lock_mask = waiting;

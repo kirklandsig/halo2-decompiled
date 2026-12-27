@@ -45,6 +45,7 @@
 #define PORT_SYSTEM_ROOT_OWNER 3u      /* for owner: past those between them */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
 #define PORT_SYSTEM_EACH_DISPLAY ((void *)(intptr_t)-4) /* aware of each display's density, the frame drawn for it */
+#define PORT_SYSTEM_END_POLL_NS 50000000L /* time between queue checks during shutdown */
 /* times, in milliseconds */
 #define PORT_SYSTEM_ASK_MS 1000u         /* the queue is asked at least this often */
 #define PORT_SYSTEM_END_MS 4000u         /* the end of the session waits this long for the program's own */
@@ -161,7 +162,7 @@ static void port_system_session_ends(void)
 	port_window_end();
 	while (port_system_now() - from < PORT_SYSTEM_END_MS)
 	{
-		const struct timespec pause = {0, 50000000};
+		const struct timespec pause = {0, PORT_SYSTEM_END_POLL_NS};
 		struct port_system_message message;
 		port_system.peek(&message, NULL, 0, 0, PORT_SYSTEM_LEAVE);
 		nanosleep(&pause, NULL);
@@ -377,10 +378,10 @@ static int port_system_open_here(char *why, size_t room)
 
 /* something asked of the window's own thread by another: its answer, or 0
    when the send fails or that thread does not answer in time */
-static int port_system_call(uint32_t what, uintptr_t a, intptr_t b)
+static int port_system_call(uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
 	uintptr_t result = 0;
-	return port_system.send(port_system_window, what, a, b, 0, PORT_SYSTEM_CALL_MS, &result) ? (int)result : 0;
+	return port_system.send(port_system_window, message, wparam, lparam, 0, PORT_SYSTEM_CALL_MS, &result) ? (int)result : 0;
 }
 
 /* whether the window has a thread of its own and the caller is elsewhere */

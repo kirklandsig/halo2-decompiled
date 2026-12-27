@@ -34,6 +34,7 @@
 #define PORT_SYSTEM_EXTENDED (1 << 24)
 #define PORT_SYSTEM_WAS_DOWN (1 << 30)
 #define PORT_SYSTEM_SCAN_OF_KEY 4u /* for map_key: a virtual key to its scan code, 0xe0 above an extended one */
+#define PORT_SYSTEM_ABSOLUTE_MAX 65535 /* last position along either axis in an absolute mouse report */
 #define PORT_SYSTEM_WHEEL_NOTCH 120
 #define PORT_SYSTEM_HOLD_MS 250u   /* the pointer's hold is looked at this often */
 
@@ -342,10 +343,10 @@ static void port_system_absolute(const struct port_system_raw_input *input)
 		return;
 	if (port_system_input.place_known && desktop == port_system_input.place_desktop)
 	{
-		dx = (int)((x - port_system_input.place_x) / 65535);
-		dy = (int)((y - port_system_input.place_y) / 65535);
-		port_system_input.place_x += (int64_t)dx * 65535;
-		port_system_input.place_y += (int64_t)dy * 65535;
+		dx = (int)((x - port_system_input.place_x) / PORT_SYSTEM_ABSOLUTE_MAX);
+		dy = (int)((y - port_system_input.place_y) / PORT_SYSTEM_ABSOLUTE_MAX);
+		port_system_input.place_x += (int64_t)dx * PORT_SYSTEM_ABSOLUTE_MAX;
+		port_system_input.place_y += (int64_t)dy * PORT_SYSTEM_ABSOLUTE_MAX;
 	}
 	else
 	{
@@ -487,9 +488,7 @@ static void port_system_keep_hold(uint32_t now)
 	if (!port_system_input.hidden || !port_system.clip_now || now - port_system_input.hold_seen < PORT_SYSTEM_HOLD_MS)
 		return;
 	port_system_input.hold_seen = now;
-	if (port_system_inside(&wanted) && port_system.clip_now(&held) &&
-		(held.left != wanted.left || held.top != wanted.top || held.right != wanted.right ||
-			held.bottom != wanted.bottom))
+	if (port_system_inside(&wanted) && port_system.clip_now(&held) && !port_system_same(&held, &wanted))
 		port_system.clip(&wanted);
 }
 
@@ -498,7 +497,7 @@ static void port_system_keep_hold(uint32_t now)
    meanwhile. */
 static void port_system_end_frame_press(void)
 {
-	if ((!port_system_input.frame_press && !port_system_input.hold_waits) || port_system_input.looping ||
+	if (!port_system_hold_waits() || port_system_input.looping ||
 		port_system_is_down(PORT_SYSTEM_MOUSE_LEFT) || port_system_is_down(PORT_SYSTEM_MOUSE_RIGHT))
 		return;
 	port_system_input.frame_press = 0;
@@ -508,15 +507,21 @@ static void port_system_end_frame_press(void)
 
 /* ---- what the window tells ---- */
 
+/* Forget held buttons, Shift keys, partial wheel turns and the last absolute mouse position. */
+static void port_system_clear_input(void)
+{
+	port_system_input.buttons = 0;
+	port_system_input.shifts[0] = port_system_input.shifts[1] = 0;
+	port_system_input.wheel_part = 0;
+	port_system_input.place_known = 0;
+}
+
 /* the focus gone: what was under way with it is over */
 static void port_system_let_input_go(void)
 {
 	if (port_system_input.buttons && port_system.leave_mouse)
 		port_system.leave_mouse();
-	port_system_input.buttons = 0;
-	port_system_input.shifts[0] = port_system_input.shifts[1] = 0;
-	port_system_input.wheel_part = 0;
-	port_system_input.place_known = 0;
+	port_system_clear_input();
 	port_system_input.frame_press = 0;
 }
 
@@ -557,10 +562,7 @@ void port_system_loop(int on)
 		port_system_input.hold_waits = 1;
 	}
 	port_system_input.looping = on;
-	port_system_input.buttons = 0;
-	port_system_input.shifts[0] = port_system_input.shifts[1] = 0;
-	port_system_input.wheel_part = 0;
-	port_system_input.place_known = 0;
+	port_system_clear_input();
 	if (!on)
 		port_system_shifts_now();
 	port_window_on_loop(on);

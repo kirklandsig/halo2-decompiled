@@ -323,10 +323,54 @@ static void full_screen_and_back(void)
 #include "window_test_library_close.h"
 #include "window_test_library_calls.h"
 
+/* Releasing a key must cancel all its timers, including one moved into a vacated slot. */
+static void part_held_keys(void)
+{
+	const char *name = file_of("0 press space 6r\n0 press q 3r\n0 press space 8r\n"
+		"1r up space\n2r down space\n10r up space\n");
+	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT", name, 1);
+	check("keys", "a new press survives both cancelled releases and the other key expires once",
+		play_on(1) == 9 && said("space up") == 2 && said("q up") == 1 && nothing_held());
+	unlink(name);
+}
+
+/* Ask for the first size again with a large display, a narrow one and no known height. */
+static void part_scale_limits(void)
+{
+	unsigned width, height;
+	static unsigned char picture[640 * 480 * 4];
+	setenv("HALO2_PORT_WINDOW_SCALE", "auto", 1);
+	port_window_present(picture, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	port_window_first_size(16000, 16000, &width, &height);
+	check("scale", "auto limits the window to 8192 pixels per axis even on a larger display",
+		width == 12 * 640 && height == 12 * 480);
+	port_window_first_size(1919, 16000, &width, &height);
+	check("scale", "auto respects the smaller width available", width == 1280 && height == 960);
+	port_window_first_size(16000, 0, &width, &height);
+	check("scale", "auto uses scale one when the height is unknown", width == 640 && height == 480);
+}
+
+/* A failed read after a resize must discard the previous dimensions and allow the next read. */
+static void part_read_back(void)
+{
+	unsigned width, height;
+	library.fails = "SDL_RenderReadPixels";
+	library.fails_after = 1;
+	library.fails_for = 1;
+	port_window_library_keep_drawn(1);
+	check("picture", "the first frame can be read back", present() && port_window_library_drawn(&width, &height) &&
+		width == WIDTH && height == HEIGHT);
+	library.width *= 2;
+	check("picture", "a failed read of a larger frame leaves no old picture",
+		present() && !port_window_library_drawn(&width, &height) && !width && !height);
+	check("picture", "the next read gives the larger frame", present() && port_window_library_drawn(&width, &height) &&
+		width == WIDTH * 2 && height == HEIGHT);
+}
+
 int main(int argc, char **argv)
 {
 	static void (*const parts[])(void) = {part_focus, part_pads, part_pads_beside, part_pads_fourth,
-		part_pads_no_focus, part_script,
+		part_pads_no_focus, part_script, part_held_keys, part_scale_limits, part_read_back,
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
 		part_wrong_kind, part_missing, part_system,
 		part_tap, part_loads, part_dark, part_loads_rate, part_loads_without,

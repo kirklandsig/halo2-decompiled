@@ -92,6 +92,12 @@ static void mode_vsync()
 		TEST_CHECK("vsync", "the library's calls to hide and show a window are there", false);
 }
 
+/* Flip one pixel's blue byte in the first row so each frame differs from the last. */
+static inline __attribute__((always_inline)) void change_frame_pixel(int frame)
+{
+	g_frame[(frame % 640) * 4] ^= 0xff;
+}
+
 /* Checks the window's timing counters against independent measurements of
    frame presentation and gamepad reads. The NOTE lines report speed, which
    depends on how busy the host is. */
@@ -112,7 +118,7 @@ static void mode_cost()
 	int outside = 0, mostly = 0;
 	for (int i = 0; i < FRAMES; i++)
 	{
-		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
+		change_frame_pixel(i);
 		double wall_before = host_seconds(HOST_CLOCK_STEADY), cpu_before = host_seconds(HOST_CLOCK_THREAD_CPU);
 		port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 		double cpu_after = host_seconds(HOST_CLOCK_THREAD_CPU), wall_after = host_seconds(HOST_CLOCK_STEADY);
@@ -182,8 +188,8 @@ static void mode_cost()
 /* For one event source, put the time spent on each part between status
    snapshots a and b into parts, in seconds. Use the nanosecond counters
    because handling a few events can leave the whole microseconds unchanged.
-   With whole microseconds, the original check for time spent handling
-   events at a read fails in about one run in twenty. */
+   Whole microseconds can miss the time spent handling events at a read
+   in about one run in twenty. */
 static void events_parts(const struct port_window_status &a, const struct port_window_status &b, int source,
 	double *parts)
 {
@@ -229,6 +235,16 @@ static unsigned long events_kind(const struct port_window_status &a, const struc
 	return b.messages[source][kind] - a.messages[source][kind];
 }
 
+/* Count all messages taken at this source between the two snapshots. */
+static unsigned long count_event_messages(const struct port_window_status &a, const struct port_window_status &b,
+	int source)
+{
+	unsigned long count = 0;
+	for (int kind = 0; kind < PORT_WINDOW_MESSAGE_KINDS; kind++)
+		count += events_kind(a, b, source, kind);
+	return count;
+}
+
 /* the game's rhythm, a frame and then a read, with nothing waiting */
 static void events_in_rhythm()
 {
@@ -263,12 +279,19 @@ static void events_in_rhythm()
 		"queue asked %.1f, found empty %.1f, messages handled %.1f, the window kept %.1f, the gamepad state %.1f, the "
 		"title %.1f); the reads' %.1f us a read (asked %.1f, empty %.1f, handled %.1f, kept %.1f, state %.1f); "
 		"messages %lu at the frames, %lu at the reads\n", b.backend, (int)FRAMES, events / FRAMES * 1e6,
-		frame_parts[0] / FRAMES * 1e6, frame_parts[1] / FRAMES * 1e6, frame_parts[2] / FRAMES * 1e6,
-		frame_parts[3] / FRAMES * 1e6, frame_parts[4] / FRAMES * 1e6, frame_parts[5] / FRAMES * 1e6,
-		reads / FRAMES * 1e6, read_parts[0] / FRAMES * 1e6, read_parts[1] / FRAMES * 1e6, read_parts[2] / FRAMES * 1e6,
-		read_parts[3] / FRAMES * 1e6, read_parts[4] / FRAMES * 1e6,
-		events_kind(a, b, 0, 0) + events_kind(a, b, 0, 1) + events_kind(a, b, 0, 2),
-		events_kind(a, b, 1, 0) + events_kind(a, b, 1, 1) + events_kind(a, b, 1, 2));
+		frame_parts[PORT_WINDOW_EVENT_ASK] / FRAMES * 1e6,
+		frame_parts[PORT_WINDOW_EVENT_EMPTY] / FRAMES * 1e6,
+		frame_parts[PORT_WINDOW_EVENT_HANDLE] / FRAMES * 1e6,
+		frame_parts[PORT_WINDOW_EVENT_KEEP] / FRAMES * 1e6,
+		frame_parts[PORT_WINDOW_EVENT_STATE] / FRAMES * 1e6,
+		frame_parts[PORT_WINDOW_EVENT_TITLE] / FRAMES * 1e6,
+		reads / FRAMES * 1e6,
+		read_parts[PORT_WINDOW_EVENT_ASK] / FRAMES * 1e6,
+		read_parts[PORT_WINDOW_EVENT_EMPTY] / FRAMES * 1e6,
+		read_parts[PORT_WINDOW_EVENT_HANDLE] / FRAMES * 1e6,
+		read_parts[PORT_WINDOW_EVENT_KEEP] / FRAMES * 1e6,
+		read_parts[PORT_WINDOW_EVENT_STATE] / FRAMES * 1e6,
+		count_event_messages(a, b, PORT_WINDOW_AT_FRAME), count_event_messages(a, b, PORT_WINDOW_AT_READ));
 }
 
 /* each kind pushed, taken at a read: W, D and the left button down and
@@ -322,6 +345,13 @@ static void events_at_a_frame()
 		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
 }
 
+/* the window's title as the library reads it, 0 when it cannot */
+static const char *library_title(unsigned int window_id)
+{
+	void *window = g_window_from_id(window_id);
+	return g_get_title && window ? g_get_title(window) : 0;
+}
+
 /* a pause with answers every 20 ms (docs/picture.md "While the game loads"):
    after a rate or two the title says that the game loads, and is then
    left alone until frames come */
@@ -342,7 +372,7 @@ static void events_in_a_pause()
 			first = b;
 		}
 	} while (host_seconds(HOST_CLOCK_STEADY) - began < 9.0 && !(said && host_seconds(HOST_CLOCK_STEADY) - said > 1.5));
-	const char *kept = g_get_title ? g_get_title(g_window_from_id(b.window_id)) : NULL;
+	const char *kept = library_title(b.window_id);
 	printf("NOTE events: a pause with answers: %lu rates, then after %.1f s the title \"%s\", the library keeps \"%s\"\n",
 		b.title_updates - a.title_updates, said - began, b.title, kept ? kept : "(not read)");
 	TEST_CHECK("events", "in a pause of over two seconds the title says that the game loads, as the library reads it too, "
@@ -351,7 +381,7 @@ static void events_in_a_pause()
 	present_test_frame();
 	present_test_frame();
 	port_window_read_status(&b);
-	kept = g_get_title ? g_get_title(g_window_from_id(b.window_id)) : NULL;
+	kept = library_title(b.window_id);
 	TEST_CHECK("events", "with the next frames it is the window's own again", events_ends_with(b.title, "(native port)") &&
 		kept && test_same(kept, b.title));
 }
@@ -383,7 +413,7 @@ static void mode_rate()
 	int shown = 0;
 	for (int i = 0; i < FRAMES; i++)
 	{
-		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
+		change_frame_pixel(i);
 		shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 		double now = host_seconds(HOST_CLOCK_STEADY);
 		if (i == 0)
@@ -399,13 +429,6 @@ static void mode_rate()
 	struct port_window_status status;
 	port_window_read_status(&status);
 	TEST_CHECK("rate", "every frame was shown", shown == FRAMES && status.frames == FRAMES);
-}
-
-/* the window's title as the library reads it, 0 when it cannot */
-static const char *library_title()
-{
-	void *window = test_window();
-	return g_get_title && window ? g_get_title(window) : 0;
 }
 
 /* a title of the form "Halo 2 (native port), R frames a second", R with
@@ -449,7 +472,7 @@ struct title_run
 static void record_title_update(title_run &run, const struct port_window_status &status, int i, const double *after)
 {
 	double rate = 0;
-	const char *read = library_title();
+	const char *read = library_title(status.window_id);
 	bool form = title_rate(status.title, &rate);
 	double window_rate = status.title_microseconds ? status.title_frames * 1e6 / status.title_microseconds : 0;
 	unsigned long expected = run.last < 0 ? (unsigned long)i + 1 : (unsigned long)(i - run.last);
@@ -495,7 +518,7 @@ static void measure_title_updates(title_run &run)
 			g_hide(test_window());
 			run.hidden = true;
 		}
-		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
+		change_frame_pixel(i);
 		run.shown += port_window_present(g_frame, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 		after[i] = host_seconds(HOST_CLOCK_STEADY);
 		port_window_read_status(&status);
@@ -600,7 +623,7 @@ static void mode_title()
 	measure_title_updates(run);
 	struct port_window_status status;
 	port_window_read_status(&status);
-	const char *read = library_title();
+	const char *read = library_title(status.window_id);
 	printf("NOTE title: %d titles with a rate (%d while hidden), the longest stretch without a new one %.3f s by the "
 		"test's clock; the title at the end \"%s\" (the library reads \"%s\")\n", run.updates, run.hidden_updates,
 		run.longest, status.title, read ? read : "(nothing)");
@@ -645,7 +668,7 @@ static void mode_summary()
 {
 	static const struct
 	{
-		unsigned int width, height, room;
+		unsigned int width, height, row_padding_bytes;
 		int rule;
 		unsigned char fourth, filler;
 		unsigned int format;
@@ -662,7 +685,7 @@ static void mode_summary()
 	int shown = 0;
 	for (int i = 0; i < FRAMES; i++)
 	{
-		unsigned int pitch = frames[i].width * 4 + frames[i].room;
+		unsigned int pitch = frames[i].width * 4 + frames[i].row_padding_bytes;
 		summary_frame(frames[i].width, frames[i].height, pitch, frames[i].rule, frames[i].fourth, frames[i].filler);
 		shown += port_window_present(g_frame, frames[i].width, frames[i].height, pitch, frames[i].format);
 		printf("NOTE summary: frame %d rule %d size %u x %u pause %d us\n", i + 1, frames[i].rule, frames[i].width,
