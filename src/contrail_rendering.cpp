@@ -73,7 +73,7 @@ struct s_ribbon_vertex
 PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 {
 	long b, g, r, a;
-	real scale = 255.0f;
+	real scale = 255.0f; // A full channel becomes 255 in the packed pixel.
 	dword pixel = 0;
 	__asm
 	{
@@ -195,7 +195,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 			s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(object->definition_index) & k_tag_index_mask].bytes;
 			s_contrail_attachment *attachments = (s_contrail_attachment *)object_tag->attachments.address;
 			object_get_tint_color(object_index, attachments[source->attachment_index].tint_index, &tint);
-			for (long channel = 0; channel < 3; ++channel)
+			// The three tint coordinates multiply red, green and blue in order.
+			for (long channel = 0; channel < (long)NUMBEROF(tint.n); ++channel)
 				(&color.red)[channel] *= (&tint.x)[channel];
 		}
 		real half_width = width;
@@ -316,7 +317,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 		outer->position.z = second.z;
 		// Both edges fade together as the viewing angle changes. The flags passed are the low byte of render_flags,
 		// the first field of the definition.
-		color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte *)definition,
+		color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte const *)&definition->render_flags,
 			input->shader->angle_fade_mode);
 		color.alpha = PIN(color.alpha, 0.0f, 1.0f);
 		outer->color = vertex[0].color = ribbon_pixel(&color);
@@ -356,6 +357,7 @@ struct s_contrail_draw_input
 // @retail 0x43720
 void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 {
+	// The shader interface takes the tag fields as bytes.
 	contrail_set_shader(input->bitmap, (byte *)input->vertices.shader, input->tag, false);
 }
 

@@ -125,6 +125,10 @@ void cutscene_draw_subtitle(void)
 
 /* First limit white titles to this value. text_set_color applies the general brightness limit afterward. */
 #define k_title_white_limit 0.8f
+#define k_title_white_tolerance 0.0001f
+
+#define k_letterbox_alpha_scale 255.0f
+enum { k_letterbox_alpha_max = 255, k_letterbox_alpha_shift = 24 };
 
 // Draws the bars, fading titles and subtitle. A current or pending window screen suppresses the bars.
 // Titles waiting to appear have negative ticks and are transparent.
@@ -137,9 +141,9 @@ void cutscene_draw_overlay(void)
 		/* The bars are black. The fade supplies their alpha byte. */
 		if (cutscene->letterbox_fade > 0.0f && !window_manager_has_any_screen())
 		{
-			dword bar_color = (dword)(real_to_long(cutscene->letterbox_fade * 255.0f) < 0 ? 0 :
-				real_to_long(cutscene->letterbox_fade * 255.0f) > 255 ? 255 :
-				real_to_long(cutscene->letterbox_fade * 255.0f)) << 24;
+			dword bar_color = (dword)(real_to_long(cutscene->letterbox_fade * k_letterbox_alpha_scale) < 0 ? 0 :
+				real_to_long(cutscene->letterbox_fade * k_letterbox_alpha_scale) > k_letterbox_alpha_max ? k_letterbox_alpha_max :
+				real_to_long(cutscene->letterbox_fade * k_letterbox_alpha_scale)) << k_letterbox_alpha_shift;
 			short_rectangle2d screen;
 			short_rectangle2d top_bar;
 			short_rectangle2d bottom_bar;
@@ -148,7 +152,7 @@ void cutscene_draw_overlay(void)
 			interface_rectangle_fill(&bottom_bar, bar_color);
 		}
 
-		/* the titles */
+		/* Titles use the scenario's font, colors and fade times. */
 		for (long slot_index = 0; slot_index < k_cutscene_title_slot_count; slot_index++)
 		{
 			cutscene = g_cutscene_globals;
@@ -168,7 +172,7 @@ void cutscene_draw_overlay(void)
 					{
 						real opacity = 1.0f;
 						short_rectangle2d const *bounds = &title->text_bounds;
-						/* An empty rectangle selects the default HUD bounds. */
+						/* An empty rectangle selects the four shorts of the default HUD bounds. */
 						if (bounds->right == bounds->left || bounds->bottom == bounds->top)
 						{
 							bounds = (short_rectangle2d *)g_hud_tag_settings->default_title_bounds;
@@ -196,10 +200,10 @@ void cutscene_draw_overlay(void)
 						/* the colors and the style */
 						color4f text_color;
 						color4f shadow_color;
-						unpack_color3f(title->foreground_tint, (color3f *)&text_color.red);
-						if (fabs(text_color.red - 1.0f) < 0.0001f &&
-							fabs(text_color.green - 1.0f) < 0.0001f &&
-							fabs(text_color.blue - 1.0f) < 0.0001f)
+						unpack_color3f(title->foreground_tint, &text_color.rgb);
+						if (fabs(text_color.red - 1.0f) < k_title_white_tolerance &&
+							fabs(text_color.green - 1.0f) < k_title_white_tolerance &&
+							fabs(text_color.blue - 1.0f) < k_title_white_tolerance)
 						{
 							if (text_color.red > k_title_white_limit)
 							{
@@ -214,7 +218,7 @@ void cutscene_draw_overlay(void)
 								text_color.blue = k_title_white_limit;
 							}
 						}
-						unpack_color3f(title->backdrop_tint, (color3f *)&shadow_color.red);
+						unpack_color3f(title->backdrop_tint, &shadow_color.rgb);
 						text_color.alpha = opacity;
 						shadow_color.alpha = opacity;
 						text_style_reset();

@@ -19,6 +19,7 @@
 enum
 {
 	k_search_vector_lanes = 4,
+	k_search_dot_lane_mask = 1, /* search_sum puts the dot product in the first of four vector components. */
 	k_triangle_edge_mask_count = 8,
 	k_triangle_all_edges_mask = k_triangle_edge_mask_count - 1
 };
@@ -70,6 +71,7 @@ inline __m128 search_sum(__m128 vector)
 		_mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_y), vector));
 }
 
+/* Returns the dot product of the first three components. */
 inline float search_dot(__m128 first, __m128 second)
 {
 	float result;
@@ -80,9 +82,10 @@ inline float search_dot(__m128 first, __m128 second)
 /* Returns the sign bit of the dot product, including for negative zero. */
 inline int search_negative_dot(__m128 first, __m128 second)
 {
-	return _mm_movemask_ps(search_sum(_mm_mul_ps(first, second))) & 1;
+	return _mm_movemask_ps(search_sum(_mm_mul_ps(first, second))) & k_search_dot_lane_mask;
 }
 
+/* Returns the three-dimensional cross product. */
 inline __m128 search_cross(__m128 first, __m128 second)
 {
 	return _mm_sub_ps(
@@ -109,6 +112,7 @@ inline __m128 search_negate(__m128 vector)
 	return _mm_xor_ps(vector, search_sign_mask());
 }
 
+/* Transforms a point from the second shape into the first shape's frame. */
 inline __m128 search_transform(c_query_transform const *transform, __m128 const &point)
 {
 	return _mm_add_ps(_mm_add_ps(
@@ -153,6 +157,7 @@ inline __m128 search_transform_ordered(c_query_transform const *transform, __m12
 	return _mm_add_ps(_mm_add_ps(x, y), _mm_add_ps(z, transform->position));
 }
 
+/* Writes the second shape's vertices in the first shape's frame, in source order. */
 __forceinline void search_transform_points(c_query_transform const *transform, __m128 *target, __m128 const *source,
 	int count)
 {
@@ -169,6 +174,7 @@ __forceinline void search_transform_points(c_query_transform const *transform, _
    The nesting and references match the original's code. */
 __forceinline int search_reduce_features(s_havok_convex_search_features &features)
 {
+	// The reducer views the same vertex arrays as segments or triangles according to their counts.
 	c_havok_convex_feature_reducer *helper = (c_havok_convex_feature_reducer *)&features;
 	for (;;)
 	{
@@ -286,7 +292,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				continue;
 			}
 			index += k_triangle_edge_mask_count;
-			if (index > 3)
+			if (index > (int)k_havok_triangle_corner_count)
 				index = 1;
 			--features.second_vertex_count;
 			features.b[index] = features.b[2];
@@ -299,9 +305,9 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			__m128 end = _mm_sub_ps(features.b[1], features.a[0]);
 			__m128 end_dot = search_sum(_mm_mul_ps(end, direction));
 			__m128 start_dot = search_sum(_mm_mul_ps(start, direction));
-			int end_sign = _mm_movemask_ps(end_dot) & 1;
+			int end_sign = _mm_movemask_ps(end_dot) & k_search_dot_lane_mask;
 			// Opposite signs put the point between the endpoints. Otherwise the nearer endpoint stays.
-			if (end_sign != (_mm_movemask_ps(start_dot) & 1))
+			if (end_sign != (_mm_movemask_ps(start_dot) & k_search_dot_lane_mask))
 			{
 				__m128 across = search_cross(end, start);
 				features.normal = search_cross(across, direction);
@@ -365,7 +371,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				continue;
 			}
 			index += k_triangle_edge_mask_count;
-			if (index > 3)
+			if (index > (int)k_havok_triangle_corner_count)
 				index = 1;
 			--features.first_vertex_count;
 			features.a[index] = features.a[2];
@@ -377,8 +383,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			__m128 end = _mm_sub_ps(features.a[1], features.b[0]);
 			__m128 end_dot = search_sum(_mm_mul_ps(end, direction));
 			__m128 start_dot = search_sum(_mm_mul_ps(start, direction));
-			int end_sign = _mm_movemask_ps(end_dot) & 1;
-			if (end_sign != (_mm_movemask_ps(start_dot) & 1))
+			int end_sign = _mm_movemask_ps(end_dot) & k_search_dot_lane_mask;
+			if (end_sign != (_mm_movemask_ps(start_dot) & k_search_dot_lane_mask))
 			{
 				__m128 across = search_cross(end, start);
 				features.normal = search_cross(direction, across);
