@@ -79,7 +79,6 @@ enum
 	_animation_mode_retreat = 0x4000089
 };
 
-#define k_minimum_travel_length 0.0001f
 #define k_initial_facing_cosine 0.8660254f
 #define k_biped_minimum_radius 0.05f
 #define k_biped_default_radius 0.2f
@@ -405,7 +404,7 @@ static __inline real normalize_travel_direction(vector3f *direction)
 	real j2 = direction->j * direction->j;
 	real k2 = direction->k * direction->k;
 	real length = (real)sqrt(i2 + j2 + k2);
-	if (!(fabs(length) < k_minimum_travel_length))
+	if (!(fabs(length) < k_real_math_minimum_length))
 		vector3f_scale(direction, 1.f / length, direction);
 	else
 		length = 0.f;
@@ -413,6 +412,8 @@ static __inline real normalize_travel_direction(vector3f *direction)
 }
 
 // Steers the biped using the offset to the next waypoint or a direct movement vector in path_offset.
+// The caller supplies its waypoint flag as reached. A vertical step can leave it unchanged.
+// facing_out gives the heading, which can differ from the direction of travel.
 // The walking axis in axis_out is 0 forward, 1 backward, 2 right or 3 left.
 // The throttle in movement_out uses forward and left as positive axes.
 // When steering, turning tells whether the actor must turn in place before walking.
@@ -541,6 +542,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						s_vertical_move_request request;
 						request.type = _unit_request_enter_vertical;
 						request.point = *start;
+						// The second vertex supplies just its horizontal coordinates.
 						request.direction = *(point2f const *)facing_vertex;
 						request.is_immediate = false;
 						unit_request_dispatch(actor->identity.unit.unit_index, (s_unit_request *)&request);

@@ -35,14 +35,12 @@
 enum
 {
 	_dialogue_search_area = 0x4c,
-	_search_exhausted = 2,
 	_difficulty_melee_cooldown = 0x15
 };
 
 // Each mask combines alert states with the movement modes that allow the trigger.
 enum
 {
-	k_cover_melee_states = 0x780,
 	k_cover_driver_states = 0xbe0,
 	k_cover_pressure_states = 0x7e0
 };
@@ -143,12 +141,12 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 		// A dynamic position has no scenario area to remember.
 		s_firing_position_candidate_view entry;
 		request.maximum_distance = k_search_maximum_distance;
-		bool has_valid_search_path;
+		bool has_reusable_path_data;
 		byte *scratch = ai_scratch_buffer_get();
 		/* The owner index that the call reports is written into reference itself, and the result then
 		   overwrites it. The original does the same. */
 		s_reference reference = actor_find_firing_position(actor_index, &request,
-			&entry, (long *)&reference, scratch, &has_valid_search_path);
+			&entry, (long *)&reference, scratch, &has_reusable_path_data);
 		if (!REFERENCE_EQUAL(reference, g_firing_position_none) && !(reference.block_or_type & k_dynamic_firing_position_flag))
 		{
 			// A permanent path point starts a definition that also names its cluster and sector.
@@ -176,11 +174,11 @@ bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_in
 	return result;
 }
 
-// Wait for the next movement update to choose a search point and finish after one attempt.
-// Keep waiting while the actor remembers the target or is still recognizing it again.
-// Finish if the target or its tracking record is gone, or the target leaves those two states.
+// Returns continue until the actor can update its path, then searches once for a point and returns NONE.
+// It waits only while the actor remembers the target or is regaining contact.
+// A missing target or tracking record ends the behavior immediately.
 // @retail 0x1b6c90
-short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
@@ -394,6 +392,7 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 	return result;
 }
 
+// Measures how closely the direction to the threat lines up with the actor's facing.
 PRIVATE __forceinline real actor_cover_direction_dot_product(vector3f const *first_direction, vector3f const *second_direction)
 {
 	// The volatile read preserves the order of the products to match the original's code.
@@ -443,7 +442,7 @@ short __stdcall actor_behavior_priority_zero(long actor_index)
 // Return NONE in all other cases to end cover.
 // The actor still has to join or form a group before regroup can start.
 // @retail 0x1b75b0
-short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
@@ -546,7 +545,7 @@ s_slot_trigger_handler g_actor_behavior_cover_unreachable =
 };
 
 // Alert states 7 to 9, on foot. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_cover_melee_trigger_mask = k_cover_melee_states;
+long g_actor_behavior_cover_melee_trigger_mask = k_combat_on_foot_mask;
 
 s_slot_trigger_handler g_actor_behavior_cover_melee =
 {

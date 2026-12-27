@@ -73,6 +73,8 @@ enum
 	k_behavior_alert_states = 0x1ff8, /* Alert states 3 through 9 in any movement mode. */
 	k_ranged_attack_states = 0x17f8, /* Alert states 3 through 9 on foot or riding as a passenger. */
 	k_alert_on_foot_mask = 0x7fe,
+	k_rally_and_retreat_states = 0xff0, /* Alert states 4 through 9 on foot or driving. */
+	k_combat_on_foot_mask = 0x780, /* Alert states 7 through 9 on foot. */
 	k_grenade_on_foot_mask = 0x7f0, /* Alert states 4 through 9 on foot. */
 	k_vehicle_seat_capacity = 0x40
 };
@@ -265,8 +267,9 @@ CHECK_OFFSET(s_retreat_group_slot, threat_prop_ref_index, 0x10);
 CHECK_OFFSET(s_retreat_group_slot, callout_type, 0x14);
 
 /* Entry can inherit a minimum duration and a threat from the behavior that requested retreat.
-   search_flag_byte and search_flag name the same byte. Retreat clears it on entry and passes
-   it to the firing position search as retreat_search_flag. */
+   search_flag_byte and search_flag name the same byte. A successful retreat start clears it.
+   With a current threat reference, the firing position request copies it as retreat_search_flag.
+   With only a remembered actor, the request supplies that actor's position instead. */
 struct s_actor_retreat_route
 {
 	short forced_retreat_ticks;

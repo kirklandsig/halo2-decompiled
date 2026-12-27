@@ -64,20 +64,21 @@ struct s_obstacle_list;
 /* Test whether the actor can evade in the given direction over the requested distance.
    Flying actors return false. Try the walkable sectors first. If that fails, a positive
    vertical_distance allows a horizontal trace through open space followed by a drop of up
-   to that many world units. FLT_MAX skips the downward trace. The optional vertical_out
-   reports a clear horizontal trace even if the drop finds no ground. */
+   to that many world units. FLT_MAX skips the downward trace. The optional has_clear_horizontal_trace
+   is true only when the fallback finds open space, even if the drop finds no ground. */
 bool __fastcall actor_can_evade_along_direction(
-	long actor_index, point2f const *direction, real distance, real vertical_distance, bool *vertical_out,
-	s_path_trace_result *trace);
+	long actor_index, point2f const *direction, real distance, real vertical_distance,
+	bool *has_clear_horizontal_trace, s_path_trace_result *trace);
 
 /* Choose an evasion direction relative to heading and return true if the actor can evade.
    _evade_either_side tries a random side at rest or the steering side when moving.
    It tries neither if the moving actor's lateral component has magnitude at most 0.5.
-   Only this mode retries on the opposite side.
+   Only this mode retries on the opposite side. has_clear_horizontal_trace describes the last
+   attempt and stays untouched when the actor tries neither side.
    Write the chosen direction to mode on success or NONE on failure. */
 bool __fastcall actor_choose_evasion_direction(
 	point2f const *heading, long actor_index, real distance, short *mode, real vertical_distance,
-	bool *vertical_out, s_path_trace_result *trace);
+	bool *has_clear_horizontal_trace, s_path_trace_result *trace);
 
 /* Consume the saved launch velocity and always return true to allow takeoff.
    On foot, copy the saved velocity to velocity_out. In a vehicle or without a saved

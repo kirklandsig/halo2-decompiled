@@ -78,11 +78,11 @@ void __stdcall actor_behavior_run_decision_step(long actor_index);
 /* Evaluate the running child at this group level, passing the candidate slot address to queries.
    Return -2 to continue or a behavior type to start. An abort ends the group. Otherwise, when
    the child stops, try later children in order. Return NONE if the group ends. */
-short __fastcall actor_behavior_choose_sequential(long actor_index, long candidate_slot, short level);
+short __fastcall actor_behavior_choose_sequential(long actor_index, long candidate_slot_address, short level);
 
 /* Returns -2 to continue the running child, a behavior type to start or NONE to end the group.
    Pass the candidate slot address to queries. An abort ends the group. When the child stops
    without naming a replacement, try later children first, then those before the current one. */
-short __fastcall actor_behavior_choose_looping(long actor_index, long candidate_slot, short level);
+short __fastcall actor_behavior_choose_looping(long actor_index, long candidate_slot_address, short level);
 
 #endif

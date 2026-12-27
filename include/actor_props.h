@@ -22,7 +22,7 @@ struct s_prop_motion_sample;
 struct s_actor_kind_definition
 {
 	char const *name;
-	short unknown4; /* One for infection, zero for the other classes. */
+	short infection_flag; /* One for infection, zero for the other classes. */
 	short leader_type; /* Behavior class to follow, or NONE. */
 };
 
@@ -33,6 +33,9 @@ extern s_actor_kind_definition *g_actor_types_table[];
    now, 10 if it faces the actor, else 3. A hostile unit that has just attacked the actor counts at any
    distance. */
 void __fastcall prop_announce_allegiance_change(long prop_ref_index, long actor_index);
+
+/* A look at a prop can replace another look of this priority or lower. */
+enum { k_default_override_priority = 0 };
 
 /* Handle the actor's surprise, movement and gaze after a hit.
    A hostile hit ends close approach, the behavior that closes in on a target
@@ -80,6 +83,9 @@ void __fastcall actor_forget_prop(long prop_ref_index, long actor_index);
 
 /* Returns detection level 3 for a recent scripted event (type 3) and zero for any other event. */
 short __fastcall prop_ref_get_event_priority(long prop_ref_index);
+
+/* The area search reports this reason when no more points qualify. */
+enum { _search_exhausted = 2 };
 
 /* Mark the search complete if the prop has a tracking record.
    Reason 0 ends the search silently. Reasons 1, 2 and 3 can prompt callouts for a timeout,

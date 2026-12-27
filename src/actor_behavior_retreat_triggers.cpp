@@ -24,8 +24,6 @@
 
 enum
 {
-	k_overheat_retreat_states = 0x780, // Combat on foot.
-	k_retreat_trigger_states = 0xff0, // Alert states 4 through 9 on foot or driving.
 	k_weapon_overheated_flag = 1,
 	k_behavior_type_byte_shift = 3,
 	k_behavior_type_byte_bit_mask = 7,
@@ -52,7 +50,8 @@ short __stdcall actor_behavior_retreat_overheat_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Requests a retreat from whatever surprised the actor.
+// Returns the retreat group for a known source of surprise, or NONE.
+// The slot records the actor's reference to that source (its prop reference).
 // @retail 0x1b4f90
 short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot *slot)
 {
@@ -265,7 +264,7 @@ short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *s
 	return result;
 }
 
-long g_actor_behavior_retreat_overheat_trigger_mask = k_overheat_retreat_states;
+long g_actor_behavior_retreat_overheat_trigger_mask = k_combat_on_foot_mask;
 
 s_slot_trigger_handler g_actor_behavior_retreat_overheat =
 {
@@ -279,7 +278,7 @@ s_slot_trigger_handler g_actor_behavior_retreat_surprise =
 	_behavior_retreat_surprise, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_retreat_surprise_trigger
 };
 
-long g_actor_behavior_retreat_outmatched_trigger_mask = k_retreat_trigger_states;
+long g_actor_behavior_retreat_outmatched_trigger_mask = k_rally_and_retreat_states;
 
 s_slot_trigger_handler g_actor_behavior_retreat_outmatched =
 {
@@ -288,7 +287,7 @@ s_slot_trigger_handler g_actor_behavior_retreat_outmatched =
 static c_slot_mask_initializer actor_retreat_outmatched_initialize_mask(
 	g_actor_behavior_retreat_outmatched.mask, g_actor_behavior_retreat_outmatched_trigger_mask);
 
-long g_actor_behavior_retreat_pressure_trigger_mask = k_retreat_trigger_states;
+long g_actor_behavior_retreat_pressure_trigger_mask = k_rally_and_retreat_states;
 
 s_slot_trigger_handler g_actor_behavior_retreat_pressure =
 {
@@ -297,7 +296,7 @@ s_slot_trigger_handler g_actor_behavior_retreat_pressure =
 static c_slot_mask_initializer actor_retreat_pressure_initialize_mask(
 	g_actor_behavior_retreat_pressure.mask, g_actor_behavior_retreat_pressure_trigger_mask);
 
-long g_actor_behavior_retreat_shield_trigger_mask = k_retreat_trigger_states;
+long g_actor_behavior_retreat_shield_trigger_mask = k_rally_and_retreat_states;
 
 s_slot_trigger_handler g_actor_behavior_retreat_shield =
 {
@@ -306,7 +305,7 @@ s_slot_trigger_handler g_actor_behavior_retreat_shield =
 static c_slot_mask_initializer actor_retreat_shield_initialize_mask(
 	g_actor_behavior_retreat_shield.mask, g_actor_behavior_retreat_shield_trigger_mask);
 
-long g_actor_behavior_retreat_proximity_trigger_mask = k_retreat_trigger_states;
+long g_actor_behavior_retreat_proximity_trigger_mask = k_rally_and_retreat_states;
 
 s_slot_trigger_handler g_actor_behavior_retreat_proximity =
 {
@@ -325,7 +324,7 @@ s_slot_trigger_handler g_actor_behavior_retreat_casualty =
 	_behavior_retreat_casualty, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_retreat_casualty_trigger
 };
 
-long g_actor_behavior_retreat_rally_trigger_mask = k_retreat_trigger_states;
+long g_actor_behavior_retreat_rally_trigger_mask = k_rally_and_retreat_states;
 
 s_slot_trigger_handler g_actor_behavior_retreat_rally =
 {
@@ -404,6 +403,8 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
 			if (random_draw_fraction(&g_random_seeds->deterministic_seed) < character->grenade_throw_chance &&
 				actor->clump_index != NONE)
 			{
+				// The node and s_prop_datum describe the same prop reference.
+				// The lookup stays direct to match the original code.
 				s_actor_object_observation *threat = prop_state_get_from_ref((s_prop_datum *)node);
 				vector3f direction;
 				vector3d_from_points3d(&actor->position, &threat->position, &direction);

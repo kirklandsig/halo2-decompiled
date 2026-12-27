@@ -64,7 +64,8 @@ CHECK_SIZE(s_release_creature_slot, sizeof(s_slot));
 CHECK_OFFSET(s_release_creature_slot, release_ticks, offsetof(s_slot, local_variables));
 
 /* Bit 6 requests the same silent death as s_swarm_object::is_silent_kill_pending.
-   The original code keeps a pointer to the flag word inside the host object. */
+   The original code keeps a pointer to the flag word inside the host object.
+   The bit field itself has no address, so this view starts at the word. */
 struct s_creature_release_flags
 {
 	word : 6;

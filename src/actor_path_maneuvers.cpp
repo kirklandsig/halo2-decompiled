@@ -89,7 +89,6 @@ enum
 };
 
 #define k_minimum_steering_component 0.5f
-#define k_minimum_heading_length 0.0001f
 #define k_velocity_alignment_bias 2.0f
 #define k_velocity_alignment_scale 0.33333334f
 #define k_turn_slowdown_radii 2.0f
@@ -122,14 +121,15 @@ enum
 // or through open space with an acceptable drop at the far end.
 // Try the walkable sectors (patches of ground) first. If that fails and vertical_distance
 // is positive, trace a horizontal line through open space and check the drop at its far end.
-// A clear horizontal trace sets vertical_out even if the drop finds no ground within vertical_distance.
+// Only the fallback sets has_clear_horizontal_trace to true. It stays true even if the drop
+// finds no ground within vertical_distance.
 // FLT_MAX skips only the downward trace. Flying actors return false.
 // @retail 0x1f5110
 bool actor_can_evade_along_direction(long actor_index, point2f const *direction, real distance,
-	real vertical_distance, bool *vertical_out, s_path_trace_result *trace)
+	real vertical_distance, bool *has_clear_horizontal_trace, s_path_trace_result *trace)
 {
 	bool result = false;
-	bool vertical = false;
+	bool horizontal_trace_clear = false;
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	if (!actor->is_flying)
 	{
@@ -159,8 +159,8 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 		if (vertical_distance > 0.0f)
 		{
 			point3f origin;
-			// The full actor record also gives the head height.
-			point3f_midpoint(&((s_actor_view *)actor)->head_position, &actor->position, &origin);
+			// The fallback starts halfway between the actor's position and head.
+			point3f_midpoint(&actor->head_position, &actor->position, &origin);
 			horizontal.i = direction->x * distance;
 			horizontal.j = direction->y * distance;
 			horizontal.k = 0.0f;
@@ -169,7 +169,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 			if (!collision_bsp_trace_segment(k_evasion_bsp_mask, bsp, &hit, FLT_MAX, 0, NULL, &origin, &horizontal))
 			{
 				result = true;
-				vertical = true;
+				horizontal_trace_clear = true;
 				if (vertical_distance < FLT_MAX)
 				{
 					/* The volatile reads match the original's code. */
@@ -184,8 +184,8 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 		}
 	}
 done:
-	if (vertical_out)
-		*vertical_out = vertical;
+	if (has_clear_horizontal_trace)
+		*has_clear_horizontal_trace = horizontal_trace_clear;
 	return result;
 }
 
@@ -193,9 +193,10 @@ done:
 // Write the chosen direction to mode on success or NONE on failure.
 // When either side will do, try the steering side first or pick one at random at rest.
 // A moving actor with too little lateral steering tries neither side.
+// The clearance output reflects the last attempt and stays untouched if neither side is tried.
 // @retail 0x1f5390
 bool actor_choose_evasion_direction(point2f const *heading, long actor_index, real distance,
-	short *mode, real vertical_distance, bool *vertical_out, s_path_trace_result *trace)
+	short *mode, real vertical_distance, bool *has_clear_horizontal_trace, s_path_trace_result *trace)
 {
 	bool is_found = false;
 	short attempts = 1;
@@ -273,7 +274,8 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 	// Only the two-sided search retries in the opposite direction.
 	for (short attempt = 0; attempt < attempts; attempt++, selected ^= (long)k_evasion_side_mask)
 	{
-		if (actor_can_evade_along_direction(actor_index, &direction, distance, vertical_distance, vertical_out, trace))
+		if (actor_can_evade_along_direction(actor_index, &direction, distance, vertical_distance,
+			has_clear_horizontal_trace, trace))
 		{
 			is_found = true;
 			goto done;
@@ -292,8 +294,8 @@ done:
 real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	// The movement view gives the tag index. The common record also gives the object type.
-	s_moving_object *object = moving_object_get(actor->unit_index);
+	// The movement view stops before the object type used for the biped fallback.
+	s_object_common_datum *object = (s_object_common_datum *)moving_object_get(actor->unit_index);
 	s_character_movement_view *definition = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 	real result = k_default_jump_speed;
 	if (unrestricted)
@@ -305,9 +307,9 @@ real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 		if (unrestricted)
 			*unrestricted = jump_class >= k_first_unrestricted_jump_class;
 	}
-	else if (((s_object_common_datum *)object)->object_type == _object_kind_biped)
+	else if (object->object_type == _object_kind_biped)
 	{
-		result = ((s_biped_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes)->biped.jump_velocity;
+		result = ((s_biped_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->biped.jump_velocity;
 	}
 	return result;
 }
@@ -759,7 +761,7 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 		// This form stands to match the original's code.
 		s_path_node_position *next = &path->path_entries[path->path_index + 1].point;
 		path_point_vector_between(&path->path_entries[path->path_index].point, next, &direction);
-		if (vector3f_normalize_get_length(&direction) > k_minimum_heading_length)
+		if (vector3f_normalize_get_length(&direction) > k_real_math_minimum_length)
 			direction_valid = true;
 	}
 	else
@@ -1214,7 +1216,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 	transform4x3f animation;
 	s_object_marker marker;
 	point3f target;
-	real minimum;
+	real minimum_alignment;
 
 	// Find a marker the actor can reach with the selected animation.
 	switch (obstacle_action)
@@ -1223,14 +1225,14 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 		if (!unit_animation_get_start_matrix(actor->unit_index, _animation_climb, _animation_enter, k_pose_start_lookup_flags, &animation, false) ||
 			!path_choose_climb_marker(actor_index, object_index, character->radius, &marker, &target))
 			goto failed;
-		minimum = k_climb_alignment;
+		minimum_alignment = k_climb_alignment;
 		break;
 
 	case _obstacle_vault:
 		if (!unit_animation_get_start_matrix(actor->unit_index, _animation_vault, _animation_enter, k_pose_start_lookup_flags, &animation, false) ||
 			!path_choose_vault_marker(actor_index, object_index, character->radius, &marker, &target))
 			goto failed;
-		minimum = k_vault_alignment;
+		minimum_alignment = k_vault_alignment;
 		break;
 
 	default:
@@ -1248,7 +1250,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 			animation.position.x * k_transition_reach_scale > distance &&
 			dot3f(&actor->forward, &direction) > 0.0f)
 		{
-			if (fabs(dot3f(&marker.matrix.left, &direction)) < minimum)
+			if (fabs(dot3f(&marker.matrix.left, &direction)) < minimum_alignment)
 				goto failed;
 
 			if (dot3f(&actor->forward, &direction) > k_transition_facing_cosine)
@@ -1361,7 +1363,7 @@ static inline bool avoidance_trace_obstacles(s_pathfinding_data const *pathfindi
 PRIVATE inline real movement_normalize2d(point2f *direction)
 {
 	real length = (real)sqrt(direction->x * direction->x + direction->y * direction->y);
-	if (!(fabs(length) < k_minimum_heading_length))
+	if (!(fabs(length) < k_real_math_minimum_length))
 	{
 		real inverse = 1.0f / length;
 		direction->x *= inverse;

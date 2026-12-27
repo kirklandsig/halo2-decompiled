@@ -337,11 +337,11 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 	result->y = distance * direction->y + point->y;
 }
 
- // Return true if the center and at least one side get through the turn and no tested obstacle overlaps it.
- // Without a known sector (a patch of drivable ground), return true without testing the turn.
- // Each blocked side reduces the score. A blocked center or two blocked sides return false
- // and limit the arc to the blocked step without changing its exit direction.
- // An obstacle overlap also reduces the score and returns false.
+// Return true if the center and at least one side get through the turn and no tested obstacle overlaps it.
+// Without a known sector (a patch of drivable ground), return true without testing the turn.
+// Each blocked side reduces the score. A blocked center or two blocked sides return false
+// and limit the arc to the blocked step without changing its exit direction.
+// An obstacle overlap also reduces the score and returns false.
 // @retail 0x299460
 bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_character_vehicle_entry const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
