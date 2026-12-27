@@ -8,6 +8,20 @@ from winplay.tests.fight_worlds import (
     VIEW, FightWatcher, SquadWorld, at_east, beside_enemy, fire_world_run, quiet_answer, track_east)
 
 
+class StandUnderFire(SquadWorld):
+    """The enemy can hit the player only while the script waits for the squad to die."""
+
+    def read(self):
+        self.reach = 3.6 if self.living_wait() else 0.0
+        super().read()
+
+
+def run_stand(retreat=True, ways=None):
+    """Run the stand with the given retreat rule and routes, returning the world and level answer."""
+    return fire_world_run(watcher=FightWatcher, kind=StandUnderFire, foe_until=1e9, foe=(3.0, 4.95, 1.0),
+                          limit=150.0, shield=0.1, body=0.05, retreat=retreat, ways=ways)
+
+
 @check
 def level_retreat():
     """With the retreat, a unit whose shield falls under LEVEL_SHIELD_LOW goes back along its track, stands until its shield is
@@ -22,17 +36,9 @@ def level_retreat():
     text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
     assert "retreat at" in text and "0 deaths" in text, text
 
-    class StoodWorld(SquadWorld):
-        def read(self):
-            self.reach = 3.6 if self.living_wait() else 0.0
-            SquadWorld.read(self)
-
-    def stood(**kw):
-        return fire_world_run(watcher=FightWatcher, kind=StoodWorld, foe_until=1e9, foe=(3.0, 4.95, 1.0), limit=150.0,
-                              shield=0.1, body=0.05, **kw)
     with put_back():
         change(LEVEL_RETREAT_MIN=2.5)     # (its track is 3.4 long in all)
-        (stays, _), (back, lv) = stood(retreat=False), stood()
+        (stays, _), (back, lv) = run_stand(retreat=False), run_stand()
     steps = lv.summary()["vitality"]["retreats"]
     assert stays.deaths >= 1 and back.deaths == 0 and steps and steps[0]["answering"] is None and \
         steps[0]["ended"].startswith("the shield is full"), (stays.deaths, back.deaths, steps, [r["what"] for r in lv.rows][-10:])
@@ -43,9 +49,11 @@ def level_retreat():
 def level_retreat_way():
     """On a kept way that the retreat goes back along, the walk then goes forward again by the places it went back by: into
     the list that says how each leg is made too, where the way has one."""
+    from winplay.tests.test_ways import stand_in_ways
+
     places = [[3.0, 2.0, 0.0], [2.0, 3.0, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
               [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]
-    way = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {12: places}}
+    way = stand_in_ways({12: places})
     for ways in (way, dict(way, jumps={12: places[-1:]})):
         w, lv = fire_world_run(retreat=True, ways=ways, body=0.1)
         s = lv.summary()
@@ -111,18 +119,11 @@ def level_fight_or_back():
 def level_cover():
     """A retreat from inside a way file's cover box goes by its places to the last, out of the enemy's reach, and in a stand
     the unit comes out again by them."""
-    class CoverWorld(SquadWorld):
-        """The unit is in the enemy's reach where its stand begins."""
-
-        def read(self):
-            self.reach = 3.6 if self.living_wait() else 0.0
-            SquadWorld.read(self)
+    from winplay.tests.test_ways import stand_in_ways
 
     def go(covers):
-        way = {"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {}, "ways": {},
-               "covers": covers}
-        w, lv = fire_world_run(watcher=FightWatcher, kind=CoverWorld, foe_until=1e9, foe=(3.0, 4.95, 1.0), limit=150.0,
-                               shield=0.1, body=0.05, ways=way)
+        way = stand_in_ways({}, start=(0.0, 0.0, 1.0, 0.0), covers=covers)
+        w, lv = run_stand(ways=way)
         return w, lv, lv.summary()["vitality"]["retreats"]
     w, lv, retreats = go([{"volume": 9, "box": [1.0, 5.0, 0.5, 4.0], "places": [[3.0, 1.0, 0.0], [3.0, -1.5, 0.0]]}])
     assert w.deaths == 0 and retreats and retreats[0]["cover"] == 9 and \

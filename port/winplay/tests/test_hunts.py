@@ -6,11 +6,29 @@ level_long_way for what pauses or resets it."""
 import types
 
 from winplay import geometry, player_report
-from winplay.player import common, hunts, level, progress
+from winplay.player import common, hunts, level, progress, scripts_read, structures
 from winplay.script_threads import LevelThread
 from winplay.tests.support import change, check, put_back
 from winplay.tests.level_worlds import answer_of, still_answer
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, SquadWorld, fire_world_run
+
+
+# Constant types in a script expression (e_hs_type).
+HS_REAL, HS_SHORT, HS_VOLUME, HS_AI = 6, 7, 13, 19
+VITALITY_035_BITS = 0x3eb33333  # 0.35 as a single-precision script constant
+
+
+def waiting_thread(thread_id, script, condition):
+    """Build a thread evaluating the condition of a sleep-until call, innermost frame first."""
+    function = condition[1]
+    frames = [function, common.LEVEL_SLEEP_UNTIL, scripts_read.LEVEL_BLOCK]
+    return LevelThread(thread_id, script, function, condition, 0, frames)
+
+
+def volume_condition(index):
+    """Test whether all players are in the given trigger volume."""
+    player_units = ("call", 28, None, [])
+    return ("call", common.LEVEL_VOLUME_TESTS[2], None, [("value", HS_VOLUME, index), player_units])
 
 
 def squad_run(kind=SquadWorld, foe=(3.0, 10.5, 1.0), limit=300.0, fight=True, **kw):
@@ -55,9 +73,11 @@ def level_hunt():
         """The wait is for the group's vitality at 0.35 or under: function 18 on function 328."""
 
         def threads(self):
-            return [(0x00280000, 40, 18, ("call", 18, None, [("call", 328, None, [("value", 5, 0x25)]),
-                                                             ("value", 7, 0x3eb33333)]), 0, [18, 21, 0])
-                    if t[2] == 13 and t[1] == 40 else t for t in SquadWorld.threads(self)]
+            vitality = ("call", common.LEVEL_LIVING[1], None, [("value", HS_AI, 0x25)])
+            at_most = 18
+            condition = ("call", at_most, None, [vitality, ("value", HS_REAL, VITALITY_035_BITS)])
+            wait = waiting_thread(0x00280000, 40, condition)
+            return [wait if t[2] == structures.LEVEL_EQUAL and t[1] == 40 else t for t in SquadWorld.threads(self)]
     w2, lv2, hunted2 = squad_run(StrengthWorld)
     assert [p[0] for p in w2.passed] == [9, 12] and hunted2, (w2.passed, lv2.hops)
     w3, _, hunted3 = squad_run(fight=False, limit=200.0)
@@ -103,8 +123,9 @@ def level_hunt_first():
             got = SquadWorld.threads(self)
             other = [(0x002c0001, 44) + t[2:] for t in got if t[1] == 40]
             if self.waits == [12] or not self.waits:
-                got = [t for t in got if t[1] != 40] + [
-                    (0x00280000, 40, 13, ("call", 13, None, [("call", 510, None, []), ("value", 5, 0)]), 0, [13, 21, 0])]
+                structure = ("call", common.LEVEL_GO_ON[0], None, [])
+                condition = ("call", structures.LEVEL_EQUAL, None, [structure, ("value", HS_SHORT, 0)])
+                got = [t for t in got if t[1] != 40] + [waiting_thread(0x00280000, 40, condition)]
             return got + other
     w, lv, hunted = squad_run(TwoWorld)
     stood = [t["script"] for t in lv.summary()["stands"]]
@@ -122,8 +143,8 @@ def level_hunt_first():
             SquadWorld.__init__(self, start, boxes, waits[1:], **world)
 
         def threads(self):
-            far = ("call", 34, None, [("value", 5, 14), ("call", 500, None, [])])
-            return SquadWorld.threads(self) + [(0x002c0001, 44, 34, far, 0, [34, 21, 0])]
+            far = waiting_thread(0x002c0001, 44, volume_condition(14))
+            return SquadWorld.threads(self) + [far]
     w2, lv2, _ = squad_run(FarWorld, foe=(0.0, 8.5, 1.0), shield=0.1, limit=200.0)
     stood = [t["script"] for t in lv2.summary()["stands"]]
     assert w2.foe_gone is not None and [p[0] for p in w2.passed] == [12] and stood[:1] == [40], (
@@ -225,14 +246,16 @@ def level_early_stand():
     return "back at the place, and off after the enemy without the edges"
 
 
-# a wait for a count of the living, another one, and how a thread waits for either
-LIVING = ("call", 5, None, [("call", common.LEVEL_LIVING[0], None, [("value", 7, 20)]), ("value", 6, 0)])
-OTHER = ("call", 34, None, [("value", 5, 12)])
+# The search timer runs for a squad wait and stops when the script switches to a volume wait.
+POPULATION = ("call", common.LEVEL_LIVING[0], None, [("value", HS_AI, 20)])
+SQUAD_GONE = ("call", structures.LEVEL_EQUAL, None, [POPULATION, ("value", HS_SHORT, 0)])
+PLAYERS_INSIDE = volume_condition(12)
 STANDS_AT = {"unit centre": [0.0, 0.0, 1.0]}
 
 
 def waits_for(expr):
-    return [LevelThread(1, 40, 21, expr, 0, [21, 0])]
+    """Put script 40 at the given wait for the checkpoint timer checks."""
+    return [waiting_thread(1, 40, expr)]
 
 
 def standing_answer(**more):
@@ -260,7 +283,7 @@ def level_nobody():
     lv.planner = types.SimpleNamespace(problem=None, ask=lambda request: 1)
     for t in range(0, 200, 5):
         lv.last_second = lv.gain_at = float(t)
-        lv.note_nobody(float(t), waits_for(LIVING))
+        lv.note_nobody(float(t), waits_for(SQUAD_GONE))
         if first is None and lv.plan_hunt(float(t), STANDS_AT):
             first, lv.planned = t, None
         why = lv.stuck(STANDS_AT, float(t))
@@ -280,7 +303,7 @@ def level_nobody():
             elif t == 105:
                 lv.fight, lv.others = None, []
             lv.target = (40, 12) if case == "a wait gone for" else None
-            lv.note_nobody(float(t), waits_for(OTHER if case == "another wait" else LIVING))
+            lv.note_nobody(float(t), waits_for(PLAYERS_INSIDE if case == "another wait" else SQUAD_GONE))
         assert (lv.stuck(STANDS_AT, 155.0) is not None) == (case == "nothing"), case
     return "ways three times as far off after %d s, the checkpoint after %d s" % (first, min(whys))
 
@@ -289,8 +312,8 @@ def level_nobody():
 def level_kept_door():
     """At a shut door on the way that units keep shut the clock of a stuck unit stands still, for DOOR_KEPT_MOST seconds; not
     at one with nobody at it and no squad waited for."""
-    for others, expr, before, still in ((2, OTHER, 0, True), (0, LIVING, 0, True), (0, OTHER, 0, False),
-                                        (2, OTHER, common.DOOR_KEPT_MOST, False)):
+    for others, expr, before, still in ((2, PLAYERS_INSIDE, 0, True), (0, SQUAD_GONE, 0, True),
+                                        (0, PLAYERS_INSIDE, 0, False), (2, PLAYERS_INSIDE, common.DOOR_KEPT_MOST, False)):
         lv = standing_answer(stand_for=None, target=(40, 9), box={},
                              door_kept={"index": 3, "from": -before, "last": 300.0, "others": others})
         lv.note_gain(STANDS_AT, 1.0, waits_for(expr))
@@ -311,7 +334,7 @@ def level_long_way():
         lv.kept = {"volume": 9, "places": along, "at": at} if t < 400 or t >= 480 else {
             "volume": 9, "places": [[0.0, 9.0, 0.0]] * 3 + along[at:], "at": 3}
         here = {"unit centre": [2.0 * at, 0.0, 0.0]}
-        lv.note_gain(here, float(t), waits_for(OTHER))
+        lv.note_gain(here, float(t), waits_for(PLAYERS_INSIDE))
         if lv.stuck(here, float(t)) is not None:
             stuck.append(t)
     assert stuck[0] == 604 + progress.STUCK_AFTER, stuck[:3]       # (that place counted once more as a new one)

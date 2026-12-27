@@ -9,7 +9,7 @@ import os
 import struct
 
 from winplay import geometry, memory, player_report
-from winplay.player import common, doors, level
+from winplay.player import common, doors, level, scripts_read
 from winplay.script_threads import LevelThread
 from winplay.tests.support import change, check, put_back, scratch_folder
 from winplay.tests.level_worlds import WallWorld, level_world_run
@@ -27,7 +27,10 @@ class DoorWorld(WallWorld):
 
     def read(self):
         near = geometry.flat(self.unit(), (4.0, 0.0)) <= self.reach
-        self.beside = (self.t if self.beside is None else self.beside) if near else None
+        if not near:
+            self.beside = None
+        elif self.beside is None:
+            self.beside = self.t
         if self.opened is None and self.beside is not None and self.t - self.beside >= self.late:
             self.opened, self.walls = self.t, []
         WallWorld.read(self)
@@ -107,12 +110,21 @@ def level_door_never():
 def level_door_stand():
     """A stand for one script ends as the door of another's volume, which shut the unit out before, opens."""
     _, lv, _, _ = door_run(DoorWorld, RUN_WAY, 30.0)
-    wait = LevelThread(0x002c0000, 44, 15, ("call", 15, None, [("call", 259, None, []), ("value", 5, 0)]), 0, [15, 21, 0])
+    # Script 44 waits for a device group's value to exceed zero. Only script 40's door changes.
+    greater_than, group_value = 15, 259
+    device_group = ("value", 18, 0)
+    real_zero = ("value", 6, 0)
+    condition = ("call", greater_than, None, [("call", group_value, None, [device_group]), real_zero])
+    active_wait = LevelThread(0x002c0000, 44, greater_than, condition, 0,
+                              [greater_than, common.LEVEL_SLEEP_UNTIL, scripts_read.LEVEL_BLOCK])
     for state, over in (("shut", False), ("open", True)):
         lv.passed, lv.left, lv.stand_for, lv.stand_doing = [(44, 23)], {(40, 9)}, [44, 300.0], None
         lv.shut_out, lv.door_states, lv.kept = {9: 5}, {5: state}, None
-        own = lv.stand_by([wait], [(40, 9)], 310.0, None)
-        assert (own == [(40, 9)] and lv.stand_for is None and not lv.left) if over else own is None, (state, own)
+        own = lv.stand_by([active_wait], [(40, 9)], 310.0, None)
+        if over:
+            assert own == [(40, 9)] and lv.stand_for is None and not lv.left, (state, own)
+        else:
+            assert own is None and lv.stand_for, (state, own)
     return "over once it is open"
 
 
@@ -151,6 +163,13 @@ def level_stay():
         4.0 - w.most, w.passed[0][1], 4.0 - x.most)
 
 
+def restore_door_wait(world, saved):
+    """Undo passage of volume 9 if the unit entered it before the door was clear."""
+    if saved[:1] == [9] and world.waits[:1] != [9]:
+        world.waits = saved
+        world.passed = [q for q in world.passed if q[0] != 9]
+
+
 @check
 def level_door_hunt():
     """Checks that the unit goes after an enemy holding a door open and returns to the volume to pass the script's wait.
@@ -161,9 +180,8 @@ def level_door_hunt():
         def read(self):
             keep = list(self.waits)
             SquadWorld.read(self)
-            if keep[:1] == [9] and self.waits[:1] != [9] and self.foe_gone is None:
-                self.waits = keep
-                self.passed = [q for q in self.passed if q[0] != 9]
+            if self.foe_gone is None:
+                restore_door_wait(self, keep)
 
     def go(others, fight=True, limit=120.0):
         def read_doors(self, second):
@@ -243,16 +261,14 @@ def level_leave_door():
                 self.clear = None
             elif self.clear is None:
                 self.clear = self.t
-            if keep[:1] == [9] and self.waits[:1] != [9] and (self.clear is None or self.t - self.clear < 2.0):
-                self.waits = keep
-                self.passed = [q for q in self.passed if q[0] != 9]
+            if self.clear is None or self.t - self.clear < 2.0:
+                restore_door_wait(self, keep)
 
     class OwnWatcher(UnitWatcher):
         def read_at(self, address, size):
             if address & 0xffff == memory.UNIT_CENTRE + 12 and size == 4:
                 return struct.pack("<f", 0.4)
             return UnitWatcher.read_at(self, address, size)
-    keep = None, doors.DOOR_LEAVES
 
     def read_doors(self, second):
         self.doors_near = {5: {"index": 5, "second": second, "centre": door, "away": 2.0, "radius": 1.5, "open": 1.0,
@@ -272,6 +288,17 @@ def level_leave_door():
     assert not w2.passed and lv2.state == "inside" and not any(q["pushes"] for q in lv2.leaves.values()), (w2.passed, lv2.state, w2.unit())
     return "volume 9's wait passed at %.0f s after %d pushes on into it; without them it stood for good" % (
         w.passed[0][1], lv.leaves[lv.passed[0]]["pushes"])
+
+
+def door_motion(machine, second):
+    """Return the open fraction and speed of the moving door (20) or a stationary machine."""
+    if machine != 20 or second < 60.0 or second >= 82.0:
+        return 0.0, 0.0
+    if second < 62.0:
+        return 0.5, 0.5
+    if second < 80.0:
+        return 1.0, 0.0
+    return 0.5, -0.5
 
 
 class DoorWatcher(FightWatcher):
@@ -298,14 +325,12 @@ class DoorWatcher(FightWatcher):
             return FightWatcher.read_at(self, address, size)
         k, t = address >> 24, self.world.t
         place, _, flags = self.MACHINES[k]
-        open_, moving = (0.0, 0.0) if k != 20 or t < 60.0 or t >= 82.0 else (0.5, 0.5) if t < 62.0 else \
-            (1.0, 0.0) if t < 80.0 else (0.5, -0.5)
         raw, a = bytearray(doors.MACHINE_SIZE), common.MACHINE_AT
         struct.pack_into("<i", raw, a["definition"], 0x00070000 + k)
         struct.pack_into("<3f", raw, a["centre"], *place)
         struct.pack_into("<f", raw, a["radius"], 0.7)
         struct.pack_into("<3f", raw, a["forward"], 0.0, -1.0, 0.0)
-        struct.pack_into("<2f", raw, a["open"], open_, moving)
+        struct.pack_into("<2f", raw, a["open"], *door_motion(k, t))
         struct.pack_into("<I", raw, a["flags"], flags)
         assert size == len(raw), size
         return bytes(raw)
@@ -316,6 +341,7 @@ def level_doors():
     """The doors near the unit, read as the game's machine update keeps them: how far open, the flags, on which side the unit
     stands, how many others are within its radius; a row each time a door's state changes; a machine that is no door is left
     out, a door out of reach counted with no rows; the report says what the flags mean."""
+    assert [door_motion(20, t) for t in (60, 62, 80, 82)] == [(0.5, 0.5), (1.0, 0.0), (0.5, -0.5), (0.0, 0.0)]
     w, lv = fire_world_run(watcher=DoorWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=120.0,
                            ways={"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {}})
     door_rows = dict((str(d["object"]), d) for d in lv.summary()["doors"])

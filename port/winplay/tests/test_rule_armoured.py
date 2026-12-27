@@ -86,7 +86,7 @@ def armoured_fight():
     f.go(3090 + armoured.BLOWS_KEPT)
     assert f.seen[-1] == [6] and d.s["armoured"] == {62}, "forgotten"
     d.s["goal"], n, d.calls[:] = 2, len(f.seen), []
-    got = f.go(6000, 6010, 6000 + armoured.RUN_TICKS + 300)
+    got = f.go(6000, 6010, 6000 + armoured.RUN_TICKS + armoured.RUN_PAUSE)
     assert got == [False, True, False] and d.calls == ["run", "run"] and len(f.seen) == n + 1 and table[9001] == (62,), (got, d.calls)
     assert d.s["actors"] == [f.foe, f.soft]
     d.s["actors"] = [f.foe, f.soft, Actor(7, 62, 3, (9.0, 0.0, 0.0), 0, 1.0), Actor(8, 62, 3, (9.0, 1.0, 0.0), 0, 1.0)]

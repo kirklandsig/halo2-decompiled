@@ -8,7 +8,7 @@ import math
 import os
 
 from winplay import geometry, player_report
-from winplay.player import choosing, common, level, waits, way_files
+from winplay.player import choosing, common, level, way_files
 from winplay.tests.support import capture, check, put_back, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.level_worlds import LevelWorld, StandWorld, StructureWorld, level_world_run, still_answer

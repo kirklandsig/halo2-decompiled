@@ -9,13 +9,14 @@ from winplay.driver_rules.stretches import Stretches
 from winplay.tests.arms_worlds import Actor, Nearest
 from winplay.tests.rule_worlds import HALL, HERE, PLAIN, YARD, unit
 from winplay.tests.support import check
+from winplay.tests.test_rule_boarding import decisions
 
 
 def tried(d, tick, *foes, pos=HERE):
     """Place each foe at its (squad, position) and return four decisions for this tick.
     In order, they are retreat for shields, fight, take a weapon and wait after a checkpoint restore."""
     d.s["actors"] = [Actor(8 + i, squad, 3, place, 3, 1.0) for i, (squad, place) in enumerate(foes)]
-    return d.shield(0.0, tick, pos, HERE), d.fight(0.0, tick, pos, HERE), d.take(tick, pos, HERE), d.restored(0.0, tick, pos)
+    return decisions(d, tick, pos)
 
 
 def walked(d, *looks):
@@ -77,14 +78,15 @@ def stretches_cleared():
     Move on at 6082 when the script starts sending enemies endlessly. A unit already up the ramp skips its foot."""
     foe = Actor(9, 131, 3, (6.0, 0.0, 1.0), 3, 2.0)
     d, seen = unit(Stretches, goal=HALL), []
-    for tick, actors in ((1000, [foe]), (1050, []), (1050 + stretches.QUIET - 1, []), (1000 + stretches.QUIET, [])):
+    for tick, actors in ((1000, [foe]), (1050, []), (1000 + stretches.QUIET - 1, []), (1000 + stretches.QUIET, [])):
         d.s["actors"] = actors
         seen += walked(d, (tick, HERE, "foot9"))
     d.s["actors"] = [foe]
     seen += walked(d, (1100, HERE, 6082), (1101, HERE, 6081), (1100 + stretches.CLEAR_MOST, HERE, 6082))
-    assert seen == ["hunt", "hunt", "walk", "walk", "hunt", "walk", "walk"], seen
-    d.s["later_threads"] = {stretches.ENDLESS: 1}
-    assert walked(d, (1102, HERE, 6082)) == ["walk"], d.calls
+    assert seen == ["hunt", "hunt", "hunt", "walk", "hunt", "walk", "walk"], seen
+    # Start a fresh attempt so the time limit cannot hide the effect of reinforcements.
+    endless = unit(Stretches, goal=HALL, actors=[foe], later_threads={stretches.ENDLESS: 1})
+    assert walked(endless, (1102, HERE, 6082)) == ["walk"], endless.calls
     up = (-9.0, 134.0, 20.5)
     got = walked(unit(Boarding, Stretches, goal=HALL, actors=[]), (9000, up, "foot9"), (9000 + stretches.QUIET, up, "foot9"))
     assert got == ["hunt", "stop", "passed"], got

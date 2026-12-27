@@ -44,7 +44,9 @@ def arms_loose():
     assert len(d.said) == 1 and "5 weapons lie about: one with 60" in d.said[0], d.said
     assert not d.fight(0.0, 101, HERE, HERE) and d.calls == ["sample"], "it fought with nothing, a weapon 3.0 away"
     assert d.take(102, HERE, HERE) and not d.fight(0.0, 103, HERE, HERE), d.s
-    assert d.fight(0.0, 102 + 301, HERE, HERE), "it never fights again"
+    fetch_until = 102 + 2 * arms.FIRST_TICKS
+    assert not d.fight(0.0, fetch_until, HERE, HERE), "it stopped waiting for the weapon too soon"
+    assert d.fight(0.0, fetch_until + 1, HERE, HERE), "it never fights again"
     # the one gone to is left out; then a full one behind a hole, over a way; then the farther one, for which no fight waits,
     # over a way too; none left; and later the first again
     field.lay_behind_hole()
@@ -127,15 +129,20 @@ def arms_few_rounds():
     before the fight goes on where one lies close by, for so long at most; not while it is hit, one a way off. What is
     left is fired from close by only, and it does not stand at a checkpoint for more than its shield."""
     field = Field()
-    for rounds, hit, x, spare in (((7, 4), False, 1.0, True), ((4, 7), False, 1.0, False), ((7, 4), True, 1.0, True),
-                                  ((7, 4), True, 4.2, None), ((7, 4), False, 4.2, True), ((40, 4), False, 1.0, None)):
+    # None means no pickup begins. Otherwise switch to the poorer weapon first only if needed.
+    for rounds, hit, x, expected_switch in (
+            ((7, 4), False, 1.0, True), ((4, 7), False, 1.0, False), ((7, 4), True, 1.0, True),
+            ((7, 4), True, 4.2, None), ((7, 4), False, 4.2, True), ((40, 4), False, 1.0, None)):
         c = field.unit(rounds=rounds, hit=hit, loose=arms.Weapon(9, (x, 0.0, 0.0), 85), weapons_lying=[], loose_went={})
         fights = [bool(c.fight(0.0, 99, HERE, HERE))]
         c.take(100, HERE, HERE)
         c.s["take"] = begun = c.s.get("took")
         fights += [bool(c.fight(0.0, tick, HERE, HERE)) for tick in (101, 101 + arms.FIRST_TICKS)]
-        assert (begun or {}).get("spare") is spare and fights == [x > arms.FIRST_NEAR or spare is None, spare is None, True], (
-            rounds, hit, x, fights)
+        skipped = expected_switch is None
+        assert (begun is None) == skipped, (rounds, hit, x, begun)
+        if not skipped:
+            assert begun["spare"] is expected_switch, (rounds, hit, x, begun)
+        assert fights == [x > arms.FIRST_NEAR or skipped, skipped, True], (rounds, hit, x, fights)
         few = sum(rounds) <= arms.ROUNDS_FETCH
         assert (c.fought["fight_range"], c.fought.get("charge")) == ((arms.FEW_RANGE, 1) if few else (9.0, None)), (rounds, c.fought)
         assert c.o is Driver.o, "the rule outlived the fight's step"

@@ -140,8 +140,8 @@ def driven_last_fight():
     assert fired == should and len(fired) >= 3, (fired, should)
     assert min(near) > 2.5 and 8.4 < min(out) and max(out) < 11.0, (min(near), min(out), max(out))
     assert d.o is Floor.o, "the driver's own distances did not come back"
-    return "never nearer than %.1f to an opponent that ran after it, %.1f to %.1f from the middle; %d samples of fire" % (
-        min(near), min(out), max(out), len(fired))
+    return "never nearer than %.1f to an opponent that ran after it (sampled pursuit intervals), " \
+        "%.1f to %.1f from the middle; %d samples of fire" % (min(near), min(out), max(out), len(fired))
 
 
 @check
@@ -149,6 +149,7 @@ def ring_way_round():
     """Walk the ring in both directions, jumping just before each block.
     Keep moving in the same direction when the opponent crosses the unit's radial line. Reverse when
     the opponent is ahead. At the wall, move outwards first."""
+    first_block, block_spacing = 40.0, 90.0  # expected angles in degrees around the ring
     ring, round_to = last_fight.ring_place, last_fight.round_to
     for side in (1.0, -1.0):
         at, jumps = 0.0, []
@@ -156,14 +157,18 @@ def ring_way_round():
             to, way, over = round_to(ring(at), ring(at - side * 60.0), True, side)
             went = last_fight.turn((last_fight.angle_of(to) - at) * side)
             assert way == side and went > 0.0, (at, to, way)
-            jumps += [at % 90.0] if over else []
+            if over:
+                jumps.append(at % block_spacing)
             at += side * (went if over else min(went, 4.0))
-        assert abs(at) > 700.0 and len(jumps) >= 7 and all(3.0 < (40.0 - j) * side % 90.0 < 13.1 for j in jumps), (at, jumps)
+        assert abs(at) > 700.0 and len(jumps) >= 7, (at, jumps)
+        for jump in jumps:
+            ahead = (first_block - jump) * side % block_spacing
+            assert 3.0 < ahead < 13.1, (at, jumps, jump, ahead)
     ways, way = [], 0.0
-    for beside in (41, 39, 41, 39, 41, 39):         # (degrees round the floor: a little to either side of the unit's 40)
-        way = round_to(ring(40.0), ring(beside, 5.0), True, way)[1]
+    for offset in (1, -1) * 3:
+        way = round_to(ring(first_block), ring(first_block + offset, 5.0), True, way)[1]
         ways.append(way)
-    assert len(set(ways)) == 1 and round_to(ring(40.0), ring(70.0), True, 1.0)[1] == -1.0, ways
+    assert len(set(ways)) == 1 and round_to(ring(first_block), ring(70.0), True, 1.0)[1] == -1.0, ways
     foot = ring(0.0, 8.75)
     to = round_to(foot, ring(-30.0), True, 1.0)[0]
     assert to[0] - foot[0] > abs(to[1] - foot[1]), to

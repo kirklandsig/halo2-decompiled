@@ -3,6 +3,7 @@ Start with level_fight for a fight from start to finish. level_vitality checks h
 level_load covers weapons, level_backing covers enemies that strike at close range, level_throw covers
 grenades and level_aside covers vehicles that try to ram the player."""
 
+import copy
 import os
 import re
 import struct
@@ -172,14 +173,14 @@ def steps_in_ticks():
             return [step[0] for step in steps]
 
     a = view.ViewAnswer(0.0, 1.0, (0, 1))
-    steps, got = [("press", ["x-button", "4r"]), ("stick", ["left", "0", "0"], "+12r"), ("press", ["y-button", "3t"], "+20t"),
-                  ("press", ["b-button", "0.5"], "+0.2")], {}
+    as_given = [("press", ["x-button", "4r"]), ("stick", ["left", "0", "0"], "+12r"), ("press", ["y-button", "3t"], "+20t"),
+                ("press", ["b-button", "0.5"], "+0.2")]
+    steps, got = copy.deepcopy(as_given), {}
     for a.frame_time in (0.0, 0.2, 0.025):
         pad = Pad()
         a._step(pad, 0.0, steps, "a push")
+        assert steps == as_given, steps
         got[a.frame_time] = pad.got
-    as_given = [("press", ["x-button", "4r"]), ("stick", ["left", "0", "0"], "+12r"), ("press", ["y-button", "3t"], "+20t"),
-                ("press", ["b-button", "0.5"], "+0.2")]
     assert got[0.0] == got[0.2] == as_given, got
     assert got[0.025] == [("press", ["x-button", "8t"]), ("stick", ["left", "0", "0"], "+24t"), as_given[2],
                           as_given[3]], got[0.025]
@@ -515,13 +516,13 @@ def level_aside():
     assert dash([4.0, 0.5, 0.0], (6.0, 0.0)) is None and dash([4.0, 1.4, 0.0], (0.0, 0.0)) is None and \
         abs(dash([4.0, 0.5, 0.0], (2.0, 0.0))[0] - 1.0) < 1e-6 and abs(dash([4.0, 0.5, 0.0], (-2.0, 0.0))[0] - 0.5) < 1e-6
     w4, lv4 = go(ways=dict(way, dashes={12}), boxes=boxes, every=8.0)
-    first = lambda q, name: next(p[1] for p in q.passed if p[0] == name)
+    passage_time = lambda q, name: next(p[1] for p in q.passed if p[0] == name)
     assert [p[0] for p in w4.passed] == [9, 12] and lv4.dodged <= lv3.dodged and w4.rams <= w3.rams + 1, (
         w4.passed, lv4.dodged, lv3.dodged, w4.rams, w3.rams)
     return "%d passes, struck %d times, %d steps aside; without: %d passes, struck %d times; on a run way %d of %d pushes " \
         "with the stick kept over, %d steps aside, struck %d times, there at %.0f s; on a dash way %d, %d, %.0f s" % (
             w.runs, w.rams, s["dodged"], w2.runs, w2.rams, n3["dashed"], n3["pushes"], lv3.dodged, w3.rams,
-            first(w3, 12), lv4.dodged, w4.rams, first(w4, 12))
+            passage_time(w3, 12), lv4.dodged, w4.rams, passage_time(w4, 12))
 
 
 @check
@@ -548,9 +549,13 @@ def level_no_round():
     (far, fv), (foot, ov), (near, nv) = (
         ride(RiderWatcher, (-1.5, 9.5, 1.0)), ride(RamWatcher, (-1.5, 9.5, 1.0)), ride(RiderWatcher, (0.5, 4.5, 1.0)))
     # (its fights begin only once it is RIDER_NEAR or less away)
-    first = lambda v: [f["nearest"] for f in v.summary()["vitality"]["fights"]]
-    assert foot.fired and max(first(ov)) > sight.RIDER_NEAR and near.fired and \
-        all(a <= sight.RIDER_NEAR for a in first(fv)), (foot.fired, near.fired, first(fv), first(ov))
+    def nearest_distances(answer):
+        """Return the closest approach in each fight."""
+        return [f["nearest"] for f in answer.summary()["vitality"]["fights"]]
+
+    riding, walking = nearest_distances(fv), nearest_distances(ov)
+    assert foot.fired and max(walking) > sight.RIDER_NEAR and near.fired and \
+        all(a <= sight.RIDER_NEAR for a in riding), (foot.fired, near.fired, riding, walking)
     return "volume 12 at %.0f s and no blow; without the rule: %d blows, %s; a rider fought from %s away, one on foot from " \
         "%.1f" % (w.passed[1][1], w2.blown, "at %.0f s" % w2.passed[1][1] if w2.passed[1:] else "not in 300 s",
-                  "%.1f" % max(first(fv)) if first(fv) else "-", max(first(ov)))
+                  "%.1f" % max(riding) if riding else "-", max(walking))

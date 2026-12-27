@@ -10,7 +10,7 @@ import struct
 import subprocess
 import time
 
-from winplay import fault_places, fault_record, faults, files_opened, report
+from winplay import elf, fault_places, fault_record, faults, files_opened, report
 from winplay.tests.support import Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
 
@@ -115,6 +115,18 @@ def traced_run():
     return "2 files by game path"
 
 
+# Sizes in bytes for the 32-bit ELF files written below.
+ELF_HEADER, PROGRAM_HEADER, SECTION_HEADER = 52, 32, 40
+ELF_X86, SHARED_LIBRARY = 3, 3
+
+
+def elf_header(kind, programs, sections_at=0, sections=0):
+    """Build a 32-bit x86 ELF header with the program table immediately after it."""
+    return b"\x7fELF\x01\x01\x01" + b"\0" * 9 + struct.pack(
+        "<HHIIIIIHHHHHH", kind, ELF_X86, 1, 0, ELF_HEADER, sections_at, 0, ELF_HEADER, PROGRAM_HEADER, programs,
+        SECTION_HEADER if sections else 0, sections, 0)
+
+
 def fault_file(path, threads, signal_code, address, ranges, files, call_page=0xf7f00000):
     """A made-up record of a fault as a 32-bit host writes it: THREADS as (instruction, stack pointer) or (instruction, stack
     pointer, {register: value}), each with a thread id of its own (the first thread's the highest: the newest thread faults),
@@ -126,27 +138,27 @@ def fault_file(path, threads, signal_code, address, ranges, files, call_page=0xf
         ip, sp = t[0], t[1]
         named = dict(cs=0x23, ss=0x2b, ds=0x2b, es=0x2b, fs=0x3b + 8 * n, gs=0x63)
         named.update(t[2] if len(t) > 2 else {})
+        named.update(eip=ip, esp=sp)
         regs = [named.get(name, 0) for name in fault_record.REGS_32]
-        regs[12], regs[15] = ip, sp
         thread_id = 5000 + (len(threads) if n == 0 else n)
-        notes += note(1, struct.pack("<iiiHH", 11, 0, 0, 11, 0) + b"\0" * 8 + struct.pack("<i", thread_id) +
-                      b"\0" * 44 + struct.pack("<17I", *regs) + b"\0" * 4)
+        status = (struct.pack("<iiiHH", 11, 0, 0, 11, 0) + b"\0" * 8 + struct.pack("<i", thread_id) +
+                  b"\0" * 44 + struct.pack("<17I", *regs) + b"\0" * 4)
+        notes += note(fault_record.NOTE_STATUS, status)
         if n == 0:
-            notes += note(0x53494749, struct.pack("<iiiI", 11, 0, signal_code, address) + b"\0" * 112)
-            notes += note(6, struct.pack("<4I", 33, call_page, 0, 0))
+            notes += note(fault_record.NOTE_SIGNAL, struct.pack("<iiiI", 11, 0, signal_code, address) + b"\0" * 112)
+            notes += note(fault_record.NOTE_TABLE, struct.pack("<4I", fault_record.TABLE_CALL_PAGE, call_page, 0, 0))
             names = b"".join(name.encode() + b"\0" for _, _, _, name in files)
-            notes += note(0x46494c45, struct.pack("<II", len(files), 4096) + b"".join(
+            notes += note(fault_record.NOTE_FILES, struct.pack("<II", len(files), 4096) + b"".join(
                 struct.pack("<III", start, end, offset // 4096) for start, end, offset, _ in files) + names)
     count = 1 + len(ranges)
-    at = 52 + 32 * count
-    table = struct.pack("<8I", 4, at, 0, 0, len(notes), 0, 0, 4)
+    at = ELF_HEADER + PROGRAM_HEADER * count
+    table = struct.pack("<8I", elf.NOTES, at, 0, 0, len(notes), 0, 0, 4)
     body_at = at + len(notes)
     body = b""
     for start, end, flags, kept in ranges:
-        table += struct.pack("<8I", 1, body_at + len(body), start, 0, kept, end - start, flags, 4096)
+        table += struct.pack("<8I", elf.LOADED, body_at + len(body), start, 0, kept, end - start, flags, 4096)
         body += b"\0" * kept
-    head = b"\x7fELF\x01\x01\x01" + b"\0" * 9 + struct.pack("<HHIIIIIHHHHHH", 4, 3, 1, 0, 52, 0, 0, 52, 32, count,
-                                                              0, 0, 0)
+    head = elf_header(elf.CORE, count)
     with open(path, "wb") as f:
         f.write(head + table + notes + body)
 
@@ -159,14 +171,13 @@ def host_library(path, functions, base=0x1000, code_at=0x400):
     for name, address, size in functions:
         table += struct.pack("<IIIBBH", at, address, size, 0x12, 0, 1)
         at += len(name) + 1
-    parts_at, sections_at = 52, 52 + 32
-    table_at = sections_at + 3 * 40
+    sections_at = ELF_HEADER + PROGRAM_HEADER
+    table_at = sections_at + 3 * SECTION_HEADER
     text_at = table_at + len(table)
     assert text_at + len(text) <= code_at
-    head = b"\x7fELF\x01\x01\x01" + b"\0" * 9 + struct.pack("<HHIIIIIHHHHHH", 3, 3, 1, 0, parts_at, sections_at, 0,
-                                                              52, 32, 1, 40, 3, 0)
-    part = struct.pack("<8I", 1, code_at, base, base, 0x2000, 0x2000, 5, 0x1000)
-    sections = b"\0" * 40 + struct.pack("<10I", 0, 11, 2, 0, table_at, len(table), 2, 1, 4, 16) + \
+    head = elf_header(SHARED_LIBRARY, 1, sections_at, 3)
+    part = struct.pack("<8I", elf.LOADED, code_at, base, base, 0x2000, 0x2000, 5, 0x1000)
+    sections = b"\0" * SECTION_HEADER + struct.pack("<10I", 0, 11, 2, 0, table_at, len(table), 2, 1, 4, 16) + \
         struct.pack("<10I", 0, 3, 2, 0, text_at, len(text), 0, 0, 1, 0)
     body = head + part + sections + table + text
     with open(path, "wb") as f:
@@ -223,7 +234,7 @@ class FaultStage:
         """What is said of a record with these threads: (the words, their lines as one text)."""
         fault_file(self.core, threads, code, address, ranges or self.ranges, files or self.files)
         got = fault_record.fault_words(fault_record.read_fault_file(self.core), self.image, places or FaultMap(), base,
-                                       (self.data,), *([seen] if seen else []))
+                                       (self.data,), names=seen or None)
         return got, "\n".join(got["lines"])
 
     def made_library(self):
@@ -305,6 +316,7 @@ def fault_thread():
         got, text = s.words(IN_LIBRARY, 128, 0, files=files)
         assert "the host's name of that thread" not in text and "second fault" not in text and \
             "thread name" not in got, text
+        assert s.words(IN_LIBRARY, 128, 0, files=files, seen={}) == (got, text)
         blocks = 0xffffffff3ffbfaff     # every signal but 9, 11, 19, 31 and 32, as the driver's threads do
         seen = {5003: ("pool-0", blocks), 5001: ("image.exe", 0), 5002: ("pool-1", blocks)}
         got, text = s.words(IN_LIBRARY, 128, 0, files=files, seen=seen)
