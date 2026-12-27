@@ -211,7 +211,6 @@ static void modulation()
     s->Release();
 }
 
-enum { play_looping = 1 };
 static short alternating[] = {12000, 0};
 
 /* A source that is hidden, then behind a wall as well, then silent on the direct

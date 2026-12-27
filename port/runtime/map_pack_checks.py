@@ -199,6 +199,9 @@ def make_pack_folder(program, root, mode, prefix=""):
     if mode != "beside the program":
         return program
     beside = root / "program" / program.name
+    in_emulator = program.with_name(program.name + ".arm")
+    if in_emulator.exists():        # PROGRAM is a script then, which starts the file beside it with this name (arm_test.py)
+        os.link(in_emulator, beside.with_name(in_emulator.name))
     os.link(program, beside)
     return beside
 
