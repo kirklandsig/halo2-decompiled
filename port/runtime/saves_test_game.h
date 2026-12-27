@@ -207,6 +207,7 @@ static void look(const char *what, const char *path, DWORD size, int which)
 /* ---- a save's new name ---- */
 
 static bool g_old_name_held; /* another program holds the old save's name as it is to go */
+static bool g_new_file_held; /* or the new save's file, still empty, at that moment */
 
 /* Rename a save as the game does. Start with a zero-filled profile and copy
    any campaign that opens. Request deletion of the old save before writing
@@ -250,6 +251,8 @@ static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bo
 		return false;
 	}
 	g_refuse_name = g_old_name_held;
+	g_held = g_new_file_held ? "/profile" : NULL;
 	XDeleteSaveGame("u:\\", from);
+	g_held = NULL;
 	return left_out || save_profile(number);
 }

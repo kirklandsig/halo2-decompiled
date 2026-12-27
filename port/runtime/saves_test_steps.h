@@ -397,9 +397,14 @@ static void new_name_beside_a_hold()
 	TEST_CHECK("XDeleteSaveGame",
 		"the old name held for a moment: the old save goes all the same, once the new one is whole", good);
 
-	good = rename_save(g_other_name, g_name, 4) && list() == 1 &&
-		open_save(OPEN_EXISTING) && read_back(g_profile, PROFILE) == 4;
-	TEST_CHECK("XDeleteSaveGame", "and the first name can be had again", good);
+	open_save(OPEN_EXISTING, g_other_name);
+	test_copy(old, g_profile_host);
+	g_new_file_held = true;
+	good = rename_save(g_other_name, g_name, 0, true) && host_there(old);
+	g_new_file_held = false;
+	good = open_save(OPEN_EXISTING) && save_profile(4) && !host_there(old) && good;
+	TEST_CHECK("XDeleteSaveGame", "the new file held for a moment: the old save stays until the new one is whole", good &&
+		list() == 1 && read_back(g_profile, PROFILE) == 4);
 }
 
 /* a new save whose file could not be written, and another one deleted to make room */

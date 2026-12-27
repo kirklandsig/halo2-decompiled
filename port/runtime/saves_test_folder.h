@@ -228,10 +228,36 @@ static void waiting_name()
 	XDeleteSaveGame("u:\\", g_second_name);
 }
 
+/* An interrupted rename whose new file is whole, but cannot be read at the next start: neither save may go for that. */
+static void held_name()
+{
+	char host[1100];
+	for (DWORD number = 1; number <= 2; number++)
+	{
+		CreateDirectoryA(number == 1 ? "u:\\00000001" : "u:\\00000002", NULL);
+		port_host_path(number == 1 ? "u:\\00000001\\savename.old-00000002" : "u:\\00000002\\savename.port", host, sizeof(host));
+		make_file(host, number == 1 ? g_name : g_second_name, number == 1 ? sizeof(g_name) : sizeof(g_second_name));
+		port_host_path(number == 1 ? "u:\\00000001\\profile" : "u:\\00000002\\profile", host, sizeof(host));
+		fill(number, PROFILE);
+		sign(g_data, PROFILE, g_data + PROFILE);
+		make_file(host, g_data, PROFILE + MARK);
+	}
+	other_drive();
+	g_held = "/00000002/profile";
+	list();
+	unwatch();
+	bool good = read_back("u:\\00000001\\profile", PROFILE) == 1 && read_back("u:\\00000002\\profile", PROFILE) == 2;
+	TEST_CHECK("XFindFirstSaveGame", "a new name whose file another program holds: both saves stay until it can be read", good);
+	good = list() == 1 && read_back("u:\\00000002\\profile", PROFILE) == 2 && GetFileAttributesA("u:\\00000001") == 0xFFFFFFFF;
+	TEST_CHECK("XFindFirstSaveGame", "and then the new one counts", good);
+	XDeleteSaveGame("u:\\", g_second_name);
+}
+
 static void broken()
 {
 	retry_name();
 	waiting_name();
+	held_name();
 	waiting_profile();
 	strange_neighbours();
 	lost_names();

@@ -137,7 +137,8 @@ void port_save_pair_begin(const char *folder)
 }
 
 /* Looks for a replacement for the save being deleted and returns its pair or NULL.
-   The replacement must be unpaired, in the same root and have a zero-filled main file.
+   The replacement must be unpaired, in the same root and have a zero-filled main file, or one that another program holds,
+   which may be such a file: the old save stays then until the new one is whole.
    If folder is itself a replacement, it cancels that pairing and tries to restore the old save's name. */
 static struct port_save_pair *port_save_pair_for(const char *folder)
 {
@@ -152,8 +153,12 @@ static struct port_save_pair *port_save_pair_for(const char *folder)
 			port_save_give_back(pair);
 			*pair->next = 0;
 		}
-		else if (*pair->next && !*pair->old && strncmp(pair->next, folder, root) == 0 && port_save_state(pair->next) == 1)
-			found = pair;
+		else if (*pair->next && !*pair->old && strncmp(pair->next, folder, root) == 0)
+		{
+			const int state = port_save_state(pair->next);
+			if (state == 1 || state < 0)
+				found = pair;
+		}
 	}
 	return found;
 }
@@ -238,18 +243,27 @@ static int port_save_find_mark(const char *folder, char mark[32])
 }
 
 /* Recovers an interrupted delete or rename recorded in mark.
-   Returns 0 if restoring the old name fails and the caller should try again, 1 otherwise. */
+   Returns 0 if the caller should try again: restoring the old name fails, or another program holds the replacement, which
+   may be complete. Returns 1 otherwise. */
 static int port_save_put_right_one(const char *host_root, const char *folder, const char *mark)
 {
 	const char *next_name = mark + sizeof(PORT_SAVE_OLD) - 1;
 	char next[PORT_PATH_SIZE + 64], from[PORT_PATH_SIZE + 128], to[PORT_PATH_SIZE + 96];
 	const int deleted = strcmp(next_name, PORT_SAVE_NO_NEXT) == 0;
+	int state = 0;
 	snprintf(next, sizeof(next), "%s/%.8s", host_root, next_name);
 	if (!deleted)
-		port_save_settle(next); /* (its file may still have the name it was written under) */
+	{
+		struct stat status;
+		/* (its file may still have the name it was written under) */
+		const int waits = port_save_settle(next) != 0 && stat(next, &status) == 0;
+		state = port_save_state(next);
+		if (state < 0 || (waits && state != 2))
+			return 0;
+	}
 	/* Remove only the old folder here. There is nothing to restore if
 	   it has no player data, even when the replacement is incomplete. */
-	if (deleted || port_save_state(next) == 2 || !port_save_has_files(folder))
+	if (deleted || state == 2 || !port_save_has_files(folder))
 	{
 		port_save_remove(folder, mark);
 		return 1;

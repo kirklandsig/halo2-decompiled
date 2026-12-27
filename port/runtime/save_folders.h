@@ -68,7 +68,7 @@ int port_save_has_files(const char *folder);
 int port_save_is_bare(const char *folder);
 /* Check the main file, excluding the campaign and numbered side files.
    Return 2 for a valid signature, 1 for a nonempty file of zeros awaiting
-   a rename's final write, and 0 otherwise. */
+   a rename's final write, -1 when it cannot be read just now, and 0 otherwise. */
 int port_save_state(const char *folder);
 /* how far a folder's last change is from now, in milliseconds */
 int64_t port_save_change_apart(const struct stat *status);
