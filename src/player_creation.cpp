@@ -212,7 +212,7 @@ void players_relocate_after_bsp_load()
 			bool have_alternate = false;
 			point3f destination, alternate;
 			// Each supplied flag must be clear. The collision test reads only the point at the start of a ray.
-			// The console tests a point inside solid ground for ever. In the PC version it counts as no flag.
+			// The console tests a point inside solid ground forever. In the PC version it counts as no flag.
 #define FLAG_IS_IN_SOLID_GROUND(point) \
 	collision_point_is_inside_solid(k_collision_level_geometry_mask, (s_vehicle_ray const *)&(point), NONE, NONE)
 			short regroup_flag = record->regroup_flag_index;

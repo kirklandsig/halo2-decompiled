@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test the comparison runner in console_code/test.c. One pair of functions agrees and
-the other differs on a packed colour. Without time for a single input neither counts as
+the other differs on a packed color. Without time for a single input neither counts as
 compared. Invalid input counts and simulated system call failures must make the runner
 report an error.
 Needs clang with a 32-bit host C library."""

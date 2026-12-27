@@ -1,5 +1,5 @@
 /* When the physics world is full, havok_enforce_entity_limit sends objects away until there is room. The console repeats
-   its last attempt for ever if nothing may go. The world can hold more bodies, so in the PC version they stay. */
+   its last attempt forever if nothing may go. The world can hold more bodies, so in the PC version they stay. */
 
 #ifndef HAVOK_MAKING_ROOM_H
 #define HAVOK_MAKING_ROOM_H

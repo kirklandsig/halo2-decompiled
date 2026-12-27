@@ -204,7 +204,7 @@ def report(chosen, found, args):
     """Prints differences and a summary, or each function with --list; the exit status"""
     compared, bad, without, reasons = 0, 0, collections.Counter(), known_differences()
     for name in sorted({f.name for f in chosen}):
-        variety, differ, tried = found.get(name, (0, -4, 0))       # (one that crashed or went on for ever said nothing)
+        variety, differ, tried = found.get(name, (0, -4, 0))       # (one that crashed or went on forever said nothing)
         if differ < 0 or variety < 20:
             why = WHY_NOT.get(differ, "it gives nearly the same answer to every input")
             without[why] += 1

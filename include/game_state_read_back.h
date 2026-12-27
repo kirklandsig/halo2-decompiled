@@ -39,7 +39,7 @@ static void game_state_take_read_back()
 }
 
 /* Reads the selected checkpoint. Returns true if one of five attempts gives a whole one with a matching header. Otherwise
-   the game goes back to the main menu, where the console would try for ever. */
+   the game goes back to the main menu, where the console would try forever. */
 static bool game_state_checkpoint_read_back(s_arena_header const *saved_header)
 {
 	enum { k_checkpoint_read_attempts = 5 };

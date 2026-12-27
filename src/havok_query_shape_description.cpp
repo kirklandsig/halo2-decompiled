@@ -51,4 +51,3 @@ void *c_havok_placed_query_shape::get_type_descriptor()
 {
 	return havok_placed_shape_get_class();
 }
-
