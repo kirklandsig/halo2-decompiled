@@ -30,6 +30,9 @@ import test_tools as tools
 TEST = "windows/start_test.c"
 # the status of a program that an event of its text window ended; Linux sees the lowest byte of a Windows status
 CONSOLE_EVENT_STATUS = 0xC000013A
+# Both on_exit and the command shell print the status as a signed 32-bit number.
+SHELL_LINE = "status %d" % (CONSOLE_EVENT_STATUS - (1 << 32))
+CONSOLE_EXIT_LINE = "exit-time on_exit %s data ok" % SHELL_LINE
 
 # ---------------------------------------------------------------------------
 # The lines the start writes of the program's threads (start_places.h, port_threads_places)
@@ -192,15 +195,15 @@ RUNS = [
     ("exit-in-exit", {}, 13, ["exit-time function calls exit"], [], None),
     ("interrupt", {}, CONSOLE_EVENT_STATUS,
      ["waiting for Ctrl+C", "exit-time thread: another", "exit-time atexit registered after on_exit",
-      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+      CONSOLE_EXIT_LINE, "exit-time atexit registered before on_exit"],
      ["no event came"], "port windows: Ctrl+C; the program ends through exit"),
     ("interrupt-hang", {}, CONSOLE_EVENT_STATUS,
      ["waiting for Ctrl+C", "exit-time thread: another", "exit-time function begins and does not finish"],
-     ["exit-time function done", "exit-time on_exit status -1073741510 data ok", "no event came"],
+     ["exit-time function done", CONSOLE_EXIT_LINE, "no event came"],
      "port windows: Ctrl+C; the program ends through exit"),
     ("host-interrupt", {}, CONSOLE_EVENT_STATUS,
      ["exit-time thread: another", "exit-time atexit registered after on_exit",
-      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+      CONSOLE_EXIT_LINE, "exit-time atexit registered before on_exit"],
      ["no end came"], "port windows: an interrupt from the program (port_host_interrupt); the program ends through "
                       "exit, as at Ctrl+C"),
     ("interrupt-main", {}, 14,
@@ -208,11 +211,11 @@ RUNS = [
      [], "port windows: Ctrl+C; the program ends through exit"),
     ("break", {}, CONSOLE_EVENT_STATUS,
      ["exit-time thread: another", "exit-time atexit registered after on_exit",
-      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+      CONSOLE_EXIT_LINE, "exit-time atexit registered before on_exit"],
      ["no event came"], "port windows: Ctrl+Break; the program ends through exit"),
     ("close", {}, CONSOLE_EVENT_STATUS,
      ["exit-time thread: the event's", "exit-time atexit registered after on_exit",
-      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+      CONSOLE_EXIT_LINE, "exit-time atexit registered before on_exit"],
      ["no event came", "the system's routine returned"], "port windows: the console closed; the program ends through exit"),
 ]
 # the crash runs whose list of threads is checked: whether the thread that
@@ -277,9 +280,30 @@ def crash_words_problems(errors, mode, library):
         return ["no crash line"]
     want = r"port windows: the program crashed: %s; in %s, exception %s at %s \(the line \"port windows: crash:\" further " \
            r"up has its callers\)" % (what, where.replace("LIBRARY", re.escape(library + ".dll")), *crash.groups())
-    if not lines or not re.fullmatch(want, lines[-1]):
-        return ["the last line is '%s'" % (lines[-1] if lines else "")]
+    if not re.fullmatch(want, lines[-1]):
+        return ["the last line is '%s'" % lines[-1]]
     return [] if errors.count("port windows: the program crashed: ") == 1 else ["the crash's words more than once"]
+
+
+def check_thread_list(places, count, ended, before, main_error):
+    """Return the problems in one thread list and the stack word counts on its valid lines.
+    Request and crash reports use different wording for count and main thread errors."""
+    problems, bad, stack_sizes = [], [], []
+    if not count or count != len(places) or ended is None or count != int(ended):
+        problems.append("%d said before %s, %d lines, %s said after them" % (count, before, len(places), ended))
+    for line in places:
+        match = THREAD_LINE.match(line)
+        if not match:
+            bad.append(line)
+        elif match.group(2):
+            stack_sizes.append(match.group(2).count("0x"))
+    if bad:
+        problems.append("%d lines not in their form, the first: %s" % (len(bad), bad[0][:200]))
+    # Count the marker even on malformed lines so a format error stands on its own.
+    main_count = sum(" (the main thread) " in line for line in places)
+    if main_count != 1:
+        problems.append(main_error.format(main_count))
+    return problems, stack_sizes
 
 
 def thread_places_problems(lines, crash_main=None):
@@ -319,19 +343,12 @@ def thread_places_problems(lines, crash_main=None):
     if len(heads) != 1 or len(ends) != 1:
         return ["the threads' places: %d lines before them and %d after, not one each" % (len(heads), len(ends))]
     count, words = int(heads[0].group(1)), int(heads[0].group(2))
-    if not count or count != len(places) or count != int(ends[0].group(1)):
-        problems.append("the threads' places: %d said before them, %d lines, %s said after them"
-                        % (count, len(places), ends[0].group(1)))
-    bad = [l for l in places if not THREAD_LINE.match(l)]
-    if bad:
-        problems.append("the threads' places: %d lines not in their form, the first: %s" % (len(bad), bad[0][:200]))
-    main = [l for l in places if " (the main thread) " in l]
-    if len(main) != 1:
-        problems.append("the threads' places: the main thread listed %d times, not once" % len(main))
-    many = [l for l in places if THREAD_LINE.match(l) and THREAD_LINE.match(l).group(2)
-            and len(re.findall(r"0x[0-9a-f]{8}", THREAD_LINE.match(l).group(2))) > words]
+    wrong, stack_sizes = check_thread_list(places, count, ends[0].group(1), "them",
+                                           "the main thread listed {} times, not once")
+    problems.extend("the threads' places: " + problem for problem in wrong)
+    many = sum(size > words for size in stack_sizes)
     if many:
-        problems.append("the threads' places: %d lines give more than %d words" % (len(many), words))
+        problems.append("the threads' places: %d lines give more than %d words" % (many, words))
     return problems
 
 
@@ -375,8 +392,9 @@ def new_thread_problems(lines, errors):
         problems.append("the second thread %s: no 'ended thread' line" % tid)
     elif tid in new and ended[tid] < new[tid][0]:
         problems.append("the second thread %s: its 'ended thread' line before its 'new thread' line" % tid)
-    if sum(1 for v in new.values() if v[1]) != 1:
-        problems.append("%d lines marked the main thread, not one" % sum(1 for v in new.values() if v[1]))
+    main_count = sum(1 for thread in new.values() if thread[1])
+    if main_count != 1:
+        problems.append("%d lines marked the main thread, not one" % main_count)
     return problems
 
 
@@ -394,23 +412,21 @@ def request_places_problems(lines, requests):
             lists.append(now)
         elif now is not None and line.startswith("port windows: thread "):
             now["places"].append(line)
-        elif now is not None and THREADS_END.match(line):
-            now["ended"] = int(THREADS_END.match(line).group(1))
-            now = None
-    if [l["request"] for l in lists] != list(range(1, requests + 1)):
-        return ["the threads' places on request: lists for requests %s, not 1 to %d"
-                % ([l["request"] for l in lists], requests)]
-    for l in lists:
-        if not l["said"] or l["said"] != len(l["places"]) or l["ended"] != l["said"]:
-            problems.append("request %d: %d said before the places, %d lines, %s said after them"
-                            % (l["request"], l["said"], len(l["places"]), l["ended"]))
-        bad = [p for p in l["places"] if not THREAD_LINE.match(p)]
-        if bad:
-            problems.append("request %d: %d lines not in their form, the first: %s" % (l["request"], len(bad), bad[0][:200]))
-        if sum(1 for p in l["places"] if " (the main thread) " in p) != 1:
-            problems.append("request %d: the main thread not listed once" % l["request"])
-        if not any(THREAD_MARK in p for p in l["places"]):
-            problems.append("request %d: no line holds the marked thread's word" % l["request"])
+        elif now is not None:
+            end = THREADS_END.match(line)
+            if end:
+                now["ended"] = int(end.group(1))
+                now = None
+    numbers = [group["request"] for group in lists]
+    if numbers != list(range(1, requests + 1)):
+        return ["the threads' places on request: lists for requests %s, not 1 to %d" % (numbers, requests)]
+    for group in lists:
+        prefix = "request %d: " % group["request"]
+        places = group["places"]
+        wrong, _ = check_thread_list(places, group["said"], group["ended"], "the places", "the main thread not listed once")
+        problems.extend(prefix + problem for problem in wrong)
+        if not any(THREAD_MARK in line for line in places):
+            problems.append(prefix + "no line holds the marked thread's word")
     return problems
 
 
@@ -528,11 +544,22 @@ TRACE_CALL_RE = re.compile(r"^([0-9a-f]{4}):Call [\w.-]+\.(\w+)\((.*)\) ret=([0-
 TRACE_RET_RE = re.compile(r"^([0-9a-f]{4}):Ret  [\w.-]+\.(\w+)\(\) retval=([0-9a-f]{8}) ret=([0-9a-f]{8})$")
 
 
+# The first offset is from the start of the file, the others from the PE signature.
+PE_HEADER_POINTER = 0x3c
+PE_IMAGE_BASE = 0x34
+PE_SIZE_OF_IMAGE = 0x50
+
+
 def image_span(exe):
     """a 32-bit Windows image's load address and size, from its PE header"""
     data = pathlib.Path(exe).read_bytes()
-    pe = int.from_bytes(data[0x3c:0x40], "little")
-    return int.from_bytes(data[pe + 0x34:pe + 0x38], "little"), int.from_bytes(data[pe + 0x50:pe + 0x54], "little")
+
+    def read_u32(offset):
+        """Read a little-endian 32-bit field at a file offset."""
+        return int.from_bytes(data[offset:offset + 4], "little")
+
+    pe = read_u32(PE_HEADER_POINTER)
+    return read_u32(pe + PE_IMAGE_BASE), read_u32(pe + PE_SIZE_OF_IMAGE)
 
 
 def traced_calls(text, exe):
@@ -675,7 +702,7 @@ PLAY_RUNS = [
     None,
     ("a library that stops the program", "play-status", 0xc0000409, 1, ["the graphics card's driver"], [], False, False),
     ("another status", "play-status", 77, 1, ["The game ended with status 77: the end of", PLAY_HELP], ["Windows ended"], False, False),
-    ("the window's close", "play-status", 0xc000013a, 0, ["ended by its window's close"], [PLAY_HELP], False, False),
+    ("the window's close", "play-status", CONSOLE_EVENT_STATUS, 0, ["ended by its window's close"], [PLAY_HELP], False, False),
     None,
     ("a crash with make-report.cmd beside the program", "play-crash", 0, 1, [
         "has its callers). For help send report.txt, which make-report.cmd beside the program makes"], [], True, False),
@@ -702,9 +729,9 @@ PLAY_RUNS = [
 RUNNER = "windows/run_program.py"
 RUNNER_RUNS = [
     ("a program of the same name beside it", "window-short", False, 600, 120, "itself", 21, ["ok the window is open"]),
-    ("the window's close", "window-open", False, 3, 120, "window", 0xC000013A, ["the window is asked to close"]),
-    ("the window's close, by a start file", "window-open", True, 3, 120, "window", 0xC000013A, ["the window is asked to close"]),
-    ("a window that does not answer", "window-deaf", False, 2, 20, "interrupt", 0xC000013A,
+    ("the window's close", "window-open", False, 3, 120, "window", CONSOLE_EVENT_STATUS, ["the window is asked to close"]),
+    ("the window's close, by a start file", "window-open", True, 3, 120, "window", CONSOLE_EVENT_STATUS, ["the window is asked to close"]),
+    ("a window that does not answer", "window-deaf", False, 2, 20, "interrupt", CONSOLE_EVENT_STATUS,
      ["the window is asked to close", "port windows: Ctrl+C"]),
     ("a program that does not end", "window-stuck", False, 2, 1, "left", None,
      ["port windows: Ctrl+C", "exit-time function begins and does not finish"]),
@@ -712,7 +739,6 @@ RUNNER_RUNS = [
 # The status as a Windows parent reads it: a batch file starts the program in this mode and prints what the shell got, which
 # has to be the whole of the status, as a signed number.
 SHELL_MODE = "break"
-SHELL_LINE = "status %d" % (CONSOLE_EVENT_STATUS - (1 << 32))
 
 
 def wide_lines():
@@ -723,13 +749,18 @@ def wide_lines():
     return [line for text in re.findall(r'"((?:[^"\\\n]|\\.)*)"', words) for line in text.replace('\\"', '"').split("\\n") if len(line) > 79]
 
 
+def without_port_settings(env):
+    """Copy the Wine environment so each launch can set its own HALO2_PORT_ values."""
+    return {key: value for key, value in env.items() if not key.startswith("HALO2_PORT_")}
+
+
 def start_file_problems(launching, bare, library, wine, env):
     """play.cmd, with the start-up test as the game's program: PLAY_RUNS,
     one command file for each folder. LAUNCHING is the program with
     launch_windows.c in it, BARE the one without. (each run's name with what
     was wrong with it, the log's text)"""
     start = (tools.ROOT / "port" / "runtime" / "windows" / "play.cmd").read_bytes().replace(b"\n", b"\r\n")
-    run_env = {key: value for key, value in env.items() if not key.startswith("HALO2_PORT_")}
+    run_env = without_port_settings(env)
     run_env.update(HALO2_PORT_TEST_LIBRARY=library, LC_ALL="C.UTF-8")
     groups, exe = [(launching, [])], launching
     for one in PLAY_RUNS:
@@ -802,7 +833,7 @@ def second_start_problems(exe, library, wine, env):
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
     shutil.copyfile(exe, folder / "halo2-port.exe")
-    run_env = {key: value for key, value in env.items() if not key.startswith("HALO2_PORT_")}
+    run_env = without_port_settings(env)
     run_env.update(HALO2_PORT_TEST_LIBRARY=library, HALO2_PORT_START_FILE="port build: ", HALO2_PORT_TEST_MODE="play-wait")
     command, log = [wine, str(folder / "halo2-port.exe")], []
     with open(folder / "first.out", "wb") as out:
@@ -834,7 +865,7 @@ def runner_problems(exe, library, env):
     spec.loader.exec_module(runner)
     # (its own commands under Wine take long on a busy PC, and the program's own time limit is to come after them)
     runner.PATIENCE, runner.LIMIT_AFTER = 120, 600
-    run_env = {key: value for key, value in env.items() if not key.startswith("HALO2_PORT_")}
+    run_env = without_port_settings(env)
     said = []
 
     def running(number):
@@ -868,7 +899,7 @@ def runner_problems(exe, library, env):
         said.append("$ (under Wine) run_program.py, %s: %s\n%s" % (name, result, text))
         if how == "left" and not result.left and time.monotonic() - begun - result.seconds > 15:
             # on a busy host the asking and waiting took longer than the start-up gives a program that hangs
-            how, status = "interrupt", 0xC000013A
+            how, status = "interrupt", CONSOLE_EVENT_STATUS
         wrong = [] if (result.how, result.status) == (how, status) else ["ended by %s, status %s" % result[:2]]
         wrong += ["no '%s'" % words for words in has if words not in text]
         if how == "itself" and "asked to close" in text:
@@ -896,7 +927,8 @@ class StartProgram:
     """One of the four programs and all its runs."""
 
     def __init__(self, build, obj, variant, library):
-        self.build, self.obj, self.library, self.first = build, obj, library, not variant
+        self.build, self.obj, self.library = build, obj, library
+        self.uses_c_main_name = not variant
         self.program = build.link([obj, build.start["start"], build.start[library]],
                                   build.out / ("start_test%s_%s.exe" % (variant, library)), library=library)
         self.stem = self.program.stem
@@ -911,7 +943,7 @@ class StartProgram:
             for (mode, *_), problems in zip(RUNS, pool.map(lambda one: self.run_mode(*one), RUNS)):
                 self.record(mode or "checks", problems)
             self.run_trace()
-        if self.first:
+        if self.uses_c_main_name:
             self.run_launched()
             self.record_each("by run_program.py", *runner_problems(self.program, self.library, self.build.env))
         self.record("shell", self.run_shell())
@@ -997,7 +1029,7 @@ class StartProgram:
         shutil.copyfile(self.launching, folder / name)
         if start_file:
             (folder / "play.cmd").write_text("@rem a stand-in\r\n")
-        env = {key: value for key, value in self.build.env.items() if not key.startswith("HALO2_PORT_")}
+        env = without_port_settings(self.build.env)
         env.update({setting: "Z:%s" % folder if value == ALONE_PLACE else value for setting, value in settings.items()},
                    HALO2_PORT_TEST_MODE=mode)
         presses, keys = ((ALONE_WAIT, 1), {"key": b"\r"}) if alone else (None, {})

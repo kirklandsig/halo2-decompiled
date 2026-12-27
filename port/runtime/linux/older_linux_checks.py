@@ -5,6 +5,7 @@ import concurrent.futures
 import re
 import subprocess
 
+from folder import library_asked
 from stand_ins import OUT, ROOT
 
 # the newest version of the C library the program may ask for, 2.N: Ubuntu
@@ -42,12 +43,19 @@ OLDER_PROGRAM = """#define _GNU_SOURCE
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
-static int values(int which, const char *text, FILE *file, const char *format, ...)
+enum input_source { FROM_STRING, FROM_FILE, FROM_STDIN };
+
+static int values(enum input_source source, const char *text, FILE *file, const char *format, ...)
 {
 	va_list list;
 	int read;
 	va_start(list, format);
-	read = which == 0 ? vsscanf(text, format, list) : which == 1 ? vfscanf(file, format, list) : vscanf(format, list);
+	if (source == FROM_STRING)
+		read = vsscanf(text, format, list);
+	else if (source == FROM_FILE)
+		read = vfscanf(file, format, list);
+	else
+		read = vscanf(format, list);
 	va_end(list);
 	return read;
 }
@@ -63,10 +71,10 @@ int main(void)
 	fputs("21 22", file);
 	rewind(file);
 	read = fscanf(file, "%d", &a);
-	read += values(1, NULL, file, "%d", &b);
+	read += values(FROM_FILE, NULL, file, "%d", &b);
 	read += scanf("%d", &c);
-	read += values(2, NULL, NULL, "%d", &d);
-	read += values(0, "25", NULL, "%d", &e);
+	read += values(FROM_STDIN, NULL, NULL, "%d", &d);
+	read += values(FROM_STRING, "25", NULL, "%d", &e);
 	printf("%d %d %d %d %d %d ", read, a, b, c, d, e);
 	printf("%ld %lu %ld", strtol(" -0x1f,", &end, 0), strtoul("4294967295", NULL, 10), strtol("077", NULL, 0));
 	printf(" %c", *end);
@@ -79,6 +87,15 @@ int main(void)
 """
 
 
+def check_library_version(image):
+    """Require a glibc version in the runtime build and check it against the oldest supported systems."""
+    version = library_asked(image, default=None)
+    if version is None:
+        return "a program with the whole runtime has no C library version", False
+    return ("a program with the whole runtime asks for version 2.%d of the C library, 2.%d at most" % (
+        version, NEWEST_LIBRARY), version <= NEWEST_LIBRARY)
+
+
 def older_linux_checks():
     """Check the glibc version required by a program linked with the runtime.
     Check that its dynamic symbol table has no __isoc23_ names and that
@@ -89,16 +106,14 @@ def older_linux_checks():
     folder.mkdir(parents=True)
     source, program, plain = folder / "older.c", folder / "older", folder / "plain"
     source.write_text(OLDER_PROGRAM)
-    asked = lambda path: max(int(n) for n in re.findall(rb"GLIBC_2\.(\d+)", path.read_bytes()))
     build_error = with_runtime(source, program)
     if build_error:
         return [("a program with the port's runtime is built: %s" % build_error[-300:], False)]
-    checks = [("a program with the whole runtime asks for version 2.%d of the C library, 2.%d at most" % (
-        asked(program), NEWEST_LIBRARY), asked(program) <= NEWEST_LIBRARY)]
+    checks = [check_library_version(program.read_bytes())]
     p = subprocess.run(["nm", "-D", str(program)], capture_output=True, text=True)
-    offered = re.findall(r"__isoc23_\w+", p.stdout)
-    checks.append(("and offers the libraries it loads none of its own names for them %s" % (p.stderr or offered),
-                   not offered and not p.returncode))
+    isoc23_symbols = re.findall(r"__isoc23_\w+", p.stdout)
+    checks.append(("and offers the libraries it loads none of its own names for them %s" % (p.stderr or isoc23_symbols),
+                   not isoc23_symbols and not p.returncode))
 
     p = subprocess.run([str(program)], env={"HALO2_PORT_LOG": "0", "HALO2_PORT_ROOT": str(folder / "root")},
                        capture_output=True, text=True, input="23 24\n")
@@ -110,5 +125,5 @@ def older_linux_checks():
     p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(plain), str(source)],
                        capture_output=True, text=True)
     if p.returncode == 0:
-        print("note: without the runtime's own names for them it asks for 2.%d on this system" % asked(plain))
+        print("note: without the runtime's own names for them it asks for 2.%d on this system" % library_asked(plain.read_bytes()))
     return checks

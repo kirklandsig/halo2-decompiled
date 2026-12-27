@@ -19,9 +19,7 @@
 #include "host_input.h"
 
 extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
-extern "C" long __cdecl recv(int fd, void *data, unsigned long size, int flags);
 extern "C" int __cdecl close(int fd);
-extern "C" int __cdecl fcntl(int fd, int command, ...);
 extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *target, const char *path);
@@ -34,7 +32,9 @@ extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 
 enum
 {
-	F_GETFD = 1,
+	HOST_AF_UNIX = 1, HOST_SOCK_STREAM = 1,
+	HOST_O_RDWR = 02, HOST_O_NOCTTY = 0400,
+	HOST_BUS_USB = 3,
 	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, EV_FF = 0x15, FF_RUMBLE = 0x50,
 	KEY_ENTER = 28, KEY_A = 30, KEY_UP = 103, KEY_DOWN = 108, KEY_BACK = 158, KEY_HOMEPAGE = 172,
 	BTN_LEFT = 0x110, BTN_TRIGGER = 0x120, BTN_THUMB, BTN_THUMB2, BTN_BASE6 = 0x12b,
@@ -69,14 +69,16 @@ struct act
 	long value;
 };
 
+enum { MAX_PAD_KEYS = 24, MAX_PAD_AXES = 9, MAX_ACTS = 32, MAX_STAND_INS = 8, ABS_COUNT = 0x40 };
+
 struct kind
 {
 	const char *name;
 	unsigned short vendor, product, version;
-	short keys[24];   /* from the first to the last, or one by one, up to 0 */
-	bool run;         /* keys[0] to keys[1], and the rest one by one */
-	axis axes[9];
-	act acts[32];
+	short keys[MAX_PAD_KEYS]; /* from the first to the last, or one by one, up to 0 */
+	bool run;                 /* keys[0] to keys[1], and the rest one by one */
+	axis axes[MAX_PAD_AXES];
+	act acts[MAX_ACTS];
 };
 
 /* one that is plugged in */
@@ -85,17 +87,17 @@ struct stand_in
 	const kind *is;
 	int device, other;        /* the backend's end of a socket, and the test's */
 	char file[64];            /* or the pty that stands in the searched folder */
-	long said[64];            /* what the kernel has of each axis */
+	long said[ABS_COUNT];     /* what the kernel has of each axis */
 	unsigned short speeds[2]; /* its motors', the strong one's first */
 };
 
-static stand_in g_stand_ins[8];
+static stand_in g_stand_ins[MAX_STAND_INS];
 /* whether each of them has a number of its own, as gamepads by radio have */
 static bool g_numbered;
 
 static const axis *axis_of(const kind *k, int code)
 {
-	for (int i = 0; i < 9; i++)
+	for (int i = 0; i < MAX_PAD_AXES; i++)
 		if (k->axes[i].most > k->axes[i].least && k->axes[i].code == code)
 			return &k->axes[i];
 	return 0;
@@ -107,7 +109,7 @@ static stand_in *stand_in_of(int fd)
 	snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
 	const long length = readlink(path, file, sizeof(file) - 1);
 	file[length > 0 ? length : 0] = 0;
-	for (stand_in *pad = g_stand_ins; pad < g_stand_ins + 8; pad++)
+	for (stand_in *pad = g_stand_ins; pad < g_stand_ins + MAX_STAND_INS; pad++)
 		if (pad->is && (pad->file[0] ? test_same(pad->file, file) : fd >= 0 && fd == pad->device))
 			return pad;
 	return 0;
@@ -125,26 +127,51 @@ static int answer_keys(const kind *k, unsigned char *bits, unsigned long size)
 {
 	for (int code = k->keys[0]; k->run && code <= k->keys[1]; code++)
 		set_bit(bits, size, code);
-	for (int i = k->run ? 2 : 0; i < 24 && k->keys[i]; i++)
+	for (int i = k->run ? 2 : 0; i < MAX_PAD_KEYS && k->keys[i]; i++)
 		set_bit(bits, size, k->keys[i]);
 	return (int)size;
 }
 
 static int answer_axes(const kind *k, unsigned char *bits, unsigned long size)
 {
-	for (int i = 0; i < 9; i++)
+	for (int i = 0; i < MAX_PAD_AXES; i++)
 		if (k->axes[i].most > k->axes[i].least)
 			set_bit(bits, size, k->axes[i].code);
 	return (int)size;
 }
 
-/* where an axis is, its ends, and how it slides */
-static int answer_axis(const stand_in *pad, int code, long *info)
+/* Linux input requests with the direction and buffer size stripped off.
+   Each axis has its own request, starting at HOST_IOCTL_GET_ABS. */
+enum
+{
+	HOST_IOCTL_GET_ID = 0x4502, HOST_IOCTL_GET_NAME = 0x4506, HOST_IOCTL_GET_UNIQUE_ID = 0x4508,
+	HOST_IOCTL_GET_KEYS_DOWN = 0x4518,
+	HOST_IOCTL_GET_BITS = 0x4520,
+	HOST_IOCTL_GET_KEY_BITS = HOST_IOCTL_GET_BITS + EV_KEY,
+	HOST_IOCTL_GET_ABS_BITS = HOST_IOCTL_GET_BITS + EV_ABS,
+	HOST_IOCTL_GET_FF_BITS = HOST_IOCTL_GET_BITS + EV_FF,
+	HOST_IOCTL_GET_ABS = 0x4540, HOST_IOCTL_SET_FF = 0x4580
+};
+
+/* The six words of Linux's input_absinfo, as in gamepad_map_test.cpp. */
+struct host_absinfo
+{
+	long value, minimum, maximum, fuzz, flat, resolution;
+};
+
+/* Give the current position and range of an axis, or zeros for an absent axis. */
+static int answer_axis(const stand_in *pad, int code, host_absinfo *info)
 {
 	const axis *one = axis_of(pad->is, code);
-	test_fill(info, 0, 24);
+	test_fill(info, 0, sizeof(*info));
 	if (one)
-		info[0] = pad->said[code], info[1] = one->least, info[2] = one->most, info[3] = one->fuzz, info[5] = one->resolution;
+	{
+		info->value = pad->said[code];
+		info->minimum = one->least;
+		info->maximum = one->most;
+		info->fuzz = one->fuzz;
+		info->resolution = one->resolution;
+	}
 	return 0;
 }
 
@@ -153,31 +180,36 @@ static int answer_axis(const stand_in *pad, int code, long *info)
 static int answer(stand_in *pad, unsigned long number, void *argument, unsigned long size)
 {
 	unsigned short *words = (unsigned short *)argument;
-	if (number >= 0x4540 && number < 0x4580)
-		return answer_axis(pad, (int)number - 0x4540, (long *)argument);
+	if (number >= HOST_IOCTL_GET_ABS && number < HOST_IOCTL_GET_ABS + ABS_COUNT)
+		return answer_axis(pad, (int)number - HOST_IOCTL_GET_ABS, (host_absinfo *)argument);
 	switch (number)
 	{
-	case 0x4502: /* who it is */
-		words[0] = 3, words[1] = pad->is->vendor, words[2] = pad->is->product, words[3] = pad->is->version;
+	case HOST_IOCTL_GET_ID:
+		words[0] = HOST_BUS_USB, words[1] = pad->is->vendor, words[2] = pad->is->product, words[3] = pad->is->version;
 		return 0;
-	case 0x4506: /* its name */
+	case HOST_IOCTL_GET_NAME:
 		snprintf((char *)argument, size, DEVICE_NAME);
 		return sizeof(DEVICE_NAME);
-	case 0x4508: /* its number */
+	case HOST_IOCTL_GET_UNIQUE_ID:
 		return g_numbered ? snprintf((char *)argument, size, "pad %d", (int)(pad - g_stand_ins)) + 1 : -1;
-	case 0x4580: /* an effect for its motors, whose speeds are the ninth word and the tenth */
+	case HOST_IOCTL_SET_FF: /* an effect for its motors, whose speeds are the ninth word and the tenth */
 		pad->speeds[0] = words[8], pad->speeds[1] = words[9];
 		words[1] = 1; /* the effect's number */
 		return 0;
 	}
-	if (number != 0x4518 && number != 0x4521 && number != 0x4523 && number != 0x4535)
+	if (number != HOST_IOCTL_GET_KEYS_DOWN && number != HOST_IOCTL_GET_KEY_BITS &&
+		number != HOST_IOCTL_GET_ABS_BITS && number != HOST_IOCTL_GET_FF_BITS)
 		return -1;
-	/* what is down (nothing), its keys, its axes, its effects */
+	/* No keys are down when the backend asks for their current state. */
 	unsigned char *bits = (unsigned char *)argument;
 	test_fill(bits, 0, size);
-	if (number == 0x4535)
+	if (number == HOST_IOCTL_GET_KEY_BITS)
+		return answer_keys(pad->is, bits, size);
+	if (number == HOST_IOCTL_GET_ABS_BITS)
+		return answer_axes(pad->is, bits, size);
+	if (number == HOST_IOCTL_GET_FF_BITS)
 		set_bit(bits, size, FF_RUMBLE);
-	return number == 0x4521 ? answer_keys(pad->is, bits, size) : number == 0x4523 ? answer_axes(pad->is, bits, size) : (int)size;
+	return (int)size;
 }
 
 #ifdef HOST_IOCTL
@@ -221,7 +253,7 @@ static void report(stand_in *pad, int type, int code, long value)
 static int plug_in(stand_in *pad, const kind *k)
 {
 	int pair[2];
-	socketpair(1, 1, 0, pair);
+	socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, pair);
 	test_fill(pad, 0, sizeof(*pad));
 	pad->is = k;
 	pad->device = pair[0];
@@ -244,7 +276,7 @@ static void lay_down(stand_in *pad, const kind *k, const char *folder, int index
 	char path[300];
 	test_fill(pad, 0, sizeof(*pad));
 	pad->is = k;
-	pad->other = open("/dev/ptmx", 0402);
+	pad->other = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
 	unlockpt(pad->other);
 	ptsname_r(pad->other, pad->file, sizeof(pad->file));
 	snprintf(path, sizeof(path), "%s/event%d", folder, index);
@@ -298,7 +330,7 @@ static int wrong_acts(stand_in *pad, HANDLE game, int *count)
 {
 	int wrong = 0;
 	*count = 0;
-	for (const act *one = pad->is->acts; one < pad->is->acts + 32 && one->type; one++, ++*count)
+	for (const act *one = pad->is->acts; one < pad->is->acts + MAX_ACTS && one->type; one++, ++*count)
 	{
 		const axis *moved = one->type == EV_ABS ? axis_of(pad->is, one->code) : 0;
 		report(pad, one->type, one->code, one->value);

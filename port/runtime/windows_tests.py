@@ -177,8 +177,9 @@ LETTERS = "with a space \u0418\u0433\u0440\u044b"
 LETTERS_LOCALE = "C.UTF-8"
 # the exit status of a mode, where it is not 0: the crash report gives 3, the time limit 5, an event of the text window the
 # system's 0xc000013a
-STATUS = {"low": 2, "endless": 3, "interrupt": 0xC000013A, "crash": 3, "nowhere": 3, "playstation-crash": 3, "switch-crash": 3, "timed": 5,
-          "overflow": 3, "overflow-thread": 3, "interrupt-twice": 0xC000013A, "close": 0xC000013A,
+STATUS = {"low": 2, "endless": 3, "interrupt": windows_start_tests.CONSOLE_EVENT_STATUS, "crash": 3, "nowhere": 3,
+          "playstation-crash": 3, "switch-crash": 3, "timed": 5, "overflow": 3, "overflow-thread": 3,
+          "interrupt-twice": windows_start_tests.CONSOLE_EVENT_STATUS, "close": windows_start_tests.CONSOLE_EVENT_STATUS,
           **output_checks.DRIVES_STATUS, **output_checks.PLACES_STATUS, **output_checks.FINISH_STATUS}
 # the modes in which Ctrl+C is typed: the line of the output it waits for, and how many times
 PRESSES = {"interrupt-twice": ("waiting for Ctrl+C", 2), "interrupt": ("waiting for Ctrl+C", 1)}
@@ -407,7 +408,8 @@ def check_names(build, part):
 def link_namesakes(build, part):
     """The test of the names, linked: each has to be the port's own in the link map, and none imported."""
     test = build.game_object("port/runtime/" + NAMESAKES_TEST, "namesakes_test")
-    program = build.link([test, build.online, *build.runtime, *build.start_files()], build.out / "namesakes_test.exe")
+    objects = [test, build.online, *build.runtime, *build.start_files()]
+    program = build.link(objects, build.out / "namesakes_test.exe")
     defined_by = {}
     for line in program.with_suffix(".map").read_text(errors="replace").splitlines():
         words = line.split()
@@ -421,7 +423,7 @@ def link_namesakes(build, part):
              "imported: %s" % (build.library, ", ".join(WINDOWS_SYSTEM), len(symbols) - len(wrong), len(symbols),
                                " (not: %s)" % ", ".join(wrong) if wrong else "", ", ".join(pulled) or "none"),
              bool(wrong or pulled))
-    return program, [test, build.online, *build.runtime, *build.start_files()]
+    return program, objects
 
 
 def plain_object(build, name, text):
@@ -481,6 +483,14 @@ def run_namesakes(build, part, program):
 
 # ---------------------------------------------------------------------------
 # A family's test
+
+def report_wine_run(part, name, code, results, notes=()):
+    """Add a family or host test's counts, notes and individual failures to the Windows report."""
+    part.say("%s under Wine (exit %s): %d of %d checks pass; %d calls pass all theirs (%s)%s%s"
+             % (name, code, results.passed, results.count, len(results.good), ", ".join(results.good),
+                "; failing: " + ", ".join(results.bad) if results.bad else "", "".join("; " + note for note in notes)))
+    part.lines += results.failures()
+
 
 class FamilyTest:
     """One of FAMILIES: its program, and its runs one after another except in the test of a save cut off."""
@@ -556,7 +566,8 @@ class FamilyTest:
             results.add(output_checks.ERROR_CHECKS[self.test](output, errors, mode))
         if self.test in output_checks.FILE_CHECKS:
             results.add(output_checks.FILE_CHECKS[self.test](root, output, mode))
-        self.report(part, name, code, results, output)
+        notes = [line[len("NOTE "):] for line in output.splitlines() if line.startswith("NOTE ")]
+        report_wine_run(part, name, code, results, notes)
         part.judge(name, results, output, code, STATUS.get(mode, 0) & 0xff, problems)   # (Linux sees a status's lowest byte)
         for folder in filter(None, (root, small)):
             shutil.rmtree(folder)
@@ -603,13 +614,6 @@ class FamilyTest:
             time.sleep(output_checks.PLACES_LATE.get(mode, 0))
         return output, pathlib.Path(str(out_path) + ".err").read_text(errors="replace"), code, problems
 
-    def report(self, part, name, code, results, output):
-        notes = [line[len("NOTE "):] for line in output.splitlines() if line.startswith("NOTE ")]
-        part.say("%s under Wine (exit %s): %d of %d checks pass; %d calls pass all theirs (%s)%s%s"
-                 % (name, code, results.passed, results.count, len(results.good), ", ".join(results.good),
-                    "; failing: " + ", ".join(results.bad) if results.bad else "", "".join("; " + note for note in notes)))
-        part.lines += results.failures()
-
 
 # ---------------------------------------------------------------------------
 # The host layer's test
@@ -647,11 +651,9 @@ class HostLayerTest:
         results.read(output)
         results.add([tools.host_stdout_check(output)])
         results.add(self.build.refusals(program, stem, part.log, LC_ALL=LETTERS_LOCALE))
-        part.say("the host layer's C and POSIX calls%s under Wine (exit %s): %d of %d checks pass; %d calls pass all theirs (%s)%s"
-                 % (shows, code, results.passed, results.count, len(results.good), ", ".join(results.good),
-                    "; failing: " + ", ".join(results.bad) if results.bad else ""))
-        part.lines += results.failures()
-        part.judge("the host layer's C and POSIX calls" + shows, results, output, code)
+        name = "the host layer's C and POSIX calls" + shows
+        report_wine_run(part, name, code, results)
+        part.judge(name, results, output, code)
         shutil.rmtree(root)
         return part
 
@@ -734,19 +736,21 @@ def build_pc_check(whole, windows_dlls):
 def run_parts(build, whole, families, with_host, with_start):
     """Builds the tests one after another and runs them beside one another, the start's after all its programs are built.
     The report has them in their order."""
-    pools = [concurrent.futures.ThreadPoolExecutor(count) for count in (4, 3, 4)]
+    family_pool = concurrent.futures.ThreadPoolExecutor(4)
+    host_pool = concurrent.futures.ThreadPoolExecutor(3)
+    startup_pool = concurrent.futures.ThreadPoolExecutor(4)
     going = []
     for family, test in families:
         try:
-            going.append(pools[0].submit(FamilyTest(build, family, test).run))
+            going.append(family_pool.submit(FamilyTest(build, family, test).run))
         except tools.BuildFailed as failed:
             whole.say("%s: %s" % (family, failed), True)
     try:
-        going += [pools[1].submit(part) for part in (HostLayerTest(build).parts() if with_host else ())]
+        going += [host_pool.submit(part) for part in (HostLayerTest(build).parts() if with_host else ())]
     except tools.BuildFailed as failed:
         whole.say("the host layer: %s" % failed, True)
     programs = windows_start_tests.programs(build, whole) if with_start else []
-    starts = [pools[2].submit(program.run) for program in programs]
+    starts = [startup_pool.submit(program.run) for program in programs]
     for one in going + starts:
         whole.add(one.result())
     if with_start:

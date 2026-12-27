@@ -96,10 +96,9 @@ game's own settings are in its menus, as on the console.
 """
 
 
-def library_asked(image):
-    """the newest version of the C library a program's bytes ask for, 2.N,
-    as N, or 0 when none is found"""
-    return max((int(version) for version in re.findall(rb"GLIBC_2\.(\d+)", image)), default=0)
+def library_asked(image, default=0):
+    """Return N for the newest glibc 2.N in the program, or default if none is found."""
+    return max((int(version) for version in re.findall(rb"GLIBC_2\.(\d+)", image)), default=default)
 
 
 def build_name(image):
@@ -114,6 +113,17 @@ def start_file(name):
     if name and text.count("\nbuild=\n") != 1:
         raise OSError("port/runtime/linux/play.sh has no line for the build's name")
     return text.replace("\nbuild=\n", "\nbuild='%s'\n" % name) if name else text
+
+
+def write_launcher(target, build):
+    """Write play.sh with the build name, keeping copyfile's checks for aliases and named pipes."""
+    source = HERE / "play.sh"
+    if target.exists() and source.samefile(target):
+        raise shutil.SameFileError("%r and %r are the same file" % (str(source), str(target)))
+    for path in (source, target):
+        if path.is_fifo():
+            raise shutil.SpecialFileError("`%s` is a named pipe" % path)
+    target.write_text(start_file(build), encoding="utf-8")
 
 
 def main():
@@ -131,11 +141,14 @@ def main():
         return 1
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        for source, name in [(program, PROGRAM)] + [(HERE / script, script) for script in SCRIPTS]:
-            shutil.copyfile(str(source), str(folder / name))
-            (folder / name).chmod(0o755)
         build = build_name(image)
-        (folder / "play.sh").write_text(start_file(build), encoding="utf-8")
+        for source, name in [(program, PROGRAM)] + [(HERE / script, script) for script in SCRIPTS]:
+            target = folder / name
+            if name == "play.sh":
+                write_launcher(target, build)
+            else:
+                shutil.copyfile(str(source), str(target))
+            target.chmod(0o755)
         (folder / TEXT).write_text(WORDS, encoding="ascii")
         build_version.write(folder)
     except OSError as e:

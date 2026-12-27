@@ -413,6 +413,10 @@ def probe_survey_check():
     return [] if told == ["function_10", "function_40"] else ["port/probe.py, only_stubs: told %s" % told]
 
 
+# Fewer fragments suggest that the patterns below missed part of a reader.
+MIN_LOG_FRAGMENTS = 9
+
+
 def log_words_faults():
     """the lines of the game's log by which its other programs know how a game went (windows/log_words.h, and the patterns in
     linux/check-pc.sh and linux/play.sh): each has to be in the source of the game's program, which writes it. Returns the
@@ -433,7 +437,7 @@ def log_words_faults():
                if path.name not in readers and "_test" not in path.name]
     said = "".join(re.sub(r'"\s*\n\s*"', "", path.read_text())
                    for path in sources + [tools.ROOT / "port/link/start.cpp"]).replace('\\"', '"')
-    lacking = [name for name, looked_for in words.items() if len(looked_for) < 9]
+    lacking = [name for name, looked_for in words.items() if len(looked_for) < MIN_LOG_FRAGMENTS]
     if lacking:
         return ["%s: the words it looks for are not found any more" % name for name in lacking]
     # (llvmpipe is the driver's own name for itself)
@@ -461,7 +465,7 @@ def run_linux(args):
     report.say("  not used by the game's source: %s" % (", ".join(unused) or "none"), bool(unused))
     report.say("  symbol not what a game object references: %s" % (", ".join(mismatched) or "none"), bool(mismatched))
     run_families(chosen, runtime, report, log)
-    report_calls(exports, runtime, report)
+    report_calls(exports, report)
     if not args.family:
         check_host_calls(runtime, report)
         check_port(report)
@@ -490,7 +494,7 @@ def run_families(chosen, runtime, report, log):
         report.count(outcome.results, not outcome.fine(), name)
 
 
-def report_calls(exports, runtime, report):
+def report_calls(exports, report):
     passing = report.good - report.bad
     left = [name for name in RANKED if name not in passing or name not in exports]
     report.say("ranked list: %d of %d implemented and passing; left: %s"

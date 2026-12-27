@@ -20,6 +20,10 @@ from stand_ins import ELF_32, OUT, SCRIPTS, script
 # the settings play.sh chooses where the player has not
 PLAY_SETTINGS = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_NEEDED": "1", "HALO2_PORT_WINDOW_TITLE_RATE": "1",
                  "HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SOUND_OUTPUT": "auto"}
+# Exit statuses that send the player to check-pc.sh.
+CANNOT_EXECUTE = 126
+COMMAND_NOT_FOUND = 127
+NO_WINDOW = 4
 
 
 class Play:
@@ -34,7 +38,7 @@ class Play:
         (self.copy / "maps").mkdir(parents=True)
         self.home.mkdir()
         program = self.base / "image-run.elf"
-        program.write_bytes(ELF_32[:18] + b"\x03\x00" + ELF_32[20:] + (b"\0port build: %s\n\0" % build.encode() if build else b""))
+        program.write_bytes(ELF_32 + (b"\0port build: %s\n\0" % build.encode() if build else b""))
         made = subprocess.run([sys.executable, str(SCRIPTS / "folder.py"), str(self.folder), str(program)],
                               capture_output=True, text=True)
         self.made = made.returncode == 0 and sorted(p.name for p in self.folder.iterdir()) == [
@@ -58,28 +62,31 @@ class Play:
         script(self.tools / "zenity", "case $1 in --file-selection) %s ;; esac\n%s\n{ printf '%%s\\n' \"$@\"; cat; } > \"$PORT_TEST_SHOWN\"\n"
                % (asked, before))
 
-    def start(self, *words, desktop=True, errors=subprocess.PIPE, command=None, cwd=None, **settings):
+    def read_settings(self):
+        """Return the settings the game recorded, or None if it left no file."""
+        if not self.started.exists():
+            return None
+        return dict(row.split("=", 1) for row in self.started.read_text().splitlines())
+
+    def start(self, *words, errors=subprocess.PIPE, command=None, **settings):
         for file in (self.started, self.shown):
             if file.exists():
                 file.unlink()
         env = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.tools, "PORT_TEST_STARTED": str(self.started),
-               "PORT_TEST_SHOWN": str(self.shown), "LANG": "C.UTF-8"}
-        if desktop:
-            env["DISPLAY"] = ":port-test"
+               "PORT_TEST_SHOWN": str(self.shown), "LANG": "C.UTF-8", "DISPLAY": ":port-test"}
         # the start file has the pipe's one end: at the other the end comes when the last to hold it has gone, the
         # message window after a game too, for which the start file does not wait
         open_until, kept_open = os.pipe()
         p = subprocess.run((command or [shutil.which(self.shell), str(self.folder / "play.sh")]) + list(words),
                            env=dict(env, **settings), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
-                           cwd=str(cwd or self.base), timeout=60, pass_fds=(kept_open,))
+                           cwd=str(self.base), timeout=60, pass_fds=(kept_open,))
         self.shown_at_exit = self.shown.exists()
         os.close(kept_open)
         select.select([open_until], [], [], 60)
         os.close(open_until)
         self.status, self.said, self.output, self.given = p.returncode, p.stderr or "", p.stdout, settings
         self.window_text = self.shown.read_text() if self.shown.exists() else ""
-        rows = self.started.read_text().splitlines() if self.started.exists() else None
-        self.settings = None if rows is None else dict(row.split("=", 1) for row in rows)
+        self.settings = self.read_settings()
         return self
 
     def plays(self, copy="ask", named=False, **more):
@@ -150,7 +157,7 @@ def status_checks(shell):
     check = Checks()
     play = Play(shell, 10)
     report = play.folder / "pc-check.txt"
-    for status in (126, 127, 4):
+    for status in (CANNOT_EXECUTE, COMMAND_NOT_FOUND, NO_WINDOW):
         play.game(status)
         play.start()
         check("status %d: the check of the PC says why" % status, play.status == status and report.exists() and
@@ -292,7 +299,7 @@ def settings_checks(shell):
     play = Play(shell, 6)
     file = play.file("HALO2_PORT_ROOT = saves\n", "my settings.txt")
     play.remembers(play.copy, "saves")
-    play.game(4)
+    play.game(NO_WINDOW)
     play.start(HALO2_PORT_SETTINGS_FILE=file)
     check("another settings file, which moves the saves: the check of the PC finds the copy remembered there",
           (play.settings or {}).get("HALO2_PORT_DRIVE_D") == str(play.copy), play)
@@ -428,7 +435,7 @@ def menu_checks(shell):
         end = time.monotonic() + 15
         while time.monotonic() < end and not (play.started.exists() and "WINDOW_TITLE_RATE" in play.started.read_text()):
             time.sleep(0.05)
-        play.settings = dict(row.split("=", 1) for row in play.started.read_text().splitlines()) if play.started.exists() else None
+        play.settings = play.read_settings()
         check("the start by its entry", play.plays(), play)
     play.home.chmod(0o555)
     play.start("--menu", XDG_DATA_HOME=str(play.home / "nowhere"))

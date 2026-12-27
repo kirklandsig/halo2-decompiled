@@ -133,16 +133,17 @@ place()
 	printf '%s\n' "$named"
 }
 
-# Find settings.txt under HALO2_PORT_ROOT from the environment or in
-# the default saves folder. HALO2_PORT_SETTINGS_FILE names another file
-# or disables it with 0. A root set inside the file moves the saves
-# and leaves the settings file where it is.
+# the file is where the saves are when nothing in it says otherwise
 find_settings()
 {
 	settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
 	[ "$settings" = 0 ] && settings=
 }
 
+# Find settings.txt under HALO2_PORT_ROOT from the environment or in
+# the default saves folder. HALO2_PORT_SETTINGS_FILE names another file
+# or disables it with 0. A root set inside the file moves the saves
+# and leaves the settings file where it is.
 find_settings
 # (for the step that keeps a log, which port/link/player_folder.py puts in)
 saves=$(place HALO2_PORT_ROOT)
@@ -183,8 +184,8 @@ fi
 # gets this place. (An entry whose file is there stays: another copy's)
 if [ -f "$entry" ]
 then
-	there=$(sed -n 's/^Exec=sh "\(.*\)"$/\1/p' "$entry" | sed 's/%%/%/g; s/\\\\/\\/g; s/\\\([\\"`$]\)/\1/g')
-	[ "$there" ] && [ ! -e "$there" ] && write_entry 2> /dev/null
+	entry_script=$(sed -n 's/^Exec=sh "\(.*\)"$/\1/p' "$entry" | sed 's/%%/%/g; s/\\\\/\\/g; s/\\\([\\"`$]\)/\1/g')
+	[ "$entry_script" ] && [ ! -e "$entry_script" ] && write_entry 2> /dev/null
 fi
 
 # a setting that nobody has made in the environment. A settings file of the
