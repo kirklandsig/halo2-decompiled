@@ -788,6 +788,16 @@ static void filter_fits_restored_window(int filter)
 		matches_filter(filter, 320, 240, 320 * 4, true));
 }
 
+/* Check that a renderer used for the first frame still draws the last one. The software renderer of a library
+   made on version 3 gives way to the surface at the first change of the window's size. */
+static void filter_renderer_at_the_end(const char *name)
+{
+	if (name && test_same(name, "software") && made_on_3())
+		TEST_CHECK("filter", "the software renderer gave way to the surface", port_window_library_renderer() == 0);
+	else
+		renderer_draws_to_the_end("filter", name != 0);
+}
+
 /* Check the selected filter on frames of noise at different scales,
    after renderer resets and in full screen. The sizes in the check
    descriptions assume the frame's usual shape. The pixel checks also
@@ -813,7 +823,7 @@ static void mode_filter()
 	target_reset_redraws_filtered_frame(filter, redraws);
 	filter_fits_fullscreen(filter);
 	filter_fits_restored_window(filter);
-	renderer_draws_to_the_end("filter", name != 0);
+	filter_renderer_at_the_end(name);
 	printf("NOTE filter: the largest difference from the rule's blend: %.2f (the window's own drawing), %.2f (a "
 		"renderer's)\n", g_filter_most[0], g_filter_most[1]);
 }

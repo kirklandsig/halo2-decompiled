@@ -51,6 +51,14 @@ void *port_library_window;
 
 /* ---- the opening ---- */
 
+/* whether the library is one made on version 3 (window_library.h): its version's third number is 50 or more */
+static int port_library_made_on_3(void)
+{
+	struct port_library_version version = {0, 0, 0};
+	port_library.version(&version);
+	return version.patch >= 50;
+}
+
 /* Checks whether to try Wayland first when the player has chosen no driver and the library is new enough.
    On a Wayland desktop the library's own choice is the X server, which often leaves the pointer outside the
    window after full screen. The game then gets no motion or clicks. Wayland itself avoids this. */
@@ -76,7 +84,7 @@ static int port_library_try_start(void)
 }
 
 /* the library's video started, with the driver that was asked for: 1, or 0 */
-static int port_library_start_video(void)
+static int port_library_start_asked(void)
 {
 	const char *driver = port_window_setting("HALO2_PORT_WINDOW_DRIVER");
 	if (driver)
@@ -91,6 +99,30 @@ static int port_library_start_video(void)
 		port_library.set("SDL_VIDEODRIVER", "");
 	}
 	return port_library_try_start();
+}
+
+/* The library's video started, with a driver that can draw: 1, or 0. On a Wayland desktop the library needs OpenGL.
+   Many PCs lack its 32-bit form, as the library's package does not ask for it. Version 2.30 then ends the program
+   as the window opens, and one made on version 3 can leave the window empty. An X window is drawn without OpenGL */
+static int port_library_start_video(void)
+{
+	char text[240];
+	if (!port_library_start_asked())
+		return 0;
+	if (!port_library_on_wayland() || !port_library.load_opengl || !port_library.leave_opengl)
+		return 1;
+	if (port_library.load_opengl(NULL) == 0)
+	{
+		port_library.leave_opengl();
+		return 1;
+	}
+	snprintf(text, sizeof(text), "OpenGL is not here in its 32-bit form (%s), and a Wayland window needs it; the window "
+		"is the X server's instead", port_library.error());
+	port_window_note(text);
+	port_library.stop();
+	port_library.set("SDL_VIDEODRIVER", "x11");
+	/* (a player's own SDL_VIDEODRIVER goes before the setting) */
+	return port_library_try_start() && !port_library_on_wayland();
 }
 
 /* the window, and the way to draw in it: 1, or 0. On a scaled display its own pixels are many times the window's
@@ -168,7 +200,17 @@ static struct
 	int captured;
 	double moved_at; /* its last motion; 0: none since it was captured, or since the window got another size */
 	int rested;      /* taking it again was tried in this rest of the hand */
+	/* for port_library_take_loose: the pointer's place at the last look, whether a motion was told since then, and
+	   when the mouse was last taken again */
+	int x, y, told;
+	double taken_at;
 } port_library_mouse;
+
+/* whether the library is one made on version 3, on a Wayland desktop: it holds the pointer in its own way */
+static int port_library_wayland_on_3(void)
+{
+	return port_library.mouse_place && port_library_on_wayland() && port_library_made_on_3();
+}
 
 static int port_library_capture(int on)
 {
@@ -187,7 +229,8 @@ static int port_library_capture(int on)
      through;
    - once in every rest of the hand, PORT_LIBRARY_REST seconds after its last motion.
    Not at each motion after a short rest: the desktop takes some hundredths of a second
-   for it, and what the hand does meanwhile is lost. */
+   for it, and what the hand does meanwhile is lost.
+   With a library made on version 3 port_library_take_loose does it on a Wayland desktop. */
 #define PORT_LIBRARY_AWAY 60.0
 #define PORT_LIBRARY_REST 2.0
 
@@ -196,6 +239,26 @@ static int port_library_take_again(void)
 {
 	port_library.relative_mouse(0);
 	return port_library.relative_mouse(1) == 0;
+}
+
+/* A library made on version 3 holds the pointer of a mouse that is there at the capture. A mouse that is plugged in later
+   stays loose: no motion of it is told, but its place changes. So the mouse is taken again when its place has changed and
+   no motion was told. It is not taken again at set times: a pointer that is held would be let go for that, and GNOME 46
+   can crash, with the player's whole session, when the mouse is unplugged just then. */
+#define PORT_LIBRARY_LOOSE 0.25 /* seconds between two tries */
+static void port_library_take_loose(double now)
+{
+	int x = 0, y = 0, loose;
+	port_library.mouse_place(&x, &y);
+	loose = !port_library_mouse.told && (x != port_library_mouse.x || y != port_library_mouse.y);
+	port_library_mouse.x = x;
+	port_library_mouse.y = y;
+	port_library_mouse.told = 0;
+	if (!loose || !port_library_mouse.captured || now - port_library_mouse.taken_at < PORT_LIBRARY_LOOSE)
+		return;
+	port_library_mouse.taken_at = now;
+	port_library_take_again();
+	port_library.mouse_place(&port_library_mouse.x, &port_library_mouse.y);
 }
 
 /* Records mouse motion and returns 1 if it passes this check. On Wayland the
@@ -208,7 +271,9 @@ static int port_library_take_again(void)
 static int port_library_motion_came(double now)
 {
 	const int first = port_library_mouse.captured && !port_library_mouse.moved_at;
-	if (port_library_mouse.captured && now - port_library_mouse.moved_at >= PORT_LIBRARY_AWAY && !port_library_take_again())
+	port_library_mouse.told = 1;
+	if (port_library_mouse.captured && now - port_library_mouse.moved_at >= PORT_LIBRARY_AWAY &&
+		!port_library_wayland_on_3() && !port_library_take_again())
 		return 1; /* the next motion asks again */
 	port_library_mouse.moved_at = now;
 	port_library_mouse.rested = 0;
@@ -217,6 +282,11 @@ static int port_library_motion_came(double now)
 
 static void port_library_mouse_turn(double now)
 {
+	if (port_library_wayland_on_3())
+	{
+		port_library_take_loose(now);
+		return;
+	}
 	if (!port_library_mouse.captured || port_library_mouse.rested || !port_library_mouse.moved_at ||
 		now - port_library_mouse.moved_at < PORT_LIBRARY_REST)
 		return;
@@ -332,7 +402,10 @@ static void port_library_window_event(int what, uint32_t time, double now)
 		/* a Wayland desktop does not tell that the window was minimised, only that the focus went.
 		   Without the focus no key and no gamepad reaches the game, so nobody plays */
 		if (port_library_on_wayland())
+		{
 			port_library_let_rest(what == PORT_LIBRARY_FOCUS_LOST);
+			port_library_refresh_wait(what == PORT_LIBRARY_FOCUS_GAINED);
+		}
 		break;
 	case PORT_LIBRARY_PUT_AWAY:
 	case PORT_LIBRARY_RESTORED:

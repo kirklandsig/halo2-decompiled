@@ -389,15 +389,16 @@ int main(int argc, char **argv)
 		part_tap, part_loads, part_dark, part_loads_rate, part_loads_without,
 		part_place, part_place_without, part_unplugged, part_unplugged_without,
 		part_display_gone, part_display_gone_without,
-		part_late_mouse, part_placed_pointer, part_pointer_back, part_capture_fails_once,
+		part_late_mouse, part_mouse_plugged_in, part_placed_pointer, part_pointer_back, part_capture_fails_once,
 		part_minimised_rest, part_minimised_rest_wayland, part_minimised_rest_asked, part_size_while_minimised,
 		part_scaled, part_scaled_card, part_scaled_processor, part_scaled_surface,
+		part_software_only, part_software_only_asked, part_missed_size,
 		part_return_click,
 		part_follow, part_close_level, part_close_twice, part_close_elsewhere, part_close_shared, part_close_loading,
 		part_close_opening, part_sleep,
 		part_unseen, part_unseen_asked, part_unseen_asked_here, part_unseen_not, part_unseen_none,
-		part_refresh, part_refresh_unknown,
-		part_wayland, part_wayland_not_there, part_wayland_other, part_wayland_driver, part_no_wayland};
+		part_refresh, part_refresh_unknown, part_refresh_unseen, part_refresh_not_asked,
+		part_wayland, part_wayland_not_there, part_wayland_no_opengl, part_wayland_no_opengl_no_x, part_wayland_other, part_wayland_driver, part_no_wayland};
 	unsigned i;
 	if (argc > 1 && strcmp(argv[1], "threads") == 0)
 		return threads();

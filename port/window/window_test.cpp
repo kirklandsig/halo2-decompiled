@@ -50,7 +50,8 @@ extern "C" host_handler __cdecl host_signal(int number, host_handler handler) __
    the calls wrapped by the linker: test.py) */
 extern "C" void __cdecl window_test_calls(unsigned long *clock_reads, unsigned long *lock_takings);
 
-/* the library backend's 2-D renderer, for tests (window_backend.h) */
+/* a notch as a backend hands it on, and the library backend's 2-D renderer, for tests (window_backend.h) */
+extern "C" void __cdecl port_window_on_wheel(int steps);
 extern "C" const char *__cdecl port_window_library_renderer(void);
 extern "C" void __cdecl port_window_library_keep_drawn(int on);
 extern "C" const unsigned char *__cdecl port_window_library_drawn(unsigned int *width, unsigned int *height);
@@ -152,6 +153,20 @@ static bool load_library()
 	return g_push && g_window_from_id && g_window_surface && g_set_size && g_desktop_mode && g_window_flags;
 }
 
+/* whether SDL 2 is only a layer over SDL 3 here, as on newer Linux systems: its version's third number is 50 or more
+   then. It loses a wheel's notch that a program puts in its queue, and its software renderer misses the first change of
+   the window's size */
+static bool made_on_3()
+{
+	void (__cdecl *ask)(unsigned char *version) = 0;
+	unsigned char version[3] = { 0, 0, 0 };
+	if (g_library)
+		*(void **)&ask = host_dlsym(g_library, "SDL_GetVersion");
+	if (ask)
+		ask(version);
+	return version[2] >= 50;
+}
+
 static void push(library_event *event)
 {
 	g_push(event);
@@ -191,6 +206,11 @@ static void push_motion(int dx, int dy)
 static void push_wheel(int y)
 {
 	library_event event;
+	if (made_on_3())
+	{
+		port_window_on_wheel(y);
+		return;
+	}
 	test_fill(&event, 0, sizeof(event));
 	event.kind = LIBRARY_WHEEL;
 	event.wheel.y = y;
@@ -361,19 +381,22 @@ static bool library_accelerates()
 	int (__cdecl *start)(unsigned int) = 0;
 	void *(__cdecl *create)(const char *, int, int, int, int, unsigned int) = 0;
 	void *(__cdecl *renderer)(void *, int, unsigned int) = 0;
+	int (__cdecl *tell)(void *, unsigned int *) = 0;
+	unsigned int info[32] = { 0 }; /* its name, its kinds (LIBRARY_RENDER_ACCELERATED is one) and more */
 	void *made = 0;
 	if (load_library())
 	{
 		*(void **)&start = host_dlsym(g_library, "SDL_Init");
 		*(void **)&create = host_dlsym(g_library, "SDL_CreateWindow");
 		*(void **)&renderer = host_dlsym(g_library, "SDL_CreateRenderer");
+		*(void **)&tell = host_dlsym(g_library, "SDL_GetRendererInfo");
 	}
-	if (start && create && renderer && start(LIBRARY_VIDEO) == 0)
+	if (start && create && renderer && tell && start(LIBRARY_VIDEO) == 0)
 	{
 		void *window = create("accelerates", 0, 0, 64, 48, LIBRARY_HIDDEN);
 		made = window ? renderer(window, -1, LIBRARY_RENDER_ACCELERATED) : 0;
 	}
-	return made != 0;
+	return made != 0 && tell(made, info) == 0 && (info[1] & LIBRARY_RENDER_ACCELERATED) != 0;
 }
 
 /* the modes that take no word */
@@ -429,8 +452,10 @@ int main(int argc, char **argv)
 	if (test_same(mode, "library") || test_same(mode, "accelerates"))
 	{
 		/* what this host has, for test.py */
-		const bool library = test_same(mode, "library");
-		printf("%s %s\n", library ? "LIBRARY" : "ACCELERATES", (library ? load_library() : library_accelerates()) ? "yes" : "no");
+		if (test_same(mode, "library"))
+			printf("LIBRARY %s\n", !load_library() ? "no" : made_on_3() ? "yes, made on version 3" : "yes");
+		else
+			printf("ACCELERATES %s\n", library_accelerates() ? "yes" : "no");
 		return 0;
 	}
 	/* (these three are about a window switched off or unable to open) */

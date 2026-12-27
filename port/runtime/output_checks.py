@@ -684,10 +684,10 @@ def gamepad_line_checks(output, errors, mode):
             r"nothing comes from the Joy-Con \(057e:20\w\w\) any more", ""))
         wanted = {
             "halves": HalvesCounts(waiting=14, paired=11, disconnected=3, total=28),
-            "halves-together": HalvesCounts(paired=2, total=2),
-            "halves-mute": HalvesCounts(paired=1, total=2),
+            "halves-together": HalvesCounts(waiting=0, paired=2, total=2),
+            "halves-mute": HalvesCounts(waiting=0, paired=1, total=2),
             "halves-grip": HalvesCounts(waiting=2, paired=2, silent_grip=1, silent_half=1, total=6),
-            "halves-beside": HalvesCounts(paired=1, beside_xbox=1, also_xbox=1, total=3),
+            "halves-beside": HalvesCounts(waiting=0, paired=1, beside_xbox=1, also_xbox=1, total=3),
         }[mode]
         return [("PASS" if said == wanted else "FAIL", "port_report_pads_search", "what is said of the halves (one waits: %d, two "
                  "play: %d, a side of the grip is silent: %d, a half is: %d, they may be an Xbox pad: %d, they are one: %d, one fell silent: %d, all lines: %d)"

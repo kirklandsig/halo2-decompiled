@@ -3,6 +3,10 @@
 How the window behaves on Windows and on Linux desktops. On Linux the window uses the SDL 2 library.
 On Windows it calls the system directly.
 
+Newer Linux systems have an SDL 2 that is only a layer over SDL 3. Its version is 2.32 with a third
+number of 50 or more, such as 2.32.70, and the log's opening line has it. It behaves differently in a few places. The
+window works with both, and this page says where the two differ.
+
 ## What it does
 
 - **Hidden or minimised**, the window draws nothing and still answers; the first frame
@@ -113,20 +117,30 @@ reports a size.
 ## A player's first hour
 
 What a desktop does to a player of keyboard and mouse, and what the window does about it
-(found on GNOME with Wayland and its X server, library 2.30):
+(found on GNOME with Wayland and its X server, with SDL 2.30 and with one made on SDL 3):
 
 | What happens | What the window does | Test |
 | --- | --- | --- |
 | the way back from full screen puts an X window lower by its title bar's height each time | the place from before is kept, and a shift of at most 100 pixels undone | `place` |
 | a Wayland desktop holds the pointer only for a mouse that was there when it was taken | the mouse is taken again at the first motion after the capture, after a new size of the window and after a minute without one, and once in every rest of two seconds. It is not taken at a motion after a short rest, as that loses some hundredths of a second of the hand's way | `late-mouse` |
+| the same with an SDL 2 made on SDL 3. It gives no motion at all of a mouse that is plugged in later: the view stands still for good | the mouse is taken again when the pointer's place changes and no motion was told, and at no other time | `late-mouse` |
 | at each switch to full screen and back a Wayland desktop tells the captured pointer's new place with the mouse's next motion. The library makes a motion of hundreds of pixels of it, and the view leaps aside | after a new size no motion counts until that place has been told: the first one 0.3 s later or more, and what comes in one go with it | `placed-pointer` |
 | keyboard and mouse were gone and come back together, as behind a switch for two PCs: the library makes a motion of the pointer's new place on a Wayland desktop, and the view leaps aside | the first motion after the mouse was taken does not count there | `placed-pointer` |
 | the click that brings the window back would fire a shot | a press within 50 ms of the focus coming back is left out; Windows is told to drop it | `return-click`, `pc` |
 | a Wayland desktop puts the window back at its old place after full screen, also when that display was unplugged meanwhile: nobody can reach it | with fewer displays than when full screen began, the window is hidden and shown once, and the desktop gives it a new place | `unplugged` |
 | a display is unplugged or goes to sleep on Wayland. SDL 2.30.0 can read the freed display record and free it again | from that event until the next check for events, the window delays freeing memory on that thread and ignores a second request to free the same block | `display-gone` |
 | after full screen the X window's pointer is left outside the window on a Wayland desktop | on a Wayland desktop a library from version 2.30 on is asked for its Wayland driver first (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
+| OpenGL is not there in its 32-bit form, which SDL's package does not ask for. On a Wayland desktop SDL 2.30 then ends the program as the window opens, and one made on SDL 3 can leave the window empty | the library is asked for OpenGL before the window opens. Without it the window is the X server's, which needs none, and one line of the log says so | `wayland` |
 
-Known and left: a key held through Alt+Tab and back has to be pressed again. When the
-display's scale is changed under a full-screen window, GNOME's desktop answers nobody while
-it draws itself anew, some seconds where the processor draws, and no program's window gets a
-frame through meanwhile.
+Known and left:
+
+- A key held through Alt+Tab and back has to be pressed again.
+- When the display's scale is changed under a full-screen window, GNOME's desktop answers nobody
+  while it draws itself anew, some seconds where the processor draws. No program's window gets a
+  frame through meanwhile.
+- With an SDL 2 made on SDL 3, a window of GNOME's X server stands still when a key and a mouse
+  button are held as the desktop's overview opens, until the overview is closed.
+- GNOME 46 can crash, with everything open in it, when keyboard and mouse are unplugged together
+  while an SDL 2 made on SDL 3 holds the pointer. That is between the library and the desktop. The
+  two were put together for a test: a system with such an SDL most often has a newer GNOME, which
+  was not tried.

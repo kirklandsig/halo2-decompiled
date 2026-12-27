@@ -99,6 +99,8 @@ The test makes a Wine folder of its own from that prefix in its build folder, so
 
 Look for `0 failing` in the last count and check what was skipped.
 `build/port/window/summary.txt` keeps the counts and `build.log` keeps the commands and their output.
+On Linux the test takes the system's SDL 2. To test with another one, put its folder in `LD_LIBRARY_PATH`.
+For an SDL 2 made on SDL 3 ([where it differs](docs/desktops.md)) the test says so as it starts.
 
 To check a frame of your own, first keep one from a [run of `link.py`](../link/docs/running.md)
 with `--tag try --frame 200 --keep-run-files`. Once that run has reached frame 200, use

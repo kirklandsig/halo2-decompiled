@@ -321,9 +321,11 @@ def title_runs(exe, driver, log):
     return checks, notes
 
 
-def vsync_runs(exe, driver, offscreen_auto, accelerates, log):
+def vsync_runs(exe, driver, offscreen_auto, accelerates, on_3, log):
     """the vsync mode's six runs and the checks of their lines: (checks,
-    notes). driver(name) gives a run's environment for a driver"""
+    notes). driver(name) gives a run's environment for a driver. ON_3: SDL 2
+    is a layer over SDL 3, whose clock has a rate of its own where the
+    display's is not known, as with the off-screen driver"""
     checks, notes = Checks(), []
     # the wait for the display's refresh (docs/picture.md, "Waiting for
     # the display's refresh"): the library's software renderer
@@ -336,7 +338,7 @@ def vsync_runs(exe, driver, offscreen_auto, accelerates, log):
     # is asked for, and only then
     for label, name, setting, value, expect, refresh, timed, said in (
             ("vsync-software-dummy", "dummy", "software", "1", "software", "waits", "1", None),
-            ("vsync-software-offscreen", "offscreen", "software", "1", "software", "waits", "1", None),
+            ("vsync-software-offscreen", "offscreen", "software", "1", "software", "waits", "0" if on_3 else "1", None),
             ("vsync-accelerated", "offscreen", None, "1", offscreen_auto,
              "waits" if accelerates else "none", "0",
              None if accelerates else "the window's surface cannot wait for the display's refresh"),
@@ -1027,11 +1029,14 @@ def accelerates_here(exe, log, notes):
     return accelerates
 
 
-def renderer_runs(exe, log, checks, notes, offscreen_auto):
+def renderer_runs(exe, log, checks, notes, offscreen_auto, on_3):
     """Checks which renderer each combination of driver and setting selects and what the window logs.
     See docs/picture.md for the two ways to draw. offscreen_auto is the expected result when the
     off-screen driver chooses for itself. In the table, expect names the renderer or "none" for
-    the window's surface. If said is None, the renderer should have no log line of its own."""
+    the window's surface. If said is None, the renderer should have no log line of its own.
+    on_3 says that SDL 2 is a layer over SDL 3, whose software renderer gives way at the first
+    change of size."""
+    missed = "the window library's renderer missed that the window has another size" if on_3 else None
     for label, name, setting, expect, said in (
             ("renderer-auto-offscreen", "offscreen", None, offscreen_auto, None),
             ("renderer-accelerated-offscreen", "offscreen", "accelerated", offscreen_auto,
@@ -1040,8 +1045,8 @@ def renderer_runs(exe, log, checks, notes, offscreen_auto):
             ("renderer-named-auto", "dummy", "auto", "none", None),
             ("renderer-accelerated-dummy", "dummy", "accelerated", "none",
              "the window library made no accelerated renderer"),
-            ("renderer-software-dummy", "dummy", "software", "software", None),
-            ("renderer-software-offscreen", "offscreen", "software", "software", None),
+            ("renderer-software-dummy", "dummy", "software", "software", missed),
+            ("renderer-software-offscreen", "offscreen", "software", "software", missed),
             ("renderer-surface-offscreen", "offscreen", "surface", "none", None),
             ("renderer-unknown", "dummy", "fastest", "none",
              "HALO2_PORT_WINDOW_RENDERER is not auto, accelerated, software or surface; auto")):
@@ -1147,8 +1152,9 @@ def close_runs(exe, log, checks, notes):
 def linux_runs(exe, log, checks, notes, args):
     """the Linux program's modes, one after another: what was skipped"""
     p = run([str(exe), "library"], log, env=environment("library", {}))
-    has_library = "LIBRARY yes" in p.stdout
-    print("window library %s: %s" % (LIBRARY, "found" if has_library else "not on this host"))
+    has_library, on_3 = "LIBRARY yes" in p.stdout, "made on version 3" in p.stdout
+    print("window library %s: %s" % (LIBRARY, "not on this host" if not has_library else
+                                     "found, a layer over SDL 3" if on_3 else "found"))
     fallback_runs(exe, log, checks)
     if not has_library:
         return ["no window library on this host: every mode that opens a window"]
@@ -1162,9 +1168,9 @@ def linux_runs(exe, log, checks, notes, args):
     size_runs(exe, log, checks)
     accelerates = accelerates_here(exe, log, notes)
     offscreen_auto = "accelerated" if accelerates else "none"
-    renderer_runs(exe, log, checks, notes, offscreen_auto)
+    renderer_runs(exe, log, checks, notes, offscreen_auto, on_3)
     filter_runs(exe, log, checks, notes, offscreen_auto)
-    for c, n in (vsync_runs(exe, driver, offscreen_auto, accelerates, log), title_runs(exe, driver, log)):
+    for c, n in (vsync_runs(exe, driver, offscreen_auto, accelerates, on_3, log), title_runs(exe, driver, log)):
         checks.take(c)
         notes += n
     scale_runs(exe, log, checks, notes)

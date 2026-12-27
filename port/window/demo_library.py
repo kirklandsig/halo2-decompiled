@@ -30,6 +30,8 @@ WINDOW_LIBRARY_ADVICE = [
     "  elsewhere: the 32-bit (i386 or i686) package of the SDL 2 library;",
     "or name a 32-bit copy of the library's file with %s=/path/to/%s." % (WINDOW_LIBRARY_SETTING, WINDOW_LIBRARY_NAME),
 ]
+# what the window library draws by on a Wayland desktop
+OPENGL_LIBRARY_NAME = "libEGL.so.1"
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
 
@@ -73,13 +75,30 @@ def loader_cache(name):
     return paths
 
 
+def find_32_bit(name, environment, cache=None, dirs=LIBRARY_DIRS):
+    """Return (path, []) for the first 32-bit x86 library of that name, or (None, others) with the path and the kind of
+    each other file of it. Search LD_LIBRARY_PATH, the loader cache, then dirs. Pass cache as a list of paths to
+    substitute for ldconfig's list."""
+    candidates = [os.path.join(d, name) for d in environment.get("LD_LIBRARY_PATH", "").split(":") if d]
+    candidates += loader_cache(name) if cache is None else list(cache)
+    candidates += [os.path.join(d, name) for d in dirs]
+    others = []
+    for path in candidates:
+        kind = elf_kind(path)
+        if kind == ELF_32_X86:
+            return path, []
+        real = os.path.realpath(path)
+        if kind and real not in [os.path.realpath(p) for p, _ in others]:
+            others.append((path, kind))
+    return None, others
+
+
 def window_library(environment, cache=None, dirs=LIBRARY_DIRS):
     """Return (path, None) for the first 32-bit x86 library or (None, why).
 
-    HALO2_PORT_WINDOW_LIBRARY overrides the default name. Check a path
-    directly. For a name, search LD_LIBRARY_PATH, the loader cache, then
-    dirs. Pass cache as a list of paths to substitute for ldconfig's list.
-    The special value "system" is Windows-only."""
+    HALO2_PORT_WINDOW_LIBRARY overrides the default name. A path is checked
+    directly, a name is searched for (find_32_bit). The special value
+    "system" is Windows-only."""
     setting = environment.get(WINDOW_LIBRARY_SETTING, "")
     if setting == "system":
         return None, "%s=system asks for Windows's own window calls, which the Linux image does not have" % \
@@ -92,24 +111,23 @@ def window_library(environment, cache=None, dirs=LIBRARY_DIRS):
         return None, "the file %s names, %s, %s" % (
             WINDOW_LIBRARY_SETTING, name, "is not there or is not a library" if kind is None else
             "is a %s library, which the port, a 32-bit x86 program, cannot load" % kind)
-    candidates = [os.path.join(d, name) for d in environment.get("LD_LIBRARY_PATH", "").split(":") if d]
-    candidates += loader_cache(name) if cache is None else list(cache)
-    candidates += [os.path.join(d, name) for d in dirs]
-    others, seen = [], set()
-    for path in candidates:
-        kind = elf_kind(path)
-        if kind == ELF_32_X86:
-            return path, None
-        if kind is None:
-            continue
-        real = os.path.realpath(path)
-        if real not in seen:
-            seen.add(real)
-            others.append((path, kind))
+    path, others = find_32_bit(name, environment, cache, dirs)
+    if path:
+        return path, None
     if others:
         return None, "the window library %s is on this host only in another form (%s), which the port, a 32-bit " \
             "x86 program, cannot load" % (name, "; ".join("%s: %s" % (kind, path) for path, kind in others))
     return None, "the window library %s is not on this host" % name
+
+
+def opengl_note(environment, cache=None, dirs=LIBRARY_DIRS):
+    """what a player on a Wayland desktop is told who has no 32-bit OpenGL; None where there is nothing to tell"""
+    if not environment.get("WAYLAND_DISPLAY") or find_32_bit(OPENGL_LIBRARY_NAME, environment, cache, dirs)[0]:
+        return None
+    return "OpenGL is not on this host in its 32-bit form (%s). The game opens an X server's window instead of a " \
+        "Wayland one, and the mouse can stop turning the view there after full screen. To install it: on Debian and " \
+        "Ubuntu sudo apt install libegl1:i386, on Fedora sudo dnf install %s" % (
+            OPENGL_LIBRARY_NAME, OPENGL_LIBRARY_NAME)
 
 
 def library_said(library, why):

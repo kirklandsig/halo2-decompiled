@@ -303,6 +303,39 @@ static void part_pointer_back(void)
 	check("placed-pointer", "on X11 the first motion counts", away_and_leap("x11"));
 }
 
+/* A mouse that is plugged in again on a Wayland desktop. A library made on version 3 tells no motion of it before the window
+   takes it again, but the pointer's place changes. */
+static void loose_mouse_moves(void)
+{
+	library.mouse_x += 40;
+	present();
+}
+static void part_mouse_plugged_in(void)
+{
+	unsigned long taken;
+	driver_name = "wayland";
+	library.patch = 70;
+	present();
+	view_turns(3);
+	taken = library.taken;
+	frames(90);
+	view_turns(3);
+	check("late-mouse", "a library made on version 3: a mouse that rests or is held is not let go and taken again",
+		library.taken == taken);
+	loose_mouse_moves();
+	check("late-mouse", "a mouse that is plugged in again: its first motion, which is not told, takes it",
+		library.taken == taken + 1 && library.captured);
+	loose_mouse_moves();
+	check("late-mouse", "and not each one after that", library.taken == taken + 1);
+	frames(0.3);
+	loose_mouse_moves();
+	check("late-mouse", "but the next one a quarter of a second later, where that was too early", library.taken == taken + 2);
+	push_focus(0);
+	present();
+	loose_mouse_moves();
+	check("late-mouse", "without the focus the mouse is left alone", library.taken == taken + 2);
+}
+
 /* Checks that motion or a click can recapture the mouse after one failed
    attempt. SDL_SetRelativeMouseMode succeeds at startup and on release,
    then fails on the first attempt to recapture the mouse. */

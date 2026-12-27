@@ -79,6 +79,11 @@ static struct
 	int width, height, textures;
 	int density; /* a scaled display's: its own pixels for each of the window's units, each way */
 	const char *driver_of; /* the renderer draws by OpenGL, and this is its driver's name */
+	int software;          /* the only renderer draws on the processor */
+	int misses_size;       /* it goes on telling the window's size from its making, kept here */
+	int kept_width, kept_height;
+	int no_opengl; /* OpenGL cannot be loaded */
+	int opengl;    /* how many times it is loaded and not let go again */
 	int made;              /* how many windows were */
 	struct { int width, height; } texture[TEXTURE_CAPACITY];
 	unsigned target;    /* the texture drawn into, 0: the window */
@@ -91,6 +96,8 @@ static struct
 	long long back_at; /* time to restore the size, in nanoseconds on the test clock */
 	unsigned long let_go, taken; /* mouse releases and captures */
 	int captured;       /* whether the window holds the mouse */
+	int mouse_x;        /* the pointer's place across */
+	int patch;          /* the third number of the library's version */
 	int displays, hidden, shown; /* display count, window hides and window shows */
 	unsigned long given_back;    /* calls to my_give_back */
 	int saver;          /* whether the screen saver is enabled */
@@ -102,6 +109,7 @@ static struct
 	int handlers;          /* whether the last start put them in place */
 	int named;             /* the setting that gives it the game's name */
 	int rate;              /* the refresh rate of the window's display, in hertz */
+	int waits;             /* the renderer waits for that display's refresh */
 	long uses;
 	void *real;
 	intptr_t failure;
@@ -261,6 +269,12 @@ static int my_relative(int on)
 	library.captured = on;
 	return 0;
 }
+static uint32_t my_mouse_place(int *x, int *y)
+{
+	*x = library.mouse_x;
+	*y = 0;
+	return 0;
+}
 static int my_saver(void)
 {
 	return library.saver;
@@ -284,7 +298,18 @@ static uint32_t my_number(void *window)
 static const char *driver_name = "made-up";
 static const char *my_driver(void)
 {
-	return driver_name;
+	return library.driver[0] ? library.driver : driver_name;
+}
+static int my_opengl(const char *file)
+{
+	if (library.no_opengl)
+		return -1;
+	library.opengl++;
+	return 0;
+}
+static void my_opengl_let_go(void)
+{
+	library.opengl--;
 }
 static int my_convert(int width, int height, uint32_t from, const void *pixels, int pitch, uint32_t to, void *out,
 	int out_pitch)
@@ -294,8 +319,8 @@ static int my_convert(int width, int height, uint32_t from, const void *pixels, 
 static void my_version(uint8_t *version)
 {
 	version[0] = 2;
-	version[1] = 30;
-	version[2] = 0;
+	version[1] = library.patch ? 32 : 30;
+	version[2] = (uint8_t)library.patch;
 }
 static int my_usable(int display, struct place *place)
 {
@@ -353,6 +378,8 @@ static void my_watch(int (*call)(void *, uint32_t *), void *with)
 }
 static void *my_renderer(void *window, int index, uint32_t kinds)
 {
+	library.kept_width = library.width;
+	library.kept_height = library.height;
 	return library.no_renderer ? NULL : THE_RENDERER;
 }
 static void my_let_go(void *renderer)
@@ -360,9 +387,9 @@ static void my_let_go(void *renderer)
 }
 static int my_renderer_info(void *renderer, struct renderer_info *info)
 {
-	enum { RENDER_ACCELERATED = 0x2, RENDER_TARGET_TEXTURE = 0x8 };
-	info->name = library.driver_of ? "opengl" : "made-up";
-	info->flags = RENDER_ACCELERATED | RENDER_TARGET_TEXTURE;
+	enum { RENDER_SOFTWARE = 0x1, RENDER_ACCELERATED = 0x2, RENDER_TARGET_TEXTURE = 0x8 };
+	info->name = library.driver_of ? "opengl" : library.software ? "software" : "made-up";
+	info->flags = (library.software ? RENDER_SOFTWARE : RENDER_ACCELERATED) | RENDER_TARGET_TEXTURE;
 	return 0;
 }
 static const char *my_driver_text(unsigned what)
@@ -379,6 +406,11 @@ static int my_output_size(void *renderer, int *width, int *height)
 {
 	*width = library.target ? library.texture[library.target - A_TEXTURE].width : library.width * density();
 	*height = library.target ? library.texture[library.target - A_TEXTURE].height : library.height * density();
+	if (library.misses_size)
+	{
+		*width = library.kept_width;
+		*height = library.kept_height;
+	}
 	return 0;
 }
 static void *my_texture(void *renderer, uint32_t format, int access, int width, int height)
@@ -434,6 +466,7 @@ static int my_read(void *renderer, const void *place, uint32_t format, void *pix
 }
 static int my_refresh(void *renderer, int on)
 {
+	library.waits = on;
 	return 0;
 }
 /* The window is on the second display. The first one's rate is another. */
@@ -488,7 +521,9 @@ static const struct
 	{"SDL_ShowWindow", (void *)my_show, 0, 0}, {"SDL_GetNumVideoDisplays", (void *)my_displays, -1, 0},
 	{"SDL_GetMemoryFunctions", (void *)my_memory, 0, 0}, {"SDL_SetMemoryFunctions", (void *)my_memory_set, -1, 0},
 	{"SDL_AddEventWatch", (void *)my_watch, 0, 0}, {"SDL_DestroyWindow", (void *)my_let_go, 0, 0},
-	{"SDL_GetWindowSizeInPixels", (void *)my_size_in_pixels, 0, 0}, {"SDL_GL_GetProcAddress", (void *)my_driver_call, 0, 0}};
+	{"SDL_GetWindowSizeInPixels", (void *)my_size_in_pixels, 0, 0}, {"SDL_GL_GetProcAddress", (void *)my_driver_call, 0, 0},
+	{"SDL_GetMouseState", (void *)my_mouse_place, 0, 0},
+	{"SDL_GL_LoadLibrary", (void *)my_opengl, -1, 0}, {"SDL_GL_UnloadLibrary", (void *)my_opengl_let_go, 0, 0}};
 #define CALLS (sizeof(calls) / sizeof(calls[0]))
 
 /* The loader substitutes failing_call for the selected SDL call. Outside
