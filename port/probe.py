@@ -926,11 +926,16 @@ def failure_lines(failing, every):
     return lines
 
 
-def comparison_lines(tag, files, failing):
+def results_of(tag):
+    """Return what an earlier run wrote of each file. Without it the probe ends, since a comparison with nothing would
+    look like no change."""
     try:
-        before = json.loads((ROOT / "build" / "port" / tag / "results.json").read_text())
+        return json.loads((ROOT / "build" / "port" / tag / "results.json").read_text())
     except (OSError, ValueError):
-        return ["compare: no results of a run %s" % tag]
+        sys.exit("--compare %s: build/port/%s has no results of an earlier run" % (tag, tag))
+
+
+def comparison_lines(tag, before, files, failing):
     lost = [path for path in files if path in failing and before.get(path, {}).get("status") == 0]
     gained = [path for path in files if path not in failing and before.get(path, {}).get("status")]
     return ["compare with %s: %d now pass that failed there, %d now fail that passed there" % (tag, len(gained), len(lost))] + \
@@ -942,6 +947,7 @@ def main():
     files = expand_files(args.files)
     if not files:
         sys.exit("no files match %s" % " ".join(args.files))
+    before = results_of(args.compare) if args.compare else None
     ensure_shims()
     out_dir = ROOT / "build" / "port" / args.tag
     (out_dir / "obj" if args.objects else out_dir).mkdir(parents=True, exist_ok=True)
@@ -951,7 +957,7 @@ def main():
     lines = ["probe %s (%s): %d of %d files compile" % (args.tag, mode_name(args), len(files) - len(failing), len(files))]
     lines += failure_lines(failing, args.list)
     if args.compare:
-        lines += comparison_lines(args.compare, files, failing)
+        lines += comparison_lines(args.compare, before, files, failing)
     if args.objects:
         lines += symbol_survey(args, out_dir)
     if args.compiler == "gcc" and any(error["kind"] == "inline assembly" for error in failing.values()):

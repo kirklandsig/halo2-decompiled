@@ -121,7 +121,6 @@ STT_OBJECT, STT_FUNC, STT_SECTION = 1, 2, 3
 SYMBOL_TYPE_MASK = 0xf
 RELOCATION_TYPE_BITS = 8
 PC_RELATIVE = 2  # R_386_PC32, how a call refers to a function
-DEFAULT_CONSTANT_SIZE = 16  # bytes compared when the section gives no entry size
 
 
 def elf_sections(data):
@@ -156,6 +155,11 @@ class Elf:
         for symbol in sorted(self.symbols, key=lambda symbol: symbol.start):
             if symbol.kind == STT_FUNC:
                 self.starts[symbol.section].append((symbol.start, symbol.name))
+        # Constants of 4, 8, 16 or 32 bytes share a section with the others of their length, its entry_size. Every other
+        # variable or table has a section of its own (see objects) with an entry_size of 0.
+        self.variable = {symbol.section: symbol.name for symbol in self.symbols
+                         if symbol.kind == STT_OBJECT and symbol.size and 0 < symbol.section < len(self.sections) and
+                         not self.sections[symbol.section].entry_size}
         self.entries = {i: {r.offset for r in self.refers[i]} for i in range(len(self.sections)) if i not in self.with_code}
         self.tables = collections.defaultdict(set)  # where code refers to a place with no name
         for i in self.with_code:
@@ -185,10 +189,13 @@ class Elf:
         return name, at - start
 
     def unnamed(self, section, at, start):
-        """What lies at a place with no name: a constant's bytes, or the places a switch's table goes to, each counted from
-        the start of its function, which may lie elsewhere in the other object."""
+        """What lies at a place with no name: a constant's bytes, a whole table and how far from its start the place is,
+        or the places a switch's table goes to, each counted from the start of its function, which may lie elsewhere in
+        the other object."""
         if at not in self.entries[section]:
-            return self.content(section, at, self.sections[section].entry_size or DEFAULT_CONSTANT_SIZE)
+            if self.sections[section].entry_size:
+                return self.content(section, at, self.sections[section].entry_size)
+            return self.content(section, 0, self.sections[section].size), at
         end = at + ADDEND.size
         while end in self.entries[section] and end not in self.tables[section]:
             end += ADDEND.size
@@ -217,6 +224,8 @@ def made_of(elf, start, size, section, rename):
                     added += ADDEND.size
                 target, added = elf.function_at(target_section, added)
                 target = plain(rename(target))
+            elif target_section in elf.variable:  # a static variable or table, by its name and the place in it
+                target = plain(rename(elf.variable[target_section]))
             else:
                 target, added = elf.unnamed(target_section, added, start), 0
         else:
@@ -247,7 +256,7 @@ def objects(tree, probe, sources, folder, jobs):
         command = [c for c in probe.command(args, source, folder) if c != "-fsyntax-only"]
         made = folder / (re.sub(r"\W", "_", source) + ".o")
         done = subprocess.run(command[:-1] + ["-include", str(places), "-O2"] + flags +
-                              ["-Wno-builtin-macro-redefined", "-c", "-o", str(made), source],
+                              ["-Wno-builtin-macro-redefined", "-fdata-sections", "-c", "-o", str(made), source],
                               cwd=tree, capture_output=True, text=True, errors="replace")
         return made if not done.returncode else sys.exit("%s in %s does not compile:\n%s" % (source, tree, done.stderr[-1500:]))
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
@@ -353,12 +362,36 @@ long %(function)s(s_%(type)s const *it) { __assume(it != 0); return it->a * %(nu
 char const *%(function)s_name(void) { return "%(text)s"; }
 static long halve(long points) { return points / 2; }
 long (*g_steps[])(long) = {halve};
+static long g_won, g_lost;
+void count_points(void) { %(counted)s++; }
+long points_counted(void) { g_won += 2; return g_won - g_lost++; }
+%(before)s
+long points_of_kind(long kind)
+{
+	switch (kind)
+	{
+	case 11: return 5;
+	case 12: return 25;
+	case 13: return 10;
+	case 14: return 50;
+	case 15: return 15;
+	case 16: return %(sixth)s;
+	}
+	return 0;
+}
+"""
+ANOTHER_TABLE = """
+long lives_of_kind(long kind)
+{
+	switch (kind) { case 1: return 7; case 2: return 1; case 3: return 9; case 4: return 3; case 5: return 8; }
+	return 2;
+}
 """
 
 
 def check_itself(probe, jobs):
     first = dict(variable="points", type="1a2b3c", member="v1", function="function_1a2b3c", number="3", used="points", text="a name",
-                 more="", late="5", last="6")
+                 more="", late="5", last="6", counted="g_won", sixth="30", before="")
     renamed = dict(first, variable="score", type="player", member="lead", function="player_score", used="score")
     names = Names([("identifier", "function_1a2b3c", "player_score"), ("identifier", "function_1a2b3c_name", "player_score_name"),
                    ("identifier", "s_1a2b3c", "s_player"), ("identifier", "s_1a2b3c::v1", "s_player::lead"),
@@ -370,6 +403,9 @@ def check_itself(probe, jobs):
              ("another variable", dict(renamed, used="another"), 1, 0), ("another text", dict(renamed, text="a nome"), 1, 0),
              ("a longer function before a switch and a static function in a table", dict(renamed, more=" * g_another + g_score"), 1, 0),
              ("two cases of a switch changed about", dict(renamed, late="6", last="5"), 1, 0),
+             ("another static variable", dict(renamed, counted="g_lost"), 1, 0),
+             ("the last number of a table", dict(renamed, sixth="35"), 1, 0),
+             ("a new function with a table in front of another", dict(renamed, before=ANOTHER_TABLE), 0, 1),
              ("a name on no list", unlisted, 0, 0), ("such a name and another number", dict(unlisted, number="5"), 0, 2)]
     folder, right = OUT / "itself", True
     made = {}
@@ -380,7 +416,7 @@ def check_itself(probe, jobs):
         made[i] = objects(ROOT, probe, [str(source)], folder / ("made%d" % i), jobs)
     for i, (what, _, other, alone) in enumerate(cases, 1):
         both, differ, single, named_anew = compare(made[0], made[i], names)
-        good = both + named_anew + alone // 2 >= 9 and (len(differ), len(single)) == (other, alone)
+        good = both + named_anew + alone // 2 >= 14 and (len(differ), len(single)) == (other, alone)
         right &= good
         print("%s: %s: %d differ, %d in one only, %d the same" %
               ("ok" if good else "FAIL", what, len(differ), len(single), both + named_anew - len(differ)))
