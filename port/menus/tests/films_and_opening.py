@@ -6,7 +6,6 @@ import contextlib
 import io
 import os
 import re
-import struct
 import subprocess
 import sys
 import tempfile
@@ -50,8 +49,8 @@ def another_runner_can_leave_the_films_to_films_py():
         def wait(seconds):
             now[0] += seconds
             playing = film()
-            mem.data[base:base + 0x10] = struct.pack("<BBBBIII", 1, 0, 0, 1, 0, playing[1] if playing else 0,
-                                                     0x5000 if playing else 0)
+            mem.put_film(base, started=True, can_skip=True, flags=playing[1] if playing else 0,
+                         movie=0x5000 if playing else 0)
 
         def tap():
             made.append(now[0])
@@ -66,7 +65,7 @@ def another_runner_can_leave_the_films_to_films_py():
         assert len(made) == taps, (plan, made)
         assert (found is None) == (took is None) and (took is None or found <= took), (plan, found, took)
         assert len(films) == len(plan) and all(b is not None for _, b in films) == (took is not None), (plan, films)
-        assert all(b - a >= AGAIN - 0.01 or n for n, (a, b) in enumerate(zip(made, made[1:]))), made
+        assert len(made) < 2 or made[1] - made[0] >= AGAIN - 0.01, made
     needs = re.findall(r"^(?:import|from) ([\w.]+)", read_file(os.path.join(MENUS, "films.py")), re.M)
     assert needs == ["time", "runner.memory"], needs
     assert not re.search(r"^(?:import|from) ", read_file(os.path.join(MENUS, "runner", "memory.py")), re.M)

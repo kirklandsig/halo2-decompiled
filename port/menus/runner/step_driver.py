@@ -11,6 +11,7 @@ from runner.screens import GAMES_LIST, MAIN_MENU, POSTGAME_RESULTS, SESSION_LOBB
 # a dialog takes no press while it opens. Where nothing ticks, so many seconds stand
 # for that: a screen where nothing runs, and the campaign's pause screen, which stops the ticks.
 READY_SCREEN, READY_ROW = 0.7, 0.15
+READY_END_SCREEN = READY_END / 4    # minimum seconds on the expected final screen
 READY_OPEN, READY_TURNS = 20, 10
 READY_BLIND, READY_PAUSED, CAMPAIGN_PAUSE = 30.0, 3.0, 0x12
 # The first step in a level waits for so many of its frames, since its first pictures are black, and for so many seconds
@@ -123,6 +124,11 @@ class StepDriver:
         return not step.get("probe") or step.get("stops") or self.prober is None or \
             self.prober.done(step["probe"], step["pad"])
 
+    def tap_for_focus(self, button, now):
+        """Send a tap with no script line and restart the wait for the game to read it."""
+        self.put({"text": "+0 tap " + button, "line": None})
+        self.made_at, self.turns_then = now, self.turns
+
     def move(self, step, now, second):
         """Return True if the runner tapped the first pad to move towards STEP's main menu row.
         Scripts assume a first start, but kept preferences can reopen the menu on the last choice.
@@ -136,8 +142,7 @@ class StepDriver:
             return False
         button = "dpad-up" if (row - want[0]) % rows <= (want[0] - row) % rows else "dpad-down"
         self.moves.append([round(second, 2), button, row, want[0], rows, step["line"]])
-        self.put({"text": "+0 tap " + button, "line": None})
-        self.made_at, self.turns_then = now, self.turns
+        self.tap_for_focus(button, now)
         return True
 
     def find_again(self, step, now, second):
@@ -151,8 +156,7 @@ class StepDriver:
                 not self.ready(dict(step, row=None, probe=None), now):
             return False
         self.finds.append([round(second, 2), step["line"]])
-        self.put({"text": "+0 tap dpad-down", "line": None})
-        self.made_at, self.turns_then = now, self.turns
+        self.tap_for_focus("dpad-down", now)
         return True
 
     def pass_film(self, now, second):
@@ -256,7 +260,7 @@ class StepDriver:
         if len(self.clock.done) < self.clock.copies:
             return None
         since = now - self.clock.last
-        there = self.ends == "any" or (self.top == self.ends and now - self.top_at >= READY_END / 4)
+        there = self.ends == "any" or (self.top == self.ends and now - self.top_at >= READY_END_SCREEN)
         if since >= READY_END_MOST or since >= READY_END and there:
             return "%.0f s after the last step" % since
         return None

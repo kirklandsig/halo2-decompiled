@@ -7,10 +7,9 @@ FRAME_WRITER supplies pictures and their notes. WINDOWS_GAME_C and WINE_SH let c
 """
 import os
 import shutil
-import subprocess
 import textwrap
 
-from tests.common import Skip, not_built, written
+from tests.common import Skip, compile_stand_in, raise_build_failure
 
 # a stand-in for port/play/run.py: writes the report and the frame folder a run writes, for one script, under --out; it
 # starts no game
@@ -279,7 +278,8 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
     static struct game_options options;
     struct game_options *g_current_game;
     enum { BUILTIN_COUNT = 0, BUILTIN_FILES = 4, BUILTIN_SIZE = 0x1e4, BUILTIN_DATA = 4, FILE_COUNT = 3 };
-    enum { VARIANT_ENGINE = 0x44, VARIANT_FLAGS = 0x48, TEAM_CHANGES = 1 << 6 };
+    enum { VARIANT_ENGINE = 0x44, VARIANT_FLAGS = 0x48 };
+    enum { COMMON_FLAGS = 0xf9a, TEAMS = 1 << 0, TEAM_CHANGES = 1 << 6 };
     enum { CTF = 1, SLAYER = 2 };
     static unsigned char cache[BUILTIN_FILES + FILE_COUNT * BUILTIN_SIZE];
     unsigned char *g_saved_game_storage_cache;
@@ -333,8 +333,8 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
         *(struct options_screen **)(g_window_manager + OPTIONS_WINDOW) = &options_screen;
         /* Leave file zero empty so the reader has to skip it. */
         *(long *)(cache + BUILTIN_COUNT) = FILE_COUNT;
-        set_builtin(1, 7, CTF, 0xf9b | TEAM_CHANGES);
-        set_builtin(2, 1, SLAYER, 0xf9a | TEAM_CHANGES);
+        set_builtin(1, 7, CTF, COMMON_FLAGS | TEAMS | TEAM_CHANGES);
+        set_builtin(2, 1, SLAYER, COMMON_FLAGS | TEAM_CHANGES);
         g_saved_game_storage_cache = cache;
         g_current_game = &options;
         *(long *)(session + SESSION_VARIANT + VARIANT_ENGINE) = SLAYER;
@@ -342,7 +342,7 @@ GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
         play(1000);
         *(struct options_screen **)(g_window_manager + OPTIONS_WINDOW) = 0;
         *(long *)(session + SESSION_VARIANT + VARIANT_ENGINE) = CTF;
-        *(long *)(session + SESSION_VARIANT + VARIANT_FLAGS) = 0xf9b | TEAM_CHANGES;
+        *(long *)(session + SESSION_VARIANT + VARIANT_FLAGS) = COMMON_FLAGS | TEAMS | TEAM_CHANGES;
         session[SESSION_COUNTDOWN] = 1;
         play(500);
         *(long *)(g_session_lifecycle_state + MANAGER_STATE) = START_GAME;
@@ -372,6 +372,7 @@ HELD_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent("""\
     /* a stand-in game for port/menus/test.py: a d-pad press held down */
     #include <stdio.h>
     #include <sys/stat.h>
+    enum { INPUT_STATES = 0x24, BUTTON_FRAMES = 0x18 };
     unsigned char g_input_globals[0x1b0];
     static void save(const char *drive, int comes)
     {
@@ -390,7 +391,7 @@ HELD_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent("""\
     {
         const char *drive = getenv("MENUS_TEST_SAVES");
         int hold = 1000 * atoi(getenv("MENUS_TEST_HOLD"));
-        volatile unsigned char *count = g_input_globals + 0x24 + 0x18;
+        volatile unsigned char *count = g_input_globals + INPUT_STATES + BUTTON_FRAMES;
         int most = 0, moves = 0;
         FILE *f;
         show_screen(6);
@@ -530,14 +531,12 @@ def build_game(d, text, tags=("menus",), defines=()):
     clang = shutil.which("clang")
     if not clang:
         raise Skip("no clang")
-    src = written(os.path.join(d, "game.c"), text)
     images = [os.path.join(d, "port", tag, "image-run.elf") for tag in tags]
     for image in images:
         os.makedirs(os.path.dirname(image))
-    p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", images[0], src] + ["-D%s=%d" % x for x in defines],
-                       capture_output=True, text=True)
+    p = compile_stand_in(clang, images[0], text, defines, source=os.path.join(d, "game.c"))
     if p.returncode:
-        not_built(clang, p)
+        raise_build_failure(clang, p)
     for image in images[1:]:
         shutil.copy(images[0], image)
     return images[0]

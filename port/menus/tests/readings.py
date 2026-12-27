@@ -10,6 +10,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import run
 from runner import ROOT
@@ -23,6 +25,7 @@ from runner.gamepads import (
     ANALOG_FRAMES, BUTTON_FRAMES, INPUT, INPUT_PADS, INPUT_STATES, INPUT_STATE_SIZE, READ_BUTTONS, dpad_moves,
     read_counts)
 from runner.linux_program import symbol_address
+from runner.processes import end_game
 from runner.screen_names import screen_names
 from runner.screens import (
     DIALOG_ID, ITEM_DATUM, LIST_DATA, MANAGER, POOL_BITMAP, POOL_DATA, POOL_HIGH_WATER, POOL_MAXIMUM, POOL_SIZE,
@@ -36,10 +39,13 @@ from runner.session import (
     SESSION_PLAYER_RECORDS, SESSION_STATE, SLOT_FLAGS, SLOT_OWNER, SLOT_PROFILE, SLOT_SESSION_USER, SLOT_SIGNED_IN,
     SLOT_SIZE, guard_words, read_session, session_players_words, session_start)
 from runner.source_numbers import named_numbers, source_in_numbers
+from runner.windows_program import WindowsProgram
 from tests.common import (
     PLAY, Skip, build_stand_in, check, hold_places, place_read, read_file, scratch_root, scripts,
     variant_setting_fields, written)
 from tests.made_up import FakeMemory
+from tests.script_links import source_function
+from winplay.image import IMAGE_BASE
 
 
 @check
@@ -209,6 +215,30 @@ def image_symbols_come_from_one_nm():
         assert symbol_address(images[0], INPUT) == direct(images[0], INPUT) != want[images[0]][1]
 
 
+@check
+def windows_symbols_and_counters_follow_the_loaded_image():
+    """A symbol and a frame counter keep their offsets when the image loads at a different base."""
+    program = WindowsProgram("test", "test")
+    program.rows = [(IMAGE_BASE + 16, "_value")]
+    program.watcher = SimpleNamespace(base=IMAGE_BASE * 2)
+    assert program.address("value") == program.watcher.base + 16
+    assert program.address("absent") is None
+    with patch("runner.windows_program.windows_counter", side_effect=[(IMAGE_BASE + 32, "<Q"), None]):
+        assert program.counter(None) == (program.watcher.base + 32, "<Q")
+        assert program.counter(None) is None
+
+
+@check
+def a_missing_game_has_no_parent_to_signal():
+    """If the game has already gone, leave its parent and all other processes alone."""
+    with patch("runner.processes.process_fields", return_value=None) as read, \
+            patch("runner.processes.open") as parent, patch("runner.processes.os.kill") as send:
+        end_game(123)
+        read.assert_called_once_with(123)
+        parent.assert_not_called()
+        send.assert_not_called()
+
+
 # Sample session states inside and just beyond the live range (3 through 8).
 LIVE_SESSION, INACTIVE_SESSION = 5, 9
 
@@ -217,16 +247,19 @@ LIVE_SESSION, INACTIVE_SESSION = 5, 9
 def session_start_words():
     """The guard's session rule: a start is the countdown flag of a live session, or the manager starting or running
     a game or match. A lobby at rest is not."""
+    NO_STATE, PRE_GAME, START_GAME, IN_GAME, POST_GAME = 0, 1, 2, 3, 4
+    JOINING, MATCHMAKING, START_MATCH, IN_MATCH, POST_MATCH = 5, 6, 7, 8, 9
+    ESTABLISHED = 3  # The session state is separate from the manager state.
     assert session_start(None) is None
     assert session_start((None, None, None)) is None
-    assert session_start((1, 3, 0)) is None
-    assert session_start((1, None, None)) is None
-    assert session_start((1, INACTIVE_SESSION, 1)) is None
-    assert "countdown" in session_start((1, 3, 1))
-    for state in (2, 3, 7, 8):
-        assert session_start((state, 3, 0)), state
-    for state in (0, 1, 4, 5, 6, 9):
-        assert session_start((state, 3, 0)) is None, state
+    assert session_start((PRE_GAME, ESTABLISHED, 0)) is None
+    assert session_start((PRE_GAME, None, None)) is None
+    assert session_start((PRE_GAME, INACTIVE_SESSION, 1)) is None
+    assert "countdown" in session_start((PRE_GAME, ESTABLISHED, 1))
+    for state in (START_GAME, IN_GAME, START_MATCH, IN_MATCH):
+        assert session_start((state, ESTABLISHED, 0)), state
+    for state in (NO_STATE, PRE_GAME, POST_GAME, JOINING, MATCHMAKING, POST_MATCH):
+        assert session_start((state, ESTABLISHED, 0)) is None, state
     old = {"second": 1.0, "screen": 0xda, "what": "campaign options"}
     assert guard_words(old) == "campaign options (0xda) opened"
 
@@ -296,9 +329,7 @@ def team_bits_from_the_source():
         bit += int(width)
     assert (bits["teams_enabled"], bits["allows_no_team"], bits["allows_team_switching"]) == (0, 5, 6), bits
     assert sum(1 << b for b, _ in VARIANT_BITS) == VARIANT_BIT_MASK == 0x61
-    pause = read_file(os.path.join(ROOT, "src", "mp_pause_game.cpp"))
-    body = pause[pause.index("bool mp_pause_game_can_change_teams()"):]
-    body = body[:body.index("\n}")]
+    body = source_function("mp_pause_game.cpp", "bool mp_pause_game_can_change_teams()")
     assert re.search(
             r"\(TEST_FIELD_BIT\(variant->teams_enabled\)\s*\|\|\s*TEST_FIELD_BIT\(variant->allows_no_team\)\)\s*&&\s*"
             r"TEST_FIELD_BIT\(variant->allows_team_switching\)",
@@ -340,37 +371,32 @@ def session_player_records_in_the_consoles_layout():
         ("offsetof(c_network_game_session, local_member_index)", SESSION_OWN_MEMBER),
         ("offsetof(c_network_game_session, leader_index)", SESSION_LEADER_MEMBER),
         ("offsetof(c_window_manager, edited_variant)", EDITED_VARIANT)])
-    session = read_file(os.path.join(ROOT, "src", "network_session_host_and_peers.cpp"))
+    peers = "network_session_host_and_peers.cpp"
+    session = read_file(os.path.join(ROOT, "src", peers))
     # the leader: the pause list's end game asks whether this copy's member is the leader's, and removing the leader's
     # member makes member 0 the leader
-    leader = read_file(os.path.join(ROOT, "src", "network_session_leader_query.cpp"))
-    end_game = leader[leader.index("network_session_is_led_locally("):]
-    assert "session->local_member_index == session->leader_index" in end_game[:end_game.index("\n}")], end_game[:400]
+    leader = source_function("network_session_leader_query.cpp", "network_session_is_led_locally")
+    assert "session->local_member_index == session->leader_index" in leader, leader[:400]
     assert "if (session->leader_index == member_index)\n\t\tsession->leader_index = 0;" in session
-    asked = session[session.index("bool network_session_player_set_properties("):]
-    asked = asked[:asked.index("\n}")]
+    asked = source_function(peers, "bool network_session_player_set_properties")
     assert "memcpy(player->requested_properties, properties" in asked and "assigned_properties" not in asked, asked
-    set_ = session[session.index("bool network_session_host_set_player_properties("):]
-    set_ = set_[:set_.index("\n}")]
-    assert "memcpy(session->players[player_index].assigned_properties, properties" in set_ and \
-        "requested_properties" not in set_, set_
+    assigned = source_function(peers, "bool network_session_host_set_player_properties")
+    assert "memcpy(session->players[player_index].assigned_properties, properties" in assigned and \
+        "requested_properties" not in assigned, assigned
     # this copy's member and the host's: a copy adds its own players on
     # local_member_index, sends its leave to
     # host_member_index, and a copy that takes the session over keeps
     # host_member_index as the previous host and sets it to its own member
     assert "network_session_add_local_player(session, session->local_member_index, slot, identity);" in session
-    hosts = "src/network_session_host_and_peers.cpp"
+    hosts = "src/" + peers
     leave = named_numbers(os.path.join(ROOT, hosts))["_network_message_type_leave_session"]
     assert ("network_session_send_to_member(session, session->host_member_index, 2, %s," % leave
             in source_in_numbers(hosts))
-    took = session[session.index("void __stdcall network_session_become_host("):]
-    took = took[:took.index("\n}")]
+    took = source_function(peers, "void __stdcall network_session_become_host")
     assert "long previous_host = session->host_member_index;" in took and \
         "session->host_member_index = session->local_member_index;" in took, took
     # the slot's handicap and team go into the record the player's copy sends
-    record = read_file(os.path.join(ROOT, "src", "player_slot_state.cpp"))
-    body = record[record.index("void player_slot_get_session_record("):]
-    body = body[:body.index("\n}")]
+    body = source_function("player_slot_state.cpp", "void player_slot_get_session_record")
     assert "record->handicap = (char)controller->handicap;" in body and \
         "team = controller->team;" in body, body
     # The host tests the teams bit in the rule flags located by team_offsets_in_the_consoles_layout.
@@ -383,12 +409,10 @@ def session_player_records_in_the_consoles_layout():
     assert "properties.team = (char)player_index;" in body and "requested_team > 7" in body, body
     # the rule that ends a round with several sides: the teams with an active player are
     # counted, one a team (game_engine_count_teams_still_in_play), and fewer than two ends the round
-    engine = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
-    body = engine[engine.index("void game_engine_count_teams_still_in_play("):]
-    body = body[:body.index("\n}")]
+    engine = "game_engine_shared_rules.cpp"
+    body = source_function(engine, "void game_engine_count_teams_still_in_play")
     assert re.search(r"if \(!\(active_teams & bit\)\)\s*\{\s*active_teams \|= bit;\s*active_counted\+\+;", body), body
-    body = engine[engine.index("bool game_engine_find_last_side_in_play("):]
-    body = body[:body.index("\n}")]
+    body = source_function(engine, "bool game_engine_find_last_side_in_play")
     assert "result = active_count < 2;" in body, body
 
 
@@ -398,6 +422,7 @@ def the_row_with_the_focus_from_a_stand_in_memory():
     place on the screen (a list longer than its screen moves its data under its items), with the pool's unused entries
     left out; a button's place among the buttons; no row for an empty list or a screen without one; and nothing (no
     reading) for a focus that is on another screen or a datum the pool no longer holds."""
+    SCREEN, LIST, ITEM, BUTTON, TEXT = 0, 1, 2, 3, 6
     mem = FakeMemory()
     base, screen, lst, pool, data, bits, other = 0x1000, 0x4000, 0x5000, 0x7000, 0x8000, 0x9000, 0xb000
     window, off = next(w for w in WINDOWS if w[0] == "5.4")
@@ -414,12 +439,12 @@ def the_row_with_the_focus_from_a_stand_in_memory():
 
     assert read_focus(mem, base) is None, "a row with no screen open"
     mem.put(base + off, screen)
-    widget(screen, 0, 0, lst)
+    widget(screen, SCREEN, 0, lst)
     mem.put(screen + SCREEN_ID, 0xce)
-    widget(lst, 1, screen, items[0])
+    widget(lst, LIST, screen, items[0])
     mem.put(lst + LIST_DATA, pool)
     for i, item in enumerate(items):
-        widget(item, 2, lst, 0, items[i + 1] if i < 2 else 0)
+        widget(item, ITEM, lst, 0, items[i + 1] if i + 1 < len(items) else 0)
     # (the profiles' list has room for 0x1001 rows, the variants' for 0x1066) entries of 8 bytes, of which 3, 4, 9, 33,
     # 34 and 36 are used, below a high water index of 37 (the bit of 38 is no entry's)
     used = [3, 4, 9, 33, 34, 36]
@@ -437,7 +462,7 @@ def the_row_with_the_focus_from_a_stand_in_memory():
     row = focus(items[1])
     assert row == [window, 0xce, 5, 6], row
     # a widget inside the item (a pane's text) is that item's row too
-    widget(other, 6, items[2])
+    widget(other, TEXT, items[2])
     row = focus(other)
     assert row == [window, 0xce, 6, 6], row
     # the datum's entry used again by another datum: a list being rebuilt
@@ -450,14 +475,14 @@ def the_row_with_the_focus_from_a_stand_in_memory():
     rows = focus(lst), focus(screen), focus(0)
     assert rows == ([window, 0xce, 0, None],) * 3, rows
     # buttons: the second of two, with a text between them
-    widget(items[0], 3, screen, 0, other)
-    widget(other, 6, screen, 0, items[2])
-    widget(items[2], 3, screen)
+    widget(items[0], BUTTON, screen, 0, other)
+    widget(other, TEXT, screen, 0, items[2])
+    widget(items[2], BUTTON, screen)
     mem.put(screen + WIDGET_CHILD, items[0])
     row = focus(items[2])
     assert row == [window, 0xce, 2, 2], row
     # a focus left on a screen that is no longer the window's
-    widget(items[2], 3, 0xa000)
+    widget(items[2], BUTTON, 0xa000)
     row = focus(items[2])
     assert row is None, row
     # a window over it takes the reading
@@ -613,6 +638,12 @@ def the_finish_countdown_has_its_lines():
     began = "finish countdown: on at 2.0 s (tick 1234, 208 ticks left), "
     lines = finish_lines(rows)
     assert lines == [began + "ran out at 9.0 s (tick 1444): 7.0 s"], lines
+    # Repeated zeroes report once. After switch-off a fresh countdown can stop early.
+    again = [(12.0, {"finish": [1, 3]}), (13.0, {}), (14.0, {"finish": [0, 0]})]
+    assert finish_lines(rows[:3] + rows[2:] + again) == lines + [
+        "finish countdown: on at 12.0 s (tick None, 3 ticks left), off again at 14.0 s"]
+    assert finish_lines(rows[2:3]) == [
+        "finish countdown: on at 9.0 s (tick 1444, 0 ticks left), still on at the last reading"]
     lines = finish_lines(rows[:2])
     assert lines == [began + "still on at the last reading"], lines
 

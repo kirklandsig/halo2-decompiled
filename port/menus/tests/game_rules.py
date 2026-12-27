@@ -39,8 +39,8 @@ from runner.memory import read_word
 from runner.source_numbers import source_in_numbers
 from tests.common import check, deed, hold_places, place_read, read_file, replaced
 from tests.made_up import (
-    LIVES, RESPAWN_DELAY, ROUND_FORMAT, SUICIDE_PENALTY, TEAM_RESPAWN, TIME_LIMIT,
-    FakeMemory, PlayedGame, walking_sticks)
+    INDEPENDENTLY, IN_WAVES, LIVES, RESPAWN_DELAY, ROUND_FORMAT, SUICIDE_PENALTY, TEAM_RESPAWN, TIME_LIMIT,
+    WITH_FIRST_TEAMMATE, FakeMemory, PlayedGame, walking_sticks)
 
 
 @check
@@ -760,10 +760,22 @@ def who_may_come_back_and_when_is_held_to_the_variant():
         game.run(20)
         game.over()
         return game.seen.games[-1], game.wrongs("menu")
-    for way in (0, 1, 2):
+
+    # In a new round, a wave exactly one second away is eligible. One tick later it is too close.
+    second = int(TICKS)
+    for elapsed, wave in ((second - 1, 2), (second, 2), (second + 1, 4)):
+        game = PlayedGame(SLAYER, {TEAM_RESPAWN: IN_WAVES, RESPAWN_DELAY: 2})
+        game.round(1)
+        game.tick += elapsed
+        game.dies(0)
+        assert game.tick + game.waits[0] == game.began + wave * second, (elapsed, game.waits)
+
+    modes = (WITH_FIRST_TEAMMATE, IN_WAVES, INDEPENDENTLY)
+    assert modes == (0, 1, 2), modes
+    for way in modes:
         game, wrong = together(way)
         assert wrong == [], (way, wrong, game["deaths"])
-        for other in {0, 1, 2} - {way}:
+        for other in set(modes) - {way}:
             assert together(way, {TEAM_RESPAWN: other})[1] == ["respawn time"], (way, other)
 
     assert ("else if (!(flags & k_player_respawn_hold_flag) && !player_is_out_of_lives(player_index)) "

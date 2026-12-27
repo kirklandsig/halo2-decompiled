@@ -55,7 +55,10 @@ def alive(pid):
 def end_game(game):
     """Ask the parent link.py to end the run with SIGINT so it writes the full report.
     If another program started GAME, send SIGTERM directly to the game process."""
-    parent = (process_fields(game) or [None] * 2)[PARENT]
+    fields = process_fields(game)
+    if not fields:
+        return
+    parent = fields[PARENT]
     try:
         with open("/proc/%s/cmdline" % parent, "rb") as f:
             link = any(os.path.basename(word) == b"link.py" for word in f.read().split(b"\0"))

@@ -116,13 +116,16 @@ class Skip(Exception):
     pass
 
 
-def compile_stand_in(clang, image, text):
-    """Write and compile a 32-bit C program and return the compiler result, including diagnostics."""
-    source = written(os.path.splitext(image)[0] + ".c", text)
-    return subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, source], capture_output=True, text=True)
+def compile_stand_in(clang, image, text, defines=(), source=None):
+    """Write and compile a 32-bit C program and return the compiler result, including diagnostics.
+    DEFINES supplies (name, integer) pairs for the preprocessor."""
+    source = written(source or os.path.splitext(image)[0] + ".c", text)
+    command = [clang, "-m32", "-no-pie", "-O0", "-o", image, source]
+    command.extend("-D%s=%d" % pair for pair in defines)
+    return subprocess.run(command, capture_output=True, text=True)
 
 
-def not_built(clang, p):
+def raise_build_failure(clang, p):
     """Raise Skip if clang cannot build a minimal 32-bit program. Otherwise raise AssertionError.
     P is the failed compilation of the stand-in. The second compilation distinguishes a missing
     32-bit build environment from an error in the stand-in."""
@@ -138,7 +141,7 @@ def build_stand_in(image, text, clang="clang"):
     """Compile C text as a 32-bit stand-in and return the executable path."""
     p = compile_stand_in(clang, image, text)
     if p.returncode:
-        not_built(clang, p)
+        raise_build_failure(clang, p)
     return image
 
 

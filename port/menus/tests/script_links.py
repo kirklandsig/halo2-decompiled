@@ -8,27 +8,31 @@ import os
 import re
 
 from runner import ROOT
+from runner.screens import MAIN_MENU
 from runner.scripts import GAME_START, expected_screen, level_offsets, script_settings
 from runner.source_numbers import source_in_numbers
-from runner.step_driver import MAIN_MENU
 from tests.common import PLAY, check, presses, read_file, script_header, scripts, steps_of
 
 
 # Screen ids in the scripts' notes.
 CHOICE_DIALOG, LINK_GAMES, LOBBY, POST_GAME_STATS = 0x7, 0xd, 0xe, 0x10
+CHOOSE_PROFILE, PROFILE_NAME_KEYBOARD = 0xa, 0xa7
 SQUAD_SETTINGS, HANDICAP, SQUAD_LEADER = 0x17, 0x2d, 0xb1
 MP_PAUSE, CHANGE_TEAMS, GAME_TYPES, GAME_VARIANTS = 0xc3, 0xc6, 0xcf, 0xd0
+# Dialog ID within the choice screen.
+POST_GAME_LEAVE_DIALOG = 0x98
 
 
 def scripts_by_name():
     return dict((os.path.basename(path)[:-4], path) for path in scripts())
 
 
-def source_function(file, name):
-    """The body of the function NAME in src/FILE."""
+def source_function(file, name, missing=None):
+    """Return the body of NAME in src/FILE. Include the return type or full signature to check it too."""
     text = read_file(os.path.join(ROOT, "src", file))
-    found = re.search(r"\n[^\n;]*\b%s\([^{;]*\{(.*?)\n\}" % re.escape(name), text, re.S)
-    assert found, "%s has no function %s" % (file, name)
+    signature = re.escape(name) + (r"\s*" if name.endswith(")") else r"\([^{;]*")
+    found = re.search(r"\n[^\n;]*\b%s\{(.*?)\n\}" % signature, text, re.S)
+    assert found, missing or "%s has no function %s" % (file, name)
     return found.group(1)
 
 
@@ -112,7 +116,8 @@ def third_joins_first(second, third):
 def second_pad_signs_in(path, before):
     """The second gamepad of PATH's copy signs in, with a new profile, before that second."""
     signs = [step["time"] for step in presses(steps_of(path))
-             if step.get("pad", 1) == 2 and expected_screen(step["note"]) in (0xa, 0xa7)]
+             if step.get("pad", 1) == 2
+             and expected_screen(step["note"]) in (CHOOSE_PROFILE, PROFILE_NAME_KEYBOARD)]
     assert len(signs) == 2 and max(signs) < before, (path, signs, before)
 
 
@@ -268,10 +273,18 @@ def leader_with_two_players_stays(second, joined, quits, ends, back):
     assert len(first) == 1 and back < steps[3][0] < first[0], (back, steps, first)
 
 
+def check_host_start(host, guest):
+    """Check for one start at least a minute after the guest's only join."""
+    join = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
+    start = menu_seconds(host, LOBBY, "a-button", "start entry")
+    assert len(join) == 1 and len(start) == 1 and start[0] >= join[0] + 60, (join, start)
+
+
 def guest_with_two_players_goes_on(host, guest):
     """The guest's second gamepad signs in before the join; the host starts 60 s after the join at least, and quits. The
     guest's second player opens the pause screen 40 s after that at least and leaves the game; the first plays on, and
     its B on the post-game statistics comes 60 s later at least."""
+    # Check the second pad between the join and start checks so a missed sign-in is reported first.
     joins = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
     assert len(joins) == 1, joins
     second_pad_signs_in(guest, joins[0])
@@ -427,13 +440,13 @@ def second_games_from_one_lobby():
     source = source_in_numbers("src/postgame_statistics.cpp")
     m = re.search(r"\nbool c_postgame_statistics_screen::handle_back\(.*?\n\{(.*?)\n\}", source, re.S)
     returns = (r"else if \(is_leader\)\s*\{\s*session_party_return_to_lobby\(\);\s*\}\s*"
-               r"else\s*\{\s*dialog_choice_show\(3, %d," % 0x98)
+               r"else\s*\{\s*dialog_choice_show\(3, %d," % POST_GAME_LEAVE_DIALOG)
     assert (m and "bool is_leader = network_session_manager_is_leader();" in m.group(1)
             and re.search(returns, m.group(1))), "the post-game statistics' B is not the leader's way back alone"
-    source = read_file(os.path.join(ROOT, "src", "session_lobby.cpp"))
-    m = re.search(r"\nvoid session_party_return_to_lobby\(void\)\s*\{(.*?)\n\}", source, re.S)
-    assert (m and re.search(r"if \(network_session_manager_is_leader\(\)\)\s*network_session_manager_return_to_lobby\(\);",
-                            m.group(1))), "the way back to the lobby is not the leader's"
+    wrong = "the way back to the lobby is not the leader's"
+    body = source_function("session_lobby.cpp", "void session_party_return_to_lobby(void)", wrong)
+    assert re.search(r"if \(network_session_manager_is_leader\(\)\)\s*network_session_manager_return_to_lobby\(\);",
+                     body), wrong
 
     def again(path):
         """The seconds of (the A on the lobby after the mark, the ends, the post-game Bs) of a host's two games."""
@@ -455,9 +468,7 @@ def second_games_from_one_lobby():
     leaves = in_game_seconds(split, LOBBY, "b-button")
     assert len(leaves) == 1 and leaves[0] > backs[1], (leaves, backs)
 
-    join = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
-    start = menu_seconds(host, LOBBY, "a-button", "start entry")
-    assert len(join) == 1 and len(start) == 1 and start[0] >= join[0] + 60, (join, start)
+    check_host_start(host, guest)
     second, ends, backs = again(host)
     assert not menu_seconds(guest, LOBBY, "a-button") and not in_game_seconds(guest, LOBBY, "a-button"), \
         "the guest takes the lobby's start entry"
@@ -492,7 +503,7 @@ def a_new_hosts_second_game_keeps_its_order():
         paths, ("game-link-rehost-host", "game-link-rehost-guest", "game-link-rehost-third"))
     second_join, joins = third_joins_first(second, third)
     pads = [s["time"] for s in presses(steps_of(second)) if s.get("pad", 1) == 2 and s["time"] is not None
-            and s["time"] < second_join and expected_screen(s["note"]) == 0xa7]
+            and s["time"] < second_join and expected_screen(s["note"]) == PROFILE_NAME_KEYBOARD]
     assert len(pads) == 1, pads
     start = menu_seconds(host, LOBBY, "a-button", "start entry")
     assert len(start) == 1 and start[0] >= second_join + 60, (start, joins)
@@ -529,33 +540,21 @@ def a_new_hosts_second_game_keeps_its_order():
     assert len(last) == 1 and last[0] >= leaves[second][0] + 25, (last, leaves)
 
 
-@check
-def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
-    """Checks the scripts in which a guest joins or the leader changes the game type between games in the same lobby.
-    In game-link-back-host and game-link-back-guest the host starts alone at least 600 s into the run to allow
-    for startup map copies. The guest joins on the run's clock, at least 30 s after the host returns to the lobby
-    and 30 s before the second start, even if the first level starts 10 to 90 s after A. The guest closes one
-    quit dialog and opens the next at least 40 s later to take its first choice. The host's second B on the
-    statistics comes at least 60 s after the guest's quit, counting the guest's time from the host's second A.
-    The leader allows at least 90 s from End Game to B on the statistics. The finish countdown takes up to 60 s
-    on the run's clock.
-
-    In game-split-screen-type and game-link-type-host and -guest, the leader returns from the first statistics
-    screen, takes the lobby's second entry, chooses a game type and variant, then starts again. Both lobby
-    entries belong to the leader (handle_lobby_choice). Each copy opens Change Teams (0xc6) only in the second
-    game. It appears fourth on the pause menu only when mp_pause_game_can_change_teams allows it."""
-    paths = scripts_by_name()
-    source = read_file(os.path.join(ROOT, "src", "network_session_screens.cpp"))
-    m = re.search(r"\nvoid c_session_lobby_screen::handle_lobby_choice\(.*?\n\{(.*?)\n\}", source, re.S)
-    assert m and re.search(r"signed_in\) &&\s+network_session_manager_is_leader\(\)\)",
-                           m.group(1)), "the lobby's entries are not the leader's"
+def check_lobby_rules():
+    """Check who may choose lobby entries and when Change Teams appears fourth on the pause menu."""
+    wrong = "the lobby's entries are not the leader's"
+    body = source_function("network_session_screens.cpp", "void c_session_lobby_screen::handle_lobby_choice", wrong)
+    assert re.search(r"signed_in\) &&\s+network_session_manager_is_leader\(\)\)",
+                     body), wrong
     source = source_in_numbers("src/mp_pause_game.cpp")
     m = re.search(r"\nc_mp_pause_game_list::c_mp_pause_game_list\(.*?\n\{(.*?)\n\}", source, re.S)
     items = re.findall(r"\.item = (\d+);", m.group(1))
     assert items == ["0", "1", "2", "3", "4", "5"] and re.search(
         r"if \(mp_pause_game_can_change_teams\(\)\)\s*\{[^}]*\.item = 3;", m.group(1)), items
 
-    host, guest = loopback_group(paths, ("game-link-back-host", "game-link-back-guest"))
+
+def check_guest_arrival(host, guest):
+    """Check the guest joins between the host's two games and leaves before the host returns again."""
     first = menu_seconds(host, LOBBY, "a-button", "start entry")
     join = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
     back = in_game_seconds(host, POST_GAME_STATS, "b-button")
@@ -574,30 +573,31 @@ def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
     assert [what for _, what, _ in mine] == ["closes"] and again[0] + 40 <= mine[0][0], (mine, again)
     assert mine[0][2] <= again[0] + dialogs[1][2] - 40, (mine, dialogs)
 
-    pair = loopback_group(paths, ("game-link-type-host", "game-link-type-guest"))
-    assert "game-split-screen-type" in paths, "game-split-screen-type.txt is not a script here"
-    for path in (paths["game-split-screen-type"], pair[0]):
-        steps = [(at, button, screen) for at, _, button, screen, _ in game_steps(path)]
-        back = in_game_seconds(path, POST_GAME_STATS, "b-button")
-        way = [(b, screen) for at, b, screen in steps if back[0] < at]
-        expected = [
-            ("dpad-right", LOBBY), ("a-button", LOBBY),
-            ("dpad-down", SQUAD_SETTINGS), ("a-button", SQUAD_SETTINGS),
-            ("dpad-up", GAME_TYPES), ("dpad-up", GAME_TYPES), ("dpad-up", GAME_TYPES),
-            ("a-button", GAME_TYPES), ("a-button", GAME_VARIANTS),
-            ("dpad-left", LOBBY), ("a-button", LOBBY)]
-        assert way[:len(expected)] == expected, (path, way[:len(expected)])
-        again = [at for at, b, screen in steps if screen == LOBBY and b == "a-button"][-1]
-        teams = in_game_seconds(path, MP_PAUSE, "a-button", "change teams")
-        pages = in_game_seconds(path, CHANGE_TEAMS, "b-button")
-        ends = in_game_seconds(path, CHOICE_DIALOG, "a-button", "ends the")
-        assert len(teams) == 1 and len(pages) == 1 and len(ends) == 2, (path, teams, pages, ends)
-        assert again + 70 <= teams[0] < pages[0] < ends[1], (path, again, teams, ends)
-        assert ends[0] + 90 <= back[0] and ends[1] + 90 <= back[1], (path, ends, back)
-    host, guest = pair
-    join = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
-    first = menu_seconds(host, LOBBY, "a-button", "start entry")
-    assert len(join) == 1 and len(first) == 1 and first[0] >= join[0] + 60, (join, first)
+
+def check_leader_changes_type(path):
+    """Check the leader selects a new type and variant, then opens Change Teams in the second game."""
+    steps = [(at, button, screen) for at, _, button, screen, _ in game_steps(path)]
+    back = in_game_seconds(path, POST_GAME_STATS, "b-button")
+    way = [(b, screen) for at, b, screen in steps if back[0] < at]
+    expected = [
+        ("dpad-right", LOBBY), ("a-button", LOBBY),
+        ("dpad-down", SQUAD_SETTINGS), ("a-button", SQUAD_SETTINGS),
+        ("dpad-up", GAME_TYPES), ("dpad-up", GAME_TYPES), ("dpad-up", GAME_TYPES),
+        ("a-button", GAME_TYPES), ("a-button", GAME_VARIANTS),
+        ("dpad-left", LOBBY), ("a-button", LOBBY)]
+    assert way[:len(expected)] == expected, (path, way[:len(expected)])
+    again = [at for at, b, screen in steps if screen == LOBBY and b == "a-button"][-1]
+    teams = in_game_seconds(path, MP_PAUSE, "a-button", "change teams")
+    pages = in_game_seconds(path, CHANGE_TEAMS, "b-button")
+    ends = in_game_seconds(path, CHOICE_DIALOG, "a-button", "ends the")
+    assert len(teams) == 1 and len(pages) == 1 and len(ends) == 2, (path, teams, pages, ends)
+    assert again + 70 <= teams[0] < pages[0] < ends[1], (path, again, teams, ends)
+    assert ends[0] + 90 <= back[0] and ends[1] + 90 <= back[1], (path, ends, back)
+
+
+def check_guest_response(host, guest):
+    """Check the guest waits through the first game, changes teams in the second and leaves first."""
+    check_host_start(host, guest)
     again = in_game_seconds(host, LOBBY, "a-button", "start entry")
     teams = in_game_seconds(guest, MP_PAUSE, "a-button", "change teams")
     pages = in_game_seconds(guest, CHANGE_TEAMS, "b-button")
@@ -610,6 +610,31 @@ def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
     back = in_game_seconds(host, POST_GAME_STATS, "b-button")
     assert len(stats) == 1 and stats[0] >= ends[1] + 90, (stats, ends)
     assert len(leaves) == 1 and back[1] >= leaves[0] + 10, (leaves, back)
+
+
+@check
+def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
+    """Checks the scripts in which a guest joins or the leader changes the game type between games in the same lobby.
+    In game-link-back-host and game-link-back-guest the host starts alone at least 600 s into the run to allow
+    for startup map copies. The guest joins on the run's clock, at least 30 s after the host returns to the lobby
+    and 30 s before the second start, even if the first level starts 10 to 90 s after A. The guest closes one
+    quit dialog and opens the next at least 40 s later to take its first choice. The host's second B on the
+    statistics comes at least 60 s after the guest's quit, counting the guest's time from the host's second A.
+    The leader allows at least 90 s from End Game to B on the statistics. The finish countdown takes up to 60 s
+    on the run's clock.
+
+    In game-split-screen-type and game-link-type-host and -guest, the leader returns from the first statistics
+    screen, takes the lobby's second entry, chooses a game type and variant, then starts again. Both lobby
+    entries belong to the leader (handle_lobby_choice). Each copy opens Change Teams (0xc6) only in the second
+    game. It appears fourth on the pause menu only when mp_pause_game_can_change_teams allows it."""
+    paths = scripts_by_name()
+    check_lobby_rules()
+    check_guest_arrival(*loopback_group(paths, ("game-link-back-host", "game-link-back-guest")))
+    host, guest = loopback_group(paths, ("game-link-type-host", "game-link-type-guest"))
+    assert "game-split-screen-type" in paths, "game-split-screen-type.txt is not a script here"
+    check_leader_changes_type(paths["game-split-screen-type"])
+    check_leader_changes_type(host)
+    check_guest_response(host, guest)
 
 
 def guest_leave_time(steps):

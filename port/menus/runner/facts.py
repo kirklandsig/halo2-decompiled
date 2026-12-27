@@ -213,23 +213,24 @@ def finish_lines(facts):
     """Report when each finish countdown starts and whether it reaches zero,
     switches off early or is still running at the last reading."""
     out, on = [], None
+    reported_zero = False
     for at, f in facts:
         finish = f.get("finish")
         if finish is None:
             continue
         if finish[0] and on is None:
             on = (at, f.get("tick"), finish[1])
-        elif finish[0] and finish[1] == 0 and on is not None and len(on) == 3:
+            reported_zero = False
+        elif finish[0] and finish[1] == 0 and not reported_zero:
             out.append("finish countdown: on at %.1f s (tick %s, %d ticks left), ran out at %.1f s (tick %s): "
                        "%.1f s" % (on[0], on[1], on[2], at, f.get("tick"), at - on[0]))
-            # A fourth field marks a countdown already reported at zero.
-            on = on + (at,)
+            reported_zero = True
         elif not finish[0]:
-            if on is not None and len(on) == 3:
+            if on is not None and not reported_zero:
                 out.append("finish countdown: on at %.1f s (tick %s, %d ticks left), off again at %.1f s" % (
                     on[0], on[1], on[2], at))
             on = None
-    if on is not None and len(on) == 3:
+    if on is not None and not reported_zero:
         out.append("finish countdown: on at %.1f s (tick %s, %d ticks left), still on at the last reading" % on)
     return out
 

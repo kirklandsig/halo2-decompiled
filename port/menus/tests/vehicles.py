@@ -23,7 +23,7 @@ from runner.facts import TAGS
 from runner.screens import POOL_DATA
 from runner.source_numbers import source_in_numbers
 from tests.common import check, place_read, read_file, replaced
-from tests.made_up import PlayedGame, walking_sticks
+from tests.made_up import PlayedGame, advance_steps, walking_sticks
 from tests.things_carried import failed_measurement_names
 
 BOARD_HOLD_TICKS = 15
@@ -141,11 +141,9 @@ class MadeUpRoad:
                 self.step(tick)
                 self.probe.control = lambda pad=None: (
                     1, math.pi if self.me[0] > self.car[0] and abs(self.car[0]) < 5 else 0.0, 0.0)
-                if wait():
-                    try:
-                        wait = next(steps)
-                    except StopIteration:
-                        break
+                wait = advance_steps(steps, wait)
+                if wait is None:
+                    break
         return self.probe.results, tick
 
 
@@ -229,7 +227,7 @@ class BoardingTrial:
         """Run the boarding search and check that it respects the try limit and ignores the vehicle downstairs."""
         probe = Probe(None, lambda name: None, lambda mem: None)
         probe.pad_line, probe.control = self.handle_input, lambda pad=None: (1, self.yaw, 0.0)
-        probe.tick, probe.now, wait, sits = 0, 0.0, lambda: True, None
+        probe.tick, probe.now, wait, drives = 0, 0.0, lambda: True, None
         with replaced(Vehicle=BoardingTrial.vehicle_at, is_there=lambda level, index: True,
                       sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
                       carries_something=lambda got, player: False, seat_of=lambda level, unit: self.sits,
@@ -240,15 +238,13 @@ class BoardingTrial:
                 probe.tick = self.tick = tick
                 probe.now = tick / TICKS
                 self.move_player()
-                if wait():
-                    try:
-                        wait = next(steps)
-                    except StopIteration:
-                        sits = way.drives()
-                        break
-        assert (sits == (self.driver_side is not None) and self.tries <= 8 and self.nearest_below > 4
+                wait = advance_steps(steps, wait)
+                if wait is None:
+                    drives = way.drives()
+                    break
+        assert (drives == (self.driver_side is not None) and self.tries <= 8 and self.nearest_below > 4
                 and (total or not self.passenger_boardings)), (
-                    self.low, total, self.driver_side, tick, vars(self), sits)
+                    self.low, total, self.driver_side, tick, vars(self), drives)
 
 
 @check

@@ -146,17 +146,21 @@ class WindowsProgram:
                 return self.watcher.pid
         return None
 
+    def runtime_address(self, linked):
+        """Translate a link address using the base where Wine loaded the image."""
+        return self.watcher.base + (linked - image.IMAGE_BASE)
+
     def address(self, name):
         """A global's address in the running program, or None."""
         if self.rows is None:
             self.rows = image.read_map(self.map_file)[0]
         at = image.symbol_address(self.rows, name)
-        return None if at is None else at + self.watcher.base - image.IMAGE_BASE
+        return None if at is None else self.runtime_address(at)
 
     def counter(self, folder):
         """Return the frame counter's runtime address and struct format, or None if the map gives no counter."""
         got = windows_counter(self.map_file, folder)
-        return got and (got[0] + self.watcher.base - image.IMAGE_BASE, got[1])
+        return got and (self.runtime_address(got[0]), got[1])
 
     def started(self, game):
         return self.reader.started

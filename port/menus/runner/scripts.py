@@ -92,8 +92,7 @@ def expected_row(note):
 
 def read_steps(play, path):
     """A script's steps, each with its gamepad (1 to 4), and its problems, as port/play's reader (PLAY) gives them."""
-    steps, problems = play.read_script(path)
-    return [dict(s) for s in steps], list(problems)
+    return play.read_script(path)
 
 
 LEVEL_LINE_RE = re.compile(r"^\s*(?P<time>level\d*|\+?[0-9.]+[rt]?)\s+(?:pad\s+\d+\s+)?\S+")
