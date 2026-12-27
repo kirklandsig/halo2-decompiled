@@ -16,10 +16,10 @@ enum { k_aim_tracking_only = 4 };
 
 #ifdef PORT_MOUSE_LOOK
 /* True for a local player using the mouse. */
-bool port_mouse_aims(long player_index);
+bool __fastcall port_mouse_aims(long player_index);
 
 /* Add the mouse turn in radians unless the game is paused or a script holds the view still. */
-void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta);
+void __fastcall port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta);
 #else
 inline bool port_mouse_aims(long player_index) { return false; }
 inline void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta) {}

@@ -9,7 +9,7 @@
 #include "network_session_records.h"
 #include <string.h>
 
-bool transport_security_resolve_address(const s_network_address_and_port *address, long local, long *index_out,
+bool __fastcall transport_security_resolve_address(const s_network_address_and_port *address, long local, long *index_out,
 	XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out);
 
 /* Tells whether the address belongs to the machine in the request. A machine asks for itself alone. */
