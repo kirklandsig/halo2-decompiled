@@ -179,6 +179,18 @@ static inline __attribute__((always_inline)) float port_plane_down(struct port_p
 	return (d20 * s->dx01 - s->dx20 * d01) * s->inverse;
 }
 
+/* Shift all three corners so that integer coordinates mark pixel centres. */
+static inline __attribute__((always_inline)) void port_plane_corners(struct port_triangle const *triangle,
+	float x[3], float y[3])
+{
+	int i;
+	for (i = 0; i < 3; i++)
+	{
+		x[i] = triangle->x[i] - 0.5f;
+		y[i] = triangle->y[i] - 0.5f;
+	}
+}
+
 /* Compute the change per pixel in x and y for each texture coordinate.
    Both arrays are indexed by stage, then coordinate. */
 static __attribute__((noinline)) void port_texture_planes_one(struct port_triangle const *triangle,
@@ -186,12 +198,8 @@ static __attribute__((noinline)) void port_texture_planes_one(struct port_triang
 {
 	struct port_plane_sides s;
 	float x[3], y[3];
-	int i, c;
-	for (i = 0; i < 3; i++)
-	{
-		x[i] = triangle->x[i] - 0.5f;
-		y[i] = triangle->y[i] - 0.5f;
-	}
+	int c;
+	port_plane_corners(triangle, x, y);
 	s = port_plane_sides_of(x, y);
 	/* the parts from 4 on: four stages of four coordinates (port_part) */
 	for (c = 4; c < PORT_PIXEL_FOG_PART; c++)
@@ -221,8 +229,8 @@ static inline int port_setup_any(port_ivec v)
 static inline __attribute__((always_inline)) int port_texture_planes_four(struct port_triangle const *triangle,
 	float dtdx[4][4], float dtdy[4][4])
 {
-	float const x[3] = { triangle->x[0] - 0.5f, triangle->x[1] - 0.5f, triangle->x[2] - 0.5f };
-	float const y[3] = { triangle->y[0] - 0.5f, triangle->y[1] - 0.5f, triangle->y[2] - 0.5f };
+	float x[3], y[3];
+	port_plane_corners(triangle, x, y);
 	struct port_plane_sides const s = port_plane_sides_of(x, y);
 	port_vec vdx01 = port_vsplat(s.dx01), vdy01 = port_vsplat(s.dy01);
 	port_vec vdx20 = port_vsplat(s.dx20), vdy20 = port_vsplat(s.dy20);
@@ -270,7 +278,7 @@ void port_triangle_texture_planes(struct port_triangle const *triangle, float dt
 }
 
 /* Store the value at corner 0, its changes per pixel in x and y, then
-   corner 0's x and y. The two callers supply 1/w and window z respectively. */
+   corner 0's x and y. The values are either 1/w or window z. */
 static inline __attribute__((always_inline)) void port_depth_plane(float const x[3], float const y[3], float const d[3],
 	float plane[5])
 {
@@ -288,34 +296,25 @@ void port_triangle_depth_plane(struct port_triangle const *triangle, float plane
 {
 	float x[3], y[3], d[3];
 	int i;
+	port_plane_corners(triangle, x, y);
 	for (i = 0; i < 3; i++)
-	{
-		x[i] = triangle->x[i] - 0.5f;
-		y[i] = triangle->y[i] - 0.5f;
 		d[i] = 1.0f / triangle->w[i];
-	}
 	port_depth_plane(x, y, d, plane);
 }
 
 /* Builds the depth plane from window z at each corner and applies the depth offset if enabled. */
 void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pixel_state const *pixel, float plane[5])
 {
-	float x[3], y[3], d[3];
-	int i;
-	for (i = 0; i < 3; i++)
-	{
-		x[i] = triangle->x[i] - 0.5f;
-		y[i] = triangle->y[i] - 0.5f;
-		d[i] = triangle->z[i];
-	}
-	port_depth_plane(x, y, d, plane);
+	float x[3], y[3];
+	port_plane_corners(triangle, x, y);
+	port_depth_plane(x, y, triangle->z, plane);
 	/* the depth offset, once for the whole triangle */
 	if (pixel->depth_offset)
 		plane[0] += pixel->depth_offset_units + pixel->depth_offset_slope * fmaxf(fabsf(plane[1]), fabsf(plane[2]));
 }
 
-/* Build the planes for per-pixel level of detail. Return 0 if none are
-   needed, otherwise 1. This is the plain form.
+/* Set the stage masks and decide whether to divide by w.
+   Return 0 if no stage needs a plane. In that case through_w is unused.
 
    stages marks active stages with perspective interpolation, excluding
    cube and dot-product lookups. needs marks the coordinates those lookups
@@ -324,38 +323,44 @@ void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pix
    q holds the plane of 1/w and p the planes of each coordinate divided
    by w. Use 1 in place of 1/w if any corner has w <= 0 or NaN, except
    when depth itself uses w. */
+static inline __attribute__((always_inline)) int port_prepare_planes(struct port_triangle const *triangle,
+	struct port_pixel_state const *state, struct port_lod_planes *planes, unsigned spreads, int *through_w)
+{
+	DWORD stage, reads = 0, stages = 0, needs;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (state->samplers[stage].on)
+			reads |= 1u << stage;
+	needs = port_pixel_lookup_needs(state->texture_modes, reads);
+	if (port_triangle_perspective(triangle))
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if ((reads & (1u << stage)) && !port_pixel_mode_looks_up(state->texture_modes[stage]))
+				stages |= 1u << stage;
+	stages |= spreads;
+	needs |= spreads;
+	planes->stages = stages;
+	planes->needs = needs;
+	if (!stages && !needs)
+		return 0;
+	*through_w = state->depth == 2 || (triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
+	return 1;
+}
+
+/* Build the planes one coordinate at a time. Return 0 if none are needed. */
 static __attribute__((noinline)) int port_lod_planes_one(struct port_triangle const *triangle,
 	struct port_pixel_state const *state, struct port_lod_planes *planes, unsigned spreads)
 {
 	struct port_plane_sides s;
 	float x[3], y[3], d[3];
-	DWORD stage, reads = 0;
+	DWORD stage;
 	int i, k, through_w;
-	planes->stages = 0;
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		if (state->samplers[stage].on)
-			reads |= 1u << stage;
-	planes->needs = port_pixel_lookup_needs(state->texture_modes, reads);
-	if (port_triangle_perspective(triangle))
-		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-			if ((reads & (1u << stage)) && !port_pixel_mode_looks_up(state->texture_modes[stage]))
-				planes->stages |= 1u << stage;
-	/* (several reads need the level, their count and their step at each pixel,
-	   on any triangle) */
-	planes->stages |= spreads;
-	planes->needs |= spreads;
-	if (!planes->stages && !planes->needs)
+	if (!port_prepare_planes(triangle, state, planes, spreads, &through_w))
 		return 0;
-	through_w = state->depth == 2 || (triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
-	if (through_w)
-		port_triangle_depth_plane(triangle, planes->q);
+	port_plane_corners(triangle, x, y);
 	for (i = 0; i < 3; i++)
-	{
-		x[i] = triangle->x[i] - 0.5f;
-		y[i] = triangle->y[i] - 0.5f;
 		d[i] = through_w ? 1.0f / triangle->w[i] : 1.0f;
-	}
-	if (!through_w)
+	if (through_w)
+		port_depth_plane(x, y, d, planes->q);
+	else
 	{
 		planes->q[0] = 1.0f;
 		planes->q[1] = planes->q[2] = 0.0f;
@@ -385,26 +390,15 @@ static __attribute__((noinline)) int port_lod_planes_one(struct port_triangle co
 static inline __attribute__((always_inline)) int port_lod_planes_four(struct port_triangle const *triangle,
 	struct port_pixel_state const *state, struct port_lod_planes *planes, unsigned spreads)
 {
-	DWORD stage, reads = 0, stages = 0, needs;
+	DWORD stage, stages, needs;
 	int through_w;
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		if (state->samplers[stage].on)
-			reads |= 1u << stage;
-	needs = port_pixel_lookup_needs(state->texture_modes, reads);
-	if (port_triangle_perspective(triangle))
-		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-			if ((reads & (1u << stage)) && !port_pixel_mode_looks_up(state->texture_modes[stage]))
-				stages |= 1u << stage;
-	stages |= spreads;
-	needs |= spreads;
-	planes->stages = stages;
-	planes->needs = needs;
-	if (!stages && !needs)
+	if (!port_prepare_planes(triangle, state, planes, spreads, &through_w))
 		return 0;
-	through_w = state->depth == 2 || (triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
+	stages = planes->stages;
+	needs = planes->needs;
 	{
-		float const x[3] = { triangle->x[0] - 0.5f, triangle->x[1] - 0.5f, triangle->x[2] - 0.5f };
-		float const y[3] = { triangle->y[0] - 0.5f, triangle->y[1] - 0.5f, triangle->y[2] - 0.5f };
+		float x[3], y[3];
+		port_plane_corners(triangle, x, y);
 		struct port_plane_sides const s = port_plane_sides_of(x, y);
 		port_vec vdx01 = port_vsplat(s.dx01), vdy01 = port_vsplat(s.dy01);
 		port_vec vdx20 = port_vsplat(s.dx20), vdy20 = port_vsplat(s.dy20);

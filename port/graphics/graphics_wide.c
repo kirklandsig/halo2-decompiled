@@ -247,7 +247,7 @@ __attribute__((noinline, target("avx2"))) static void port_wide_block_fill_eight
 	if (kind == PORT_TEXEL_DXT1)
 		bytes[2] = bytes[3] = 0;
 	p->kinds[place] = (unsigned char)kind;
-	port_wide_colors_of(&parts, bytes[kind == PORT_TEXEL_DXT1 ? 0 : 2], kind == PORT_TEXEL_DXT1 ? 1 : 2);
+	port_wide_colors_of(&parts, bytes[kind == PORT_TEXEL_DXT1 ? 0 : 2], kind);
 	bits = bytes[kind == PORT_TEXEL_DXT1 ? 1 : 3];
 	colors = _mm256_broadcast_ps((__m128 const *)(void const *)parts.colors);
 	/* Each half of bits holds eight two-bit indices into the four colours. */
@@ -736,7 +736,7 @@ static int port_wide_edges_of(struct port_plan_level const *l, int volume)
 	DWORD all = ~(DWORD)0;
 	if (l->s.address_u == 2 || (l->s.address_u == 1 && l->wrap_u == all) ||
 		l->s.address_v == 2 || (l->s.address_v == 1 && l->wrap_v == all) ||
-		(volume && (l->s.address_w == 2 || (l->s.address_w == 1 && l->wide_b[3] == -1))))
+		(volume && (l->s.address_w == 2 || (l->s.address_w == 1 && l->limits_and_wrap_w[3] == -1))))
 		return 4;
 	return (l->s.address_u == 4 ? 1 : 0) | (l->s.address_v == 4 ? 2 : 0) | (volume && l->s.address_w == 4 ? 8 : 0);
 }
@@ -894,8 +894,9 @@ static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_
 		t->fed |= t->grey == 4 ? 1 : 8;
 	port_wide_fetches_of(t, s, mode, borders);
 	t->apart = (t->fast || t->cube_fast) && !t->fetch;
-	t->rows_words = (mode != 1 && mode != 6 && mode != 9) || t->level[0].read != PORT_PLAN_READ_ROWS || (t->edges & 4) ? 0 :
-		s->kind == PORT_TEXEL_ARGB8888 ? 1 : s->kind == PORT_TEXEL_XRGB8888 ? 2 : 0;
+	t->rows_words = (mode != 1 && mode != 6 && mode != 9) || t->level[0].read != PORT_PLAN_READ_ROWS || (t->edges & 4) ?
+		PORT_ROWS_NONE : s->kind == PORT_TEXEL_ARGB8888 ? PORT_ROWS_ALPHA :
+		s->kind == PORT_TEXEL_XRGB8888 ? PORT_ROWS_OPAQUE : PORT_ROWS_NONE;
 	t->own = port_wide_own(t);
 	t->flat = port_wide_flat_of(t, s, mode);
 	return port_wide_reads(t) || t->shadow;
@@ -1200,7 +1201,7 @@ static int port_even_texel(struct port_wide_even *e, struct port_plan_texture co
 	int x, int y)
 {
 	struct port_plan_level const *l = &t->level[0];
-	int const hold = l->wrap_v == ~(DWORD)0, last = l->wide_b[1];
+	int const hold = l->wrap_v == ~(DWORD)0, last = l->limits_and_wrap_w[1];
 	int j;
 	for (j = 0; j < e->texels; j++)
 		if (e->texel[j].bits == bits && e->texel[j].x == x && e->texel[j].y == y && e->texel[j].pitch == pitch &&

@@ -190,13 +190,19 @@ static void port_plan_stage_of(struct port_plan_stage *st, D3DPIXELSHADERDEF con
 	port_plan_writes_of(st, rgb_out, color, alpha);
 }
 
+/* The final combiner has its own constants in place of the stage's C0 and C1. */
+static inline __attribute__((always_inline)) unsigned port_plan_final_slot(unsigned reg)
+{
+	return reg == PORT_REG_C0 ? PORT_PLAN_FINAL_C0 : reg == PORT_REG_C1 ? PORT_PLAN_FINAL_C1 : reg;
+}
+
 /* one of the final combiner's inputs, from its byte */
 static void port_plan_final_of(struct port_plan_final_input *in, unsigned byte)
 {
 	unsigned reg = byte & 15, alpha = (byte >> 4) & 1;
 	in->alpha = (unsigned char)alpha;
 	in->invert = (unsigned char)((byte >> 5) & 1);
-	in->slot = (unsigned char)(reg == PORT_REG_C0 ? PORT_PLAN_FINAL_C0 : reg == PORT_REG_C1 ? PORT_PLAN_FINAL_C1 : reg);
+	in->slot = (unsigned char)port_plan_final_slot(reg);
 	in->kind = reg == PORT_REG_V1R0 ? (alpha ? PORT_PLAN_FINAL_ZERO : PORT_PLAN_FINAL_SUM) :
 		reg == PORT_REG_EF ? (alpha ? PORT_PLAN_FINAL_ZERO : PORT_PLAN_FINAL_EF) : PORT_PLAN_FINAL_SLOT;
 }
@@ -337,14 +343,6 @@ static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec cons
 		plan->span_abc[k] = port_vsplat(plan->abc_known ? plan->abc_value[k] : 0.0f);
 }
 
-/* a colour word as a vector */
-port_vec port_plan_color(DWORD word)
-{
-	float parts[4];
-	port_word_color(word, parts);
-	return port_vload(parts);
-}
-
 /* the program's constants, and what is made of them alone. Each band copies them
    into its slots when it starts on the draw (port_pixel_plan_band) */
 static void port_plan_constants_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
@@ -403,7 +401,7 @@ void port_plan_program_of(struct port_pixel_plan *plan, struct port_pixel_state 
 	port_plan_final_of(&plan->final[3], (def->PSFinalCombinerInputsABCD >> 16) & 0xff);
 	port_plan_final_of(&plan->final[4], (def->PSFinalCombinerInputsABCD >> 8) & 0xff);
 	port_plan_final_of(&plan->final[5], def->PSFinalCombinerInputsABCD & 0xff);
-	plan->g_slot = (g & 15) == PORT_REG_C0 ? PORT_PLAN_FINAL_C0 : (g & 15) == PORT_REG_C1 ? PORT_PLAN_FINAL_C1 : g & 15;
+	plan->g_slot = port_plan_final_slot(g & 15);
 	plan->g_lane = (g >> 4) & 1 ? 3 : 2;
 	plan->g_invert = (g >> 5) & 1;
 	plan->v1_invert = (flags & 0x40) != 0;
@@ -417,6 +415,14 @@ void port_plan_program_of(struct port_pixel_plan *plan, struct port_pixel_state 
 }
 
 /* ---- one pixel ---- */
+
+/* Choose CD by the high or low bit of R0's alpha byte as the stage found it.
+   The plan can use the faster rounding in port_plan_whole_of. */
+static inline __attribute__((always_inline)) int port_plan_selects_cd(struct port_pixel_plan const *plan, float alpha)
+{
+	unsigned byte = (unsigned)port_plan_whole_of(plan, port_clamp(alpha, 0.0f, 1.0f) * 255.0f);
+	return plan->mux_msb ? (byte & 0x80) != 0 : (byte & 1) != 0;
+}
 
 static inline __attribute__((always_inline)) void port_plan_stage_run(struct port_pixel_plan const *plan,
 	struct port_plan_stage const *st, port_vec *r)
@@ -434,10 +440,7 @@ static inline __attribute__((always_inline)) void port_plan_stage_run(struct por
 		sum = ab + cd;
 		if (st->muxes)
 		{
-			/* R0's alpha chooses (as the stage found it): its top bit or
-			   its low bit */
-			unsigned r0a = (unsigned)port_plan_whole_of(plan, port_clamp(r[PORT_REG_R0][3], 0.0f, 1.0f) * 255.0f);
-			int choose_cd = plan->mux_msb ? (r0a & 0x80) != 0 : (r0a & 1) != 0;
+			int choose_cd = port_plan_selects_cd(plan, r[PORT_REG_R0][3]);
 			sum = port_vselect(st->mux, choose_cd ? cd : ab, sum);
 		}
 		sum = port_vclamp((sum - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
@@ -565,13 +568,7 @@ void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, uns
 		b->span_in[3 + stage][lane] = t[PORT_REG_T0 + stage];
 	state->counts->shaded++;
 	if (plan->check)
-	{
-		/* the plain way at the pixel's own level of detail and places */
-		memcpy(b->shadow.lods, state->lods, sizeof(b->shadow.lods));
-		memcpy(b->shadow.point, state->point, sizeof(b->shadow.point));
-		b->shadow.point_set = state->point_set;
-		port_pixel_shade(&b->shadow, diffuse, specular, texture, fog, b->span_reference[lane]);
-	}
+		port_plan_shade_reference(b, state, diffuse, specular, texture, fog, b->span_reference[lane]);
 }
 
 /* port_plan_read's steps on one part (its lane) for the span's pixels */
@@ -656,11 +653,7 @@ static inline __attribute__((always_inline)) void port_span_stage_run(struct por
 			port_ivec choose;
 			int pixel;
 			for (pixel = 0; pixel < PORT_SPAN; pixel++)
-			{
-				unsigned r0a = (unsigned)port_plan_whole_of(plan, port_clamp(s[PORT_REG_R0][3][pixel], 0.0f, 1.0f) * 255.0f);
-				int choose_cd = plan->mux_msb ? (r0a & 0x80) != 0 : (r0a & 1) != 0;
-				choose[pixel] = choose_cd ? -1 : 0;
-			}
+				choose[pixel] = port_plan_selects_cd(plan, s[PORT_REG_R0][3][pixel]) ? -1 : 0;
 			for (part = 0; part < 4; part++)
 				if (st->mux[part])
 					sum[part] = port_vselect(choose, cd[part], ab[part]);

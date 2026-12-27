@@ -12,7 +12,7 @@
    stages of a menu blur can share the texels they read in common.
 
    The result must match the ordinary path bit for bit. With q equal to 1,
-   a power-of-two scale and the bounds in even_place, the calculations
+   a power-of-two scale and the bounds in even_on_grid, the calculations
    stay on a grid of 1/256 below 2^15, which a float holds exactly.
    Groups that need columns beyond the texture use the ordinary path.
 
@@ -34,18 +34,25 @@
    whole group again. HALO2_PORT_PIXEL_EVEN=0 selects it for every group. */
 
 #if PORT_WIDE_LANES == 8
+/* Return 1 for a power-of-two scale and bounded coordinates on the 1/256 grid. */
+PORT_W_INLINE int PORT_W(even_on_grid)(float place, float scale, float f)
+{
+	uint32_t bits;
+	memcpy(&bits, &scale, sizeof(bits));
+	return !(bits & 0x7fffff) && scale >= 1.0f && scale <= PORT_EVEN_FAR &&
+		place >= -PORT_EVEN_FAR && place <= PORT_EVEN_FAR && f >= -PORT_EVEN_FAR && f <= PORT_EVEN_FAR &&
+		place * PORT_RASTER_STEP == (float)(int)(place * PORT_RASTER_STEP) &&
+		f * PORT_RASTER_STEP == (float)(int)(f * PORT_RASTER_STEP);
+}
+
 /* Split the fixed offset into its floor (WHOLE) and fraction (PART).
    C is the first corner's texture coordinate, SCALE converts it to texels
    and F is its screen coordinate. HALF is 0.5 for linear filtering and
    0 for the nearest texel. Return 0 if the calculation may round. */
 static inline int PORT_W(even_place)(float c, float scale, float f, float half, int *whole, float *part)
 {
-	uint32_t bits;
 	float place = c * scale, k;
-	memcpy(&bits, &scale, sizeof(bits));
-	if ((bits & 0x7fffff) || !(scale >= 1.0f && scale <= PORT_EVEN_FAR) || !(place >= -PORT_EVEN_FAR && place <= PORT_EVEN_FAR) ||
-		!(f >= -PORT_EVEN_FAR && f <= PORT_EVEN_FAR) || place * 256.0f != (float)(int)(place * 256.0f) ||
-		f * 256.0f != (float)(int)(f * 256.0f))
+	if (!PORT_W(even_on_grid)(place, scale, f))
 		return 0;
 	k = place - f - half;
 	*whole = (int)k;
@@ -63,10 +70,7 @@ static inline int PORT_W(even_start)(float c, float scale, float f, float step, 
 {
 	uint32_t bits;
 	float place = c * scale;
-	memcpy(&bits, &scale, sizeof(bits));
-	if ((bits & 0x7fffff) || !(scale >= 1.0f && scale <= PORT_EVEN_FAR) || !(place >= -PORT_EVEN_FAR && place <= PORT_EVEN_FAR) ||
-		!(f >= -PORT_EVEN_FAR && f <= PORT_EVEN_FAR) || place * 256.0f != (float)(int)(place * 256.0f) ||
-		f * 256.0f != (float)(int)(f * 256.0f))
+	if (!PORT_W(even_on_grid)(place, scale, f))
 		return 0;
 	memcpy(&bits, &step, sizeof(bits));
 	if ((bits & 0x7fffff) || !(step >= 0.125f && step <= 8.0f))
@@ -206,7 +210,7 @@ static int PORT_W(even_scaled)(struct port_pixel_plan const *plan, struct port_p
 	for (u = 0; u < plan->used_count; u++)
 	{
 		DWORD const stage = plan->used[u];
-		float const *size = &plan->textures[stage].level[0].wide_a[0];
+		float const *size = &plan->textures[stage].level[0].scale_and_wrap[0];
 		if (!(plan->alike & (1u << stage)) && state->texture_modes[stage] == 1 && plan->textures[stage].flat)
 			scaled |= of->across[stage][0] * size[0] != 1.0f || of->down[stage][1] * size[1] != 1.0f ||
 				!PORT_W(even_place)(of->corner[stage][0], size[0], of->fx, 0.0f, &whole, &part) ||
@@ -242,33 +246,33 @@ static int PORT_W(even_add_rows)(struct port_wide_even *e, struct port_pixel_pla
 	struct port_even_down rows;
 	memset(&columns, 0, sizeof(columns));
 	memset(&rows, 0, sizeof(rows));
-	columns.step = of->across[stage][0] * l->wide_a[0];
-	rows.step = of->down[stage][1] * l->wide_a[1];
-	if (!PORT_W(even_start)(c[0], l->wide_a[0], of->fx, columns.step, half, &columns.x) ||
-		!PORT_W(even_start)(c[1], l->wide_a[1], of->fy, rows.step, half, &rows.y))
+	columns.step = of->across[stage][0] * l->scale_and_wrap[0];
+	rows.step = of->down[stage][1] * l->scale_and_wrap[1];
+	if (!PORT_W(even_start)(c[0], l->scale_and_wrap[0], of->fx, columns.step, half, &columns.x) ||
+		!PORT_W(even_start)(c[1], l->scale_and_wrap[1], of->fy, rows.step, half, &rows.y))
 	{
-		if (!PORT_W(even_in_range)(c[0], of->across[stage][0], l->wide_a[0], of->fx) ||
-			!PORT_W(even_in_range)(c[1], of->down[stage][1], l->wide_a[1], of->fy))
+		if (!PORT_W(even_in_range)(c[0], of->across[stage][0], l->scale_and_wrap[0], of->fx) ||
+			!PORT_W(even_in_range)(c[1], of->down[stage][1], l->scale_and_wrap[1], of->fy))
 			return 0;
 		columns.given = rows.given = 1;
 		columns.x = of->fx;
 		columns.step = of->across[stage][0];
 		columns.corner = c[0];
-		columns.scale = l->wide_a[0];
+		columns.scale = l->scale_and_wrap[0];
 		rows.y = of->fy;
 		rows.step = of->down[stage][1];
 		rows.corner = c[1];
-		rows.scale = l->wide_a[1];
+		rows.scale = l->scale_and_wrap[1];
 	}
 	if (!port_even_words(t, &rows.bits, &rows.pitch))
 		return 0;
 	columns.from = of->left & ~7l;
 	columns.to = of->right;
-	columns.last = l->wide_b[0];
+	columns.last = l->limits_and_wrap_w[0];
 	columns.wrap = (int)l->wrap_u;
 	columns.linear = half > 0.0f;
 	rows.draw = plan->draws;
-	rows.last = l->wide_b[1];
+	rows.last = l->limits_and_wrap_w[1];
 	rows.wrap = (int)l->wrap_v;
 	rows.own = t->own;
 	*which |= (unsigned)PORT_W(even_stage_of)(&e->rows->stage[e->stages], &columns, &rows) << e->stages;
@@ -291,15 +295,15 @@ static int PORT_W(even_add_texels)(struct port_wide_even *e, struct port_plan_te
 	size_t pitch;
 	float a, b;
 	int x, y, k, last;
-	if (!PORT_W(even_place)(of->corner[stage][0], l->wide_a[0], of->fx, half, &x, &a) ||
-		!PORT_W(even_place)(of->corner[stage][1], l->wide_a[1], of->fy, half, &y, &b) || !port_even_words(t, &bits, &pitch))
+	if (!PORT_W(even_place)(of->corner[stage][0], l->scale_and_wrap[0], of->fx, half, &x, &a) ||
+		!PORT_W(even_place)(of->corner[stage][1], l->scale_and_wrap[1], of->fy, half, &y, &b) || !port_even_words(t, &bits, &pitch))
 		return 0;
 	/* (the nearest texel weighs no other) */
 	if (half == 0.0f)
 		a = b = 0.0f;
 	if (-x > *least)
 		*least = -x;
-	last = l->wide_b[0] - (PORT_WIDE_LANES - 1) - (a > 0.0f) - x;
+	last = l->limits_and_wrap_w[0] - (PORT_WIDE_LANES - 1) - (a > 0.0f) - x;
 	if (last < *most)
 		*most = last;
 	e->stage[e->stages].weighed = a > 0.0f || b > 0.0f;
@@ -398,15 +402,6 @@ static inline __attribute__((always_inline)) int PORT_W(even_move)(struct port_p
 	return 1;
 }
 
-/* a part of eight texels, 2^24 times as large (PORT_W(weigh_large)) */
-#define PORT_EVEN_NUMBER(words, part) ((wide_vec)PORT_W(even_number)(PORT_M(shuffle_epi8)((words), PORT_M(broadcastsi128_si256)( \
-	_mm_load_si128(&port_wide_thrice[part])))))
-static inline __attribute__((always_inline)) __m256 PORT_W(even_number)(__m256i thrice)
-{
-	__m256 n = PORT_M(cvtepi32_ps)(thrice);
-	return PORT_M(fmadd_ps)(n, PORT_M(set1_ps)(PORT_WIDE_SMALL), n);
-}
-
 /* eight columns (the UNITth) of one of a stage's rows, weighed along the row */
 static __attribute__((noinline)) void PORT_W(even_fill)(struct port_even_stage *stage, int which, long unit)
 {
@@ -442,7 +437,7 @@ static __attribute__((noinline)) void PORT_W(even_fill)(struct port_even_stage *
 	for (part = 0; part < 4; part++)
 		if ((own >> part) & 1)
 		{
-			wide_vec c0 = PORT_EVEN_NUMBER(first, part), c1 = PORT_EVEN_NUMBER(second, part);
+			wide_vec c0 = PORT_W(scaled_channel)(first, part), c1 = PORT_W(scaled_channel)(second, part);
 			PORT_M(store_ps)(&stage->number[which][part][8 * unit], (__m256)(c0 + (c1 - c0) * a));
 		}
 }
@@ -524,21 +519,6 @@ static inline __attribute__((always_inline)) void PORT_W(even_prepare_row)(struc
 	e->row = row;
 }
 
-/* Clamp the vertex colours and fog factor that the pixel program reads. */
-static inline __attribute__((always_inline)) void PORT_W(even_load_inputs)(struct port_pixel_plan const *plan,
-	wide_vec const *in, wide_vec (*s)[4])
-{
-	int part;
-	if (plan->wide_reads & PORT_WIDE_READS_V0)
-		for (part = 0; part < 4; part++)
-			s[PORT_REG_V0][part] = PORT_W(clamp)(in[part]);
-	if (plan->wide_reads & PORT_WIDE_READS_V1)
-		for (part = 0; part < 4; part++)
-			s[PORT_REG_V1][part] = PORT_W(clamp)(in[4 + part]);
-	if (plan->fog)
-		s[PORT_REG_FOG][3] = PORT_W(clamp)(in[24]);
-}
-
 /* Filter between the cached rows of each stage. For grey textures the program reads the first channel. */
 static inline __attribute__((always_inline)) void PORT_W(even_filter_rows)(struct port_wide_even const *e,
 	long column, wide_vec (*s)[4], __m256 small)
@@ -569,6 +549,12 @@ static inline __attribute__((always_inline)) void PORT_W(even_filter_rows)(struc
 	}
 }
 
+/* Filter one channel and undo the scale used by scaled_channel. */
+PORT_W_INLINE wide_vec PORT_W(even_channel)(wide_vec c0, wide_vec c1, wide_vec c2, wide_vec c3, wide_vec a, wide_vec b)
+{
+	return PORT_W(filter_channel)(c0, c1, c2, c3, a, b) * port_w_splat(PORT_WIDE_SMALL);
+}
+
 /* Read all four channels together when every stage needs them, saving a test per channel. */
 static inline __attribute__((always_inline)) void PORT_W(even_read_rgba)(struct port_wide_even const *e,
 	long column, wide_vec (*s)[4], __m256 small)
@@ -579,10 +565,10 @@ static inline __attribute__((always_inline)) void PORT_W(even_read_rgba)(struct 
 		if (e->texel[k].parts)
 		{
 			__m256i words = PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[k].at + column));
-			c[k][0] = PORT_EVEN_NUMBER(words, 0);
-			c[k][1] = PORT_EVEN_NUMBER(words, 1);
-			c[k][2] = PORT_EVEN_NUMBER(words, 2);
-			c[k][3] = PORT_EVEN_NUMBER(words, 3);
+			c[k][0] = PORT_W(scaled_channel)(words, 0);
+			c[k][1] = PORT_W(scaled_channel)(words, 1);
+			c[k][2] = PORT_W(scaled_channel)(words, 2);
+			c[k][3] = PORT_W(scaled_channel)(words, 3);
 		}
 	for (k = 0; k < e->stages; k++)
 	{
@@ -590,10 +576,10 @@ static inline __attribute__((always_inline)) void PORT_W(even_read_rgba)(struct 
 		if (!e->stage[k].weighed)
 		{
 			__m256i words = PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[e->stage[k].from[0]].at + column));
-			out[0] = PORT_EVEN_NUMBER(words, 0) * (wide_vec)small;
-			out[1] = PORT_EVEN_NUMBER(words, 1) * (wide_vec)small;
-			out[2] = PORT_EVEN_NUMBER(words, 2) * (wide_vec)small;
-			out[3] = PORT_EVEN_NUMBER(words, 3) * (wide_vec)small;
+			out[0] = PORT_W(scaled_channel)(words, 0) * (wide_vec)small;
+			out[1] = PORT_W(scaled_channel)(words, 1) * (wide_vec)small;
+			out[2] = PORT_W(scaled_channel)(words, 2) * (wide_vec)small;
+			out[3] = PORT_W(scaled_channel)(words, 3) * (wide_vec)small;
 		}
 		else
 		{
@@ -602,11 +588,7 @@ static inline __attribute__((always_inline)) void PORT_W(even_read_rgba)(struct 
 			wide_vec a = port_w_splat(e->stage[k].a), b = port_w_splat(e->stage[k].b);
 #pragma clang loop unroll(full)
 			for (part = 0; part < 4; part++)
-			{
-				wide_vec top = c0[part] + (c1[part] - c0[part]) * a;
-				wide_vec bottom = c2[part] + (c3[part] - c2[part]) * a;
-				out[part] = (top + (bottom - top) * b) * (wide_vec)small;
-			}
+				out[part] = PORT_W(even_channel)(c0[part], c1[part], c2[part], c3[part], a, b);
 		}
 	}
 }
@@ -625,7 +607,7 @@ static inline __attribute__((always_inline)) void PORT_W(even_read_channels)(str
 		words = PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[k].at + column));
 		for (part = 0; part < 4; part++)
 			if ((e->texel[k].parts >> part) & 1)
-				c[k][part] = PORT_EVEN_NUMBER(words, part);
+				c[k][part] = PORT_W(scaled_channel)(words, part);
 	}
 	for (k = 0; k < e->stages; k++)
 	{
@@ -638,16 +620,12 @@ static inline __attribute__((always_inline)) void PORT_W(even_read_channels)(str
 			__m256i words = PORT_M(loadu_si256)((__m256i const *)(void const *)(e->texel[e->stage[k].from[0]].at + column));
 			for (part = 0; part < 4; part++)
 				if ((e->stage[k].own >> part) & 1)
-					out[part] = PORT_EVEN_NUMBER(words, part) * (wide_vec)small;
+					out[part] = PORT_W(scaled_channel)(words, part) * (wide_vec)small;
 		}
 		else
 			for (part = 0; part < 4; part++)
 				if ((e->stage[k].own >> part) & 1)
-				{
-					wide_vec top = c0[part] + (c1[part] - c0[part]) * a;
-					wide_vec bottom = c2[part] + (c3[part] - c2[part]) * a;
-					out[part] = (top + (bottom - top) * b) * (wide_vec)small;
-				}
+					out[part] = PORT_W(even_channel)(c0[part], c1[part], c2[part], c3[part], a, b);
 		for (part = 1; part < e->stage[k].grey; part++)
 			out[part] = out[0];
 	}
@@ -687,7 +665,7 @@ int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_
 
 	if (row != e->row)
 		PORT_W(even_prepare_row)(e, row);
-	PORT_W(even_load_inputs)(plan, in, s);
+	PORT_W(load_inputs)(plan, in, s);
 	if (e->scaled)
 		PORT_W(even_filter_rows)(e, column, s, small);
 	else if (e->plain)
@@ -707,5 +685,4 @@ int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_
 	PORT_W(combine)(plan, band, s, (wide_vec *)colours);
 	return 1;
 }
-#undef PORT_EVEN_NUMBER
 #endif

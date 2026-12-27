@@ -1,0 +1,143 @@
+/* Standalone host checks of the software renderer's internal decisions.
+   Build on Linux with Clang, -std=gnu99 -O2 -ffunction-sections
+   -fdata-sections -Wl,--gc-sections -Iport/platform and -lm. */
+
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include <string.h>
+
+#define TEST_NAME "pixel checks"
+#include "host_test.h"
+
+static int refuse, attempts;
+
+/* Fail a chosen growth without relying on the host running out of memory. */
+static void *test_resize(void *old, size_t bytes)
+{
+	attempts++;
+	return refuse ? NULL : realloc(old, bytes);
+}
+
+#define realloc test_resize
+#include "../graphics_present.c"
+#undef realloc
+
+#include "../graphics_plan_unchanged.c"
+
+/* A failed resize must preserve both the input pitch and the previous allocation. */
+static void test_picture(void)
+{
+	unsigned char pixels[16] = { 1, 2, 3, 4, 0, 0, 0, 0, 1, 2, 3, 5 };
+	unsigned char const expected[8] = { 9, 0, 0, 4, 9, 0, 0, 5 };
+	void const *shown;
+	DWORD pitch = 8;
+	port_gamma_kept[1].bent = 1;
+	port_gamma_kept[1].ramp.blue[1] = 9;
+	test_check("no curve needs no buffer", port_gamma_picture(pixels, 1, 2, &pitch, 0) == pixels && !attempts);
+	shown = port_gamma_picture(pixels, 1, 2, &pitch, 1);
+	test_check("the curve removes row padding", pitch == 4 && attempts == 1 && !memcmp(shown, expected, sizeof(expected)));
+	refuse = 1;
+	pitch = 8;
+	test_check("failed growth leaves the input intact",
+		port_gamma_picture(pixels, 2, 2, &pitch, 1) == pixels && pitch == 8 && attempts == 2);
+	test_check("the smaller picture still fits",
+		port_gamma_picture(pixels, 1, 2, &pitch, 1) == shown && pitch == 4 && attempts == 2);
+	refuse = 0;
+	test_check("the next growth can succeed", port_gamma_picture(pixels, 2, 2, &pitch, 1) != pixels && attempts == 3);
+}
+
+/* Write one result to alpha. Only the blue sources should follow a zero blue channel. */
+static void test_zero_alpha(void)
+{
+	static struct port_pixel_plan plan;
+	struct port_plan_stage *stage = &plan.stages[0];
+	unsigned source, ab, cd;
+	int good = 1;
+	plan.count = 1;
+	plan.g_slot = PORT_REG_R1;
+	plan.g_lane = 3;
+	stage->writes = 1;
+	stage->write[0].slot = PORT_REG_R1;
+	stage->write[0].lanes[3] = -1;
+	for (int k = 0; k < 4; k++)
+		for (int p = 0; p < 4; p++)
+		{
+			stage->span[k][p].slot = k < 2 ? PORT_REG_V0 : PORT_REG_V1;
+			stage->span[k][p].part = p;
+		}
+	for (ab = 0; ab < 16; ab++)
+		for (cd = 0; cd < 16; cd++)
+			for (source = PORT_PLAN_AB; source <= PORT_PLAN_CD_BLUE; source++)
+			{
+				unsigned const masks[] = { ab, cd, ab & cd, ab << 1, cd << 1 };
+				unsigned got;
+				stage->write[0].source = source;
+				got = port_plan_dark_of(&plan, PORT_REG_V0, ab, PORT_REG_V1, cd);
+				good &= (got & 8) == (masks[source] & 8);
+			}
+	test_check("both products, their sum and both blue writes use the right channels", good);
+}
+
+/* Keep the reports in memory so the test can check their words and order. */
+static FILE *reports;
+#define fprintf(stream, ...) fprintf(reports, __VA_ARGS__)
+#include "../graphics_plan.c"
+#undef fprintf
+
+int port_pixel_code_mode(void)
+{
+	return 2;
+}
+
+/* Exercise both reports at draw completion and at exit, including a quiet draw in between. */
+static void test_reports(void)
+{
+	static char const format[] =
+		"graphics: pixel plan check: %s%lu draws, 30 pixels shaded both ways, 6 different "
+		"(colour 1, level of detail 2, alpha test and blend 3); 20 pixels' bytes compared, 4 different\n"
+		"graphics: pixel span levels: %s15 spans worked out at once, 5 of them redone pixel by pixel\n"
+		"graphics: pixel code check: %s8 draws with code (7 left to the combiners), 11 spans run both ways, 9 different\n";
+	char expected[1024], *got = NULL;
+	size_t bytes;
+	int n;
+	reports = open_memstream(&got, &bytes);
+	if (!reports)
+	{
+		test_check("open the report buffer", 0);
+		return;
+	}
+	setenv("HALO2_PORT_PIXEL_PLAN", "check", 1);
+	port_plan_last_told = 1;  /* Call the exit report here, before closing the stream. */
+	port_plan.check = port_plan.code_check = 1;
+	port_plan.draws = 10;
+	port_plan_draws_all = 15;
+	port_code_draws_all = 8;
+	port_code_refused_all = 7;
+	port_plan_bands[0].compared = 30;
+	port_plan_bands[0].colour_different = 1;
+	port_plan_bands[1].lod_different = 2;
+	port_plan_bands[1].finish_different = 3;
+	port_plan_bands[0].bytes_compared = 20;
+	port_plan_bands[1].bytes_different = 4;
+	port_plan_bands[1].code_compared = 11;
+	port_plan_bands[0].code_different = 9;
+	port_plan_waits[0].spans = 15;
+	port_plan_waits[0].redone = 5;
+	port_pixel_plan_end(&port_plan);
+	port_plan.draws++;
+	port_pixel_plan_end(&port_plan);
+	port_plan_last_report();
+	fclose(reports);
+	n = snprintf(expected, sizeof(expected), format, "", 10ul, "", "");
+	snprintf(expected + n, sizeof(expected) - n, format, "at the end, ", 15ul, "at the end, ", "at the end, ");
+	test_check("draw and exit reports keep their totals and order", got && !strcmp(got, expected));
+	free(got);
+}
+
+int main(void)
+{
+	test_picture();
+	test_zero_alpha();
+	test_reports();
+	return test_done();
+}

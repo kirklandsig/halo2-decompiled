@@ -105,7 +105,7 @@ void port_program_load(DWORD const *program, DWORD address)
 	}
 	for (i = 0; i < count; i++)
 	{
-		memcpy(port_program_memory[address + i], program + 1 + 4 * i, 4 * sizeof(DWORD));
+		memcpy(port_program_memory[address + i], program + 1 + 4 * i, sizeof(port_program_memory[0]));
 		port_program_decoded[address + i] = 0;
 	}
 	port_program_constants.writes = -1;
@@ -173,7 +173,7 @@ static void port_program_decode(DWORD slot)
 	step->last = (unsigned char)(word[3] & 1);
 	step->reads = (unsigned char)(port_vector_reads[step->vector_op] | (step->scalar_op ? 4 : 0));
 	/* the position's temporary mirrors output 0 (the words' interpreter copies the one into the other around each
-	   instruction): needed where an operand read reads it or a result is written into it */
+	   instruction): needed where an operand reads it or a result is written into it */
 	step->position = step->result_temporary == PORT_POSITION_TEMPORARY;
 	for (k = 0; k < 3; k++)
 		if (port_program_step_reads(step, k, PORT_OPERAND_TEMPORARY) &&
@@ -390,6 +390,12 @@ static float port_fog_end(float fog)
 	return fog - fog == 0.0f ? fog : fog > 0.0f ? 1.0f : 0.0f;
 }
 
+/* Clamp a colour component to [0, 1], preserving NaNs and the sign of zero. */
+static inline __attribute__((always_inline)) float port_vertex_channel(float value)
+{
+	return value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
+}
+
 /* the vertex's result from its outputs */
 static void port_registers_result(struct port_program_registers const *r, struct port_vertex_out *out)
 {
@@ -400,9 +406,9 @@ static void port_registers_result(struct port_program_registers const *r, struct
 	out->z = outputs[0][2];
 	out->w = outputs[0][3];
 	for (i = 0; i < 4; i++)
-		out->color[i] = outputs[3][i] < 0.0f ? 0.0f : outputs[3][i] > 1.0f ? 1.0f : outputs[3][i];
+		out->color[i] = port_vertex_channel(outputs[3][i]);
 	for (i = 0; i < 4; i++)
-		out->specular[i] = outputs[4][i] < 0.0f ? 0.0f : outputs[4][i] > 1.0f ? 1.0f : outputs[4][i];
+		out->specular[i] = port_vertex_channel(outputs[4][i]);
 	/* the texture coordinates: outputs 9 to 12 for stages 0 to 3 */
 	for (i = 0; i < 16; i++)
 		out->texture[i / 4][i % 4] = outputs[9 + i / 4][i % 4];
@@ -422,10 +428,7 @@ static void port_registers_result(struct port_program_registers const *r, struct
 	out->point_size = r->size_written ? outputs[PORT_OUTPUT_POINT_SIZE][0] : 1.0f;
 	if (port_two_sided())
 		for (i = 0; i < 8; i++)
-		{
-			float const part = outputs[7 + i / 4][i % 4];
-			out->back[i / 4][i % 4] = part < 0.0f ? 0.0f : part > 1.0f ? 1.0f : part;
-		}
+			out->back[i / 4][i % 4] = port_vertex_channel(outputs[7 + i / 4][i % 4]);
 }
 
 /* an operand: its kind's register (a temporary, the instruction's input

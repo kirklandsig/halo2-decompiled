@@ -87,21 +87,19 @@ PORT_W_INLINE wide_vec PORT_W(dot)(wide_vec const at[3], wide_vec const vector[3
 static __attribute__((noinline)) void PORT_W(points)(struct port_lod_planes const *planes, int const *columns,
 	int const *rows, wide_vec point[PORT_TEXTURE_STAGES][3][4])
 {
-	wide_vec across = port_w_float(*(wide_ivec const *)columns) - port_w_splat(planes->q[3]);
-	wide_vec vd = port_w_float(*(wide_ivec const *)rows) - port_w_splat(planes->q[4]);
-	wide_vec vq1 = port_w_splat(planes->q[1]), vq2 = port_w_splat(planes->q[2]);
-	wide_vec vw = port_w_splat(1.0f) / ((port_w_splat(planes->q[0]) + vq1 * across) + vq2 * vd);
+	struct PORT_W(lod_place) at = PORT_W(locate_pixels)(planes, columns, rows);
 	DWORD stage;
 	int c;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if (planes->needs & (1u << stage))
 			for (c = 0; c < 4; c++)
 			{
-				wide_vec p1 = port_w_splat(planes->p[stage][c][1]), p2 = port_w_splat(planes->p[stage][c][2]);
-				wide_vec v = ((port_w_splat(planes->p[stage][c][0]) + p1 * across) + p2 * vd) * vw;
-				point[stage][0][c] = v;
-				point[stage][1][c] = (p1 - v * vq1) * vw;
-				point[stage][2][c] = (p2 - v * vq2) * vw;
+				float const *p = planes->p[stage][c];
+				struct PORT_W(coordinate) coordinate = PORT_W(evaluate_coordinate)(&at,
+					port_w_splat(p[0]), port_w_splat(p[1]), port_w_splat(p[2]));
+				point[stage][0][c] = coordinate.value;
+				point[stage][1][c] = coordinate.dx;
+				point[stage][2][c] = coordinate.dy;
 			}
 }
 
@@ -111,18 +109,14 @@ static __attribute__((noinline)) void PORT_W(points)(struct port_lod_planes cons
 PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, float const n[8], DWORD stage,
 	DWORD mode, wide_vec const (*point)[3][4], wide_vec const (*vectors)[3], int live)
 {
-	wide_vec rho, half, lod;
+	wide_vec rho, lod;
 	/* Level 0 suffices when it is the only level read and both filters agree. */
 	if (port_level_free(&state->samplers[stage]))
 		return port_w_splat(0.0f);
 	rho = PORT_W(lod_lookup_rho)(stage, mode, point, vectors, port_w_splat(n[0]), port_w_splat(n[1]));
-	if (n[2] == 0.0f && !(n[6] > 0.5f) && !port_w_bits(rho > port_w_splat(1.0f)))
+	if (PORT_W(all_magnified)(rho, n))
 		return port_w_splat(0.0f);
-	if (n[5] > 0.5f || (!(n[6] > 0.5f) && n[2] != 0.0f))
-		half = port_w_splat(0.5f) * PORT_W(log2)(rho);
-	else
-		half = port_w_splat(0.0f);
-	lod = PORT_W(stage_lod)(rho, half, n);
+	lod = PORT_W(choose_lod)(rho, n);
 	PORT_W(count_lod)(state, lod, live);
 	return lod;
 }
@@ -164,7 +158,7 @@ PORT_W_INLINE void PORT_W(push)(DWORD stage, wide_vec const at[4], wide_vec cons
    Without it those lookups use level 0. Return a bit mask of lanes
    that needed a single-pixel read. */
 static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *plan,
-	struct port_pixel_state const *state, wide_vec const *in, wide_vec const lods[PORT_TEXTURE_STAGES],
+	struct port_pixel_state const *state, wide_vec const *in, wide_vec const lods[PORT_PIXEL_LEVELS],
 	wide_vec const (*point)[3][4], int live, unsigned band, wide_vec (*s)[4])
 {
 	wide_vec zero = port_w_splat(0.0f), vectors[PORT_TEXTURE_STAGES][3], dots[PORT_TEXTURE_STAGES];

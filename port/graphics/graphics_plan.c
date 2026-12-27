@@ -114,16 +114,16 @@ static void port_plan_level_finish(struct port_plan_level *l)
 	l->height = (float)l->s.height;
 	l->wrap_u = l->s.address_u == 1 && !(l->s.width & (l->s.width - 1)) ? l->s.width - 1 : ~(DWORD)0;
 	l->wrap_v = l->s.address_v == 1 && !(l->s.height & (l->s.height - 1)) ? l->s.height - 1 : ~(DWORD)0;
-	l->wide_a[0] = l->s.linear ? 1.0f : l->width;
-	l->wide_a[1] = l->s.linear ? 1.0f : l->height;
-	memcpy(&l->wide_a[2], &l->wrap_u, sizeof(float));
-	memcpy(&l->wide_a[3], &l->wrap_v, sizeof(float));
-	l->wide_b[0] = (int)l->s.width - 1;
-	l->wide_b[1] = (int)l->s.height - 1;
-	l->wide_b[2] = (int)l->s.depth - 1;
-	l->wide_b[3] = l->s.address_w == 1 && !(l->s.depth & (l->s.depth - 1)) ? (int)l->s.depth - 1 : -1;
-	l->wide_c[0] = (float)l->s.depth;
-	l->swizzle_mask = l->swizzle_common = l->swizzle_out = l->swizzle_extra = 0;
+	l->scale_and_wrap[0] = l->s.linear ? 1.0f : l->width;
+	l->scale_and_wrap[1] = l->s.linear ? 1.0f : l->height;
+	memcpy(&l->scale_and_wrap[2], &l->wrap_u, sizeof(float));
+	memcpy(&l->scale_and_wrap[3], &l->wrap_v, sizeof(float));
+	l->limits_and_wrap_w[0] = (int)l->s.width - 1;
+	l->limits_and_wrap_w[1] = (int)l->s.height - 1;
+	l->limits_and_wrap_w[2] = (int)l->s.depth - 1;
+	l->limits_and_wrap_w[3] = l->s.address_w == 1 && !(l->s.depth & (l->s.depth - 1)) ? (int)l->s.depth - 1 : -1;
+	l->depth_scale[0] = (float)l->s.depth;
+	l->swizzle_mask = l->swizzle_common = 0;
 	__atomic_store_n(&l->kept, NULL, __ATOMIC_RELAXED);
 	if (l->s.kind >= PORT_TEXEL_DXT1)
 		l->read = PORT_PLAN_READ_BLOCKS;
@@ -143,8 +143,6 @@ static void port_plan_level_finish(struct port_plan_level *l)
 			l->read = PORT_PLAN_READ_SWIZZLED;
 			l->swizzle_mask = (1u << common) - 1u;
 			l->swizzle_common = common;
-			l->swizzle_out = 2 * common;
-			l->swizzle_extra = wbits > common ? 1 : hbits > common ? 2 : 0;
 		}
 	}
 }
@@ -410,6 +408,24 @@ static void port_plan_sum_totals(void)
 	memcpy(port_code_totals, code_sums, sizeof(port_code_totals));
 }
 
+/* Print the pixel comparisons followed by the span level counts. */
+static void port_plan_report_totals(unsigned long draws, char const *when)
+{
+	fprintf(stderr, "graphics: pixel plan check: %s%lu draws, %lu pixels shaded both ways, %lu different "
+		"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
+		when, draws, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
+		port_plan_totals[1], port_plan_totals[2], port_plan_totals[3], port_plan_totals[5], port_plan_totals[4]);
+	port_plan_span_lods_report(when);
+}
+
+/* Print the comparisons between generated code and the span combiners. */
+static void port_code_report_totals(unsigned long draws, char const *when)
+{
+	fprintf(stderr, "graphics: pixel code check: %s%lu draws with code (%lu left to the combiners), "
+		"%lu spans run both ways, %lu different\n", when, draws, port_code_refused_all,
+		port_code_totals[0], port_code_totals[1]);
+}
+
 void port_pixel_plan_end(struct port_pixel_plan *plan)
 {
 	if (!plan)
@@ -422,11 +438,7 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
 		different = port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3] + port_plan_totals[4];
 		if (different != last_different || plan->draws - printed_draws >= 500 || printed_draws == 0)
 		{
-			fprintf(stderr, "graphics: pixel plan check: %lu draws, %lu pixels shaded both ways, %lu different "
-				"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
-				plan->draws, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
-				port_plan_totals[1], port_plan_totals[2], port_plan_totals[3], port_plan_totals[5], port_plan_totals[4]);
-			port_plan_span_lods_report("");
+			port_plan_report_totals(plan->draws, "");
 			last_different = different;
 			printed_draws = plan->draws;
 		}
@@ -438,9 +450,7 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
 		port_plan_sum_totals();
 		if (port_code_totals[1] != last_different || port_code_draws_all - printed_draws >= 500 || printed_draws == 0)
 		{
-			fprintf(stderr, "graphics: pixel code check: %lu draws with code (%lu left to the combiners), "
-				"%lu spans run both ways, %lu different\n", port_code_draws_all, port_code_refused_all,
-				port_code_totals[0], port_code_totals[1]);
+			port_code_report_totals(port_code_draws_all, "");
 			last_different = port_code_totals[1];
 			printed_draws = port_code_draws_all;
 		}
@@ -457,16 +467,9 @@ void port_plan_last_report(void)
 	int checked = port_pixel_plan_mode() == 2;
 	port_plan_sum_totals();   /* the bands' counts as they stand at the end */
 	if (checked && port_plan_draws_all)
-		fprintf(stderr, "graphics: pixel plan check: at the end, %lu draws, %lu pixels shaded both ways, %lu different "
-			"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
-			port_plan_draws_all, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
-			port_plan_totals[1], port_plan_totals[2], port_plan_totals[3], port_plan_totals[5], port_plan_totals[4]);
-	if (checked && port_plan_draws_all)
-		port_plan_span_lods_report("at the end, ");
+		port_plan_report_totals(port_plan_draws_all, "at the end, ");
 	if (port_pixel_code_mode() == 2 && port_plan_draws_all)
-		fprintf(stderr, "graphics: pixel code check: at the end, %lu draws with code (%lu left to the combiners), "
-			"%lu spans run both ways, %lu different\n", port_code_draws_all, port_code_refused_all, port_code_totals[0],
-			port_code_totals[1]);
+		port_code_report_totals(port_code_draws_all, "at the end, ");
 }
 
 void port_pixel_plan_bytes(unsigned band, int same)
@@ -504,10 +507,7 @@ int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct po
 	if (plan->check)
 	{
 		float reference[4];
-		memcpy(b->shadow.lods, state->lods, sizeof(b->shadow.lods));
-		memcpy(b->shadow.point, state->point, sizeof(b->shadow.point));
-		b->shadow.point_set = state->point_set;
-		port_pixel_shade(&b->shadow, diffuse, specular, texture, fog, reference);
+		port_plan_shade_reference(b, state, diffuse, specular, texture, fog, reference);
 		b->compared++;
 		if (memcmp(reference, out, sizeof(reference)) != 0)
 		{
@@ -569,11 +569,7 @@ static int port_plan_finish_run(struct port_pixel_plan const *plan, struct port_
 	   takes on it (the products, the operation, port_clamp's two choices) */
 	if (state->blend)
 	{
-		float d[4];
-		port_vec c, dv, v;
-		port_word_color(destination, d);
-		c = port_vload(color);
-		dv = port_vload(d);
+		port_vec c = port_vload(color), dv = port_plan_color(destination), v;
 		switch (state->operation)
 		{
 		case 0x8007: v = port_vselect(c < dv, c, dv); break;

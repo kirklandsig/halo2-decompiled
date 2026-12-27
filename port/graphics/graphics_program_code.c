@@ -138,7 +138,8 @@ static struct port_row_kept *port_row_kept_find(DWORD const *words, DWORD count,
 	for (at = hash & (PORT_ROW_CODE_SLOTS - 1); port_row_kept_at[at]; at = (at + 1) & (PORT_ROW_CODE_SLOTS - 1))
 	{
 		struct port_row_kept *kept = &port_row_kept[port_row_kept_at[at] - 1];
-		if (kept->hash == hash && kept->count == count && !memcmp(kept->words, words, 16 * (size_t)count))
+		if (kept->hash == hash && kept->count == count &&
+			!memcmp(kept->words, words, sizeof(port_program_memory[0]) * count))
 			return kept;
 	}
 	*slot = at;
@@ -148,10 +149,11 @@ static struct port_row_kept *port_row_kept_find(DWORD const *words, DWORD count,
 /* the program's words, then the plan's code, at port_row_code_next; a program the writer refuses has no code */
 static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, unsigned char const *end)
 {
+	size_t const bytes = sizeof(port_program_memory[0]) * kept->count;
 	unsigned char *code_end;
 	kept->words = (DWORD const *)(void const *)port_row_code_next;
-	memcpy(port_row_code_next, words, 16 * (size_t)kept->count);
-	port_row_code_next += 16 * (size_t)kept->count;
+	memcpy(port_row_code_next, words, bytes);
+	port_row_code_next += bytes;
 	if (port_row_code_write(port_row_code_next, (size_t)(end - port_row_code_next), (int)kept->count, &code_end))
 	{
 		kept->code = (port_row_code_entry *)(void *)port_row_code_next;
@@ -170,7 +172,7 @@ static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, 
    the function returns NULL for the entry itself. */
 static struct port_row_kept *port_row_kept_make(DWORD const *words, DWORD count, DWORD hash, unsigned slot)
 {
-	size_t const room = 16 * (size_t)count + PORT_ROW_CODE_STEP * ((size_t)count + 1);
+	size_t const room = sizeof(port_program_memory[0]) * count + PORT_ROW_CODE_STEP * ((size_t)count + 1);
 	struct port_row_kept *kept;
 	unsigned char *at;
 	if (!port_row_code_memory)
