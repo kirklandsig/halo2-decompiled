@@ -374,17 +374,88 @@ static void test_corners_depth(void)
 	printf("corners' depth: %lu pixels, %lu before it, %lu of level triangles far behind it\n", pixels, before, behind);
 }
 
-int main(void)
+/* a draw of random triangles, written out and named by their places among its vertices */
+struct test_draw
 {
-	static struct port_triangle triangles[TEST_MOST];
-	static struct port_vertex_out vertices[3 * TEST_MOST];
-	static unsigned places[TEST_MOST][3];
+	struct port_pixel_state state;
+	struct port_triangle triangles[TEST_MOST];
+	struct port_vertex_out vertices[3 * TEST_MOST];
+	unsigned places[TEST_MOST][3], count;
+};
+
+/* what the random draws came to */
+struct test_tally
+{
+	unsigned long total, wide, handed, past;   /* triangles: all, written wide, one at a time, past level 0 */
+	unsigned long different, past_different;   /* triangles whose floats differ, draws whose count past level 0 does */
+	unsigned long placed, placed_counts;       /* records and counts that differ when made from the places */
+	unsigned long light, light_different;      /* the lighter way's triangles within the planes, and wrong ones */
+};
+
+/* The draw's records both ways, 0 one number at a time and 1 the wide form, each from the triangles written out and from
+   their places. first: where the first corner starts in the buffer, in floats */
+static void test_record_both_ways(struct test_draw const *draw, size_t first, float *const way[2], unsigned long counts[2][5],
+	struct test_tally *tally)
+{
+	static float from_places[TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
+	size_t const bytes = (size_t)draw->count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float);
+	int k;
+	for (k = 0; k < 2; k++)
+	{
+		unsigned long mine[5];
+		memset(way[k], 0x5a, bytes);
+		port_vulkan_record_test(&draw->state, k, draw->triangles, NULL, NULL, draw->count, way[k], first, counts[k]);
+		memset(from_places, 0x5a, sizeof(from_places));
+		port_vulkan_record_test(&draw->state, k, NULL, draw->vertices, draw->places, draw->count, from_places, first, mine);
+		tally->placed += memcmp(from_places, way[k], bytes) != 0;
+		tally->placed_counts += memcmp(mine, counts[k], sizeof(mine)) != 0;
+	}
+}
+
+/* the lighter way's corners of the draw by the short rule and by the full one, with a near and a far plane */
+static void test_light_corners(struct test_draw *draw, float depth_far, struct test_tally *tally)
+{
+	unsigned t;
+	draw->state.depth_near_test = 1.0f;
+	draw->state.depth_far = depth_far;
+	for (t = 0; t < 3 * draw->count; t++)
+	{
+		draw->vertices[t].x = test_step(draw->vertices[t].x);
+		draw->vertices[t].y = test_step(draw->vertices[t].y);
+	}
+	for (t = 0; t < draw->count; t++)
+	{
+		int const same = port_vulkan_light_test(&draw->state, draw->vertices, draw->places[t]);
+		tally->light += same != 0;
+		tally->light_different += same < 0;
+	}
+}
+
+/* the wide form's floats and count held against those of one number at a time; the first five faults are told */
+static void test_compare_ways(struct test_draw const *draw, long number, float *const way[2], unsigned long counts[2][5],
+	struct test_tally *tally)
+{
+	DWORD const needs = port_pixel_lookup_needs(draw->state.texture_modes, counts[0][3]);
+	unsigned t;
+	if (counts[1][0] != counts[0][0] && ++tally->past_different <= 5)
+		printf("draw %ld: %lu triangles past level 0 against %lu\n", number, counts[1][0], counts[0][0]);
+	for (t = 0; t < draw->count; t++)
+	{
+		float const *wide = way[1] + t * PORT_PIXEL_TRIANGLE_FLOATS, *one = way[0] + t * PORT_PIXEL_TRIANGLE_FLOATS;
+		int const at = test_same(wide, one, counts[0][3], test_weighed(&draw->triangles[t]) ? counts[1][4] | needs : needs);
+		if (at >= 0 && ++tally->different <= 5)
+			printf("draw %ld triangle %u: float %d is %a against %a\n", number, t, at, (double)wide[at], (double)one[at]);
+	}
+}
+
+/* draws of random triangles, recorded by the wide form and one number at a time, and the lighter way's corners of each */
+static void test_random_draws(void)
+{
+	static struct test_draw draw;
 	static float room[2][TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
-	unsigned long placed[2] = { 0, 0 }, placed_counts = 0;
-	static struct port_pixel_state state;
+	struct test_tally tally = { 0 };
 	float *way[2];
-	unsigned long total = 0, wide = 0, handed = 0, past = 0, different = 0, past_different = 0;
-	unsigned long light = 0, light_different = 0;
+	unsigned t;
 	long d;
 	int k;
 	test_state = 0x243f6a8885a308d3ull;
@@ -392,68 +463,38 @@ int main(void)
 		way[k] = (float *)(((uintptr_t)room[k] + 15) & ~(uintptr_t)15);
 	for (d = 0; d < TEST_DRAWS; d++)
 	{
-		unsigned count = 1 + test_next() % TEST_MOST, t;
-		size_t first = (size_t)(test_next() % 1000) * PORT_PIXEL_TRIANGLE_FLOATS;
 		unsigned long counts[2][5];
-		test_draw_state(&state);
-		for (t = 0; t < count; t++)
-			test_triangle(&triangles[t], &state);
-		/* 0 one number at a time; 1 the wide form; each from triangles
-		   written out and from their places among vertices */
-		test_places(triangles, count, vertices, places);
-		for (k = 0; k < 2; k++)
-		{
-			static float from_places[TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
-			unsigned long mine[5];
-			memset(way[k], 0x5a, (size_t)count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float));
-			port_vulkan_record_test(&state, k, triangles, NULL, NULL, count, way[k], first, counts[k]);
-			memset(from_places, 0x5a, sizeof(from_places));
-			port_vulkan_record_test(&state, k, NULL, vertices, (unsigned const (*)[3])places, count, from_places, first, mine);
-			placed[k] += memcmp(from_places, way[k], (size_t)count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float)) != 0;
-			placed_counts += memcmp(mine, counts[k], sizeof(mine)) != 0;
-		}
-		state.depth_near_test = 1.0f;
-		state.depth_far = d & 1 ? 100.0f : 16777215.0f;
-		for (t = 0; t < 3 * count; t++)
-		{
-			vertices[t].x = test_step(vertices[t].x);
-			vertices[t].y = test_step(vertices[t].y);
-		}
-		for (t = 0; t < count; t++)
-		{
-			int const same = port_vulkan_light_test(&state, vertices, places[t]);
-			light += same != 0;
-			light_different += same < 0;
-		}
-		total += count;
-		past += counts[0][0];
-		wide += counts[1][1];
-		handed += counts[1][2];
-		if (counts[1][0] != counts[0][0] && ++past_different <= 5)
-			printf("draw %ld: %lu triangles past level 0 against %lu\n", d, counts[1][0], counts[0][0]);
-		for (t = 0; t < count; t++)
-		{
-			DWORD needs = port_pixel_lookup_needs(state.texture_modes, counts[0][3]);
-			int at = test_same(way[1] + t * PORT_PIXEL_TRIANGLE_FLOATS, way[0] + t * PORT_PIXEL_TRIANGLE_FLOATS,
-				counts[0][3], test_weighed(&triangles[t]) ? counts[1][4] | needs : needs);
-			if (at >= 0 && ++different <= 5)
-				printf("draw %ld triangle %u: float %d is %a against %a\n", d, t, at,
-					(double)way[1][t * PORT_PIXEL_TRIANGLE_FLOATS + (unsigned)at],
-					(double)way[0][t * PORT_PIXEL_TRIANGLE_FLOATS + (unsigned)at]);
-		}
+		size_t first;
+		draw.count = 1 + test_next() % TEST_MOST;
+		first = (size_t)(test_next() % 1000) * PORT_PIXEL_TRIANGLE_FLOATS;
+		test_draw_state(&draw.state);
+		for (t = 0; t < draw.count; t++)
+			test_triangle(&draw.triangles[t], &draw.state);
+		test_places(draw.triangles, draw.count, draw.vertices, draw.places);
+		test_record_both_ways(&draw, first, way, counts, &tally);
+		test_light_corners(&draw, d & 1 ? 100.0f : 16777215.0f, &tally);
+		tally.total += draw.count;
+		tally.past += counts[0][0];
+		tally.wide += counts[1][1];
+		tally.handed += counts[1][2];
+		test_compare_ways(&draw, d, way, counts, &tally);
 	}
-	test_check("the wide form's bits are those of one number at a time", different == 0);
-	test_check("and so is its count past level 0", past_different == 0);
-	test_check("the record from the triangles' places among vertices is the record from them written out",
-		placed[0] == 0 && placed[1] == 0);
-	test_check("and its counts are the same", placed_counts == 0);
+	test_check("the wide form's bits are those of one number at a time", tally.different == 0);
+	test_check("and so is its count past level 0", tally.past_different == 0);
+	test_check("the record from the triangles' places among vertices is the record from them written out", tally.placed == 0);
+	test_check("and its counts are the same", tally.placed_counts == 0);
 	test_check("the lighter corners within the planes have the same bits as by the full rule",
-		light > total / 3 && light_different == 0);
-	test_check("both forms met, and both answers", wide > total / 2 && handed > total / 50 && past > total / 50 &&
-		past < total);
+		tally.light > tally.total / 3 && tally.light_different == 0);
+	test_check("both forms met, and both answers", tally.wide > tally.total / 2 && tally.handed > tally.total / 50 &&
+		tally.past > tally.total / 50 && tally.past < tally.total);
+	printf("random records %lu: %lu written wide, %lu one at a time, %lu past level 0; different %lu\n", tally.total,
+		tally.wide, tally.handed, tally.past, tally.different);
+}
+
+int main(void)
+{
+	test_random_draws();
 	test_corners_depth();
 	test_nearest_told();
-	printf("random records %lu: %lu written wide, %lu one at a time, %lu past level 0; different %lu\n", total, wide,
-		handed, past, different);
 	return test_done();
 }
