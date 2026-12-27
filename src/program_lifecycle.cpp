@@ -35,9 +35,9 @@ enum
 /* Base virtual address of the game's physical memory range (0x61000 with the high bit set). */
 #define k_physical_memory_virtual_base 0x80061000
 
-// Sets up the game's memory, caches and devices and returns true once input and sound have started.
+// Sets up the game's memory, caches and devices and returns true if a render device is available.
 // The demo launch check always returns true. Without a render device, returns false before
-// starting input and sound.
+// starting input and sound. With one, it calls both initializers without checking whether they succeed.
 // @retail 0x12000
 bool program_initialize()
 {

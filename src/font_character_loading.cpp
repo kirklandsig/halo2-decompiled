@@ -35,6 +35,9 @@ __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, lon
 
 extern c_data_allocator *g_memory_virtual_allocator;
 
+/* A pool index holds a slot number in its low bits and a salt in its high bits.
+   The salt distinguishes successive occupants of a slot. A zero salt marks a free slot. */
+
 /* The room in the cache. The pixels are kept in pages of 16 bytes. */
 enum
 {

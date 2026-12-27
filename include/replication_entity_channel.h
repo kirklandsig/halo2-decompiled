@@ -130,7 +130,8 @@ struct s_replication_sent_packet
 };
 
 /* The channel calls the simulation database through these slots. The observers argument points to the
-   other machine's s_replication_observer_set. Field masks select parts of the state. */
+   other machine's s_replication_observer_set. It gives the positions and aims of that machine's players
+   so the database can rate changes for them. Field masks select parts of the state. */
 class c_replication_entity_owner
 {
 public:
@@ -159,7 +160,8 @@ public:
 	virtual bool write_update(long handle, dword mask, long observers, s_bitstream *stream,
 		long reserved_bits, long *written_fields) = 0;
 
-	/* Decodes a separate copy of the state and appends it at *produced. Returns a read status. */
+	/* Decodes a separate copy of the state and returns a read status. On success it appends one
+	   state block at *produced. The caller must leave room for it. The reader ignores max_items. */
 	virtual long read_update(long handle, void *update_mask, long max_items, long *produced,
 		void *items, s_bitstream *stream) = 0;
 
@@ -315,13 +317,13 @@ public:
 	byte is_initialized;
 	byte can_send;
 	byte has_allocation_error;  /* stops writing items and makes subsequent reads fail */
-	byte unknown0b;
+	byte unused0b;  /* Initialization and reset leave this untouched. Its original purpose is unknown. */
 	long view_index;  /* slot in the world's table of remote machines */
 	long view_bit;    /* this view's bit in deletion_views */
 	s_replication_entity_table *table;
 	s_replication_sent_packet *sent_packets;  /* oldest first */
 	s_replication_sent_packet *open_packet;   /* receives items until write_terminator */
-	long unknown20;
+	long unused20;  /* Initialization and reset leave this untouched. Its original purpose is unknown. */
 	s_replication_channel_entity entries[k_entity_slot_count];
 	long first_active_index;  /* NONE for an empty list */
 

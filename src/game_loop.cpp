@@ -216,8 +216,9 @@ static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 }
 
 // Applies the next simulation update and runs the game subsystems if the tick is running.
-// Even a stopped simulation applies updates. The synchronous authority distributes the update.
-// The distributed authority distributes player and actor controls. Only running ticks advance the clock.
+// Even a stopped simulation applies updates. In synchronous play the host sends the whole update
+// to clients. In distributed play the host sends player and actor controls. Clients send nothing here.
+// Only running ticks advance the clock.
 // @retail 0x137fe0 standard
 void game_loop_tick(void)
 {
@@ -471,8 +472,9 @@ void game_random_seed_stir(s_game_input_view const *input)
 	}
 }
 
-// Tells whether another ragdoll may start given the number of players and active ragdolls.
-// Reserves the last slot for an undelayed lethal-region hit. Large games skip ragdolls altogether.
+// Returns true if the player count and the number of active ragdolls allow another ragdoll to start.
+// The last slot is reserved for a biped hit in a lethal region of its body whose ragdoll has no delay.
+// Games with more than eight players skip ragdolls altogether.
 // @retail 0x138fa0
 bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 {
@@ -483,6 +485,7 @@ bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
+	// player_iterator_next takes the address of the iterator as a pointer to long.
 	while (player_iterator_next((long *)&iterator))
 	{
 		player_count++;
@@ -558,7 +561,9 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	}
 	else
 	{
-		// Use the first occupied local slot for the menu camera. local_player_next_inline(NONE) finds the same one, but compiles differently here.
+		// Use the first occupied local slot for the menu camera. The camera view starts with
+		// the position and location of s_view_setup. Only the location is needed here.
+		// local_player_next_inline(NONE) finds the same slot, but compiles differently here.
 		long local_index = NONE;
 		for (long i = 0; i < (int)k_local_player_limit; i++)
 		{

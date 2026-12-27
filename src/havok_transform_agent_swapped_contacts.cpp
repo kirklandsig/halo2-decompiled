@@ -27,10 +27,10 @@ struct s_havok_transform_contact_array
 
 // @retail 0x2ed460
 void c_havok_transform_agent_view::havok_transform_agent_collect_contacts_swapped(
-	long other, s_havok_transform_query_side const *description, long input, s_havok_transform_contact_array **hits)
+	long other, s_havok_transform_query_side const *transform_body, long input, s_havok_transform_contact_array **hits)
 {
 	long i = (*hits)->size;
-	havok_transform_agent_collect_contacts(description, other, input, (long)hits);
+	havok_transform_agent_collect_contacts(transform_body, other, input, (long)hits);
 	for (; i < (*hits)->size; i++)
 	{
 		(*hits)->data[i].normal = _mm_xor_ps((*hits)->data[i].normal, *(const __m128 *)g_havok_vector_sign_mask);

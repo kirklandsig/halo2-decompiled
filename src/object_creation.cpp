@@ -135,7 +135,7 @@ long __stdcall object_new_from_placement(void *creation)
 			object->definition_index = placement->tag_index;
 			// This pointer starts at the unique ID so the following stores reach the type, source and origin BSP
 			// (the level section of the placement) through the same base as in the original.
-			s_placement_identifier *identifier = (s_placement_identifier *)&object->identifier;
+			s_placement_identifier *identifier = &object->placement_identifier;
 
 			// Only a placement without a source needs a new identifier.
 			if (placement->source == _placement_source_unset)

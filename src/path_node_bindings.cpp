@@ -32,7 +32,7 @@ struct s_path_sector_flags
 	byte unknown01[7];
 };
 
-// Each node moves the sectors from lower through upper, inclusive.
+// Each node moves the sectors (patches of navigable surface) from lower through upper, inclusive.
 struct s_path_node_sector_range
 {
 	dword unknown00;
@@ -141,7 +141,7 @@ bool path_bind_object_nodes(s_path_object_sector_table *table, long object_index
 // Returns the index in g_path_node_bindings of an object's node, or NONE if the lookup fails.
 // The low byte of the collision model key selects the node. A key of NONE skips the lookup.
 // @retail 0x210310
-short path_get_object_node_index(long object_index, long bsp_key)
+short path_get_object_node_binding_index(long object_index, long bsp_key)
 {
 	short result = NONE;
 	s_structure_bsp_tag *structure = g_loaded_level_section;
@@ -188,7 +188,7 @@ short path_get_object_node_index(long object_index, long bsp_key)
 // Returns the index in g_path_node_bindings of the object node that a sector moves with, or -1 for a sector
 // that belongs to no object.
 // @retail 0x2108a0
-inline short path_get_sector_node_index(long sector_index)
+inline short path_get_sector_binding_index(long sector_index)
 {
 	short result = NONE;
 	s_structure_bsp_tag *structure = g_loaded_level_section;

@@ -118,8 +118,9 @@ static inline void player_control_target_new(s_player_action_target *target)
 	target->melee_target_index = NONE;
 }
 
-// Gives a local player another unit to control, or none. The control state starts anew: no targets and pitch
-// limits of 85.5 degrees, with the view and the equipment choices taken from the unit.
+// Assigns a unit or NONE to a local player. Skips a NONE user and, after initialization,
+// an unchanged assignment. A new assignment clears the targets and sets the pitch limits
+// to 85.5 degrees up and down. If there is a unit, it supplies the view and equipment choices.
 // @retail 0x1872d0
 void player_control_set_unit(long user_index, long unit_index)
 {

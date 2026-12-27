@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Builds physics shapes for individual surfaces, collision BSPs and the whole level, including
 // geometry instances and scenery. Start at c_havok_level_surface_collection::make_shape near the end.
-// Box and sphere queries find nearby children by the keys explained in havok_bsp_surface_keys.cpp.
+// Box and sphere queries return keys that identify nearby shapes within a collection.
+// havok_bsp_surface_keys.cpp explains how each kind of key is packed.
 // havok_surface_get_material_index finds the material of a surface.
 // The last section shares methods between shapes that store the needed fields in the same places.
 // c_vertex_shape::ray_test tests one polygon. query_box and havok_bsp_query_sphere search the level.
@@ -736,7 +737,7 @@ struct c_child_transform_axes_view : c_havok_reference_counted
 // @retail 0x1ef070
 c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 {
-	long position = (key >> k_level_key_part_shift) & k_level_key_part_mask;
+	long packed_region_and_permutation = (key >> k_level_key_part_shift) & k_level_key_part_mask;
 	long object_index = g_havok_scenery_map[key & k_level_key_index_mask];
 	// The object lookups use byte strides to match the original's code.
 	s_object_common_datum *object = ((s_object_header_datum *)(g_object_headers->data +
@@ -746,9 +747,10 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 	// Direct indexing of the region, permutation or rigid body changes the generated code.
 	// The low five bits select a model region. The next eight select its permutation, a choice of geometry.
 	s_model_region_mapping *region = (s_model_region_mapping *)((byte *)model->region_mappings +
-		(position & k_scenery_key_region_mask) * sizeof(s_model_region_mapping));
+		(packed_region_and_permutation & k_scenery_key_region_mask) * sizeof(s_model_region_mapping));
 	s_model_permutation_mapping *choice = (s_model_permutation_mapping *)((byte *)region->permutations +
-		((position >> k_scenery_key_permutation_shift) & k_scenery_key_permutation_mask) * sizeof(s_model_permutation_mapping));
+		((packed_region_and_permutation >> k_scenery_key_permutation_shift) & k_scenery_key_permutation_mask)
+			* sizeof(s_model_permutation_mapping));
 	if ((key & k_level_key_kind_mask) == k_level_key_collision_scenery_bits)
 	{
 		s_collision_model_regions_view *collision =

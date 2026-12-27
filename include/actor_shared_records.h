@@ -22,9 +22,11 @@
    gunner test compares it with a unit type that can only be 0 or 1. */
 enum { k_untargetable_object_type = 15 };
 
-/* Behaviors set the short type in s_firing_position_request. s_firing_position_search_context
-   scores positions using its low byte. The search can reject flagged positions, allow perches
-   and give a bonus to positions with preferred flags. */
+/* Set the rules for choosing a firing position.
+   Behaviors set the short type in s_firing_position_request. s_firing_position_search_context
+   scores positions using its low byte. The search can allow perches and reject candidates
+   flagged for breaking a search rule. Separately, a position can earn a bonus when
+   its usage flags are among the preferred flags. */
 struct s_firing_position_search
 {
 	short type;
@@ -85,7 +87,7 @@ bool path_estimate_distance(byte *buffer, long sector_index, s_actor_point_targe
    Return g_firing_position_none when neither position works. */
 s_reference firing_position_search_with_fallback(
 	s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry,
-	long *displaced_actor_index_out, byte *buffer, bool *has_valid_search_path_out);
+	long *other_claimant_index_out, byte *buffer, bool *has_valid_search_path_out);
 
 /* Recalculates the target score of each tracked prop, a shared record of an object or swarm. */
 void actor_refresh_target_scores(long actor_index);

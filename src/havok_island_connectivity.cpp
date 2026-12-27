@@ -1,4 +1,5 @@
 // @flags /O2 /GL- /GX
+// Builds the list of body index pairs that tells the splitter which bodies must stay together.
 // A simulation island groups bodies that advance together. An action updates one or more bodies each step.
 // Actions, constraints such as joints and overlapping pairs link movable bodies. Fixed bodies never contribute links.
 #include "havok_growable_array.h"

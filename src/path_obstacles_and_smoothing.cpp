@@ -1168,6 +1168,8 @@ next_edge:;
 	}
 }
 
+// Scales a planar vector to unit length and returns its original length.
+// A vector shorter than 0.0001 stays unchanged and gives 0.
 // The corner comparison calls normalize2d out of line to match the original's code.
 __declspec(noinline) real normalize2d(point2f *v);
 

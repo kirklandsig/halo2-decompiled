@@ -10,10 +10,13 @@
 #include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
 #include "sphere_box_contact.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_box_pair_query.h"
 #include "havok_box_corners.h"
 #include <xmmintrin.h>
 
+// Both decoders read the full 16-bit key word and shift out the corner.
+// Reading flags directly would narrow the load to one byte.
 #define k_havok_box_key_flags_shift 8
 // Moves bit 3 of the key's flags byte to the IEEE float sign bit (bit 31).
 #define k_havok_box_face_sign_to_float_shift 28
@@ -163,7 +166,7 @@ void c_havok_first_face_contact::havok_box_first_face_contact(s_havok_first_face
 	__m128 const normal_sign = _mm_set_ss(-feature->face_sign);
 	__m128 const &direction = directions[index];
 	out->normal = _mm_mul_ps(_mm_shuffle_ps(normal_sign, normal_sign, k_havok_splat_x), direction);
-	((long *)&out->point)[3] = feature->separation;
+	((long *)&out->point)[s_havok_closest_hit::k_havok_hit_distance_lane] = feature->separation;
 }
 
 
@@ -264,7 +267,7 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 	__m128 const normal_sign = _mm_set_ss(-feature->face_sign);
 	__m128 const &direction = directions[index];
 	out->normal = _mm_mul_ps(_mm_shuffle_ps(normal_sign, normal_sign, k_havok_splat_x), direction);
-	((long *)&out->point)[3] = feature->separation;
+	((long *)&out->point)[s_havok_closest_hit::k_havok_hit_distance_lane] = feature->separation;
 }
 
 static __declspec(align(16)) const unsigned long havok_vector_absolute_mask[4] =

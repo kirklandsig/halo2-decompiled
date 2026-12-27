@@ -42,8 +42,9 @@ byte real_pack_byte_rounded_down(real lo, real hi, real value)
 }
 
 // Turns three numbers into three integer codes of the given width in bits. Each number is clamped to its own
-// range, whose bounds give zero and the largest code. The processor's current rounding mode picks the code for
-// a number between two.
+// range. The function divides the range into 2^bits - 1 steps and counts steps from the low bound.
+// The processor's current rounding mode picks the integer code. Rounding the step can affect the code
+// even at the high bound.
 // @retail 0x11f4f0
 void real3_quantize_in_bounds(
 	real const *in,

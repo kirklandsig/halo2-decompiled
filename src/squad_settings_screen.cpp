@@ -117,6 +117,7 @@ enum
 
 enum
 {
+	k_squad_settings_pane_count = 1,
 	k_squad_setting_count = 9,
 	k_squad_setting_pool_capacity = 10, /* room in the list for more than any mode of the lobby puts there */
 	k_visible_squad_setting_count = 7
@@ -136,8 +137,8 @@ public:
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	/* Open the chosen setting or switch lobby modes.
-	   item points to the datum index of the chosen row's record. */
-	void handle_item(s_controller_reference **controller, long *item);
+	   datum_index identifies the chosen row's record in the list's pool. */
+	void handle_item(s_controller_reference **controller, long *datum_index);
 
 	c_ui_list_entry items[k_visible_squad_setting_count];
 	c_list_item_handler handler;
@@ -196,7 +197,7 @@ void c_squad_settings_screen::load(void *parameters)
 	s_screen_layout layout =
 	{
 		0,
-		1,
+		k_squad_settings_pane_count,
 		{
 			{ 0, 0, &list, 0 }
 		}

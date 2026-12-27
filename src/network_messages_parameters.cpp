@@ -79,6 +79,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 	}
 
 	// What the party wants to do and how far matchmaking is.
+	// A hopper is a matchmaking playlist. Its index travels as index plus one, so zero means NONE.
 	stream_write_bit(stream, message->has_lobby_mode);
 	if (message->has_lobby_mode)
 		stream_write_checked(stream, message->lobby_mode, k_lobby_mode_bits);

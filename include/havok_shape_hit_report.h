@@ -35,9 +35,13 @@ public:
 	long early_out_fraction; // Initial hit fraction, stored as float bits. Each shape decides how to use this limit.
 };
 
-/* The ray query calls cast_ray in slot 8 to test the shape before reporting a hit.
+/* Tests a ray against the shape and reports a hit to the collector.
+   The ray query calls cast_ray in slot 8. A true value means the ray hits the shape.
+   The cast writes the normal in the shape's local frame.
    The output pointer addresses the normal at the start of a complete s_havok_collected_hit.
-   The caller sets hit_fraction to the collector's cutoff before calling cast_ray. */
+   The caller sets hit_fraction to the collector's cutoff before calling cast_ray.
+   On a hit, havok_shape_report_hit supplies the body's key, rotates the normal into world
+   space and passes the hit to the collector. */
 class c_havok_castable_shape
 {
 public:

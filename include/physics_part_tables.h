@@ -214,9 +214,11 @@ CHECK_OFFSET(s_physics_transformed_sphere, placement, 0x30);
 CHECK_SIZE(s_physics_transformed_sphere, 0x80);
 CHECK_SIZE(s_physics_capsule_element, 0x50);
 
-// The biped tag calls the first block dead_sphere_shapes. Each sphere element
-// holds the sphere and its placement. A capsule element holds just the capsule.
-// get_shape uses the capsules if there are any, otherwise the last block of spheres.
+// The first block holds the spheres of a fallen character. The biped tag calls it
+// dead_sphere_shapes. Each sphere element holds the sphere and its placement.
+// A capsule element holds just the capsule. For contact tests, get_shape returns
+// a capsule if there are any. Otherwise it returns the placement of a sphere
+// from the last block. It never selects a sphere from the first block.
 struct s_part_table
 {
 	byte unknown00[0x20];

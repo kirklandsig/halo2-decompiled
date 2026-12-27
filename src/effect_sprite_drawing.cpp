@@ -24,7 +24,8 @@
 #include "particle_tag_interface.h"
 #include "device_push_words.h"
 
-/* set by a new frame: the constants of the sprites' vertex shader must be sent again */
+/* A new frame or an upload of node transforms marks the sprite vertex shader constants
+   for upload again. */
 byte g_effect_sprite_constants_stale;
 /* the vertex inputs of the attributes of a sprite (effect_sprite_set_attribute_slots) */
 long g_effect_sprite_direction_slot = NONE,

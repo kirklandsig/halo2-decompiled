@@ -180,8 +180,7 @@ void havok_scratch_pool_initialize(void)
 // Each attempt allows more kinds of object: first those on the garbage list, then crates too, then also
 // bipeds and vehicles with no controlling player.
 // Each attempt searches fixed and inactive islands before active ones. An island is a group of bodies that
-// are simulated together. The call to havok_evict_object passes the active flag, which selects the active
-// islands, as its second argument. Client copies become fixed instead of being removed.
+// are simulated together. Client copies become fixed instead of being removed.
 // @retail 0x146bf0
 void havok_memory_relieve_pressure(void)
 {
@@ -206,7 +205,7 @@ void havok_memory_relieve_pressure(void)
 			level = havok_memory_get_pressure();
 			for (pass = 0; pass < k_eviction_pass_count && level >= _havok_memory_pressure_high; pass++)
 			{
-				bool active = pass == _eviction_pass_active_islands;
+				bool search_active_islands = pass == _eviction_pass_active_islands;
 				// The final pass also admits objects whose header active flag is clear.
 				bool include_inactive_objects = pass > 1;
 				long tries = 0;
@@ -216,7 +215,7 @@ void havok_memory_relieve_pressure(void)
 					bool rebuilt_recently = last_rebuild_tick != NONE && g_game_time_globals->game_time - last_rebuild_tick < k_rebuild_cooldown_ticks;
 
 					// During the cooldown, client copies are eligible for eviction too.
-					if (!havok_evict_object(attempt, active, include_inactive_objects, rebuilt_recently, NONE))
+					if (!havok_evict_object(attempt, search_active_islands, include_inactive_objects, rebuilt_recently, NONE))
 					{
 						if (!attempt && !rebuilt_recently)
 						{
@@ -338,6 +337,7 @@ long havok_memory_get_pressure(void)
 	if (g_havok_runtime_pool)
 	{
 		long level;
+		// Only the runtime allocator has pages and size classes.
 		c_havok_page_pool_allocator *pool = (c_havok_page_pool_allocator *)g_havok_runtime_pool;
 
 		level = _havok_memory_pressure_critical;

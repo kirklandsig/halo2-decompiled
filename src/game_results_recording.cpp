@@ -59,12 +59,12 @@ long game_results_get_player_level(long index)
 
 // Adds to the player's kills (0) or deaths (1) against this opponent within the statistic limits.
 // @retail 0x196dd0
-void game_results_add_versus_statistic(long player_index, long statistic_index, long opponent_index, long delta)
+void game_results_add_versus_statistic(long player_slot, long statistic_index, long opponent_slot, long delta)
 {
 	if (g_game_results.enabled && !g_game_results.locked)
 	{
 		long counter_index = statistic_index +
-			(player_index * (long)k_results_slot_count + opponent_index) * (long)k_results_pair_statistics;
+			(player_slot * (long)k_results_slot_count + opponent_slot) * (long)k_results_pair_statistics;
 		s_game_results_counter *counter = &(&g_game_results.counters.pairs[0][0][0])[counter_index];
 		long minimum = g_game_results_statistic_table[(long)k_first_pair_range + statistic_index].minimum;
 		long maximum = g_game_results_statistic_table[(long)k_first_pair_range + statistic_index].maximum;
@@ -82,7 +82,7 @@ void game_results_add_category_statistic(long player_index, long statistic_index
 		long counter_index = player_index * (long)k_results_player_stride + statistic_index
 			+ damage_category * (long)s_game_results_snapshot::k_damage_counter_stride;
 		s_game_results_counter *counter =
-			&(&g_game_results.counters.groups[0][s_game_results_snapshot::k_damage_counter_offset])[counter_index];
+			&(&g_game_results.counters.player_counters[0][s_game_results_snapshot::k_damage_counter_offset])[counter_index];
 		long minimum = g_game_results_statistic_table[(long)k_first_damage_range + statistic_index].minimum;
 		long maximum = g_game_results_statistic_table[(long)k_first_damage_range + statistic_index].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);
@@ -165,7 +165,7 @@ long game_results_category_from_damage_type(byte damage_code)
 	case _damage_melee_battery_drain:
 		category = 22;
 		break;
-	case 21:
+	case _damage_nonsticky_grenade:
 		category = 23;
 		break;
 	case _damage_sticky:
@@ -241,7 +241,7 @@ void game_results_add_medal(long player_index, long medal_index, long delta)
 	{
 		long counter_index = player_index * (long)k_results_player_stride + medal_index;
 		s_game_results_counter *counter =
-			&(&g_game_results.counters.groups[0][s_game_results_snapshot::k_medal_counter_offset])[counter_index];
+			&(&g_game_results.counters.player_counters[0][s_game_results_snapshot::k_medal_counter_offset])[counter_index];
 		long minimum = g_game_results_statistic_table[(long)k_first_medal_range + medal_index].minimum;
 		long maximum = g_game_results_statistic_table[(long)k_first_medal_range + medal_index].maximum;
 		counter->value = PIN(counter->value + delta, minimum, maximum);

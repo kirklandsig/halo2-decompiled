@@ -96,9 +96,10 @@ enum
 	k_explicit_display_count_bits = 0x21
 };
 
-// The widths of the fields of an event in bits. A number that can be NONE is sent plus one, so that zero stands for NONE:
-// the slots of pickup and fire events, the weapon set revision of a pickup and the territory. Drop and put-away events
-// send the occupied slot directly.
+// The widths of the event fields in bits. Pickup and fire events send inventory slots plus one.
+// The pickup revision and the territory number also travel plus one. Zero means NONE in these fields.
+// Drop and put-away events send the occupied slot directly. A separate bit marks each absent player or team
+// in a game event.
 enum
 {
 	k_event_player_bits = 4,
@@ -433,7 +434,7 @@ const char *c_weapon_put_away_event::get_event_name()
 	return "weapon-put-away";
 }
 
-// Estimates the hand, the slot and the definition of a weapon to drop or put away.
+// Estimates how many bits it takes to send the hand, slot and definition of a weapon to drop or put away.
 // @retail 0xa2f30
 void c_weapon_object_event::estimate_bits(void *queued_event, long context, long *bits)
 {
@@ -1289,7 +1290,7 @@ bool c_projectile_attached_event::apply(long entity_count, long const *entities,
 			s_world_location const *location = &event->location;
 			if (event->location.cluster_index == NONE && event->location.leaf_index == NONE)
 				location = 0;
-			// The projectile takes its place from this node's matrix.
+			// The PC checks that the target has the node before linking the projectile to it.
 			PORT_RETURN_IF(target != NONE && !object_has_node(target, event->node_index), false);
 			if ((event->target_node_flag && event->node_index != NONE) || (!event->target_node_flag && event->node_index == NONE))
 			{

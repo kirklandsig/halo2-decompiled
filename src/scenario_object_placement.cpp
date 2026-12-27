@@ -7,6 +7,7 @@
 
 #include "saved_game_variant_types.h"
 #include "object_kinds.h"
+#include "object_datum.h"
 #include "object_placement_data.h"
 #include "base_definitions.h"
 #include "model_tag.h"
@@ -283,8 +284,9 @@ long object_placement_get_bsp_policy(s_scenario_object_placement const *record)
 	return result;
 }
 
-/* Tells whether the map load creates this placement. It includes named objects, persistent objects and
-   any placement not restricted to its origin BSP, but no placement marked to skip automatic creation. */
+/* Returns true if the placement qualifies for automatic creation at map load. Named objects, persistent
+   objects and placements not restricted to their origin BSP qualify unless they skip automatic creation.
+   The caller can still skip an existing object, and creation can fail. */
 // @retail 0xd59f0
 bool object_placement_is_map_spawn(s_scenario_object_placement const *record)
 {
@@ -451,7 +453,7 @@ bool object_can_use_bsp_transition(long object_index, long key)
 
 				if (object_index != NONE &&
 					trigger_volume_contains_point(trigger_volume_index,
-						&((s_placement_object_header *)objects->data)
+						&((s_object_header_datum *)objects->data)
 							[object_index & k_object_pool_index_mask].object->bounds_center))
 				{
 					result = true;
@@ -489,8 +491,9 @@ bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, l
 	return result;
 }
 
-/* Tells whether an object may stay when the BSP changes. The object's policy selects the test. Only the
-   origin and mask tests use the scenario placement, which can be absent for objects from other sources. */
+/* Returns true if the object's policy lets it stay when the BSP changes. The caller must supply the
+   scenario placement for the origin and mask tests. Other policies accept NULL, since objects from
+   other sources can have no scenario placement. */
 // @retail 0xd54e0
 bool object_placement_can_stay(long object_index, s_scenario_object_placement const *record,
 	short bsp_index, short previous_bsp_index)

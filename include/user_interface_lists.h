@@ -818,7 +818,7 @@ public:
 };
 
 /* The game type menu omits Juggernaut and Territories when online play is required.
-   With no mode selected it chooses the squad's variant. */
+   With all three mode flags clear, it opens a submenu where the player chooses the squad's variant. */
 class c_game_engine_variant_category_list : public c_ui_item_list
 {
 public:

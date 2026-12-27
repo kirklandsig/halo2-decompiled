@@ -69,7 +69,7 @@ void checkpoint_sequence_allocate(void)
 	g_checkpoint_cooldown_start_time = (long *)game_state_reserve_block("unknown", "unknown", sizeof(long));
 }
 
-// Forgets the last checkpoint and cancels a pending one at the start of a map.
+// Clears the checkpoint cooldown and cancels any pending request at the start of a map.
 // @retail 0x225fc0
 void checkpoint_sequence_reset(void)
 {

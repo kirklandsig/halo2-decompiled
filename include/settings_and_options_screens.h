@@ -83,7 +83,8 @@ public:
 	/* Closing the list cancels any pending header read and waits for it to stop. */
 	virtual void dispose();
 
-	/* Once the read finishes, the menu opens the loading screen or shows an error. */
+	/* Resume the campaign after a successful header read. Open the loading screen
+	   with the saved level and difficulty, or show an error if the read fails. */
 	virtual void update_tree();
 
 	/* Return the array of row widgets. This list and c_legalese_acceptance_list share one copy
@@ -135,7 +136,8 @@ bool __fastcall widget_item_uses_default_colors(s_widget_item *item);
 /* Return true if the row shows an extra bitmap and label, as the new profile entry does. */
 bool __fastcall widget_item_shows_placeholder(s_widget_item *item);
 
-/* Setting NONE hides the range icon. The getter returns NONE for a hidden icon. */
+/* Set or get the range index that selects the icon frame for a value such as a player's level.
+   Setting NONE hides the icon. The getter returns NONE for a hidden icon. */
 void __fastcall widget_item_set_range(s_widget_item *item, short range);
 long __fastcall widget_item_get_range(s_widget_item *item);
 
@@ -167,8 +169,9 @@ void __fastcall bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_i
 /* Return true if the parent skips this emblem when it measures its children. */
 bool __fastcall emblem_widget_is_excluded_from_bounds(c_emblem_widget *widget);
 
-/* The widget stores team_index but draws the emblem in the player's own colors.
-   Widgets that require a range index are hidden when range_index is NONE. */
+/* Set the player's appearance for the emblem. The widget stores team_index but draws
+   the emblem in the player's own colors. Widgets that require a range index are hidden
+   when range_index is NONE. */
 void __fastcall emblem_widget_set_appearance(
 	c_emblem_widget *widget, short team_index, short range_index, void const *appearance);
 
@@ -188,7 +191,8 @@ void __fastcall playlist_listing_screen_open(long controller_index, bool matchma
 /* Allocate the background screen and return it without queuing it. */
 c_ui_screen *__stdcall main_menu_background_screen_load(s_screen_parameters *parameters);
 
-/* The notification channel builds the prompt immediately when the online menu becomes available. */
+/* Build the online menu prompt immediately and return it.
+   The notification channel calls this when the online menu becomes available. */
 c_ui_screen *__stdcall online_menu_prompt_screen_load(s_screen_parameters *parameters);
 
 /* Build the notification immediately and return it, or return null if allocation fails.

@@ -142,7 +142,8 @@ bool c_breakable_surface_damage_event_definition::apply(long entity_count, long 
 		damage.material_index = NONE;
 		damage.definition_index = event->damage_definition_index;
 		damage.direction = event->direction;
-		// The surface has to be there, as for a melee hit below.
+		// The PC version checks that the surface still matches the event.
+		// Both versions make this check for a melee hit below.
 		PORT_RETURN_IF(!breakable_surface_matches_index(event->instance_index, event->collision_surface_index,
 			event->breakable_index), false);
 		if (*g_breakable_surface_state && damage.definition_index != NONE)

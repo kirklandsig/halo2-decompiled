@@ -50,8 +50,11 @@ struct s_liquid_instance
 	long object_index;
 	real opacity;
 	point3f endpoint;
-	byte arc_noise[k_liquid_maximum_arcs * k_liquid_arc_noise_size];
+	// Each row holds one s_liquid_arc_noise. Only liquid_draw.cpp defines its fields,
+	// so the noise routines take each row through a cast to that record.
+	byte arc_noise[k_liquid_maximum_arcs][k_liquid_arc_noise_size];
 };
+CHECK_SIZE(s_liquid_instance, 0x110);
 
 // Creates the pool of liquids in the game state.
 // @retail 0xc3a40
@@ -116,7 +119,7 @@ byte *liquid_get_arc_noise(long index, long arc_index)
 	if (array && array->valid && index != NONE)
 	{
 		s_liquid_instance *liquid = (s_liquid_instance *)array->data + (index & k_record_pool_index_mask);
-		result = liquid->arc_noise + arc_index * k_liquid_arc_noise_size;
+		result = liquid->arc_noise[arc_index];
 	}
 	return result;
 }
@@ -274,7 +277,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 				liquid->opacity = opacity;
 				liquid->tag_index = tag_index;
 				for (long i = 0; i < LIQUID_ARC_COUNT(definition); i++)
-					liquid_noise_randomize((s_liquid_arc_noise *)(liquid->arc_noise + i * k_liquid_arc_noise_size));
+					liquid_noise_randomize((s_liquid_arc_noise *)liquid->arc_noise[i]);
 			}
 		}
 	}
@@ -314,6 +317,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 			{
 				long marker_name = definition->marker_name;
 				long object_index = liquid->object_index;
+				// s_first_person_marker adds no fields to s_object_marker.
 				marker_count = first_person_weapon_get_markers(object_index, marker_name,
 					(s_first_person_marker *)&marker, 1);
 				weapon_view = 1;
@@ -404,7 +408,7 @@ void __stdcall liquids_update(real step)
 			if ((liquid->flags & k_liquid_active_flag) && liquid->object_index != NONE)
 			{
 				for (long i = 0; i < LIQUID_ARC_COUNT(definition); i++)
-					liquid_noise_advance((s_liquid_arc_noise *)(liquid->arc_noise + i * k_liquid_arc_noise_size),
+					liquid_noise_advance((s_liquid_arc_noise *)liquid->arc_noise[i],
 						&definition->arc_list[i], *step_reference);
 			}
 			index = liquid_datum_get(g_liquids, record_pool_get_next_used_index(g_liquids,

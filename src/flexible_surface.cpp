@@ -120,7 +120,8 @@ struct s_surface_rest_vertex
 	real u, v;
 };
 
-// Each link holds two vertices a fixed distance apart.
+// Each link gives the target distance between two vertices.
+// Each solver pass moves the free endpoints toward that distance.
 struct s_surface_link
 {
 	long unknown00;

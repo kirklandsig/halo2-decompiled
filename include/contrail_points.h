@@ -260,8 +260,8 @@ void __fastcall contrails_delete_all(void);
    Points with no previous cluster keep their saved location. */
 void contrails_update_locations(void);
 
-/* Returns a new contrail index and emits the first points if active. Returns NONE for a missing tag or
-   bitmap or a full pool. attachment_index selects the entry that names the markers to follow. */
+/* Returns a new contrail index and requests the first points if active. Returns NONE for a missing tag or
+   bitmap or a full contrail pool. attachment_index selects the entry that names the markers to follow. */
 long __fastcall contrail_create_for_attachment(long object_index, short attachment_index, long tag_index);
 
 /* Updates a contrail at its attachment for dt seconds and records that time for the frame update.
@@ -269,11 +269,14 @@ long __fastcall contrail_create_for_attachment(long object_index, short attachme
    with their newest point. Detaching stops emission and leaves the existing points to age. */
 void __fastcall contrail_update(long contrail_index, bool detach, real dt);
 
-/* Advances all contrails by one frame of dt seconds: adds points, ages and moves them, and scrolls and animates
-   the bitmap. When the object's function switches a contrail on or off, a zero-scale point tapers a ribbon
-   whose width scales. Detaching adds no such point. Emission and aging use the full dt. Scrolling and bitmap
-   animation need a positive scroll rate and use only the time left after attachment updates. Detached contrails
-   disappear when all ribbons are empty. */
+/* Advances all contrails by one frame of dt seconds. Adds points, ages and moves them, and scrolls and
+   animates the bitmap. When the object's function switches a contrail on or off, it requests one point
+   per marker at scale zero. A full pool can leave the point out. If emitted, it tapers the ribbon
+   only where width scales with the point. During a blend each state applies its own width flag.
+   Detaching adds no such point. Emission and the aging of existing points use the full dt.
+   New points enter their first state at time zero and stay in place for this update.
+   Scrolling and bitmap animation need a positive scroll rate and use only the time left after
+   attachment updates. Detached contrails disappear when all ribbons are empty. */
 void __fastcall contrails_advance_frame(real dt);
 
 /* Empties every ribbon without releasing the contrail itself. */

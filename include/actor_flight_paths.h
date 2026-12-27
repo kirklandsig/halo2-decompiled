@@ -19,7 +19,7 @@ struct s_flight_path_result;
    Only fixed firing positions allow a detour. Pass NULL for reachability to collect the area's points here. */
 bool __stdcall path_build_flight_route(
 	s_actor_flight_request *request, long actor_index, point3f const *start_position,
-	s_path_node_position const *requested_point, s_reference reference,
+	s_path_node_position const *requested_point, s_reference detour_firing_position,
 	s_flight_point_list *reachability, long ignored_target_index, s_flight_path_result *route);
 
 #endif

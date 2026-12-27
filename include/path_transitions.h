@@ -11,9 +11,10 @@
 enum { k_maximum_transition_markers = 32 };
 
 // Describes a move from one sector of the walkable ground to another, in the bytes of an s_pathfinding_surface.
-// The four words after next depend on the move. For an ordinary edge the
-// first two form the single index in s_pathfinding_surface. Climbs use vertices 2 and 3 for
-// position and direction, vertical moves use 1 and 2. Both use vertex 0 for the destination sector.
+// The four words after next depend on the move. For an ordinary edge the first two form
+// the single index in s_pathfinding_surface. For climbs and vertical moves, word 0 holds
+// the destination sector. The position and direction are indices into the vertex table.
+// Climbs keep them in words 2 and 3, vertical moves in words 1 and 2.
 struct s_path_surface_link_view
 {
 	short type;

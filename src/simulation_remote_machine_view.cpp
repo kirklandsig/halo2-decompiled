@@ -639,8 +639,8 @@ void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 	}
 }
 
-// Fails a view that replicates entities when it ran out of memory or its game results have a gap, and
-// otherwise sends the game results when it is time.
+// Checks a distributed view and sends game results when they are due.
+// An allocation failure for entities or events or a gap in the results fails the view and stops the send.
 // @retail 0x859d0
 void c_simulation_view::update_baseline(void)
 {
@@ -690,7 +690,8 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 
 // Updates the view's player mask and returns true if the view is established.
 // The first incoming mask includes occupied slots, even those reserved for players who left.
-// The second selects players still in the game. Keep slots in both masks whose keys match the world and watcher.
+// The second selects players still in the game. Keep a slot only if it appears in both masks,
+// its key matches both the world and the watcher, and the watcher still lists the player as active.
 // Every confirmed player is required from the start of transfer, or from synchronization for a synchronous client.
 // Missing confirmed players fail the view but still return true.
 // @retail 0x85d00
@@ -896,18 +897,18 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 	}
 
 	// Only distributed games add a packet client. Both kinds need the close callback.
-	dword types[k_connection_callback_handler_capacity];
+	dword client_flags[k_connection_callback_handler_capacity];
 	c_connection_client *clients[k_connection_callback_handler_capacity];
 	long count = 0;
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
 	{
 		// This form stands to match the original's code.
-		types[0] = k_view_handler_flags;
+		client_flags[0] = k_view_handler_flags;
 		clients[0] = (c_connection_client *)&VIEW_STORAGE(view)->packet_client;
 		count = 1;
 	}
 	link_connection_callback_initialize((s_connection_callback *)view->connection_callback, clients, view,
-		(void (__stdcall *)(void *))simulation_view_connection_closed, count, types,
+		(void (__stdcall *)(void *))simulation_view_connection_closed, count, client_flags,
 		controller_world_is_authority(view->world));
 	connection->callback = (s_connection_callback *)view->connection_callback;
 	view->is_synchronized = false;
@@ -965,6 +966,8 @@ bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, d
 			remaining = compressed_size;
 		}
 	}
+
+	// The client processes the compressed save in order, followed by a header with no payload.
 	while (result)
 	{
 		if (remaining > 0)
@@ -1013,7 +1016,8 @@ static __forceinline byte *view_allocate_buffer(long size, long owner, long rele
 		k_join_cache_pumps, k_join_buffer_timeout_seconds);
 }
 
-/* Returns true if the client's join queue holds the next tick number followed by the compressed saved game.
+/* Builds the host's join queue for this client and returns true if it queues the next tick number
+   followed by the compressed saved game.
    The view keeps the queue on success and gives it back to the texture cache on failure.
    The buffer for compression goes back in either case. The ring setup and the first header write
    are separate expressions to match the original's code. */

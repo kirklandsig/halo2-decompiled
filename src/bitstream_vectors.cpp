@@ -1,6 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
-/* The part of the bit stream that packs vectors as a direction and a length, and orientations as a direction
-   and an angle. The table of icosahedron faces maps packed directions back to points in space. */
+/* Packs vectors as a direction and a length, and orientations as a direction and an angle.
+   The table of icosahedron faces maps packed directions back to points in space.
+   This file also writes single-bit flags and tests whether two vectors agree within the precision
+   of the network encoding. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -161,7 +163,8 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 	if (!bitstream_read_flag(stream))
 	{
 		long index = (long)bitstream_read_number(stream, k_direction_bits);
-		// The bits can name 32 faces. Any index of faces 20 to 31 becomes the last valid index.
+		// The bits can name 32 faces, but the table has 20. The console requires a face from 0 to 19.
+		// On the PC an index for any other face becomes the last valid index.
 		PORT_SET_IF(index >= k_direction_face_count << (2 * k_face_coordinate_bits), index,
 			(k_direction_face_count << (2 * k_face_coordinate_bits)) - 1);
 		vector3f direction;

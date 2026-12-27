@@ -1,4 +1,5 @@
-/* Tests when a local player can see each control hint and what counts as completing it.
+/* Tests whether a control hint can start and whether the local player has met its goal.
+   A hint can require the player to meet its goal more than once before it is complete.
    The type is an e_player_hint from player_hint_state.h. Both tests return false if the
    local player has no unit. */
 

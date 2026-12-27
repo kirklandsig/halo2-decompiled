@@ -1,8 +1,10 @@
 // @flags /O2 /GL-
 // These queries report the closest point on a rounded triangle when its gap from a sphere is below tolerance.
 // They transform the triangle's corners into world space and subtract both radii from the distance
-// between the sphere's center and the triangle.
+// between the sphere's center and the triangle. The pair's collision agent caches the terms
+// that locate the point relative to the corners. The standalone query computes them afresh.
 #include "havok_shuffle_orders.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_agent_queries.h"
 #include "havok_triangle_distance.h"
 #include "havok_timer_marks.h"
@@ -71,7 +73,7 @@ __forceinline int __cdecl havok_sphere_triangle_find_closest(s_havok_sphere_tria
 		contact->position = _mm_add_ps(*centre,
 			_mm_mul_ps(havok_sphere_triangle_splat(triangle->radius - closest.distance), closest.normal));
 		contact->normal = closest.normal;
-		contact->position.m128_f32[3] = closest.distance - radii;
+		contact->position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = closest.distance - radii;
 		if (edge_or_vertex == 0)
 			return _havok_sphere_triangle_face;
 		else

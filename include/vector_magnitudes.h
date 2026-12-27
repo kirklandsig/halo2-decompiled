@@ -57,12 +57,12 @@ real __fastcall distance_sq3f(point3f const *first, point3f const *second);
    0. */
 real __fastcall vector3f_normalize_get_length(vector3f *vector);
 
-/* Makes vector perpendicular to axis in the plane of the two inputs and scales it to unit length when possible.
+/* Makes vector perpendicular to axis in the plane of the two inputs and returns its length before
+   the final scaling to unit length, or 0 if it is too short.
    It crosses vector with axis, scales that product to unit length if its length is at least 0.0001,
-   then crosses axis with the result. It returns the length of this second product before scaling it.
-   That length equals the length of axis when the first product reaches unit length.
-   If the second product is shorter than 0.0001, it stays unscaled and the function returns 0.
-   Parallel inputs leave a zero vector and give 0. */
+   then crosses axis with the result. This second product has the length of axis when the first
+   product reaches unit length. If the second product is shorter than 0.0001, it stays unscaled
+   and the function returns 0. Parallel inputs leave a zero vector and give 0. */
 real __fastcall vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector);
 
 /* Scales the vector to unit length and returns its original length. For a length below 0.0001,

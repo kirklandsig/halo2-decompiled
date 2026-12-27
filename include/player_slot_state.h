@@ -115,8 +115,9 @@ bool __fastcall player_slot_can_use_voice(long index);
    Only online account holders start a new lookup, whose results player_slots_update collects. */
 void __fastcall player_slot_refresh_clan(long index);
 
-/* Sends button presses and directions from the connected controllers to the menus. The first new button
-   press ends the scan. Held directions repeat after 250 milliseconds.
+/* Sends button presses and directions from connected controllers to the menus.
+   The first new button press outside the directional pad ends the scan.
+   Directions allow the scan to continue and repeat after 250 milliseconds when held.
    Pass the window manager time in milliseconds. */
 void __fastcall controllers_update_menu_input(dword time);
 
@@ -153,8 +154,9 @@ long __fastcall player_slots_get_campaign_level(void);
    it. */
 void __fastcall controller_flag_for_reconnect(long index);
 
-/* Opens the dialog that asks a player to plug a required controller back in. Only the first one flagged
-   for it can open the dialog. Opening it pauses the campaign and its sound if game time is running. */
+/* Opens the dialog that asks a player to plug a required controller back in.
+   Only the flagged controller with the lowest index can open the dialog.
+   Opening it pauses the campaign and its sound if game time is running. */
 void __fastcall controller_reconnect_dialog_update(void);
 
 /* Gets the scenario path of the level that player_slots_get_campaign_level gives, or an empty string. */

@@ -62,7 +62,7 @@ struct s_object_type_definition
 	/* called once the new object is fully set up */
 	void (__stdcall *finish_creation)(long object_index);
 	void (__stdcall *remove_object)(long object_index);
-	/* true when the tick update must keep the object awake */
+	/* Updates the object for this tick and returns true if it must stay awake. */
 	bool (__stdcall *update)(long object_index);
 	/* the second update of a tick, after the physics and after the node matrices are rebuilt */
 	void (__stdcall *late_update)(long object_index);
@@ -70,7 +70,8 @@ struct s_object_type_definition
 	   Only machines are asked. clusters points to a bit vector. visible points to a bool that the
 	   caller initializes to false. The machine sets it to true if either side of a portal is visible. */
 	bool (__stdcall *test_cluster_visibility)(long object_index, long clusters, long visible);
-	/* true when the type has the named function value; *enabled tells whether it is on */
+	/* Looks up the named function value and returns true if this type recognizes the name.
+	   A recognized function can be off. *enabled tells whether it is on. */
 	bool (__stdcall *query_function_value)(long object_index, long name, real *value, bool *enabled);
 	/* the object gained or lost its simulation entity */
 	void (__stdcall *attach_simulation_entity)(long object_index);
@@ -80,7 +81,8 @@ struct s_object_type_definition
 	void (__stdcall *on_player_removed)(long object_index, long player_index);
 	/* Its purpose is unknown. The unit table puts a function here that ignores all three arguments. */
 	void (__stdcall *callback_60)(long, long, long);
-	/* the object's parent was destroyed by damage; true keeps the news from the object's own children */
+	/* Handles the destruction of the object's parent by damage and returns true if the caller
+	   should skip notifying this object's own children. */
 	bool (__stdcall *on_parent_destroyed)(long object_index);
 	/* The type can adjust the proposed position and axes before the move. Omitted vectors have address zero. */
 	void (__stdcall *adjust_move)(long object_index, long position, long forward, long up);

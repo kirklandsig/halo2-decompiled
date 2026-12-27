@@ -1,5 +1,6 @@
-/* Choosing a target and launch trajectory and playing impact and detonation effects.
-   Speeds are in world units per second and flight times in seconds. */
+/* These functions set a projectile's guidance target, find a launch trajectory and control
+   its initial movement, spin and attachment on impact. They also play impact and detonation
+   effects and sounds. Speeds are in world units per second and flight times in seconds. */
 
 #ifndef PROJECTILES_H
 #define PROJECTILES_H

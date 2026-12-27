@@ -115,8 +115,8 @@ c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *d
 	island_index = NONE;
 }
 
-// Tells everything attached to the entity that it is being destroyed, then releases its deactivator.
-// Listeners receive the destruction event while the deactivator is still available.
+// Notifies the entity's lifetime listeners, constraints and actions of its destruction,
+// then releases its deactivator. The deactivator remains available during the callbacks.
 // A deactivator stored in the loaded map's tag data keeps one reference even after the entity releases its last one.
 // @retail 0x30bf50
 c_havok_physics_entity::~c_havok_physics_entity()

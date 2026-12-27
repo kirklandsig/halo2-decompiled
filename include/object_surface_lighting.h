@@ -20,7 +20,8 @@ enum
 enum e_light_sample_result
 {
 	_light_sample_taken = 0,  /* also returned for a level surface that skips lightmapping */
-	_light_sample_not_loaded = 1,  /* the lightmap, vertex colors or light transfer could not be sampled */
+	_light_sample_not_loaded = 1,  /* The lightmap, vertex colors or light transfer could not be sampled.
+	                                  Light transfer is lighting calculated for an object this frame. */
 	_light_sample_without_surface = 2,  /* mesh colors alone can fill the sample and still give this result */
 	_light_sample_from_small_bitmap = 3,  /* the lightmap is not loaded in full size yet */
 };

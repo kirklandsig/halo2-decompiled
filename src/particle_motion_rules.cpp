@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* How the simulation moves an emitter's particles after they are spawned. A motion rule tag lists the rules
-   for gravity and drag, collisions with the level and its objects, flocking or wind. Start at
-   particle_apply_motion_rules, which runs each rule over the emitter's particle chain.
+   for gravity and drag, collisions with the level and its objects, flocking or wind. Flocking adjusts each particle's
+   heading and spacing relative to its nearest neighbor.
+   Start at particle_apply_motion_rules, which runs each rule over the emitter's particle chain.
    particle_impact_set also records the direction and surface for birth and collision effects. */
 
 #include <stddef.h>
@@ -85,7 +86,9 @@ s_particle_datum *particle_find_nearest_neighbor(s_particle_datum *particle, lon
 	return result;
 }
 
-// Steers the particle toward its neighbor's heading, regardless of where the neighbor is.
+// Adds the difference between the neighbor's heading and the particle's heading to result,
+// multiplied by strength. Positive strength steers toward the neighbor's heading.
+// The neighbor's position does not matter.
 // @retail 0x2b98b0
 void particle_add_alignment_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real strength, vector3f *result)
@@ -112,9 +115,10 @@ PRIVATE __forceinline real particle_estimate_distance(real squared)
 #define k_particle_spacing_strength_threshold 0.0001f
 
 // Adds a force to result that adjusts the distance between the particle and its neighbor.
-// Positive strength pulls them together at or beyond the spacing radius and pushes them apart inside.
-// Negative strength reverses both directions. The radius is at least 0.1. Inside it, the force weakens
-// as the gap closes.
+// A strength smaller than 0.0001 in magnitude has no effect. The radius is at least 0.1.
+// Positive strength pulls the particles together when their estimated distance reaches or exceeds
+// the radius. Inside it, the force pushes them apart and weakens as the gap closes.
+// Negative strength reverses both directions.
 // @retail 0x2b9750
 void particle_add_spacing_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real radius, real strength, vector3f *result)
@@ -240,8 +244,8 @@ real device_tick_length(); /* the length of a game tick in seconds, from src/dev
 
 enum { k_particle_wind_sample_flags = 8 };
 
-// Lets the wind of the cluster push the particles and change their spin, in gusts to and fro. The spin changes even
-// without wind. Dead and resting particles are skipped.
+// Lets gusts of wind in a cluster (a region of the level) push the particles and change their spin.
+// The spin changes even without wind. Dead and resting particles are skipped.
 // @retail 0x2ba100
 void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_system_datum *system, long first, real step_seconds)
 {
@@ -341,8 +345,9 @@ void particle_add_obstacle_avoidance(s_particle_datum const *particle, real dist
 	}
 }
 
-/* Both helpers normalize nonzero velocities with an approximate reciprocal square root.
-   The separate forms match the original's code. */
+/* Normalize a nonzero velocity in place with an approximate reciprocal square root.
+   Both helpers leave a zero velocity unchanged. particle_velocity_normalize also returns
+   the address of the vector. The separate forms match the original's code. */
 PRIVATE __forceinline vector3f *particle_velocity_normalize(vector3f *v)
 {
 	real squared = v->i * v->i + v->j * v->j + v->k * v->k;
@@ -356,6 +361,7 @@ PRIVATE __forceinline vector3f *particle_velocity_normalize(vector3f *v)
 	return v;
 }
 
+// Makes a nonzero velocity a unit vector before the speed limit is applied.
 PRIVATE __forceinline void particle_speed_normalize(vector3f *v)
 {
 	real k = v->k;

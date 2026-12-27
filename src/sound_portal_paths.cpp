@@ -160,7 +160,8 @@ __forceinline long portal_path_scaled_gain(long curve, s_decibels gain, real sca
 	return portal_path_curve_gain(curve, s_decibels(k_sound_silence_dword), gain, scale);
 }
 
-/* Gain falls smoothly from full at zero distance to silence at the edge of the range. */
+/* Returns the bits of the gain in decibels. Linear gain falls smoothly from full at zero distance
+   to silence at the edge of the range. */
 __forceinline long portal_path_gain(real distance, real range)
 {
 	return portal_path_scaled_gain(_sound_gain_curve_smooth_step, s_decibels(0ul),

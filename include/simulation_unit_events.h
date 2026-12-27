@@ -82,7 +82,7 @@ struct s_damage_aftermath_event_data
 			dword was_shield_depleted : 1;
 			dword is_area_damage : 1;
 			dword has_base_damage : 1;
-			dword is_friendly_fire : 1;
+			dword is_nonhostile : 1; /* the unit's team is not hostile to the attacker's team */
 			dword suppresses_reactions : 1;
 			dword is_instant_kill : 1;
 			dword hit_lethal_region : 1;

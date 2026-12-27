@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Contact mass scales limit the effect of extreme mass ratios. */
+/* These functions detect extreme mass ratios and compute the inverse mass and inverse inertia
+   scales for a contact. Only body A's scale can decrease, even when A is already heavier. */
 
 #include "havok_body_mass.h"
 #include "base_definitions.h"

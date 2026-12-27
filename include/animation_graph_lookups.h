@@ -339,7 +339,7 @@ struct s_graph_suspension_iterator
 	short unknown28;
 	short last_index; /* last suspension visited, NONE before the first */
 
-	/* a new iterator, before the block's first element */
+	/* Positions the iterator before the first suspension animation. */
 	s_graph_suspension_iterator() : marker_name(NONE), ray_offset(0.0f),
 		extension_depth(0.0f), compression_depth(0.0f), index(NONE),
 		unknown28(NONE), last_index(NONE)
@@ -611,7 +611,8 @@ void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph a
 /* Return the first frame of this event type or NONE. */
 short animation_find_event_frame(s_animation const *animation, long type);
 
-/* Return the first matching event strictly after frame, or NONE. Pass NONE to start before frame zero. */
+/* Return the frame number of the first matching event strictly after frame, or NONE.
+   Pass NONE to start before frame zero. */
 short animation_find_next_event_frame(s_animation const *animation, long type, long frame);
 
 /* Return the first primary and secondary event frames respectively, or NONE for a missing event.
@@ -628,7 +629,7 @@ real *animation_graph_get_aiming_screen(s_graph_tag *graph, c_animation_in_graph
 /* Returns the weapon type entry or NULL. The mode, weapon class and weapon type must all match exactly. */
 void *animation_graph_find_weapon_type(s_graph_tag *graph, long mode, long weapon_class, long weapon_type);
 
-/* Return the first node with all requested flags, or NONE. */
+/* Return the index of the first node with all requested flags, or NONE. */
 long animation_graph_find_flagged_node(s_graph_tag *graph, long flags);
 
 /* Map the render model's nodes to graph nodes by name and return true if every node has a match.

@@ -36,7 +36,7 @@ enum e_voice_port_mode
 class c_voice_xhv : public ITitleXHV
 {
 public:
-	/* A nonempty packet marks the local player as speaking and passes the bytes to chat. */
+	/* Marks the local player as speaking and passes the bytes to chat. Ignores empty packets. */
 	STDMETHOD(LocalChatDataReady)(DWORD port, DWORD size, VOID *data);
 
 	/* Tracks headset insertion and removal. */
@@ -134,7 +134,8 @@ void __fastcall voice_apply_player_voice_mask(long voice_mask, long controller_i
    A signed-in online user also needs permission to use voice. */
 bool __fastcall voice_port_can_talk(long port);
 
-/* Checks only for more than 16 bytes and the 'RIFF', 'WAVE' and 'fmt ' tags in the first 16. */
+/* Returns true if the buffer has more than 16 bytes and the first 16 contain the 'RIFF',
+   'WAVE' and 'fmt ' tags in their expected positions. Checks nothing else. */
 bool __fastcall voice_data_is_wave(const long *wave_file, long size);
 
 /* Plays a WAVE message of size bytes in voice mail mode unless output is off. Selecting speakers
@@ -174,10 +175,12 @@ long __fastcall voice_find_player(long controller_index);
    Returns zero if the controller has no player. */
 dword __fastcall voice_get_controller_voice_state(long controller_index);
 
-/* Tests the listener's mute mask for the talker's session player index. */
+/* Returns true if the listener has muted the talker's session player index.
+   Returns false when voice is unavailable. */
 bool __fastcall voice_player_is_muted(long listener_player, long talker_player);
 
-/* Tests the player's voice-off flag. Returns false without the engine or a player in this slot. */
+/* Returns true if the player has turned voice off.
+   Returns false without the engine or a player in this slot. */
 bool __fastcall voice_player_has_disabled_voice(long player_index);
 
 /* Returns true if the session player's can-talk flag is set and voice output is enabled. */

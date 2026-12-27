@@ -22,7 +22,7 @@ enum
 {
 	k_entity_chain_limit = 4,
 	k_entity_subtype_bytes = 0x20,
-	k_object_header_type_and_cluster_bytes = 5
+	k_object_header_type_cluster_and_size_bytes = 5
 };
 
 /* The bit of a unit's state_flags that a hit in a region of the body marked as lethal sets. */
@@ -92,12 +92,13 @@ struct s_object_view
 CHECK_OFFSET(s_object_view, network_entity_index, 0xd4);
 CHECK_SIZE(s_object_view, 0x10c);
 
-/* An entry of g_object_headers, as the simulation reads it. The first byte of type_and_cluster gives the object type. */
+/* An entry of g_object_headers, as the simulation reads it. The five bytes after flags hold the object type,
+   the cluster index and the allocated size in bytes. See s_object_header_datum in object_datum.h. */
 struct s_simulation_object_header
 {
 	byte identifier[sizeof(short)]; /* salt distinguishes successive objects in this slot */
 	byte flags;
-	byte type_and_cluster[k_object_header_type_and_cluster_bytes];
+	byte type_cluster_and_size[k_object_header_type_cluster_and_size_bytes];
 	s_object_view *object;
 };
 
@@ -125,7 +126,7 @@ struct s_entity_info
 			byte emblem_foreground;
 			byte emblem_background;
 			byte emblem_flags;
-			byte unknown0f;
+			byte emblem_unsent_byte; /* copied with emblem_settings but omitted from creation packets */
 		};
 	};
 	union
@@ -172,7 +173,9 @@ CHECK_SIZE(s_object_creation_data, 0x14);
 CHECK_OFFSET(s_object_creation_data, variant_name, 0x10);
 CHECK_OFFSET(s_entity_info, variant_name, 0x10);
 
-/* What describe_creation reports for a type with a positive fixed creation weight, which skips the distance test. */
+/* Creation relevance measures how much the object matters to the players on the receiving machine.
+   A positive fixed creation weight replaces the distance test. In that case describe_creation reports
+   this value instead of a score based on distance. */
 #define k_fixed_creation_relevance -1.0f
 
 /* The entity whose relevance is reported or rated: the first fields of s_simulation_entity. entity_type selects the
@@ -278,7 +281,8 @@ public:
 	virtual long get_update_field_count();
 	virtual long get_creation_update_mask();
 
-	/* Asks object_required_for_join whether a joining machine must receive the object before synchronization. */
+	/* Returns true if a joining machine must receive the object before synchronization can finish.
+	   Returns false without an object index. Otherwise object_required_for_join decides. */
 	virtual bool required_for_join(s_simulation_entity *entity);
 
 	/* Returns true if the entity has an object index and creation in the game has succeeded. */
@@ -410,12 +414,14 @@ public:
 	virtual void empty_method(long unused_first, long unused_second, long unused_third, long unused_fourth) {}
 };
 
-/* The fields of an entity that wait to be sent, one flag for each. object_minimum_update_bits estimates the smallest pending
-   common field in bits, including ten presence bits, or returns zero through result_pointer if none is pending.
-   It ignores the definition. */
+/* Each flag selects a field that waits to be sent. */
 struct s_object_update_flags
 {
 	dword flags;
+
+	/* Writes the estimated bit count for the smallest pending common field to result_pointer.
+	   The estimate includes ten presence bits. It writes zero if no common field is pending.
+	   It ignores the definition. */
 	void object_minimum_update_bits(long *result_pointer, c_object_type_definition const *definition) const;
 };
 

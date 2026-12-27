@@ -98,6 +98,7 @@ enum
 };
 
 #define k_pi 3.1415927f
+#define k_compressed_half_turn_real 65535.f
 #define k_sound_milliseconds_per_second 1000.0f
 #define k_sound_seconds_per_millisecond 0.001f
 #define k_minimum_sound_fade_seconds 0.001f
@@ -163,7 +164,7 @@ static inline real real_decompress_angle(long encoded_angle)
 		return 0.f;
 	if (encoded_angle >= k_compressed_half_turn)
 		return k_pi;
-	return ((k_compressed_half_turn - encoded_angle) * 0.f + encoded_angle * k_pi) * (1.f / 65535.f);
+	return ((k_compressed_half_turn - encoded_angle) * 0.f + encoded_angle * k_pi) * (1.f / k_compressed_half_turn_real);
 }
 
 // Tells whether the sounds of a class must stop when their source is gone.
@@ -790,8 +791,8 @@ short sound_voice_buffer_allocate(void)
 	return result;
 }
 
-/* Tests the state of a stream, the low three bits of its second byte. Written this way to match the original's
-   code. */
+/* Returns true if the stream is stopped. Its state occupies the low three bits of its second byte.
+   Written this way to match the original's code. */
 #define SOUND_CHANNEL_IS_STOPPED(channel_index) (!(*(byte *)((byte *)g_sound_driver_globals + \
 	(channel_index) * (long)sizeof(s_sound_stream) + (offsetof(s_sound_driver_globals, channels) + \
 		k_stream_state_byte)) & k_stream_state_mask))
@@ -1299,13 +1300,14 @@ long sound_definition_get_gain(void const *definition_pointer, long gain, real i
 	return *(long *)&sum;
 }
 
-// Asks the sound cache for the chunk a playing sound is at, and locks it; true once it is loaded. track can be any
-// playing sound, because looping tracks use the storage of s_sound_playback. The address of the parameter is taken to
+// Requests the current chunk and returns 1 when the read finishes, even for a short read.
+// The sound holds a lock while the chunk is loading or loaded.
+// Looping tracks and one-shots share the storage of s_sound_playback. The address of the parameter is taken to
 // match the original's code.
 // @retail 0x125e60
-long __stdcall sound_playback_request_chunk(s_looping_track_sound *track)
+long __stdcall sound_playback_request_chunk(s_looping_track_sound *playing_sound)
 {
-	s_looping_track_sound *const *reference = &track;
+	s_looping_track_sound *const *reference = &playing_sound;
 	s_sound_playback *sound = (s_sound_playback *)*reference;
 	long pitch_range_index = sound_definition_get(sound->definition_index)->pitch_range_base + sound->pitch_range_index;
 	long permutation = g_sound_globals_definition->pitch_ranges[pitch_range_index].first_permutation + sound->permutation_index;
@@ -1470,8 +1472,9 @@ bool sound_playback_outranks(long other_index, long sound_index, real distance)
 				(s_sound_location_source const *)&sound->location) > distance);
 }
 
-/* Finds a voice for a playing sound: a free one of its definition's type, or the one whose sound should give
-   way to it the most. Check for an occupant before using *reason, which can survive a free choice. */
+/* Returns a free voice of the sound's channel type or the lowest-ranking voice of that type that the
+   sound outranks. Returns NONE if neither exists. Check for an occupant before using *reason.
+   The search can set it for an occupied voice before finding a free one. */
 // @retail 0x128920
 short sound_voice_find(long sound_index, long *reason)
 {
@@ -3213,8 +3216,9 @@ void sound_system_update_while_waiting(void)
 	}
 }
 
-/* Requests a 0.3-second fade out and waits 300 milliseconds, then stops all sounds and disables the sound
-   system until sound_system_reset_for_map. Only a running game advances the fade. A paused system skips it. */
+/* Stops all sounds and disables the sound system until sound_system_reset_for_map.
+   If playback is available and unpaused and at least one sound exists, first requests a 0.3-second
+   fade out and waits 300 milliseconds. Only a running game advances the fade during the wait. */
 // @retail 0x1257b0
 void sound_system_fade_out_and_stop_all(void)
 {
@@ -3720,7 +3724,8 @@ void sound_system_update(void)
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 		if (sound_system->enabled)
 		{
-			// Paused streams restart together. The sound clock excludes the pause.
+			// Paused streams restart together. Reset the timestamp so this frame does not count
+			// the time since the last clock update. The clock can advance while the game waits.
 			if (sound_system->is_paused && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
 			{
 				sound_system->blocks_waiting_update = true;

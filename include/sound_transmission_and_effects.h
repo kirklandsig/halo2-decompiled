@@ -38,15 +38,17 @@ struct s_effect_inputs
 	vector3f direction; /* listener-relative position, zero for a standalone track */
 };
 
-/* Tells whether a sound cannot reach a listener. NONE is unreachable. Ambient and non-world sounds reach any other
-   listener. A world sound needs known clusters and either a shared leaf or cluster, or a cluster distance times scale
-   below k_sound_out_of_reach_distance.
+/* Returns true if the sound cannot reach the listener. NONE is unreachable. Ambient and non-world sounds
+   reach any other listener. A non-ambient world sound needs known clusters and either a shared leaf or
+   cluster, or a cluster distance times scale below k_sound_out_of_reach_distance.
    Playback passes listener distance divided by maximum distance as scale. */
 bool __fastcall sound_listener_is_unreachable(
 	long listener_index, s_sound_transmission_view const *sound, real scale);
 
-/* Chooses the driver's voice buffer and the mix bin for a sound that is about to start, by the name in the first
-   entry of its effect tag. The sound tag supplies the default when the selected settings have no effect. */
+/* Chooses the driver's voice buffer and mix bin for a sound that is about to start.
+   A mix bin collects sound for a speaker or for further processing. The name in the first entry of the
+   effect tag determines the routing. The sound tag supplies the default when the selected settings have
+   no effect. */
 void __fastcall sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request);
 
 /* Collects the filter, the oscillators and the effect parameters that the driver applies to a sound.
@@ -65,7 +67,10 @@ void __fastcall sound_platform_build_effect_buffer(
 enum { k_maximum_obstruction_tests = 72 };	/* per frame */
 
 /* Records what lies between one listener and one sound. The caller supplies the listener, the sound's place
-   and the test flags. For a fresh test, clear has_obstruction_hits and all three components of result.
+   and the test flags. For a positioned sound, ignores_obstruction records the source setting.
+   A channel that needs only the loss between clusters sets both ignores_obstruction and skips_collision_traces.
+   The test uses skips_collision_traces to decide whether to trace through walls.
+   A fresh test starts with has_obstruction_hits and all three components of result clear.
    sound_listener_test_voice_obstruction leaves entries in the listener's leaf unchanged.
    In another leaf it can add to obstruction even within the same cluster. It sets portal attenuation
    and occlusion only between different known clusters.

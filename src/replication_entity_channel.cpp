@@ -217,6 +217,7 @@ static inline void free_block(void *block)
 	allocator_globals_release(g_network_heap.allocator, block);
 }
 
+// Find the next creation awaiting delivery and check whether the other machine knows an entity.
 // Keep these scans out of line for the original callers.
 __declspec(noinline) long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 

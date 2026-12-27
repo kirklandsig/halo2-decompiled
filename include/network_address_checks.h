@@ -1,5 +1,7 @@
-/* The transport uses one address format for IPv4 and IPv6 endpoints.
-   Callers can compare the addresses alone or include the ports. */
+/* The transport stores and compares IPv4 and IPv6 endpoints in one address format.
+   Callers can compare the addresses alone or include the ports.
+   For secure connections, the transport extracts an IPv4 address in network byte order
+   and distinguishes the connection states listed below. */
 
 #ifndef NETWORK_ADDRESS_CHECKS_H
 #define NETWORK_ADDRESS_CHECKS_H

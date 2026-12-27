@@ -31,8 +31,9 @@ s_havok_pair_test_result __cdecl havok_shape_kinds_use_convex_pair(s_havok_pair_
 	return havok_dispatcher_uses_convex_agent(dispatcher, first, second);
 }
 
-// Register the swept shape against convex shapes in either order and against itself.
-// Only the factory changes. The three direct queries use the ordinary convex pair handlers.
+// Registers the swept shape against convex shapes in either order and against itself.
+// The swept agent has its own factory. The three direct queries use the ordinary convex pair handlers.
+// The convex pair test also recognizes the swept agent.
 // @retail 0x2daf00
 void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Machines, controls and light fixtures follow two group values, power and position.
-// Devices can share a group. Scripts can also drive either animation directly.
+// Each group sets a target from 0 to 1 for all its devices. Scripts can also drive either animation directly.
 // device_groups_create_from_scenario sets up the groups. device_advance_tick updates motion.
 // device_can_be_operated and control_is_usable_from_direction test whether a control is available
 // and which side it can be used from.
@@ -108,6 +108,7 @@ struct s_scenario_device_group
 };
 CHECK_SIZE(s_scenario_device_group, 0x28);
 
+// The shared scenario record leaves the device group list unnamed.
 struct s_scenario_device_groups_view
 {
 	byte unknown00[0xa0];
@@ -222,11 +223,13 @@ struct s_device_iterator
 	s_object_table_cursor iterator;
 };
 
+// Starts a walk limited to devices, including machines, controls and light fixtures.
 static inline void device_iterator_new(s_device_iterator *iterator)
 {
 	object_iterator_new(&iterator->iterator, k_object_device_mask, 0);
 }
 
+// Returns true if the object walk found another device and stores it in the iterator.
 static inline bool device_iterator_next(s_device_iterator *iterator)
 {
 	iterator->device = (s_device *)object_advance_walk(&iterator->iterator);
@@ -235,6 +238,7 @@ static inline bool device_iterator_next(s_device_iterator *iterator)
 
 #define DEVICE_GET(index) ((s_device *)OBJECT_DATUM_AT(index))
 
+// Marks the group pool unavailable without releasing its storage.
 static inline void data_make_invalid_inlined(s_record_pool *groups)
 {
 	groups->valid = false;
@@ -389,6 +393,7 @@ void device_play_effect(long object_index, long tag_index)
 		owner.object_index = device->owner_index;
 		owner.player_index = device->player_index;
 		owner.team = device->team;
+		// This lookup takes the tag slot as a signed short.
 		switch (g_tag_instances[(short)tag_index].group_tag)
 		{
 		case _tag_code_effect:
@@ -498,19 +503,20 @@ void device_groups_reset(void)
 	}
 }
 
-// Marks a device and the devices attached to it as moved and wakes them.
+// Walks the object and all its descendants. Marks each device as moved and wakes it
+// with its parents. The walk continues through objects that are not devices.
 // @retail 0x107520
 void __stdcall device_mark_moved(long object_index)
 {
-	s_device *device = DEVICE_GET(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-	if ((1 << device->type) & k_object_device_mask)
+	if ((1 << object->object_type) & k_object_device_mask)
 	{
-		device->flags |= k_device_moved_flag;
+		((s_device *)object)->flags |= k_device_moved_flag;
 		object_wake_with_parents(object_index);
 	}
-	for (long child_index = device->first_child_index; child_index != NONE;
-		child_index = DEVICE_GET(child_index)->next_sibling_index)
+	for (long child_index = object->first_child_index; child_index != NONE;
+		child_index = OBJECT_DATUM_AT(child_index)->next_sibling_index)
 		device_mark_moved(child_index);
 }
 
@@ -627,12 +633,14 @@ PRIVATE inline bool device_channel_valid(c_animation_channel const *channel)
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
+// Returns the duration of one game tick in seconds.
 PRIVATE inline real device_tick_length()
 {
 	return g_game_time_globals->seconds_per_tick;
 }
 
-// Apply position first so the power animation can modify the resulting pose.
+// Samples the device's animations into the transforms of the selected nodes.
+// Applies position first so the power animation can modify the resulting pose.
 PRIVATE __forceinline void device_channels_sample(long device_index, s_device *device, void const *render_model,
 	dword const *node_mask, long node_count, real_quaternion_transform *transforms)
 {
@@ -924,6 +932,7 @@ PRIVATE inline bool device_has_animation_state(long device_index)
 	return DEVICE_GET(device_index)->animation_state_offset != NONE;
 }
 
+// Returns the animation state at the byte offset stored in the device.
 PRIVATE inline s_animation_state *device_get_animation_state(s_device *device)
 {
 	return (s_animation_state *)((byte *)device + device->animation_state_offset);
@@ -1120,6 +1129,7 @@ void device_power_motion_start(long device_index, real target, real duration, re
 	}
 }
 
+// Returns the squared displacement between two samples of the animation.
 PRIVATE inline real device_translation_distance_squared(point3f const *first, point3f const *second)
 {
 	vector3f difference;
@@ -1129,7 +1139,8 @@ PRIVATE inline real device_translation_distance_squared(point3f const *first, po
 	return difference.k * difference.k + difference.j * difference.j + difference.i * difference.i;
 }
 
-// Returns true if the named position animation starts, falling back to the default on failure.
+// Switches the position animation and returns true only if the requested animation starts.
+// If playback fails, the device tries the default animation and returns control to the position group.
 // The blend_seconds parameter sets the pose blend time. An unattached device moves to the old scripted pose
 // before switching animations. Even attached devices can carry speed over to the new animation.
 // Scripted position suspends both group updates.
@@ -1300,6 +1311,7 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 	return result;
 }
 
+// Returns the sign of the distance left to the target, zero at the target.
 PRIVATE inline long device_motion_sign(real value)
 {
 	return value != 0.0f ? (value < 0.0f ? -1 : 1) : 0;
@@ -1363,9 +1375,10 @@ bool device_motion_update(long device_index, s_device_motion *motion, s_animatio
 // Direct field access changes the stack layout of the tick update.
 #define DEVICE_FIELD(type, field) (*(type const *)(definition + (long)offsetof(s_device_definition, field)))
 
-// Returns true while the device needs updates. Group motion uses power to set position speed and
-// acceleration and waits out the opening delay at position zero. A position script suspends both group
-// updates. A power script advances its animation without changing the device's power level.
+// Advances power and position by one tick and returns true if the device needs further updates.
+// Group motion uses power to set position speed and acceleration. It waits out the opening delay
+// at position zero. A position script suspends both group updates. A power script advances its
+// animation without changing the device's power level.
 // @retail 0x106790
 bool __stdcall device_advance_tick(long device_index)
 {
@@ -1451,7 +1464,7 @@ bool __stdcall device_advance_tick(long device_index)
 					device_mark_moved(device_index);
 					if (state && device_channel_valid(&device->channels[_device_channel_position]))
 						device->channels[_device_channel_position].set_frame_ratio_and_advance(device->position, state,
-							(animation_event_callback)object_play_animation_event, device_index);
+							object_play_animation_event, device_index);
 				}
 			}
 			result = true;
@@ -1489,7 +1502,7 @@ bool __stdcall device_advance_tick(long device_index)
 				device_mark_moved(device_index);
 				if (state && animation_channel_has_animation(&device->channels[_device_channel_power]))
 					device->channels[_device_channel_power].set_frame_ratio_and_advance(device->power, state,
-						(animation_event_callback)object_play_animation_event, device_index);
+						object_play_animation_event, device_index);
 			}
 			result = true;
 		}
@@ -1500,7 +1513,7 @@ bool __stdcall device_advance_tick(long device_index)
 	if (((device->flags & k_device_scripted_position_flag) || device->position_group_index != NONE) &&
 		(device->flags & k_device_force_update_flag))
 	{
-		if ((1 << ((s_object_header_datum *)g_object_headers->data)[device_index & k_record_pool_index_mask].type) & k_object_machine_flag)
+		if ((1 << ((s_object_header_datum *)g_object_headers->data)[device_index & k_object_pool_index_mask].type) & k_object_machine_flag)
 		{
 			object_refresh_nodes_and_bounds(device_index);
 			machine_keyframe_rigid_bodies(device_index, true);

@@ -49,9 +49,9 @@ void __stdcall player_profile_set_invert_look(bool is_inverted)
 				saved_profile_index = NONE;
 			}
 			if (is_inverted)
-				settings.type_flags |= (long)k_profile_invert_look_flag;
+				settings.controller_flags |= (long)k_profile_invert_look_flag;
 			else
-				settings.type_flags &= ~(long)k_profile_invert_look_flag;
+				settings.controller_flags &= ~(long)k_profile_invert_look_flag;
 			player_slot_change_profile(slot_index, &settings, saved_profile_index);
 			main_request_profile_save();
 		}

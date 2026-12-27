@@ -347,13 +347,13 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 {
 	s_ui_globals_definition *globals = ui_definition_get();
 	s_screen_definition *definition = screen_get_definition(screen);
-	word title_text[k_localized_text_capacity];
+	s_name_buffer title_text;
 	short animation_index;
 	color4f color;
 	long font;
 	s_widget_bounds bounds;
 
-	title_text[0] = 0;
+	title_text.name[0] = 0;
 	animation_index = screen->get_first_pane_animation_index();
 	color.alpha = 1.0f;
 	color.red = k_screen_label_gray;
@@ -396,7 +396,7 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 					bounds = globals->title_bounds[0].title;
 				}
 				screen->title.widget_text_set_from_screen(definition->title_string_id);
-				name_buffer_set((s_name_buffer *)title_text,
+				name_buffer_set(&title_text,
 					(const wchar_t *)screen->title.widget_get_text_buffer()->widget_get_text_buffer());
 			}
 		}
@@ -408,7 +408,7 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 		/* The extra pointer matches the original's code. */
 		c_ui_text_base *const *text_reference = &text;
 		(*text_reference)->flags |= k_text_upper_case_flag;
-		screen->title.widget_get_text_buffer()->set_text(title_text);
+		screen->title.widget_get_text_buffer()->set_text(title_text.name);
 		screen->title.layer = k_front_layer;
 	}
 }
@@ -421,18 +421,18 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	s_ui_globals_definition *globals = ui_definition_get();
 	s_screen_definition *definition = screen_get_definition(screen);
 	short animation_index = screen->get_first_pane_animation_index();
-	word subtitle_text[k_localized_text_capacity];
+	s_name_buffer subtitle_text;
 	color4f color;
 	s_widget_bounds bounds;
 
-	subtitle_text[0] = 0;
+	subtitle_text.name[0] = 0;
 	color.alpha = 1.0f;
 	color.red = k_screen_label_gray;
 	color.green = k_screen_label_gray;
 	color.blue = k_screen_label_gray;
 	// The entire subtitle buffer is cleared even for an empty string to match the original's code.
-	wcsncpy((wchar_t *)subtitle_text, L"", k_localized_text_capacity - 1);
-	subtitle_text[k_localized_text_capacity - 1] = 0;
+	wcsncpy(subtitle_text.name, L"", k_name_buffer_maximum_characters);
+	subtitle_text.name[k_name_buffer_maximum_characters] = 0;
 	bounds.left = -k_screen_label_half_width;
 	bounds.right = k_screen_label_half_width;
 	bounds.top = k_default_subtitle_top;
@@ -463,7 +463,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 				bounds = globals->title_bounds[0].subtitle;
 			}
 			widget_text_set_subtitle(&screen->subtitle, subtitle_type);
-			name_buffer_set((s_name_buffer *)subtitle_text,
+			name_buffer_set(&subtitle_text,
 				(const wchar_t *)screen->subtitle.widget_get_text_buffer()->widget_get_text_buffer());
 		}
 	}
@@ -471,7 +471,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	// Styling clears the localized subtitle too.
 	widget_text_set_style(&screen->subtitle, animation_index, k_ui_default_label_font,
 		k_text_block_align_right_flag, &color, &bounds);
-	screen->subtitle.widget_get_text_buffer()->set_text(subtitle_text);
+	screen->subtitle.widget_get_text_buffer()->set_text(subtitle_text.name);
 	screen->subtitle.layer = k_front_layer;
 }
 

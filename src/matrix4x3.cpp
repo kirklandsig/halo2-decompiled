@@ -501,8 +501,9 @@ void orientation_from_matrix4x3(
 	out->scale = matrix->scale;
 }
 
-// Writes a frame with unit scale from its position, forward and up. This form for planes uses the staged cross
-// product and clears the position before copying it.
+// Writes a frame with unit scale from its position, forward and up.
+// This form for planes computes all three components of the cross product of up and forward
+// before storing any of them in left. It clears the position before copying it.
 static __forceinline void matrix4x3_basis_store(
 	transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
 {

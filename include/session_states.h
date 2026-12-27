@@ -155,8 +155,9 @@ public:
 	/* Queue a valid request with its reply address. Ignore repeats and refuse conflicting reservations. */
 	virtual void session_client_receive_join_request(long address, s_session_join_request *request);
 
-	/* Release a departing party's reservations while the host admits parties in the lobby.
-	   Keep our own party's reservations. */
+	/* Remove a departing machine's party from the match while the host admits parties in the lobby.
+	   Release its reservations and remove its roster entry. Remove its other machines unless
+	   the session is disbanding or changing hosts. Leave our own party alone. */
 	virtual void session_client_member_left(const s_session_id *id);
 
 	/* Refuse all waiting requests. */
@@ -269,7 +270,7 @@ public:
 	class c_session_state_matchmaking *matchmaking;
 	long countdown_tick_time; /* Network time in ms at the last change. */
 	long last_countdown_seconds; /* NONE while idle. */
-	long unknown1c; /* Cleared on entry and never read. */
+	long unused_pre_game_value; /* Cleared on entry and never read. */
 };
 
 /* The party can search for a match or host one. Timers and durations here use milliseconds
@@ -307,7 +308,7 @@ public:
 	/* The search runs from here to selected_session (s_session_search, src/online_session_search.cpp). */
 	byte is_search_active;
 	byte unknown97d[3];
-	dword search_start_tick;
+	dword query_start_time;        /* Reset for each query that starts successfully. */
 	long search_state;              /* an e_session_search_state */
 	/* The number of results so far, then what the party and its hopper ask for (total_result_count to language) */
 	byte search_criteria[0x9ec - 0x988];
@@ -332,7 +333,7 @@ public:
 	long unused_hosting_value;      /* cleared when hosting begins and never read */
 	byte is_timing_search;
 	byte unknowna79[3];
-	long search_start_time;
+	long search_start_time;        /* Start of the whole search attempt. */
 	long hosting_attempt_count;
 	long hosting_success_count;
 	long successful_hosting_time;
@@ -341,11 +342,14 @@ public:
 	long successful_search_time;
 };
 
-/* The start of c_session_state_matchmaking, including the setup. matchmaking_setup_search saves the roster and
-   matchmaking_update_player_levels adds levels and ratings in its order, with NONE for guests. */
+/* This record starts at the same address as c_session_state_matchmaking.
+   The first 0x18 bytes cover the base state, was_host_on_enter and the first word of setup_words,
+   which holds is_setup_done. The playlist index follows that word.
+   matchmaking_setup_search saves the roster. matchmaking_update_player_levels adds levels and
+   ratings in roster order, with NONE for guests. */
 struct s_matchmaking_setup
 {
-	byte unknown00[0x18];
+	byte state_and_setup_flag[0x18];
 	long hopper_index;
 	byte hopper_definition[sizeof(s_matchmaking_hopper)];
 	/* The s_session_summary starts at party_list and ends just before player_limit.
@@ -422,8 +426,9 @@ public:
 	/* Record a failure if the manager is busy or this machine cannot lead the party. */
 	void session_state_joining_check_allowed();
 
-	/* Copy the XONLINE_FRIEND at target and look up its sessionID. can_join_private allows private slots.
-	   Both ways to join take up to four local XUIDs in users. */
+	/* Request a join by copying the XONLINE_FRIEND at target and saving the local users.
+	   The joining state looks up the friend's sessionID on a later update.
+	   can_join_private allows private slots. Both ways to join take up to four local XUIDs in users. */
 	void session_state_joining_begin_by_id(bool can_join_private, const void *target,
 		long user_count, const void *users);
 

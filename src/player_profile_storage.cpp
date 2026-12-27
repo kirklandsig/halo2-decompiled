@@ -8,6 +8,7 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "player_profile_storage.h"
+#include "settings_menu_rows.h"
 #include "bit_vector.h"
 #include <string.h>
 #include <wchar.h>
@@ -27,11 +28,8 @@ enum
 	k_default_profile_inner_color = 0,
 	k_default_profile_emblem = 0,
 	k_default_look_sensitivity = 3,
-	k_default_button_layout = 0,
 	k_default_thumbstick_layout = 0,
-	k_profile_subtitle_setting_count = 3,
-	k_default_profile_subtitles = 0,
-	k_default_profile_type_flags = 0,
+	k_default_profile_controller_flags = 0,
 	k_new_profile_flags = 0
 };
 
@@ -46,7 +44,8 @@ struct s_color_table_view
 CHECK_OFFSET(s_color_table_view, color_count, 0x160);
 CHECK_OFFSET(s_color_table_view, colors, 0x164);
 
-/* Copies at most count characters and ends the copy with a zero, so the destination needs one more. */
+/* Copies at most count characters and ends the copy with a zero, so the destination needs one more.
+   Returns the destination. */
 static inline wchar_t *wide_string_copy(wchar_t *destination, wchar_t const *source, long count)
 {
 	wcsncpy(destination, source, count);
@@ -107,8 +106,8 @@ void player_profile_clear_to_defaults(s_player_profile *profile)
 	profile->appearance.emblem_background = k_default_profile_emblem;
 	bit_vector_set(&profile->profile_flags, _profile_default_bit, true);
 	profile->look_sensitivity = k_default_look_sensitivity;
-	profile->type_flags = k_default_profile_type_flags;
-	profile->button_layout = k_default_button_layout;
+	profile->controller_flags = k_default_profile_controller_flags;
+	profile->button_layout = _button_layout_default;
 	profile->thumbstick_layout = k_default_thumbstick_layout;
 }
 
@@ -129,19 +128,19 @@ void player_profile_initialize(s_player_profile *profile, long look_direction)
 	dword *flags = &profile->profile_flags;
 	*flags |= k_profile_default_flag;
 	profile->look_sensitivity = k_default_look_sensitivity;
-	profile->type_flags = k_default_profile_type_flags;
+	profile->controller_flags = k_default_profile_controller_flags;
 	switch (look_direction)
 	{
 	case _profile_normal_look:
-		profile->button_layout = k_default_button_layout;
+		profile->button_layout = _button_layout_default;
 		profile->thumbstick_layout = k_default_thumbstick_layout;
 		break;
 	case _profile_inverted_look:
-		profile->button_layout = k_default_button_layout;
+		profile->button_layout = _button_layout_default;
 		profile->thumbstick_layout = k_default_thumbstick_layout;
 		{
-			dword *type_flags = &profile->type_flags;
-			*type_flags |= k_profile_invert_look_flag;
+			dword *controller_flags = &profile->controller_flags;
+			*controller_flags |= k_profile_invert_look_flag;
 		}
 		break;
 	}
@@ -160,8 +159,8 @@ bool player_profile_fetch(long file_index, s_player_profile *profile)
 		*profile = file_profile;
 	wchar_t *name = profile->name;
 	name[k_saved_profile_name_capacity - 1] = 0;
-	if (profile->subtitles >= k_profile_subtitle_setting_count)
-		profile->subtitles = k_default_profile_subtitles;
+	if (profile->subtitles >= k_subtitle_setting_count)
+		profile->subtitles = _subtitle_setting_default;
 	if (!player_appearance_is_valid(&profile->appearance))
 		memset(&profile->appearance, 0, sizeof(profile->appearance));
 	return result;

@@ -154,7 +154,7 @@ bool object_definition_request_resources(long definition_index, bool skip_bitmap
 		else
 		{
 			s_predicted_resource_block const *block = OBJECT_PRELOAD_LIST(definition_index);
-			result = predicted_resources_request(block, _predicted_resources_textures_only_predicted);
+			result = predicted_resources_request(block, _predicted_resources_prioritize_textures);
 		}
 	}
 	return result;
@@ -402,7 +402,7 @@ void object_adjust_node_matrices(long object_index)
 	}
 }
 
-/* Requests resources for the entire attachment tree and returns true if every definition
+/* Requests resources for the object and its descendants and returns true if every definition
    reports that its resources are ready. Calls object_definition_request_resources for each
    definition even if an earlier request failed. An object index of NONE gives true. */
 // @retail 0xbbec0 standard
@@ -434,7 +434,7 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	if (definition_index != NONE)
 	{
 		s_predicted_resource_block const *block = OBJECT_PRELOAD_LIST(definition_index);
-		result = predicted_resources_request(block, _predicted_resources_textures_only_predicted);
+		result = predicted_resources_request(block, _predicted_resources_prioritize_textures);
 	}
 	return result;
 }
@@ -494,7 +494,7 @@ static __forceinline bool object_mark_for_search(long index, long stamp)
 	return result;
 }
 
-// Marks an object as seen in the current search. Returns true only the first time.
+// Marks an object as seen in the current search and returns true only on the first visit.
 // @retail 0xbec70
 bool object_mark_once(long object_index)
 {
@@ -651,7 +651,8 @@ struct s_object_data_block
 };
 CHECK_SIZE(s_object_data_block, 4);
 
-// Allocates a header and zeroes the requested bytes. Failure releases any new header and returns -1.
+// Allocates an object and returns its index. Clears the requested bytes.
+// Failure releases any new header and returns -1.
 // @retail 0xbc280
 long __stdcall object_allocate(short size)
 {
@@ -800,9 +801,9 @@ static __forceinline bool object_relative_has_player(s_object_common_datum *obje
 	return false;
 }
 
-// Checks the object and its descendants for a player-controlled biped or vehicle or an item held
-// by a player. Player-controlled ancestors also count. The PC version includes roots kept for
-// campaign players.
+// Returns true if the object or a descendant is a player-controlled biped or vehicle or an item
+// held by a player, or if an ancestor is a player-controlled biped or vehicle.
+// The PC version also counts a root unit kept for a campaign player and everything attached to it.
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)
 {

@@ -2,6 +2,7 @@
 // Manage an actor's timers, requests to its unit, alert state, activation and squad orders.
 // Start at actor_update_timers for the tick counters, actor_can_activate for the placement
 // checks in the loaded part of the level and actor_apply_squad_orders for changes of orders.
+// See actor_on_actor_removed for how running behaviors learn that another actor is gone.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -324,6 +325,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 }
 
 // Applies the squad's orders for camouflage, close approach, vehicle avoidance and alertness.
+// Close approach lets the actor close in on its target and adjust its distance at close range.
 // The actor releases its firing positions regardless of the order. If its unit is in a vehicle and the actor
 // avoids vehicles without a command script, it requests an exit. Clearing the order leaves alertness unchanged.
 // @retail 0x1e4570

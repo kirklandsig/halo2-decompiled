@@ -244,7 +244,7 @@ def session_offsets_in_the_consoles_layout():
         ("offsetof(s_player_slot_view, flags)", SLOT_FLAGS),
         ("offsetof(s_player_slot_view, profile_index)", SLOT_PROFILE),
         ("offsetof(s_player_slot_view, session_user_index)", SLOT_SESSION_USER),
-        ("offsetof(s_player_slot_sign_in_view, sign_in_profile) + offsetof(s_player_slot_profile, player)", SLOT_OWNER),
+        ("offsetof(s_player_slot_sign_in_view, sign_in_profile) + offsetof(s_player_slot_profile, controller_index)", SLOT_OWNER),
         ("sizeof(s_player_slot_sign_in_view)", SLOT_SIZE)])
     # the signed-in bit: the flags' bit-fields before signed_in take 4 bits
     header = read_file(os.path.join(ROOT, "include", "player_slots.h"))

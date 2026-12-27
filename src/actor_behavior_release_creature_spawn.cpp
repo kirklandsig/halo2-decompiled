@@ -77,7 +77,7 @@ struct s_creature_release_flags
 // swarm the game tries to create an actor in the same squad.
 // Requests the original unit's or swarm's death and returns NONE even if spawning fails.
 // @retail 0x256bd0
-short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_assault_and_release_continue;

@@ -10,8 +10,9 @@
    If neither crossing direction is selected, collision_trace_line tests both entry into solid
    space and exit from it.
    collision_flags_to_test_flags moves bits 23 through 28 down to bits 0 through 5.
-   The collision tree (BSP) tests the first five. The searches over clusters and objects use the any-hit
-   flag to stop early. */
+   The collision tree (BSP) tests the first five. Bit 25 skips a crossing when both leaves
+   are marked for two-sided surfaces. This test uses the leaf flags.
+   The searches over clusters and objects use the any-hit flag to stop early. */
 enum e_collision_query_bits
 {
 	k_collision_level_bit = 0, /* report level hits, even though the line trace always walks the level BSP */

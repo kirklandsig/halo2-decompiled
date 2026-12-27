@@ -15,6 +15,7 @@
 #include "tag_function.h"
 #include "tag_function_data.h"
 #include "damage_screen_response.h"
+#include "damage.h"
 #include "sound_playback.h"
 #include "sound_transmission_and_effects.h"
 #include "sound_driver_channels.h"
@@ -77,12 +78,13 @@ struct s_tag_block_view
 	void *address;
 };
 
-/* Reads the screen responses of a damage effect tag. The count and address in screen_responses are
-   s_damage_definition::response_count and responses in damage.h.
+/* Reads the screen responses of a damage effect tag. In damage.h the count is
+   s_damage_definition::response_count. Both calls to tag_block_entry_address below read
+   the address of definition->responses[entry_index] from an s_damage_definition.
    camera_effects.cpp reads the rest of the tag. */
 struct s_sound_track_definition
 {
-	byte damage_fields_before_responses[0x6c];
+	byte damage_fields_before_responses[offsetof(s_damage_definition, response_count)];
 	s_tag_block_view screen_responses;
 };
 

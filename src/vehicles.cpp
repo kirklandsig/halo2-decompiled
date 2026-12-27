@@ -4,8 +4,10 @@
 // It finds the ground below a vehicle, checks its brakes and identifies vehicles that block a checkpoint.
 // Start at vehicle_on_simulation_tick for the drive and suspension, or g_object_type_vehicle at the end for the
 // callbacks. The tag holds the settings shared by vehicles of one kind. A marker is a named
-// position and orientation on the model.
+// position and orientation on the model. A contact represents a wheel or another friction point.
+// Hover points support the vehicle above the ground. The ground effects use rays from markers.
 
+#include "angles.h"
 #include "tag_groups.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -252,13 +254,10 @@ enum
 	_vehicle_function_hover_compression = 0xd00059a
 };
 
-#define k_steering_radians_per_degree 0.017453292f
 #define k_heading_radians_per_degree 0.017453292384743690
 #define k_reverse_input_angle 1.9198622f
 #define k_reversing_flag_input_squared 0.09f
-#define k_vehicle_eighth_turn 0.7853982f
 #define k_inverse_vehicle_eighth_turn 1.2732395f
-#define k_vehicle_right_angle 1.5707964f
 #define k_inverse_vehicle_right_angle 0.63661975f
 #define k_hover_turn_limit 2.0943952f
 #define k_hover_turn_scale 0.95492965f
@@ -413,11 +412,11 @@ struct s_vehicle
 	long definition_index;
 	dword object_flags;
 	byte unknown008[4];
-	long next_object_index;
+	long next_sibling_index;
 	long first_child_index;
 	long parent_object_index;
 	byte unknown018[0x30 - 0x18];
-	point3f center;
+	point3f bounds_center;
 	byte unknown03c[0x64 - 0x3c];
 	point3f position;
 	vector3f forward;
@@ -871,11 +870,11 @@ void vehicle_steer_toward_heading(long vehicle_index, real *heading_error)
 
 	// Reverse the wheel response in reverse gear and stop at the target angle.
 	real target = vehicle->gear == _reverse_gear ? 0.0f - eased : eased;
-	real rate = definition->maximum_turn_rate * k_steering_radians_per_degree;
+	real rate = definition->maximum_turn_rate * k_radians_per_degree;
 	// The tag stores the upper limit first.
 	real_bounds angles = definition->steering_angles;
-	real minimum = angles.hi * k_steering_radians_per_degree;
-	real maximum = angles.lo * k_steering_radians_per_degree;
+	real minimum = angles.hi * k_radians_per_degree;
+	real maximum = angles.lo * k_radians_per_degree;
 	real difference = target - vehicle->steering_angle;
 
 	if (difference != 0.0f)
@@ -907,6 +906,7 @@ PRIVATE inline void vector2f_assign(vector2f *vector, real horizontal, real vert
 	vector->j = vertical;
 }
 
+// Turns a direction a quarter turn to the left. The result must be a separate vector.
 PRIVATE inline void vector2f_perpendicular(vector2f const *vector, vector2f *result)
 {
 	result->i = 0.0f - vector->j;
@@ -975,7 +975,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 	vehicle->gear = length_sq3f(&vehicle->movement_input) != 0.0f ? !reversing : vehicle->gear;
 
 	// The slide rates limit how quickly the turn changes.
-	real steer = PIN(definition->steering_scale * angle, -k_vehicle_eighth_turn, k_vehicle_eighth_turn) * k_inverse_vehicle_eighth_turn;
+	real steer = PIN(definition->steering_scale * angle, -k_unit_eighth_turn, k_unit_eighth_turn) * k_inverse_vehicle_eighth_turn;
 	s_vehicle_rates const *rates = &definition->slide;
 	real bound = (0.0f > steer ? rates->negative_limit : rates->maximum) * steer;
 	real dt = g_game_time_globals->seconds_per_tick;
@@ -1595,7 +1595,7 @@ typedef void (__stdcall *vehicle_animation_value_callback)(long vehicle_index, s
 
 /* Samples a vehicle animation at the pose selected by ratio. An aiming screen is a grid of poses
    selected by yaw and pitch in radians. For a screen, ratio supplies the yaw. For other animations,
-   ratio runs from 0 at the first frame to 1 at the last. */
+   0 selects the first frame and 1 the last. The channel must resolve to an animation. */
 // @retail 0xf06e0
 void __stdcall vehicle_sample_animation_value(long vehicle_index, s_render_model_tag_view *render_model,
 	c_animation_channel *channel, real ratio, real pitch, real weight, void *user)
@@ -1865,7 +1865,8 @@ void vehicle_get_ground_location(
 			vehicle->support_position = collision.point;
 			vehicle->ground_surface_index = collision.bsp_surface_reference[_bsp_link_to_surface];
 			vehicle->ground_object_index = collision.struck_object_index;
-			// The low byte of the packed BSP key selects the object's node. The cache uses signed keys.
+			// The BSP key identifies the part of the collision model hit. Its low byte selects
+			// the object's node. The cache uses signed keys.
 			vehicle->ground_bsp_key = (long)collision.bsp_key;
 			if (collision.bsp_surface_reference[_bsp_link_to_surface] != NONE)
 			{
@@ -2371,6 +2372,7 @@ void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_p
 	real maximum_turn = k_vehicle_limit_epsilon > definition->slide.maximum
 		? k_vehicle_limit_epsilon : definition->slide.maximum;
 	real turn = vehicle->turn / maximum_turn;
+	// Gear selection and the engine take separate copies of the same throttle.
 	real gear_throttle = MIN(magnitude, 1.0f);
 	real engine_throttle = MIN(magnitude, 1.0f);
 	real drive_speed;
@@ -2636,12 +2638,12 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 	// Sideways drift and the requested forward and sideways speeds determine the bank.
 	real turn_rate = definition->turn_torque_scale * k_hover_turn_rate_scale;
 	real maximum_turn = k_hover_turn_limit;
-	real maximum_bank = k_vehicle_right_angle;
+	real maximum_bank = k_half_pi;
 	if (definition->specific_type == _hover_turn_boost)
 	{
 		if (vehicle->control_flags & k_vehicle_turn_boost_button)
 			maximum_turn *= g_vehicle_hover_turn_boost_scale;
-		maximum_bank = k_vehicle_eighth_turn;
+		maximum_bank = k_unit_eighth_turn;
 	}
 
 	vector2f forward2d, velocity2d;
@@ -2708,7 +2710,7 @@ point2f *g_real_math_zero_vector2d = (point2f *)g_real_math_zero_components;
    double to match the original's code. */
 PRIVATE inline double vehicle_angle_fraction(real angle)
 {
-	return (k_vehicle_right_angle - fabsf(angle)) * k_inverse_vehicle_right_angle;
+	return (k_half_pi - fabsf(angle)) * k_inverse_vehicle_right_angle;
 }
 
 /* the sign of a real as an integer; a macro to match the original's code */
@@ -2987,6 +2989,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 	long region_count;
 	s_damage_region_choice *regions;
 	long i;
+	// The region query writes the array address through a long pointer.
 	object_get_region_arrays(vehicle_index, &region_count, NULL, NULL, (long *)&regions);
 	for (i = 0; i < definition->physics.hover_point_count; i++)
 	{
@@ -3320,9 +3323,9 @@ real vehicle_get_parking_brake_strength(long vehicle_index)
 	return result;
 }
 
-/* Counts how many ticks the vehicle has been idle, for the parking brake. It stops at 126 ticks. An idle vehicle has
-   no driver or a speed of at most 1.75 units per second. At least one contact must grip, except at 16 contacts where
-   the signed mask cannot equal 65535.
+/* Counts idle ticks for the parking brake, up to 126. An idle vehicle has no driver or a speed of at most
+   1.75 units per second. At least one contact must touch the ground without sliding. With 16 contacts
+   this test always passes because the signed mask cannot equal 65535.
    Braking counts as idle. Otherwise input must be at most 0.001 in magnitude, measured by throttle alone for wheel
    drive and by all three inputs for differential drive. */
 // @retail 0xf5ee0
@@ -3540,8 +3543,9 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 /* Measures suspension compression and returns true if it requests the suspension sound.
    A change in compression alone does not give a true result. Rays run along the vehicle's down axis
    from markers on node zero. With stagger_and_smooth set, each ray runs every fourth tick and
-   compression moves halfway to the latest sample each tick. At rest the caller clears this option,
-   so all rays run at once and compression takes the full sample without playing a sound. */
+   compression moves halfway to the latest sample each tick. The caller clears this option when
+   the vehicle is at rest with idle controls. All rays then run at once and compression takes the
+   full sample without playing a sound. */
 // @retail 0xf6670
 bool __stdcall vehicle_update_suspension(long vehicle_index, bool stagger_and_smooth)
 {
@@ -3753,14 +3757,14 @@ static inline real __stdcall vehicle_get_control_limit(long vehicle_index, long 
 			(real)fabs(VEHICLE_LIMIT_FIELD(definition, slide.negative_limit)));
 		break;
 	case _limit_left_steering:
-		result = (real)fabs(VEHICLE_LIMIT_FIELD(definition, steering_angles.lo) * k_steering_radians_per_degree);
+		result = (real)fabs(VEHICLE_LIMIT_FIELD(definition, steering_angles.lo) * k_radians_per_degree);
 		break;
 	case _limit_right_steering:
-		result = (real)fabs(VEHICLE_LIMIT_FIELD(definition, steering_angles.hi) * k_steering_radians_per_degree);
+		result = (real)fabs(VEHICLE_LIMIT_FIELD(definition, steering_angles.hi) * k_radians_per_degree);
 		break;
 	case _limit_steering:
-		result = MAX((real)fabs(VEHICLE_LIMIT_FIELD(definition, steering_angles.lo) * k_steering_radians_per_degree),
-			(real)fabs(VEHICLE_LIMIT_FIELD(definition, steering_angles.hi) * k_steering_radians_per_degree));
+		result = MAX((real)fabs(VEHICLE_LIMIT_FIELD(definition, steering_angles.lo) * k_radians_per_degree),
+			(real)fabs(VEHICLE_LIMIT_FIELD(definition, steering_angles.hi) * k_radians_per_degree));
 		break;
 	default:
 		__assume(0);
@@ -4084,9 +4088,9 @@ bool __stdcall vehicle_find_moving_near_player(long *vehicle_index)
 				if (OBJECT_DATUM_AT(unit_indices[i])->parent_index != iterator.iterator.object_index)
 				{
 					point3f const *center = &centers[i];
-					real dx = iterator.vehicle->center.x - center->x;
-					real dy = iterator.vehicle->center.y - center->y;
-					real dz = iterator.vehicle->center.z - center->z;
+					real dx = iterator.vehicle->bounds_center.x - center->x;
+					real dy = iterator.vehicle->bounds_center.y - center->y;
+					real dz = iterator.vehicle->bounds_center.z - center->z;
 
 					if (k_checkpoint_radius_squared > dz * dz + dy * dy + dx * dx &&
 						iterator.vehicle->linear_velocity.i * iterator.vehicle->linear_velocity.i +
@@ -4144,9 +4148,9 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 				if (OBJECT_DATUM_AT(unit_indices[i])->parent_index != iterator.iterator.object_index)
 				{
 					point3f const *center = &centers[i];
-					real dx = iterator.vehicle->center.x - center->x;
-					real dy = iterator.vehicle->center.y - center->y;
-					real dz = iterator.vehicle->center.z - center->z;
+					real dx = iterator.vehicle->bounds_center.x - center->x;
+					real dy = iterator.vehicle->bounds_center.y - center->y;
+					real dz = iterator.vehicle->bounds_center.z - center->z;
 
 					if (k_checkpoint_radius_squared > dz * dz + dy * dy + dx * dx &&
 						TEST_FIELD_BIT(VEHICLE_VITALITY_FLAGS(iterator.vehicle->vitality_flags)->body_depleted))
@@ -4172,9 +4176,10 @@ bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 	return false;
 }
 
-/* Scales the change in velocity from gravity by the definition's lift while the vehicle has driver power. If most
-   contacts grip on differential or wheel drive and gravity pulls against the vehicle's up axis, only 45 percent of
-   the component perpendicular to that axis remains.
+/* Scales the change in velocity from gravity by the definition's lift while the vehicle has driver power.
+   On differential or wheel drive, the vehicle counts contacts that touch the ground without sliding.
+   If they form a majority and gravity pulls against the vehicle's up axis, only 45 percent of the
+   component perpendicular to that axis remains.
    While boosting in flight, gravity also scales by one minus the absolute throttle. */
 // @retail 0xf7ed0
 void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
@@ -4201,7 +4206,7 @@ void vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change)
 				long gripping = 0;
 				long i;
 
-				// Each clear bit counts a contact that grips.
+				// A clear bit means the contact touches the ground without sliding.
 				for (i = 0; i < contact_count; i++)
 				{
 					if (!(vehicle->contact_flags & (1 << i)))
@@ -4280,6 +4285,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 
 	s_vehicle_tag_definition const *definition = VEHICLE_DEFINITION_GET(vehicle);
 	vector3f const *forward = &vehicle->forward;
+	// The 2D helpers use just the horizontal components of these 3D vectors.
 	real pitch = (real)atan2(vehicle->forward.k, magnitude2d((vector2f const *)&vehicle->forward));
 
 	// Climbing reduces the target speed. Diving increases it.
@@ -4397,8 +4403,8 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	vector3f_scale(&acceleration, state->mass * vehicle->driver_power, &force);
 
 	// Build the target orientation from the trick or the pilot's aim.
-	real maximum_turn_rate = definition->maximum_turn_rate * k_steering_radians_per_degree;
-	real turn_rate = definition->maximum_turn_rate * k_steering_radians_per_degree;
+	real maximum_turn_rate = definition->maximum_turn_rate * k_radians_per_degree;
+	real turn_rate = definition->maximum_turn_rate * k_radians_per_degree;
 	matrix3x3 current;
 	current.forward = vehicle->forward;
 	cross3f_staged(&vehicle->up, &vehicle->forward, &current.left);
@@ -4424,7 +4430,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	// Bank with both turn and slide unless the vehicle is looping.
 	if (!performing_trick || vehicle->trick != _vehicle_loop)
 	{
-		real maximum_bank = definition->steering_angles.lo * k_steering_radians_per_degree;
+		real maximum_bank = definition->steering_angles.lo * k_radians_per_degree;
 		real speed_ratio = k_vehicle_limit_epsilon > definition->speed.maximum
 			? 0.0f : ABSOLUTE(vehicle->controls.speed) / definition->speed.maximum;
 		real steering_ratio = k_vehicle_limit_epsilon > maximum_bank
@@ -4473,10 +4479,11 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	vector3d_from_points3d(&vehicle->angular_velocity.xyz, &spin.xyz, &spin);
 	vector3f_scale(&spin, 1.0f / component_time_step(), &spin);
 
-	// Convert angular acceleration to torque in world axes.
+	// The main body's inertia is in its own axes. Rotating it into world axes lets us
+	// convert the angular acceleration in spin to a torque about the same world axes.
 	matrix3x3 inertia;
 	matrix3x3 orientation = state->matrix.rotation;
-	matrix3x3_concatenate(&orientation, &state->world_inertia_tensor, &inertia);
+	matrix3x3_concatenate(&orientation, &state->local_inertia_tensor, &inertia);
 	matrix3x3_concatenate(&inertia, matrix3x3_swap_rows_and_columns(&orientation, &orientation), &inertia);
 
 	vector3f torque;

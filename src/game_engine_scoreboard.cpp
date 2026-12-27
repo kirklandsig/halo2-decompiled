@@ -1,9 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The scoreboard of a multiplayer match: it lays out the title, the rows of the teams and the rows of the
    players, and draws them. Start at game_engine_scoreboard_draw, at the end.
-   Three small functions stand before it. One checks whether the scoreboard lets the game draw the player's HUD
-   (the display over the view). Another checks whether the view is held black while geometry loads. The third
-   looks up multiplayer text. */
+   Other functions here check whether the scoreboard lets the game draw the player's HUD
+   (the display over the view), check whether the view is held black while geometry loads and look up multiplayer text. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -681,12 +680,14 @@ void score_panel_draw_row_border(s_engine_border_state const *state);
    characters they hold. The valid byte follows the text. */
 PRIVATE __forceinline bool scoreboard_cell_is_valid(s_scoreboard_value_cell const *cell, long capacity)
 {
+	// This form stands to match the original's code.
 	return *(bool const *)&cell->text[capacity];
 }
 
 // Fills the rectangle behind a cell that has been laid out.
 PRIVATE __forceinline void scoreboard_draw_cell_background(s_scoreboard_value_cell const *cell, long capacity)
 {
+	// This form stands to match the original's code.
 	if (scoreboard_cell_is_valid(cell, capacity))
 		solid_rectangle_draw(&cell->bounds, &cell->background_color);
 }
@@ -694,6 +695,7 @@ PRIVATE __forceinline void scoreboard_draw_cell_background(s_scoreboard_value_ce
 // Draws a valid cell's text in its own color and alignment.
 PRIVATE __forceinline void scoreboard_draw_cell_text(s_scoreboard_value_cell const *cell, long capacity)
 {
+	// This form stands to match the original's code.
 	if (scoreboard_cell_is_valid(cell, capacity))
 	{
 		g_text_draw_state.style = NONE;

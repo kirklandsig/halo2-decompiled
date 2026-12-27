@@ -4,7 +4,8 @@
    the request flags before each update. Some requests also notify players or reset the network session
    immediately. Start at main_has_pending_request to see which requests end a frame's game ticks early.
    Campaign players are told when a save or a switch starts and finishes.
-   The file also plays the opening movie and ends background work before another program is launched. */
+   The file also checks for a launch from the demo menu, plays the opening movie and ends background
+   work before another program starts. */
 
 #include "base_definitions.h"
 #include "main_globals.h"
@@ -77,7 +78,8 @@ void main_perform_level_restart(void)
 }
 
 /* Checks the player's request and returns true if it queues a revert.
-   The cutscene must allow the revert and any required check of the next map must pass.
+   The cutscene must allow the revert. If it requires a check of the next campaign map,
+   a pending map copy prevents the revert.
    The original player request is always cleared. An accepted request keeps ordinary music
    and looping sounds whose class uses separate front and rear effect levels.
    It clears the request to keep cinematic music.

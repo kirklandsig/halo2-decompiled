@@ -996,14 +996,14 @@ bool session_state_text_is_pulsing(long status)
 	case _lobby_status_playlist_too_little_bandwidth:
 	case _lobby_status_playlist_maps_missing:
 	case _lobby_status_playlist_has_guests:
-	case _lobby_status_playlist_level_too_low:
+	case _lobby_status_playlist_access_level_too_low:
 		result = true;
 		break;
 	}
 	return result;
 }
 
-/* This warning explains why a player with guests still signed in cannot sign out. */
+/* Warn the player on this controller that they cannot sign out while their guests are still signed in. */
 // @retail 0x2512d3
 void session_lobby_warn_guests_signed_in(long controller)
 {
@@ -1086,9 +1086,9 @@ void session_lobby_ask_to_leave(long controller)
 // Asks the leader to confirm leaving when the party has only one other machine.
 // With more than one other machine, the leader chooses a successor but stays in the party.
 // @retail 0x2512f8
-void session_lobby_leader_ask_to_leave(long controller, bool has_one_successor)
+void session_lobby_leader_ask_to_leave(long controller, bool has_one_other_machine)
 {
-	if (has_one_successor)
+	if (has_one_other_machine)
 	{
 		dialog_choice_show(_window_channel_submenu, _dialog_leave_lobby, k_window_channel_shared_window,
 			(1 << controller),
@@ -2081,8 +2081,8 @@ void c_session_lobby_screen::update_countdown(bool leads_party)
 	}
 }
 
-/* Starts the countdown. Each further press cuts off one second until three remain. Only a failed start plays the
-   error sound. */
+/* Request a countdown start or a shorter countdown. While more than three seconds remain,
+   each further press requests one second less. Only a failed start plays the error sound. */
 // @retail 0x25106c
 void session_lobby_start_countdown(long controller)
 {
@@ -2443,10 +2443,10 @@ enum
 };
 
 // Finds the labels and images for one lobby slot. An unknown pane gives NONE for all four.
-static __forceinline void lobby_slot_widget_indices(short mode, long slot, short *team_label, short *name_label,
+static __forceinline void lobby_slot_widget_indices(short pane, long slot, short *team_label, short *name_label,
 	short *image, short *voice_image)
 {
-	switch (mode)
+	switch (pane)
 	{
 	case _lobby_pane_campaign:
 		*team_label = slot + k_first_slot_team_label_in_campaign;
@@ -3115,7 +3115,8 @@ void c_network_squad_browser_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// The lobby shows the variant's game type icon and up to five settings.
+// Show the variant's game type icon and up to five settings, and update the last game's results label.
+// Even without a variant, show the label if the last game has players and hide it otherwise.
 // @retail 0x2501c0
 void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_game_variant *variant)
 {
@@ -3123,6 +3124,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
 	long results_index;
 	long i;
 	// Campaign has its own results label and no variant settings.
+	// Filling both bytes of each label index with 0xff gives NONE.
 	switch (screen->current_pane)
 	{
 	case _lobby_pane_custom_game:

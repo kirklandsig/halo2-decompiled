@@ -29,7 +29,7 @@ struct s_path_settings
 	long flags; /* Allowed surface types, one bit per type. */
 	long marker_flags; /* Movement markers the character can use. */
 	long jump_type_mask; /* One bit per allowed jump height class. */
-	bool ignores_jump_mask;
+	bool skips_jump_mask_overlap_test; /* The trajectory test still uses jump_type_mask. */
 	byte unknown0d;
 	short max_ignore_priority;
 	short max_smash_priority;
@@ -121,8 +121,10 @@ struct path_heap_entry
 	short cost;
 };
 
-/* One sector search. The heap starts at entry 1. path.cpp reads the destination, closest
-   point and full nodes through s_path_destination_view, s_path_closest_view and s_path_lookup_view. */
+/* Holds one sector search. The heap starts at entry 1. Once the search starts, heap_count
+   names the next free entry, so an empty heap has heap_count 1.
+   path.cpp reads the destination, closest point and full nodes through s_path_destination_view,
+   s_path_closest_view and s_path_lookup_view. */
 struct s_path_search_state
 {
 	s_path_source source;
@@ -136,7 +138,7 @@ struct s_path_search_state
 	byte destination_storage[0x6c - 0x55];
 	real destination_radius;
 	s_path_location location;
-	void *pathfinding; /* Current structure's sector data, or NULL. */
+	struct s_pathfinding_data *pathfinding; /* Current structure's sector data, or NULL. */
 	short closest_node_index; /* NONE until a candidate is found. */
 	byte closest_storage[0xac - 0x92];
 	bool forces_obstacle_avoidance;
@@ -185,7 +187,7 @@ void __fastcall path_source_configure_influence(
 	s_path_source *source, point3f const *point, real radius, long object_index, real weight,
 	bool avoids_repeller);
 
-/* True for an ordinary edge whose saved link is excluded on this attempt. */
+/* Returns true if this attempt excludes the saved link for the ordinary edge. */
 bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location const *location);
 
 /* Returns true if the search reached the target sector and supplies the earliest straight approach on its route.
@@ -201,9 +203,10 @@ bool __fastcall path_find_approach_point(
 bool __fastcall path_finalize_actor_route(
 	long actor_index, s_path_search_state *state, s_path_result_view *result);
 
-/* Sets the goal of the search: the point, its sector (sector_index) and the radius within which a point near it will do.
-   If the goal sector is unreachable, the search accepts a point at or inside the radius. path_finalize_actor_route
-   requires that fallback point to be strictly inside. */
+/* Sets the goal point, its sector (sector_index) and the radius for accepting a nearby point.
+   If the search misses the goal sector, it accepts a fallback at or inside the radius.
+   Only a positive radius lets a nearer entry replace the start as the fallback.
+   path_finalize_actor_route requires the fallback to be strictly inside the radius. */
 void __fastcall path_set_destination(
 	s_path_search_state *state, s_path_node_position const *point, long sector_index, real radius);
 

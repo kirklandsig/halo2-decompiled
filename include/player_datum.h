@@ -175,12 +175,12 @@ struct s_player_datum
 		{
 			word name[k_name_capacity];
 			byte appearance[k_appearance_size];
-			byte unknown94[0xc4 - 0x94]; /* group, clan, team, handicap and levels */
+			byte group_through_levels[0xc4 - 0x94]; /* group, clan, team, handicap and levels */
 			bool has_reached_betrayal_limit;
 		};
 		struct
 		{
-			byte unknown44[0xc0 - 0x44];
+			byte settings_before_team[0xc0 - 0x44];
 			union
 			{
 				char team;
@@ -191,7 +191,7 @@ struct s_player_datum
 		};
 		struct
 		{
-			byte unknown44_emblem[0x89 - 0x44];
+			byte settings_before_emblem[0x89 - 0x44];
 			u_player_emblem emblem;
 		};
 	};

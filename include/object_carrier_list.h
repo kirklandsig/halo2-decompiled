@@ -84,7 +84,7 @@ void __fastcall object_carrier_list_insert(long object_index);
 
 /* Removes a carrier and fills the gap with the last object index. The motion samples stay in their slots.
    Wakes active weapons, equipment, garbage and bipeds it carries or carried last tick, except those
-   marked for deletion. */
+   marked for deletion. Ends ragdoll motion for any of these bipeds that are in that state. */
 void __stdcall object_carrier_list_erase(long object_index);
 
 #endif

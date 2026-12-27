@@ -43,7 +43,8 @@ void __fastcall ui_preload_bitmap_group(long tag_index);
 void __fastcall ui_play_sound(long sound);
 
 /* Return the cursor image or NULL if the tag or image is missing. Nonnegative sequence indices wrap.
-   Frame indices wrap for sequences of whole images. For sprites the frame must be in range. */
+   For sequences of whole images, use a nonnegative frame index. It wraps at the end of the sequence.
+   For sprites the frame must be in range. */
 s_bitmap_element *__fastcall ui_get_cursor_bitmap(short frame_index, short sequence_index);
 
 /* Projects centered widget coordinates with y increasing upward into window coordinates measured from the

@@ -176,7 +176,8 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 }
 
 // Finds the contact direction, point and penetration distance for two convex shapes.
-// Returns 0 on success, including zero depth for a collapsed or flat simplex.
+// Returns 0 on success. If the first two support points are within tolerance, their distance
+// gives the depth. The collinear and nearly flat cases give zero depth.
 // Returns 1 when the hull fills. The distance can be the negative of a discarded face's distance.
 // Returns 2 if the hull exhausts its retries or the simplex fails to grow. Exhausted retries still
 // produce a contact from the hull. Failure during simplex growth can leave the output untouched.

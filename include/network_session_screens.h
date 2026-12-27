@@ -68,7 +68,8 @@ void __fastcall session_lobby_screen_update_player_list(
 	c_session_lobby_screen *screen, long lobby_mode, s_game_variant *variant, long *players,
 	long *local_list, long count);
 
-/* The lobby shows the variant's game type icon and up to five settings. */
+/* Show the variant's game type icon and up to five settings, and update the last game's results label.
+   Even without a variant, show the label if the last game has players and hide it otherwise. */
 void __fastcall session_lobby_screen_update_variant_info(
 	c_session_lobby_screen *screen, s_game_variant *variant);
 

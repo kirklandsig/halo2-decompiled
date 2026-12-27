@@ -156,7 +156,9 @@ struct s_slot_group_handler
 	s_slot_child *children;
 };
 
-/* A joint group chooses a child for each participant. See s_joint_group_definition in ai_joint_behaviors.cpp. */
+/* A joint group chooses a child for each participant. Its create callback returns the joint index
+   or NONE if creation fails. The shared callback types here omit return values. See
+   s_joint_group_definition in ai_joint_behaviors.cpp for the signatures used to call them. */
 struct s_slot_joint_group_handler
 {
 	s_slot_group_handler base;
@@ -178,7 +180,10 @@ struct s_slot_action_handler
 	t_slot_proc on_control_update;
 };
 
-/* An action that several actors carry out together. See s_joint_behavior_definition in ai_joint_behaviors.cpp. */
+/* Several actors carry out a joint action together. The create callback returns the joint index
+   or NONE if creation fails. The update callback returns true if the actor should continue.
+   The shared callback types here omit these results. See s_joint_behavior_definition in
+   ai_joint_behaviors.cpp for the signatures used to call them. */
 struct s_slot_joint_action_handler
 {
 	s_slot_action_handler base;

@@ -411,7 +411,9 @@ void c_y_menu_player_selected_screen::update_unavailable_text()
 /* The menu reads the two durations in s_friend_presence_status as signed minutes. */
 struct s_friend_elapsed_time
 {
-	byte unknown00[0xc];
+	long state;
+	dword lobby_privacy;
+	dword multiplayer_mode;
 	short elapsed_minutes;
 	short session_minutes;
 };
@@ -574,12 +576,12 @@ void c_y_menu_player_selected_screen::update_tree()
 		s_target_player_selection friend_selection;
 		window_manager_get_target_player(&friend_selection);
 		s_friend_presence_status presence;
-		bool present = online_friend_get_presence_status(&friend_selection.friend_record,
+		bool presence_recognized = online_friend_get_presence_status(&friend_selection.friend_record,
 			&presence);
 		if (online_title_is_this_title(friend_selection.friend_record.dwTitleID))
 			screen->update_friend_details(&friend_selection.friend_record, &presence);
 		// As in the original, this branch is unreachable. Recognized presence requires this title.
-		else if (present)
+		else if (presence_recognized)
 			screen->update_friend_status(&friend_selection.friend_record, &presence);
 		else
 			y_menu_show_friend_title(&friend_selection.friend_record, (c_widget *)screen);
@@ -757,9 +759,10 @@ enum
 	(*(type *)(screen_base + offsetof(c_y_menu_player_selected_screen, friend_game_details.field) + \
 		(index) * sizeof(friend_game_details.field[0])))
 
-/* Shows a single status for a player in the user's party or session. For others, fills the detail rows from the
-   session description, or from the presence alone when the description or its state is missing. A lookup can
-   start when the friend has a session and the last refresh is over a minute old. */
+/* Fills the detail rows for a friend playing this game. A friend in the user's party or session
+   gets a single status. For other friends, the rows show the session description or just the
+   friend's presence if the description or its state is missing. A lookup can start when the
+   friend has a session and the last refresh is over a minute old. */
 // @retail 0x2b65b8
 void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const *friend_,
 	s_friend_presence_status *presence)

@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The base of all user interface widgets, including the widget tree, focus, bounds, animations and handlers.
    Also the widget constructors, text measurement and drawing, and how list items update and handle input.
+   The UI globals tag stores the interface settings. A list's skin supplies its row animations.
    Start at c_ui_widget::update_tree, where the window manager's update reaches the widget tree. */
 
 #include "base_definitions.h"
@@ -106,7 +107,8 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 
 #include "camera_storage.h"
 
-// A new widget is visible and white, has no bounds, parent or children, and stands still.
+// Initializes a widget of the given type for the controllers selected by user_flags.
+// It starts visible and white, with zero bounds, no parent or children and no animation.
 // @retail 0x22e27b abstract
 c_ui_widget::c_ui_widget(long type, word user_flags)
 {
@@ -579,7 +581,7 @@ bool c_ui_widget::type_can_take_focus()
 	return false;
 }
 
-/* The widget's depth, which only its animation sets; a larger one is farther away. */
+/* Returns the widget's depth. Only its animation sets the depth. Larger values place it farther away. */
 // @retail 0x22e9aa
 real c_ui_widget::get_depth()
 {
@@ -708,19 +710,21 @@ bool c_ui_widget::handle_event(s_widget_event *event)
 	return result;
 }
 
-// The next three find the label, the image or the group with this index among the direct children of that type.
+// Returns the label at this index among the direct child labels, or NULL.
 // @retail 0x22ee17
 c_ui_widget *c_ui_widget::find_text(long index)
 {
 	return find_child(_ui_widget_label, (short)index, false);
 }
 
+// Returns the image at this index among the direct child images, or NULL.
 // @retail 0x22ee27
 c_ui_widget *c_ui_widget::find_bitmap(long index)
 {
 	return find_child(_ui_widget_image, (short)index, false);
 }
 
+// Returns the group at this index among the direct child groups, or NULL.
 // @retail 0x22ee37
 c_ui_widget *c_ui_widget::find_group(short index)
 {
@@ -1076,7 +1080,8 @@ void delegate_register(s_list_head *list, c_list_item_delegate *delegate)
 	list_append(list, delegate);
 }
 
-// A new text is white and empty and has no cursor.
+// Initializes the drawing and cursor settings for empty white text with no cursor.
+// Each subclass supplies the buffer that holds the characters.
 // @retail 0x22cc8e
 c_ui_text_base::c_ui_text_base()
 {
@@ -1130,6 +1135,7 @@ word *c_user_interface_text_buffer::widget_get_text_buffer()
 	return buffer.text;
 }
 
+// Constructs the full-size text buffer with the default drawing settings.
 // @retail 0x22f532
 c_user_interface_text_buffer::c_user_interface_text_buffer()
 {
@@ -1161,12 +1167,14 @@ c_label_widget_base::c_label_widget_base(long controller_index) :
 	animation_delay_time = 0;
 }
 
+// Creates a short label for one controller. NONE leaves it unassigned.
 // @retail 0x2bac52
 c_text_widget_32::c_text_widget_32(long controller_index) :
 	c_label_widget_base(controller_index)
 {
 }
 
+// Creates a full-size label for one controller. NONE leaves it unassigned.
 // @retail 0x2bac6a
 c_long_label_widget::c_long_label_widget(long controller_index) :
 	c_label_widget_base(controller_index)
@@ -1180,12 +1188,14 @@ long c_label_widget_base::get_intro_delay()
 	return animation_delay_time;
 }
 
+// Returns the label's text object, which owns the character buffer and its drawing settings.
 // @retail 0x22f57f
 c_ui_text_base *c_long_label_widget::widget_get_text_buffer()
 {
 	return &text;
 }
 
+// Constructs the short text buffer with the default drawing settings.
 // @retail 0x22f4fa
 inline c_user_interface_text_buffer_32::c_user_interface_text_buffer_32()
 {
@@ -1199,6 +1209,7 @@ void c_user_interface_text_buffer_32::set_text(word *string)
 	update_length();
 }
 
+// Creates a short label for the controllers selected by user_flags.
 // @retail 0x22f561
 c_text_widget_32::c_text_widget_32(word user_flags) :
 	c_label_widget_base(user_flags)
@@ -1207,6 +1218,7 @@ c_text_widget_32::c_text_widget_32(word user_flags) :
 
 // @retail 0x22cced deleting c_ui_text_base
 
+// Creates a full-size label for the controllers selected by user_flags.
 // @retail 0x22f583
 c_long_label_widget::c_long_label_widget(word user_flags) :
 	c_label_widget_base(user_flags)
@@ -1235,14 +1247,15 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 	type = _ui_widget_screen;
 	unique_id = ++last_widget_id;
 	is_drawable = true;
+	// The safe area and widget bounds store the same four edges.
 	bounds = *(s_widget_bounds const *)&g_render_display_setup.screen_rectangles.safe_area;
 }
 
 // @retail 0x2c883c deleting c_ui_screen
 // @retail 0x1473d0 destructor c_ui_screen
 
-// A new list has no records. It frees the pool that it gets, unless a class that shares its records clears
-// owns_record_pool.
+// Creates an empty list for the controllers selected by user_flags.
+// The list frees its record pool unless a class that shares the records clears owns_record_pool.
 // @retail 0x24bb00 abstract
 c_ui_item_list::c_ui_item_list(word user_flags) :
 	c_ui_widget(_ui_widget_list, user_flags),
@@ -1268,7 +1281,8 @@ c_container_widget::c_container_widget(long type, word user_flags) :
 {
 }
 
-// A new list item shows no record, so it is not drawn.
+// Creates a list item without a record. Although is_drawable starts true,
+// can_render returns false until the item has a record.
 // @retail 0x24abae
 c_ui_list_entry::c_ui_list_entry() :
 	c_container_widget(_ui_widget_list_row, 0),
@@ -1324,6 +1338,8 @@ public:
 	virtual void invoke() = 0;
 };
 
+// Both focus handlers below pass the list entry as a c_widget to the same function as screens use.
+// It reads only animation, at the same offset in both widget classes.
 bool widget_is_transitioning(c_widget *widget);
 
 /* The frames of a bitmap that shows where the focus of its list is. */
@@ -1691,8 +1707,9 @@ void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
 	}
 }
 
-// Draws the text in the text's color times the widget's, moved by the split screen offset. While
-// the window manager displays the numbers of widgets it draws the widget's number and a green outline instead.
+// Draws the text in the text's color times the widget's, moved by the split screen offset.
+// When the window manager shows widget numbers, it draws the widget's definition index
+// and a green outline instead.
 // @retail 0x2538f5
 void c_label_widget_base::render(long screen_rect_address)
 {

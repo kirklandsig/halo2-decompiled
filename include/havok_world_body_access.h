@@ -16,7 +16,7 @@ struct s_havok_pair_filter_view;
 class c_havok_collision_world_view
 {
 public:
-	c_havok_body_pair_filter *filter();
+	c_havok_body_pair_filter *first_contact_filter();
 	char unknown00[0xcc];
 	s_havok_agent_dispatcher *collision_input;
 	s_havok_pair_filter_view *filter_object;

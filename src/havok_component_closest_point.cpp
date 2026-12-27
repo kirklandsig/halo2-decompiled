@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// The search for the point of an object's physics shapes that lies closest to a given point.
+// Finds a contact point and normal on an object's nonfixed physics bodies.
+// The search measures signed separation from a small sphere centered on the given point.
+// If the sphere overlaps several shapes, the deepest overlap wins.
 #include "havok_floating_point.h"
 #include "base_definitions.h"
 #include "globals.h"

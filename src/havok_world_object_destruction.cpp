@@ -32,7 +32,7 @@ void *c_reference_object::get_type_descriptor()
 	return havok_get_base_type_descriptor();
 }
 
-// The base object ignores requests to add another reference.
+// Ignores requests to add another object to this base object.
 void c_reference_object::add_referenced_object(dword unused)
 {
 	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(unused);

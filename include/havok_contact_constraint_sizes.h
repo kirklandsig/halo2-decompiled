@@ -69,7 +69,8 @@ struct s_havok_solver_contact_point
 	__m128 normal;
 };
 
-/* The constraint keeps one property record per point in the same order. */
+/* The constraint keeps one property record per point. Removal shifts the properties
+   immediately. The next refresh puts the geometry in the same order. */
 struct s_havok_contact_property
 {
 	float impulse;

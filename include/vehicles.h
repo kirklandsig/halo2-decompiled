@@ -37,6 +37,8 @@ bool __fastcall vehicle_is_ai_collision_hazard(long vehicle_index);
 void __fastcall vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion);
 
 /* Finds the point, surface, pathfinding sector, object and BSP key of the ground beneath the vehicle.
+   For an object hit, the BSP key identifies the part of the collision model that the ray hits.
+   Its low byte selects the object's node.
    All outputs are optional. Differential drive, wheel drive, skating and no-drive vehicles trace down at most once
    per tick. A miss returns the vehicle position and NONE for the indices. Later calls that tick read the unchanged
    cache, which can still hold the sector of an earlier tick.
@@ -74,9 +76,10 @@ bool __stdcall vehicle_find_moving_near_player(long *vehicle_index);
 bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index);
 
 /* Scales the change in velocity from gravity by the tag's lift. Does nothing without driver power.
-   On differential or wheel drive, if most contacts grip and gravity pulls against the vehicle's up axis, only 45
-   percent of the component perpendicular to that axis remains. In boosted flight the whole change also scales by one
-   minus the absolute throttle. */
+   On differential or wheel drive, the vehicle counts contacts that touch the ground without sliding.
+   If they form a majority and gravity pulls against the vehicle's up axis, only 45 percent of the
+   component perpendicular to that axis remains. In boosted flight the whole change also scales by
+   one minus the absolute throttle. */
 void __fastcall vehicle_scale_gravity(long vehicle_index, vector3f *gravity_change);
 
 #endif

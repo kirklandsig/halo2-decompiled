@@ -52,7 +52,7 @@ real vector3f_build_perpendicular_axes(vector3f const *direction, vector3f *firs
 real direction_get_roll_angle(vector3f const *up_axis, vector3f const *forward_direction);
 
 /* Turns an angle from direction_get_roll_angle back into a unit direction perpendicular to the axis.
-   Returns the length before normalization. */
+   Supply a unit axis. The function returns the length of the result before normalization. */
 real direction_roll_to_forward_vector(vector3f const *axis, real angle, vector3f *out);
 
 /* Writes a value between positive bounds lo and hi in equal steps of its logarithm. Does not clamp. */

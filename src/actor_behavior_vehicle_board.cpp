@@ -2,7 +2,9 @@
 /* An actor boards a vehicle to attack a rider (behavior 0x50).
    Start at actor_behavior_vehicle_board_priority to see when it tries. The start callback chooses
    a boarding seat and the move callback handles the approach and the attack aboard.
-   actor_behavior_vehicle_board_control in actor_behavior.cpp aims the actor during the approach. */
+   actor_behavior_vehicle_board_control in actor_behavior.cpp aims the actor during the approach.
+   A prop reference records what the actor knows about the rider. The tracking lookup takes
+   the full reference behind the list node. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -143,7 +145,7 @@ void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 // The actor must still target the same rider and perceive it, have just lost it or regard it
 // as a recent threat. On approach the abort speed is higher than the speed allowed at the start.
 // Once aboard, the actor waits for entry to finish before it attacks.
-PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool candidate_slot)
+PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_vehicle_board_slot_state *state = (s_vehicle_board_slot_state *)slot;
@@ -227,10 +229,11 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 }
 
 // Returns the boarding decision as the signed result expected by the handler.
+// The status check ignores the low byte of the proposed slot's address.
 // @retail 0x1bfd00
-short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
-	return (short)actor_behavior_vehicle_board_status(actor_index, slot, candidate_slot);
+	return (short)actor_behavior_vehicle_board_status(actor_index, slot, candidate_slot_byte);
 }
 
 long g_actor_behavior_vehicle_board_mask = k_vehicle_board_states;
@@ -297,7 +300,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	long own_unit_index = actor->unit_index;
 	s_slot_object_view *unit = object_get(own_unit_index);
-	s_boarding_state *state = (s_boarding_state *)slot->local_variables;
+	s_boarding_state *state = &((s_vehicle_board_slot_state *)slot)->boarding;
 	s_slot_object_view *target = object_get(prop_node_get(actor->prop_ref_index)->object_index);
 
 	// Even a rejected transfer counts as the one attempt. The next idle action can be a strike.
@@ -358,18 +361,18 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 					bool is_detour;
 					s_path_node_position destination;
 					long sector_index;
-					bool has_path = vehicle_find_approach_point(actor_index, state->vehicle_index, &approach.point,
+					bool has_approach_goal = vehicle_find_approach_point(actor_index, state->vehicle_index, &approach.point,
 						&destination, &sector_index, state->can_approach_vertically, &is_detour);
-					if (has_path)
+					if (has_approach_goal)
 					{
 						if (state->can_approach_vertically)
-							has_path = actor_set_direct_point_goal(actor_index, &destination, is_detour ? NONE :
+							has_approach_goal = actor_set_direct_point_goal(actor_index, &destination, is_detour ? NONE :
 								state->vehicle_index, false);
 						else
-							has_path = actor_set_point_goal(actor_index, &destination, sector_index, is_detour ? NONE :
+							has_approach_goal = actor_set_point_goal(actor_index, &destination, sector_index, is_detour ? NONE :
 								state->vehicle_index, false);
 					}
-					if (!has_path && (actor->is_flying || actor->path_exclusion_mask >= k_last_path_exclusion_mask))
+					if (!has_approach_goal && (actor->is_flying || actor->path_exclusion_mask >= k_last_path_exclusion_mask))
 						result = false;
 				}
 

@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* Resolves pointer and graphics resource fixups inside a loaded geometry cache block, and checks
-   whether the graphics device is still using any of its resources. */
+/* Turns offsets in a loaded geometry cache block into pointers and builds vertex buffer
+   headers for the graphics device. Each fixup entry tells the loader where to write one
+   of these references. The cache also checks whether the device still uses the buffers
+   and can wait for it to finish before reusing the memory. */
 
 #include "base_definitions.h"
 #include <xtl.h>

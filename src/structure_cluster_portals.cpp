@@ -75,7 +75,9 @@ plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 s_cluster_marks_storage g_cluster_marks_storage;
 
 /* Returns true if the sphere crosses the portal plane and passes the tests against the portal's
-   bounding sphere and projected edges. Mere contact with the plane or bounding sphere fails.
+   bounding sphere and projected edges. Supply the loaded BSP. The distance test reads the plane
+   from bsp, and the projection reads it from g_structure_bsp3d.
+   Mere contact with the plane or bounding sphere fails.
    The projected edge test uses the radius of the sphere's cross section at the portal plane as
    a margin and can accept near misses at corners.
    The number of vertices is not checked against the limit. */
@@ -83,6 +85,7 @@ s_cluster_marks_storage g_cluster_marks_storage;
 bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const *point, short portal_index, real radius)
 {
 	s_structure_portal const *portal = &bsp->portals[portal_index];
+	// The distance routine takes the same normal and distance together as a plane3f.
 	real distance = plane_distance_to_point((plane3f const *)&bsp->bsp->planes[portal->plane_index], point);
 
 	if (radius > (real)fabs(distance))
@@ -94,18 +97,18 @@ bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const
 		portal_radius = portal->radius + radius;
 		if (offset.j * offset.j + offset.i * offset.i + offset.k * offset.k < portal_radius * portal_radius)
 		{
-			plane3f const *structure_plane = (plane3f const *)&g_structure_bsp3d->planes[portal->plane_index];
-			short axis = vector3f_get_dominant_axis(&structure_plane->n);
-			bool positive = structure_plane->n.n[axis] > 0.0f;
+			s_bsp3d_plane const *structure_plane = &g_structure_bsp3d->planes[portal->plane_index];
+			short axis = vector3f_get_dominant_axis(&structure_plane->normal);
+			bool positive = structure_plane->normal.n[axis] > 0.0f;
 			point3f projected;
 			point2f point2d;
 			point2f vertices[k_portal_vertex_limit];
 			short i;
 
 			// Dropping the dominant axis gives the portal and the sphere section a common 2D plane.
-			projected.x = structure_plane->i * (0.0f - distance) + point->x;
-			projected.y = structure_plane->j * (0.0f - distance) + point->y;
-			projected.z = structure_plane->k * (0.0f - distance) + point->z;
+			projected.x = structure_plane->normal.i * (0.0f - distance) + point->x;
+			projected.y = structure_plane->normal.j * (0.0f - distance) + point->y;
+			projected.z = structure_plane->normal.k * (0.0f - distance) + point->z;
 			point2d.x = projected.n[g_projection_axis_order_table[axis * 2 + positive][0]];
 			point2d.y = projected.n[g_projection_axis_order_table[axis * 2 + positive][1]];
 			for (i = 0; i < portal->vertex_count; i++)

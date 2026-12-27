@@ -8,6 +8,7 @@
 
 #include "base_definitions.h"
 #include "object_queries.h"
+#include "placement_identifier.h"
 #include "layout_checks.h"
 
 /* The low half of an object index is its slot in g_object_headers. */
@@ -108,25 +109,34 @@ struct s_object_common_datum
 
 	/* These two 32-bit fields form the s_placement_identifier.
 	   The origin BSP is the section of the level the placement comes from. */
-	long identifier;
 	union
 	{
-		long identifier_info;
+		s_placement_identifier placement_identifier;
 		struct
 		{
-			short origin_bsp_index;  /* NONE for a runtime placement */
-			union /* one field, read as two types to match the original's code */
+			long identifier;
+			union
 			{
-				signed char signed_object_type;
-				byte object_type;
+				long identifier_info;
+				struct
+				{
+					short origin_bsp_index;  /* NONE for a runtime placement */
+					union /* one field, read as two types to match the original's code */
+					{
+						signed char signed_object_type;
+						byte object_type;
+					};
+					byte placement_source;
+				};
 			};
-			byte placement_source;
 		};
 	};
 	short name_index;  /* scenario object name, or NONE */
 	byte bsp_index;  /* departure BSP for the next map transition, 0xff if unspecified */
 	char map_item_index;  /* NONE until assigned a map item */
-	byte bsp_policy;
+	/* Which level sections can keep this object when the BSP changes. These are the live object's
+	   values. In the scenario, 0 requests the default and 1 allows transitions. */
+	byte bsp_policy;  /* 0 allows transitions, 1 requires the origin BSP, 2 uses the scenario BSP mask */
 	char variant_index;  /* index in the model, or NONE */
 	byte ai_flags;
 	byte awake_ticks;  /* initial countdown for animated objects */
@@ -277,6 +287,7 @@ CHECK_OFFSET(s_object_common_datum, angular_velocity, 0x94);
 CHECK_OFFSET(s_object_common_datum, angular_velocity.j, 0x98);
 CHECK_OFFSET(s_object_common_datum, angular_velocity.k, 0x9c);
 CHECK_OFFSET(s_object_common_datum, scale, 0xa0);
+CHECK_OFFSET(s_object_common_datum, placement_identifier, 0xa4);
 CHECK_OFFSET(s_object_common_datum, identifier, 0xa4);
 CHECK_OFFSET(s_object_common_datum, identifier_info, 0xa8);
 CHECK_OFFSET(s_object_common_datum, origin_bsp_index, 0xa8);

@@ -95,8 +95,9 @@ void decals_initialize_for_new_map(void)
 	record_pool_release_all(decals);
 }
 
-// Deletes the map's decals and closes the record pool. Clears both kinds of protection before flushing
-// the vertex cache so each block's deletion callback can free its decal group.
+// Deletes the map's decals and closes the record pool. Clears both kinds of protection before
+// flushing the vertex cache. The flush deletes even busy blocks. Each block's deletion callback
+// frees the decal group that owns it, if any.
 // @retail 0x17d330
 void decals_end_map(void)
 {

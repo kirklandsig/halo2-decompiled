@@ -28,8 +28,8 @@
 #include "liquids.h"
 #include "particle_tag_interface.h"
 
-void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
-	dword draw, t_transparent_draw_callback callback, void *context, point3f const *position);
+void render_queue_add_surface(short group, long tag, long unused_part_type, real screen_size, t_record_fill fill,
+	dword draw, t_transparent_draw_callback callback, void *geometry_handle, point3f const *position);
 
 enum { k_object_widget_capacity = 0x40 };
 
@@ -323,7 +323,8 @@ void object_widget_delete(long object_index, long handle)
 // Fills the surface's sort record and returns true if the selected shader variant is not NONE.
 // The lightmap stage always uses the object lightmap variant. The shadow caster stage uses the
 // single-object variant for an object shadow in the small shadow map and the model variant otherwise.
-// Both stages override the material's choice. Other stages keep it. NONE skips the stage and returns false.
+// Both stages override the material's choice. Other stages keep it.
+// NONE returns false so the caller skips this pass.
 // @retail 0xd4bc0
 bool __stdcall render_queue_fill_surface_record(long tag, long context, long detail_pass, long stage,
 	long stage_entry_index, long handle, void *record)

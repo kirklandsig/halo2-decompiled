@@ -27,8 +27,9 @@ bool object_or_parent_hidden(long object_index);
 /* Copies the topmost parent's location into location and returns that pointer. */
 s_location *object_get_root_location(long object_index, s_location *location);
 
-/* Reads the root's main rigid body, giving zero at rest. Without a usable body, takes the velocities
-   from the root object. Either output may be NULL. */
+/* Writes the root object's linear and angular velocities. With a usable main rigid body, reads
+   its velocities or writes zero vectors if the root is at rest. Without one, uses the root's
+   stored velocities even at rest. Either output may be NULL. */
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 
 /* Writes the number of model regions and the addresses of three arrays inside the live object, with one

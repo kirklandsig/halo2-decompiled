@@ -73,7 +73,7 @@ enum
 /* A whole collision result, as path_probe_ground_along_axis reads fields near its end. */
 struct s_transition_collision
 {
-	s_collision_test_result prefix;
+	s_collision_test_result result;
 };
 
 // Checks whether the jump type can carry the actor from start to end for each supplied pair of points.
@@ -256,6 +256,7 @@ short path_collect_climb_markers(long object_index, s_object_marker *markers, sh
 	return count;
 }
 
+// Writes the point displaced by t times the vector.
 static inline void point_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
@@ -364,6 +365,7 @@ bool path_choose_leap_marker(long actor_index, long object_index, real margin, s
 	return result;
 }
 
+// Scales the vector along a marker to get the displacement from one end to the other.
 static __forceinline void path_scale_vector(vector3f const *vector, real scale, vector3f *result)
 {
 	result->i = vector->i * scale;
@@ -575,8 +577,8 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 				unused_pathfinding = level_section->pathfinding;
 			}
 			s_transition_collision collision;
-			collision.prefix.material_type = NONE;
-			long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &matrices.local.position, location, &collision.prefix);
+			collision.result.material_type = NONE;
+			long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &matrices.local.position, location, &collision.result);
 			if (ground_sector_out)
 			{
 				*ground_sector_out = ground_sector_index;
@@ -621,8 +623,8 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 					unused_pathfinding = level_section->pathfinding;
 				}
 				s_transition_collision collision;
-				collision.prefix.material_type = NONE;
-				long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &matrix.position, location, &collision.prefix);
+				collision.result.material_type = NONE;
+				long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &matrix.position, location, &collision.result);
 				if (ground_sector_out)
 				{
 					*ground_sector_out = ground_sector_index;
@@ -651,8 +653,8 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 				unused_pathfinding = level_section->pathfinding;
 			}
 			s_transition_collision collision;
-			collision.prefix.material_type = NONE;
-			long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, *position_reference, location, &collision.prefix);
+			collision.result.material_type = NONE;
+			long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, *position_reference, location, &collision.result);
 			if (ground_sector_out)
 			{
 				*ground_sector_out = ground_sector_index;
@@ -663,8 +665,9 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 	return result;
 }
 
-// Finds where a jump, climb or vertical move starts and ends. The start point and sector go to entry and
-// start_sector_out, the end to out and end_sector_out. Vertical moves keep the parent sector at the end.
+// Returns true if it writes both endpoints of a jump, climb or vertical move and their sectors.
+// The start goes to entry and start_sector_out, the end to out and end_sector_out.
+// Vertical moves keep the parent sector at the end. Climbs and vertical moves require parent_point.
 // Returns false for unsupported surface types or a jump without a parent point.
 // @retail 0x26f3f0
 bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
@@ -673,6 +676,7 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 {
 	/* The caller passes the entry point of its own search node, which is meant to be changed here. */
 	s_path_node_position *start_out = const_cast<s_path_node_position *>(entry);
+	// The move type determines which vertex indices the surface holds.
 	s_path_surface_link_view *surface = (s_path_surface_link_view *)&pathfinding->surfaces[surface_index];
 	// Volatile to match the original's code.
 	bool volatile result = false;
@@ -773,10 +777,10 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 	case _path_surface_vertical:
 		/* A vertical move starts at the ground probe for its animation, or for idle in its place. Without an
 		   actor the probe starts half a unit above the destination. If the unit has neither animation, the
-		   start comes from a trace of up to 0.2 units along the move direction. The search stores its pathfinding data
-		   as a void pointer. The second vertex stores a direction in the same table as the positions. */
+		   start comes from a trace of up to 0.2 units along the move direction. The second vertex stores a direction
+		   in the same table as the positions. */
 		{
-			point3f const *vertices = ((s_pathfinding_data *)state->pathfinding)->vertices;
+			point3f const *vertices = state->pathfinding->vertices;
 			point3f const *direction_point = &vertices[surface->second_vertex];
 			point3f const *position = &vertices[surface->first_vertex];
 			out->point = *position;
@@ -786,7 +790,7 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 				(vector3f const *)direction_point, NULL, start_out, NULL, start_sector_out))
 			{
 				s_path_trace_result trace;
-				path_trace_sectors((s_pathfinding_data *)state->pathfinding, position, parent_sector_index, NONE,
+				path_trace_sectors(state->pathfinding, position, parent_sector_index, NONE,
 					(vector3f const *)direction_point, k_vertical_fallback_trace_distance, NULL, &trace);
 				start_out->point = trace.point;
 				start_out->binding_index = parent_point->binding_index;

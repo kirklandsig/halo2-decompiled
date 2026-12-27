@@ -217,7 +217,8 @@ void actor_deployment_set_script_point(s_deploy_weapon_slot_state *state, long r
 }
 
 // Give automatic deployment high priority if the actor carries a deployable weapon,
-// has a target and is outside close approach. Otherwise give it zero priority.
+// has a target and has close approach disabled. Otherwise give it zero priority.
+// Close approach is a setting that lets the actor move in on its target.
 // A script can request deployment directly.
 // @retail 0x1c10a0
 short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)

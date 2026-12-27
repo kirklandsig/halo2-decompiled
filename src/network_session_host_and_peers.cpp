@@ -117,7 +117,7 @@ enum e_session_send_route
 	_send_both_ways         /* to the address, and on the channel if it is established */
 };
 
-// The network clock in milliseconds.
+// Returns the current network time in milliseconds. When the clock is fixed, it returns the fixed value.
 static inline long network_session_time_now(void)
 {
 	if (g_network_time_is_fixed)
@@ -188,7 +188,7 @@ long network_session_find_member_by_machine(c_network_game_session *session, con
 	return result;
 }
 
-// Returns the session index for this online user ID (XUID), or NONE.
+// Returns the player index for this online user ID (XUID), or NONE.
 // The ID spans user_id and user_flags at the start of a session player.
 // @retail 0x5f890
 long network_session_find_player(c_network_game_session *session, const XUID *identity)
@@ -392,7 +392,8 @@ bool network_session_join_key(c_network_game_session *session, long network_type
 	return false;
 }
 
-// Copies at most count characters and always ends the copy with a zero.
+// Copies at most count - 1 wide characters and always ends the copy with a zero.
+// The caller supplies room for count wide characters, including the zero.
 static inline void wide_string_copy_bounded(wchar_t *dest, const wchar_t *source, long count)
 {
 	wcsncpy(dest, source, count - 1);
@@ -1957,8 +1958,8 @@ void network_session_enter_state_established(c_network_game_session *session)
 	network_session_send_time_synchronize(session);
 }
 
-// Returns true if the host queues a clock reply or a peer uses the host's reply to set its clock offset.
-// The host answers a remote member's request unless it has begun leaving.
+// Returns true if the host tries to queue a clock reply or a peer uses the host's reply to set its clock offset.
+// The host answers a remote member's request unless it has begun leaving. It ignores the queue's result.
 // The session ID must point to the start of the full message.
 // Averaging the two offsets cancels the travel time if the trip takes as long each way.
 // @retail 0x5e030
@@ -2018,7 +2019,7 @@ bool network_session_players_match(c_network_game_session *session, c_network_ga
 	return result;
 }
 
-// The record of a join in progress.
+// Returns a pointer to the session's record of the join in progress.
 static inline s_network_session_joining_data *session_state_joining(c_network_game_session *session)
 {
 	return &session->joining;
@@ -2157,7 +2158,8 @@ void network_session_begin_leave(c_network_game_session *session)
 
 // The send call stays separate to match the original's code.
 #pragma inline_depth(0)
-// Ends the session for everybody. The host notifies its peers now and closes the session on the next tick.
+// Sends disband notices to the peers and puts the host in the disbanding state.
+// The host closes its session on the next tick. Established peers can elect a replacement.
 // @retail 0x61450
 void network_session_disband(c_network_game_session *session)
 {
@@ -2194,7 +2196,7 @@ void network_session_begin_host_handoff(c_network_game_session *session, bool le
 	}
 }
 
-// Milliseconds on the network clock since the given time.
+// Returns the number of milliseconds since the given time on the network clock.
 static inline long network_session_time_since(long time)
 {
 	return network_session_time_now() - time;
@@ -2317,8 +2319,9 @@ void network_session_host_lost(c_network_game_session *session)
 	}
 }
 
-// Reserves a place for a player and returns false if all 16 reservations are in use.
-// A reservation for a player already present starts out filled and uses no extra slot.
+// Reserves a place for a player and returns true if it finds a free reservation record.
+// It returns false if all 16 records are in use.
+// A reservation for a player already present starts out filled and uses no extra player slot.
 // @retail 0x62eb0
 bool network_session_add_reservation(const XUID *identity,
 	c_network_game_session *session, const s_session_id *party_session_id,
@@ -3388,7 +3391,7 @@ struct s_network_observer_owner_view
 };
 CHECK_OFFSET(s_network_observer_owner_view, owner, offsetof(s_network_observer, owners));
 
-// Enters the session as an owner of channels, still without a key.
+// Registers the session as a channel owner without a key and returns the supplied view.
 static __forceinline s_network_observer_owner_view *network_observer_owner_initialize(s_network_observer_owner_view *view,
 	c_network_game_session *session)
 {
@@ -3734,7 +3737,8 @@ bool __stdcall network_session_handle_host_reestablish(c_network_game_session *s
 }
 #pragma inline_depth()
 
-// Turns the host's XNADDR into an address to send to. Defined in xnet_key_registry.cpp.
+// Converts the host's XNADDR to a destination address and returns true if it finds a nonzero secure IPv4 address.
+// A key index of NONE makes it try each registry entry. Defined in xnet_key_registry.cpp.
 bool transport_security_find_address(long key_index, long local,
 	word port, const XNADDR *xnaddr, s_network_address_and_port *address);
 
@@ -5146,8 +5150,9 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 					memset(&session->member_states[member_index], 0, sizeof(session->member_states[member_index]));
 					long owner = session->owner_index;
 					s_network_observer *observer = session->observer;
+					// The identity holds the complete XNADDR, including the online address.
 					long channel = network_observer_attach_channel(observer, owner,
-						(const XNADDR *)session->members[member_index].words);
+						(const XNADDR *)&session->members[member_index].identity);
 					if (channel != NONE)
 						network_session_member_state_initialize(session, member_index, true, channel);
 					else
@@ -5295,8 +5300,9 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 	return result;
 }
 
-// Runs an open session for one tick. It advances the session state before checking for lost channels. Peers
-// keep their clocks in sync with the host, which expires reservations and sends roster and settings updates.
+// Runs the session for one tick unless it is closed or disconnected.
+// It advances the session state before checking for lost channels. Peers keep their clocks in sync
+// with the host, which expires reservations and sends roster and settings updates.
 // @retail 0x5a090
 void network_session_run_state(c_network_game_session *session)
 {

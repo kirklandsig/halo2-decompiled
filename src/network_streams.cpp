@@ -25,7 +25,6 @@
 #include "bitstream_vectors.h"
 #include "bit_vector.h"
 
-#define k_stream_dword_offset_mask 31
 #define k_milliseconds_per_second 1000
 
 /* How the two streams write their part of a packet. A sequence number goes out with its low bits only. The
@@ -632,8 +631,9 @@ void c_network_acknowledgement_stream::advance_acknowledgements()
 	}
 }
 
-// Advance past received packets and reserve space for the sequence, distance and gap report. The estimate omits
-// the acknowledged sequence and, when there are no gaps, the bit that says the peer's window is empty.
+// Advance past received packets and estimate the bits for the sequence, distance and gap report.
+// The estimate omits the acknowledged sequence. With no gaps, it also omits the bit that tells
+// whether the peer has processed all its sends.
 // A long report adds three format bits but needs one fewer mask bit than the window count.
 // The newest packet has no mask bit.
 // @retail 0x95df0
@@ -684,7 +684,7 @@ void acknowledgement_stream_set_message_size(c_network_acknowledgement_stream *s
 // Returns _packet_read_done or _packet_read_rejected. Even a rejected packet can advance the window.
 // @retail 0x96710
 long c_network_acknowledgement_stream::read_acknowledgement(
-	long *message_sequence, long sequence, bool has_sequence, long distance)
+	long *packet_sequence, long sequence, bool has_sequence, long distance)
 {
 	// Taking the address keeps the distance in its argument slot.
 	long const *peer_distance = &distance;
@@ -700,9 +700,9 @@ long c_network_acknowledgement_stream::read_acknowledgement(
 		delta += k_packet_sequence_count;
 	long peer_sequence = m_acknowledgement_window.newest + delta;
 	if (has_sequence)
-		*message_sequence = peer_sequence;
+		*packet_sequence = peer_sequence;
 	else
-		*message_sequence = NONE;
+		*packet_sequence = NONE;
 
 	// Drop gaps the peer has stopped tracking.
 	is_peer_window_empty = *peer_distance == 0;
@@ -796,7 +796,7 @@ long c_network_acknowledgement_stream::apply_acknowledgements(
 				if (current == acknowledged)
 					delivered = true;
 				else if (bit < bit_count)
-					delivered = (missing_bits[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_stream_dword_offset_mask))) == 0;
+					delivered = (missing_bits[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_bit_vector_dword_mask))) == 0;
 				else
 				{
 					delivered = true;
@@ -891,9 +891,9 @@ long c_network_acknowledgement_stream::read_packet(long *identifier, s_bitstream
 		for (long bit_index = 0; bit_index < bit_count; bit_index++)
 		{
 			if (bitstream_read_flag(stream))
-				missing_bits[bit_index >> k_bit_vector_dword_shift] |= 1 << (bit_index & k_stream_dword_offset_mask);
+				missing_bits[bit_index >> k_bit_vector_dword_shift] |= 1 << (bit_index & k_bit_vector_dword_mask);
 			else
-				missing_bits[bit_index >> k_bit_vector_dword_shift] &= ~(1 << (bit_index & k_stream_dword_offset_mask));
+				missing_bits[bit_index >> k_bit_vector_dword_shift] &= ~(1 << (bit_index & k_bit_vector_dword_mask));
 		}
 	}
 
@@ -1008,8 +1008,10 @@ bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *seq
 	return result;
 }
 
-/* Reports the packets in the order in which they went out. While one is pending, a later delivery can be
-   reported early, and once more on its turn. The scan for early deliveries skips the newest packet. */
+/* Return the next delivery or loss in send order if it is known.
+   While that packet waits, look for a later delivery to report early. Skip the newest packet.
+   A packet reported early gets another event when its turn comes.
+   Return _packet_event_none if there is nothing to report. */
 // @retail 0x965e0
 long c_network_acknowledgement_stream::get_next_event(long *sequence, long *size, long *elapsed_time)
 {
@@ -1235,13 +1237,13 @@ static __forceinline void stream_begin_writing(s_bitstream *stream, void *buffer
 // An error leaves any fragments already queued in place.
 // @retail 0x95580
 void __stdcall message_stream_queue_message(
-	void *header, long message_type, long message_size, void const *message_data)
+	void *message_stream, long message_type, long message_size, void const *message_data)
 {
 	// Encode the header and body together so both are covered by the checksum.
 	s_stream_message_payload payload;
 	s_bitstream stream;
 	stream_begin_writing(&stream, payload.encoded_message, sizeof(payload.encoded_message));
-	c_network_message_stream *self = (c_network_message_stream *)header;
+	c_network_message_stream *self = (c_network_message_stream *)message_stream;
 	c_network_message_type_table *types = self->codec_table;
 
 	// Encode the message.
@@ -1445,9 +1447,9 @@ static __forceinline void stream_write_checked_from(s_bitstream *stream, volatil
 	bitstream_write_number(stream, *code, bits);
 }
 
-// Writes the packet sequence header and the acknowledgement of the peer's packets.
-// The acknowledgement names the upper bound of the receive window and reports any gaps before it.
-// The writer always returns false.
+// Write the packet sequence header and receipt information and always return false.
+// The report names the upper bound of the receive window and gives any gaps before it.
+// Until the receive window is valid, write a marker that means there is no report.
 // @retail 0x95e40
 bool c_network_acknowledgement_stream::write_packet(
 	long identifier, s_bitstream *stream, long stream_bits, long reserved_bits)
@@ -1472,7 +1474,7 @@ bool c_network_acknowledgement_stream::write_packet(
 		stream_write_checked(stream, ack_low_bits, k_packet_sequence_bits);
 		last_ack_sent = m_acknowledgement_window.newest;
 
-		// With no gaps, echo whether the peer last reported an empty send window.
+		// With no gaps, echo whether the peer last reported that it had processed all its sends.
 		if (!sequence_window_count(&m_acknowledgement_window))
 		{
 			// No gaps.

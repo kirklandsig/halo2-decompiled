@@ -107,6 +107,9 @@ CHECK_SIZE(s_collision_shape_collection, 0xb808);
 struct s_shape_result;
 
 /* Returns true if the point lies inside a shape and writes the header, depth and plane of the deepest hit.
+   Depth measures the distance to the sphere's surface, the cylinder's curved side or the prism's outer face.
+   A cylinder's flat ends and a prism's sides and base affect whether the point is inside but do not
+   limit its depth.
    Equal depths favor the first shape tested, in sphere, cylinder, then prism order. Returns false and
    leaves the result untouched if the point is outside all shapes.
    The caller supplies space for the full s_shape_result defined in collision_shape_tests.cpp. */

@@ -176,6 +176,7 @@ void player_interaction_consider_biped(long object_index, long player_index, s_t
 	}
 }
 
+// Converts seconds to whole game ticks using the floating-point unit's rounding mode.
 static inline long game_seconds_to_ticks_round(real seconds)
 {
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
@@ -307,6 +308,7 @@ bool player_interaction_target_has_type(s_target_candidate *candidate, dword typ
 	return player_candidate_has_type(candidate, type_mask);
 }
 
+// Clears the weapon selection for one local user.
 PRIVATE __forceinline void local_player_view_clear(s_weapon_selection_globals *views, short index)
 {
 	views->entries[index].reset_weapon_selection();
@@ -381,15 +383,16 @@ s_player_loadout *player_get_saved_loadout(long player_index)
 	long i = 0;
 	byte const *identifier = (byte const *)player->key;
 	// The game options begin at game_type. Each roster entry holds two loadouts.
-	s_session_player *entry = ((s_game_options *)&g_current_game->game_type)->players;
+	s_game_options_player *entry = g_current_game->players;
 	s_player_loadout *result = 0;
 	while (i < k_variant_player_limit)
 	{
-		long difference = memcmp(&entry->id, identifier, sizeof(entry->id));
+		long difference = memcmp(entry->id, identifier, sizeof(entry->id));
 
 		if (difference == 0)
 		{
-			result = &entry->loadouts[alternate ? k_alternate_representation : k_default_representation];
+			// The running game stores each loadout as a row of bytes.
+			result = (s_player_loadout *)entry->loadouts[alternate ? k_alternate_representation : k_default_representation];
 			break;
 		}
 		++i;
@@ -442,6 +445,7 @@ struct s_horizontal_axes
 	vector3f left;
 };
 
+// Turns the horizontal part of the forward vector a quarter turn to the left.
 static __forceinline void horizontal_left_set(real forward_i, real forward_j, vector3f *left)
 {
 	left->i = 0.0f - forward_j;
@@ -776,7 +780,7 @@ void players_save_loadouts(s_game_options *options)
 	// Preserve both loadouts before replacing the one for this starting location.
 	bool alternate = false;
 	for (long i = 0; i < k_variant_player_limit; i++)
-		memcpy(options->players[i].loadouts, ((s_game_options *)&g_current_game->game_type)->players[i].loadouts,
+		memcpy(options->players[i].loadouts, g_current_game->players[i].loadouts,
 			sizeof(options->players[i].loadouts));
 	s_loaded_scenario *scenario = g_scenario;
 	if (scenario->starting_location_count > 0 &&
@@ -922,7 +926,8 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 	}
 
 	// At the limit, a primary weapon that counts must replace one that also counts.
-	// The offhand can still take a weapon if empty or holding an exempt weapon.
+	// The offhand can add a weapon only if it is empty or holds an exempt weapon.
+	// The limit leaves the offhand's swap option unchanged.
 	if (weapons_toward_limit >= k_player_weapon_limit)
 	{
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -1036,7 +1041,8 @@ void players_add_visible_clusters(dword *bits, bool local_only)
 	}
 }
 
-// Returns true if the unit puts the weapon away or a client tries to ask the host to do so.
+// Returns true if the unit accepts the request to put the weapon away or a distributed client
+// tries to send the request to the host. The weapon can still be in the hand when the call returns.
 // The client returns true even if the unit is not under local control and no request goes out.
 // The pickup options must allow this hand to add the weapon to the inventory without
 // giving up another. If they do not, player_perform_action_requests tries to drop
@@ -1857,8 +1863,9 @@ PRIVATE inline s_unit_record *trading_unit_get(long object_index)
 		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
 	} while (0)
 
-// Tests whether a player can trade primary weapons with a nonhostile AI unit. The player must be close,
-// stand in front of the unit and aim toward its head. Each must be able to take the other's weapon.
+// Returns true if the player and an AI unit can trade primary weapons. The caller rules out enemies.
+// The player must be close, stand in front of the unit and aim toward its head.
+// Each must be able to take the other's weapon.
 // Even a failed trade check can request weapon animations.
 // @retail 0xe5470
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index)

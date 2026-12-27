@@ -84,7 +84,7 @@ void saved_game_storage_remove_location(long file_index)
 		long index = SAVED_GAME_INDEX_SLOT(file_index);
 		s_saved_game_location_table *table = &saved_game_storage_get_cache()->locations + unit;
 		long count = table->count;
-		// A slot is in range if limiting it to the list leaves it unchanged. This file tests every range that way.
+		// A slot is in range if limiting it to the list leaves it unchanged.
 		long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
 		if (bounded_index == index)
 		{
@@ -476,7 +476,10 @@ PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[k_matchmak
 };
 
 // Builds one of the named matchmaking variants by applying preset rules to the game type defaults.
-// All times are in seconds. Menu setting 0x0f ranges from 0 through 16. Its effect is unknown.
+// All times are in seconds. A score limit of 0 disables the score target.
+// The round limit selects a rule. A value of 2 means four rounds. A value of 5 means the first
+// player or team to win three rounds wins the game.
+// Menu setting 0x0f ranges from 0 through 16. Its effect is unknown.
 // The Snipers preset uses the sniper rifle and weapon 13 in the multiplayer weapon list.
 // The code does not identify the weapon at that position.
 // @retail 0x212f40

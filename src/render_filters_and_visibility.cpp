@@ -1292,9 +1292,10 @@ bool __stdcall luminance_filter_set_states(void *context)
 
 typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte *data);
 
-// Calls draw for the view's selected slot kinds, using all slots if indices is null. With query set,
-// the device counts visible pixels and draw returns the pixel count for full visibility. The three test sets
-// rotate by frame. A pending result in the set being reused skips that slot.
+// Calls draw for the view's selected slot kinds, using all slots if indices is null.
+// With query set, the device counts visible pixels. draw supplies the pixel count to divide by,
+// capped here at 65535. Water uses the whole screen as its reference area.
+// The three test sets rotate by frame. A pending result in the set being reused skips that slot.
 // @retail 0x20bb0
 void __stdcall visibility_slots_draw(long view_index, dword mask, long const *indices, long count, bool query,
 	visibility_draw_callback draw)
@@ -1343,7 +1344,7 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 						total = draw(slot, slot->data);
 						status = D3DDevice_EndVisibilityTest(test);
 					}
-					// The full area counts even the hidden pixels.
+					// Store the reference pixel count for visibility_slots_read_results.
 					slot->total_pixels = PIN(total, 0, k_visibility_pixel_limit);
 					if (status == S_OK)
 					{
@@ -1425,8 +1426,8 @@ void render_bsp_begin(void)
 
 bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
 
-// Draws the saved copy of the screen over the view. Its opacity is strength, 0 to 1, raised to
-// exponent.
+// Draws the saved copy of the screen over the view. Nonpositive strength skips the draw.
+// The opacity is strength capped at 1 raised to exponent. Negative exponents count as zero.
 // @retail 0x22070
 void __stdcall render_filter_fade_saved_frame(real strength, real exponent)
 {
@@ -1488,9 +1489,11 @@ PRIVATE __forceinline void configure_filter_textures(long const &source)
 	}
 }
 
-// Blurs a target in passes along lines from its center, doubling the distance each time. The passes draw to
-// target and alternate in turn (NONE uses source itself), and the result can be copied to output. Returns the
-// target that holds it.
+// Blurs a picture along lines through its center. Each pass doubles the sampling distance.
+// When low and high differ, the sampling distance grows from zero at radius low to its full
+// value at radius high. The radius runs from zero at the center to one at the middle of an edge.
+// The passes draw to target and alternate in turn. An alternate of NONE reuses source.
+// Copies the result to output unless output is NONE. Returns the target holding the result.
 // @retail 0x21360
 long render_filter_radial_blur(long count, long source, real radius, real low, real high, long target,
 	long alternate, long output, bool configure, bool full_surface, real brightness_weight)
@@ -1749,9 +1752,12 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 	blur_alpha_boost = PIN(blur_alpha_boost, 0.0f, 1.0f);
 	if (strength > 0.0f || composite_alpha > 0.0f)
 	{
-		// Shrink the view to 160 by 120: the mean of four samples less the threshold, with the glow mask
-		// as alpha if drawn. Stages 0 to 2 leave the mean in temporary 0, as in blur_shader_set. Stage 3 leaves four
-		// times the color above the threshold and a quarter of the mask in temporary 1.
+		// Shrink the view to 160 by 120 and keep the color above the threshold.
+		// Stages 0 to 2 average four samples of both color and alpha in temporary 0,
+		// as in blur_shader_set. Alpha carries the glow mask if the renderer drew one.
+		// Stage 3 subtracts the threshold from each color and multiplies the difference by four.
+		// It multiplies alpha by 0.125 and doubles it to keep a quarter of the mask.
+		// Both results go into temporary 1.
 		configure_filter_textures(g_render_main_target_index);
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_all_four;

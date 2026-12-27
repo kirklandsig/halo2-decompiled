@@ -344,7 +344,8 @@ void replication_table_take_ownership(s_replication_entity_table *entities)
 }
 
 // Attaches a channel and queues the creation of all local entities on it, except those marked for deletion.
-// The initial update covers fields that differ from the state the receiver can build from the creation data.
+// The entity definition compares the current state with the state the receiver can build from creation data.
+// It can request unchanged fields as well as changed ones for the initial update.
 // @retail 0x898c0
 void replication_table_attach_sender(s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *sender)
 {

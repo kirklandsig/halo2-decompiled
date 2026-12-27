@@ -41,7 +41,8 @@ enum e_sound_flag
 	_sound_flag_common = 0x1,	/* nothing reads it */
 	_sound_flag_positional = 0x2,	/* requires a positional buffer */
 	_sound_direct_bins_bit = 3,
-	_sound_flag_direct_bins = 1 << _sound_direct_bins_bit	/* only the class can enable direct bins */
+	_sound_flag_direct_bins = 1 << _sound_direct_bins_bit	/* requests output directly to the speaker mix bins.
+	   Only the sound class enables this routing. The request alone sets a flag the driver ignores. */
 };
 
 /* A one-shot sound or the current phase of a looping track. */
@@ -108,7 +109,7 @@ enum e_sound_output_flag
 {
 	_sound_output_plain_flag = 0x1,
 	_sound_output_positional_flag = 0x2,
-	_sound_output_speaker_gains_flag = 0x10	/* the gain of each speaker is given */
+	_sound_output_speaker_gains_flag = 0x10	/* separate gains for the four corner speakers */
 };
 
 /* How to handle streams and impulses when the pause state changes. */
@@ -276,12 +277,15 @@ static inline void sound_apply_limited_delta(real *current, real delta, real max
 /* The playing sound (s_sound_playback) at an index. The caller supplies a live one. Its low half selects the slot. */
 #define SOUND_PLAYBACK_GET(index) (&((s_sound_playback *)g_sound_sources->data)[(index) & k_record_pool_index_mask])
 
-/* Returns the distance in world units up to which the sound has full gain.
+/* Returns the minimum distance in world units. The distance gain stays at 1 up to this distance.
+   Playback uses at least 0.001 world units for this calculation. Direction and gain inversion
+   can still change the result.
    Both distance functions use the location override first, then the class if the sound tag
    selects it for that distance, and otherwise the tag's playback bounds. */
 real __fastcall sound_get_minimum_distance(s_sound_location_overrides const *location, long definition_index);
 
-/* Returns the distance in world units beyond which the sound is silent. */
+/* Returns the distance in world units at which the distance gain falls to zero.
+   Gain inversion or additional output without a position can still make the sound audible. */
 real __fastcall sound_get_maximum_distance(s_sound_location_overrides const *location, long definition_index);
 
 /* Release one user of the sound system. The last release shuts down the driver and clears the pools. */
@@ -348,9 +352,9 @@ long __fastcall sound_definition_rate_limited(long definition_index, long *stage
 bool __fastcall sound_playback_update_source(
 	long sound_index, s_sound_source_callbacks const *source, s_sound_playback_flags *flags);
 
-/* Requests the current chunk and returns 1 once it is in memory, otherwise 0.
+/* Requests the current chunk and returns 1 when the read finishes, even for a short read, otherwise 0.
    Accepts a track or a one-shot. Holds a lock while the chunk is loading or loaded. */
-long __stdcall sound_playback_request_chunk(s_looping_track_sound *track);
+long __stdcall sound_playback_request_chunk(s_looping_track_sound *playing_sound);
 
 /* Return the current fade in decibels as real bits, clamped to -64 through 0. No fade gives zero.
    The first call converts relative endpoints to sound clock times. */

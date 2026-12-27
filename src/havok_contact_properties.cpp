@@ -26,9 +26,10 @@
 // Writes the body's transform and the change since the previous velocity sample. Saves the current sample.
 // Returns false and leaves the outputs alone without a component or a main body.
 // The returned rotation is always the identity on success, even after computing the relative rotation.
+// The walking code supplies its movement frame as the reference and saves the body's pose as the platform frame.
 // @retail 0x182020
 bool havok_component_sample_point_motion(long component_index, vector3f *previous_velocity, point3f const *point,
-	transform4x3f const *transform, transform4x3f *matrix, vector3f *velocity,
+	transform4x3f const *reference_transform, transform4x3f *body_transform_out, vector3f *velocity,
 	vector3f *delta_velocity, matrix3x3 *rotation)
 {
 	bool result = false;
@@ -57,7 +58,7 @@ bool havok_component_sample_point_motion(long component_index, vector3f *previou
 			vector3f velocity_sample;
 			component->rigid_body_matrix_get(body_index, &body_matrix);
 			matrix4x3_invert(&body_matrix, &inverse);
-			matrix4x3_concatenate(transform, &inverse, &relative);
+			matrix4x3_concatenate(reference_transform, &inverse, &relative);
 			matrix4x3_invert(&relative, &relative);
 			*rotation = relative.rotation;
 			havok_component_rigid_body_point_velocity_get(&velocity_sample, body_index, component, point);
@@ -67,7 +68,7 @@ bool havok_component_sample_point_motion(long component_index, vector3f *previou
 			delta_velocity->j = velocity_sample.j - previous_velocity->j;
 			delta_velocity->k = velocity_sample.k - previous_velocity->k;
 			*previous_velocity = velocity_sample;
-			*matrix = body_matrix;
+			*body_transform_out = body_matrix;
 			result = true;
 		}
 	}

@@ -1715,7 +1715,8 @@ extern char const g_hs_usage_expressions[] = "<expression(s)>";
 long hs_thread_allocate(long script_index, byte type);
 long hs_cast_primitive_value(long thread_index, short value_type, short type, long value);
 
-// Thread and expression indices carry a generation number above the pool slot number.
+// The next two functions find a thread or expression node by its index.
+// They use the pool slot number and ignore the generation number in the upper bits.
 inline s_hs_thread *hs_thread_get(long thread_index)
 {
 	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
@@ -1727,6 +1728,7 @@ inline s_hs_expression_node *hs_expression_get(long expression_index)
 		(expression_index & k_record_pool_index_mask) * sizeof(s_hs_expression_node));
 }
 
+// Script indices select entries in the scenario's script array directly.
 inline s_hs_script *hs_script_get(long script_index)
 {
 	return &g_scenario->scripts[script_index];
@@ -1882,7 +1884,7 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 			break;
 		}
 		}
-		PORT_SET(result.bits, 0); // the original sets only the low byte and leaves three of the stack's
+		PORT_SET(result.bits, 0); // The original writes only the low byte. The port also clears the other three bytes.
 
 		result.byte_value = comparison;
 		hs_thread_return_value(thread_index, result.bits);
@@ -2001,6 +2003,8 @@ static inline void hs_thread_stack_adjust(long thread_index)
 {
 	s_hs_thread *thread = hs_thread_get(thread_index);
 	s_hs_frame *frame = thread->frame;
+	// frame->data starts two bytes before the end of s_hs_frame, so the child frame
+	// starts two bytes past the caller's last used slot.
 	s_hs_frame *pushed = (s_hs_frame *)((byte *)frame + sizeof(s_hs_frame) + frame->size);
 
 	pushed->next = frame;
@@ -2089,7 +2093,7 @@ bool g_hs_scheduler_active;
 static inline long *hs_frame_allocate_value(long thread_index)
 {
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
-	long *value = (long *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
+	long *value = (long *)(frame->data + frame->size);
 
 	frame->size += sizeof(long);
 	return value;
@@ -2153,7 +2157,7 @@ void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long t
 	// The frame keeps the running result across nested calls.
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
 	s_hs_frame *frame = *frame_reference;
-	short *count = (short *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
+	short *count = (short *)(frame->data + frame->size);
 	frame->size += sizeof(short);
 	long *next = hs_frame_allocate_value(thread_index);
 	real *result;
@@ -2244,7 +2248,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	long *next = hs_frame_allocate_value(thread_index);
 	script_value *value = (script_value *)hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
-	bool *result = (bool *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
+	bool *result = (bool *)(frame->data + frame->size);
 	frame->size++;
 	bool conjunction = function_index == _hs_function_and;
 	if (initialize)
@@ -2294,7 +2298,7 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 	script_value *delay = (script_value *)hs_frame_allocate_value(thread_index);
 	script_value *script = (script_value *)hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
-	short *state = (short *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
+	short *state = (short *)(frame->data + frame->size);
 	frame->size += sizeof(short);
 	long target_thread_index = thread_index;
 	// The first visit starts the delay expression.
@@ -2358,6 +2362,7 @@ extern s_hs_builtin_signature const g_hs_script_delay_signature =
 	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_delay_script_thread, g_hs_usage_short_optional_script, 0, { 0 }
 };
 
+// Converts a script delay in thirtieths of a second to game ticks.
 PRIVATE inline long hs_delay_ticks(long delay)
 {
 	real seconds = (real)delay * k_hs_seconds_per_delay_unit;
@@ -2377,7 +2382,7 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 	long *timeout = hs_frame_allocate_value(thread_index);
 	long *start = hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
-	short *state = (short *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
+	short *state = (short *)(frame->data + frame->size);
 	frame->size += sizeof(short);
 	s_hs_expression_node *expression = hs_expression_get(thread->frame->expression_node_index);
 	s_hs_expression_node *name = hs_expression_get(expression->value);
@@ -2445,7 +2450,7 @@ void __stdcall hs_evaluate_random_sequence(short function_index, long thread_ind
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
 	s_hs_frame *frame = *frame_reference;
 	short size = frame->size;
-	short *count = (short *)((byte *)frame + offsetof(s_hs_frame, data) + size);
+	short *count = (short *)(frame->data + size);
 	frame->size = size + sizeof(short);
 	// The mask has one 32-bit slot. Beyond 32 arguments it overlaps the result slot.
 	dword *used = (dword *)hs_frame_allocate_value(thread_index);
@@ -2494,7 +2499,8 @@ extern s_hs_builtin_signature const g_hs_random_sequence_signature =
 	_hs_type_passthrough, k_hs_signature_with_usage, hs_evaluate_random_sequence, g_hs_usage_expressions, 0, { 0 }
 };
 
-// Evaluates its arguments in order and returns the last result, or zero without arguments.
+// Evaluates its arguments in order and passes the last result to the calling script.
+// Without arguments it gives the script zero.
 // @retail 0x207c20
 void __stdcall hs_evaluate_sequence(short function_index, long thread_index, bool initialize)
 {
@@ -2537,7 +2543,7 @@ void __stdcall hs_evaluate_object_filter_by_type(short function_index, long thre
 	s_hs_thread *thread = hs_thread_get(thread_index);
 	s_hs_frame **frame_field = &thread->frame;
 	s_hs_frame *frame = *frame_field;
-	long *value = (long *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
+	long *value = (long *)(frame->data + frame->size);
 	frame->size += sizeof(long);
 	if (initialize)
 	{
@@ -2873,8 +2879,9 @@ extern t_script_value_formatter const g_hs_value_formatters_table[k_hs_type_coun
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
-// Evaluates its argument and returns zero, whatever the argument gives. The argument runs even when
-// verbose output is off. A verbose thread formats supported values in a local buffer and discards the text.
+// Evaluates its argument and gives the calling script zero regardless of the argument's value.
+// The argument runs even when verbose output is off. A verbose thread formats supported values
+// in a local buffer and discards the text.
 // @retail 0x208e10
 void __stdcall hs_evaluate_verbose_expression(short function_index, long thread_index, bool initialize)
 {

@@ -168,6 +168,8 @@ enum
 enum
 {
 	k_shader_input_mask_words = 2,
+	/* In s_shader_pass_program_view the pixel program starts at byte 6.
+	   Its first separately named field, texture_modes, starts at byte 0xde. */
 	k_shader_pixel_program_prefix_size = 0xde - 6
 };
 

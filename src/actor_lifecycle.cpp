@@ -367,11 +367,12 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 }
 #pragma inline_depth()
 
-// Decide whether this actor may update its path and its tracking this tick.
-// Across all actors, grant at most one path update and one tracking update per tick.
-// For each kind, choose the first eligible actor that has waited more than half a second
-// and longer than any eligible actor that missed that update last tick.
-// Only path updates require actor_can_update_path_location.
+// Decide whether this actor may retry its path search or choose which props to track this tick.
+// Across all actors, grant each permission at most once per tick.
+// For each permission, choose the first eligible actor whose wait exceeds half a second
+// and the longest wait recorded last tick among eligible actors that missed their turn.
+// Only the path search requires actor_can_update_path_location.
+// A new movement goal can request a path without waiting for this turn.
 // @retail 0x1e3790
 void actor_schedule_periodic_updates(long actor_index)
 {
@@ -1315,9 +1316,10 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 		actor_update_object_knowledge(*actor_reference, object_index, k_attached_projectile_observation, NONE, NONE, NONE);
 }
 
-// Decides and records whether the actor can update this tick. Removes a swarm actor that lost its swarm.
+// Return true if the actor can update this tick and save the result in can_update.
+// Remove a swarm actor that lost its swarm.
 // When the loaded section of the level (BSP) changes, an actor that cannot activate leaves its squad and goes to sleep.
-// Its old squad is saved for reassignment.
+// Save its old squad for reassignment.
 // @retail 0x1e35f0
 bool actor_can_update(long actor_index)
 {

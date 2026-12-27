@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok converts points and directions between local and world space using a 3x4 transform.
+// Havok uses a 3x4 transform to move points and directions between coordinate frames.
+// The frames can belong to two shapes or to a shape and the world.
 // The first three columns rotate both kinds of vector. The fourth translates only points.
 // The first shuffles of a transpose pair x and y or z and w from two columns.
 // The even lanes of each pair give the x or z row and the odd lanes of the first give y.
@@ -7,7 +8,7 @@
 #include "havok_matrix_compare.h"
 #include "havok_convex_pair.h"
 
-// Stores the world point obtained by rotating the local point and adding the origin.
+// Stores the point in the destination frame by rotating it and adding the origin.
 // @retail 0x2da610
 void c_transformed_point::transform(const void *matrix, const __m128 *point)
 {
@@ -20,8 +21,8 @@ void c_transformed_point::transform(const void *matrix, const __m128 *point)
 	value = _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// Converts a world point to local coordinates by subtracting the origin and undoing the rotation.
-// Both inverse operations transpose the rotation, so the three axes must be orthonormal.
+// Converts a point to local coordinates by subtracting the origin and undoing the rotation.
+// The transpose gives the inverse rotation only when the three axes are orthonormal.
 // @retail 0x2da660
 void c_query_point::inverse_transform(const c_query_transform *matrix, const __m128 *point)
 {
@@ -42,7 +43,7 @@ void c_query_point::inverse_transform(const c_query_transform *matrix, const __m
 		_mm_mul_ps(row_2, _mm_shuffle_ps(d, d, k_havok_splat_z)));
 }
 
-// Rotates a local direction into world space.
+// Rotates a local direction into the destination frame.
 // @retail 0x2da6e0
 void s_havok_turned_direction::rotate(const c_query_transform *matrix, const __m128 *direction)
 {
@@ -53,7 +54,9 @@ void s_havok_turned_direction::rotate(const c_query_transform *matrix, const __m
 		_mm_mul_ps(matrix->axes[2], _mm_shuffle_ps(p, p, k_havok_splat_z)));
 }
 
-// Projects a world direction onto the three local axes.
+// Stores the dot product of the direction with each of the three matrix columns.
+// With orthonormal axes, these products give the direction in local coordinates.
+// The penetration search also uses this operation to project three corner offsets onto a face normal.
 // @retail 0x2da730
 void s_havok_turned_direction::inverse_rotate(const c_query_transform *matrix, const __m128 *direction)
 {

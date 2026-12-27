@@ -119,8 +119,9 @@ struct s_decal_quad_vertex
 };
 CHECK_SIZE(s_decal_quad_vertex, 0x10);
 
-/* One entry in g_decals. Both permanent and protected entries keep their vertices in the cache.
-   A protected temporary group can lose that protection to make room and still expires on time. */
+/* One entry in g_decals. The vertex cache keeps the group's shared block if the group head
+   is permanent or protected. A protected temporary group can lose that protection to make
+   room and still expires on time. */
 struct s_decal_datum
 {
 	short salt;

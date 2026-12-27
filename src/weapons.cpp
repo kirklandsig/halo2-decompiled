@@ -2434,7 +2434,8 @@ struct s_weapon_status_bits
 	word : 9;
 };
 
-// Tells whether a barrel may accept a fire request now, by heat, damage, recovery, boosting and ammunition.
+// Tells whether a barrel may accept a fire request now. A disabled barrel cannot fire. Damage alone
+// can deflect a shot but does not block it. The check also considers heat, recovery, boosting and ammunition.
 // Unless ignore_magazine_state is set, a busy magazine blocks firing. A staged reload is interrupted
 // instead. Its magazine then waits for chambering even if the final underwater check rejects the shot.
 // @retail 0x102540
@@ -3283,7 +3284,9 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 	long extra_shot_count = 0;
 	object_wake_with_parents(weapon_index);
 
-	// Include extra shots due this tick if the magazine can cover them.
+	// Count all extra shots due this tick. If the magazine can cover one full shot but not all of them,
+	// the check below drops the extras. With less than one full shot, it keeps the extras and tests
+	// whether the barrel allows partial shots and has its minimum number of rounds.
 	if (barrel->shots_due >= 1.0f)
 	{
 		extra_shot_count = (long)floor(barrel->shots_due);
@@ -4342,8 +4345,9 @@ struct s_shot_target
 };
 CHECK_SIZE(s_shot_target, 8);
 
-// Creates the projectiles of one queued shot. For each selected muzzle, a marker on the model or the
-// controlling unit gives their origin and direction.
+// Creates the projectiles for all shots queued on one barrel. Only the first muzzle that reaches
+// the projectile count calculation gets the extra shots. For each selected muzzle, a marker on
+// the model or the controlling unit gives the origin and direction.
 // The barrel can also deal damage around the shot origin, even without a projectile.
 // Distributed clients skip area damage and host-created projectiles.
 // @retail 0x104150

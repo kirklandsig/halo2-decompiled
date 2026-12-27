@@ -592,9 +592,11 @@ void item_start_detonation(long item_index)
 	}
 }
 
-// Taking out a stowed item requests its resources and restores its links to clusters and lights.
-// A cluster is a region of the level. Rejoining an inactive one can mark the item for deletion.
-// The callbacks in object_attachment.cpp set structure_loaded when items can enter clusters.
+// Takes the item out of inventory and makes it visible. Requests its resources except bitmaps.
+// The item rejoins clusters if the structure is loaded. A cluster is a region of the level.
+// Rejoining an inactive one can mark the item for deletion. A hidden item regains its lights
+// if its root is in a cluster. The callbacks in object_attachment.cpp set structure_loaded
+// when items can enter clusters.
 // @retail 0x10cdf0
 void item_take_out_of_inventory(long object_index)
 {
@@ -826,7 +828,8 @@ CHECK_OFFSET(s_item_impact, breakable_index, 0x59);
 // Plays the material effect and the item's own impact sound, scaling the sounds with impact speed.
 // When two objects collide, the smaller impact sound size selects the material effect.
 // @retail 0x10c880
-void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_impact const *impact, point3f const *point)
+void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_impact const *impact,
+	point3f const *sound_position)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	s_item *item = (s_item *)headers[item_index & k_object_pool_index_mask].object;
@@ -853,7 +856,7 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 	if (definition->impact_sound.tag_index != NONE)
 	{
 		s_sound_position sound;
-		sound.position = *point;
+		sound.position = *sound_position;
 		sound.compressed_forward = vector3d_compress(&impact->normal);
 		sound.velocity = *g_real_math_zero_vector3d;
 		sound.location = item->object.location;

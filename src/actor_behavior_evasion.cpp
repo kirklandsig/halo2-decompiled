@@ -315,8 +315,10 @@ bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slo
 	return true;
 }
 
-// Ends evasion if the hazard disappears. After more than a second with neither the driver nor the
-// tested segment at risk, switches to repositioning. Destination danger alone does not reset time.
+// Return continue while the driver evades the hazard and waits for the route ahead to clear.
+// Return NONE if the hazard disappears. Switch to repositioning after more than a second
+// with neither the driver nor the tested segment at risk. Danger at the destination alone
+// does not reset the timer.
 // @retail 0x1a96b0
 short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

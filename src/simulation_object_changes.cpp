@@ -192,7 +192,9 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		{
 			byte *saved_damage = state->region_states;
 			// This form stands to match the original's code.
-			// The current and saved permutation arrays precede the per-region damage states.
+			// The current and saved permutation arrays precede one s_damage_region_choice per region.
+			// entry reads s_damage_region_choice::damage_state as a signed byte. The unsigned
+			// s_region_permutation_choice below has the same offsets and size.
 			entry += count * (long)k_region_permutation_array_count + (long)offsetof(s_region_permutation_choice, damage_state);
 			for (long n = count; n > 0; n--)
 			{

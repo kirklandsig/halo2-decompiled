@@ -1,6 +1,7 @@
 /* A tree collision agent caches its last search box and keeps one agent per candidate child.
    Children rejected by the collision filter share an empty agent.
-   Queries report hits to collectors. Collision updates append contacts to a shared list. */
+   Each key identifies a child shape in the tree. Queries report hits to collectors.
+   Collision updates append contacts to a shared list. */
 
 #ifndef HAVOK_BOUNDED_PAIR_AGENT_H
 #define HAVOK_BOUNDED_PAIR_AGENT_H
@@ -15,7 +16,7 @@
 struct s_havok_child_agent_entry
 {
 	long key;
-	long unknown04;  /* No code here sets or reads it. Copies of the whole entry carry it along. */
+	long unused_word;  /* No code here sets or reads it. Copies of the whole entry carry it along. */
 	long agent;  /* Address of the child agent or the shared empty agent. */
 };
 
@@ -89,7 +90,9 @@ public:
 	/* Releases the agent of each child, then destroys this agent. */
 	void havok_tree_agent_cleanup();
 
-	/* Keeps the child keys and creates, refreshes or releases their agents when the collision filter changes. */
+	/* Keeps the child keys and creates, refreshes or releases their agents when the collision filter changes.
+	   Here and in the two calls below, other points to the first field of the other body.
+	   That field holds the shape pointer. */
 	void havok_tree_agent_update_filter(
 		s_havok_tree_type_view **other, s_havok_tree_body_view const *tree_body,
 		s_havok_tree_filter_context const *context);

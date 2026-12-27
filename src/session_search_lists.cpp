@@ -198,8 +198,9 @@ void __stdcall system_link_search_store_reply(s_network_message_search_reply con
 // Closing or stopping a search calls session_search_end out of line to match the original's code.
 __declspec(noinline) void session_search_end(void);
 
-// Allocates the shared list if there is none and starts the online or System Link search. Returns true if it runs.
-// If the search fails to start after allocation, the next attempt reuses the list.
+// Starts the online or System Link search and returns true if the search is active.
+// Allocates the shared list if there is none. If the search fails to start after allocation,
+// the next attempt reuses the list.
 // @retail 0xb3610
 bool session_search_begin(void)
 {

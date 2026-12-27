@@ -1,5 +1,6 @@
-/* When the physics world is full, havok_enforce_entity_limit sends objects away until there is room. The console repeats
-   its last attempt forever if nothing may go. The world can hold more bodies, so in the PC version they stay. */
+/* This class stops nested attempts to make room in the PC physics world and limits attempts that make no room.
+   havok_enforce_entity_limit sends objects away when the world is full. The console repeats its last attempt
+   forever if nothing may go. The PC world can hold more bodies, so the remaining objects stay. */
 
 #ifndef HAVOK_MAKING_ROOM_H
 #define HAVOK_MAKING_ROOM_H
@@ -20,7 +21,9 @@ public:
 
 	bool is_nested() const { return was_running; }
 
-	/* Call before an attempt and after one that sent something away. */
+	/* Record the entity count before each attempt with begin_attempt.
+	   Call is_stuck after an attempt that sends something away. It returns true on the 32nd such
+	   attempt that leaves the count unchanged or higher. A decrease does not reset the count of attempts. */
 	void begin_attempt() { count_before = g_havok_world_entity_count; }
 	bool is_stuck()
 	{

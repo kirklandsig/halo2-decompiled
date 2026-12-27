@@ -1,8 +1,9 @@
 // @flags /O2 /Gr
 /* The script interpreter looks up built-in functions here and converts their results for callers.
    Verbose evaluation formats values as text. Scripts can also wake sleeping threads here.
-   The table g_hs_functions_table maps a compiled call's index to its signature,
-   which lists the evaluator (the function that runs the call), result type and argument types.
+   The table g_hs_functions_table maps a compiled call's index to its signature.
+   The signature gives the result type and identifies the evaluator, the function that runs the call.
+   A special form can give the argument syntax in place of a list of argument types.
    The function hs_thread_return_value handles results near the end of the file. */
 
 #include "base_definitions.h"

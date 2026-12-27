@@ -11,7 +11,7 @@ static void port_test(void)
 
 	port_make_actor(0);
 	actor_behavior_inspect_tick(0, &slot);
-	actor_behavior_inspect_check_position_look(0, &slot);
+	actor_behavior_inspect_update_controls(0, &slot);
 	port_check(actor_behavior_inspect_evaluate(0, &slot, true) == NONE && !port_actor.wants_weapon_raised,
 		"inspection ends without aiming");
 }

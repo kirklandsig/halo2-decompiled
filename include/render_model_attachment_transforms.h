@@ -35,8 +35,9 @@ short __fastcall render_model_get_named_markers(
    in the same space as nodes. The function removes the marker offset to find the node's target pose.
    Weight blends the node's position from current (0) to target (1). The marker gets the full target
    rotation. Reach stops at 98% of the combined bone length. The node's descendants follow its change.
-   Does nothing if either ancestor is missing, or if either bone or the distance from the grandparent
-   to the blended node target is at most 0.01 units. */
+   Does nothing if either ancestor is missing. The solver leaves the three nodes unchanged if either
+   bone or the distance from the grandparent to the blended node target is at most 0.01 units.
+   The function still computes the change in the node's pose and applies it to its descendants. */
 void __fastcall render_model_reach_marker_target(
 	long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count);

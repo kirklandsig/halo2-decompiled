@@ -5,6 +5,7 @@
 #include "havok_world_membership_events.h"
 
 // Notifies the world's listeners that an action has joined the world.
+// An action runs on a list of bodies at each simulation step.
 // An island is a group of bodies simulated together. If the action works on bodies
 // in different movable islands, the world may still have to merge those islands.
 // @retail 0x318010

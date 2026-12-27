@@ -1,12 +1,13 @@
 // @flags /O1 /arch:SSE /Gr
 /* Draws the user interface's sprites, outlines and scrolling bitmaps, and projects widgets from their depth
    onto the screen. Also looks up the strings, sounds, cursors and dialogs that the user interface globals tag
-   names, and starts the campaign map that the player has chosen. A sprite is a bitmap image drawn
+   names, lists the signed-in players and starts the campaign map they chose. A sprite is a bitmap image drawn
    in a rectangle. A split screen gives each player a separate window for these drawings.
    Start at ui_project_point for how depth moves a widget, at ui_draw_textured_rectangle for the drawing and at
    campaign_start_selected_map for the start of a map. */
 
 #include "interface_rectangle.h"
+#include "layout_checks.h"
 #include "interface_bitmap_quad.h"
 #include "bitstream_vectors.h"
 #include "base_definitions.h"
@@ -256,7 +257,7 @@ s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectang
 
 enum
 {
-	k_quarter_screen_width = 320,
+	k_half_screen_width = 320,
 	k_half_screen_height = 240,
 
 	k_split_screen_side_offset = 20,
@@ -277,7 +278,7 @@ void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short
 	short height = bottom - top;
 
 	// Side-by-side windows use the same offsets as the top quarters.
-	if (width == k_quarter_screen_width)
+	if (width == k_half_screen_width)
 	{
 		if (top == 0)
 		{

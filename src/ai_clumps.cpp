@@ -2,8 +2,9 @@
 // The AI groups nearby actors on the same team into clumps whose members share known objects (props).
 // It moves actors between clumps, maintains their shared props and alertness, and decides what members
 // may announce. Start at clump_update_all, near the top.
-// Each actor has its own reference to a prop. The same reference links into the actor's
-// list of objects and the prop's list of observers. A swarm shares one prop across creatures.
+// Each actor gets its own reference to a shared prop if the reference pool has room.
+// The reference links into the actor's list of objects and the prop's list of observers.
+// A swarm shares one prop across creatures.
 // The pool lookups written out here and the inline helpers below match the original's code.
 
 #include "object_kinds.h"
@@ -847,7 +848,8 @@ void clump_prop_release_tracked_object(s_clump *clump, long prop_index)
 	record_pool_release(g_props, *prop_reference);
 }
 
-// Returns the clump at a known live index without checking the generation.
+// Returns the clump at a known live index. The lookup skips the salt check that
+// distinguishes successive occupants of the same pool slot.
 PRIVATE inline s_clump *clump_get(long clump_index)
 {
 	return (s_clump *)((clump_index & k_record_pool_index_mask) * (long)sizeof(s_clump) + g_clumps->data);
@@ -1750,9 +1752,11 @@ long clump_create_object_prop(long object_index, s_clump *clump)
 	return clump_create_prop_from_candidate(clump, &candidate);
 }
 
-// Gives the destination clump copies of the props it lacks from the source clump. It also takes over the
-// greater range, the later enemy sighting and the higher state. The objects the destination
-// already knows are marked first, whole swarms included. Making room may free props in either clump.
+// Tries to copy missing props from the source clump to the destination clump.
+// The destination keeps the greater range, the later enemy sighting and the higher state.
+// It marks the objects it already knows first, including whole swarms. A copy can fail
+// if its priority is below the destination's minimum or no slot is available.
+// Making room may free props in either clump.
 // @retail 0x269580
 void clump_merge_knowledge(long destination_index, long source_index)
 {
@@ -1892,8 +1896,9 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 }
 
 // Assigns each active actor to the best fitting clump on its team or tries to create one if none qualifies.
-// Nonempty clumps within the outer radius all tie, and the first wins. Before the actor leaves its old
-// clump, the new one takes over its knowledge.
+// Nonempty clumps within the outer radius all tie, and the first wins. Before the actor
+// leaves its old clump, the new clump tries to copy the props it lacks and keeps the
+// greater sight range, the later enemy sighting and the higher alert state.
 // @retail 0x2689d0
 void clump_assign_active_actors(void)
 {
@@ -2295,8 +2300,10 @@ void clump_update_prop_list(long clump_index)
 			if (existing)
 			{
 				existing->shared_priority = candidate->priority;
-				// For sharing on notice, find the first member that has noticed the prop.
-				// If it has a tracking record, use its observation. Otherwise sample the object again.
+				// When the prop changes type, check how the new type shares observations.
+				// Immediate sharing samples the object again. Sharing on notice requires
+				// a member that has noticed the prop. Use the first such member's tracking
+				// record if it has one. Otherwise sample the object again.
 				if (existing->type != candidate->type)
 				{
 					s_actor_object_observation *state = NULL;

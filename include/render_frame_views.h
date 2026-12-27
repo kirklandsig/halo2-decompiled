@@ -24,8 +24,8 @@ enum
 };
 
 /* The renderer starts both cameras alike, tests visibility with camera and draws with frame_camera.
-   s_render_player_view in fullscreen_passes.cpp accesses the visibility camera fields directly
-   and passes the brightness measurements as one s_exposure_state. */
+   render_player_view in fullscreen_passes.cpp passes the fields from histogram_range onward
+   as one s_exposure_state. */
 struct s_render_frame_view
 {
 	long is_interface_view;

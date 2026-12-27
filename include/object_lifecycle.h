@@ -19,7 +19,7 @@ enum
 	k_object_header_late_update = 1 << _object_header_late_update_bit,  /* wants an update after physics */
 	k_object_header_deferred = 8,  /* waits for objects_finish_tick */
 	k_object_header_pending_deletion = 0x10,  /* freed by objects_finish_tick */
-	k_object_header_attached_this_tick = 0x20,  /* skips its update for the rest of the tick */
+	k_object_header_attached_this_tick = 0x20,  /* skips the update before physics until objects_finish_tick clears this bit */
 	_object_header_in_clusters_bit = 6,
 	k_object_header_in_clusters = 1 << _object_header_in_clusters_bit,
 	k_object_header_has_parent = 0x80,

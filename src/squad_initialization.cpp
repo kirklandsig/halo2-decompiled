@@ -14,9 +14,10 @@
 
 // Sets up a squad's first order and updates its activity. A valid order of its own in the scenario takes precedence
 // over one inherited from its group.
-// Each call binds the squad to the loaded part of the level (the structure BSP) if a member can be active there,
-// and recounts its statistics. Then it updates the activation of all squads and the clumps, the groups of nearby
-// teammates, which can remove actors marked for cleanup.
+// Each call binds the squad to the loaded part of the level (the structure BSP) if a member or an unassigned
+// actor intended for the squad can be active there. Otherwise it clears the binding.
+// It recounts the squad's statistics, updates the activation of all squads and regroups nearby teammates
+// into clumps. Regrouping can remove actors marked for cleanup.
 // @retail 0x2011f0
 void squad_initialize_orders_and_activity(long squad_index)
 {
@@ -29,7 +30,7 @@ void squad_initialize_orders_and_activity(long squad_index)
 	if (!(squad->flags & k_squad_orders_initialized_flag))
 	{
 		s_squad_group_datum *group = NULL;
-		// One bit for each group that has its orders.
+		// A set bit means the group has finished looking for its first order, even if it finds none.
 		dword handled_groups[(k_maximum_squad_groups + k_bit_vector_dword_mask) / k_bit_vector_dword_bits];
 		memset(handled_groups, 0, sizeof(handled_groups));
 		// Mark the squad first so a parent initializing its orders can pass them down to it.

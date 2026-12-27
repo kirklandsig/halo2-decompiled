@@ -893,8 +893,8 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 				}
 			}
 
-			// Blank the header even if the size or signature check failed. In that case a successful
-			// write leaves the task pending in this same state.
+			// Blank the header even if the worker cannot get the file size or start computing the signature.
+			// In either case a successful write leaves the task pending in this same state.
 			byte *buffer = job_thread_buffer_claim(task);
 			dword buffer_size = job_thread_buffer_size();
 			// job_thread_buffer_claim returned this same scratch buffer for the write.

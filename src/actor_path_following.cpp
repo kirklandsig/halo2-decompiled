@@ -106,8 +106,9 @@ bool actor_path_advance(long actor_index)
 	return result;
 }
 
-// Plans the path again if the actor may update it and is on its way or has failed, checks for arrival, and
-// then aims at the current point. An actor that is not on its way stops and loses its path.
+// Check for arrival and aim at the current waypoint. First, replan a following or failed route
+// if the actor may update it and has not yet attempted a search this tick.
+// An actor that is no longer following a valid path stops and loses its path.
 // @retail 0x1f3190
 void actor_update_path_following(long actor_index)
 {

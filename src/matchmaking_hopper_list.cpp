@@ -225,8 +225,8 @@ long matchmaking_hopper_get_team_count(s_matchmaking_hopper *hopper)
 	return result;
 }
 
-// True when the rules restrict the size of a party: games for single players, games with explicit party limits
-// and games where each party forms a team.
+// Returns true when the rules restrict party size. Players must join alone, obey explicit party limits
+// or bring a party that forms a team of its own.
 // @retail 0x00193470
 bool matchmaking_hopper_is_party_limited(s_matchmaking_hopper *hopper)
 {
@@ -474,7 +474,7 @@ bool matchmaking_hopper_file_write(s_matchmaking_hopper_file *hopper_file)
 // Reads one hopper's maps and game variants from the cache drive and returns true if the read succeeds
 // and the build accepts the map count. Only the hopper descriptions stay in memory.
 // The caller must supply a slot from 0 to 15 to locate the corresponding map block on disk.
-// The whole-game build rejects counts above k_hopper_map_limit. The original accepts any count.
+// The PC version rejects counts above k_hopper_map_limit. The original accepts any count.
 // @retail 0x1943d0
 bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_block *block)
 {
@@ -866,6 +866,9 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 			memcpy(names, name, sizeof(name));
 			copy_bytes(names + sizeof(name), names, (k_language_count - 1) * sizeof(name));
 			map->weight = presets[i].weight;
+
+			/* After building the preset, the game turns off the tiebreaker and optional teams.
+			   It also restores menu setting 0x0e to its default of zero. Its effect on play is unknown. */
 			game_variant_build_matchmaking_preset(presets[i].preset, &map->variant);
 			flags_set_bit(&map->variant.rule_flags, _variant_tiebreaker_bit, false);
 			flags_set_bit(&map->variant.rule_flags, _variant_optional_team_bit, false);

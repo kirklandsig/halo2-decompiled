@@ -298,7 +298,8 @@ bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *g
 	return result;
 }
 
-// Returns the first of the variants an animation is linked to, or the animation itself if it has none.
+// Writes the ID of the first variant in the list to output and returns output.
+// An animation that starts the list or has no variants gives its own ID.
 // @retail 0x1dd5d0
 c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_animation_in_graph animation_id,
 	c_animation_in_graph *output)

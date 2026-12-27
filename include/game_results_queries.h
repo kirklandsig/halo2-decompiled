@@ -100,7 +100,7 @@ long __fastcall game_results_get_player_medal_count(long player, long medal);
    (statistic 1). */
 long __fastcall game_results_get_player_versus_statistic(long player, long opponent, long statistic);
 
-/* Returns the match engine, or the inactive engine until results are final. */
+/* Returns the match engine, or the inactive engine until the results are valid and final. */
 long __fastcall game_results_get_game_type();
 
 /* Store a player's or team's score and standing. Both setters require an active slot and recording

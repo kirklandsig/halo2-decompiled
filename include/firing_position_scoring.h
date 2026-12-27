@@ -139,7 +139,9 @@ struct s_firing_position_search_context
 		struct
 		{
 			byte unknown04_[4];
-			/* The travel bonus peaks at twice the minimum and fades to zero at travel_score_range. */
+			/* The travel bonus rises from the minimum to twice that distance.
+			   If travel_score_range extends farther, the bonus reaches 8 and fades to zero
+			   at travel_score_range. Otherwise it drops to zero at twice the minimum. */
 			real minimum_travel_distance;
 			real minimum_target_distance;
 			real preferred_target_distance;
@@ -160,7 +162,7 @@ struct s_firing_position_search_context
 	bool requires_forward_approach;
 	byte unknown5d[3];
 	real forward_score_weight;
-	void *cover_markers;
+	s_object_marker *cover_markers; /* Dynamic positions select a marker by reference.entry_index. */
 	byte unknown68[0x70 - 0x68];
 	/* With any spheres, a position outside them all earns 10 points. Inside, the bonus falls
 	   toward zero at the center, using the smallest distance as a fraction of the sphere's radius. */
@@ -200,7 +202,7 @@ struct s_firing_position_search_context
 	long target_root_index;
 	long target_sector_index;
 	point3f target_path_point;
-	short target_output_index;
+	short target_binding_index; /* Object node the target point is relative to, or NONE for world space. */
 	byte unknown65e[2];
 	short target_cluster_index;
 	byte unknown662[2];
@@ -231,13 +233,14 @@ struct s_firing_position_search_context
 	short area_type_mask;
 	long flight_point_cache; /* First four bytes of the request's s_flight_point_list. Pass its address for the list. */
 };
+CHECK_OFFSET(s_firing_position_search_context, cover_markers, 0x64);
 CHECK_OFFSET(s_firing_position_search_context, has_weapon_aim_offset, 0x5fc);
 CHECK_OFFSET(s_firing_position_search_context, aim_offset, 0x600);
 CHECK_OFFSET(s_firing_position_search_context, flight_origin, 0x60c);
 CHECK_OFFSET(s_firing_position_search_context, target_root_index, 0x648);
 CHECK_OFFSET(s_firing_position_search_context, target_sector_index, 0x64c);
 CHECK_OFFSET(s_firing_position_search_context, target_path_point, 0x650);
-CHECK_OFFSET(s_firing_position_search_context, target_output_index, 0x65c);
+CHECK_OFFSET(s_firing_position_search_context, target_binding_index, 0x65c);
 CHECK_OFFSET(s_firing_position_search_context, target_cluster_index, 0x660);
 CHECK_OFFSET(s_firing_position_search_context, prop_ref_index, 0x664);
 CHECK_OFFSET(s_firing_position_search_context, area_type_mask, 0x69e);

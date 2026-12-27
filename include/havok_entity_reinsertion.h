@@ -2,7 +2,9 @@
    solved together. An entity with a shape also enters the broad phase, which finds overlapping bounding
    boxes. An entity without a shape stays out of that search.
    When a body changes between fixed and movable motion, the world removes it and puts it back.
-   A change of the collision filter repeats only the broad phase work to find the pairs anew. */
+   When the collision filter changes, the world rebuilds the pairs for bodies in active and
+   inactive islands. It marks those islands for a split check and checks every query volume
+   against the new filter. The fixed island skips the pair rebuild. */
 
 #ifndef HAVOK_ENTITY_REINSERTION_H
 #define HAVOK_ENTITY_REINSERTION_H
@@ -18,6 +20,8 @@ struct s_havok_removable_constraint_list;
    When the body becomes movable, havok_entity_extract_world_constraints saves its constraints from the
    fixed island in removed. havok_world_reinsert_constrained_entity receives them as added and gives them
    to the body's new island. The new island also takes the body's actions held by the fixed island.
+   Both reinsertion methods keep the entity's ID and the world's reference. They skip the insertion
+   event. The constrained form also queues island merges for connections through joints and actions.
    The files that define these methods each have a view of the world with the fields that they need. */
 class c_havok_entity_remover
 {

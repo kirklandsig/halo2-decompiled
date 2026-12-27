@@ -1,5 +1,6 @@
 /* The game records players, teams, machines and statistics. In a distributed game the host
-   sends changes to the clients until the game ends or the map is left. */
+   sends changes to the clients until the game ends or the map is left.
+   The event recorder uses player_get_body_position to locate a player's current or previous unit. */
 
 #ifndef GAME_RESULTS_RECORD_AND_UPDATES_H
 #define GAME_RESULTS_RECORD_AND_UPDATES_H
@@ -38,14 +39,14 @@ long __fastcall game_results_find_machine(s_address_table *table, byte const *ad
 long __fastcall game_results_get_statistic(long player_index, long team_index, long statistic_index);
 
 /* Finds the machine in the results that is marked as the host of the game, or -1. */
-long __fastcall game_results_find_host_machine(byte *results);
+long __fastcall game_results_find_host_machine(byte *results_from_valid);
 
 /* Refreshes teams, players and machine connections each tick while recording is enabled and
    the results are still open. A score change also refreshes standings. */
 void __fastcall game_results_update(void);
 
 /* Marks results final and builds the postgame rows. Reports registered online rounds.
-   Only the host uploads a complete multiplayer game. */
+   Only the host tries to queue the results of a complete multiplayer game for upload. */
 void __fastcall game_results_finish(void);
 
 /* Stops recording when the game leaves the map. Marks unfinished results incomplete before

@@ -648,9 +648,11 @@ inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_sen
 		effects->m_settings.mono_send_level;
 }
 
-// Routes a sound without split sends to the front pair and center, through the three effect buffers,
-// or straight to the speakers. Equal front levels select the first route. Otherwise use_alternate_mixbins
-// selects the speakers and its absence selects the buffers. The reverb comes last.
+// Routes a sound to the speakers or effect buffers using the direct settings of the mix.
+// Split sends use a separate pair of front and rear levels in add_effect_sends_split.
+// With equal front levels, the front pair shares one level and the center gets its own.
+// Otherwise use_alternate_mixbins selects the speakers and its absence selects the three effect buffers.
+// The reverb comes last.
 // @retail 0x2aefe0
 void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {

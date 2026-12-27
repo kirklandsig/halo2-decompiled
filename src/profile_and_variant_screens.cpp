@@ -314,12 +314,15 @@ c_variant_category_options_list::c_variant_category_options_list(word user_flags
 	uses_session_variant = false;
 }
 
-/* the item's datum, with the definition of the setting */
+/* Each row points to a setting. The pool changes the salt when it reuses a row.
+   A selection with a different salt fails the lookup. */
 struct s_variant_category_option_datum
 {
-	byte unknown00[4];
+	short salt;
+	byte unknown02[2];
 	s_game_variant_setting_definition *definition;
 };
+CHECK_OFFSET(s_variant_category_option_datum, definition, 4);
 
 // Opens the screen with the values of the chosen setting.
 // @retail 0x2c7d86
@@ -935,8 +938,9 @@ void c_xbox_live_message_display_screen::update_details()
 	}
 }
 
-// Takes the parts of the message once the service has sent them. Text and voice mail are only for a user who may
-// use voice. A recording that is too large to come with the message starts a download of its own.
+// Reads the message details when the service finishes sending them. Only a user who may use voice gets
+// text and voice mail. If the service reports that the buffer is too small, the screen requests a separate
+// download. Only that download supplies the byte count needed for playback.
 __forceinline void c_xbox_live_message_display_screen::read_details()
 {
 	if (details_task_index != NONE)
@@ -1503,12 +1507,14 @@ screen_load_proc c_variant_category_options_screen::get_load_proc()
 
 /* ---- the values that one setting of a variant can take ---- */
 
-/* the item's datum: the value it stands for */
+/* Each row points to one possible value. The salt identifies this use of the pool slot. */
 struct s_variant_setting_datum
 {
-	byte unknown00[4];
+	short salt;
+	byte unknown02[2];
 	s_game_variant_setting_option *option;
 };
+CHECK_OFFSET(s_variant_setting_datum, option, 4);
 
 /* Gets the variant being edited or a copy of the session's in buffer, null without one. */
 static __forceinline s_game_variant *variant_settings_get_variant(bool uses_session_variant, s_game_variant *buffer)
@@ -1887,7 +1893,7 @@ c_ui_screen *__stdcall emblem_background_screen_load(s_screen_parameters *parame
 	return screen;
 }
 
-/* the screen id of each kind of emblem */
+/* Returns the screen ID for choosing the foreground or background of the emblem. */
 static __forceinline long emblem_screen_id(long mode)
 {
 	long screen_id;
@@ -2179,7 +2185,8 @@ void c_player_model_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// Focuses the profile's model if it is a valid choice.
+// Tries to focus the profile's model. The validity check accepts NONE and models 0 through 3.
+// Only models 0 and 1 have rows in this list.
 // @retail 0x2c8b05
 void c_player_model_screen::on_loaded()
 {
@@ -3511,7 +3518,8 @@ c_choose_model_list::c_choose_model_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-// Sets the profile's model, the first one if the row is unknown, and requests a return to the previous menu.
+// Sets the profile's model and requests a return to the previous menu.
+// An invalid model code selects the first model. The check accepts NONE and models 0 through 3.
 // @retail 0x2cb4a2
 void c_choose_model_list::handle_item(s_controller_reference **controller, long *item)
 {

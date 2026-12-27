@@ -1021,9 +1021,10 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 	return result;
 }
 
-// Returns true if it finds and writes an open direction more than about 45 degrees from the facing.
-// If the way ahead is blocked within 1.25 units, it compares eight directions out to 5 units.
-// It favors directions near the facing and accepts only the best one.
+// Returns true if it writes the highest scoring direction, which must be more than about 45 degrees
+// from the facing. If the way ahead is blocked within 1.25 units, it compares eight directions
+// out to 5 units. It favors longer clear stretches and directions near the facing.
+// Even a blocked direction can win. If the winner is too close to the facing, it returns false.
 // Written this way to match the original's code.
 // @retail 0x297d30
 PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_specification *specification)
@@ -1349,7 +1350,7 @@ void actor_update_looking(long actor_index)
 	if (actor->override_ticks > 0 && --actor->override_ticks <= 0)
 		actor->override_priority = k_default_override_priority;
 
-	// A stationary perch turn needs the side of the current animation.
+	// When the actor is not following a path, use the current perch animation to tell which side it faces.
 	if (actor->aiming)
 	{
 		unit_index = actor->unit_index;

@@ -47,7 +47,9 @@ void __fastcall render_model_choose_permutations(
 	s_region_permutation_choice *region_choices, dword fixed_region_mask);
 
 /* Changes the selected regions' looks and returns true if any region finds a match in the variant.
-   The search tries the requested damage state and flags first, then the same damage state without flags.
+   Each region searches its saved variant entry. If that entry is NONE, it searches all entries for
+   the region. The search tries the requested damage state and flags first, then the same damage state
+   without flags.
    A region without a match keeps its look. A filter of NONE selects all regions. A damage state of NONE
    keeps the current damage and only force allows a decrease. Unless bit_index is NONE, each region's bit
    in bit_mask supplies that state flag. A change of damage can replace the region's effect. */

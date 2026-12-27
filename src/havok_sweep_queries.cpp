@@ -302,7 +302,7 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 		(words * sizeof(long) + k_havok_sweep_alignment_mask) & ~k_havok_sweep_alignment_mask);
 }
 
-// Skips the leading sentinel and sorts the next count endpoints.
+// Sorts count endpoints by coordinate, leaving the leading sentinel in place.
 __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *entries, int count)
 {
 	s_havok_endpoint_order order = {};
@@ -401,7 +401,7 @@ inline void havok_sweep_sort_box_keys(s_havok_sweep_sort_entry *entries, int cou
 	}
 }
 
-// Keeps the sentinel at index zero and orders the other boxes by their lower x coordinates.
+// Orders the boxes by their lower x coordinates and keeps the sentinel at index zero.
 // The old indices map to new ones in every owner, grid cell and endpoint.
 // @retail 0x2e3b00
 void c_havok_axis_sweep::havok_sweep_reorder_boxes()

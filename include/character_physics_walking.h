@@ -42,7 +42,8 @@ void __stdcall character_physics_step_walker(
 
 /* Updates the walker's ground normal, material and landing speed in history. Reports contact flags and indices
    in the s_biped_physics_result at out. The request points to an s_biped_physics_input.
-   The caller must have set the result's three indices to NONE. Only k_contact_airborne is cleared here.
+   The caller must set the result's three indices to NONE and clear any previous k_contact_landed flag.
+   This function clears only k_contact_airborne and can set k_contact_landed on a new landing.
    A jump or its contact delay skips the ground search and clears the surface. An inactive component always
    counts as grounded. */
 void __fastcall character_physics_update_ground_contact(byte const *request, s_walker_state *history, byte *out);

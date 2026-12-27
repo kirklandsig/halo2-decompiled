@@ -13,8 +13,9 @@
 #include "tag_links.h"
 #include "trigger_volumes.h"
 
-/* A live flock in g_ai_flock_pool. The bits of active_spawn_mask mark the sources in active clusters, in the
-   definition's order. The bits of nearby_player_mask follow iteration order, including players without units. */
+/* A live flock in g_ai_flock_pool. A cluster is a region of the level that the game can activate as a unit.
+   The bits of active_spawn_mask mark spawn points in active clusters, in the order of the definition's
+   sources. The bits of nearby_player_mask follow iteration order, including players without units. */
 struct s_flock
 {
 	short salt;

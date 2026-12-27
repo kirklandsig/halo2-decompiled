@@ -1,6 +1,7 @@
 /* A binding ties path points to a moving part of an object, such as a lift.
-   The level supplies a table of sectors and placed objects. path_rebuild_node_bindings
-   uses it to fill the runtime table for the loaded part of the level (the structure BSP).
+   The level supplies a table of sectors (patches of navigable surface) and placed objects.
+   path_rebuild_node_bindings uses it to fill the runtime table for the loaded part of the level
+   (the structure BSP).
    A path point's binding_index selects a binding, or NONE for a point in world space. */
 
 #ifndef PATH_NODE_BINDINGS_H
@@ -35,11 +36,11 @@ bool __fastcall path_bind_object_nodes(s_path_object_sector_table *table, long o
 
 /* Returns the index in g_path_node_bindings of an object's node, or NONE if the node has none. The low byte of the
    collision model key selects the node. A key of NONE skips the lookup. */
-short __fastcall path_get_object_node_index(long object_index, long bsp_key);
+short __fastcall path_get_object_node_binding_index(long object_index, long bsp_key);
 
 /* Returns the index in g_path_node_bindings of the object node that a sector moves with, or NONE for a
    sector that belongs to no object. */
-short __fastcall path_get_sector_node_index(long sector_index);
+short __fastcall path_get_sector_binding_index(long sector_index);
 
 /* Converts a path point to world space and returns true if the conversion succeeds or the binding is NONE.
    All four node conversions copy the input for NONE and return true.

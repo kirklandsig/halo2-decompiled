@@ -28,8 +28,8 @@ enum e_message_send_opener
 };
 
 /* The composer lends the recording screen a buffer and two counters. These fields follow
-   the widgets and timers in c_voice_message_record_screen. The sender writes the capacity
-   as a long and the recorder reads it as a dword. */
+   the state and two timers in c_voice_message_record_screen, before the recording buttons.
+   The sender writes the capacity as a long and the recorder reads it as a dword. */
 struct s_voice_record_screen_view
 {
 	byte unknown000[0x61c];

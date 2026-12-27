@@ -1,5 +1,6 @@
 /* The window manager checks which screens are open before handling Start and Y.
-   It also resets windows, tracks main menu focus and handles clan lookups and pending joins. */
+   It also resets windows, tracks main menu focus and checks how long the menu music has been silent.
+   Its online functions report logon failures, look up clans and resume pending joins. */
 
 #ifndef WINDOW_MANAGER_EVENTS_H
 #define WINDOW_MANAGER_EVENTS_H

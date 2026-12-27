@@ -102,8 +102,9 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 					&g_render_view_storage.projection.camera, radius, &group_entry->screen_bounds);
 		}
 
-		// Objects and instances supply an index into the query's cluster masks or NONE. A cluster supplies
-		// its own position in the list of visible clusters.
+		// Objects and instances supply an index into the query's cluster masks or NONE.
+		// A cluster supplies its position in query->context->clusters. This array also holds
+		// clusters that never enter the geometry list.
 		VISIBLE_ENTRY_CLUSTER_MASK(entry) = cluster_mask_or_position;
 		// When the override table fills, later entries keep their own material.
 		g_visible_geometry.list.material_indices[index] = k_no_replacement_material;

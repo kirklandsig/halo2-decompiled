@@ -48,6 +48,7 @@ enum
 	k_light_texture_is_screen_copy_flag = 0x80000,
 	k_light_is_kept_from_fading_flag = 1 << _light_is_kept_from_fading_bit,  /* however many lights there are */
 	k_light_marks_its_carrier_flag = 0x400000,  /* visibility_object_lists_add_light_carrier */
+	k_light_carrier_query_shift = 12,  /* to k_visibility_query_only_colliding_machines_flag */
 };
 
 /* How the depth of a light, a part of its projection, goes from 0 to 1. During level changes a definition can hold 0,
@@ -105,12 +106,13 @@ enum
 	k_shadow_row_width = 4,
 };
 
-/* The size of a light of type 0, which shines in all directions. */
+/* The size of a spherical light (_light_kind_sphere, type 0), which shines in all directions.
+   light_shape_compute_extents scales both radii by the current frame's radius_scale. */
 struct s_light_sphere_shape
 {
 	byte unused[4];
-	real radius_a;
-	real radius_b;
+	real primary_color_radius;
+	real secondary_color_radius;
 	real radius;  /* larger of the two scaled radii, in world units */
 };
 
@@ -188,8 +190,8 @@ struct s_light_projection_definition
 	real shadow_size_bias;
 	short shadow_filter_mode;
 	byte unknown16[2];
-	real radius_a;
-	real radius_b;
+	real primary_color_radius;
+	real secondary_color_radius;
 	real cone_width;
 	real aspect;
 	real cone_angle;  /* radians */
@@ -312,9 +314,10 @@ void __fastcall shadow_compare_states_end(void);
    _material_detail_always_best skips the comparison and _material_detail_cutscene doubles the fraction during a cutscene. */
 void __fastcall material_detail_update_scales(void);
 
-/* Sets how a texture stage samples its bitmap. Without k_sampler_border_flag the bitmap repeats, and without
-   k_sampler_point_filter_flag its pixels are blended. Resets the stage's mipmap bias, anisotropy, color sign
-   and alpha kill. */
+/* Sets how a texture stage samples its bitmap. Without k_sampler_border_flag the bitmap repeats.
+   Without k_sampler_point_filter_flag the sampler blends neighboring pixels and blends between
+   mipmaps, the smaller copies of the bitmap. Resets mipmap bias, maximum mipmap level, anisotropy
+   and color sign. Turns off alpha kill, which discards pixels whose texture has zero alpha. */
 void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
 
 /* Requests a flat (two-dimensional) bitmap for a texture stage and returns true if the request yields no

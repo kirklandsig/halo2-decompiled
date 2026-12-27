@@ -49,7 +49,8 @@ CHECK_OFFSET(s_biped_ragdoll_state, hit_direction, 0x68);
 CHECK_SIZE(s_biped_ragdoll_state, 0x74);
 
 /* Clears the state of a biped that enters lunge mode, including the distance limit and the fast setting.
-   bipeds.cpp sets those two afterward. */
+   bipeds.cpp sets the fast setting when the lunge starts. It sets a distance limit if the lunge
+   starts without a target. */
 void __fastcall biped_lunge_reset(s_biped_lunge_state *state);
 
 /* Rotates vector in place about a unit axis by the angle given as sine and cosine. */
@@ -97,7 +98,9 @@ void __stdcall biped_ragdoll_detach_platform(void *ragdoll, long object_index);
    Updates the airborne flag in the s_biped_physics_result at output. */
 void __fastcall biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input);
 
-/* Converts s_biped_movement_input into the fallen biped's velocity in s_biped_physics_move. */
+/* Computes the fallen biped's velocity from s_biped_movement_input and writes it to s_biped_physics_move.
+   Updates the speed and settling counters. If a later collision sphere has room and the input allows
+   expansion, switches to that sphere and rebuilds the physics component. */
 void __fastcall biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output);
 
 #endif

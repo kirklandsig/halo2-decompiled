@@ -1,5 +1,5 @@
-/* Two tests before a match takes back an item that lies about: whether a player runs toward it, and whether it
-   fell out of the level. */
+/* An approaching player can delay the removal of an abandoned item.
+   A flag, bomb or ball that falls below the level's height limit can return home. */
 
 #ifndef ITEM_ABANDONMENT_TESTS_H
 #define ITEM_ABANDONMENT_TESTS_H

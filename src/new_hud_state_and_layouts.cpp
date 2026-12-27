@@ -81,7 +81,8 @@ enum { k_new_ammunition_warning_flashes = 3 };
 /* The HUD holds the old shield level this long after a drop. */
 #define k_shield_drop_hold_seconds 0.5f
 
-/* The lost part has faded away when shield_fade_time gets this far. A further loss then starts a new hold. */
+/* The lost part has faded away when shield_fade_time reaches this many seconds.
+   A further loss starts a new hold once the timer exceeds this value. */
 #define k_shield_fade_out_seconds 1.0f
 
 /* A unit's aim at a target has this strength at full aim. */
@@ -818,8 +819,9 @@ long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const
 }
 
 // Warns of few loaded rounds or a low battery with three flashes and one more every five seconds.
-// While that warning is active, pressing the trigger requests an immediate flash for a low or empty
-// reserve or battery and restarts the five-second timer. A busy magazine suppresses the low reserve reminder.
+// While that warning is active, each update with the trigger held requests an immediate flash
+// for a low or empty reserve or battery and restarts the five-second timer.
+// A busy magazine suppresses the low reserve reminder.
 // @retail 0x13aa27
 void new_hud_update_ammunition_warning(long user_index, byte const *weapon_status_data, byte *warning_state_data,
 	long layout_index, byte const *status_data)
@@ -946,7 +948,8 @@ void new_hud_status_set_weapon(long object_index, long *layout_index_out, s_hud_
 }
 
 // Requests the visible widgets' bitmaps and characters and returns true if no request is pending.
-// Character requests use the current font. The widgets are reached by byte offsets, as in the original.
+// Character requests use the font already set for drawing. It can differ from the font the widget selects.
+// The widgets are reached by byte offsets, as in the original.
 // @retail 0x13a3c6
 bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *status_data, long weapon_role)
 {
@@ -1240,8 +1243,9 @@ __forceinline long local_player_find_unit(long local_player_index)
 	return unit_index;
 }
 
-// Updates the warnings, the sounds and the shown shield and score lead of one player. The display holds the
-// old shield level for half a second from the start of a drop. Further losses in that time do not restart it.
+// Updates the warnings, sounds, displayed shield level and score lead of one player.
+// A shield drop starts a half-second hold if no fade has begun or the fade timer exceeds one second.
+// Otherwise the hold runs from the last shield update. Further losses during the hold do not restart it.
 // The score lead indicator takes half a second to move between 0 and 1.
 // @retail 0x13a838
 void __stdcall new_hud_update_local_player(long user_index)

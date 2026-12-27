@@ -1,8 +1,9 @@
-/* The window manager sorts screens into channels (e_window_channel), such as menus, submenus and dialogs. A channel
-   has one or more windows, and each c_window_channel is one of them: it holds the screen on show, those entering
-   and leaving, and the widget with focus. Start with c_window_manager, whose members show which channels have a
-   window for each controller beside the shared one. s_ui_globals_definition holds the animations, sounds, dialog
-   text and drawing settings that the screens share. */
+/* The window manager sorts screens into channels (e_window_channel), such as menus, submenus and dialogs.
+   Each channel has one or more windows. Each c_window_channel holds the current screen, the screens entering
+   and leaving, and the widget with focus. Start with c_window_manager to see which channels have a window
+   for each controller as well as a shared window. The manager also keeps the selected online player,
+   profile and variant edits, and menu music settings across screens. s_ui_globals_definition holds the
+   animations, sounds, dialog text and drawing settings that the screens share. */
 
 #ifndef WINDOW_CHANNELS_H
 #define WINDOW_CHANNELS_H
@@ -29,6 +30,7 @@ enum { k_ui_default_label_font = 1 };
 
 /* Menu tints and sprite colors pack alpha above the red, green and blue bytes. */
 enum { k_ui_color_channel_bits = 8, k_ui_alpha_shift = 24 };
+#define k_ui_color_channel_scale 255.f
 
 /* Notification types follow the order of e_online_message_type but start at zero. The last three are named after
    the service's numbers, 5 through 7, because their meaning is unknown. */
@@ -123,7 +125,9 @@ public:
 	/* Returns true if the focused widget accepts input from this controller.
 	   A mask of NONE accepts everyone. */
 	bool window_channel_has_user(long controller_index);
-	/* True if the widget names this controller explicitly. A mask of NONE requires no controller. */
+	/* Returns true if the focused widget requires this controller.
+	   A mask of NONE requires no controller. The window manager's 0xff mask requires all four.
+	   Both masks accept input from everyone. */
 	bool window_channel_is_controller_required(long controller);
 
 	/* A personal slot (0 through 3) or k_window_channel_shared_window. */
@@ -136,10 +140,11 @@ public:
 	c_ui_widget *focus;
 };
 
-/* a keyframe of a widget animation: the opacity (scale) and the offset from the widget's own place */
+/* Each key gives the widget's opacity (scale) and offset from its usual position.
+   Interpolation uses only these two fields. The first word is unused in both fade keys too. */
 struct s_widget_animation_key
 {
-	long unknown00;
+	long unused_key_word;
 	real scale;
 	point3f offset;
 };
@@ -175,10 +180,10 @@ public:
 		s_widget_animation_key transition_keys[2];
 		struct
 		{
-			long unknown38;
+			long unused_start_key_word;
 			real start_scale;
 			point3f start_offset;
-			long unknown4c;
+			long unused_end_key_word;
 			real end_scale;
 			point3f end_offset;
 		};
@@ -244,11 +249,12 @@ class c_priority_dialog_channel : public c_window_channel
 public:
 	c_priority_dialog_channel();
 
+	/* Updates the dialog's screens after checking the unused state. */
 	virtual void update();
 
-	/* update clears both if the first is nonzero. No writer sets it to a nonzero value. */
-	long unknown38;
-	long unknown3c;
+	/* A nonzero state would clear both words. No writer sets the state to a nonzero value. */
+	long unused_dialog_state;
+	long unused_dialog_data;
 };
 
 /* The notification channel gets the icon type and message ID from the service, then looks up
@@ -271,7 +277,7 @@ struct s_channel_slot
 {
 	/* Five-second deadline in UI milliseconds, or zero while inactive. The shared notice
 	   stays visible until every controller's deadline has passed. */
-	dword time;
+	dword display_deadline_ms;
 	byte unknown04[4];
 	s_channel_message message;
 	/* An incoming message sets this flag. The first poll with no new message and no running
@@ -439,7 +445,7 @@ public:
 	};
 	/* The settings screens edit a working copy of the player profile here. */
 	s_profile_edit profile_edit;
-	/* The session menus keep their hopper and campaign selections in the window manager. */
+	/* A hopper is a matchmaking playlist. The session menus remember it and the campaign selection. */
 	bool has_selected_hopper;
 	byte unknown1221[3];
 	/* The lobby uses this playlist only while has_selected_hopper is set. */
@@ -636,11 +642,12 @@ extern c_window_manager g_window_manager;
    still closing counts as empty. */
 bool window_channel_has_screen(c_window_channel *window);
 
-/* Passes an event to the focused widget or its nearest ancestor that takes the user's input, and tells
-   whether it was handled. While the window cannot accept input, every event counts as handled. */
+/* Returns true if the window cannot accept input or a widget handles the event.
+   When the window accepts input, it sends the event to the focused widget or the nearest ancestor
+   that accepts this user's input. If neither accepts it, the function returns false. */
 bool __fastcall window_channel_dispatch_event(c_window_channel *channel, s_widget_event *event);
 
-/* Checks that the focus is in the current screen and that this screen is neither opening nor closing. */
+/* Returns true if the focus is in the current screen and that screen is neither opening nor closing. */
 bool __fastcall window_channel_can_accept_input(c_window_channel *channel);
 
 /* Frees the previous screen without waiting for its closing animation. */

@@ -187,7 +187,8 @@ short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *sl
 	return result;
 }
 
-// Drives along the heading with boost while the run lasts, then stops and looks straight ahead.
+// Drives along the fixed heading and requests boost during the ram.
+// During recovery, asks the driver to hold position and aim straight ahead.
 // @retail 0x1ab880
 void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot)
 {

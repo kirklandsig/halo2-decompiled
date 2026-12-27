@@ -520,7 +520,8 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 }
 
 // Routes events on the sign-in screen and returns true when the event is consumed.
-// A dialog or progress screen blocks input here and consumes the event.
+// If the dialog channel has a current or queued screen, this handler consumes the event
+// without acting on it. Progress screens also use that channel.
 // A signed-out controller sends every button press to the join handler, which consumes it.
 // A signed-in controller sends every button press to the continue handler. It consumes A, Start, B and Back.
 // The base screen supplies the result for the remaining buttons and for all other event types.

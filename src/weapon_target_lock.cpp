@@ -136,8 +136,9 @@ bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 	return result;
 }
 
-// Tells whether the first trigger charges when held and is fully charged now.
-// With ignore_charge_state set, the trigger need not be charged.
+// Returns true if the first trigger uses press-and-hold behavior, charges on a hold
+// and is fully charged now. With ignore_charge_state set, it need not be charged.
+// The separate _trigger_behavior_charge behavior never qualifies.
 // @retail 0x106400
 bool weapon_charges_on_hold(long weapon_index, bool ignore_charge_state)
 {

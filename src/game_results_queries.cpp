@@ -19,7 +19,7 @@ long game_results_get_player_category_statistic(long player, long statistic, lon
 	long lookup_hit_value = NONE;
 	if (g_game_results.valid && g_game_results.final)
 	{
-		lookup_hit_value = (&g_game_results.counters.groups[0][s_game_results_snapshot::k_damage_counter_offset])
+		lookup_hit_value = (&g_game_results.counters.player_counters[0][s_game_results_snapshot::k_damage_counter_offset])
 			[player * (long)k_results_player_stride + statistic
 				+ category * (long)s_game_results_snapshot::k_damage_counter_stride].value;
 	}
@@ -34,7 +34,7 @@ long game_results_get_player_medal_count(long player, long medal)
 	long medal_count = NONE;
 	if (g_game_results.valid && g_game_results.final)
 	{
-		medal_count = (&g_game_results.counters.groups[0][s_game_results_snapshot::k_medal_counter_offset])
+		medal_count = (&g_game_results.counters.player_counters[0][s_game_results_snapshot::k_medal_counter_offset])
 			[player * (long)k_results_player_stride + medal].value;
 	}
 	return medal_count;

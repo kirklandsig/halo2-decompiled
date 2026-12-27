@@ -70,8 +70,9 @@ CHECK_OFFSET(s_firing_position_definition_view, sector_index, 0x14);
    inactive dynamic entry. */
 s_firing_position_definition_view *firing_position_resolve_reference(s_reference reference);
 
-/* Writes the world point and horizontal unit facing. Fails for a missing position, a failed
-   transform of the facing or a direction with no usable horizontal component. */
+/* Finds the perch target and returns true if it supplies both a world point and a horizontal unit facing.
+   Returns false if the position is missing, the facing cannot be transformed or the direction has no
+   usable horizontal component. The point may already be written when the facing fails. */
 bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *facing);
 
 /* Writes the landing point and returns true if the firing position exists.
@@ -89,7 +90,8 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 /* Adds a position to the four that the actor remembers. A new one replaces the oldest.
    When the actor switches to a different position, actor_adopt_firing_position asks to mark the old one.
    A new entry gets the requested mark. A repeat can clear the mark but cannot set it.
-   Giving up a claim without taking another skips history. The history test counts either kind of entry.
+   An empty reference passed to actor_adopt_firing_position skips history. A switch records the old
+   position even if the new movement goal fails. The history test counts either kind of entry.
    Ignores g_firing_position_none. */
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked);
 

@@ -852,8 +852,10 @@ long g_ai_script_context_squad;
 /* The barriers in command_script_run_thread match the original's code. */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Runs the script's thread in the actor's context and repeats after a role switch if this actor still leads.
-// On a yield the caller tries to start an order. A joint follower waits as if its thread were asleep.
+// Runs the script's thread in the actor's context and reports whether it sleeps, gives an order,
+// finishes or has no thread. Giving an order yields control to the caller, which tries to start it.
+// After a role switch, the thread runs again if this actor still leads.
+// A joint follower waits as if its thread were asleep.
 // @retail 0x258880
 short command_script_run_thread(long actor_index, long cs_index)
 {
@@ -939,8 +941,11 @@ inline s_actor_view *actor_cs_update_get(long actor_index)
 }
 
 /* Removes finished scripts and runs the first queued script until it starts an order or waits.
-   Disabling targeting clears combat focus. A waiting script that disallows movement requests a stop
-   unless the actor is continuing a previous move. */
+   The first script supplies the actor's settings. The active script is the one the command
+   script behavior runs. A sleeping script stays first but loses its active status unless
+   the actor is continuing a previous move.
+   Disabling targeting clears combat focus. A waiting script that disallows movement requests
+   a stop unless the actor is continuing a previous move. */
 // @retail 0x258660
 void command_script_update_queue(long actor_index)
 {
@@ -1410,7 +1415,7 @@ bool command_script_get_crouch_speed(long actor_index, real *crouch_speed_out)
 	return result;
 }
 
-// Checks that both the point set and the point within it exist in the scenario.
+// Returns true if the scenario contains both the referenced point set and the point within it.
 // @retail 0x25ab50
 bool command_script_point_is_valid(long reference)
 {
@@ -1438,8 +1443,8 @@ bool command_script_point_is_valid(long reference)
 
 inline real path_point_world_distance_squared(s_path_node_position const *path_point, point3f const *world_position);
 
-// Applies the settings of the actor's script each tick: aiming, looking, firing, movement, following and
-// crouching.
+// Applies the first queued script's settings for aiming, looking, firing, movement, following
+// and crouching. The script must be running an order or ready to run its thread.
 // @retail 0x25a380
 void command_script_apply_controls(long actor_index)
 {
@@ -1645,7 +1650,8 @@ void command_script_apply_controls(long actor_index)
 			if (!(length_sq3f(&origin_to_target) > range_squared) && actor->can_update_path)
 			{
 				long target_sector_index;
-				s_path_node_position ground_point; /* only the point is filled in */
+				// The lookup writes only the first member of s_location_view here. The sector goes to target_sector_index.
+				s_path_node_position ground_point;
 				path_find_root_ground_point(cs->follow_target_index, &target_sector_index, (s_location_view *)&ground_point);
 				if (actor_set_point_goal(actor_index, &ground_point, target_sector_index, cs->follow_target_index, false) &&
 					follow->stop_distance_squared > 0.f)
@@ -2032,7 +2038,10 @@ void actor_behavior_tick_requests(long actor_index)
 	long requests_left = k_slot_request_count;
 	do
 	{
-		/* The indexed accesses from s_slot_entry::remaining_ticks (+8) match the original's code. */
+		/* request_timer points to s_slot_entry::remaining_ticks at byte 8. In units of short,
+		   type is four places before it, group_type two before it, reference_behavior_type
+		   one before it and priority one after it. Expiry leaves insertion_mode at [-3] alone.
+		   The indexed accesses match the original's code. */
 		if (request_timer[-4] != NONE) // type
 		{
 			(*request_timer)--;
@@ -2153,8 +2162,9 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 	return result;
 }
 
-// Ends the order for one participant, because it is done or interrupted. Requests a hold or clears
-// movement or behavior flags. A start-move order leaves the actor moving.
+// Stops one participant's order and returns _script_order_done even if the order was interrupted.
+// Depending on the order, it requests a hold or clears movement or behavior flags.
+// A start-move order leaves the actor moving.
 // @retail 0x259d90
 short __stdcall command_script_stop_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
@@ -2203,10 +2213,12 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Advances one participant's order for a tick, updating timers and controls while the order is ongoing.
-// A path failure without retries counts as done unless the actor still needs to turn. For a jump by angle,
-// the actor runs forward during the run-up and briefly after requesting the jump, stopping the run early
-// once airborne.
+// Advances one participant's order for a tick and returns _script_order_done or _script_order_ongoing.
+// Only ongoing orders update timers and controls. An order that starts a child behavior reports
+// ongoing when it selects the behavior and finishes when the behavior returns control.
+// A path failure without retries counts as done unless the actor still needs to turn.
+// For a jump by angle, the actor runs forward during the run-up and briefly after requesting
+// the jump. The run ends early once the actor is airborne.
 // @retail 0x259430
 short __stdcall command_script_update_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
@@ -2356,6 +2368,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	case _script_order_wait_for_dialogue:
 		if (actor->unit_index == object_index)
 		{
+			// The unit stores its dialogue state in a block at dialogue_offset.
 			s_unit_record *unit = (s_unit_record *)object_get(object_index);
 
 			done = ((s_unit_dialogue_state *)((byte *)unit + unit->dialogue_offset))->request.priority != k_dialogue_adopted_priority;
@@ -2374,6 +2387,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			slot->near_radius = k_vehicle_enter_script_radius;
 			slot->far_radius = k_vehicle_enter_script_radius;
 			slot->flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag | (long)k_entry_has_vehicle_flag;
+			// The original reads the global slot pointer again for the second write to flags.
 			((s_cs_vehicle_entry_slot *)g_command_script_behavior_parameters)->flags |= (long)k_entry_may_switch_flag | (long)k_entry_scripted_flag;
 			state->action_flags |= k_cs_action_behavior_started;
 			*g_command_script_behavior_result = _behavior_vehicle_enter;

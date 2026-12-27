@@ -59,9 +59,9 @@ public:
 	   Returns false if it rejects it. */
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream) { return true; }
 
-	/* Applies the event to the local objects of the entities. The dispatcher ignores the result.
+	/* Applies the event on this machine and returns true on a condition specific to the handler.
 	   Some handlers return true when they issue a request, others only when the request succeeds.
-	   Some always return false even when they act. */
+	   Some always return false even when they act. The dispatcher ignores the result. */
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload) { return false; }
 };
 
@@ -97,7 +97,9 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *event_data);
 };
 
-/* The throw supplies the grenade type, position and direction. Speed comes from the local game. */
+/* Requests immediate grenade release from a living biped and returns true once it issues the request.
+   The biped can refuse. The event supplies the grenade type, position and direction.
+   Speed comes from the local game. */
 class c_unit_grenade_release_event_definition : public c_event_definition
 {
 public:
@@ -127,7 +129,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* A living unit asks to turn a live vehicle upright. The two entity references suffice. */
+/* Requests a vehicle flip and returns true if the vehicle accepts the request.
+   Both the unit and the vehicle must be alive. The two entity references suffice. */
 class c_vehicle_flip_event_definition : public c_event_definition
 {
 public:
@@ -138,8 +141,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* A biped begins a grenade throw. One bit selects grenade definition 0 or 1.
-   The release event follows separately. */
+/* Requests the grenade throw animation and returns true once it issues the request to a living biped.
+   One bit selects grenade definition 0 or 1. The release event follows separately. */
 class c_unit_grenade_initiate_event_definition : public c_event_definition
 {
 public:
@@ -237,7 +240,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *event_data);
 };
 
-/* Destroys a damage stage or starts its delay effect. Already destroyed stages are skipped. */
+/* Returns true if it passes a request to destroy a damage stage or play its delay effect
+   to the damage system. Skips stages already destroyed and delay requests with no effect to play. */
 class c_damage_section_response_event_definition : public c_event_definition
 {
 public:
@@ -253,7 +257,10 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *event_data);
 };
 
-/* Rebuilds the damage report using the local attacker record. The base type number, zero, is damage aftermath. */
+/* Handles the aftermath of a hit and returns true if the target object exists.
+   A valid damage tag lets it rebuild the report using the local attacker record.
+   An invalid tag skips the report but still gives true for an existing target.
+   The base type number, zero, is damage aftermath. */
 class c_damage_aftermath_event_definition : public c_event_definition
 {
 public:
@@ -322,7 +329,9 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* An unparented projectile sticks to the second entity or to the world if that entity has no object. */
+/* Returns true if it calls projectile_attach_at_impact for an unparented projectile.
+   The projectile attaches to the second entity's object or to the world if that object is absent.
+   The target node flag must agree with the presence of a node index. */
 class c_projectile_attached_event : public c_event_definition
 {
 public:
@@ -417,8 +426,9 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Requests a reload for both hands of a living unit. Even if a request fails, the host or the
-   client controlling the unit can forward the event. */
+/* Requests a reload for both hands of a living unit and returns true once it issues both requests.
+   It ignores their results. Even if a request fails, the host or the client controlling the unit
+   can forward the event. */
 class c_weapon_reload_event : public c_event_definition
 {
 public:
@@ -429,8 +439,10 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* The victim asks the host to boot the betrayer's machine. The betrayer's slot comes first.
-   Both player slots must still be occupied. Relevance is fixed at 0.8. */
+/* Returns true if it asks the game to remove the machine of the player now in the betrayer's slot.
+   The victim sends the request to the host. The betrayer's slot comes first.
+   Both slots must still be occupied. The request cannot identify their original occupants.
+   Relevance is fixed at 0.8. */
 class c_game_engine_request_boot_player_event : public c_event_definition
 {
 public:

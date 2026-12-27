@@ -600,7 +600,8 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 	real field_of_view;
 
 	/* Discard blend time left from the previous command. Point mode can still supply a new
-	   blend time below. A pause holds the blend and its timers. First-person mode clears both flags. */
+	   blend time below. A pause holds the blend and its timers. First-person mode clears both
+	   flags if it finds the unit. */
 	command->flags = k_camera_command_resets_blend_flag;
 	if (g_game_time_globals->active && g_game_time_globals->is_paused)
 	{

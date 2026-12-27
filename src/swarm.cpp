@@ -102,7 +102,9 @@ __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_it
 	return object;
 }
 
-/* Clears the BSP location index of every creature in the swarm. Taking a creature's position anew clears it too. */
+/* Clears each creature's location index in the tree that divides the level into regions (BSP).
+   Taking a creature's position anew clears it too. Nothing reads the index, so which part of
+   the tree it identifies is unknown. */
 // @retail 0x28fdf0
 void swarm_creatures_clear_bsp_locations(long swarm_handle)
 {

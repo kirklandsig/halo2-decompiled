@@ -319,8 +319,9 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 // The actor requests a flip when every participant counts as ready. The result of that request
 // does not affect the return value. An actor in place becomes ready when the dot product of
 // its forward vector and the push direction exceeds 0.95. Turning away leaves it ready.
-// Losing the push position clears readiness. At vehicle speeds of 0.2 or more the actor gives
-// up its position and readiness until the vehicle slows. The group keeps its assigned places.
+// The movement update clears readiness if the actor has no valid push position.
+// At vehicle speeds of 0.2 or more the actor gives up its position and readiness until
+// the vehicle slows. The group keeps its assigned places.
 // @retail 0x1bdad0
 bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, long joint_address)
 {
@@ -443,7 +444,8 @@ done:
 
 #undef FLIP_FLAGS
 
-// Sets the aim. While invitations are open the actor aims at its target and requests fire at alert state 7 or
+// Sets the actor's aim, gaze and firing requests according to the stage of the flip.
+// While invitations are open the actor aims at its target and requests fire at alert state 7 or
 // higher. On its way it looks at the vehicle, and in its place it faces the push direction.
 // @retail 0x1bdd70
 void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slot, s_slot_target_list *shared_joint)

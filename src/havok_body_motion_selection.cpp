@@ -4,6 +4,8 @@
 // The c_havok_rigid_body constructor builds a new body and havok_body_set_motion_type changes an existing one.
 // Both use havok_body_create_motion for dynamic bodies. A fixed body gets its motion directly.
 // A dynamic body responds to forces. A keyframed body follows prescribed velocities.
+// The casts give different views of the same body or motion. Each view declares the fields or
+// methods needed for one operation, such as waking the body or retrieving its saved motion.
 // Havok is a third-party physics library.
 #include "havok_components.h"
 #include <math.h>
@@ -87,10 +89,11 @@ public:
 	// Deletes the motion without a test for null. Written this way to match the original's code.
 	void havok_body_motion_destroy() { delete this; }
 
-	char unknown4[0x14 - 4];
+	// The reference header, solver offset, sweep radius and inverse inertia precede damping.
+	char reference_and_motion_parameters[0x14 - 4];
 	float linear_damping;
 	float angular_damping;
-	char unknown1c[0x20 - 0x1c];
+	char padding_before_center[0x20 - 0x1c];  // The center starts on a 16-byte boundary.
 	// The fourth component holds the inverse mass.
 	float local_center_of_mass[4];
 	float rotation[4];
@@ -190,6 +193,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	}
 	else
 	{
+		// The selector reads the diagonal as floats from the three vector columns.
 		motion = havok_body_create_motion(description->dynamics_kind, &description->transform_translation, &description->orientation,
 			description->inertial_mass, (s_havok_body_inertia_matrix const *)&description->local_inertia_matrix,
 			&description->local_center_of_mass);
@@ -211,6 +215,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 }
 
 // The old motion supplies the inertia matrix for the new motion.
+// The casts to s_havok_body_inertia_matrix expose the floats in these three aligned columns.
 struct s_havok_saved_inertia
 {
 	__m128 columns[3];

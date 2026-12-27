@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Changes the fog of the clusters (regions of the level) near a viewer by the scenario's ramps, so that a level
-   can turn one fog into another over time. */
+   can turn one fog into another over time. Each ramp supplies a changing weight for a linked fog. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -61,9 +61,9 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 	};
 	if (g_scenario)
 	{
-		for (long cluster_index = 0; cluster_index < count; cluster_index++)
+		for (long nearby_cluster_index = 0; nearby_cluster_index < count; nearby_cluster_index++)
 		{
-			s_level_cluster *structure_cluster = &g_loaded_level_section->clusters[clusters[cluster_index].cluster_index];
+			s_level_cluster *structure_cluster = &g_loaded_level_section->clusters[clusters[nearby_cluster_index].cluster_index];
 			s_fog_entry *base_entry = NULL;
 			if (structure_cluster->fog_entry_index != NONE)
 				base_entry = entry_at_index(g_scenario, structure_cluster->fog_entry_index);
@@ -122,7 +122,7 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 						}
 					}
 					// Record the copy's index on the cluster and blend between the base entry and the linked average.
-					clusters[cluster_index].ramped_entry_index = blended_count;
+					clusters[nearby_cluster_index].ramped_entry_index = blended_count;
 					output[blended_count] = *base_entry;
 					for (long output_range_index = 0; output_range_index < k_fog_value_range_count; output_range_index++)
 					{

@@ -102,7 +102,7 @@ enum e_hud_target_flags
 	k_hud_target_first_mark_flag = 1 << 4
 };
 
-/* The last ammunition warning issued for the weapon in one hand. */
+/* The current ammunition warning for one hand. It returns to none when the warning condition ends. */
 enum e_ammunition_warning_kind
 {
 	_ammunition_warning_none = 0,
@@ -216,7 +216,7 @@ struct s_hud_player_status
 	byte seat_disallows_weapons;
 	byte unknown33[0x1];
 	short selected_grenade_count;
-	short selected_grenade_type; /* NONE when no type is selected. */
+	short selected_grenade_type; /* With a unit, NONE when no type is selected. Without a unit, zero. */
 	short first_grenade_count;
 	short second_grenade_count;
 	short magnification_step; /* With a unit, NONE when unzoomed and zero at the first zoom step. Without a unit, zero. */
@@ -363,7 +363,7 @@ struct s_new_hud_user
 {
 	real shown_shield;
 	real shield_fade_time;
-	long shield_update_time; /* Game tick of the last update, initially NONE. */
+	long shield_update_time; /* Initially NONE. Holds the tick of the drop during the hold. Otherwise records the last shield update. */
 	byte unknown0c[0xc];
 	s_ammunition_warning_state primary_warning;
 	s_ammunition_warning_state secondary_warning;

@@ -29,7 +29,8 @@ short __fastcall sound_choose_unused_permutation(
 /* The next index within the permutation, or NONE at the end or for a NULL permutation. */
 long __fastcall sound_permutation_next_chunk(s_sound_permutation *permutation, short chunk_index);
 
-/* The last choice within this range, or NONE for a class with separate history. */
+/* Return the last choice within this range, or NONE if there is no previous choice or the class
+   keeps a separate history. */
 short __fastcall sound_get_previous_permutation(s_sound_pitch_range *pitch_range, s_sound_definition *definition);
 
 /* A choice saved for the next play, or NONE if absent or the class has separate history. */

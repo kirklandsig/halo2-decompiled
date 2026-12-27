@@ -324,6 +324,7 @@ inline void hs_return_real(long thread_index, real value)
 	hs_thread_return_value(thread_index, *(long *)&value);
 }
 
+// Converts seconds to game ticks using the current rounding mode.
 inline long game_seconds_to_ticks_round(real seconds)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
@@ -333,6 +334,7 @@ byte g_vehicle_ground_spray_enabled;
 bool g_campaign_modifiers_active[k_campaign_modifier_message_count + 1];
 
 // hud_timer_ticks_left takes a pointer into s_hud_state at timer_start_time.
+// This view keeps that interior address and reads the next field, timer_ticks, as a short.
 // While paused, the stored duration is the number of ticks left at the pause.
 struct s_hud_timer_view
 {
@@ -1119,7 +1121,8 @@ extern s_hs_builtin_signature const g_hs_real_clamp_signature =
 	{ _hs_type_real, _hs_type_real, _hs_type_real }
 };
 
-/* [28] Returns an object list of the units controlled by players, including remote players. */
+/* [28] Builds a list of player units for the script, including remote players' units.
+   Players without units are skipped. */
 // @retail 0x2a0d10
 void __stdcall hs_evaluate_player_units(short function_index, long thread_index, bool initialize)
 {
@@ -2283,8 +2286,8 @@ void __stdcall hs_object_has_missing_markers(short function_index, long thread_i
 		long marker_name = arguments[1].long_integer;
 		long object_index = arguments[0].long_integer;
 		short count = damage_count_missing_markers(object_index, marker_name);
-		bool found = count > 0;
-		result.byte_value = found;
+		bool has_missing_markers = count > 0;
+		result.byte_value = has_missing_markers;
 		hs_thread_return_value(thread_index, result.bits);
 	}
 }
@@ -2363,7 +2366,7 @@ extern s_hs_builtin_signature const g_hs_object_prevent_death_signature =
 };
 
 // @retail 0x2a2010
-void __stdcall hs_object_is_at_floor(short function_index, long thread_index, bool initialize)
+void __stdcall hs_object_is_at_vitality_floor(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
@@ -2378,7 +2381,7 @@ void __stdcall hs_object_is_at_floor(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_vitality_floor_test_signature =
 {
-	_hs_type_boolean, 0, hs_object_is_at_floor, NULL, 1,
+	_hs_type_boolean, 0, hs_object_is_at_vitality_floor, NULL, 1,
 	{ _hs_type_object }
 };
 
@@ -2689,7 +2692,7 @@ void __stdcall hs_definition_predict_resources(short function_index, long thread
 		if (definition_index != NONE)
 			predicted_resources_request((s_predicted_resource_block const *)
 				&((s_object_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes)->preload_list,
-				_predicted_resources_textures_only_predicted);
+				_predicted_resources_prioritize_textures);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -2884,7 +2887,8 @@ extern s_hs_builtin_signature const g_hs_set_region_state_signature =
 	{ _hs_type_object, _hs_type_string_id, _hs_type_model_state }
 };
 
-/* [112, 113] These tests use an angle in degrees and succeed if any listed unit faces the object or flag. */
+/* [112, 113] Report true if any listed unit faces the object or flag within the given angle.
+   The angle is in degrees. Both tests ignore obstacles. */
 // @retail 0x2a2760
 void __stdcall hs_units_can_see_object(short function_index, long thread_index, bool initialize)
 {
@@ -3066,7 +3070,8 @@ extern s_hs_builtin_signature const g_hs_bitmap_resources_signature =
 	{ _hs_type_bitmap }
 };
 
-/* [123] Returns the current game engine's list of objective objects. */
+/* [123] Builds a new list of registered objective objects for the script.
+   Without a game engine the list stays empty. */
 // @retail 0x2a29b0
 void __stdcall hs_evaluate_objective_list(short function_index, long thread_index, bool initialize)
 {
@@ -5563,7 +5568,7 @@ extern s_hs_builtin_signature const g_hs_ai_prevent_death_signature =
 };
 
 // @retail 0x2a5120
-void __stdcall hs_ai_is_at_floor(short function_index, long thread_index, bool initialize)
+void __stdcall hs_ai_is_at_vitality_floor(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
@@ -5578,7 +5583,7 @@ void __stdcall hs_ai_is_at_floor(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_ai_vitality_floor_signature =
 {
-	_hs_type_boolean, 0, hs_ai_is_at_floor, NULL, 1,
+	_hs_type_boolean, 0, hs_ai_is_at_vitality_floor, NULL, 1,
 	{ _hs_type_ai }
 };
 
@@ -6714,7 +6719,7 @@ extern s_hs_builtin_signature const g_hs_ai_load_vehicle_signature =
 	{ _hs_type_ai, _hs_type_unit }
 };
 
-/* [347] Returns the number of actors sent to board vehicles from any selected squad. */
+/* [347] Assigns seats in the selected squads' vehicles and tells the script how many boarding orders succeeded. */
 // @retail 0x2a6000
 void __stdcall hs_ai_board_squad_vehicles(short function_index, long thread_index, bool initialize)
 {
@@ -6955,7 +6960,8 @@ extern s_hs_builtin_signature const g_hs_flock_delete_signature =
 	{ _hs_type_string_id }
 };
 
-/* [358] Returns whether the actor's unit accepts the request to take cover. */
+/* [358] Asks a peeking unit to take cover and tells the script whether it accepted.
+   The selection must name one actor. */
 // @retail 0x2a6390
 void __stdcall hs_ai_request_cover(short function_index, long thread_index, bool initialize)
 {
@@ -7930,7 +7936,9 @@ extern s_hs_builtin_signature const g_hs_command_move_heading_signature =
 	{ _hs_type_real, _hs_type_real, _hs_type_real }
 };
 
-/* [402] Converts the wait in seconds to game ticks before suspending the thread. */
+/* [402] Makes the current actor's command script wait for the given number of seconds.
+   The command rounds the duration to game ticks before suspending the thread.
+   A negative tick count never expires. */
 // @retail 0x2a7690
 void __stdcall hs_command_wait(short function_index, long thread_index, bool initialize)
 {
@@ -8032,7 +8040,9 @@ extern s_hs_builtin_signature const g_hs_command_set_speed_signature =
 	{ _hs_type_real }
 };
 
-/* [407] The actor receives a grenade before trying to throw it toward the script point. */
+/* [407] Orders the actor to throw a grenade toward a script point.
+   The actor receives a grenade before trying the throw.
+   The second argument selects a throw setting from 0 through 2. Other values select 0. */
 // @retail 0x2a7850
 void __stdcall hs_command_throw_grenade(short function_index, long thread_index, bool initialize)
 {
@@ -10199,7 +10209,8 @@ extern s_hs_builtin_signature const g_hs_load_named_core_signature =
 	{ _hs_type_string }
 };
 
-/* [585] Runs the full checkpoint safety check, including the cooldown and player state. */
+/* [585] Reports true if it is safe to save a checkpoint.
+   The full safety check includes the cooldown and player state. */
 // @retail 0x2a9bb0
 void __stdcall hs_checkpoint_can_save(short function_index, long thread_index, bool initialize)
 {
@@ -11567,7 +11578,8 @@ void __stdcall hs_hud_timer_remaining(short function_index, long thread_index, b
 	script_value result = { 0 };
 	s_hud_state *hud = g_hud_state;
 	short ticks = 0;
-	// While paused, timer_ticks already holds the remaining time.
+	// While paused, timer_ticks already holds the remaining time. For a running timer,
+	// the helper takes the original pointer into s_hud_state at timer_start_time.
 	if (hud->is_timer_enabled)
 	{
 		ticks = hud->timer_ticks;
@@ -12157,7 +12169,8 @@ extern s_hs_builtin_signature const g_hs_object_list_children_signature =
 	{ _hs_type_object, _hs_type_object_definition }
 };
 
-/* Setting a value also activates the interpolator. A missing name gives NONE. */
+/* Sets the named interpolator's value, activates it and returns its index.
+   A missing name gives NONE. */
 inline long interpolator_set(long name, real value)
 {
 	long index = NONE;
@@ -12819,7 +12832,9 @@ extern s_hs_builtin_signature const g_hs_sound_reload_effects_signature =
 	_hs_type_void, 0, hs_sound_reload_effects, NULL, 0
 };
 
-// [880] Saves during a cutscene without restoring player vitality. Outside a cutscene it forces a save with healing.
+// [880] Requests a checkpoint that can proceed during a cutscene.
+// During a cutscene the save leaves player vitality unchanged.
+// Outside a cutscene the request forces a save with healing. A revert cancels the request.
 // @retail 0x2ac3a0
 void __stdcall hs_checkpoint_request_during_cutscene(short function_index, long thread_index, bool initialize)
 {
@@ -13298,8 +13313,8 @@ extern s_hs_builtin_signature const g_hs_local_player_damage_signature =
 	{ _hs_type_damage }
 };
 
-/* [242] Searches all four weapon slots for the definition,
-   including weapons the unit is carrying in reserve. */
+/* [242] Reports true if the unit carries a weapon of the given definition.
+   The search covers all four weapon slots, including weapons held in reserve. */
 // @retail 0x2a4380
 void __stdcall hs_unit_has_weapon_in_inventory(short function_index, long thread_index, bool initialize)
 {

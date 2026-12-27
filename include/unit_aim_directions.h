@@ -1,4 +1,4 @@
-/* The direction that a unit's aim gets at the limit of its turn, for the PC version. */
+/* Rebuilds a unit's aim or look direction in world coordinates after the PC version clamps its yaw and pitch. */
 
 #ifndef UNIT_AIM_DIRECTIONS_H
 #define UNIT_AIM_DIRECTIONS_H

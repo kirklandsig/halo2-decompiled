@@ -49,7 +49,7 @@ enum
 enum
 {
 	k_channel_is_paused_flag = 1,
-	k_channel_is_ending_flag = 2,  /* the next tick reaches the end, or set_frame_last ended the clip */
+	k_channel_is_ending_flag = 2,  /* the next playback step reaches the end, or set_frame_last ended the clip */
 	k_channel_has_looped_flag = 4,  /* on the last advance */
 	_channel_has_ended_bit = 3,
 	k_channel_has_ended_flag = 1 << _channel_has_ended_bit,
@@ -120,18 +120,20 @@ public:
 
 	/* Seek from the first frame (0) to the last (1), clamping at either end without reporting events. */
 	void set_frame_ratio(real ratio);
-	/* Clear both event masks. Count down the delay or advance one tick if playing and neither paused nor ended. */
+	/* Run one tick of playback. Clear both event masks, then count down any start delay.
+	   Otherwise advance the channel if it is playing and neither paused nor ended. */
 	void update(s_animation_state *state, animation_event_callback callback, long user);
 	/* Seek as in set_frame_ratio, ending the delay and reporting events crossed along the way. */
 	void set_frame_ratio_and_advance(real ratio, s_animation_state *state,
 		animation_event_callback callback, long user);
 
-	/* Progress through the clip from 0 to 1, or zero without a clip. Divides by the full frame count,
-	   so the last whole frame falls short of 1. */
+	/* Return the current position as a fraction of the clip from 0 to 1, or zero without a clip.
+	   The divisor is the full frame count, so the last whole frame falls short of 1. */
 	real get_frame_ratio() const;
-	/* Seconds at rate 1, or zero without a clip. */
+	/* Return the duration of the clip in seconds at rate 1, or zero without a clip. */
 	__declspec(noinline) real get_duration() const;
-	/* Seconds to the first primary event from the start of the clip, or -1 if absent. */
+	/* Return the time of the first primary event in seconds from the start of the clip,
+	   or -1 if there is no such event. */
 	real get_event_time() const;
 	/* allows_blend_in returns true if the pose can blend into this clip.
 	   allows_transition_offset returns true if the root can move toward the next clip's

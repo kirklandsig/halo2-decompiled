@@ -11,8 +11,9 @@ union vector3f;
 /* Aim the barrel at the target and return true if the actor has weapon settings and the barrel index is valid.
    Missing settings or an invalid index give false. A barrel without a projectile aims straight ahead
    toward the target. A barrel with a projectile reports success even if the solver falls back to the
-   minimum-speed arc. For a falling projectile, scale flight time by range. For other shots on foot,
-   aim from the actor's position at muzzle height. Flight time is in seconds and speed in world units per second. */
+   minimum-speed arc. For a falling projectile, range sets the requested flight time scale.
+   The solver can use it to lower the launch speed. For other shots on foot, aim from the
+   actor's position at muzzle height. Flight time is in seconds and speed in world units per second. */
 bool __fastcall actor_aim_weapon_barrel(
 	long actor_index, long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
 	bool high_arc, vector3f *direction, real *flight_time_out, real *distance_out,

@@ -35,7 +35,7 @@ struct s_sound_companion_event_group;
 
 // An effect that plays extra sounds and loops, its companions. The controller keeps them in step. A standalone
 // effect carries a scale in place of a sound index. An unmanaged effect no longer asks the original source for
-// updates. A stopped effect has sent its end requests.
+// updates. The effect is marked stopped before its end entries play.
 struct s_sound_effect
 {
 	short salt;
@@ -77,9 +77,10 @@ CHECK_SIZE(s_sound_effect, 0x14);
 CHECK_OFFSET(s_sound_effect, flags, 4);
 CHECK_OFFSET(s_sound_effect, scale, 0xc);
 
-/* Start the first companion group of a platform playback handle without a parent sound or position.
-   Its entries inherit scale and sound_flags. Return the effect index, or NONE if the first group
-   is missing or empty or the effect pool is full. */
+/* Start the first companion group without a parent sound or position.
+   The playback handle must work without a sound tag. A handle that selects a sound's own settings
+   requires that tag. The entries inherit scale and sound_flags. Return the effect index, or NONE
+   if the first group is missing or empty or the effect pool is full. */
 long __fastcall sound_effect_start_standalone(long platform_playback, real scale, short sound_flags);
 
 /* Starts the end sounds and sends the final requests to companion loops.

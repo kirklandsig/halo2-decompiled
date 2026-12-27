@@ -252,7 +252,8 @@ void level_wind_initialize_noise(void)
 					real first_difference = p1->n[i];
 					real first_value = p0->n[i];
 
-					/* Convert the four samples to forward differences. */
+					/* Form the forward differences. Subtract neighboring samples, then neighboring
+					   differences. Repeat once more to get the third difference. */
 					third_difference -= second_difference;
 					second_difference -= first_difference;
 					first_difference -= first_value;
@@ -309,7 +310,9 @@ void level_wind_sample_noise(vector3f *out, real const *position, real scale, re
 	out->k *= scale;
 }
 
-// Evaluate a cubic through four equally spaced samples using forward differences.
+// Writes the point at parameter on the cubic through p0, p1, p2 and p3.
+// The first sample is at start. Each successive sample is step farther along.
+// Repeated subtraction of neighboring values gives the three forward differences.
 // @retail 0x212100
 void point3d_interpolate_cubic(point3f *out, point3f const *p0, point3f const *p1, point3f const *p2, point3f const *p3, real start, real step, real parameter)
 {

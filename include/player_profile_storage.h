@@ -55,7 +55,7 @@ struct s_player_profile
 			byte unknown0e8[0xec - 0xe8];
 			/* Furthest campaign map ID at each difficulty, NONE in a new saved profile. */
 			long furthest_levels[k_game_difficulty_count];
-			dword type_flags;        /* k_profile_invert_look_flag reverses vertical look. */
+			dword controller_flags;        /* k_profile_invert_look_flag reverses vertical look. */
 			byte button_layout;
 			byte thumbstick_layout;
 			byte look_sensitivity;  /* 1 to 10, 3 by default. */
@@ -69,14 +69,14 @@ struct s_player_profile
 			dword hint_progress[k_hint_progress_word_count];
 			byte voice_settings[0x150 - 0x148];  /* Voice mask followed by voice_output. */
 			bool appear_offline;
-			byte subtitles;           /* 0 to 2. A larger value becomes 0 on load. */
+			byte subtitles;           /* 0 uses the default, 1 turns subtitles on and 2 turns them off. A larger value becomes 0 on load. */
 			byte unknown152[k_saved_profile_size - 0x152];
 		};
 	};
 };
 CHECK_OFFSET(s_player_profile, name, 0x8);
 CHECK_OFFSET(s_player_profile, furthest_levels, 0xec);
-CHECK_OFFSET(s_player_profile, type_flags, 0xfc);
+CHECK_OFFSET(s_player_profile, controller_flags, 0xfc);
 CHECK_OFFSET(s_player_profile, appearance, 0x118);
 CHECK_OFFSET(s_player_profile, hint_progress, 0x128);
 CHECK_OFFSET(s_player_profile, subtitles, 0x151);

@@ -131,8 +131,9 @@ void c_object_type_definition::write_creation_data(long data_size, s_entity_info
 	bitstream_write_buffer(stream, &info->variant_name, k_model_variant_name_bits);
 }
 
-// Reads the creation data and returns true if the shared fields are valid and the stream
-// contains all 32 bits of the model variant name.
+// Reads the creation data and returns true if the definition is known, any map item is in
+// the scenario list and the stream holds all the data, including the 32-bit model variant name.
+// The placement index is unchecked.
 // @retail 0xa0a60
 bool c_object_type_definition::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {

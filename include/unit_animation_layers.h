@@ -1,6 +1,7 @@
 /* A unit blends lip movements from its speech and fades between 13 named poses. The first is the sound layer
    (s_unit_animation_periodic_layer), the second the channel blend. Three more functions reset the overlays
-   that play on top of the base animation, name the base animation and tell whether an overlay plays. */
+   that play on top of the base animation, name the base animation and tell whether the action or offhand
+   overlay is playing. */
 
 #ifndef UNIT_ANIMATION_LAYERS_H
 #define UNIT_ANIMATION_LAYERS_H

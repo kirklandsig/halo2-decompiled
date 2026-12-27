@@ -92,7 +92,7 @@ struct s_bsp_trace_context
 	short breakable_surface_count;
 	dword const *breakable_surface_mask;
 	point3f const *origin;
-	vector3f const *direction;
+	vector3f const *segment_offset; /* From origin to the endpoint at fraction 1. */
 	s_bsp_trace_result *hit_output;
 	long previous_leaf_index; /* NONE initially or in solid space */
 	byte previous_leaf_state;
@@ -125,7 +125,8 @@ short __fastcall collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long sur
 bool __stdcall collision_bsp_trace_node(
 	s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction);
 
-/* Returns true if the segment hits an accepted surface and records the first such hit in result.
+/* Returns true if the segment hits an accepted surface before maximum_fraction.
+   Records the first such hit in result. A crossing exactly at the limit does not count.
    The result identifies the leaf, surface, plane and material. The hit point is segment_start
    plus result->fraction times segment_offset. The trace lists leaves even on a miss.
    test_flags uses the low bits described in s_bsp_trace_context.

@@ -72,7 +72,8 @@ void *actor_get_style(long actor_index)
 	return result;
 }
 
-// Returns the default index of the actor's style, or zero if it has none.
+// Returns the style's zero-based default choice for character settings.
+// Returns zero if the actor has no style.
 // @retail 0x272ab0
 short actor_get_style_default_index(long actor_index)
 {

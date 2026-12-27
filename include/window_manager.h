@@ -1,6 +1,8 @@
 /* The window manager opens and draws menu screens, routes controller input and keeps the player's
    selections and edits as the player moves between screens. Every screen opens in a window of a channel
-   (e_window_channel in screen_widgets.h), and a function that takes channel and index means one such window. */
+   (e_window_channel in screen_widgets.h), and a function that takes channel and index means one such window.
+   window_manager_update advances the menus once per frame. The profile and variant functions
+   handle storage space, saving and deletion. */
 
 #ifndef WINDOW_MANAGER_H
 #define WINDOW_MANAGER_H
@@ -72,9 +74,9 @@ c_ui_widget *__fastcall window_manager_get_focused_widget(long channel, long ind
    The submenu and keyboard channels require a current screen. Plays the back sound even on other channels. */
 void __fastcall window_manager_go_back(long channel, long index);
 
-/* Goes back to screen_id if the menu history contains it. Only then does it return true and play the back
-   sound. A submenu or keyboard requires a current screen. It starts closing that screen and returns false
-   regardless of the ID. */
+/* Returns true if the menu finds screen_id in its history and goes back to it. Only then does it play
+   the back sound. A submenu or keyboard requires a current screen. It starts closing that screen and
+   returns false regardless of the ID. */
 bool __fastcall window_manager_return_to_screen(long channel, long index, long screen_id);
 
 /* Tells whether the current interface has a definition for a screen ID. */
@@ -150,10 +152,10 @@ void __fastcall window_manager_sign_out();
 void __fastcall online_task_screen_open(
 	long controller_index, long task_index, long poll_task, long cancelled, long callback_argument);
 
-/* Copies the selection or clears it for a null request. Unless clan is _target_player_clan_keep,
-   drops the previous lookups and results. A new lookup requires a valid user or friend ID
-   and a signed-in controller. Neither may be a guest. */
-void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan);
+/* Copies the selection or clears it for a null request. clan_lookup_action selects an e_target_player_clan
+   action. Only _target_player_clan_keep preserves the previous lookups and results.
+   A new lookup requires a valid user or friend ID and a signed-in controller. Neither may be a guest. */
+void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan_lookup_action);
 
 /* Stops tracking the lobby, closes every window and releases the interface memory pool. */
 void window_manager_dispose(void);
@@ -179,8 +181,9 @@ void __fastcall window_manager_release_previous_screens(void);
 /* Clears focus for null or sets it to a screen or a widget in the current or queued screen. */
 void __fastcall window_manager_set_focused_widget(long channel, long index, c_ui_widget *widget);
 
-/* Tells whether the menus accept this controller's input now. Checks the frontmost window ready for input
-   in the controller's own slot and, if that does not accept it, in the shared slot. */
+/* Tells whether the menus accept this controller's input now. A window is ready when its current
+   screen has focus and is neither opening nor closing. Checks the frontmost ready window in the
+   controller's own slot and, if that does not accept the input, in the shared slot. */
 bool __stdcall window_manager_can_accept_input(long controller_index);
 
 /* Tells whether a focused widget requires this controller to stay connected. Uses the same search as

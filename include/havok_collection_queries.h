@@ -42,8 +42,9 @@ void __cdecl havok_collection_query_penetrations(
 	s_havok_collection_query_side const *collection_body, s_havok_collection_query_side const *other_body,
 	s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
 
-/* Reports pairs in the caller's order. The temporary collector ignores the caller's early_out,
-   so the query continues through all accepted children. */
+/* Reports overlapping pairs in the caller's order when the collection comes second.
+   The temporary collector ignores the caller's early_out, so the query continues
+   through all accepted children. */
 void __cdecl havok_collection_query_penetrations_swapped(
 	s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body,
 	s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);

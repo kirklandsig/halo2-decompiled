@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-/* Decides how an object is drawn in the current view: its detail level, and the overlay effects for shields,
-   camouflage and object functions. A batch groups the models to draw together, such as the
+/* Chooses an object's detail level and overlay effects for the current view. Shields and camouflage
+   can supply overlays. A model can also name an object function, a value that sets the strength
+   of another overlay when positive. A batch groups the models to draw together, such as the
    first-person arms and weapons. */
 #include "object_kinds.h"
 #include "model_tag.h"

@@ -100,8 +100,9 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	list->fill_fraction = 1.0f;
 	list->count = 1;
 	list->items[0].kind = k_player_marker_icon;
-	list->items[0].primary_color = *(s_color_bits *)g_color_rgb_black;
-	list->items[0].secondary_color = *(s_color_bits *)g_color_rgb_black;
+	// The shared black and white colors are declared as points with one coordinate per channel.
+	list->items[0].primary_color.rgb = *(color3f *)g_color_rgb_black;
+	list->items[0].secondary_color.rgb = *(color3f *)g_color_rgb_black;
 	list->items[0].timer_fraction = 0.0f;
 	list->items[0].player_index = player_index;
 
@@ -116,7 +117,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 
 		// The viewer's model selects the HUD style, even when looking at another player.
 		// This lookup stays inline to match the original code. The marker copies the three RGB words together.
-		s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_default].rgb;
+		color3f *color = &g_hud_marker_style_colors[_hud_marker_style_default].rgb;
 		if (g_render_view_storage.view_context.local_user != NONE)
 		{
 			long local_player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
@@ -127,16 +128,16 @@ bool player_marker_build(long player_index, s_marker_list *list)
 
 				if (local_player->settings.representation_byte == k_first_alternate_style_model ||
 					local_player->settings.representation_byte == k_second_alternate_style_model)
-					color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
+					color = &g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
 			}
 		}
-		list->primary_color = *color;
+		list->primary_color.rgb = *color;
 
 		// Speech overrides the border color. Only activity keeps the pointer visible at the screen edge.
 		if (game_voice_is_active() && voice_player_is_speaking(absolute_index))
 		{
 			list->has_border = true;
-			list->secondary_color = *(s_color_bits *)g_color_rgb_white;
+			list->secondary_color.rgb = *(color3f *)g_color_rgb_white;
 		}
 		else
 		{
@@ -147,27 +148,27 @@ bool player_marker_build(long player_index, s_marker_list *list)
 				break;
 			case k_marker_activity_firing:
 				list->has_border = true;
-				list->secondary_color = *(s_color_bits *)g_color_rgb_yellow;
+				list->secondary_color.rgb = *g_color_rgb_yellow;
 				break;
 			case k_marker_activity_white:
 				list->has_border = true;
-				list->secondary_color = *(s_color_bits *)g_color_rgb_white;
+				list->secondary_color.rgb = *(color3f *)g_color_rgb_white;
 				break;
 			case k_marker_activity_damaged:
 				list->has_border = true;
-				list->secondary_color = *(s_color_bits *)g_color_rgb_red;
+				list->secondary_color.rgb = *g_color_rgb_red;
 				break;
 			case k_marker_activity_lean_right:
 				list->has_border = true;
-				list->secondary_color = *(s_color_bits *)g_color_rgb_blue;
+				list->secondary_color.rgb = *g_color_rgb_blue;
 				break;
 			case k_marker_activity_lean_left:
 				list->has_border = true;
-				list->secondary_color = *(s_color_bits *)g_color_rgb_gray;
+				list->secondary_color.rgb = *g_color_rgb_gray;
 				break;
 			default:
 				list->has_border = true;
-				list->secondary_color = *(s_color_bits *)g_color_rgb_red;
+				list->secondary_color.rgb = *g_color_rgb_red;
 				break;
 			}
 		}
@@ -176,13 +177,13 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	{
 		// The red fill shows how much of the respawn delay has elapsed.
 		list->position = info->death_position;
-		list->primary_color = *(s_color_bits *)g_color_rgb_red;
-		list->secondary_color = *(s_color_bits *)g_color_rgb_red;
+		list->primary_color.rgb = *g_color_rgb_red;
+		list->secondary_color.rgb = *g_color_rgb_red;
 		list->fill_fraction = 1.0f - (real)(short)info->death_marker_remaining_ticks /
 			(real)(short)info->death_marker_duration_ticks;
 		list->items[0].kind = k_death_marker_icon;
-		list->items[0].primary_color = *(s_color_bits *)g_color_rgb_red;
-		list->items[0].secondary_color = *(s_color_bits *)g_color_rgb_red;
+		list->items[0].primary_color.rgb = *g_color_rgb_red;
+		list->items[0].secondary_color.rgb = *g_color_rgb_red;
 	}
 	else
 	{

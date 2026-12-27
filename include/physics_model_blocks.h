@@ -91,9 +91,10 @@ struct s_physics_model_region
 CHECK_SIZE(s_physics_model_region, 0xc);
 CHECK_OFFSET(s_physics_model_region, permutations, 8);
 
-/* The loaded physics model: its bodies, the links and joints between them and the shapes, one block for each
-   kind. Insertion scales the strict and relaxed distance and angle limits
-   for putting a body to sleep. Each entry links two nodes or a node and the world.
+/* The loaded physics model holds bodies, links, joints and a block for each kind of shape.
+   When a body enters the physics world, the two sleep scales adjust the strict and relaxed
+   limits on distance and angle. These limits help decide when the body moves little enough
+   to stop simulating its motion. Each entry links two nodes or a node and the world.
    A link can hold bodies together even with no joints. */
 struct s_shape_block_table
 {

@@ -89,6 +89,9 @@ enum { k_weapon_aim_offset_count = 3 };
 // A positive accumulator_scale multiplies this barrel's contribution to the HUD cycle shared by both barrels.
 // A nonzero firing_permutation_threshold sets the firing level above which the model takes on its firing
 // appearance. The model changes back when the level falls below the threshold.
+// A positive shot_output_setting raises the model's shot_output to 1 at each accepted shot.
+// A positive shot_pulse_setting does the same for shot_pulse, but pulses_on_chambering moves
+// that pulse to the chambering animation. Each input then falls at its own rate.
 struct s_weapon_barrel_definition
 {
 	union

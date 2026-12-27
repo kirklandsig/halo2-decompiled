@@ -84,34 +84,34 @@ CHECK_OFFSET(c_havok_transform_filter_view, child_agent, 0xc);
 // Each query reloads the placement pointer after copying both centers to match the original's code.
 // @retail 0x2ecc80
 void c_havok_transform_agent_view::havok_transform_agent_collect_contacts(
-	s_havok_transform_query_side const *description, long other_body, long input, long hits)
+	s_havok_transform_query_side const *transform_body, long other_body, long input, long hits)
 {
-	s_havok_transform_shape const *shape = description->shape;
+	s_havok_transform_shape const *shape = transform_body->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_position = description->placement->previous_position;
-	placement.current_position = description->placement->current_position;
+	placement.previous_position = transform_body->placement->previous_position;
+	placement.current_position = transform_body->placement->current_position;
 	placement.transform.compose(
-		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
+		&(*(s_havok_transform_side_placement const *const volatile *)&transform_body->placement)->transform,
 		&shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
-	s_havok_transform_query_side child(description, &placement, shape);
+	s_havok_transform_query_side child(transform_body, &placement, shape);
 	target->process_contacts(&child, other_body, input, hits);
 }
 
 // Sweeps the child and sends initial contacts to start_collector when supplied.
 // @retail 0x2ecd00
 void c_havok_transform_agent_view::havok_transform_agent_linear_cast(
-	s_havok_transform_query_side const *description, long other_body, long input, long cast_collector, long start_collector)
+	s_havok_transform_query_side const *transform_body, long other_body, long input, long cast_collector, long start_collector)
 {
-	s_havok_transform_shape const *shape = description->shape;
+	s_havok_transform_shape const *shape = transform_body->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_position = description->placement->previous_position;
-	placement.current_position = description->placement->current_position;
+	placement.previous_position = transform_body->placement->previous_position;
+	placement.current_position = transform_body->placement->current_position;
 	placement.transform.compose(
-		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
+		&(*(s_havok_transform_side_placement const *const volatile *)&transform_body->placement)->transform,
 		&shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
-	s_havok_transform_query_side child(description, &placement, shape);
+	s_havok_transform_query_side child(transform_body, &placement, shape);
 	target->linear_cast(&child, other_body, input, cast_collector, start_collector);
 }
 

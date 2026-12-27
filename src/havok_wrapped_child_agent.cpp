@@ -3,7 +3,8 @@
 // Start at havok_wrapped_child_agent_register at the end. It selects the functions for each body order.
 // An agent handles collision tests for a pair of shapes. The wrapper's agent keeps the child's agent
 // for later tests. A single query asks the dispatcher to select a test from the two shape types.
-// If the wrapper comes second, the query swaps the bodies and reports hits in the caller's order.
+// If only the second body is a wrapper, the query swaps the bodies and reports hits in the caller's order.
+// If both bodies are wrappers, the last registration makes the query unwrap the first body first.
 
 #include "havok_shape_type_names.h"
 #include "havok_wrapper_agents.h"

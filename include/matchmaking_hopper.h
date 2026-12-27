@@ -184,13 +184,15 @@ byte __fastcall matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper);
    They share one copy of this code in the original. */
 byte __fastcall matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper);
 
-/* Fill all 16 entries. Within the allowed counts each open slot adds an equal share of longest_delay
-   in milliseconds. Outside those counts the entry is k_matchmaking_hopper_no_start. */
+/* Builds the start delay table by player count for a game without teams. It fills all 16 entries.
+   Within the allowed counts each open slot adds an equal share of longest_delay in milliseconds.
+   Outside those counts the entry is k_matchmaking_hopper_no_start. */
 void __fastcall matchmaking_hopper_build_player_start_delays(
 	long longest_delay, long minimum_count, long maximum_count, long *start_delays);
 
-/* Fill the same table using team size limits and longest_delay in milliseconds. Round the average
-   team size down so six and seven players on two teams wait equally long if both counts are allowed. */
+/* Builds the start delay table by player count for a game with teams. It uses the team size limits
+   and longest_delay in milliseconds. It rounds the average team size down, so six and seven players
+   on two teams wait equally long if both counts are allowed. */
 void __fastcall matchmaking_hopper_build_team_start_delays(
 	long *start_delays, long team_count, long maximum_size, long minimum_size, long longest_delay);
 

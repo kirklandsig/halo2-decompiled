@@ -14,7 +14,8 @@
    auxiliary read leaves it at _saved_game_error_failed.
    The worker watches for cancellation. The menu watches progress instead, through the volatile field in
    s_saved_game_file_task_view. A background save from the menu uses s_storage_request, which starts with the
-   fields of a task and has its own copy of the data. */
+   fields of a task. The request holds its own copy of a profile or variant. A background campaign save
+   keeps its checkpoint in a separate buffer borrowed from the texture cache. */
 struct s_saved_game_file_task
 {
 	volatile bool done;

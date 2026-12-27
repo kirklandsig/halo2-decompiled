@@ -47,7 +47,7 @@ static s_havok_tetrahedron_edge_layout const g_havok_tetrahedron_edges[k_havok_t
 // A missing edge or a walk that fails to close at the starting edge returns 2.
 // Failure leaves completed links in place and clears the horizon.
 // @retail 0x30ac50
-int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused, s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex)
+int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused_horizon_edge_count, s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex)
 {
 	int result = _havok_hull_result_ok;
 	s_havok_hull_half_edge *edge = horizon;

@@ -300,7 +300,8 @@ public:
 	/* Finish pending merges and remove volumes and bodies before notifying destruction listeners. */
 	virtual ~c_havok_world();
 
-	/* The type descriptor identifies the world and supplies its settings callbacks. */
+	/* Returns the type descriptor shared by all Havok worlds.
+	   It identifies the world type and supplies its settings callbacks. */
 	virtual void *get_type_descriptor();
 
 	/* Insert a body, volume, constraint or action. A filter replaces the current one and refreshes pairs.

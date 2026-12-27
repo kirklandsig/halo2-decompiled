@@ -165,7 +165,8 @@ struct c_simulation_entity_database
 
 	/* Write the entity's creation and return true if every requested field allowed at creation is written
 	   successfully. The type and creation data come first. A partial initial update fails.
-	   Both writers leave reserved_bits for the rest of the packet and report the mask they wrote. */
+	   Both writers report the mask they wrote and pass reserved_bits to the state writer.
+	   The caller checks that the rest of the packet still has that much room. */
 	virtual bool write_creation(dword identifier, dword flags, long observers, s_bitstream *stream,
 		long reserved_bits, dword *written_mask);
 

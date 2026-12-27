@@ -36,8 +36,11 @@ struct s_node_matrix
 };
 CHECK_SIZE(s_node_matrix, 0x30);
 
-/* The base matrices precede the copies for individual regions. Each entry in region_matrix_ranges
-   gives the first matrix index and the count for one region. An omitted region gets (0, 0).
+/* The base matrices precede the copies for individual regions. Normally the base contains one matrix
+   per model node followed by the blends for this detail level. With k_render_model_has_region_nodes_flag,
+   only the first node matrix stays in the base. The renderer makes the region copies from the full set.
+   Each entry in region_matrix_ranges gives the first matrix index and the count for one region.
+   An omitted region gets (0, 0).
    A section without a node list starts at matrix 0 and uses its stated node count, or up to
    the first 40 model nodes if that count is zero. */
 struct s_render_model_matrix_set

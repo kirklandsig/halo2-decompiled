@@ -162,9 +162,10 @@ __forceinline void search_transform_points(c_query_transform const *transform, _
 	}
 }
 
-/* Reduces the features until normal gives a separating direction (return 0). Overlap and unhandled
-   pairs return 1. Each case is eight times the first vertex count plus the second vertex count.
-   The nesting and references match the original's code. */
+/* Reduces the two features and returns 0 for a separating direction or 1 for overlap or an
+   unhandled pair. On return 0, normal points from the first shape toward the second and need
+   not have unit length. Each case is eight times the first vertex count plus the second vertex
+   count. The nesting and references match the original's code. */
 __forceinline int search_reduce_features(s_havok_convex_search_features &features)
 {
 	// The reducer views the same vertex arrays as segments or triangles according to their counts.
@@ -236,10 +237,12 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				features.normal = search_negate(features.normal);
 			break;
 		}
-		/* Reduce the second shape against a single point, one dimension at a time: a tetrahedron to a face, a
-		   triangle to an edge or a corner, an edge to an endpoint. Each case goes on into the next. The last
-		   vertex moves into the place of a discarded one, in b and in source_b, which holds the same vertices
-		   in the second shape's own frame. */
+		/* Reduce the second shape against a single point. A tetrahedron can shrink to a face,
+		   a triangle to an edge or a corner, and an edge to an endpoint. Fall through to test
+		   the smaller feature, or restart the switch after choosing between a corner and its edges.
+		   Stop when a feature supplies a separating direction or the tetrahedron encloses the point.
+		   The last vertex replaces a discarded one in both b and source_b. The latter holds the
+		   same vertices in the second shape's own frame. */
 		case _search_point_tetrahedron:
 		{
 			int index = havok_tetrahedron_select_separating_face(features.a, features.b, -1.0f);
@@ -251,6 +254,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 		}
 		case _search_point_triangle:
 		{
+			/* Both 1 here and -1 in the reversed case ask the triangle test to save the normal.
+			   If the projected point lies inside, the test orients the normal from a toward b. */
 			int inside = helper->havok_convex_test_triangle_edges(
 				features.a, (s_havok_oriented_triangle *)features.b, 1);
 			if (inside == k_triangle_all_edges_mask)
@@ -304,7 +309,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			__m128 end_dot = search_sum(_mm_mul_ps(end, direction));
 			__m128 start_dot = search_sum(_mm_mul_ps(start, direction));
 			int end_sign = _mm_movemask_ps(end_dot) & k_search_dot_lane_mask;
-			// Opposite signs put the point between the endpoints. Otherwise the nearer endpoint stays.
+			// Opposite signs put the point's projection between the endpoints.
+			// Otherwise the nearer endpoint stays.
 			if (end_sign != (_mm_movemask_ps(start_dot) & k_search_dot_lane_mask))
 			{
 				__m128 across = search_cross(end, start);
@@ -324,8 +330,9 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			}
 			break;
 		}
-		/* Reduce the first shape against a point on the second shape. Reverse the orientation signs
-		   and the cross product order so the normal still points from the first shape toward the second.
+		/* Reduce the first shape against a point on the second shape. Reverse the tetrahedron's
+		   orientation sign and the order of the final cross product in the edge test. The triangle
+		   test still orients its normal from the first shape toward the second.
 		   If two edges face the point, test both at their common corner and repeat the search with
 		   the surviving vertices. If only one edge faces the point, drop its opposite corner and
 		   continue into the edge test below. */
@@ -339,6 +346,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 		}
 		case _search_triangle_point:
 		{
+			// Both 1 and -1 enable orientation. For an inside point the sign bit of the normal's
+			// dot product with b[0] - a[0] decides whether the normal flips.
 			int inside = helper->havok_convex_test_triangle_edges(
 				features.b, (s_havok_oriented_triangle *)features.a, -1);
 			if (inside == k_triangle_all_edges_mask)

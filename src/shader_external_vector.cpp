@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* A shader pass can take colors and directions from the camera, fog, lights, the current object
    or a HUD widget. Biped transparency repeats one value across all three components.
-   shader_external_vector_get reads one of these inputs. shader_inputs_refresh in shader_pass_parameters.cpp calls it
-   for each vector that is out of date. */
+   shader_external_vector_get reads one of these inputs. shader_inputs_refresh in shader_pass_parameters.cpp
+   calls it for each vector that the pass uses and that is out of date. */
 
 #include "view_context_storage.h"
 #include "interface_draw_inputs.h"

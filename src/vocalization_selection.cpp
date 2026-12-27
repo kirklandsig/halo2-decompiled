@@ -74,7 +74,8 @@ enum
 {
 	k_rule_know_target = 1, // the speaker's actor must know of the event's target
 	k_rule_know_source = 2,
-	k_rule_require_friendly_or_grouped_bit = 2, // a bit number, mask 4: on the player's side or not alone
+	k_rule_require_friendly_or_grouped_bit = 2, // Bit 2 (mask 4) requires a speaker who is not hostile to the
+	                                          // player's team or has another actor in its clump.
 	k_rule_target_is_current = 8, // the speaker's actor must be targeting the event's target
 	k_rule_source_is_current = 0x10,
 	k_rule_enemy_requires_player_source = 0x20, // an enemy speaks only if a player is the source
@@ -488,7 +489,8 @@ bool vocalization_queue_insert(s_vocalization_queue *owner, long node_index)
 			record->next = next;
 			owner->count++;
 
-			// The first displaced line still uses its old predecessor for the reply check.
+			// Check replies against the line before the insertion point until a displaced line survives.
+			// Each surviving line then becomes the predecessor for the next check.
 			if (next != NONE)
 			{
 				s_vocalization_record *last = vocalization_record_get(node_index);
@@ -1785,7 +1787,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 					source_type = actor_get(actor_index)->behavior_class;
 			}
 		}
-		// Dialogue rules distinguish broken alliances from ordinary hostility.
+		// Dialogue rules distinguish allies who have turned hostile from other enemies.
 		if (source_team == NONE && target_team == NONE)
 			relation = _vocalization_no_teams;
 		else if (source_team != NONE && source_team == target_team)
@@ -1825,7 +1827,7 @@ void vocalization_on_dialogue_stop(long speaker_index, long record_index)
 		short side = (short)ai_team_get_side((short)team);
 		long absolute_index = record_index & k_record_pool_index_mask;
 		// The queue and the record are addressed by bytes, with two hints that their pointers are set, to match the
-		// original's code.
+		// original's code. The last argument to vocalization_notify_listeners is &record->context.
 		s_record_pool *pool = g_vocalization_records;
 		__assume(pool != NULL);
 		s_vocalization_queue *queue = (s_vocalization_queue *)((byte *)g_vocalization_queues + side * (int)sizeof(s_vocalization_queue));

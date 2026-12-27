@@ -194,8 +194,8 @@ enum
 #define k_team_text_saturation 0.20833333f
 #define k_team_text_brightness 0.7916667f
 
-/* The rows in use of g_postgame_players and of g_postgame_teams. Joining a player outside the session sets
-   both to 0. */
+/* Counts the rows in use in g_postgame_players and g_postgame_teams. Outside a game, joining a player
+   outside the current session sets both counts to 0. */
 long g_postgame_player_count;
 long g_postgame_team_count;
 
@@ -1120,12 +1120,12 @@ void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 // @retail 0x2342e9
 void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 {
-	c_ui_widget *header = item->find_child(_ui_widget_group, 0, false);
-	c_ui_widget *name = header->find_child(_ui_widget_label, 0, false);
-	c_ui_widget *standing_label = header->find_child(_ui_widget_label, 1, false);
-	c_ui_widget *score_label = header->find_child(_ui_widget_label, 4, false);
-	c_ui_widget *primary_label = header->find_child(_ui_widget_label, 2, false);
-	c_ui_widget *secondary_label = header->find_child(_ui_widget_label, 3, false);
+	c_ui_widget *row_group = item->find_child(_ui_widget_group, 0, false);
+	c_ui_widget *name = row_group->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *standing_label = row_group->find_child(_ui_widget_label, 1, false);
+	c_ui_widget *score_label = row_group->find_child(_ui_widget_label, 4, false);
+	c_ui_widget *primary_label = row_group->find_child(_ui_widget_label, 2, false);
+	c_ui_widget *secondary_label = row_group->find_child(_ui_widget_label, 3, false);
 
 	// Place and score already have their display text.
 	show_row(row, item);
@@ -1209,7 +1209,7 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 void c_postgame_combat_totals_list::fill_row(c_ui_widget *item, long row)
 {
 	word text[k_report_text_capacity];
-	c_ui_widget *header;
+	c_ui_widget *row_group;
 	c_ui_widget *name;
 	c_ui_widget *kills;
 	c_ui_widget *assists;
@@ -1217,12 +1217,12 @@ void c_postgame_combat_totals_list::fill_row(c_ui_widget *item, long row)
 	c_ui_widget *suicides;
 
 	text[0] = 0;
-	header = item->find_child(_ui_widget_group, 0, false);
-	name = header->find_child(_ui_widget_label, 0, false);
-	kills = header->find_child(_ui_widget_label, 1, false);
-	assists = header->find_child(_ui_widget_label, 2, false);
-	deaths = header->find_child(_ui_widget_label, 3, false);
-	suicides = header->find_child(_ui_widget_label, 4, false);
+	row_group = item->find_child(_ui_widget_group, 0, false);
+	name = row_group->find_child(_ui_widget_label, 0, false);
+	kills = row_group->find_child(_ui_widget_label, 1, false);
+	assists = row_group->find_child(_ui_widget_label, 2, false);
+	deaths = row_group->find_child(_ui_widget_label, 3, false);
+	suicides = row_group->find_child(_ui_widget_label, 4, false);
 	show_row(row, item);
 	if (name)
 	{
@@ -1256,17 +1256,17 @@ void c_postgame_combat_totals_list::fill_row(c_ui_widget *item, long row)
 void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 {
 	word text[k_report_text_capacity];
-	c_ui_widget *header;
+	c_ui_widget *row_group;
 	c_ui_widget *name;
 	c_ui_widget *killed;
 	c_ui_widget *killed_by;
 	long selected_player_row;
 
 	text[0] = 0;
-	header = item->find_child(_ui_widget_group, 0, false);
-	name = header->find_child(_ui_widget_label, 0, false);
-	killed = header->find_child(_ui_widget_label, 1, false);
-	killed_by = header->find_child(_ui_widget_label, 2, false);
+	row_group = item->find_child(_ui_widget_group, 0, false);
+	name = row_group->find_child(_ui_widget_label, 0, false);
+	killed = row_group->find_child(_ui_widget_label, 1, false);
+	killed_by = row_group->find_child(_ui_widget_label, 2, false);
 	if (get_focused_datum() != NONE)
 	{
 		selected_player_row = get_focused_datum() & k_record_pool_index_mask;
@@ -1297,10 +1297,10 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 // @retail 0x23482c
 void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 {
-	c_ui_widget *header = item->find_child(_ui_widget_group, 0, false);
-	c_ui_widget *name = header->find_child(_ui_widget_label, 0, false);
-	c_ui_widget *count_text = header->find_child(_ui_widget_label, 1, false);
-	c_ui_widget *medals_text = header->find_child(_ui_widget_label, 2, false);
+	c_ui_widget *row_group = item->find_child(_ui_widget_group, 0, false);
+	c_ui_widget *name = row_group->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *count_text = row_group->find_child(_ui_widget_label, 1, false);
+	c_ui_widget *medals_text = row_group->find_child(_ui_widget_label, 2, false);
 	word text[k_report_text_capacity];
 
 	show_row(row, item);
@@ -1389,12 +1389,12 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 	word percent_text[k_report_text_capacity];
 
 	text.text[0] = 0;
-	c_ui_widget *header = item->find_child(_ui_widget_group, 0, false);
-	c_ui_widget *name = header->find_child(_ui_widget_label, 0, false);
-	c_ui_widget *hits = header->find_child(_ui_widget_label, 1, false);
-	c_ui_widget *fired = header->find_child(_ui_widget_label, 2, false);
-	c_ui_widget *percent = header->find_child(_ui_widget_label, 3, false);
-	c_ui_widget *headshots = header->find_child(_ui_widget_label, 4, false);
+	c_ui_widget *row_group = item->find_child(_ui_widget_group, 0, false);
+	c_ui_widget *name = row_group->find_child(_ui_widget_label, 0, false);
+	c_ui_widget *hits = row_group->find_child(_ui_widget_label, 1, false);
+	c_ui_widget *fired = row_group->find_child(_ui_widget_label, 2, false);
+	c_ui_widget *percent = row_group->find_child(_ui_widget_label, 3, false);
+	c_ui_widget *headshots = row_group->find_child(_ui_widget_label, 4, false);
 	show_row(row, item);
 	if (name)
 	{

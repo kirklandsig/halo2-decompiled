@@ -473,9 +473,11 @@ real ray_get_sphere_entry(
 	}
 }
 
-// Tells whether point lies on the triangle vertex_a, vertex_b, vertex_c, within 0.01 of its plane, and gives
-// the weights of vertex_b (weight_b) and vertex_c (weight_c) for the point projected along the dominant axis
-// of the normal. Only a hit sets weight_b and weight_c.
+// Returns true if point is less than 0.01 from the triangle's plane and its projection passes the area
+// and edge tests. The projection drops the coordinate where the normal has its largest absolute component.
+// Twice the projected triangle's area must exceed 0.0001. The edge tests allow an error of 0.0001 in
+// twice the signed area formed by each edge and the projected point. A point just outside an edge can pass.
+// Only a hit sets weight_b and weight_c, the projected point's weights for vertex_b and vertex_c.
 // @retail 0x11e800
 bool point_is_on_triangle(
 	point3f const *point, point3f const *vertex_a, point3f const *vertex_b, point3f const *vertex_c,

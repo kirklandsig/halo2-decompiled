@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The impacts of a physics component: finding the one that a contact belongs to, and making room for a new
-   one. A component can have up to 15 impacts, and the whole game up to 32. */
+/* Matches contacts to the impacts that drive sounds and effects and makes room for new impacts.
+   A component can have up to 15 impacts, and the whole game up to 32. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,13 +12,14 @@
 #include "impacts.h"
 
 #define MAXIMUM_IMPACTS 0x20
-#define k_rigid_body_can_record_impacts_flag 1
 
+// Returns the impact in the pool slot named by the low bits of its index.
 static inline s_impact *havok_impact_get(long impact_index)
 {
 	return &((s_impact *)g_impacts->data)[impact_index & k_record_pool_index_mask];
 }
 
+// Returns the component's impact count, or zero if it has no list.
 static inline long havok_component_impact_count(s_havok_component const *component)
 {
 	return component->impact_list_index == NONE ? 0 : havok_impact_list_get(component->impact_list_index)->count;
@@ -49,16 +50,17 @@ long havok_component_impact_find(s_havok_component *component, s_impact_data con
 // exceeds the limit. If only the pool is full, only its last entry in priority order can be dropped
 // under the same condition.
 // @retail 0x1d5500
-bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared)
+bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real replacement_priority_threshold)
 {
-	// Priority starts as the squared distance to the nearest local camera. The impact update
-	// multiplies it by 1.5 for an impact with sounds or effects. A larger value makes it easier to drop.
-	// The threshold is the new impact's squared camera distance. Joint binding and
-	// impacts_assign_component_contacts multiply that distance squared by 1.1.
+	// Priority starts as the squared distance to the nearest local camera, capped at 25000000.
+	// With no local camera it starts at that limit. The impact update multiplies it by 1.5 for
+	// an impact with sounds or effects. A larger value makes the impact easier to drop.
+	// The new impact's squared camera distance supplies the replacement threshold. Joint binding
+	// and impacts_assign_component_contacts multiply that squared distance by 1.1.
 	long evict_slot_index = NONE;
 	bool has_room = false;
 
-	if (rigid_body_index == NONE || (component->rigid_bodies.data[rigid_body_index].flags & k_rigid_body_can_record_impacts_flag))
+	if (rigid_body_index == NONE || (component->rigid_bodies.data[rigid_body_index].flags & k_havok_rigid_body_records_impacts_flag))
 	{
 		if (havok_component_impact_count(component) == MAXIMUM_IMPACTS_PER_COMPONENT)
 		{
@@ -67,7 +69,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 			for (slot_index = 0; slot_index < havok_component_impact_count(component); slot_index++)
 			{
 				if (havok_impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[slot_index])->priority >
-					maximum_camera_distance_squared)
+					replacement_priority_threshold)
 				{
 					evict_slot_index = slot_index;
 				}
@@ -86,7 +88,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 			// An empty last slot advances the cursor for the next call and gives NONE this time.
 			long impact_index = impacts_last_sorted();
 
-			if (impact_index != NONE && havok_impact_get(impact_index)->priority > maximum_camera_distance_squared)
+			if (impact_index != NONE && havok_impact_get(impact_index)->priority > replacement_priority_threshold)
 			{
 				impact_delete(impact_index);
 				if (g_impact_lowest_sorted_position > 0)

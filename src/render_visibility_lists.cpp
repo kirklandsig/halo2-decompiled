@@ -137,8 +137,8 @@ byte object_shadows_are_enabled(void)
 	return true;
 }
 
-// Returns the cached first-person model count, or checks the object's model tag for a render model.
-// The latter requires a model tag.
+// Returns the cached first-person model count, or 1 if the object's model tag names a render model
+// and 0 otherwise. The second case requires a model tag.
 // @retail 0x3d3e0
 short object_get_render_model_count(long object_index, bool uses_first_person_models)
 {
@@ -149,7 +149,8 @@ short object_get_render_model_count(long object_index, bool uses_first_person_mo
 	return ((s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes)->render_model_index != NONE;
 }
 
-// Returns the number of the lowest set bit, or -1 for zero.
+// Returns the number of the lowest set bit. The mask must be nonzero.
+// The original sets ecx to -1 first, but bsf leaves the result undefined for zero.
 PRIVATE __forceinline long first_set_bit(dword mask)
 {
 	long result;
@@ -236,7 +237,8 @@ void first_person_geometry_reset(void)
 {
 	long j = 0;
 	g_first_person_geometry_count = j;
-	// The last light record's values hold the view's geometry indices, two per long.
+	// The last light record's values start at g_first_person_light_cache.records.indices.
+	// Each long clears two of the view's geometry indices.
 	for (long i = 0; i < k_first_person_geometry_limit / 2; ++i)
 		FIRST_PERSON_LIGHT_RECORDS[k_first_person_light_limit - 1].values[i] = NONE;
 	for (; j < k_first_person_light_limit; ++j)
@@ -408,7 +410,8 @@ long g_decal_current_bitmap_index, g_decal_current_bitmap_tag_index;
 long g_decal_current_layer;
 
 // Draws one layer of decals in a cluster. The view stamp limits each decal group to one draw per view.
-// The mask comes from masked_list_iterate and is not used.
+// If the requested bitmap is missing or has the wrong type, the fallback is bitmap 1
+// of the default flat bitmap tag. The mask comes from masked_list_iterate and is not used.
 // @retail 0x44040
 void __stdcall decals_draw_cluster(long cluster_index, short mask)
 {
@@ -584,6 +587,7 @@ long g_render_world_view_count, g_render_layer_identifier;
 long g_render_last_cluster_indices[k_render_view_limit], g_render_last_leaf_indices[k_render_view_limit];
 
 // Resets frame counters and each view's last cluster and leaf.
+// Filling every byte of the saved indices with 0xff sets each index to NONE.
 // Initializes draw lists and object render states.
 // @retail 0x2b4a0
 void render_globals_setup(void)
@@ -898,11 +902,12 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 	return result;
 }
 
-// Chooses a loaded section for each region at the given detail level and returns true if no region needs an
-// unavailable fallback. wanted and current hold the requested and the previous permutation of each region,
-// which select its geometry. If the requested section is missing, the function tries the previous permutation.
-// It fails if that section is also missing. With no previous permutation, it omits the region instead.
-// Even on failure, available choices update current.
+// Chooses sections at the given detail level and returns true if every region can be drawn or omitted.
+// A permutation is one choice of geometry for a region. wanted holds the requested choices and
+// current holds the previous ones. If the requested section is missing, the function tries the
+// previous choice. It returns false if that section is missing too. With no previous choice,
+// it omits the region instead. It sets fallback to true when it uses a previous choice or omits
+// a region for lack of one. Even on failure, available choices update current.
 // @retail 0x4c2b0
 bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed char *current, long level,
 	bool request, signed char *sections, bool *fallback)
@@ -1078,7 +1083,8 @@ bool object_choose_loaded_detail_level(long *region_count, long object_index, bo
 	return result;
 }
 
-/* Acquires the object's render state and returns NULL if none is available. */
+/* Returns a pointer to the shader inputs in the object's render state.
+   Returns NULL if it cannot acquire the state. */
 PRIVATE inline s_shader_input_context *object_shader_inputs_get(long object_index)
 {
 	s_shader_input_context *inputs = NULL;

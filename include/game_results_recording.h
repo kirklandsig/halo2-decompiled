@@ -9,9 +9,10 @@
 
 struct s_game_results_appearance;
 
-/* Read the player's team, appearance and adjusted skill level from the final results.
-   The three lookups take a player slot from 0 through 15. Before the finish, for NONE or for an
-   inactive slot, they return NONE for the team and level and clear the appearance. */
+/* Returns the player's team from the final results, or NONE.
+   The team, appearance and adjusted skill level lookups take a player slot from 0 through 15.
+   Before the finish, for NONE or for an inactive slot, they return NONE for the team and level
+   and clear the appearance. */
 long __fastcall game_results_get_player_team(long index);
 
 /* Copies the model, colors and emblem of a player from the final results, or clears them. */

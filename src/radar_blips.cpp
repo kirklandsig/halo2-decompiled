@@ -110,12 +110,6 @@ struct s_sensor_object
 	long gunner_index;
 };
 
-struct s_sensor_object_header
-{
-	byte unknown00[8];
-	s_sensor_object *object;
-};
-
 // The fields of an object's tag that the sensor reads. Creatures and units store their blip size at
 // different places in it.
 struct s_sensor_definition
@@ -146,7 +140,8 @@ real g_motion_sensor_pulse_decay_scale = 1.1f;
 /* What the size class of a blip adds to its size. */
 real g_motion_sensor_blip_size_offset_table[k_sensor_blip_size_count] = { 0.0f, -0.75f, 1.0f };
 
-#define SENSOR_OBJECT(index) (((s_sensor_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
+// The sensor view extends the common object fields with the unit and creature fields used for blips.
+#define SENSOR_OBJECT(index) ((s_sensor_object *)OBJECT_DATUM_AT(index))
 #define SENSOR_PLAYER(index) (&((s_player_datum *)g_player_records->data)[(index) & k_record_pool_index_mask])
 #define SENSOR_DEFINITION(index) ((s_sensor_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
@@ -736,8 +731,10 @@ void motion_sensor_render(long local_player_index, short const *origin)
 	}
 }
 
-// Checks the nonplayer list for an enemy vehicle with a boarding seat, speed below 1.5 and distance
-// below 4 units and a direction more than 30 degrees from the player's forward direction.
+// Returns true if the nonplayer list contains an enemy vehicle with a boarding seat that passes the
+// distance, speed and direction tests. Its world position must be less than 4 units from the player's
+// unit and its speed below 1.5 units per second. The direction from the unit's bounds center to the
+// vehicle's bounds center must be more than 30 degrees from the unit's forward direction.
 // @retail 0x1a2965
 bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 {
@@ -805,8 +802,8 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 	return result;
 }
 
-// Checks for enemy bipeds or vehicles within horizontal sensor range, even if they have no visible blip.
-// The hint checks skip player units and creatures.
+// Returns true if the nonplayer list contains an enemy biped or vehicle within horizontal sensor range,
+// even if it has no visible blip. The hint checks skip player units and creatures.
 // @retail 0x1a2b6b
 bool motion_sensor_enemy_nearby(long local_player_index)
 {
@@ -850,8 +847,9 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 	return result;
 }
 
-// Advances the pulse, refreshes the lists and takes a new sample for each active local player. The units of
-// players are looked up on every tick, the other objects only about every half second.
+// Advances the pulse, refreshes the lists and takes a new sample for each active local player.
+// The search for player units runs every tick. The search for other objects runs about every half second.
+// Each new sample checks the listed objects again for visibility and range.
 // @retail 0x1a22b4
 void motion_sensor_sample_players(void)
 {

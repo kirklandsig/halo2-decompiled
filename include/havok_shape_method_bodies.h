@@ -128,8 +128,8 @@ enum
 		as_tag_shape(this)->c_physics_transform_shape::collect_hit(ray, body, collector); \
 	}
 
-/* A triangle, whose class stands in a source file and so has its methods in place. c_triangle_shape and its base answer
-   with types of their own. */
+/* Define the methods inside the triangle class declared in havok_triangle_creation.cpp.
+   The queries use c_triangle_shape and its base, with the argument and result types those classes expect. */
 #define HAVOK_TRIANGLE_METHODS(own_class) \
 	virtual ~own_class() \
 	{ \

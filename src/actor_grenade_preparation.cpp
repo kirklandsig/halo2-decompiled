@@ -95,7 +95,8 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 		{
 			datum = pool->data + pool->size * index;
 			iterator->iterator.index = index;
-			iterator->iterator.datum_index = (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | index;
+			// The salt distinguishes successive clumps that reuse the same pool index.
+			iterator->iterator.datum_index = (((s_clump *)datum)->salt << k_record_pool_salt_shift) | index;
 		}
 		else
 		{
@@ -112,9 +113,10 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 }
 
 // Return true if a nonhostile unit, including the actor itself, is inside the larger of the two radii.
-// Count enemies inside enemy_radius if the caller requests a count.
 // Only clumps centered less than 6 units beyond the larger radius qualify.
-// If the player team is not an enemy, any player unit inside that radius also counts as a friend.
+// If requested, count hostile clump members inside enemy_radius even when a friend is nearby.
+// The separate player check counts any player unit inside the larger radius as a friend
+// unless the player team is an enemy. It never adds to the enemy count.
 // @retail 0x255d60
 bool actor_has_friend_near_point(
 	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count)

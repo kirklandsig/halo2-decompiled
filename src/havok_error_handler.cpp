@@ -58,6 +58,7 @@ void c_havok_default_error_handler::havok_error_handler_report_level3(char const
 }
 
 // Silences a report ID, or lets its reports through again.
+// A disabled ID has an entry with the value 1. Only the presence of the entry matters.
 // Enabling an ID leaves any filters on source locations in effect.
 // @retail 0x2d8380
 void c_havok_default_error_handler::set_enabled(long id, bool enabled)

@@ -180,7 +180,7 @@ void global_preferences_set_solo_difficulty(long difficulty)
 	global_preferences_globals.dirty = true;
 }
 
-// Copies the saved solo campaign difficulty to *difficulty, keeping it between easy and legendary.
+// Copies the current solo campaign difficulty to *difficulty, keeping it between easy and legendary.
 // @retail 0x1210a0
 void global_preferences_get_solo_difficulty(long *difficulty)
 {
@@ -204,7 +204,7 @@ void global_preferences_set_lobby_difficulty(long difficulty)
 	global_preferences_globals.dirty = true;
 }
 
-// Copies the saved lobby campaign difficulty to *difficulty, keeping it between easy and legendary.
+// Copies the current lobby campaign difficulty to *difficulty, keeping it between easy and legendary.
 // @retail 0x121100
 void global_preferences_get_lobby_difficulty(long *difficulty)
 {

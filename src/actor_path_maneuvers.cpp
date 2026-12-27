@@ -90,6 +90,7 @@ enum
 
 #define k_minimum_steering_component 0.5f
 #define k_minimum_heading_length 0.0001f
+#define k_velocity_alignment_bias 2.0f
 #define k_velocity_alignment_scale 0.33333334f
 #define k_turn_slowdown_radii 2.0f
 #define k_turn_offset_scale 1.5f
@@ -117,9 +118,10 @@ enum
 #define k_direct_perch_forward_distance 1.2f
 #define k_perch_clearance_squared 0.1f
 
-// Tests whether a ground actor can evade across walkable sectors (patches of ground).
-// If that fails and vertical_distance is positive, a second test traces a horizontal line
-// through open space and checks the drop at its far end.
+// Return true if a ground actor can evade the requested distance across walkable ground
+// or through open space with an acceptable drop at the far end.
+// Try the walkable sectors (patches of ground) first. If that fails and vertical_distance
+// is positive, trace a horizontal line through open space and check the drop at its far end.
 // A clear horizontal trace sets vertical_out even if the drop finds no ground within vertical_distance.
 // FLT_MAX skips only the downward trace. Flying actors return false.
 // @retail 0x1f5110
@@ -222,8 +224,8 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 		{
 			s_actor_moving *actor = actor_moving_get(actor_index);
 			attempts = 2;
-			// Read the raw movement byte and try the side the actor is moving toward.
-			if (((s_actor_view *)actor)->moving_flag)
+			// A moving actor tries the side it is already heading toward first.
+			if (actor->is_moving)
 			{
 				vector2f left = { 0.0f - heading->y, heading->x };
 				real side = dot_product2d((vector2f const *)&actor->path_direction, &left);
@@ -687,7 +689,8 @@ CHECK_OFFSET(s_actor_move_request, path_entries, 0x30);
 CHECK_OFFSET(s_actor_move_request, blocking_object_index, 0xa0);
 CHECK_SIZE(s_actor_move_request, 0xc4);
 
-// Builds a single-step path straight to the perch without a search. Returns false if the position is missing.
+// Return true if the firing position exists and write a one-step path straight to it in request.
+// Skip the path search. A missing position returns false and leaves request unchanged.
 // @retail 0x1f9490
 bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_actor_move_request *request)
 {
@@ -988,6 +991,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 		// Find the surface leading to this waypoint.
 		if (actor_is_following_path(actor_index))
 		{
+			// This is &actor->path_entries[actor->signed_path_index].
 			// Keep the signed byte stride here for the compiler.
 			entry = (s_actor_point_entry *)((byte *)actor->path_entries +
 				actor->signed_path_index * (long)sizeof(s_actor_point_entry));
@@ -1026,7 +1030,8 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 			}
 		}
 
-		// Step off within reach of the exit animation. Other surfaces call for a perch.
+		// Step off within reach of the exit animation. Request a perch if the surface
+		// is missing or is not a vertical surface.
 		if (actor->moving_flag)
 		{
 			if (surface && surface->type == _path_surface_vertical)
@@ -1117,7 +1122,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 		velocity.xy = object->velocity.xy;
 		planar_normalize(&velocity);
 		// Opposing velocity gives one third speed, aligned velocity gives full speed.
-		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + 2.0f) * k_velocity_alignment_scale;
+		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + k_velocity_alignment_bias) * k_velocity_alignment_scale;
 	}
 
 	// Start slowing for turns at twice the approach radius.
@@ -1278,6 +1283,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 
 				if (can_move)
 				{
+					// This copies direction into request.positioned_pose.facing.
 					// The facing is written through its address to match the original's code.
 					*(vector3f *)((byte *)&request + (long)offsetof(s_unit_request, positioned_pose.facing)) = direction;
 					request.positioned_pose.point = target;
@@ -1365,10 +1371,11 @@ PRIVATE inline real movement_normalize2d(point2f *direction)
 	return length;
 }
 
-// Returns the steering adjustment in radians for leaving the last waypoint (type 0) or an earlier
-// one (type 1). The outgoing direction is the final facing or the heading of the next segment.
-// A left turn gives a negative angle. A blocked approach or a forward distance of at most
-// 0.11 turn radii to the adjusted point gives zero.
+// Return the angle in radians that changes the heading toward the waypoint to the heading
+// toward an adjusted approach point. A left turn gives a negative angle.
+// At the destination (type 0), use the final facing to place the turn center.
+// At an earlier waypoint (type 1), use the heading of the next segment.
+// A blocked approach or a forward distance of at most 0.11 turn radii to the adjusted point gives zero.
 // @retail 0x1f99d0
 real actor_get_turn_adjustment(long actor_index, long object_index, short turn_type, point2f const *target,
 	point2f const *origin, point2f const *outgoing_direction, s_obstacle_list const *obstacles)

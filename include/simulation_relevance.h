@@ -18,9 +18,10 @@ real __fastcall simulation_entities_get_relevance(
 	long count, long const *entity_indices, real maximum_distance, s_relevance_observers const *observers,
 	bool *exact);
 
-/* Returns the highest score across observers, or zero with none. A point close enough or straight
-   ahead scores 1 even beyond maximum_distance. Other points must be nearby or in view, and their
-   score falls to zero at maximum_distance. Distances are in world units. */
+/* Returns the highest score across observers, or zero with none. A point scores 1 if it is close
+   enough to an observer or within a set angle of the observer's aim, even beyond maximum_distance.
+   Other points must be nearby or in view, and their score falls to zero at maximum_distance.
+   Distances are in world units. */
 real __fastcall simulation_position_get_relevance(
 	s_relevance_observers const *observers, point3f const *position, real maximum_distance);
 

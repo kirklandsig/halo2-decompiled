@@ -182,9 +182,12 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
    program that runs on the sound processor. The driver adds extra voices after the standard ones
    for this program (sound_driver_voice_new). A sound on an extra voice takes its gain through
    the voice's input mix bin. Other sounds use the volume of their streams.
-   Unless initialization forces an update, gain changes need at least 0.1 dB and pitch changes
-   need at least 1.5 device steps. An octave is 4096 steps. The keep_pitch flag skips pitch
-   updates even during initialization. */
+   Unless initialization forces an update, the overall gain must change by at least 0.1 dB
+   and pitch by at least 1.5 device steps. An octave is 4096 steps. The keep_pitch flag skips
+   pitch updates even during initialization.
+   The driver tests the sends separately. It compares the left and right send gains to zero
+   when the source does not mix the sound itself. A change in speaker gains alone does not
+   rebuild the sends. */
 // @retail 0x21fa80
 void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch)

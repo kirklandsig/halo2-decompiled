@@ -356,8 +356,9 @@ void __fastcall network_observer_dispose_channels(s_network_observer *observer);
    The route test leaves voice_bytes_needed untouched. A successful queue test writes the number of bytes needed. */
 bool __fastcall network_observer_channel_has_voice(long channel_index, bool target, long *voice_bytes_needed);
 
-/* True when a link to or from a host is due for a reliable packet after a gap in reliable sends.
-   Any owner can identify the link once the connection reaches the establishing state. */
+/* Returns true when a gap in reliable sends calls for a packet to keep the connection open.
+   The connection must have reached the establishing state and at least one owner must accept the channel.
+   A live session accepts links to or from its host. The simulation watcher accepts every channel it owns. */
 bool __fastcall network_observer_channel_needs_host_keepalive(s_network_observer *observer, long channel_index);
 
 /* Adds the owner to the channel matching the full remote address and returns its index.

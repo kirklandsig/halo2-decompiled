@@ -62,7 +62,8 @@ c_havok_temporary_capsule::~c_havok_temporary_capsule()
 {
 }
 
-// The world transform used in the contact test is declared inline to match the original's code.
+// Builds the object's world transform for the contact test.
+// The function is declared inline to match the original's code.
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
 /* The biped definition supplies the shapes for the contact test. */

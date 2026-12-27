@@ -211,7 +211,8 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 			}
 			// Draw the flash of a shield hit and the glow of an overcharged shield.
 			// Each overlay gets a copy of the request before its flag is cleared on the parent.
-			// The shield overlays skip attachments. Attached objects inherit the parent's cleared flags.
+			// The shield overlays skip attachments. Each child later copies the parent's request,
+			// but preparing the child's models sets its own batch flags.
 			dword batch_flags = entry->batch.flags;
 			if (batch_flags & k_render_batch_shield_hit_flag)
 			{

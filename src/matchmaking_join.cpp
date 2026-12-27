@@ -33,8 +33,10 @@ PRIVATE inline bool network_session_has_join_target(c_network_game_session *sess
 }
 
 // Requests entry to the leader's chosen match for the players on this machine.
-// The party must be live and have a destination. The machine closes any other match first.
+// The party must be live and have a destination. Any open match must have a session key
+// so the machine can compare its ID with the destination. The machine closes any other match first.
 // It skips the request if it is already in the chosen match or has no local players.
+// The party must have a session key when the machine copies its ID into the request.
 // The leader arranges places for the whole party, so followers leave their levels and ratings at NONE.
 // @retail 0x71e00
 void matchmaking_follow_leader(c_session_state *context)

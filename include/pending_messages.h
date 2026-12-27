@@ -43,7 +43,10 @@ enum e_pending_request_retry_flag
 	_pending_request_no_retry_flag = 0x2          /* after the callback, neither fall back nor retry */
 };
 
-/* The request records the transfer result before the owner can accept or reject the file. */
+/* The request records the transfer result before the owner can accept or reject the file.
+   Service errors 2 through 5 name groups of errors in e_online_storage_status in online_storage.h.
+   The group meanings are unknown. The queue matches the groups by name because the two
+   enums assign them different values. */
 enum e_pending_message_result
 {
 	_pending_message_result_succeeded = 1,

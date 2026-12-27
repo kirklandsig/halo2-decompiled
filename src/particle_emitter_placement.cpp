@@ -20,7 +20,7 @@ inline vector3f *particle_emitter_local_translation(s_particle_emitter_definitio
 	return &definition->offset;
 }
 
-// Returns the two angles that turn the emitter from its source: yaw, then pitch.
+// Returns the two angles that turn the emitter from its source: yaw, then pitch, in radians.
 // @retail 0x2470f0
 real *particle_emitter_get_angles(s_particle_emitter_definition *definition)
 {

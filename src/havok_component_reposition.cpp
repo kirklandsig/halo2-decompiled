@@ -62,17 +62,17 @@ PRIVATE __forceinline vector3f *havok_component_normalize_forward(transform4x3f 
 // Removes it from the world first if necessary. Pass the result to havok_component_end_rebuild.
 static inline bool havok_component_begin_rebuild(s_havok_component *component)
 {
-	bool was_active = TEST_FIELD_BIT(component->is_in_world);
-	if (was_active)
+	bool was_in_world = TEST_FIELD_BIT(component->is_in_world);
+	if (was_in_world)
 		havok_component_remove_from_world(component);
 	havok_component_release_bodies(component);
-	return was_active;
+	return was_in_world;
 }
 
 // Puts the rebuilt component back in the world if it was there before the rebuild.
-static inline void havok_component_end_rebuild(s_havok_component *component, bool was_active)
+static inline void havok_component_end_rebuild(s_havok_component *component, bool was_in_world)
 {
-	if (was_active)
+	if (was_in_world)
 		havok_component_add_to_world(component);
 }
 
@@ -86,10 +86,10 @@ void __stdcall havok_component_reposition_bodies(long component_index, s_havok_c
 	transform4x3f matrices[k_reposition_matrix_count];
 	if (TEST_FIELD_BIT(component->is_constrained_to_world))
 	{
-		bool was_active = havok_component_begin_rebuild(component);
+		bool was_in_world = havok_component_begin_rebuild(component);
 		object_refresh_nodes_and_bounds(component->object_index);
 		havok_component_build_for_object(component_index);
-		havok_component_end_rebuild(component, was_active);
+		havok_component_end_rebuild(component, was_in_world);
 	}
 	else if (TEST_FIELD_BIT(component->is_single_root_body))
 	{

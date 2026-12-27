@@ -190,8 +190,9 @@ CHECK_OFFSET(s_material_shader, ambient_light_boost, 0x48);
 
 struct s_shader_pass_tables;
 
-/* A template can draw two textures. Each mode chooses the render stage. NONE in first_shader
-   or second_shader skips that shader. */
+/* A template selects up to two shaders to supply textures to the material. Each mode
+   chooses the render stage. NONE in first_shader or second_shader skips that shader.
+   The second shader's target has no levels, so the renderer draws nothing into it here. */
 struct s_material_shader_template
 {
 	byte unknown00[0xe];

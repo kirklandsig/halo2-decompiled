@@ -114,13 +114,13 @@ __forceinline bool transport_endpoint_set_nonblocking(s_transport_endpoint *endp
 	return result;
 }
 
-/* A read returns the byte count or an e_transport_result. A zero-byte read clears the
-   connection flags. A stopped transport or disconnected endpoint also returns zero, but leaves the
-   flags alone. */
+/* Read bytes from the connected peer and return the byte count or an e_transport_result.
+   A zero-byte read clears the connection flags. A stopped transport or disconnected endpoint
+   also returns zero, but leaves the flags alone. */
 short __fastcall transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length);
 
-/* A send returns the byte count or an e_transport_result. A stopped transport or disconnected endpoint returns zero
-   without sending. */
+/* Send bytes to the connected peer and return the byte count or an e_transport_result.
+   A stopped transport or disconnected endpoint returns zero without sending. */
 short __fastcall transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
 /* Start a nonblocking connection and return true if it opens or is still pending.

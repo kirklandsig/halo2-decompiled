@@ -32,8 +32,9 @@ public:
 	virtual long skip(long count);
 
 	virtual c_havok_reader_mark_support mark_supported() = 0;
-	/* Saves the current position. A buffered reader drops the mark on refill if more than limit bytes
-	   have passed. It sets the mark even if limit exceeds capacity, returning 1 in that case, otherwise 0.
+	/* Saves the current position. A buffered reader sets the mark even if limit exceeds capacity.
+	   It returns 1 in that case and 0 otherwise. On refill, an unreadable source leaves the mark
+	   intact. Otherwise the reader drops the mark if it has advanced more than limit bytes past it.
 	   A file reader ignores limit and returns 1 if it cannot get the position, otherwise 0. */
 	virtual long set_mark(long limit) = 0;
 	/* Restores the position saved by set_mark. Returns zero on success, 1 on failure. */

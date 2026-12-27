@@ -408,7 +408,8 @@ void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contac
 		}
 	}
 
-	// Expansion still runs after a refusal if the manifold has contacts left.
+	// Try to add the new contact, then look for more contacts on the facing sides.
+	// This search still runs if insertion fails and the manifold has contacts left.
 	if (feature_result == _havok_box_contact_feature_new)
 	{
 		((c_havok_box_contact_generator *)this)->havok_box_add_manifold_contact((c_havok_box_feature_table *)manifold, &feature, &key);

@@ -143,8 +143,8 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	description->privacy = (short)bitstream_read_number(stream, k_privacy_bits);
 	char name[k_description_name_bytes];
 	bitstream_read_buffer(stream, name, k_description_name_bytes * k_stream_bits_per_byte);
-	// The last byte of a name field must be zero, even if the name ends earlier. A name without a terminator would be
-	// read on past its 32 bytes.
+	// The PC port rejects a name field whose last byte is nonzero, even if the name ends earlier.
+	// The console skips this check. Without a terminator, the conversion reads past the 32 bytes.
 	PORT_RETURN_IF(name[k_description_name_bytes - 1], false);
 	utf8_string_to_utf16_string(name, (word *)description->name, k_session_description_name_length);
 	// The browser gets the host's address and key for joining.

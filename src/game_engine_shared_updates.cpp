@@ -2,7 +2,8 @@
 /* The updates that the host of a Slayer or Oddball match sends about the state of the match. These game types have
    nothing of their own to send, so the methods pass on the settings that all types share, such as the teams, the
    round and its clock (c_game_engine in game_engine_defaults.cpp). The casts to c_game_engine_interface select
-   the virtual methods in game_engine_interface.h. */
+   the virtual methods in game_engine_interface.h. The last two methods receive the address of the
+   settings as a long. */
 
 #include <string.h>
 #include "base_definitions.h"

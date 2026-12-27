@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The formation behavior gathers actors in assigned places and lets them advance together with a leader.
    The joint is the record the members share. Its participant list, route and readiness flag are
-   read together as s_slot_target_list. Start at actor_behavior_formation_move, at the end. */
+   read together as s_slot_target_list. A participant keeps the same index in the joint
+   even if another actor takes its place in the line or wedge.
+   Start at actor_behavior_formation_move, at the end. */
 
 #include "base_definitions.h"
 #include "ai_joint_behaviors.h"
@@ -109,7 +111,7 @@ short __stdcall actor_behavior_formation_priority(long actor_index)
 
 // Ends the behavior when the formation has lost its leader.
 // @retail 0x1b0d10
-short __stdcall actor_behavior_formation_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_formation_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_formation_slot *state = (s_formation_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -175,16 +177,16 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 /* Write the position of a member in a wedge. The leader (0) is at the point.
    Each further row is 0.225 units behind the one before and 0.45 wider to each side.
    Odd places are on the left and even ones on the right. */
-PRIVATE __forceinline void actor_formation_wedge_position(short index, vector2f const *left,
+PRIVATE __forceinline void actor_formation_wedge_position(short place_index, vector2f const *left,
 	vector2f const *forward, point2f const *origin, point2f *point)
 {
-	real row = (real)(short)((index + 1) / 2);
+	real row = (real)(short)((place_index + 1) / 2);
 	real distance = row * k_wedge_row_offset;
 
 	point->x = forward->i * distance + origin->x;
 	point->y = forward->j * distance + origin->y;
 
-	real side = (index % 2 - 0.5) * (row * k_wedge_row_width_step);
+	real side = (place_index % 2 - 0.5) * (row * k_wedge_row_width_step);
 
 	point->x += side * left->i;
 	point->y += side * left->j;
@@ -194,21 +196,21 @@ PRIVATE __forceinline void actor_formation_wedge_position(short index, vector2f 
 // A line extends ahead of the origin and a wedge extends behind it.
 // Other modes leave the point untouched despite the true result.
 // @retail 0x1b0e40
-bool actor_formation_place_member(short index, point2f const *origin, vector2f const *forward, point2f *point,
+bool actor_formation_place_member(short place_index, point2f const *origin, vector2f const *forward, point2f *point,
 	short mode, vector2f const *left)
 {
 	switch (mode)
 	{
 	case _formation_line:
 	{
-		real distance = index * k_line_spacing;
+		real distance = place_index * k_line_spacing;
 
 		point->x = forward->i * distance + origin->x;
 		point->y = forward->j * distance + origin->y;
 		break;
 	}
 	case _formation_wedge:
-		actor_formation_wedge_position(index, left, forward, origin, point);
+		actor_formation_wedge_position(place_index, left, forward, origin, point);
 		break;
 	}
 	return true;
@@ -244,13 +246,13 @@ void actor_formation_get_direction(s_slot_target_list *formation, vector2f *dire
 // Returns the current behavior slot of a participant who has accepted, or NULL. Indices at or above the
 // participant count are skipped even if occupied.
 // @retail 0x1b1080
-s_slot *actor_formation_get_member_slot(short index, s_slot_target_list *formation)
+s_slot *actor_formation_get_member_slot(short participant_index, s_slot_target_list *formation)
 {
 	s_slot *result = NULL;
 
-	if (index >= 0 && index < formation->participant_count)
+	if (participant_index >= 0 && participant_index < formation->participant_count)
 	{
-		s_slot_target_entry *entry = &formation->entries[index];
+		s_slot_target_entry *entry = &formation->entries[participant_index];
 
 		if (entry->actor_index != NONE && entry->status == _participant_accepted)
 		{
@@ -265,10 +267,10 @@ s_slot *actor_formation_get_member_slot(short index, s_slot_target_list *formati
 
 // Returns the formation place assigned to a member, or NONE if it has no active slot.
 // @retail 0x1b10e0
-short actor_formation_get_place_index(short index, s_slot_target_list *formation)
+short actor_formation_get_place_index(short participant_index, s_slot_target_list *formation)
 {
 	short result = NONE;
-	s_formation_slot *state = (s_formation_slot *)actor_formation_get_member_slot(index, formation);
+	s_formation_slot *state = (s_formation_slot *)actor_formation_get_member_slot(participant_index, formation);
 
 	if (state)
 		result = state->position_index;
@@ -387,7 +389,7 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 // Other wedge members need a horizontal target direction on their own side,
 // directly ahead or behind, or within a forward cone of cosine 0.9.
 // @retail 0x1b1970
-bool actor_formation_can_fire(long actor_index, short index, short mode, vector2f const *forward,
+bool actor_formation_can_fire(long actor_index, short place_index, short mode, vector2f const *forward,
 	vector2f const *left)
 {
 	bool result = false;
@@ -402,7 +404,7 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 		result = true;
 		break;
 	case _formation_wedge:
-		if (index == k_formation_leader_place)
+		if (place_index == k_formation_leader_place)
 		{
 			result = true;
 		}
@@ -419,7 +421,7 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 			{
 				real forward_dot = forward->i * direction.x + forward->j * direction.y;
 
-				if (index % 2 == 0)
+				if (place_index % 2 == 0)
 					result = !(left->i * direction.x + left->j * direction.y > 0.0f) || forward_dot >= k_wedge_forward_fire_cosine;
 				else
 					result = !(left->i * direction.x + left->j * direction.y < 0.0f) || forward_dot >= k_wedge_forward_fire_cosine;

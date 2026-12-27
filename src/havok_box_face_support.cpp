@@ -4,6 +4,7 @@
 // corners reach equally far or nearly equally far toward the face.
 #include "havok_box_contact_candidate.h"
 #include "sphere_box_contact.h"
+#include "havok_convex_pair.h"
 
 #define k_havok_box_face_tie_nudge 1e-5f
 
@@ -118,13 +119,13 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	__m128 const column_0 = transform.axes[0];
 	__m128 const column_1 = transform.axes[1];
 	__m128 const column_2 = transform.axes[2];
-	__m128 const xy_01 = _mm_shuffle_ps(column_0, column_1, _MM_SHUFFLE(1, 0, 1, 0));
-	__m128 const zw_01 = _mm_shuffle_ps(column_0, column_1, _MM_SHUFFLE(3, 2, 3, 2));
-	__m128 const xy_22 = _mm_shuffle_ps(column_2, column_2, _MM_SHUFFLE(1, 0, 1, 0));
-	__m128 const zw_22 = _mm_shuffle_ps(column_2, column_2, _MM_SHUFFLE(3, 2, 3, 2));
-	__m128 const row_0 = _mm_shuffle_ps(xy_01, xy_22, _MM_SHUFFLE(2, 0, 2, 0));
-	__m128 const row_1 = _mm_shuffle_ps(xy_01, xy_22, _MM_SHUFFLE(3, 1, 3, 1));
-	__m128 const row_2 = _mm_shuffle_ps(zw_01, zw_22, _MM_SHUFFLE(2, 0, 2, 0));
+	__m128 const xy_01 = _mm_shuffle_ps(column_0, column_1, k_pair_shuffle_xy_pair);
+	__m128 const zw_01 = _mm_shuffle_ps(column_0, column_1, k_pair_shuffle_zw_pair);
+	__m128 const xy_22 = _mm_shuffle_ps(column_2, column_2, k_pair_shuffle_xy_pair);
+	__m128 const zw_22 = _mm_shuffle_ps(column_2, column_2, k_pair_shuffle_zw_pair);
+	__m128 const row_0 = _mm_shuffle_ps(xy_01, xy_22, k_pair_shuffle_even_lanes);
+	__m128 const row_1 = _mm_shuffle_ps(xy_01, xy_22, k_pair_shuffle_odd_lanes);
+	__m128 const row_2 = _mm_shuffle_ps(zw_01, zw_22, k_pair_shuffle_even_lanes);
 	face->second_point = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(row_0, _mm_shuffle_ps(corner_offset, corner_offset, k_havok_splat_x)),
 		_mm_mul_ps(row_1, _mm_shuffle_ps(corner_offset, corner_offset, k_havok_splat_y))),

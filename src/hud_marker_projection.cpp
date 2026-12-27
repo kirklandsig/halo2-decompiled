@@ -53,7 +53,8 @@ static __forceinline long marker_viewer_root(void)
 #define k_marker_scale_per_pixel 0.03125f
 #define k_marker_scale_per_world_unit 0.1f
 
-// Draws a marker: its pointer, and above it its icons and their border.
+// Draws a marker's pointer and icons. Inside the view, the icons sit above the pointer
+// and can have a border. At the edge, they sit behind the outward pointer without a border.
 // @retail 0x24e59f
 void __stdcall hud_marker_draw_list(s_marker_list *list)
 {

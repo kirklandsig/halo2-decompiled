@@ -1,4 +1,5 @@
-/* A clear grenade trajectory gives the actor one second to request the throw.
+/* Plans grenade throws and checks for friends near the blast from a grenade or weapon shot.
+   A clear grenade trajectory gives the actor one second to request the throw.
    Each successful recheck renews that time. An accepted request clears the timer. */
 
 #ifndef ACTOR_GRENADE_PREPARATION_H

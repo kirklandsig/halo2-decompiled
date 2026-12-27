@@ -41,10 +41,11 @@ void __fastcall object_store_velocities(
 /* True when the object globals exist and objects are connected to the map. */
 long __fastcall objects_are_connected_to_map();
 
-/* Removes the Havok component if present. Always clears the physics flag. */
+/* Takes the Havok component out of the physics world if present. The object keeps the component.
+   Always clears the physics flag. */
 void __fastcall object_physics_remove_from_world(long object_index);
 
-/* Adds the Havok component if present. Always sets the physics flag. */
+/* Puts the Havok component into the physics world if present. Always sets the physics flag. */
 void __stdcall object_physics_add_to_world(long object_index);
 
 /* Returns the marker name for this attachment, or NONE for an index outside the tag array. */

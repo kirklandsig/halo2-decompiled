@@ -673,7 +673,8 @@ bool online_squad_can_form(long controller_index)
 
 long online_team_member_set_rank(long controller_index, XUID const *team, XONLINE_TEAM_MEMBER const *member);
 
-/* Returns the selected player's Xbox user ID (XUID), or NULL if nothing is selected. */
+/* Returns a pointer to the selected player's Xbox user ID (XUID).
+   Returns NULL for a typed gamertag or no selection. */
 static inline XUID const *online_selection_get_xuid(s_target_player_selection const *selection)
 {
 	XUID const *result = NULL;

@@ -1,6 +1,7 @@
-/* A box manifold saves two words identifying the features that touch and a third for the
-   contact ID. Lookup, insertion and the test for a complete manifold use different views
-   of these same entries. */
+/* A box manifold holds the contacts saved for a pair of boxes. Each contact takes three
+   words. Two identify the features that touch and the third holds the contact ID.
+   Lookup, insertion and the test for a complete manifold use different views of these
+   same entries. */
 
 #ifndef HAVOK_BOX_MANIFOLD_ENTRY_H
 #define HAVOK_BOX_MANIFOLD_ENTRY_H

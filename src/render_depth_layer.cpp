@@ -17,6 +17,7 @@
 extern real g_render_near_depth, g_render_far_depth;
 
 // Set to 0 at the start of each layer and read nowhere.
+// The checker takes the address of this unlisted global from its name.
 real g_4b893c;
 
 // Sets the layer's depth range, empties the transparent queue and always returns true.

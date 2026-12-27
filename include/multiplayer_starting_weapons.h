@@ -118,10 +118,11 @@ long __fastcall weighted_choice_random(long tag_index, long *model_variant);
    Its body stays identical to weighted_choice_random so the two share code as in the original. */
 long __fastcall weighted_vehicle_choice_random(long tag_index, long *model_variant);
 
-/* Gives a unit its starting weapons and adjusts the grenade counts by the first scenario rule for the current
-   game type. The rule selects up to two distinct weapons. The variant can override either slot.
-   The unit skips weapons it already has. The rule can clear both supplied grenade counts or add the first
-   to the second and clear the first. With no matching rule, the weapons and grenade counts stay as they are. */
+/* Replaces a unit's weapons and adjusts its grenade counts according to the first scenario rule for the
+   current game type. With no matching rule, the weapons and grenade counts stay as they are.
+   A matching rule first removes the unit's weapons. It selects up to two distinct replacements.
+   The variant can override either slot. The unit receives only one copy of each weapon.
+   The rule can clear both supplied grenade counts or add the first to the second and clear the first. */
 void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades, long *second_grenades);
 
 #endif

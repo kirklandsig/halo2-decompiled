@@ -125,8 +125,8 @@ public:
 	// Bounds updates use the smaller capacity at 0x238.
 	long pair_capacity;
 
-	/* Rechecks bodies in the volume against the filter. If notify is set, the volume hears
-	   about the change after removals and before additions, even if the query finds no pairs. */
+	/* Rechecks bodies in the volume against the filter. If call_overlaps_changed is true, the volume
+	   receives the callback after removals and before additions, even if the query finds no pairs. */
 	void havok_world_refilter_volume_overlaps(
 		c_havok_overlap_query_volume *object, s_havok_refilter_flag call_overlaps_changed = true);
 };

@@ -3,6 +3,8 @@
    separately from the map files and has the same index in g_texture_cache_physical_memory and
    g_texture_cache_entries. The cache also loads bitmaps ahead and lends memory to other parts of the game.
    A map can bring shared pixels, which stay in memory and stand in for levels that are not loaded.
+   A pinned level stays in the cache until the map closes. A salt distinguishes successive uses
+   of the same pool slot.
    Start at texture_cache_bitmap_fetch_texture, at the end. */
 
 #include "base_definitions.h"
@@ -521,10 +523,10 @@ bool texture_cache_format_can_use_shared_pixels(long cache_format)
 	return result;
 }
 
-/* Requests a bitmap ahead of use and returns true only if its full-size level is already loaded.
-   Marks an existing full-size block as used even while the read runs. Without a block, adds the bitmap
-   to the requests unless it is there already or the pool is full. A closed pool does nothing and returns
-   false. */
+/* Requests a bitmap ahead of use and returns true if the request pool is open and the full-size read
+   has finished. Even a short read counts. Marks an existing full-size block as used while the read runs
+   or after it finishes. Without a block, adds the bitmap to the requests unless it is there already or
+   the pool is full. A closed pool does nothing and returns false. */
 // @retail 0x12cc10
 bool texture_cache_bitmap_request(s_bitmap_data *bitmap)
 {
@@ -959,35 +961,35 @@ long texture_cache_borrow_memory_with_timeout(long patience, long size, long use
 	__int64 start = timing_read_timestamp_counter();
 	long result = 0;
 	real timeout = k_texture_loan_no_wait_seconds;
-	long maximum_pumps = 0;
+	long maximum_cache_updates = 0;
 	volatile long attempts = 5;
-	long pumps;
+	long cache_updates;
 
 	switch (patience)
 	{
 	case _texture_loan_wait_shortly:
 		timeout = k_texture_loan_short_seconds;
-		maximum_pumps = k_texture_loan_short_updates;
+		maximum_cache_updates = k_texture_loan_short_updates;
 		attempts = 2;
 		break;
 	case _texture_loan_wait_long:
 		timeout = k_texture_loan_long_seconds;
-		maximum_pumps = k_texture_loan_long_updates;
+		maximum_cache_updates = k_texture_loan_long_updates;
 		attempts = 2;
 		break;
 	}
 
 	if (size > 0 && g_texture_cache_physical_memory->page_count > 0)
 	{
-		pumps = 0;
+		cache_updates = 0;
 		do
 		{
 			result = texture_cache_borrow_memory(size, user_data, update, release);
 			if (result == 0)
 			{
-				if (pumps < maximum_pumps)
+				if (cache_updates < maximum_cache_updates)
 				{
-					pumps++;
+					cache_updates++;
 					texture_cache_update_frame();
 				}
 				else
@@ -1200,8 +1202,9 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level,
 }
 
 // Loads and pins the bitmap's eligible levels and returns true if every one has a cache block.
-// Waits for the reads and keeps the levels pinned until the map closes. Skips reduced levels of
-// 1 KB or less. If any allocation fails, returns false and leaves successful allocations pinned.
+// A level needs a file location and a nonzero size. Reduced levels must exceed 1 KB.
+// Waits for the reads and keeps the levels pinned until the map closes.
+// If any allocation fails, returns false and leaves successful allocations pinned.
 // @retail 0x12cb80
 bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 {
@@ -1295,9 +1298,10 @@ static inline s_physical_block *texture_cache_block_try_get(s_page_cache_allocat
 	return block;
 }
 
-// Returns the texture of a bitmap, loading it if the flags (k_bitmap_fetch_*_flag) ask for that. Unless they
-// ask for the full size only, a miss uses the last resident level found, then shared pixels, then a default
-// texture if still waiting or NULL.
+// Returns the texture of a bitmap, loading it if the flags (k_bitmap_fetch_*_flag) ask for that.
+// A full-size-only miss returns NULL. Otherwise a miss uses the smallest resident level, then shared
+// pixels, then a default texture if still waiting or NULL. The search runs from full to quarter size
+// and keeps the last resident level it finds.
 // @retail 0x12ce00
 D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias)
 {

@@ -16,8 +16,10 @@ bool __fastcall firing_position_get_world_facing(vector3f *facing, s_reference r
 
 /* Projects the firing position onto the edge and returns true if the projection snaps to a marked corner.
    The projection must be less than 0.4 units from that corner along the edge.
-   An optional world direction selects the end and rejects approaches from behind.
-   An invalid edge, a missing horizontal normal or a direction from behind leaves the outputs untouched.
+   An optional world direction selects the start if it points along the edge toward the first vertex.
+   Otherwise it selects the end. Without a direction the function tries both ends in order.
+   An invalid edge, a missing horizontal normal or a direction that opposes the edge normal leaves
+   the outputs untouched.
    After projection the optional point and normal are in edge coordinates, even on a miss. The optional
    side is then 0 for a miss, 1 for the start or 2 for the end. Without a direction either hit reports 2. */
 bool __fastcall firing_position_find_cover_corner(

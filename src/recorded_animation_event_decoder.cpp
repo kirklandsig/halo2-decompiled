@@ -212,7 +212,8 @@ typedef void (__stdcall *animation_event_handler)(s_recorded_animation_direction
 	s_playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
 
 // Indexed by event type. Type 0 consumes a header and delay only. Type 1 stays under the cursor and ends
-// playback only when the remaining ticks equal its delay. Types 7 to 14 and 15 to 22 are the turns.
+// playback only when the elapsed ticks left after earlier events equal its delay.
+// Types 7 to 14 and 15 to 22 are the turns.
 // Subtract the first type in each group to get the mask of the directions that turn.
 animation_event_handler const g_recorded_animation_event_handlers_table[k_recorded_animation_event_type_count] =
 {
@@ -254,8 +255,9 @@ void __stdcall recorded_animation_read_initial_state(s_recorded_animation_direct
 }
 
 // Applies due events and returns true if playback continues.
-// Subtracts each applied event's delay from the remaining ticks. The cursor stays on the end marker.
-// Returns false only when the remaining ticks equal the marker's delay. A larger value returns true.
+// unconsumed_ticks counts elapsed ticks left after earlier events. Each applied event subtracts its delay.
+// The cursor stays on the end marker. Returns false only when unconsumed_ticks equals the marker's delay.
+// A larger value returns true.
 // @retail 0x29f0c0
 bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directions *directions,
 	s_playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)

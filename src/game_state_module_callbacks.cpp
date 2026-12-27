@@ -445,9 +445,9 @@ void __stdcall movie_stop_before_load(dword flags)
 	}
 }
 
-// Saves the loaded part of the level (the structure BSP) and each local camera's cluster unless
-// _save_keep_camera_clusters_bit is set. In the same BSP, a player who has spawned but has no unit
-// can request resources around the saved cluster.
+// Saves the loaded part of the level (the structure BSP) and the region containing each local camera.
+// These regions are called clusters. The save skips this step when _save_keep_camera_clusters_bit is set.
+// In the same BSP, a player who has spawned but has no unit can request resources around the saved cluster.
 // @retail 0x16eff0
 void __stdcall local_cameras_store_clusters(dword flags)
 {

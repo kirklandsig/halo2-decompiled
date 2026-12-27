@@ -88,8 +88,9 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 long __fastcall effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index);
 
-/* Starts an effect at the first marker of an object with the given name, or at the object's first node if
-   there is none. Its up and down markers follow node_index, with NONE selecting node zero.
+/* Starts an effect on an object with the given marker name. The tag can use several markers
+   of that name. The up and down markers start at the first match or at the object's first node
+   if there is no match. They follow node_index, with NONE selecting node zero.
    Owner, tint and direction are optional. */
 void __fastcall effect_start_at_named_marker(
 	s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index,

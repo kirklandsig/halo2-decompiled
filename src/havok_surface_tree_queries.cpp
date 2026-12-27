@@ -4,7 +4,8 @@
 // takes a box in another frame. Both call havok_tree_walk_bounds_cells.
 // havok_tree_query_sphere calls havok_tree_walk_sphere_cells. Both walks interpret commands
 // on a fixed-point grid with 16 fractional bits and skip branches the query misses.
-// Each key identifies a child shape.
+// Each leaf gives a key that identifies a child shape. In both walks, split selects the
+// children to visit and found appends the key at the end of a branch.
 // havok_tree_add_reference at the end lets shapes share the tree.
 
 #include "havok_tree_commands.h"
@@ -20,7 +21,9 @@
 #include "sphere_box_contact.h"
 
 enum { k_havok_grid_fraction_bits = 16 };
+#define k_havok_grid_diagonal_radius_scale 4
 
+// The walks read each mask as a vector of four words.
 // The first mask clears each sign bit with AND. The second flips each sign bit with XOR.
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[k_havok_matrix_lane_count] =
 {
@@ -528,15 +531,18 @@ void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_,
 	bounds.minimum = _mm_xor_ps(bounds.maximum, *(__m128 const *)g_havok_vector_sign_mask);
 	bounds.maximum = _mm_add_ps(bounds.maximum, matrix->position);
 	bounds.minimum = _mm_add_ps(bounds.minimum, matrix->position);
+
 	// Each vector is rounded one coordinate at a time in the full grid.
-	float const *minimum = (float const *)&bounds.minimum;
-	float const *maximum = (float const *)&bounds.maximum;
+	float const *minimum = bounds.minimum.m128_f32;
+	float const *maximum = bounds.maximum.m128_f32;
 	lower[0] = havok_tree_round_bounds_coordinate((minimum[0] - tree->origin[0]) * tree->scale) - 1;
 	upper[0] = havok_tree_round_bounds_coordinate((maximum[0] - tree->origin[0]) * tree->scale) - 1;
 	lower[1] = havok_tree_round_bounds_coordinate((minimum[1] - tree->origin[1]) * tree->scale) - 1;
 	upper[1] = havok_tree_round_bounds_coordinate((maximum[1] - tree->origin[1]) * tree->scale) - 1;
 	lower[2] = havok_tree_round_bounds_coordinate((minimum[2] - tree->origin[2]) * tree->scale) - 1;
 	upper[2] = havok_tree_round_bounds_coordinate((maximum[2] - tree->origin[2]) * tree->scale) - 1;
+
+	// The walk starts with whole cells relative to the root corner.
 	s_havok_cell_range range;
 	range.lower[0] = lower[0] >> k_havok_grid_fraction_bits;
 	range.upper[0] = (upper[0] >> k_havok_grid_fraction_bits) + 1;
@@ -561,15 +567,18 @@ void c_havok_tree_bounds_query::havok_tree_query_bounds(void const *tree_, const
 {
 	keys = keys_;
 	tree = (s_havok_surface_tree const *)tree_;
+
 	// Each vector is rounded one coordinate at a time in the full grid.
-	float const *minimum = (float const *)&bounds->minimum;
-	float const *maximum = (float const *)&bounds->maximum;
+	float const *minimum = bounds->minimum.m128_f32;
+	float const *maximum = bounds->maximum.m128_f32;
 	lower[0] = havok_tree_round_bounds_coordinate((minimum[0] - tree->origin[0]) * tree->scale) - 1;
 	upper[0] = havok_tree_round_bounds_coordinate((maximum[0] - tree->origin[0]) * tree->scale) - 1;
 	lower[1] = havok_tree_round_bounds_coordinate((minimum[1] - tree->origin[1]) * tree->scale) - 1;
 	upper[1] = havok_tree_round_bounds_coordinate((maximum[1] - tree->origin[1]) * tree->scale) - 1;
 	lower[2] = havok_tree_round_bounds_coordinate((minimum[2] - tree->origin[2]) * tree->scale) - 1;
 	upper[2] = havok_tree_round_bounds_coordinate((maximum[2] - tree->origin[2]) * tree->scale) - 1;
+
+	// The walk starts with whole cells relative to the root corner.
 	s_havok_cell_range range;
 	range.lower[0] = lower[0] >> k_havok_grid_fraction_bits;
 	range.upper[0] = (upper[0] >> k_havok_grid_fraction_bits) + 1;
@@ -687,25 +696,25 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			first_maximum = node[1] * 3;
 			second_minimum = node[2] * 3;
 			position = sphere_state->centre[2] + sphere_state->centre[1] + sphere_state->centre[0];
-			extent = sphere_state->radius * 4;
+			extent = sphere_state->radius * k_havok_grid_diagonal_radius_scale;
 			goto split;
 		case _havok_tree_command_split_x_plus_y_minus_z:
 			first_maximum = node[1] * 3;
 			second_minimum = node[2] * 3;
 			position = sphere_state->centre[1] - sphere_state->centre[2] + sphere_state->centre[0] + k_havok_grid_cell_span;
-			extent = sphere_state->radius * 4;
+			extent = sphere_state->radius * k_havok_grid_diagonal_radius_scale;
 			goto split;
 		case _havok_tree_command_split_x_minus_y_plus_z:
 			first_maximum = node[1] * 3;
 			second_minimum = node[2] * 3;
 			position = sphere_state->centre[2] - sphere_state->centre[1] + sphere_state->centre[0] + k_havok_grid_cell_span;
-			extent = sphere_state->radius * 4;
+			extent = sphere_state->radius * k_havok_grid_diagonal_radius_scale;
 			goto split;
 		case _havok_tree_command_split_x_minus_y_minus_z:
 			first_maximum = node[1] * 3;
 			second_minimum = node[2] * 3;
 			position = sphere_state->centre[0] - sphere_state->centre[2] - sphere_state->centre[1] + 2 * k_havok_grid_cell_span;
-			extent = sphere_state->radius * 4;
+			extent = sphere_state->radius * k_havok_grid_diagonal_radius_scale;
 			goto split;
 
 		case _havok_tree_command_split_x:
@@ -990,11 +999,13 @@ void c_havok_tree_sphere_query::havok_tree_query_sphere(void const *tree_, const
 	unsigned char const *const &nodes = tree->nodes;
 	keys = keys_;
 	// The centre and radius share a vector but only the centre needs the origin offset.
-	float const *sphere_components = (float const *)sphere;
+	float const *sphere_components = sphere->m128_f32;
 	centre[0] = havok_tree_round_sphere_value((sphere_components[0] - tree->origin[0]) * tree->scale) - 1;
 	centre[1] = havok_tree_round_sphere_value((sphere_components[1] - tree->origin[1]) * tree->scale) - 1;
 	centre[2] = havok_tree_round_sphere_value((sphere_components[2] - tree->origin[2]) * tree->scale) - 1;
 	radius = havok_tree_round_sphere_value(sphere_components[k_havok_sphere_radius_lane] * tree->scale);
+
+	// The root has no corner offset and discards all fractional bits.
 	s_havok_sphere_walk sphere_state;
 	sphere_state.centre[0] = centre[0] >> k_havok_grid_fraction_bits;
 	sphere_state.centre[1] = centre[1] >> k_havok_grid_fraction_bits;

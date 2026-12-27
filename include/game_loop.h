@@ -76,7 +76,7 @@ struct s_object_location_view
 	dword : 8;
 	dword is_in_clusters : 1; /* _object_in_clusters_bit. The cluster index can still be NONE. */
 	dword : 23;
-	byte unknown08[0x20]; /* the fields of s_object_common_datum up to location */
+	byte fields_before_location[0x20]; /* the fields of s_object_common_datum up to location */
 	s_location location;
 };
 CHECK_OFFSET(s_object_location_view, location, 0x28);
@@ -104,6 +104,8 @@ bool __fastcall game_is_cooperative();
 
 /* Returns true for synchronous and distributed play, on both clients and hosts. */
 bool __fastcall game_mode_uses_network();
+
+/* Returns true on a client that receives entity changes from the host. */
 bool __fastcall game_is_distributed_client();
 
 /* Returns true if this machine decides event outcomes. Only a distributed client leaves them to the host. */

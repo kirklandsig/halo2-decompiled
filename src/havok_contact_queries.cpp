@@ -20,6 +20,8 @@
 #include <xmmintrin.h>
 #include "havok_bounded_ray.h"
 #include "havok_bsp_surface_shapes.h"
+#include "havok_bsp_surface_keys.h"
+#include "havok_closest_hit_collector.h"
 #include "game_havok_world.h"
 #include "breakable_surface_groups.h"
 #include "structure_cluster_portals.h"
@@ -36,12 +38,6 @@
 #define k_sse_exception_status_mask 0x3f
 #define k_sphere_set_result_group_size 8
 #define k_collision_surface_moving_flag 0x20
-
-enum
-{
-	_havok_level_surface_kind_structure = 1,
-	_havok_level_surface_kind_instance_surface = 5
-};
 
 // @retail 0x1827d0 deleting c_query_collector
 
@@ -161,6 +157,7 @@ public:
 void __stdcall havok_component_query_ground_contacts(long component_index, real minimum_normal_z,
 	s_query_batch_result *results, long count)
 {
+	// The component lookup stays written out to match the original's code.
 	s_havok_component *component = &((s_havok_component *)g_havok_components->data)[component_index & k_record_pool_index_mask];
 	// Even in the world, a component can lack a query volume.
 	c_query_shape *shape = TEST_FIELD_BIT(component->is_in_world) ? (c_query_shape *)component->query_shape_volume : NULL;
@@ -238,7 +235,8 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 	return collector.found;
 }
 
-// The distance query only calls shape_kind after the five inherited reference object methods.
+// The distance query calls only shape_kind. Its virtual table entry follows the five
+// methods inherited from the reference object.
 class c_distance_query_shape
 {
 public:
@@ -359,9 +357,9 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 					s_havok_stored_contact *contacts = (s_havok_stored_contact *)collector.entries.data;
 					for (long contact_index = 0; contact_index < collector.entries.count; contact_index++)
 					{
-						if (*distance > contacts[contact_index].position.m128_f32[3])
+						if (*distance > contacts[contact_index].position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane])
 						{
-							*distance = contacts[contact_index].position.m128_f32[3];
+							*distance = contacts[contact_index].position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 							real_point3d_set(point_b,
 								contacts[contact_index].position.m128_f32[0],
 								contacts[contact_index].position.m128_f32[1],
@@ -385,7 +383,7 @@ class c_material_shape;
 struct s_batch_contact
 {
 	point3f position;
-	real distance;
+	real distance; // Signed separation between the sphere surface and the hit surface
 	vector3f normal;
 	real normal_w; // Fourth component of the normal. Nothing reads it.
 	s_contact_body_view const *query_body;
@@ -407,6 +405,8 @@ struct s_contact_body_type
 {
 	long value;
 };
+
+// Returns the kind of body at the root of the shape chain.
 PRIVATE __forceinline s_contact_body_type contact_body_type_get(s_contact_body_view const *body)
 {
 	return *(s_contact_body_type const *)&body->type;
@@ -419,6 +419,8 @@ struct s_batch_contact_pair
 	long component;
 	c_contact_shape_view *shape;
 };
+
+// Pairs the hit component with the sphere that made the query.
 PRIVATE __forceinline s_batch_contact_pair batch_contact_pair_new(long component, c_contact_shape_view *shape)
 {
 	s_batch_contact_pair pair;
@@ -502,8 +504,8 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	// Measure the distance from the sphere center and skip hits no closer than the current best.
 	// The sphere center occupies the first three lanes of the placement translation.
 	point3f const *position = (point3f const *)&((s_havok_query_placement const *)query_body->transform)->transform.position;
-	point3f origin;
-	real_point3d_set(&origin, position->x, position->y, position->z);
+	point3f sphere_center;
+	real_point3d_set(&sphere_center, position->x, position->y, position->z);
 	point3f hit;
 	real_point3d_set(&hit, contact->position.x, contact->position.y, contact->position.z);
 	real radius = query_body->shape->radius;
@@ -518,7 +520,9 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	long hit_component_index = NONE;
 	long hit_rigid_body_index = NONE;
 
-	// For collision surfaces with a nonzero surface key, verify the sphere center lies in front of the surface plane.
+	// Check that the sphere center lies in front of the plane for a collision surface with a nonzero key.
+	// An instance stores its plane in local coordinates. Transform it to world space for the test.
+	// A structure plane is already in world space.
 	if (hit_body->shape->type() == _havok_shape_type_surface)
 	{
 		c_contact_shape_view *shape = hit_body->shape;
@@ -530,7 +534,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			plane3f plane;
 			switch (user_data.surface.kind)
 			{
-			case _havok_level_surface_kind_instance_surface:
+			case _level_key_kind_instance_surface:
 			{
 				s_structure_bsp_tag *level_section = g_loaded_level_section;
 				s_structure_geometry_instance *instance = &level_section->instances[entry_index];
@@ -538,7 +542,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 				short plane_index = definition->bsp.surfaces[instance_surface_index].plane_index;
 				bsp3d_get_plane(&definition->bsp, plane_index, &plane);
 				matrix_transform_plane(&instance->transform, &plane, &plane);
-				if (plane_distance_to_point(&plane, &origin) > 0.0f)
+				if (plane_distance_to_point(&plane, &sphere_center) > 0.0f)
 				{
 					results[result_index].normal = plane.n;
 				}
@@ -548,7 +552,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 				}
 				break;
 			}
-			case _havok_level_surface_kind_structure:
+			case _level_key_kind_structure_surface:
 			{
 				s_collision_bsp_surface_view *surface = &((s_bsp3d *)g_structure_collision_bsp)->surfaces[entry_index];
 				bsp3d_get_plane((s_bsp3d *)g_structure_collision_bsp, surface->plane_index, &plane);
@@ -557,7 +561,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 					results[result_index].has_surface_velocity = structure_get_surface_velocity(
 						surface->material_index, &results[result_index].surface_vector);
 				}
-				if (dot3f_jki(&plane.n, (vector3f const *)&origin) - plane.d > 0.0f)
+				if (dot3f_jki(&plane.n, (vector3f const *)&sphere_center) - plane.d > 0.0f)
 				{
 					results[result_index].normal = plane.n;
 				}

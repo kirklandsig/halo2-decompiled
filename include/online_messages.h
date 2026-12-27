@@ -57,8 +57,8 @@ void __fastcall online_message_block_set_text(s_online_message_block *block, con
 void __fastcall online_message_block_set_voice(
 	s_online_message_block *block, long voice_size, long voice_recording, long voice_duration);
 
-/* Returns a message block to the user interface's heap, where it was allocated.
-   Resets the block first if it is active. */
+/* Frees a message block on the user interface's heap, where it was allocated.
+   Resets the block first if it is active. The caller must stop using it. */
 void __fastcall online_message_block_free(s_online_message_block *block);
 
 /* Sends a friend request or clan invitation to a gamertag. Returns the task index and leaves the block for

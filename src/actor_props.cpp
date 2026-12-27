@@ -313,10 +313,11 @@ void actor_raise_surprise_level(short level, long actor_index, long prop_ref_ind
 	}
 }
 
-// Handle the actor's surprise, approach and gaze after a hit.
+// Handle the actor's surprise, movement and gaze after a hit.
 // Below the alert activity level (4), a hostile or unidentified hit can raise surprise to level 5.
 // The actor uses the tracked direction or reverses a damage vector longer than 0.5.
-// A hostile hit ends close approach.
+// A hostile hit ends close approach, the behavior that closes in on a target
+// and adjusts the distance between them at close range.
 // A known attacker gets a two-second look unless a higher priority override is active.
 // @retail 0x25b9f0
 void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f const *damage_direction)
@@ -840,7 +841,7 @@ bool prop_is_last_position_checked(s_prop_node_view *node)
 	// The tracking lookup takes the full reference behind the node view.
 	s_prop_datum *datum = (s_prop_datum *)node;
 
-	if (datum->state >= _prop_remembered)
+	if (node->state >= _prop_remembered)
 	{
 		s_prop_tracking_view *view = prop_ref_view(datum);
 		if (view)
@@ -967,8 +968,8 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 	long tracking_index = NONE;
 	s_actor_prop_view *actor = actor_prop_view_get(actor_index);
 	short slot_index = NONE;
-	long best_time = NONE;
-	short best_priority = NONE;
+	long oldest_sample_ticks = NONE;
+	short lowest_priority = NONE;
 	short i;
 
 	// Prefer a free or stale slot. Otherwise evict the oldest of the lowest priorities.
@@ -994,12 +995,12 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 		short datum_priority = datum->tracking_priority;
 
 		if (datum_priority < priority &&
-			(slot_index == NONE || datum_priority < best_priority ||
-			(datum_priority == best_priority && prop_state_get_from_ref(datum)->sample_ticks < best_time)))
+			(slot_index == NONE || datum_priority < lowest_priority ||
+			(datum_priority == lowest_priority && prop_state_get_from_ref(datum)->sample_ticks < oldest_sample_ticks)))
 		{
 			slot_index = i;
-			best_priority = datum_priority;
-			best_time = prop_state_get_from_ref(datum)->sample_ticks;
+			lowest_priority = datum_priority;
+			oldest_sample_ticks = prop_state_get_from_ref(datum)->sample_ticks;
 		}
 	}
 
@@ -1189,7 +1190,8 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 				result = clump_ensure_actor_prop_reference(object_index, actor_index, k_prop_high_priority);
 				if (result != NONE)
 				{
-					prop_get(prop_ref_get(result)->prop_index)->priority_override_end_time = g_game_time_globals->game_time + g_game_time_globals->ticks_per_second * k_prop_range_override_seconds;
+					prop_get(prop_ref_get(result)->prop_index)->priority_override_end_time =
+						g_game_time_globals->game_time + g_game_time_globals->ticks_per_second * k_prop_range_override_seconds;
 				}
 			}
 		}
@@ -1219,9 +1221,9 @@ long prop_tracking_ensure(long actor_index, long prop_ref_index, short priority)
 void actor_yield_vehicle_seat(long player_index, long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	long target_index = actor->vehicle_index;
+	long vehicle_index = actor->vehicle_index;
 
-	if (target_index != NONE)
+	if (vehicle_index != NONE)
 	{
 		s_slot_object_view *unit = object_get(actor->unit_index);
 		long parent_index = unit->parent_index;
@@ -1232,15 +1234,15 @@ void actor_yield_vehicle_seat(long player_index, long actor_index)
 		{
 			if (actor_get(actor_index)->unit_index != NONE)
 			{
-				vocalization_request(_dialogue_yield_driver, actor_get(actor_index)->unit_index, target_index, NONE, NONE, NULL);
+				vocalization_request(_dialogue_yield_driver, actor_get(actor_index)->unit_index, vehicle_index, NONE, NONE, NULL);
 			}
 		}
 		else
 		{
 			if (actor->is_gunner)
-				ai_dialogue_request_actor_line(_dialogue_yield_gunner, actor_index, NULL, target_index, NONE);
+				ai_dialogue_request_actor_line(_dialogue_yield_gunner, actor_index, NULL, vehicle_index, NONE);
 			else
-				ai_dialogue_request_actor_line(_dialogue_yield_passenger, actor_index, NULL, target_index, NONE);
+				ai_dialogue_request_actor_line(_dialogue_yield_passenger, actor_index, NULL, vehicle_index, NONE);
 		}
 		memset(&request, 0, sizeof(request));
 		request.type = _unit_request_vehicle_exit;
@@ -1304,10 +1306,13 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 	return result;
 }
 
-// Rates how well the actor sees a prop, from 0 (not at all) to 3. An actor of a blind squad, in activity
-// mode 1 (low) or with suppressed perception sees nothing. Camouflage above a strength of 0.05 for a player and
-// 0.8 for others hides an enemy at any distance and a friendly player beyond 4 units. Where the actor faces
-// matters only for an enemy or a projectile that it does not perceive already.
+// Rates how well the actor sees a prop, from 0 (not at all) to 3.
+// An actor in a blind squad, in activity mode 1 (low) or with suppressed perception sees nothing.
+// Camouflage above 0.05 for a player or 0.8 for others hides an enemy at any distance
+// and a friendly player beyond 4 units.
+// Only enemies and projectiles can require a facing test. Skip it for a prop the actor
+// perceives or has just lost. Also skip it during forward flight or close approach
+// and for an actor that controls a mounted weapon.
 // @retail 0x25c9d0
 short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player, short perception_mode,
 	s_actor_perception_origin const *observer_sample, byte *prop_motion_bytes, long out_of_range)
@@ -1634,16 +1639,17 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	long projectile_index = datum->object_index;
-	s_slot_object_view *projectile = object_get(projectile_index);
-	if (projectile->type == _object_kind_projectile && datum->visual_detection_level > _detection_none &&
+	// The common object fields identify the shooter and the team that fired the shot.
+	s_object_common_datum *projectile = (s_object_common_datum *)object_get(projectile_index);
+	if (projectile->object_type == _object_kind_projectile && datum->visual_detection_level > _detection_none &&
 		actor_get(actor_index)->unit_index != NONE)
 		vocalization_request(_dialogue_sighting, actor_get(actor_index)->unit_index, projectile_index, NONE, NONE, NULL);
-	if (projectile->type == _object_kind_projectile)
+	if (projectile->object_type == _object_kind_projectile)
 	{
 		// Use an enemy shot as a clue only when the shooter information is stale.
-		long shooter_index = ((s_object_common_datum *)projectile)->owner_object_index;
+		long shooter_index = projectile->owner_object_index;
 		if (shooter_index != NONE && object_try_get(shooter_index, NONE) &&
-			game_is_team_hostile(actor->team, ((s_object_common_datum *)projectile)->owner_team))
+			game_is_team_hostile(actor->team, projectile->owner_team))
 		{
 			long shooter_prop_ref_index = actor_resolve_object_prop(shooter_index, actor_index, false);
 			if (shooter_prop_ref_index != NONE)
@@ -1668,8 +1674,8 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 							object_get_world_position(projectile_index, &projectile_position);
 							shooter_state->sight_point = projectile_position;
 							shooter_state->position = projectile_position;
-							s_slot_object_view *root = object_get(object_get_root(projectile_index));
-							shooter_state->location = ((s_object_common_datum const *)root)->location;
+							s_object_common_datum *root = (s_object_common_datum *)object_get(object_get_root(projectile_index));
+							shooter_state->location = root->location;
 							s_path_node_position ground_point;
 							shooter_state->sector_index = path_find_sector_below(&projectile_position, &ground_point, pathfinding_get_current_block());
 							shooter_state->path_position = ground_point;
@@ -1679,7 +1685,7 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 						// direction from the projectile's flight.
 						if (shooter_view && projectile->parent_index == NONE)
 						{
-							actor_projectile_scale_velocity(&projectile->velocity, -1.f, &shooter_view->search_direction);
+							actor_projectile_scale_velocity(&projectile->linear_velocity, -1.f, &shooter_view->search_direction);
 							shooter_view->search_direction.k = 0.f;
 							vector3f_normalize_get_length(&shooter_view->search_direction);
 						}
@@ -1723,7 +1729,8 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 
 		// Classify the sighting before asking the clump whether to speak.
 		bool is_seated = false;
-		/* From here on is_new tells whether to try the powerful weapon callout. */
+		/* From here on is_new tells whether to try the powerful weapon callout.
+		   A separate flag changes the generated code. */
 		is_new = false;
 		bool is_strong = false;
 		if (datum->type == _prop_enemy && ((1 << object_header_get(datum->object_index)->type) & k_object_unit_mask) &&

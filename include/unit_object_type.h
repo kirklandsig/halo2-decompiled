@@ -400,7 +400,8 @@ long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
 
 /* Remove the slot's weapon using the requested drop mode. Clients and spent batteries force deletion,
    as do empty weapons in multiplayer that cannot be dual wielded. With select_next, replace a lost
-   selection with the most recently readied eligible weapon. */
+   selection with an eligible weapon that cannot be stowed. If none qualifies, choose the most
+   recently readied eligible weapon. */
 void __fastcall unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, bool select_next);
 
 /* Make the unit wander, if it does not already. With actor movement, store an offset of up to 25 degrees from
@@ -490,9 +491,12 @@ void __stdcall unit_apply_melee_damage(long unit_index, long definition_index, s
    and gain 0.6 world units per second away from the parent, or forward if both positions coincide. */
 void __fastcall unit_push_off_parent(long unit_index);
 
-/* Predict from where the unit would aim if it stood at origin. A living biped on foot uses forward and offsets.
-   Others shift the eyes, head (modes 1 and 2) or barrel (3, falling back to the head) by the
-   displacement from the unit or its vehicle's ground position. */
+/* Predict the unit's firing point for the requested mode. For a living biped on foot, mode 0 uses
+   its current eye position. Modes 1 and 2 use standing and crouching eye height at origin.
+   Mode 3 adds offsets to origin along forward, horizontal left and world up.
+   Other units shift the eyes, head (modes 1 and 2) or barrel (mode 3, falling back to the head)
+   by the displacement from the unit's position to origin. A biped riding a vehicle uses the
+   vehicle's ground position as the reference when available. */
 void __stdcall unit_predict_aim_origin(
 	long unit_index, short mode, point3f const *origin, vector3f const *forward, real const *offsets,
 	point3f *point);
@@ -525,9 +529,10 @@ bool __stdcall object_move_to_clear_spot(
    Aim is relative to the unit's facing. With looking set, look is relative to the unit's aim. */
 bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bool looking);
 
-/* Work out where a shot of the unit starts. Adjust point in place and return the root velocity. With use_aim,
-   replace aim with the unit's aim. Optionally project onto the aim line through the eyes, apply forward, left
-   and up offsets in world units and clip the result against walls seen from the eyes. */
+/* Adjust the shot's starting point in place and write the velocity of the unit's outermost parent
+   to velocity. With use_aim, replace aim with the unit's aim. Optionally project onto the aim line
+   through the eyes, apply forward, left and up offsets in world units and clip the result against
+   walls seen from the eyes. */
 void __stdcall unit_get_aim_origin(
 	long unit_index, point3f *point, vector3f *aim, vector3f *velocity, real const *offsets, bool project,
 	bool use_aim, bool clip);

@@ -52,8 +52,10 @@ void __fastcall simulation_watcher_reset(s_simulation_world_owner *watcher);
    a fresh check of the session's players, and clears player confirmations on the authority. */
 void __fastcall simulation_watcher_rebuild_players(s_simulation_world_owner *watcher);
 
-/* Reports pending machine changes or a new membership change count in a live session that plays a game. A
-   synchronous client always returns false, since its changes come in queued ticks. */
+/* Returns true if the watcher has pending machine changes or a live in-game session has a new
+   membership change count. Pending machine changes count even without a session.
+   Returns false without a world. A synchronous client always returns false because it receives
+   changes in queued ticks. */
 bool __fastcall simulation_watcher_changed(s_simulation_world_owner *watcher);
 
 /* Appends player changes to updates and increments count for each.
@@ -65,9 +67,10 @@ void __stdcall simulation_watcher_collect_player_updates(
 	s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
 
 /* Follows host changes, updates membership and views and returns true if the simulation can continue.
-   Local games succeed immediately. A session in a nonzero state that is no longer live disconnects
-   the world and returns true. Returns false without a world, without the required session state
-   or if a transition or update fails. */
+   Local games succeed immediately. The host updates views only while hosting. A peer updates them
+   while established or leaving. Other nonzero session states disconnect the world and return true.
+   Returns false without a world or if a transition or update fails. A network game also requires
+   a session in a nonzero state and a session manager in a game or match. */
 bool __fastcall simulation_watcher_update(s_simulation_world_owner *watcher);
 
 #endif

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Records the first betrayer, offers the victim a chance to request removal and asks the host
-   to remove the betrayer's machine. A teammate who assists in the kill can be recorded before
-   the killer. player_betrayal_limits.cpp keeps the scores behind the prompt. */
+/* Records the first betrayer, checks whether the victim's prompt is active and handles
+   removal on the host. A teammate who assists in the kill can be recorded before the killer.
+   player_lifecycle.cpp sends a client's request to the host. The host removes the whole
+   machine. player_betrayal_limits.cpp keeps the scores behind the prompt. */
 
 #include "base_definitions.h"
 #include "player_update_fields.h"

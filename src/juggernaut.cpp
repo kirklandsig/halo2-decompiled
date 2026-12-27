@@ -79,7 +79,7 @@ public:
 	{
 		return _simulation_entity_juggernaut_globals;
 	}
-	virtual void initialize_mode_state(long, s_engine_settings *update);
+	virtual void initialize_mode_state(long, s_engine_settings *mode_update);
 	virtual void build_mode_update(dword *flags, long, long update);
 	virtual bool apply_mode_update(dword flags, long, long update);
 };
@@ -481,12 +481,13 @@ long c_juggernaut_engine::get_player_status_message(long player_datum_index, byt
 
 // Fills in the state that the first simulation update is compared with: the shared defaults and an empty player mask.
 // @retail 0x192870
-void c_juggernaut_engine::initialize_mode_state(long, s_engine_settings *shared_update)
+void c_juggernaut_engine::initialize_mode_state(long, s_engine_settings *mode_update)
 {
-	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)shared_update;
+	// The virtual method takes the shared settings at the start of the full Juggernaut update.
+	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)mode_update;
 
 	memset(update, 0, sizeof(s_juggernaut_globals_update));
-	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)shared_update);
+	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)mode_update);
 }
 
 // Writes the requested fields to a simulation update if they have changed. In flags, bits 0 through 4 select

@@ -49,7 +49,8 @@ void object_set_region_states(long object_index, byte const *states)
 	}
 }
 
-// This declaration keeps the blend reset out of line in the original compiler.
+// Stops the blend from the previous pose. This declaration keeps the blend reset out of line
+// in the original compiler.
 __declspec(noinline) void object_cancel_pose_blend(long object_index);
 
 // Stops the blend from an object's last animation pose, so that the new pose shows at once.
@@ -210,6 +211,7 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 	havok_object_on_permutation_change(previous, object_index);
 }
 
+// Copies the current tint color and returns true if the tint index is valid.
 // This declaration keeps the tint lookup out of line in the original compiler.
 __declspec(noinline) bool object_get_tint_color(long object_index, long tint_index, point3f *color);
 

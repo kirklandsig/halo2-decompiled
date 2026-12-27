@@ -194,8 +194,9 @@ void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 	}
 }
 
-/* Chooses the prompt at the foot of the lobby. The leader and other players see different prompts. Until the
-   countdown starts, the prompts also depend on whether the game uses teams. */
+/* Chooses the prompt at the foot of the lobby. The leader and other players see different prompts.
+   Before the countdown, the prompt also depends on whether players can choose teams.
+   Only custom games with teams allow this. */
 // @retail 0x24ff61
 void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party, s_game_variant *variant)
 {

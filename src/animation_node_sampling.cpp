@@ -499,8 +499,9 @@ __declspec(align(16)) real_quaternion_transform g_animation_parent_corrections[k
 // Prepares parent corrections and returns true if any parent in range has a child in range.
 // The animation lists the parents to check. An inherited parent must have a mapping to a
 // destination node. The destination mask does not affect this test.
-// Each correction makes the children follow the parent's placement in object space instead of its
-// present transform. The parent's flags select which parts of each child receive the correction.
+// Each correction expresses the parent's placement from the animation relative to its current
+// transform in object space. The parent's flags select which parts of each child receive it.
+// The samplers add all three translation offsets to i and leave j and k unchanged.
 // A child in range counts even if all three flags are clear.
 // @retail 0x27a100
 bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animation *animation, s_graph_inheritance *inheritance,
@@ -749,7 +750,8 @@ void animation_dispatch_restricted_weighted_overlay(void)
 	}
 }
 
-// Selects a parent correction for inherited rotations with translation and scale limited to the root.
+// Selects and runs a sampler that applies the prepared parent corrections to inherited rotations.
+// Only the root supplies translation and scale.
 // @retail 0x27a6b0
 void animation_dispatch_restricted_parent_correction(void)
 {
@@ -2270,9 +2272,10 @@ void animation_overlay_masked_restricted_pose(void)
 	compute_orientations_split_index_last(_animation_blend_method_overlay, _animation_nodes_inherited_rotations, true, false);
 }
 
-// Overlays mapped rotations from two blended frames, with translation and scale only at the root. It is
-// compute_orientations with these arguments and a destination index, flags, a last node and a node count for
-// each component pass, to match the original's code.
+// Overlays mapped rotations from two blended frames, with translation and scale only at the root.
+// It does the work of compute_orientations with separate variables for each component pass
+// to match the original's code. Each pass has its own destination index, flags, node count
+// and exclusive upper bound for the current group of nodes.
 // @retail 0x2839d0
 void animation_overlay_restricted_frames(void)
 {
@@ -2438,8 +2441,9 @@ void animation_rebase_pose(void)
 }
 
 // Decodes two frames for masked inherited nodes. Parent offsets affect the second buffer only (see "Two frames").
-// It is compute_orientations with these arguments and a destination index, flags and a last node for
-// each component pass, to match the original's code.
+// It does the work of compute_orientations with separate variables for each component pass
+// to match the original's code. Each pass has its own destination index, flags and exclusive
+// upper bound for the current group of nodes.
 // @retail 0x2898b0
 void animation_rebase_masked_inherited_frames(void)
 {

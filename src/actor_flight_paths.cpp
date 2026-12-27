@@ -302,8 +302,8 @@ CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 // A final perch approach can override the facing.
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
-	s_path_node_position const *requested_point, s_reference reference, s_flight_point_list *reachability,
-	long ignored_target_index, s_flight_path_result *route)
+	s_path_node_position const *requested_point, s_reference detour_firing_position,
+	s_flight_point_list *reachability, long ignored_target_index, s_flight_path_result *route)
 {
 	bool has_approach_point = false;
 	// Both actor lookups, including the one on failure, are written out to match the original's code.
@@ -370,7 +370,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		if (!general_settings || (general_settings->flags & k_character_flying_flag))
 			goto use_requested_point;
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(request->firing_position_reference);
-		if (!position_definition || !((byte)position_definition->flags & k_firing_position_standing_flag))
+		if (!position_definition || !(position_definition->flags_low & k_firing_position_standing_flag))
 			goto use_requested_point;
 		/* Landing uses world up for alignment_direction and discards the resulting facing. */
 		vector3f facing;
@@ -422,7 +422,8 @@ plan_route:
 	}
 	else
 	{
-		if (REFERENCE_EQUAL(reference, g_firing_position_none) || (reference.block_or_type & k_dynamic_firing_position_flag))
+		if (REFERENCE_EQUAL(detour_firing_position, g_firing_position_none) ||
+			(detour_firing_position.block_or_type & k_dynamic_firing_position_flag))
 		{
 			is_found = false;
 		}
@@ -432,13 +433,15 @@ plan_route:
 			s_flight_point_list local_reachability;
 			if (!reachability)
 			{
-				s_firing_position_definition_view *position_definition = firing_position_resolve_reference(reference);
+				s_firing_position_definition_view *position_definition =
+					firing_position_resolve_reference(detour_firing_position);
 				reachability = &local_reachability;
 				local_reachability.point_count = 0;
 				path_collect_area_flight_points(&local_reachability,
-					reference.block_or_type, position_definition->area_index);
+					detour_firing_position.block_or_type, position_definition->area_index);
 			}
-			is_found = path_find_firing_position_detour(start_position, own_root_index, reference, reachability, route);
+			is_found = path_find_firing_position_detour(start_position, own_root_index,
+				detour_firing_position, reachability, route);
 
 			// Replace the firing marker with the chosen destination point when the route reaches it.
 			if (is_found && route->is_path_complete && route->path_count > 0)

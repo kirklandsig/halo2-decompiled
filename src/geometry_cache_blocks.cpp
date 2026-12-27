@@ -81,6 +81,8 @@ s_record_pool *g_geometry_cache_entries;
 // The wait mode selects which required loads become urgent. The last frame waits for them.
 long g_geometry_cache_wait_frame_count;
 long g_geometry_cache_wait_mode;  // e_cache_wait_mode
+// Counts unsuccessful attempts to acquire level geometry or lightmaps in this view.
+// Repeated calls for the same block count separately, even while its read is in progress.
 long g_geometry_cache_missing_structure_count;
 bool g_geometry_cache_load_failed;
 
@@ -89,11 +91,13 @@ bool g_geometry_cache_wait_disabled = true;
 
 void geometry_cache_free_all_blocks(void);
 
+// Returns the allocator that owns the geometry pages.
 static inline s_page_cache_allocator *physical_object_get(void)
 {
 	return g_geometry_cache_physical_memory;
 }
 
+// Returns the allocation in the cache entry's slot, without checking its salt.
 static inline s_physical_block *physical_block_get(long index)
 {
 	return &((s_physical_block *)physical_object_get()->blocks->data)[index & k_record_pool_index_mask];
@@ -251,7 +255,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 			g_geometry_cache_load_failed = true;
 		}
 
-		// Missing structure blocks count even when the caller only checked for availability.
+		// Each unsuccessful call counts, including repeated availability checks for the same block.
 		if (!result && structure)
 		{
 			g_geometry_cache_missing_structure_count++;
@@ -425,9 +429,10 @@ long geometry_cache_count_loading_blocks(void)
 }
 
 /* Takes predicted blocks off the request list and tries to load them as optional reads.
-   Skips predictions when the task counter exceeds 25. The count starts with the number
-   of unfinished reads and stops at 5. Each attempt counts and removes the request even
-   if the block is already loaded or the optional load fails. */
+   Skips predictions when the shared async task counter exceeds 25.
+   A separate count starts with the number of unfinished geometry reads. The cache
+   tries requests while this count is below 5. Each attempt adds one and removes
+   the request even if the block is already loaded or the optional load fails. */
 // @retail 0x12dc10
 void geometry_cache_load_predicted_blocks(void)
 {
@@ -459,6 +464,7 @@ void geometry_cache_load_predicted_blocks(void)
 	}
 }
 
+// Allows a new prediction for this block.
 static __forceinline void geometry_block_clear_predicted_flag(byte *block_flags)
 {
 	*block_flags &= ~k_geometry_block_predicted_flag;
@@ -559,6 +565,7 @@ void geometry_cache_unload_tag_blocks(long tag_index)
 	}
 }
 
+// Returns the cache entry in the physical block's slot, without checking its salt.
 static inline s_cache_block *geometry_cache_block_get(long index)
 {
 	return &((s_cache_block *)g_geometry_cache_entries->data)[index & k_record_pool_index_mask];
@@ -591,6 +598,7 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 	return result;
 }
 
+// Returns the address of the block whose resource pointers the loader fixes up.
 static inline u_fixup_address geometry_cache_fixups(s_cache_block const *entry)
 {
 	return entry->fixups;

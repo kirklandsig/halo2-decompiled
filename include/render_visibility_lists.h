@@ -19,8 +19,8 @@ enum e_lightmap_kind
 
 struct s_visible_geometry_entry;
 
-/* Walks through the set bits of an array of words. To begin, count is the number of words, index is zero and
-   remaining is a copy of the first word. */
+/* Walks through the set bits of an array of 32-bit values. To begin, set count to the number
+   of dword elements, index to zero and remaining to a copy of the first element. */
 struct s_word_bit_iterator
 {
 	short count;
@@ -117,7 +117,8 @@ void __fastcall first_person_geometry_reset(void);
    at the root of the object's attachment chain. */
 bool __fastcall object_is_in_first_person_view(long object_index);
 
-/* Returns the cached first-person model count, or checks for a render model on the object. */
+/* Returns the cached first-person model count, or 1 if the object's model tag names a render model
+   and 0 otherwise. The second case requires a model tag. */
 short __fastcall object_get_render_model_count(long object_index, bool uses_first_person_models);
 
 /* Requests the selected model sections and returns true if all of them are loaded.

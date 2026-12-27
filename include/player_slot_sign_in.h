@@ -19,7 +19,7 @@ enum e_player_slot_task
 
 /* True means the change finished immediately. A missing profile and all online task completions
    report false, including a successful logon. */
-typedef void (__stdcall *player_sign_in_callback)(long player, bool succeeded_immediately);
+typedef void (__stdcall *player_sign_in_callback)(long controller_index, bool succeeded_immediately);
 
 /* The controller's pending choice of profile and online user. Signing in copies them to the slot. */
 struct s_player_slot_profile
@@ -27,7 +27,7 @@ struct s_player_slot_profile
 	s_player_slot_profile();
 
 	/* Clears the pending choice and assigns this record to a controller. */
-	void initialize(long player);
+	void initialize(long controller_index);
 
 	/* Loads settings without signing in. NONE loads Guest, but sign_in requires a file index.
 	   A failed load leaves the file index alone. */
@@ -44,8 +44,9 @@ struct s_player_slot_profile
 	/* Signs in locally or starts an online logon. A missing file index fails immediately. */
 	void sign_in(player_sign_in_callback callback);
 
-	/* Stops voice and tries to start the online logon. If no task starts, calls sign_in_failed.
-	   While a dialog is open nothing starts and the request stays pending. */
+	/* Tries to start the online logon. While a dialog is open nothing starts and the request stays pending.
+	   Otherwise it stops voice and asks to add the user. If that request returns no task,
+	   it calls sign_in_failed. */
 	void sign_in_live();
 
 	/* Restarts voice, clears the task and reports false. */
@@ -68,7 +69,7 @@ struct s_player_slot_profile
 	/* Sets the waiting screen title and description for sign-in or sign-out. */
 	void show_task_text(class c_online_task_screen *screen);
 
-	long player;  /* Controller index assigned by initialize. */
+	long controller_index;  /* Controller index assigned by initialize. */
 	long profile_index;  /* Saved file index, or NONE. */
 	s_player_profile_settings settings;
 	XONLINE_USER user;
@@ -98,9 +99,9 @@ CHECK_SIZE(s_player_slot_sign_in_view, sizeof(s_player_slot));
 CHECK_OFFSET(s_player_slot_sign_in_view, sign_in_profile, 0x208);
 
 /* Returns the pending choice for a controller index from 0 through 3. */
-inline s_player_slot_profile *player_slot_profile_get(long player)
+inline s_player_slot_profile *player_slot_profile_get(long controller_index)
 {
-	return &((s_player_slot_sign_in_view *)g_player_slots)[player].sign_in_profile;
+	return &((s_player_slot_sign_in_view *)g_player_slots)[controller_index].sign_in_profile;
 }
 
 /* Gives the controller after index for a walk that starts at zero. Unlike player_slot_iterate_next,

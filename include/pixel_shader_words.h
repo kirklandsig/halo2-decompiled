@@ -1,6 +1,6 @@
 /* Names for the packed words of a pixel shader (D3DPIXELSHADERDEF). The device calculates a pixel in up to
    eight stages, called combiners, and a final one. Each stage has one calculation for color and one for alpha.
-   It multiplies input A by B and C by D and stores a product or the sum of both in a register.
+   It multiplies input A by B and C by D. Each product and their sum can go to separate registers.
    The final stage makes the color A * B + (1 - A) * C + D and takes the alpha from input G. */
 
 #ifndef PIXEL_SHADER_WORDS_H

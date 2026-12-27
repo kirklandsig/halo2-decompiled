@@ -279,7 +279,8 @@ void c_simulation_event_dispatcher::release_entity_holds(s_simulation_event_head
 	}
 }
 
-// Formats the event description using the maximum distance configured for its type.
+// Asks the event definition to describe the event. It supplies the maximum distance configured
+// for this type so the definition can include the event's relevance to the recipient.
 // @retail 0x8b410
 void c_simulation_event_dispatcher::describe_event(s_simulation_event_header *event, long observers,
 	long buffer_size, long buffer)

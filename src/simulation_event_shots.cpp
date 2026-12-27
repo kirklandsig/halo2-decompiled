@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 // Sends weapon fire and projectile impacts to the other machines of a distributed game.
 // Start at simulation_event_send_weapon_fire for a shot or simulation_event_send_projectile_impact for a hit.
-// The receiving side is in weapon_fire_event.cpp, simulation_object_entities.cpp and
-// projectile_object_impact_event.cpp.
+// simulation_item_events.cpp decodes shots and weapon_fire_event.cpp replays them.
+// simulation_object_entities.cpp decodes both kinds of impact and plays world impacts.
+// projectile_object_impact_event.cpp plays impacts on objects.
 
 #include "items.h"
 #include "object_kinds.h"
@@ -157,7 +158,7 @@ void simulation_event_send_weapon_fire(
 			}
 			if (control_object_index != NONE)
 			{
-				// A client sends only local shots. The host excludes the firing player's machine.
+				// A client sends only local shots. The host excludes the firing player's machine if it can find it.
 				long excluded_player;
 				bool send = true;
 				if (mode != _simulation_distributed_client)

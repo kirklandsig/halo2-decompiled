@@ -10,7 +10,14 @@
 
 #include "base_definitions.h"
 #include "vertex_inputs.h"
+#include "visible_geometry_list.h"
 #include <xtl.h>
+
+/* The high byte of a flare color holds its alpha. */
+#define k_flare_alpha_shift 24
+
+/* Lights and sprites fall back to this image in the default flat bitmap tag. */
+#define k_default_flat_bitmap_index 1
 
 /* Texture addressing, smoothing and mipmap selection (which size of the image to sample).
    Modes 5 through 7 repeat modes 1 through 3. */
@@ -103,7 +110,9 @@ __declspec(noinline) bool render_device_show_blank_frame();
 void render_device_dispose();
 
 /* Gets both back buffers and the depth buffer and returns true if all required surfaces and textures exist.
-   It makes textures that read from the buffers. A missing surface or texture returns false. */
+   It makes textures that read from the buffers. Allocation failures set the result to false.
+   The first back buffer and the depth surface must exist. The depth setup still reads them
+   after a failed surface check. */
 bool __fastcall frame_buffers_create();
 
 /* Releases the back buffers and the depth buffer and frees the textures made on them. */
@@ -145,9 +154,11 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame);
 /* Finishes the view, clearing alpha for split screen, and restores the previous view if there is one. */
 void __fastcall view_stack_pop();
 
-/* Draws the scene once, or far then near for full-screen depth blur with a positive split distance
-   and a screen copy target. Small views and skip_effects use a single pass. */
-void __fastcall render_view_draw_scene(bool skip_effects);
+/* Draws the scene once or draws the far layer followed by the near layer.
+   Two layers require full-screen depth blur, a positive split distance, a screen copy target
+   and a frame mode that allows screen effects. Small views and skip_bloom_flares_and_depth_blur
+   use a single pass. Scenario screen effects have separate checks. */
+void __fastcall render_view_draw_scene(bool skip_bloom_flares_and_depth_blur);
 
 /* Uploads the projection, camera axes and position, and the scale and offset to pixels.
    Only _view_mode_small gets special handling. Some callers pass a render target as mode. */
@@ -162,11 +173,13 @@ void __fastcall render_projection_set_constants(bool scaled, real const *project
    e_render_target. element selects a level of _render_target_shader_texture. */
 void __fastcall surface_select_with_viewport(short index, short element, bool use_depth);
 
-/* Clears the color of the whole 640 by 480 screen to black, whatever the viewport is. */
+/* Clears a 640 by 480 area of the current target to black, whatever the viewport is.
+   The area starts at the upper left corner. The previous viewport is restored afterward. */
 void __fastcall render_target_clear_full_screen(void);
 
-/* Clears the channels, depth and stencil selected by flags. On a scaled frame buffer any such
-   clear first paints the whole screen black. */
+/* Clears the channels, depth and stencil selected by flags.
+   If the frame is scaled and its main target is the frame buffer, the renderer first
+   clears a 640 by 480 area of the current target to black. */
 void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
 
 /* Sets the device's depth clip planes to the current near and far values, ignoring its arguments. */
@@ -187,8 +200,10 @@ D3DTexture *__fastcall fetch_bitmap_texture(s_bitmap_view *bitmap, dword flags, 
    The cache can return a substitute. */
 D3DTexture *__fastcall bitmap_get_texture_wait(s_bitmap_view *bitmap, real level_bias);
 
-/* Requests the texture without asking to wait. While it loads, returns another resident level
-   or a shared texture if available, otherwise null. */
+/* Requests the texture without asking to wait. The cache can force a wait.
+   While the texture loads, the cache can supply another resident level or a shared texture.
+   If a wait is still required and neither is available, it tries a placeholder.
+   Returns null if no texture is available. */
 D3DTexture *__fastcall bitmap_request_texture(s_bitmap_view *bitmap, real level_bias);
 
 /* Gets the bitmap's texture in its full size, waiting for it to load. */
@@ -206,7 +221,8 @@ bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap);
 /* Sets the addressing and filters of a texture stage. mode is an e_texture_sampling_mode. */
 void __fastcall texture_stage_set_sampling_mode(long stage, long mode);
 
-/* Waits for the bitmap, records its texture and dimensions and always returns true.
+/* Requests the bitmap's texture, records the result and the bitmap's dimensions and always returns true.
+   It asks the cache to wait. The cache can supply a substitute or return null.
    A null bitmap leaves the stage alone. */
 bool __fastcall texture_stage_bind_bitmap(short stage, s_bitmap_element *bitmap, real level_bias);
 
@@ -354,6 +370,24 @@ void __fastcall light_pass_end(void);
 /* Visible geometry and transparent draws. A depth group collects parts of an object and its
    children that draw together for camouflage or an overlay. */
 
+/* The transparent queue passes one group and its selection flags to overlay_object_render. */
+struct s_overlay_draw_request
+{
+	long depth_group_index;
+	long selection_mask;
+};
+CHECK_OFFSET(s_overlay_draw_request, selection_mask, 4);
+CHECK_SIZE(s_overlay_draw_request, 8);
+
+/* transparent_objects_render draws groups with disjoint screen bounds over one copy of the scene. */
+struct s_merged_depth_groups
+{
+	byte count;
+	byte indices[k_depth_group_limit];
+};
+CHECK_OFFSET(s_merged_depth_groups, indices, 1);
+CHECK_SIZE(s_merged_depth_groups, 1 + k_depth_group_limit);
+
 /* Queues attachments and marked geometry for the view or, while a light is drawn, for that light. layer_mode
    is an e_depth_layer_mode. */
 void __fastcall render_queues_build(long layer_mode);
@@ -421,6 +455,13 @@ bool __fastcall transparent_queue_draw_and_empty(void);
    that is no longer valid after the call. */
 void __fastcall render_model_draw_with_nodes(long tag, transform4x3f const *nodes);
 
+/* A placement packs x and y into ten bits each and z into the remaining twelve.
+   Size, turn and each component of the ground direction use four bits apiece. */
+#define k_placement_xy_mask 0x3ff
+#define k_placement_y_shift 10
+#define k_placement_z_shift 20
+#define k_placement_four_bit_scale (1.0f / 15.0f)
+
 /* Draws the placed models one at a time, fading them with distance. */
 void __stdcall placement_draw_models(
 	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
@@ -430,7 +471,7 @@ void __stdcall placement_draw_quads(
 	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
 
 /* Draws a batch of _placement_quads_second, the same way as _placement_quads. */
-void __stdcall placement_draw_type_four_quads(
+void __stdcall placement_draw_second_quads(
 	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
 
 /* Draws placed triangles or quads just above the surface. */

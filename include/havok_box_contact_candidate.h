@@ -7,9 +7,11 @@
 #include "havok_query_transform.h"
 #include <xmmintrin.h>
 
-/* A candidate describes where two boxes might touch. c_havok_box_contact_generator
-   runs the search. The other classes view the same query through the fields each
-   step needs.
+/* A candidate describes where two boxes might touch. Start with
+   c_havok_box_contact_generator for the search. The two corner decoders recover
+   corners from saved keys. The face and edge contact builders turn local points
+   and normals into world contacts. These classes view the same query through
+   the fields each step needs.
 
    A face contact gives one corner in both frames. kind is the face axis (0 to 2 on the first
    box, 3 to 5 on the second). face_sign points from the first center toward the second.
@@ -33,9 +35,11 @@ struct s_havok_box_contact_candidate
 struct s_havok_box_face_candidate;
 struct s_havok_edge_axis_pair;
 
-// Finds the corner of one box that reaches farthest toward a given face of the other.
-// The two routines give that corner in both boxes' frames. Both center offsets run
-// from the first center to the second, one in each box's frame.
+// Selects a corner of one box facing a given face of the other.
+// When corners reach equally far or nearly equally far toward the face, a small
+// bias favors the corner nearer the other box's center. The two routines give
+// that corner in both boxes' frames. Both center offsets run from the first
+// center to the second, one in each box's frame.
 class c_havok_box_face_support
 {
 public:
