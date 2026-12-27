@@ -56,7 +56,8 @@ CHECK_OFFSET(s_combat_blend_values, maximum_separation_time, 0x2c);
    contact at least 2.5 seconds ago. */
 bool __fastcall actor_can_attempt_special_fire(long actor_index, short special_type);
 
-/* True only during a burst with a prop or point target. */
+/* Returns true if the actor is in a burst with a prop or point target.
+   A blocked firing line does not change the result. */
 bool __fastcall actor_is_firing_at_target(long actor_index);
 
 /* Returns the definition of the current weapon or null if the actor has no weapon. */

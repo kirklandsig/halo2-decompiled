@@ -61,7 +61,7 @@ struct s_lighting_record
 	};
 	vector3f secondary_direction;
 	/* The renderer copies this short but never tests it. */
-	short unknown50;  /* Context and scripted light set NONE. No drawing code reads it. */
+	short unused_lighting_value;  /* Context and scripted light set NONE. No drawing code reads it. */
 	byte unknown52[2];
 };
 CHECK_SIZE(s_lighting_record, 0x54);
@@ -106,8 +106,10 @@ CHECK_OFFSET(s_shader_input_context, lighting, 0x10);
 CHECK_OFFSET(s_shader_input_context, tints, 0x64);
 CHECK_OFFSET(s_shader_input_context, camouflage, 0x76);
 
-/* One slot in g_object_lighting_cache_pool. The current light approaches the last sample,
-   target_light. The renderer builds inputs.lighting from the current light. */
+/* One slot in g_object_lighting_cache_pool. A root object's current light approaches its last
+   sample, target_light. The renderer builds inputs.lighting from the current light.
+   An attached object that shares the root's lighting copies the finished record and puts
+   the root's current light in both light and target_light. */
 struct s_object_drawing_state
 {
 	short identifier;  /* high half of the cache index */
@@ -130,8 +132,8 @@ CHECK_OFFSET(s_object_drawing_state, inputs, 0x44);
 CHECK_OFFSET(s_object_drawing_state, detail_levels, 0xbc);
 CHECK_OFFSET(s_object_drawing_state, permutations, 0xc0);
 
-/* All objects with this bit set share the same scripted lights. Some callers have only an
-   s_object pointer. The test reads one byte of the common object's flags. */
+/* Returns a nonzero value if the object uses the shared scripted lights.
+   Some callers have only an s_object pointer. The test reads one byte of the common object's flags. */
 #define OBJECT_IS_LIT_BY_SCRIPT(object) \
 	(((byte const *)&((s_object_common_datum const *)(object))->object_flags)[k_scripted_lighting_flag_byte] \
 		& k_scripted_lighting_byte_mask)

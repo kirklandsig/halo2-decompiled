@@ -229,7 +229,8 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 			{
 				if (priority > cache_block->priority)
 				{
-					/* The job jumps to wait priority (7), but the cache records the requested priority. */
+					/* The cache asks for wait priority (7). It records the caller's requested priority
+					   even if the job has already left the queue. */
 					async_task_set_priority(cache_block->job, _geometry_read_priority_wait);
 					cache_block->priority = (byte)priority;
 				}
@@ -279,9 +280,10 @@ s_record_pool *g_geometry_cache_requests;
 // Millisecond deadline. A full request list sets it 30 seconds ahead only after the old deadline passes.
 dword g_geometry_cache_requests_full_time;
 
-// Returns true only for a block already linked and still in the cache. Other valid blocks can enter
-// the request list. During wait frames after a campaign loads from a profile, the cache tries to
-// acquire an unlinked block immediately but still returns false.
+// Marks a valid linked block with a cache slot as used and returns true. A linked block
+// without a slot loses its link and returns false without entering the request list.
+// A valid unlinked block can enter the request list. During wait frames after a campaign
+// loads from a profile, the cache tries to acquire it immediately instead. Both paths return false.
 // @retail 0x12dcb0
 bool geometry_block_touch_or_request(s_geometry_block_info *block)
 {

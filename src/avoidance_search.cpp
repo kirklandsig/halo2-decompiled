@@ -52,9 +52,6 @@ enum
 #define k_path_setting_allow_vault 8
 #define k_path_setting_allow_leap 0x10
 #define k_path_setting_allow_climb 0x20
-#define k_path_marker_vault_mask 3
-#define k_path_marker_leap_mask 0xe0
-#define k_path_marker_climb_mask 0x1800
 
 /* A detour goes left or right around a group of overlapping circles. The original blocker
    can differ from the obstacle that supplied the tangent. */
@@ -673,7 +670,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 	bool result = true;
 	s_actor_view *actor = NULL;
 	// The detour search reads the level's sector data without changing it.
-	s_pathfinding_data const *pathfinding = (s_pathfinding_data const *)state->pathfinding;
+	s_pathfinding_data const *pathfinding = state->pathfinding;
 	real radius = state->source.radius > k_avoidance_minimum_radius ? state->source.radius : k_avoidance_minimum_radius;
 	real search_radius = k_avoidance_foot_search_radius;
 	short first_new_step = 0;
@@ -1059,7 +1056,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						real distance = magnitude;
 
 						delta.k = 0.0f;
-						// Stop the trace a quarter unit short of the final destination.
+						// Stop the trace a quarter unit short of the last output point.
+						// This point can be an accepted obstacle hit before the goal.
 						if (final_step && j == *step_count_out - 1)
 						{
 							distance -= k_avoidance_final_segment_margin;

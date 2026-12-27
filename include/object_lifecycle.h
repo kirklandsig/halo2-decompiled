@@ -76,8 +76,10 @@ void objects_system_end_map(void);
    motion is recorded before their riders update. Pending shots fire after both passes. */
 void __fastcall objects_update_after_physics();
 
-/* Updates every active and awake object in a tick, those that carry others first. Objects with deferred
-   updates (new ones, and items and projectiles on a moving platform) wait for objects_finish_tick. */
+/* Runs the object updates before physics, starting with objects that carry others.
+   The main pass visits active, awake objects. Each object also visits its awake children.
+   A child attached this tick skips the update. Objects with deferred updates (new ones,
+   and items and projectiles on a moving platform) wait for objects_finish_tick. */
 void __fastcall objects_run_tick_updates();
 
 /* Runs deferred updates for active, awake objects that are not marked for deletion. Pending shots fire

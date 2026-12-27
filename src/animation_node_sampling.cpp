@@ -751,8 +751,9 @@ void animation_dispatch_restricted_weighted_overlay(void)
 	}
 }
 
-// Selects and runs a sampler that applies the prepared parent corrections to inherited rotations.
-// Only the root supplies translation and scale.
+// Samples inherited rotations and takes translation and scale only from the root.
+// With one sample, the sampler applies the prepared parent corrections to the destination.
+// With two samples, it corrects only the second buffer. See "Two frames" below.
 // @retail 0x27a6b0
 void animation_dispatch_restricted_parent_correction(void)
 {
@@ -1020,7 +1021,9 @@ void animation_dispatch_weighted_overlay(void)
 	}
 }
 
-// Chooses a sampler that applies parent offsets according to node mapping, masking and frame blending.
+// Selects and runs a sampler for parent corrections by node mapping, mask and frame blending.
+// With one sample, the corrections reach the destination. With two samples, they reach only
+// the second buffer. See "Two frames" below.
 // @retail 0x27a580
 void animation_dispatch_parent_correction(void)
 {

@@ -26,7 +26,9 @@ bool __fastcall actor_aim_weapon_barrel(
 /* Return true if the solver accepts the grenade's launch direction and speed.
    Straight aim succeeds even at zero speed. A fallback direction alone does not count as success.
    Try speed in world units per second. On failure, retry just above the minimum speed if it
-   is positive and below speed. time_scale can be NULL. Supplying velocity requires speed_out.
+   is positive and below speed. A positive time_scale multiplies the flight time of the
+   minimum-speed arc. The solver can lower the launch speed to meet that time.
+   Pass NULL for no time adjustment. Supplying velocity requires speed_out.
    On success, flight time is in seconds and the optional velocity uses the solved speed.
    The optional gravity is zero for the linear solver. The ballistic solver keeps the
    projectile's gravity even if it aims straight. */

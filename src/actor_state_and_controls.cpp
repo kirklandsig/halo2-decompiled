@@ -283,7 +283,8 @@ bool actor_change_activation(long actor_index, bool active)
 	return result;
 }
 
-// Checks whether the actor can activate and the root of its unit or a swarm member is in an active cluster.
+// Return true if the actor can activate and the root of its unit or a swarm member is in an active cluster.
+// A cluster is a region of the level. Each set bit in clusters marks one region as active.
 // The creature that permits activation and the one in an active cluster can be different.
 // @retail 0x1e12b0
 bool actor_is_in_active_clusters(long actor_index, const dword *clusters)

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The structure of a level is divided into clusters. These queries use the cluster of a location to check
-   visibility, hearing conditions and submersion. Two others place points inside the structure and find named
-   scenario objects. */
+/* These queries check visibility, hearing conditions and submersion in a level's clusters.
+   A cluster is a division of the level's structure. Two other queries raise points toward the inside
+   of the structure and look up names in the scenario's object name table. */
 
 #include "sound_permutation_timing.h"
 #include "sound_portal_paths.h"

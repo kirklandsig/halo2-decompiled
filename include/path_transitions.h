@@ -102,11 +102,13 @@ short __fastcall path_collect_leap_markers(
 short __fastcall path_collect_climb_markers(
 	long object_index, s_object_marker *markers, short capacity, word flags);
 
-/* Returns true if it finds and copies the object's upright leap marker whose origin is nearest to the actor.
-   All three choices return false without a usable upright marker. On success they copy the marker and,
-   if point is supplied, project the actor onto its span. The span runs from the marker origin
-   along its up axis for the length of its scale. The projection keeps margin from each end only
-   if the span is longer than twice margin. */
+/* Returns true if it finds and copies the upright leap marker whose origin is nearest to the actor
+   among the markers collected.
+   All three choices consider only the first 32 markers collected for the allowed kinds.
+   They test whether the markers are upright after collection and return false if none qualifies.
+   On success they copy the chosen marker and, if point is supplied, project the actor onto its span.
+   The span runs from the marker origin along its up axis for the length of its scale.
+   The projection keeps margin from each end only if the span is longer than twice margin. */
 bool __fastcall path_choose_leap_marker(
 	long actor_index, long object_index, real margin, s_object_marker *leap_marker_out, point3f *point);
 

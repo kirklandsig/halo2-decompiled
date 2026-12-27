@@ -630,7 +630,8 @@ void __stdcall sound_listener_update_environments(real elapsed)
 							requests[i].index = tag;
 							requests[i].fade = 1.0f;
 							s_sound_portal_angles angles;
-							// The helper expects the camera base and reads matrix.rotation at offset 0xc.
+							// The listener view starts at the camera base. Its rotation is camera->matrix.rotation
+							// at offset 0xc. The helper adds that offset itself.
 							if (index != NONE)
 								sound_portal_compute_angles((s_sound_listener_rotation *)camera,
 									bsp,

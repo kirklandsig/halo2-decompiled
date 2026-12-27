@@ -391,7 +391,8 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 
 // Returns 0 for an inaudible sound, 3 for an audible type of 3 or higher and 2 for other audible sounds.
 // Type 0 is silent. Types 1 through 4 use 45%, 100%, 70% and 20% of hearing range, respectively.
-// Sounds behind the actor, activity modes 1 and 3, poor visibility and modes other than 0 or 1 cut range.
+// Sounds behind the actor, low or intermediate activity and poor visibility reduce hearing range.
+// Perception modes other than full (0) or limited (1) also reduce it.
 // @retail 0x263ed0
 short actor_rate_audibility(long actor_index, s_actor_perception_origin const *origin, point3f const *point,
 	s_location const *location, short sound_type, short perception_mode)

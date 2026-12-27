@@ -2592,12 +2592,13 @@ void hs_evaluate_thread_invoke_script(long thread_index, short script_index, boo
 	}
 }
 
-/* Runs a thread until it sleeps, finishes or the scheduler stops. Only a script or command
-   thread can start with an empty stack. Other threads must already have a call to evaluate.
-   The caller checks whether the thread is due because this function clears sleep_until on entry.
-   Outside a running game the interpreter ignores future ticks but honors negative sleep states.
-   It releases a runtime expression thread when the expression finishes. The caller must then
-   stop using that thread index.
+/* Runs a thread until its root expression finishes, the thread sleeps or the scheduler stops.
+   A continuous script starts its root expression again on its next turn.
+   Only a script or command thread can start with an empty stack. Other threads must already
+   have a call to evaluate. The caller checks whether the thread is due because this function
+   clears sleep_until on entry. Outside a running game the interpreter ignores future ticks
+   but honors negative sleep states. It releases a runtime expression thread when the
+   expression finishes. The caller must then stop using that thread index.
 
    Each pass of the loop visits the evaluator of the top frame. A nested call pushes a frame, which the
    next pass visits first, with initialize set. Returning a value pops the frame and brings the caller
@@ -2822,6 +2823,8 @@ void hs_scheduler_map_begin(void)
 }
 
 // Starts a thread to evaluate an expression and returns the value of a constant or global.
+// A constant or global leaves the thread allocated with an empty stack. This path skips
+// hs_thread_run, which requires a pending call on a runtime expression thread.
 // Returns NONE on failure or for a call, even if the call finishes on its first run.
 // If a call sleeps, an active scheduler can resume it on a later tick.
 // Only verbose expressions format values. If this function starts the scheduler, it also stops

@@ -129,7 +129,7 @@ long c_ui_screen::get_channel()
 	return channel;
 }
 
-/* Returns true if the screen accepts the new ID and takes its definition.
+/* Returns true if the screen stores the new ID.
    The screen rejects an ID without a definition. It also rejects any change once on_loaded
    starts, even if there are no bitmaps to load. */
 // @retail 0x230154

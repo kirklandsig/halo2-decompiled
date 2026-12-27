@@ -891,7 +891,7 @@ struct s_device_type_definition
 	void (__stdcall *detach_simulation_entity)(long object_index);
 	void (__stdcall *on_object_removed)(long object_index, long deleted_object_index);
 	void (__stdcall *on_player_removed)(long object_index, long player_index);
-	void (__stdcall *callback_60)(long, long, long);
+	void (__stdcall *unknown_callback_60)(long, long, long);
 	bool (__stdcall *on_parent_destroyed)(long object_index);
 	void (__stdcall *adjust_move)(long object_index, long position, long forward, long up);
 	void (__stdcall *adjust_node_orientations)(long, dword const *, long, real_quaternion_transform *);
@@ -1470,7 +1470,9 @@ bool __stdcall device_advance_tick(long device_index)
 					group->value, device_tick_length(), speed, acceleration,
 					(DEVICE_FIELD(byte, flags_low) & k_device_definition_position_wraps_flag) != 0, 0.0f, 1.0f);
 
-				// Arrival uses the incoming direction, even for a target partway open.
+				// Arrival plays the opened effect if the device was already opening before this step.
+				// Otherwise it plays the closed effect, even if it opens from rest in one step.
+				// The same rule applies to a target partway open.
 				if (reached)
 					device_play_effect(device_index, was_opening ?
 						DEVICE_FIELD(long, opened_effect.tag_index) : DEVICE_FIELD(long, closed_effect.tag_index));

@@ -1,6 +1,7 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-/* The messages on a player's HUD: their queue, their timing and their drawing. Each local player has an action prompt,
-   a message queue and a timed event line. The players share the tutorial, timed message and countdown.
+/* Queues, times and draws messages on the heads-up display (HUD).
+   Each local player has an action prompt, a message queue and a timed event line.
+   The players share the tutorial, timed message and countdown.
    Start at hud_draw_player_messages, at the end. */
 
 #include "hud_status.h"

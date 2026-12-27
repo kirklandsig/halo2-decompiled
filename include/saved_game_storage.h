@@ -74,7 +74,8 @@ enum e_saved_game_error
 	_saved_game_error_too_many_files = 1,
 	/* Too few free blocks, or a file that opened could not be written. */
 	_saved_game_error_no_space = 2,
-	/* The file opened, but its data could not be read or its signature does not match. */
+	/* The file opened, but the game could not read its data, calculate or read its signature,
+	   or match the two signatures. */
 	_saved_game_error_damaged = 3,
 	/* The worker sets this error before it tries to read or write the main save.
 	   It stays if the file does not open. */

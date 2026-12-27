@@ -317,8 +317,11 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
 	return true;
 }
 
-/* For all three choices the movement lookup returns an address as a long.
-   The collectors take just the low word of the movement flags. */
+/* Each of the three searches chooses among the first 32 markers collected for the allowed kinds.
+   The collectors fill the array in marker kind order. The search tests whether a marker is upright
+   only after collection, so a tilted marker takes up a slot too.
+   The movement lookup returns an address as a long. The collectors take just the low word
+   of the movement flags. */
 
 // Returns true if it finds and copies the upright leap marker whose origin is nearest to the actor.
 // Returns false if none qualifies. Only after choosing does it project the actor onto the span,

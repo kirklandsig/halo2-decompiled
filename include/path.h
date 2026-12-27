@@ -16,7 +16,7 @@ enum
 	k_path_search_maximum_nodes = 1024,
 	k_path_heap_root = 1,
 	k_path_saved_link_count = 3,
-	k_last_path_exclusion_mask = 32, /* beyond the bits of s_path_location, so it leaves out nothing */
+	k_last_path_exclusion_mask = 32, /* Bit 5 is above all saved link bits and the avoidance bit, so this mask excludes nothing. */
 	k_path_saved_link_size = 8
 };
 

@@ -78,7 +78,8 @@ struct s_unit_request
 			byte finish_immediately;
 			byte should_hold_animation;
 		} playback_options;
-		/* A hurried exit changes the velocity on dismount. */
+		/* A hurried exit puts a biped in the idle pose instead of the airborne pose.
+		   Both exits add the motion of the exit animation to the rider's velocity. */
 		struct
 		{
 			bool hurried;

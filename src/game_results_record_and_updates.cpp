@@ -1032,8 +1032,9 @@ static inline s_player_datum *machine_player_try_get(long index)
 	return 0;
 }
 
-// Notes which machine each player is on, removes the machines without players and adds those that are
-// missing.
+// Updates each player's machine index and adds missing machines.
+// Frees machine slots that no active results record references. A vacant player slot can still
+// have an active results record that keeps its machine in the table.
 // @retail 0x199310
 void game_results_update_player_machines(byte *results_from_valid)
 {

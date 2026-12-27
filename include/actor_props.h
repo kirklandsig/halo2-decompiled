@@ -161,13 +161,17 @@ void __fastcall actor_yield_vehicle_seat(long player_index, long actor_index);
 
 /* Returns 0 for silence, including a deaf squad, or 2 or 3 for an audible sound.
    Gunfire and _prop_event_also_audible (2) score 3 unless the squad is deaf. Other sounds
-   use the listener's sight point, facing and location. A rider uses the vehicle's volume. */
+   use the listener's sight point, facing and location. If the source rides in a vehicle,
+   use the vehicle's volume. Pass the result of ai_rate_line_of_sight as perception_mode.
+   A blocked view reduces hearing range for these other sounds. */
 short __fastcall prop_rate_audibility(
 	long listener_index, long object_index, short event_type,
 	s_actor_perception_origin const *listener_sample, point3f const *sound_point,
 	s_location const *location, short perception_mode);
 
 /* Rates the prop from 0 (unseen) to 3 using its sight point and position.
+   Pass the result of ai_rate_line_of_sight as perception_mode. Full sight allows all
+   scores. Limited sight caps the score at 1. A blocked view gives 0.
    Blindness and low activity suppress sight. Only the sight point of observer_sample
    is used. Pass an s_prop_motion_sample as prop_motion_bytes. If you need to know
    whether the range test failed, clear a bool and pass its address in out_of_range. */

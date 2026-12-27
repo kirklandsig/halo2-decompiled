@@ -105,7 +105,7 @@ struct s_havok_linear_jacobian_row
 #define _havok_operation_linear_limits 11 /* keeps a distance between two limits */
 #define _havok_operation_angular_correction 12 /* brings an angle to its place, in both directions */
 #define _havok_operation_linear_correction 13 /* brings a distance to its place, in both directions */
-#define _havok_operation_callback 14 /* calls a function between two rows */
+#define _havok_operation_callback 14 /* calls a function when the solver reaches this operation */
 #define _havok_operation_set_scales 15 /* other scales for the operations that follow */
 #define _havok_operation_restore_scales 16 /* the scales from before that */
 

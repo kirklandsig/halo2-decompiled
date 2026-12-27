@@ -40,6 +40,7 @@ void object_set_uses_scripted_lighting(long object_index, bool use_scripted_ligh
 void object_set_in_all_clusters(long object_index, bool in_all_clusters);
 
 /* Finds the object's map location and returns true if it has a cluster.
+   Clusters are regions of the level. The leaves of the level's geometry tree belong to clusters.
    Tries the bounding sphere's center, then the first leaf the sphere touches.
    Only if the sphere touches no leaf does it try the object's position. */
 bool __fastcall object_find_location(long object_index, s_location *location);
@@ -97,7 +98,7 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index);
 
 /* Finds a live object by its placement identifier. Returns the last match in table order or NONE for an
    unset source or no match. identifier_words points to the first word of a whole s_placement_identifier.
-   Only _placement_source_with_origin_bsp also compares the origin BSP. */
+   Only _placement_source_with_origin_bsp also compares the origin BSP, the level section where the object began. */
 long __fastcall object_find_by_identifier(long const *identifier_words);
 
 /* Reserves a header and clears size bytes. Returns the object index or NONE, releasing the header on failure. */

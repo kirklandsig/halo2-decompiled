@@ -40,8 +40,9 @@ void __fastcall actor_neutralize_unit_controls(long unit_index);
    Take velocity and location from the outermost parent. */
 void __fastcall actor_sample_object_motion(long object_index, s_actor_perception_origin *sample);
 
-/* Choose randomly among the character's least used variants. Return the model variant
-   override, or zero when the character has no usable variant. */
+/* Return the model variant override for a new unit, or zero if none is available.
+   If the character lists one variant, return its override directly. Otherwise,
+   choose at random among the least used eligible variants. */
 long __fastcall actor_choose_character_variant(long tag_index);
 
 /* Sets the team of the actor and of its unit or swarm. */
@@ -61,8 +62,9 @@ void __fastcall actor_release_position_claims(long actor_index, bool dynamic_onl
    Then notifies the swarm and active behaviors. */
 void __fastcall actor_on_prop_removed(long actor_index, long prop_ref_index);
 
-/* Clear the actor's location and path and its props' locations when leaving a section
-   of the level (structure BSP). Mark searches for investigation points to restart
+/* Clear the actor's movement goal, path and location and its props' locations before
+   updating them for the loaded section of the level (structure BSP).
+   Mark searches for investigation points to restart at the last known position
    and notify running behaviors. */
 void __fastcall actor_clear_bsp_locations(long actor_index);
 

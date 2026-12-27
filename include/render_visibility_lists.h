@@ -100,7 +100,7 @@ void __fastcall visible_geometry_mark_subparts(
 bool __fastcall visible_geometry_part_is_visible(dword const *mask, short index, long part_index);
 
 /* Sets vertex decompression from the model's bounds and section flags. A part that skips the lightmap forces
-   compressed positions. Clears the constants if the entry has no model or bounds. */
+   compressed positions. If the entry has no model or bounds, the shader uses unit scales and zero offsets. */
 void __fastcall visible_geometry_set_vertex_bounds(s_visible_geometry_entry const *source, word const *part_type);
 
 /* Returns the baked lighting source. With a render model tag, instance is the object's lightmap entry.

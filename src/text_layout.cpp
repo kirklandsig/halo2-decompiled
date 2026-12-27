@@ -528,8 +528,9 @@ struct s_text_line_measurement
 // Measures a span of text and finds where to resume. A tab, a carriage return, a change of
 // justification, the end of the text or a wrap ends the span. A change of justification
 // starts the next span at the top of the same column in the same row.
-// Each glyph contributes its advance, the offset from the pen to the left edge of the image
-// (the bearing) and the spacing adjustment for the character pair (kerning).
+// Each glyph contributes three distances. The advance is how far the font moves the pen
+// for that character. The bearing is the offset from the pen to the left edge of the image.
+// Kerning adjusts the spacing between the two characters.
 // After the first glyph, a step to or past the right edge adds nothing to the measured width.
 // Drawing still advances the pen for that glyph if it stays in the span.
 // With wrapping off, the search continues. With wrapping on, the line ends at the last usable

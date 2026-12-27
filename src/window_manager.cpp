@@ -875,7 +875,8 @@ char *window_manager_campaign_map_path()
 	return result;
 }
 
-/* Saves the edited profile and stops editing it. */
+/* Tries to save the edited profile and stops editing it. Clears the settings, player slot and file
+   index even if no profile is saved. */
 // @retail 0x148bff
 void profile_edit_end()
 {
@@ -1376,7 +1377,9 @@ short player_slot_count_active(void);
 
 /* Sends input to the first shared window with a current or queued screen. If the event is still unhandled,
    the first such window in the controller's own slot gets it. A window that is not ready for input counts
-   it as handled. Unhandled input, or all input while a movie plays, goes to the game mode. */
+   it as handled. Unhandled input, or all input while a movie plays, goes to the game mode.
+   The event must name controller 0 through 3. Any other index selects the shared slot again, so an
+   unhandled event can repeat the shared pass forever. */
 // @retail 0x147dbe
 void window_manager_dispatch_controller_event(s_controller_event *event)
 {
@@ -1739,8 +1742,9 @@ enum
 };
 
 // Draws the windows of a controller, or the shared ones, from the menus up to the priority dialog. An index
-// of NONE takes the fallback. A paused game is darkened first. The shared view outside a game stays black for
-// the first three seconds after a map load and then fades in within one second.
+// of NONE takes the fallback. If the game is paused and any window has a current or queued screen, the
+// view darkens before the windows draw. The shared view outside a game stays black for the first three
+// seconds after a map load and then fades in within one second.
 // @retail 0x147af1
 void window_manager_render(long index, long fallback_index, c_render_window *window)
 {

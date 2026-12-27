@@ -64,9 +64,6 @@ enum
 {
 	k_movement_suppress_aim_flag = 2,
 	k_movement_jump_to_goal_flag = 8,
-	k_path_marker_vault_mask = 3,
-	k_path_marker_climb_mask = 0x1800,
-	k_path_marker_leap_mask = 0xe0,
 	k_obstacle_transition_mask = k_path_marker_vault_mask | k_path_marker_climb_mask,
 	k_minimum_obstacle_jump_bit = 1,
 	_weave_second_half = 1,
@@ -1007,7 +1004,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				}
 			}
 
-			// Only a jump within one coordinate frame can fall back to the default launch speed.
+			// Fall back to the default launch speed if the jump test fails, unless the link
+			// crosses coordinate frames. A step without a surface also allows the fallback.
 			jump_step_ready = actor_try_jump_to_point(actor_index, surface ? &surface->jump_type_mask : NULL,
 				&target, !crosses_coordinate_frames);
 			if (jump_step_ready)

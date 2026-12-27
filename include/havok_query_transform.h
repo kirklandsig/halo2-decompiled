@@ -45,8 +45,10 @@ struct s_havok_turned_direction
 {
 	__m128 value;
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
-	/* Stores the direction in the matrix's local frame. The inverse uses the transpose,
-	   so the axes must be orthonormal. */
+	/* Stores the dot product of the direction with each of the three matrix columns.
+	   For an inverse rotation, the axes must be orthonormal. The transpose then gives
+	   the direction in the matrix's local frame. The penetration search also uses
+	   this operation to project three corner offsets onto a face normal. */
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 

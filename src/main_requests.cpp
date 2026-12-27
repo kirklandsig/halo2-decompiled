@@ -204,7 +204,7 @@ void main_ask_to_change_bsp(short bsp_index)
 	}
 }
 
-// Requests a profile save and tells the first local campaign player that saving has started.
+// Requests a profile save. In a running campaign, the first local player gets a notice that saving has started.
 // Repeated requests share the pending save and its notice.
 // @retail 0x12b980
 void main_request_profile_save(void)
@@ -240,7 +240,7 @@ void main_perform_checkpoint_save(void)
 }
 
 // Saves changed profiles and clears the pending request.
-// The first local campaign player gets the completion message.
+// In a running campaign, the first local player gets the completion message.
 // @retail 0x12bdf0
 void main_perform_profile_save(void)
 {

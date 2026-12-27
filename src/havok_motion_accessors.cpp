@@ -160,10 +160,12 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 	sweep_fraction = 0.0f;
 }
 
+// Advance the center of mass and orientation from the prescribed velocities.
+// Subtract the rotated local center from the world center to recover the body origin.
+// integrate and read_state share this calculation. Only read_state advances the solver cursor.
+// The calculation expands in both places to match the original's code.
 // The quaternion operations take different views of the same four rotation components.
-// Both entry points advance the pose from the prescribed velocities. Only read_state
-// advances the solver cursor. The calculation expands in both places to match the original's code.
-// Component 3 is the angular sweep distance in the previous centre and the sweep fraction in the world centre.
+// Component 3 holds the angular sweep distance in the previous center and the sweep fraction in the world center.
 #define HAVOK_KEYFRAMED_INTEGRATE_POSE \
 	previous_centre_and_sweep = world_centre_and_fraction; \
 	havok_motion_as_vector(world_centre_and_fraction).add_mul( \

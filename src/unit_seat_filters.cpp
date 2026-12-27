@@ -40,7 +40,7 @@ enum
 struct s_seat_filter
 {
 	long definition_index;
-	dword seats[1]; // one bit for each seat index, 32 to a word
+	dword seats[1]; // one bit for each seat index, 32 per dword
 };
 CHECK_SIZE(s_seat_filter, 0x8);
 

@@ -82,12 +82,10 @@ enum
 {
 	_creature_dies_on_shield_bit = 4,
 	_creature_attaches_on_hit_bit = 5,
-	_creature_physics_follows_surfaces_bit = 3,
 	k_creature_physics_flying_bit = 4,
 	k_force_velocity_update = 1,
 	k_maximum_contact_ticks = 0xfe,
-	k_campaign_use_default_team = 0,
-	_biped_physics_none = 0
+	k_campaign_use_default_team = 0
 };
 
 enum
@@ -333,7 +331,7 @@ void creature_apply_impulse(long object_index, vector3f const *impulse)
 	velocity.j = impulse->j + velocity_before_impulse.j;
 	velocity.k = impulse->k + velocity_before_impulse.k;
 	if (TEST_FIELD_BIT(object->body_depleted) ||
-		(bool)((definition->physics.flags >> _creature_physics_follows_surfaces_bit) & 1) ||
+		(bool)((definition->physics.flags >> k_character_physics_follows_surfaces_bit) & 1) ||
 		object->mode == _biped_physics_flying)
 	{
 		vector3f axis;
@@ -655,6 +653,7 @@ bool __stdcall creature_create(long object_index, s_object_placement_data const 
 	// The physics header shares the creature's mode, object_index, carrier_object_index
 	// and settled_carrier_index fields. Walkers start airborne until ground contact settles.
 	s_character_motion_header *physics = (s_character_motion_header *)creature->physics;
+	// This form stands to match the original's code.
 	physics->carrier_object_index = NONE;
 	physics->settled_carrier_index = NONE;
 	physics->object_index = object_index;
@@ -785,7 +784,7 @@ void __stdcall creature_late_update(long object_index)
 			creature_flags_set(&creature->flags, k_creature_contact_airborne_flag, (bool)(result.flags & k_contact_airborne));
 			if (TEST_FIELD_BIT(creature->flags.is_airborne))
 			{
-				real threshold_scale = (bool)((physics_definition->flags >> _creature_physics_follows_surfaces_bit) & 1) ?
+				real threshold_scale = (bool)((physics_definition->flags >> k_character_physics_follows_surfaces_bit) & 1) ?
 					k_creature_long_contact_delay_scale : 1.0f;
 				if (creature->ground_ticks * g_game_time_globals->seconds_per_tick >
 					threshold_scale * k_creature_contact_delay_seconds)
@@ -793,7 +792,7 @@ void __stdcall creature_late_update(long object_index)
 			}
 			else
 			{
-				real threshold_scale = (bool)((physics_definition->flags >> _creature_physics_follows_surfaces_bit) & 1) ?
+				real threshold_scale = (bool)((physics_definition->flags >> k_character_physics_follows_surfaces_bit) & 1) ?
 					k_creature_long_contact_delay_scale : 1.0f;
 				if (was_launched || CREATURE_FIELD(byte, airborne_ticks) * g_game_time_globals->seconds_per_tick >
 					threshold_scale * k_creature_contact_delay_seconds)

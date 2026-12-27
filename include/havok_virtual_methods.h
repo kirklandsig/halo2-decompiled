@@ -103,7 +103,9 @@
 	void get_bounds(s_havok_query_volume_bounds *out) { get_bounds(&out->minimum); }
 
 /* Supplies bounds, sweep and overlap queries for a volume with a shape.
-   The volume must belong to a world. get_bounds expands the bounds by the world's tolerance.
+   These queries require the volume to belong to a world. set_shape replaces the shape even
+   outside a world. It updates overlaps only if the volume belongs to a world.
+   get_bounds expands the bounds by the world's tolerance.
    cast_bodies tests the shape from start to the end of the cast. It sends hits to collector and
    contacts at the start to start_collector, if supplied. It updates overlaps for the whole path
    and leaves the volume at start.

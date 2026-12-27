@@ -24,9 +24,10 @@ void __fastcall live_feedback_open_for_player(long controller_index);
 /* Opens the feedback dialog for the sender of the selected message. */
 void __fastcall live_feedback_open_for_message(long controller_index);
 
-/* Declines the selected player's game invitation. message points to an s_online_message_entry, whose title and time
-   go with the supplied session ID. With a null message or zero ID, only an online friend with an invitation on record
-   can receive a reply. */
+/* Declines the selected player's game invitation. The message screen passes an s_online_message_view.
+   The game reads its title ID and time through the matching fields of s_online_message_entry and uses
+   them with the supplied session ID. With a null message or zero ID, only an online friend with an
+   invitation on record can receive a reply. */
 void __stdcall online_message_decline_game_invite(
 	void *message, long controller_index, unsigned __int64 session_id);
 
@@ -56,8 +57,10 @@ void __stdcall online_friend_join_with_mode(long controller_index, long mode);
 /* Starts joining the selected friend with the default squad options. */
 void __stdcall online_friend_join_selected(long controller_index);
 
-/* Starts joining the game that the selected player's message invites to. For a player outside the friends list, needs
-   an s_online_message_entry and a nonzero session ID to accept the invitation and build a friend record for the join.
+/* Starts joining the game that the selected player's message invites to. The message screen passes
+   an s_online_message_view. The game reads its title ID and time through the matching fields of
+   s_online_message_entry. For a player outside the friends list, the game needs both the message
+   and a nonzero session ID to accept the invitation and build a friend record for the join.
    For a friend, a null message or zero ID leaves the existing record as the join target. */
 void __stdcall online_message_join_invited_game(
 	long controller_index, void *message, unsigned __int64 session_id);

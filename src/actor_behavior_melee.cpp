@@ -91,7 +91,7 @@ struct s_actor_melee_state
 	real extended_strike_reach;
 };
 
-// The move callbacks also test the whole slot before taking a pointer to the attack state after the header.
+// The move callbacks test attack flags through the slot before taking a pointer to the attack state after the header.
 struct s_actor_melee_slot
 {
 	s_slot_header header;
@@ -728,7 +728,8 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 						}
 						else if (settings->maximum_leap_distance > target_distance)
 						{
-							// If the first arc fails, retry just above the minimum launch speed.
+							// If the first arc fails and the minimum launch speed is below the retry limit,
+// try again just above that minimum.
 							real speed = settings->launch_speed;
 							real arc_vertical_speed;
 							real arc_horizontal_speed;

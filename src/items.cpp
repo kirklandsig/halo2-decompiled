@@ -71,7 +71,7 @@
 enum
 {
 	k_item_callback_count = 29,
-	k_item_type_count = 2,
+	k_item_type_hierarchy_length = 2,
 	k_object_hidden = 1,
 	k_object_removed_from_world = 0x80,
 	k_object_item_creation_flag = 0x1000,
@@ -448,12 +448,12 @@ struct s_item_type_definition
 	short scenario_datums_offset;
 	long scenario_palette_offset_and_size;
 	void *functions[k_item_callback_count]; // Through the slot before type_hierarchy in s_object_type_definition.
-	void *types[k_item_type_count];
+	void *type_hierarchy[k_item_type_hierarchy_length];
 	byte unknown8c[0xc8 - 0x8c];
 };
 
 CHECK_OFFSET(s_item_type_definition, functions, 0x10);
-CHECK_OFFSET(s_item_type_definition, types, 0x84);
+CHECK_OFFSET(s_item_type_definition, type_hierarchy, 0x84);
 CHECK_SIZE(s_item_type_definition, 0xc8);
 
 bool __stdcall item_advance_tick(long object_index);
@@ -750,7 +750,8 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 		item_wake_from_rest(item_index);
 	}
 
-	// A supported item can turn about its ground marker. In flight the impulse sets the spin axis.
+	// A supported item can turn about its ground marker. In flight the spin axis is perpendicular
+	// to world up and the impulse. If their cross product is too short, choose a random axis.
 	real spin_scale;
 	if (item->item.ignore_object_index == NONE && (item->object.motion_state_flags & k_motion_at_rest) &&
 		(TEST_FIELD_BIT(item->item.rests_on_structure) || TEST_FIELD_BIT(item->item.rests_on_object)))
@@ -1247,6 +1248,7 @@ void __stdcall item_update_motion(long object_index)
 					}
 					vector3f_add_scaled(&velocity, &collision.normal, bounce, &velocity);
 					end_point = collision.point;
+					// The solid test reads only the ray origin, so the endpoint alone suffices.
 					// If the hit lies inside solid geometry, step out along the
 					// normal before falling back to the previous position.
 					if (collision_point_is_inside_solid(k_collision_item_placement_mask, (s_vehicle_ray *)&end_point, object_index, NONE))
@@ -1401,6 +1403,7 @@ bool __stdcall item_advance_tick(long object_index)
 					blast.position = position;
 					damage_apply_in_radius(&blast, NONE);
 				}
+				// The effect and the blast share the same player, object and team fields.
 				effect_start_at_object_position(object_index, (s_effect_owner const *)&owner, 0.0f,
 					definition->detonation_effect.tag_index, 0.0f, NULL, NULL);
 				object_request_deletion(object_index);
@@ -1409,6 +1412,7 @@ bool __stdcall item_advance_tick(long object_index)
 		}
 		// An item can request textures here if it has an object credited for its effects.
 		// Outside the clusters it needs a parent instead.
+		// The bitmap list reads the count and address from the tag block.
 		if (item->object.owner_object_index != NONE && definition->bitmaps.count > 0)
 			bitmap_references_request_textures((s_bitmap_tag_reference_list *)&definition->bitmaps);
 	}

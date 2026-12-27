@@ -112,7 +112,7 @@ struct c_default_response_initializer
 };
 static c_default_response_initializer initialize_default_response;
 
-/* All four requests for online files start with the flag set. */
+/* Sets the initialized flag on all four requests for online files at startup. */
 extern s_pending_request g_network_configuration_online_file, g_matchmaking_hopper_request;
 extern s_pending_request g_bungienet_user_settings_request, g_online_daily_message_request;
 struct c_online_files_initializer

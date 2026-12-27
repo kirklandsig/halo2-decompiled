@@ -193,8 +193,9 @@ typedef void (__stdcall *texture_cache_lock_proc)(void *address, long user_data)
 
 #define k_texture_cache_lock_signature 0x2281972
 
-/* A block of the cache's memory that is lent out. This header lies just below the memory it describes. update
-   is called in every frame, and release when the cache needs all its memory back. */
+/* A block of the cache's memory that is lent out. This header lies just below the memory it describes.
+   Each cache update calls update if present. Retrying a loan can update the cache again in the same
+   game frame. The cache calls release when it needs all its memory back. */
 struct s_texture_cache_lock
 {
 	long block_index;
@@ -565,7 +566,8 @@ bool texture_cache_bitmap_request(s_bitmap_data *bitmap)
 	return result;
 }
 
-/* Removes a bitmap's request and levels. Pinned levels block unloading until the map closes. */
+/* Removes a cached bitmap's request and levels. Ignores uncached bitmaps.
+   Pinned levels block unloading until the map closes. */
 // @retail 0x12c770
 void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 {
@@ -853,7 +855,8 @@ bool g_texture_cache_shared_data_preferred;
 
 // Returns a resident or shared texture for a bitmap, or NULL, without starting a read.
 // The full-size flag sets the scale to zero. A recent full-size hit takes priority in every case.
-// When the cache prefers shared pixels for this format, try only those pixels unless full size is required.
+// When the cache prefers shared pixels for this format, skip the resident level search.
+// In that case, try shared pixels if reduced sizes are allowed or return NULL if full size is required.
 // Otherwise, look for a resident level only below minimum_scale. At or above that scale, leave the choice
 // of shared pixels to texture_cache_bitmap_fetch_texture.
 // @retail 0x12ccf0

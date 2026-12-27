@@ -45,5 +45,5 @@ void __stdcall scripted_lighting_set_primary_light(real pitch, real yaw, real re
 	lighting->shadow_direction = lighting->primary_direction;
 	lighting->direction_length = 0.8f;
 	lighting->shadow_intensity = 0.8f;
-	lighting->unknown50 = NONE;
+	lighting->unused_lighting_value = NONE;
 }

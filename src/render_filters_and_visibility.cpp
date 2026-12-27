@@ -224,6 +224,15 @@ void shader_state_load_bitmaps(s_render_reset_state *state, word const *range)
 	}
 }
 
+enum
+{
+	k_stencil_no_bits = 0,
+	k_stencil_bit_0 = 1,
+	k_stencil_bit_1 = 2,
+	k_stencil_low_bits = k_stencil_bit_0 | k_stencil_bit_1,
+	k_stencil_all_bits = 255,
+};
+
 // Sets the stencil states of a mode and remembers the mode. Modes 1 and 2 write a value where something is
 // drawn, modes 3 through 6 test for bits set or clear.
 // @retail 0x15370
@@ -242,9 +251,9 @@ void render_state_set_stencil_mode(short mode)
 		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
 		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
 		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
-		device_state_write_cached(D3DRS_STENCILREF, mode == _stencil_mode_write_0 ? 0 : 255);
-		device_state_write_cached(D3DRS_STENCILMASK, 255);
-		device_state_write_cached(D3DRS_STENCILWRITEMASK, 255);
+		device_state_write_cached(D3DRS_STENCILREF, mode == _stencil_mode_write_0 ? k_stencil_no_bits : k_stencil_all_bits);
+		device_state_write_cached(D3DRS_STENCILMASK, k_stencil_all_bits);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, k_stencil_all_bits);
 		g_render_stencil_mode = mode;
 		return;
 	case _stencil_mode_bit_0_clear:
@@ -253,9 +262,9 @@ void render_state_set_stencil_mode(short mode)
 		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
 		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
 		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
-		device_state_write_cached(D3DRS_STENCILREF, 0);
-		device_state_write_cached(D3DRS_STENCILMASK, 1);
-		device_state_write_cached(D3DRS_STENCILWRITEMASK, 0);
+		device_state_write_cached(D3DRS_STENCILREF, k_stencil_no_bits);
+		device_state_write_cached(D3DRS_STENCILMASK, k_stencil_bit_0);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, k_stencil_no_bits);
 		g_render_stencil_mode = mode;
 		return;
 	case _stencil_mode_bit_0_set:
@@ -264,9 +273,9 @@ void render_state_set_stencil_mode(short mode)
 		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
 		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
 		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_NOTEQUAL);
-		device_state_write_cached(D3DRS_STENCILREF, 0);
-		device_state_write_cached(D3DRS_STENCILMASK, 1);
-		device_state_write_cached(D3DRS_STENCILWRITEMASK, 0);
+		device_state_write_cached(D3DRS_STENCILREF, k_stencil_no_bits);
+		device_state_write_cached(D3DRS_STENCILMASK, k_stencil_bit_0);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, k_stencil_no_bits);
 		g_render_stencil_mode = mode;
 		return;
 	case _stencil_mode_bit_0_clear_sets_bit_1:
@@ -275,9 +284,9 @@ void render_state_set_stencil_mode(short mode)
 		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
 		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
 		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
-		device_state_write_cached(D3DRS_STENCILREF, 2);
-		device_state_write_cached(D3DRS_STENCILMASK, 1);
-		device_state_write_cached(D3DRS_STENCILWRITEMASK, 2);
+		device_state_write_cached(D3DRS_STENCILREF, k_stencil_bit_1);
+		device_state_write_cached(D3DRS_STENCILMASK, k_stencil_bit_0);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, k_stencil_bit_1);
 		g_render_stencil_mode = mode;
 		return;
 	case _stencil_mode_bits_0_and_1_clear:
@@ -286,9 +295,9 @@ void render_state_set_stencil_mode(short mode)
 		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
 		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
 		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
-		device_state_write_cached(D3DRS_STENCILREF, 0);
-		device_state_write_cached(D3DRS_STENCILMASK, 3);
-		device_state_write_cached(D3DRS_STENCILWRITEMASK, 0);
+		device_state_write_cached(D3DRS_STENCILREF, k_stencil_no_bits);
+		device_state_write_cached(D3DRS_STENCILMASK, k_stencil_low_bits);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, k_stencil_no_bits);
 		g_render_stencil_mode = mode;
 		return;
 	}
@@ -1268,7 +1277,7 @@ bool __stdcall luminance_filter_set_states(void *context)
 	device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
 	device_state_write_cached(D3DRS_ZFUNC, D3DCMP_ALWAYS);
 	device_state_write_cached(D3DRS_ZWRITEENABLE, 0);
-	device_state_write_cached(D3DRS_CULLMODE, 0);
+	device_state_write_cached(D3DRS_CULLMODE, 0);  // Both sides of the screen quad draw.
 	device_state_write_cached(D3DRS_STENCILENABLE, 0);
 	sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_BORDER);
 	sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_BORDER);
@@ -1372,8 +1381,9 @@ extern "C" void _ReadWriteBarrier(void);
 
 // Requests a visibility test for the water plane and returns true if the renderer should draw the water.
 // When the test runs, it clears stencil at visible pixels. A pending result can prevent a new test.
-// Without a slot the water is hidden. With a slot it stays visible unless the set read this frame has
-// the test bit set and the valid slot's stored visible fraction is zero.
+// Without a slot the water is hidden. With a valid slot the water stays visible unless its test bit
+// is set in the set from two frames ago and its stored visible fraction is zero.
+// The renderer makes this decision before visibility_slots_read_results updates the fraction.
 // @retail 0x3c270
 bool __stdcall water_test_visibility(dword water_state)
 {
@@ -1501,8 +1511,9 @@ PRIVATE __forceinline void configure_filter_textures(long const &source)
 // Blurs a picture along lines through its center. The radius argument sets the sample spread.
 // On the first pass the outer samples move by 0.01666 times radius times the distance to the
 // center, one toward the center and one away. Each pass doubles the spread.
-// low and high measure position in the picture, from zero at the center to one at the middle
-// of an edge. When they differ, the spread scales from zero at low to its full value at high.
+// low and high measure distance from the center. The distance reaches one at the middle
+// of an edge and stays at one farther out, including at the corners.
+// When low and high differ, the spread scales from zero at low to its full value at high.
 // The passes draw to target and alternate in turn. An alternate of NONE reuses source.
 // Copies the result to output unless output is NONE. Returns the target holding the result.
 // @retail 0x21360

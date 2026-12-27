@@ -1314,8 +1314,8 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 	return result;
 }
 
-// Returns true if the channel starts the given animation. No names are kept with it,
-// so channel_refresh clears the channel.
+// Returns true if the channel starts the given animation or a random variant requested by channel_flags.
+// No names are kept with it, so channel_refresh clears the channel.
 // @retail 0x1cb490
 inline bool s_animation_state::channel_play(c_animation_channel *channel, c_animation_in_graph animation_id, dword channel_flags)
 {
@@ -1328,7 +1328,7 @@ inline bool s_animation_state::channel_play(c_animation_channel *channel, c_anim
 	return result;
 }
 
-// Looks up a clip by name and returns true if it starts on the channel.
+// Looks up a clip by name and returns true if the channel starts it or a random variant requested by channel_flags.
 // @retail 0x1cb4c0
 bool s_animation_state::channel_play_named(c_animation_channel *channel, long name, dword channel_flags)
 {
@@ -1875,9 +1875,9 @@ bool s_animation_state::play_indexed(long set, short hit_side, short hit_variant
 	return result;
 }
 
-// Starts the given clip on the base channel and returns true if it starts.
+// Returns true if the base channel starts the given clip or a random variant requested by channel_flags.
 // First selects the scripted set even if playback later fails. That lookup can itself start
-// an animation and clear the channels. A successful start of the given clip clears both other channels.
+// an animation and clear the channels. A successful start clears both other channels.
 // @retail 0x1ccae0
 bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_flags)
 {
@@ -1945,7 +1945,8 @@ bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_in
 				else if (base_fraction > 1.0f)
 					base_fraction = 1.0f;
 
-				// At the slow end, match the duration of the slower stride.
+				// At the slow end, calculate the rate that matches the slower stride's duration.
+// The limits below can raise or lower that rate.
 				real base_frames = (real)base_channel->animation_channel_get_clip()->frame_count;
 				real frame_count_ratio = base_frames / (real)slow_channel->animation_channel_get_clip()->frame_count;
 				rate = (1.0f - frame_count_ratio) * base_fraction + frame_count_ratio;

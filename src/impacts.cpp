@@ -545,8 +545,9 @@ PRIVATE __forceinline real vector3d_length_squared(vector3f const *vector)
 	return length_squared;
 }
 
-// True if the contact can join the impact. The two must pass impacts_match,
-// and the contact's components must pass impact_components_valid.
+// Returns true if the contact matches the impact and its components are valid.
+// A match on the other component can prevent a new impact without attaching the contact.
+// The two must pass impacts_match, and the contact's components must pass impact_components_valid.
 // With position checking off, distance and normals do not matter.
 // With it on, contacts closer than half a world unit need no normal test.
 // From there to just under four units, their normals must also pass the alignment test.
@@ -1715,8 +1716,8 @@ void impact_update_sounds_and_effects(
 				parameters.scale_b = scale;
 				last_hit_effect = effect_new_from_parameters((s_effect_parameters *)&parameters);
 			}
-			// Only two handles survive for the motion update. The secondary effect
-			// takes the material effect's place if both played.
+			// The motion update keeps at most two effect handles. Trying to create
+			// the secondary effect replaces the material effect's handle even if creation fails.
 			if (secondary_effect != NONE)
 			{
 				impact_effect_data_initialize(&parameters);

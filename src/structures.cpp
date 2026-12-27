@@ -265,9 +265,11 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 struct s_vertex_position_bounds;
 
 // Returns true if it finds a triangle on the object's render model that contains the hit point.
-// The permutation is the version of the hit region that the object currently shows. Search its section
-// at the lightmap detail level for a triangle on the same node and plane as the hit.
-// When node transforms are available, move the hit point into model space to test the vertices.
+// The permutation is the version of the hit region that the object currently shows.
+// Search its section at the lightmap detail level. The model node that moves with the hit part
+// of the object selects a list of triangles. Each triangle's BSP node supplies a plane to compare
+// with the hit plane. When node transforms are available, move the hit point into model space
+// to test the vertices.
 // @retail 0x14a8e0
 bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const *collision,
 	long model_index, s_structure_lightmap_triangle *triangle)

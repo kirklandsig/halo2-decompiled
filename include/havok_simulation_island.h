@@ -209,7 +209,9 @@ public:
 	char successful_strict_check_count;
 	char bytes_before_pair_flag[3];
 	/* While this flag is false, other islands put new overlaps in this island's deferred_pairs.
-	   Integration or waking clears the flag. The island sets it when it finishes its sweep. */
+	   Integration or waking clears the flag. The island sweeps its bodies' bounding boxes to find
+	   overlaps that begin or end. It processes deferred pairs with the new overlaps and sets
+	   the flag when the sweep finishes. */
 	s_havok_island_state_flag can_add_pairs_directly;
 	char bytes_before_sleep_timers[3];
 	/* Reset both as words to match the original code. c_havok_island_deactivation_timers

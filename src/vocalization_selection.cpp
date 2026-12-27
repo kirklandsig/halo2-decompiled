@@ -661,8 +661,9 @@ PRIVATE inline long vocalization_response_ticks(real seconds)
 
 // Makes the speaker look at the line's target, pause and gesture as the line starts.
 // The look lasts for the queued duration plus a second, or 1.5 seconds without a record.
-// The line can pause the speaker and target separately. Directed gestures wait for the speaker to face
-// the target, with a 2-second look request. Without a target the gesture is requested immediately.
+// The line can pause the speaker and target separately. A directed gesture requests a 2-second look
+// at the target unless a higher-priority look is in force. The gesture waits for the speaker to face
+// the active look direction. Without a target the gesture is requested immediately.
 // @retail 0x20d220
 void vocalization_on_playback_start(long record_index, long object_index, short line_type,
 	s_vocalization_context const *context)
@@ -1277,7 +1278,7 @@ long vocalization_choose_vehicle_speaker(s_vocalization_table *table, s_vocaliza
 			long seat_count;
 			real candidate_weight;
 		} count_or_weight;
-		// The search includes the outermost vehicle and its variant children.
+		// Search the outermost vehicle and its variant children, the units its model variant attaches to it.
 		count_or_weight.seat_count = 0;
 		unit_collect_seats(vehicle_get_outermost(parent), seats, (short *)&count_or_weight.seat_count, k_dialogue_seat_limit);
 		if ((short)count_or_weight.seat_count > 0)

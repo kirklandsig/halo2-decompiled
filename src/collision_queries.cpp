@@ -129,7 +129,9 @@ bool collision_instance_passes_filter(s_structure_instance_definition const *def
 	return valid;
 }
 
-// Takes the six surface and stopping flags from a query for the single-BSP line test.
+// Copies query bits 23 through 28 into bits 0 through 5 of the line test flags.
+// The BSP reads the first five bits. The searches over clusters and objects use the
+// original any-hit flag to stop early.
 // @retail 0x168ae0
 inline dword collision_flags_to_test_flags(dword flags)
 {
@@ -1342,7 +1344,8 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 				NULL, height, radius, NONE, NONE, shapes);
 		if ((hits.touched_leaves.count > 0 && (flags & k_collision_instances_flag)) || (flags & k_collision_with_objects_flag))
 		{
-			// Each cluster, instance and object contributes shapes at most once.
+			// Visit each cluster and instance once. Skip repeated object indices in the cluster
+			// lists. The walk through children and siblings does not check these marks.
 			++g_cluster_marks_storage.current_cluster_stamp;
 			g_cluster_marks_storage.is_cluster_walk_active = true;
 			if (flags & k_collision_instances_flag)

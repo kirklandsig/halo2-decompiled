@@ -122,7 +122,8 @@ byte g_resource_loading_full_wait_requested;
 byte g_main_time_vblank_sync_overridden;
 s_record_pool *g_impacts;
 s_record_pool *g_impact_arrays;
-/* -1 without a physics world, 0 while it runs, more while a save or a load keeps bodies out of it */
+/* Counts saves and loads that have begun but have not finished. The count is -1 without
+   a physics world and 0 during normal play. It increases even when all bodies stay in the world. */
 long g_havok_save_load_depth = NONE;
 byte g_havok_bsp_body_enabled = 1;
 s_havok_body_observer_list *g_havok_bsp_rigid_body;
@@ -349,8 +350,8 @@ void __stdcall sounds_after_load(dword flags)
 
 			if (keep_sounds)
 			{
-				// For a sound tag, flags points to the definition. Calling sound_definition_get
-				// here could change how the original compiler assigns registers.
+				// For a sound tag, the flags member of s_tag_instance points to the sound definition.
+				// Calling sound_definition_get here could change how the original compiler assigns registers.
 				long sound_class =
 					((s_sound_definition *)g_tag_instances[playback->definition_index & k_tag_index_mask].flags)->sound_class_index;
 				bool music = (short)sound_class == _sound_class_music || (short)sound_class == _sound_class_cinematic_music;

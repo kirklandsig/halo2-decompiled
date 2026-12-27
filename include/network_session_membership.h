@@ -108,7 +108,8 @@ long __fastcall session_summary_get_adjusted_level(
    represents with a clear presence bit. */
 bool __fastcall session_summary_valid(const s_session_summary *summary);
 
-/* Return true if the summary adds the party and all its players and records the time of arrival.
+/* Return true if the summary adds the party and all its players. Record the network time
+   when the host adds the party to the summary.
    Return false and leave the summary unchanged if it lacks room or already lists the party or
    any of these players. */
 bool __fastcall session_summary_add_party(

@@ -589,7 +589,8 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	s_actor_retreat_wait_state *wait_state = &((s_retreat_wait_slot *)&actor->slots[level])->wait;
 	short result = g_actor_behavior_result_none;
 
-	// The initial delay postpones child selection. It counts against the total wait for a rally.
+	// The initial delay postpones the choice among children by priority. The actor can still retreat
+	// or rest during the delay. The delay counts against the total wait for a rally.
 	actor->should_crouch_at_rest = true;
 	if (wait_state->initial_delay_ticks > 0)
 		wait_state->initial_delay_ticks--;

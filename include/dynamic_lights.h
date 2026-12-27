@@ -49,8 +49,9 @@ bool __fastcall light_is_bright_enough(long index);
 long __fastcall light_find_by_scenario_name(short name_index);
 
 /* Lists the lights that follow the camera in first person and are allowed in this view, and returns
-   their number, at most maximum. NONE for player_index returns zero. Other indices all use the same search. */
-long __fastcall lights_collect_first_person(long player_index, long *indices, long maximum);
+   their number, at most maximum. The interface view (NONE) returns zero.
+   All numbered views use the same search. */
+long __fastcall lights_collect_first_person(long view_index, long *indices, long maximum);
 
 /* Works out the distance fades of every lit light for the current camera. */
 void __fastcall lights_update_distance_fades();

@@ -249,8 +249,9 @@ CHECK_OFFSET(s_firing_position_search_context, target_cluster_index, 0x660);
 CHECK_OFFSET(s_firing_position_search_context, prop_ref_index, 0x664);
 CHECK_OFFSET(s_firing_position_search_context, area_type_mask, 0x69e);
 
-/* With a candidate, a rule returns whether it remains valid. Without one, the rule adds
-   its maximum bonus to remaining_score_bonus or returns false to prevent an early stop. */
+/* Applies a final scoring rule and returns true if the candidate remains valid.
+   With no candidate, true means the rule permits an early stop. The rule then adds
+   its maximum possible bonus to remaining_score_bonus. False prevents an early stop. */
 typedef bool (__stdcall *firing_position_evaluate_proc)(
 	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 

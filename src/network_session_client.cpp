@@ -1,11 +1,13 @@
 // @flags /O2 /Ob1 /Gr
 /* The session client is the match host's queue of requests to join. The host builds the game roster here.
+   A member is one machine, which can have several players.
    The session manager (session_states.h) sets up matchmaking, handles lost connections and moves players
    to another session, alone or with their party.
    To follow a join, start at c_session_state_joining::update in session_states.cpp.
    For a friend's session it first calls session_state_joining_update_lookup here to find the target.
    Once the destination is known, it calls session_state_joining_update_alone for a machine without
-   a party or session_state_joining_update_with_party for a whole party. Both are near the end. */
+   a party or session_state_joining_update_with_party for a whole party. Both are near the end.
+   online_connection_lost_leave_sessions and network_sessions_on_link_lost handle disconnects. */
 
 #include "network_session_description.h"
 #include "base_definitions.h"
@@ -719,8 +721,8 @@ static inline bool session_dialog_is(c_ui_screen *screen, long dialog_id)
 #define k_dialog_all_controllers ((word)-1)
 
 // Closes all windows and both sessions when the online connection is lost and shows a dialog that every
-// controller can answer. In a solo campaign the player gets a quit prompt. Otherwise the dialog offers
-// network settings or sign-out.
+// controller can answer. In a solo campaign, acknowledging the notice quits the game.
+// Otherwise the dialog offers network settings or sign-out.
 // @retail 0x6d270
 void online_connection_lost_leave_sessions(void)
 {
@@ -995,8 +997,8 @@ void session_state_joining_update_alone(c_session_state_joining *self)
 	}
 }
 
-// Reserves places for all party players at the leader's destination, before the others connect.
-// Only the party's host does so.
+// Asks the leader's destination to hold places for all party players before the other machines connect.
+// Only the party host sends this request. Starting the request moves the party to the connection step.
 // @retail 0x6f940
 void session_state_joining_reserve_for_party(c_session_state_joining *self)
 {

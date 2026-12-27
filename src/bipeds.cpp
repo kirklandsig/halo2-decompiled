@@ -144,8 +144,6 @@ enum
 	k_ground_permutation_mask = 0xff,
 	k_bsp_region_shift = 8,
 	k_bsp_pair_shift = 16,
-	k_ragdoll_body_word_shift = 5,
-	k_ragdoll_body_bit_mask = 0x1f,
 	k_ragdoll_joint_scale_count = 4,
 	k_melee_height_samples = 3,
 	k_biped_dialogue_priority = 0xd
@@ -1953,7 +1951,8 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 }
 
 /* Marks an external force for this tick and returns the address of the biped's state flags.
-   A phantom volume can supply the force. */
+   A phantom can supply the force. It is a volume that pushes or turns bodies inside it
+   without generating contacts. */
 // @retail 0xdef30
 word *biped_mark_external_force(long biped_object_index)
 {
@@ -2367,20 +2366,20 @@ void biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index)
 	biped_mark_airborne(biped_object_index);
 	for (attempt = vehicle_index == NONE; !success && attempt < k_exit_placement_attempts; attempt++)
 	{
-		long ignore = attempt == 0 ? vehicle_index : NONE;
+		long path_source_index = attempt == 0 ? vehicle_index : NONE;
 		point3f center;
 		real height;
 		real radius;
 
 		biped_get_collision_capsule(biped_object_index, &center, &height, &radius);
-		success = object_move_to_clear_spot(biped_object_index, ignore, NULL, 0, 0, radius * 2.0f, 1);
+		success = object_move_to_clear_spot(biped_object_index, path_source_index, NULL, 0, 0, radius * 2.0f, 1);
 		if (!success)
 		{
 			s_object_common_datum *vehicle = BIPED_HEADER_AT(vehicle_index).object;
 			point3f point = vehicle->bounds_center;
 			real vehicle_radius = vehicle->bounds_radius;
 
-			success = object_move_to_clear_spot(biped_object_index, ignore, &point, 0, 0, vehicle_radius, 1);
+			success = object_move_to_clear_spot(biped_object_index, path_source_index, &point, 0, 0, vehicle_radius, 1);
 		}
 	}
 }
@@ -2492,7 +2491,9 @@ real biped_ragdoll_get_node_offset(long biped_object_index)
 
 bool __stdcall biped_ragdoll_place_bodies(long biped_object_index, point3f const *point, real radius);
 
-/* Frees the bodies of an active ragdoll that are inside solid geometry, starting from the body for node zero. */
+/* Tries to move the bodies of an active ragdoll out of solid geometry.
+   Starts with the body for node zero and follows the joints outward.
+   A child moves when its parent moves, even if the child is already clear. */
 // @retail 0xe1a80
 void biped_ragdoll_refresh_placement(long biped_object_index)
 {
@@ -2541,7 +2542,7 @@ bool __stdcall biped_ragdoll_place_bodies(long biped_object_index, point3f const
 		if (PIN(root, 0, count - 1) == root)
 		{
 			bool placement_result = biped_ragdoll_place_body(biped_object_index, point, radius, root, NONE, NONE, 0);
-			visited[root >> k_ragdoll_body_word_shift] |= 1 << (root & k_ragdoll_body_bit_mask);
+			visited[root >> k_bit_vector_dword_shift] |= 1 << (root & k_bit_vector_dword_mask);
 			/* The list's address goes to a parameter that biped_ragdoll_place_linked_bodies only hands on. */
 			result = biped_ragdoll_place_linked_bodies(biped_object_index, point, radius, (bool *)&list, visited, root,
 				placement_result);
@@ -3201,7 +3202,7 @@ bool __stdcall biped_update_facing(long biped_object_index, long *animation_requ
 	return result;
 }
 
-/* moves a point from a matrix's own space to the outer one */
+/* Transforms a point from the rigid body's local coordinates to world coordinates. */
 PRIVATE inline void biped_matrix_transform(transform4x3f const *matrix, point3f const *point, point3f *result)
 {
 	real x = point->x;
@@ -3379,11 +3380,11 @@ bool __stdcall biped_ragdoll_place_linked_bodies(long biped_object_index, point3
 			other = first_body;
 		}
 		if (other != NONE &&
-			!(visited[other >> k_ragdoll_body_word_shift] & (1 << (other & k_ragdoll_body_bit_mask))))
+			!(visited[other >> k_bit_vector_dword_shift] & (1 << (other & k_bit_vector_dword_mask))))
 		{
 			bool placed = biped_ragdoll_place_body(biped_object_index, point, radius, other, i, rigid_body_index, parent_moved);
 
-			visited[other >> k_ragdoll_body_word_shift] |= 1 << (other & k_ragdoll_body_bit_mask);
+			visited[other >> k_bit_vector_dword_shift] |= 1 << (other & k_bit_vector_dword_mask);
 			biped_ragdoll_place_linked_bodies(biped_object_index, point, radius, unused_list, visited, other, placed);
 		}
 	}
@@ -3438,7 +3439,7 @@ bool __stdcall biped_update_stun_recovery(long biped_object_index)
    if available or for vertical animation. For an idle request with a direction, selects the directional
    set and passes on the separate permission to interrupt the current set with idle. */
 // @retail 0xe2e90
-void __stdcall biped_choose_movement_animation(long biped_object_index, long *mode_name, long *state_name, long direction,
+void __stdcall biped_choose_movement_animation(long biped_object_index, long *mode_name, long *set_name, long direction,
 	byte may_interrupt, byte *may_interrupt_out)
 {
 	s_biped *biped = BIPED_GET(biped_object_index);
@@ -3461,42 +3462,42 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *mo
 		}
 		// Only an idle request can yield to a directional animation.
 		// Directions 6 through 9 have their own animations, but no physics mode requests them.
-		if (*state_name == _animation_idle)
+		if (*set_name == _animation_idle)
 		{
 			switch (direction)
 			{
 			case _movement_direction_idle:
-				*state_name = _animation_idle;
+				*set_name = _animation_idle;
 				break;
 			case _movement_direction_right:
-				*state_name = _animation_move_right;
+				*set_name = _animation_move_right;
 				break;
 			case _movement_direction_left:
-				*state_name = _animation_move_left;
+				*set_name = _animation_move_left;
 				break;
 			case _movement_direction_forward:
-				*state_name = _animation_move_forward;
+				*set_name = _animation_move_forward;
 				break;
 			case _movement_direction_back:
-				*state_name = _animation_move_back;
+				*set_name = _animation_move_back;
 				break;
 			case _movement_direction_unknown_6:
-				*state_name = _animation_move_direction_6;
+				*set_name = _animation_move_direction_6;
 				break;
 			case _movement_direction_unknown_7:
-				*state_name = _animation_move_direction_7;
+				*set_name = _animation_move_direction_7;
 				break;
 			case _movement_direction_unknown_8:
-				*state_name = _animation_move_direction_8;
+				*set_name = _animation_move_direction_8;
 				break;
 			case _movement_direction_unknown_9:
-				*state_name = _animation_move_direction_9;
+				*set_name = _animation_move_direction_9;
 				break;
 			case _movement_direction_up:
-				*state_name = _animation_move_up;
+				*set_name = _animation_move_up;
 				break;
 			case _movement_direction_down:
-				*state_name = _animation_move_down;
+				*set_name = _animation_move_down;
 				break;
 			}
 			// Pass along whether idle may interrupt the current animation.
@@ -4549,7 +4550,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 
 		// move.may_interrupt carries permission to interrupt the current animation with idle.
 		biped_choose_movement_animation(biped_object_index, &animation_request[0], &animation_request[1],
-			move.direction, move.may_interrupt, (byte *)&animation_request[2]);
+			move.direction, move.may_interrupt, &((byte *)animation_request)[k_animation_allow_idle_byte]);
 		long const mode = biped->physics_mode;
 
 		// Animation-driven movement can supply the new position directly.
@@ -4623,6 +4624,8 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 				break;
 			case _biped_physics_lunge:
 			{
+				// The unit view supplies actions_offset on the biped already in hand.
+				// Looking up the header again would reload the object pointer after movement.
 				s_unit_actions *actions = UNIT_ACTIONS_GET((s_unit_record *)biped);
 
 				if (actions->melee_name != NONE && actions->melee_counter <= actions->melee_damage_ticks)

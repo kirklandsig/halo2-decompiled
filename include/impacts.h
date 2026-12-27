@@ -42,7 +42,9 @@ struct s_impact_tag_block
 };
 
 /* A contact supplied by physics or a vehicle to find or create an impact.
-   Friction points with the same materials can share a sound. */
+   A friction point is a vehicle's ground contact, such as a wheel.
+   Each point can have its own effect. Points with the same pair of materials
+   can share a sound that follows the vehicle. */
 struct s_impact_data
 {
 	bool from_contact_creation; /* Set only when Havok first adds the contact. */
@@ -101,7 +103,7 @@ struct s_impact
 	byte unknown12[2];
 	real peak_impulse_strength;
 	real pending_impulse_strength;
-	char impulse_age_ticks; // Playback resets this to zero. It counts up to 126 ticks to space out hits.
+	char impulse_age_ticks; // Playback resets this to zero. It counts up to 126 playback updates to space out hits.
 	char playback_mode;
 	char active_type_ticks;
 	char pending_type;
@@ -186,10 +188,13 @@ void __fastcall impact_set_contact(
    vehicle's forward direction. */
 void __fastcall impact_set_contact_from_component(s_impact *impact);
 
-/* True if the contact can join the impact. Requires valid contact components, the same sound sharing
-   setting and the same materials in either order. Unshared contacts also need the same component pair in
-   either order, friction point and shape type. The shape index is ignored. With check_position, the distance must be under half a world unit,
-   or under four with a normal dot product above about 0.525. */
+/* Returns true if the contact matches the impact and its components are valid.
+   A match on the other component can prevent a new impact without attaching the contact.
+   Both must have the same sound sharing setting and the same materials in either order.
+   Unshared contacts also need the same component pair in either order, the same friction
+   point and the same shape type. The shape index is ignored.
+   With check_position, the distance must be under half a world unit, or under four
+   with a normal dot product above about 0.525. */
 bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *contact, bool check_position);
 
 /* Drops one reference. Before the count reaches zero, a run of hits gets

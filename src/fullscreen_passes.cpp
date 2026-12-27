@@ -9,6 +9,7 @@
    A region is a part of a model. Its nodes give the positions and orientations of its moving pieces.
    draw_all_views also resets the frame memory pool. Other helpers handle vectors and texture addresses. */
 
+#include "angles.h"
 #include "depth_ramp.h"
 #include "pixel_shader_words.h"
 #include "bitmap_pixels.h"
@@ -61,6 +62,7 @@
 #include "local_player_lookup.h"
 #include "shader_external_vector.h"
 #include "object_camera.h"
+#include "scenario_named_objects.h"
 #include "fullscreen_passes.h"
 #include "hs_game_evaluators.h"
 #include "cutscene_state.h"
@@ -94,7 +96,6 @@
 #include "port_differences.h"
 
 #define k_real_epsilon 0.0001f
-#define k_radians_per_degree 0.017453292f
 #define k_default_ambient_intensity 0.09f
 #define k_default_primary_intensity 0.12f
 #define k_default_secondary_intensity 0.09f
@@ -235,7 +236,7 @@ void render_context_initialize(s_shader_input_context *context)
 	negative->j = 0.0f - direction->j;
 	negative->k = 0.0f - direction->k;
 	light->shadow_direction = light->primary_direction;
-	context->lighting.unknown50 = NONE;
+	context->lighting.unused_lighting_value = NONE;
 }
 
 // The frame camera supplies the drawing projection. The visibility camera can have a shorter far distance.
@@ -326,12 +327,18 @@ dword g_render_object_camera_view_initialized;
 struct s_object_camera_view
 {
 	long object_index;
-	byte unknown04[0x28 - 4];
+	char name[k_scenario_object_name_length];
+	long marker_name; /* The attachment point on the object that supplies the view. */
 	real field_of_view_degrees;
-	byte unknown2c[4];
+	bool missing_marker;
+	bool multiple_markers;
+	byte padding[2];
 };
 CHECK_SIZE(s_object_camera_view, sizeof(g_object_camera));
+CHECK_OFFSET(s_object_camera_view, marker_name, 0x24);
 CHECK_OFFSET(s_object_camera_view, field_of_view_degrees, 0x28);
+CHECK_OFFSET(s_object_camera_view, missing_marker, 0x2c);
+CHECK_OFFSET(s_object_camera_view, multiple_markers, 0x2d);
 
 // Requests the object camera view and returns true if a player view has a valid object camera transform.
 // Copies the screen to an available target unless the object camera replaces the player view. Only the first valid
@@ -1083,8 +1090,9 @@ void light_transfer_set_shader_constants(
 	D3DDevice_SetVertexShaderConstant(k_light_coefficients_register, data, vectors);
 }
 
-// The triangle sampler uses the four-column layout written by light_transfer_apply_coefficients.
-// Each vertex weight adjusts all three channels of the base color.
+// The triangle sampler assumes ten groups of 16 reals per node. Each group has four
+// weight columns. The writer, light_transfer_apply_coefficients, takes the group and
+// column counts from the model. Each vertex weight adjusts all three color channels.
 struct s_light_transfer_group
 {
 	color3f base;
@@ -3273,8 +3281,10 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 __declspec(noinline) double __stdcall real_whole_part_below(real value);
 
 
-// The ramp keeps the signed difference from the start depth in the two temporary registers.
-// These words supply the four combiner inputs for correcting the fractional and whole parts.
+// The ramp subtracts the start depth from the scene depth in two parts.
+// If the fractional difference is negative, the shader borrows one step from
+// the whole part and adds one to the fraction. These words select the inputs
+// that make both corrections in the two temporary registers.
 #define k_depth_ramp_fraction_inputs 0xcc202d20
 #define k_depth_ramp_whole_inputs 0xdd202df1
 #define k_depth_ramp_sprite_bias_inputs 0xdd201120
@@ -3508,7 +3518,13 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		   high bit to choose between the calculated fade and the starting offset.
 		   In the magnified range, stages 6 and 7 also test the original depth's high
 		   byte. A depth beyond that range adds one to the fade.
-		   The final stage takes alpha from the extra texture or uses 1. */
+		   The final stage takes alpha from the extra texture or uses 1.
+		   The extra texture's alpha first gets multiplied by the vertex alpha.
+		   PSConstant0[4] starts the calculation of the whole difference.
+		   PSConstant1[6] supplies the adjusted starting offset.
+		   PSConstant1[7] supplies the factors for the whole and fractional parts.
+		   PSFinalCombinerInputsABCD selects the fade or the starting offset
+		   and adds the correction for depths beyond the magnified range. */
 		if (mode == _depth_ramp_sprites)
 		{
 			bool extra_texture = configuration == (byte const *)NONE;
@@ -4176,7 +4192,8 @@ extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache
 // Sets the state of a view, puts its frame on the view stack and draws the world and the player's interface.
 // The visibility camera and the drawing camera use the same clip rectangle.
 // A null frame_camera uses the visibility camera for drawing too.
-// Object camera views skip bloom, lens flares, depth blur and the HUD.
+// The object camera flag skips bloom, lens flares and depth blur.
+// The HUD requires a local user. render_object_camera_view clears that user.
 // While a movie plays, only the movie is drawn.
 // @retail 0x2ba10
 void render_world_view(s_camera_storage const *visibility_camera, long cluster, long view_index,

@@ -41,8 +41,9 @@ void __fastcall sound_marker_initialize(
 	short node_index, point3f const *position, vector3f const *direction, long tag_index, long object_index,
 	s_sound_source_description *description);
 
-/* Start the sound and any companion effect. A variant selects a recording only if it supplies
-   both indices. Successful playback can extend the time other sounds stay quiet. Ignore tag NONE. */
+/* Starts the sound and any companion effect. A variant selects a pitch range and a recording
+   (permutation) within that range. If either index is NONE, playback chooses both.
+   Successful playback can extend the time other sounds stay quiet. Ignores tag NONE. */
 long __fastcall sound_play_request(s_sound_request const *request, long tag_index);
 
 /* Plays a sound at a fixed place in the world. */

@@ -57,14 +57,16 @@ struct s_game_state_globals
 	/* The flag stays set until the game releases storage. */
 	bool has_started_map; /* set at map start */
 	bool has_selected_save; /* a checkpoint has been selected, possibly still being written */
-	bool has_previous_save; /* the other slot was previously selected, even if its write failed */
+	bool has_previous_save; /* The other slot is eligible for a revert, even if its write failed.
+	                           Switching to the older checkpoint clears this flag. */
 	short slot; /* selected checkpoint, 0 or 1 */
 	short unknown6;
 	s_arena_header saved_headers[k_checkpoint_slot_count];
 	dword last_save_tick;
 	/* Counts consecutive revert countdowns that start less than eight game seconds after the save
-	   while both slots have been selected. The fifth selects the older checkpoint. A new save or
-	   a countdown that fails either condition resets the count. A failed write still counts as a selection. */
+	   while has_selected_save and has_previous_save are both set. The fifth selects the older
+	   checkpoint and retires the newer one. A new save or a countdown that fails either condition
+	   resets the count. A failed write still counts as a selection. */
 	short quick_revert_count;
 	byte *base_address;
 	long cpu_allocation_size; /* bytes reserved from the start */

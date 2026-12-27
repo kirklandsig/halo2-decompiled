@@ -187,9 +187,10 @@ void __fastcall looping_sound_update_locations(void);
    Only a source update drops stale loops, selects pitch ranges and adjusts the gains of overlapping ranges. */
 void __fastcall looping_sounds_update(bool sources_updated);
 
-/* Fills in the channel settings and effects that one-shot sounds and looping tracks have in common. The caller
-   sets the pitch, gain, speaker mode and controller. The sound class sets the speaker routing. A shared loop
-   supplies its own four speaker gains. The effect takes the sound's age in whole seconds along with its scale
+/* Fills in the channel settings and effects that one-shot sounds and looping tracks have in common.
+   The caller clears the settings and effects before filling them in. The caller also sets the pitch,
+   gain, speaker mode and controller. The sound class sets the speaker routing. A shared loop supplies
+   its own four speaker gains. The effect takes the sound's age in whole seconds along with its scale
    and direction. */
 void __fastcall sound_voice_build_channel_properties(
 	short voice_index, s_looping_track_sound *sound, s_looping_channel_spatialization const *spatialization,

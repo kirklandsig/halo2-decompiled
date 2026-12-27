@@ -13,6 +13,7 @@
 // or listener.
 
 #include "object_kinds.h"
+#include "string_handles.h"
 #include "ai_team_sides.h"
 #include "bit_vector.h"
 #include "scenario_squads.h"
@@ -1344,13 +1345,13 @@ void squad_assign_vehicle(long squad_index, long object_index)
 /* Clears the name of the location and moves the position to the origin. */
 PRIVATE __forceinline void reset_actor_position(s_actor_spawn_placement *state)
 {
-	state->location_name = 0;
+	state->location_name = _string_id_none;
 	state->position = *g_real_math_origin3d;
 }
 
 // Starts with an empty placement at the origin.
 // @retail 0x200e60
-s_actor_spawn_placement::s_actor_spawn_placement() : location_name(0)
+s_actor_spawn_placement::s_actor_spawn_placement() : location_name(_string_id_none)
 {
 	// The constructor uses a separate pointer and clears volatile location_name twice to match the original's code.
 	s_actor_spawn_placement *state = this;
@@ -1526,9 +1527,9 @@ PRIVATE __forceinline real squad_area_distance_to_center(s_path_node_position co
 	return (real)sqrt(distance_squared);
 }
 
-// Returns the distance from the actor to the edge of the nearest area of the squad, 0 inside one. mode is
-// that of squad_begin_area_search. The largest real stands for none: the squad is not bound to the loaded
-// structure bsp, is an enemy of the actor's team or has no such area.
+// Returns the distance from the actor to the edge of the squad's nearest area, or zero inside one.
+// mode is the same as for squad_begin_area_search. The largest real means the squad is not bound
+// to the loaded structure BSP, the actor's team is hostile to the squad's team or no area qualifies.
 // @retail 0x204950
 real squad_get_nearest_area_distance(long squad_index, long actor_index, short mode)
 {
@@ -1911,8 +1912,8 @@ bool squad_wake_members(long squad_index)
 // Updates the squad's unit and combatant counts, average health per actor and position.
 // Only actors tracking a prop, something they know about, contribute to peak alertness and set the
 // combat flag at alert level 7 or higher. Orders that follow a player or borrow another squad's areas
-// refresh target areas if the squad has no recorded selection time or the last selection was more
-// than two seconds ago.
+// request a new selection of target areas if no selection time is recorded or more than two seconds
+// have passed. Without a target, the request updates the time but leaves the area list alone.
 // @retail 0x203360
 void squad_update_statistics(long squad_index)
 {
@@ -2177,7 +2178,7 @@ void squad_update_activation(void)
 				real_to_long((real)g_game_time_globals->ticks_per_second * k_unassigned_visibility_seconds))
 			{
 				// The second lookup supplies the route flags. The first supplies the destination.
-				s_actor_moving *movement = (s_actor_moving *)actor_datum_get(current);
+				s_actor_view *movement = (s_actor_view *)actor_datum_get(current);
 				if (movement->has_valid_path && movement->route_status == k_route_following)
 				{
 					point3f point;
@@ -2214,8 +2215,10 @@ void squad_update_pending_statistics(void)
 	}
 }
 
-// Counts down the wait of an actor that is looking for a squad and then moves it to one
-// nearby. If there is none it tries again in three seconds.
+// Counts down the actor's wait and then searches for a nearby squad.
+// The actor stops looking even if its current squad wins. If another squad wins, the actor
+// joins it or waits on the unassigned list until it can activate. If no squad qualifies,
+// the actor tries again in three seconds.
 // @retail 0x204ca0
 void actor_update_squad_reassignment(long actor_index)
 {

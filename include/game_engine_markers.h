@@ -73,7 +73,9 @@ struct s_slot_table
 	long warning_ticks[k_variant_player_limit];  /* must pass this tick to repeat a blocked action warning */
 	long defending_team;  /* rotates between rounds in single-defender games */
 	byte unknown1f8[4];
-	bool can_extend_round;  /* a carried, contested or planted item can keep play going */
+	bool can_extend_round;  /* A carried item or a planted bomb can keep play going.
+	                           So can a player whose team can carry the item if the player is
+	                           within pickup range, even when the item is at home. */
 	byte unknown1fd[3];
 	long overtime_ticks;  /* extra time remaining */
 	word is_drop_event_suppressed;  /* set during a return or plant */
@@ -128,7 +130,8 @@ public:
 	/* Creates the objectives on the host or in a local game. In a game with one defending team,
 	   it chooses that team first. */
 	virtual void on_game_started();
-	/* Assault draws rings at opposing goals for teams with a bomb or a shared neutral bomb. */
+	/* Draws rings at opposing teams' goals in Assault. The player's team must have a bomb
+	   unless the game uses a neutral bomb. Only teams with players get rings. */
 	virtual void draw_objective_markers(long player_index);
 	/* Shows scoring goals to carriers and teammates in the same vehicle. Friendly carriers have an
 	   item icon on their marker. Otherwise enemy flags and friendly bombs show on the local user's
@@ -144,8 +147,11 @@ public:
 	   During play, NONE for either index skips the restrictions against picking up friendly flags,
 	   opposing bombs and planted bombs. Outside play the result is always false. */
 	virtual bool can_pick_up_objective(long player_index, long object_index);
-	/* Sends a friendly flag or an opposing bomb home when a player touches it away from home.
-	   If touch return is off, the player can receive a warning instead. Ignores neutral items. */
+	/* Handles a player touching a friendly flag or an opposing bomb away from home.
+	   Touch return sends the item home. Returning a planted bomb detonates it and can
+	   score a point for the planter. Distributed clients leave returns to the host.
+	   The finish countdown disables returns. If touch return is off, the player can
+	   receive a warning instead. Ignores neutral items. */
 	virtual void on_player_at_objective(long player_index, long object_index);
 	/* Advances item timers and checks overtime. If the sole defending team has no players left,
 	   the round ends without a winner. Distributed clients only update HUD warnings. */

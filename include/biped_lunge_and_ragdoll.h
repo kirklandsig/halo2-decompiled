@@ -59,7 +59,8 @@ void __fastcall biped_lunge_reset(s_biped_lunge_state *state);
 void __fastcall rotate_direction(vector3f *vector, const vector3f *axis, real sine, real cosine);
 
 /* Rotates both axes to align up with the support normal. Nearly aligned or exactly opposite vectors leave
-   the outputs unchanged. The keep-axes flag bypasses alignment and copies the input axes. */
+   the outputs unchanged. If k_movement_input_rotation_unlocked_flag is set, the function copies the input
+   axes without rotating them. */
 void __fastcall biped_ragdoll_align_to_ground(
 	vector3f *forward, vector3f *up, s_biped_movement_input *input);
 

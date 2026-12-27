@@ -68,7 +68,7 @@ enum
 struct s_font_prediction
 {
 	short salt;
-	word unknown02;
+	word padding_after_salt;
 	long font_slot;
 	long character;
 };
@@ -80,7 +80,7 @@ struct s_font_pixels
 {
 	short salt;
 	bool volatile ready;
-	byte unknown03;
+	byte padding_after_ready;
 	long character_index;
 	long task;
 };
@@ -168,8 +168,9 @@ static inline void font_pixels_memory_new_frame(s_page_cache_allocator *physical
 	}
 }
 
-// Moves the loading of the predicted characters on without waiting, and drops a prediction once its character
-// is complete. This runs once a frame, and the count of these frames tells which characters are in use.
+// Advances the loading of predicted characters and drops each prediction once its header and pixels are ready.
+// It does not wait for character reads, but font_get can wait for the font file's header.
+// This runs once a frame. The frame count tells which characters are in use.
 // @retail 0x1406b0
 void font_cache_update(void)
 {

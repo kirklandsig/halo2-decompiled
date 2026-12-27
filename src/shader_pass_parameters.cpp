@@ -1792,7 +1792,7 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 			shader->dirty_vector_mask[index >> k_bit_vector_dword_shift] &= ~(1 << (index & k_bit_vector_dword_mask));
 		}
 	}
-	// Light and material switches select parts of the pixel program.
+	// Light and material switches select blocks of stages within parts of the pixel program.
 	dword remaining = switches_pending;
 	while (remaining)
 	{

@@ -22,11 +22,11 @@ bool __fastcall havok_component_last_impact_is_recent(s_havok_component const *c
 /* Applies collision damage to object_index at position for a hard contact and returns true if it sends a
    damage event. The target needs a component and either speed above 4 world units per second or a recent
    impact. A lunging biped is exempt. The larger of world_impulse and object_impulse (the impulses against
-   the world and movable objects) sets the damage scale within the target's limits. use_owner credits the
-   damage owner of owner_index instead of the target's damage owner. */
+   the world and movable objects) sets the damage scale within the target's limits.
+   use_striker_owner credits the damage owner of striker_index instead of the target's damage owner. */
 bool __fastcall havok_collision_apply_speed_damage(
-	long object_index, point3f const *position, real world_impulse, real object_impulse, real speed, bool use_owner,
-	long owner_index);
+	long object_index, point3f const *position, real world_impulse, real object_impulse, real speed,
+	bool use_striker_owner, long striker_index);
 
 /* Transfers collision damage from striker_index to object_index, credited to the striker's damage owner,
    and returns true if it sends a damage event. contact_impulse must exceed a quarter of world_impulse, the

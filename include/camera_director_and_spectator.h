@@ -16,7 +16,7 @@ struct s_observer_command;
 struct s_camera_spectator_state
 {
 	point3f position; /* where it looks when there is nothing to watch */
-	point3f fall_position; /* Camera position at the last update, taken anew each time once the fall timer has run out. */
+	point3f fall_position; /* Once the fall timer runs out, each update with a biped saves the previous camera position here. */
 	real yaw; /* Yaw, pitch and field of view are in radians. */
 	real pitch;
 	real distance; /* Desired distance from the target in world units. */

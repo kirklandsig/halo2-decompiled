@@ -46,8 +46,9 @@ void effects_update_locations(void);
 void __fastcall effect_markers_from_impact(
 	point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
 
-/* Resets the data for a new effect, then sets its tag and markers. A creation_mode of 1 permits
-   deterministic tags and skips the range test. */
+/* Resets the data for a new effect, then sets its tag and markers. A creation_mode of 1 skips
+   the range test and permits deterministic tags. These use a random seed shared across machines
+   for event delays, durations and skipping. */
 void __fastcall effect_parameters_set_markers(
 	s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers,
 	long creation_mode);

@@ -240,8 +240,9 @@ bool c_animation_channel_frame_sample(c_animation_channel const *channel, real f
 	return result;
 }
 
-// Records the types of upcoming frame events as bits in remaining_events. The current frame is excluded.
-// A zero rate looks back toward frame zero just like a negative rate.
+// Records the types of upcoming frame events as bits in remaining_events.
+// A positive rate includes events strictly after the fractional playback position.
+// A zero or negative rate includes events strictly before it, back to frame zero.
 // @retail 0x1c69b0
 void c_animation_channel::update_events()
 {
@@ -572,7 +573,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					notification.tag_index = NONE;
 					notification.type = event->type;
 					notification.flags = 0;
-					/* The weapon sound callback treats this name as no marker. */
+					/* Frame events have no sound marker. The weapon sound callback ignores frame events. */
 					notification.marker_name = _marker_unspecified;
 					callback(user, frame, &notification);
 				}

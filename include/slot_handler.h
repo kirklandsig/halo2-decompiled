@@ -108,8 +108,9 @@ struct c_slot_mask_initializer
 	}
 };
 
-/* Groups and behaviors share this prefix in g_actor_behavior_handler_table. The mask selects
-   the alertness and movement states in which the actor can run this behavior. */
+/* Groups and actions share this prefix in g_actor_behavior_handler_table. Triggers share only
+   its first five fields. The mask selects the alertness and movement states in which the actor
+   can run this behavior. */
 struct s_slot_handler
 {
 	short index; /* behavior type */
@@ -534,8 +535,10 @@ CHECK_OFFSET(s_actor_point_request, clump, 0x10);
 
 extern s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
 
-/* Tells whether the actor can run this type of behavior now. The decision must not have disabled it, its mask must
-   cover the actor's state and the actor's style must permit it. */
+/* Returns true if the actor can run this type of behavior now. The decision must not have disabled
+   it, its mask must cover the actor's state and the type must be in the actor's allowed set.
+   actor_behavior_get_allowed_types builds that set from the command script or squad when available
+   and applies the vehicle or character style. */
 inline bool slot_type_enabled(short type)
 {
 	s_slot_handler *handler = g_actor_behavior_handler_table[type];

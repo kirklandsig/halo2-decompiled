@@ -801,7 +801,8 @@ short __stdcall damage_count_missing_markers(long object_index, long marker_name
    Turning also turns a local player's view with the unit. Either change resets motion. */
 void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_flag_index, bool move, bool turn);
 
-/* Return the new object index or NONE without a placement or when the name is in use.
+/* Create the named scenario object and return its index, or NONE if creation fails.
+   A missing placement gives NONE. An occupied name also gives NONE unless force is true.
    Forced creation releases the name and leaves the old object in the game. */
 long __stdcall object_create_by_scenario_name(short name_index, bool force);
 

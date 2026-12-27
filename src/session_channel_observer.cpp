@@ -1514,7 +1514,7 @@ void network_observer_channel_back_off(s_network_observer *observer, long index)
 }
 
 // Records whether the peer received the packet and backs off when too many recent packets were lost.
-// The low bit marks the newest loss. A backoff clears the loss window.
+// The low bit represents the newest packet. A set bit means loss. A backoff clears the loss window.
 // @retail 0x797b0
 void network_observer_channel_record_outcome(s_network_observer *observer, long index, bool received)
 {
@@ -2040,7 +2040,7 @@ void network_observer_channel_undo_probe(s_network_observer *observer, long inde
 
 // Moves a channel to its next stage of probing, once per probe round. A channel that stays constrained long
 // enough moves from idle to ready. The next trial must improve delivery without excessive delay to succeed.
-// A cycle without a constraint ends probing.
+// Probing ends if the most recent completed cycle has no recorded constraint when the probe round begins.
 // @retail 0x7a330
 void network_observer_channel_update_probe(s_network_observer *observer, long index)
 {

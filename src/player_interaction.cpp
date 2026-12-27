@@ -300,6 +300,7 @@ static __forceinline bool player_candidate_has_type(s_target_candidate *candidat
 	return result;
 }
 
+// Returns true if the target object still exists and its type is in the mask.
 // The declaration keeps the type check out of line for callers that use this entry point.
 __declspec(noinline) bool player_interaction_target_has_type(s_target_candidate *candidate, dword type_mask);
 

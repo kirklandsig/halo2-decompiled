@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // Havok finds where two boxes touch for the closest-point query and the update of the pair's contact manifold.
-// It tries faces and edge pairs in order of decreasing separation and can add contacts on the facing sides.
+// It tries faces and edge pairs in order of decreasing separation. A gap gives a positive
+// separation and overlap gives a negative one. When all axes overlap, it tries the axis
+// with the least overlap first. It can then add contacts on the facing sides.
 // The manifold stores which faces, corners or edges remain in contact from one step to the next.
 // A feature pairs a corner with a face, or one edge with another. The face and edge routines
 // read the same candidate through the fields for their kind of contact.

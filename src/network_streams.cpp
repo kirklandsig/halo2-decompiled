@@ -595,7 +595,8 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 	stream->m_backoff = 0;
 }
 
-// Tells whether receipts or unfinished sends give a reason to send a packet.
+// Return true if the stream needs to report receipts or still needs to advertise its send window.
+// Even after processing the last send, the stream can still need to report that fact.
 // Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
 bool c_network_acknowledgement_stream::has_data(bool *reliable)
@@ -707,7 +708,8 @@ long c_network_acknowledgement_stream::read_acknowledgement(
 	else
 		*packet_sequence = NONE;
 
-	// Drop gaps the peer has stopped tracking.
+	// Drop gaps through the last packet the peer has processed in send order.
+// The peer can still keep those packets in its send window.
 	peer_has_processed_all_sends = *peer_distance == 0;
 	long peer_base = peer_sequence - *peer_distance;
 	peer_window_base = peer_base > peer_window_base ? peer_base : peer_window_base;

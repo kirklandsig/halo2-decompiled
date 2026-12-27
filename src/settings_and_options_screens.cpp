@@ -2,6 +2,7 @@
 /* These menus let players edit profiles, controller settings and game variants, start campaigns,
    choose playlists and teams, manage squads and use the Y menu for friends, clans and messages.
    The screens share widgets for images, emblems and player models. Online sign-in also runs its connection probe here.
+   The probe measures connection quality (QoS) for the session's bandwidth estimate.
    c_campaign_loading_screen::update_tree waits for the map and the end of the menu music before starting play.
    Begin with c_profile_variant_menu::handle_item for the settings, with the constructor of c_campaign_options_list for
    the campaign and with y_menu_player_update_actions for what a player can do about another.
@@ -3843,7 +3844,7 @@ void c_squad_privacy_setting_list::handle_item(s_controller_reference **controll
 	}
 }
 
-// Returns the number of privacy settings available to the squad.
+// Returns the fixed number of row widgets. The list has three even when it omits invite-only access.
 // @retail 0x2b51ea
 long c_squad_privacy_setting_list::get_item_count()
 {
@@ -5782,7 +5783,7 @@ void model_widget_set_tint_color(c_ui_model_view *widget, long color_index, poin
 // Polls sign-in and the connection probe and returns true if the caller should wait or the probe has finished.
 // The caller waits only when the result is true and completion is false.
 // Successful sign-in starts a probe lookup. A failed lookup leaves the next call free to retry.
-// A finished probe sets completion, releases its handle and still returns true.
+// A finished probe sets completion, releases its handle and still returns true, even without a result.
 // A failed sign-in returns false.
 // @retail 0x2bb04e
 bool online_logon_update_qos_probe(long task_index, bool *completion)
@@ -5792,9 +5793,9 @@ bool online_logon_update_qos_probe(long task_index, bool *completion)
 	if (g_online_logon_qos_probe != NONE)
 	{
 		result = true;
-		bool found = qos_is_complete(g_online_logon_qos_probe);
+		bool probe_complete = qos_is_complete(g_online_logon_qos_probe);
 		// The original keeps this answer on the stack.
-		bool const &kept = found;
+		bool const &kept = probe_complete;
 		if (kept)
 			*completion = true;
 	}
@@ -6147,8 +6148,9 @@ c_ui_screen *__stdcall profile_select_screen_load(s_screen_parameters *parameter
 
 struct s_bitmap_view;
 
-/* The shader tag stores its predicted resource block here. The layout check for
-   s_shader_resource_view::predicted_resources is in hs_game_evaluators.cpp. */
+/* The emblem requests the same block as hs_evaluate_shader_resources.
+   Only hs_game_evaluators.cpp defines and checks s_shader_resource_view::predicted_resources,
+   so the widget locates the block in the shader tag's bytes. */
 enum { k_shader_predicted_resources_offset = 0x2c };
 
 // Requests the emblem's bitmap and the resources its shader expects to need before drawing.

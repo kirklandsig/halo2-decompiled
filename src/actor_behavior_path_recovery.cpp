@@ -333,7 +333,8 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 		long owner_index;
 		s_firing_position_request request;
 
-		// A non-isolated search clears the count even if it picks no winner.
+		// Start the count at one so a search with no candidates leaves the actor isolated.
+		// A search that rules out isolation clears the count even if it picks no winner.
 		actor->isolated_search_count = 1;
 		buffer = ai_scratch_buffer_get();
 		has_valid_search_path = false;

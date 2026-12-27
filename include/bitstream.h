@@ -115,7 +115,8 @@ inline void stream_save_position(s_bitstream *stream)
 }
 
 /* Writes the low bits of a value in the given number of bits (bitstream_write_number_checked).
-   If the value does not fit, the function formats a warning and discards it. */
+   If the value does not fit, the function formats and discards a warning. It still writes the
+   low bits. */
 inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < k_stream_dword_bits && value >= (dword)(1 << bits))

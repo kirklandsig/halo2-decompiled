@@ -267,7 +267,9 @@ bool actor_ally_shares_target_behavior(long actor_index, long other_index, short
 }
 
 // Gives support high priority if the ally still runs the requested behavior against the same target
-// and the target qualifies for suppression. Support can continue after the target comes back into view.
+// and the actor can start suppressive fire. The line of sight must be blocked near the target.
+// The target's recorded position must be less than 3 units from where the actor last saw it.
+// Support can continue after the target comes back into view.
 // @retail 0x1bf480
 short __stdcall actor_behavior_support_ally_priority(long actor_index)
 {

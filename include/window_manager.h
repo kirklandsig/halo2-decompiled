@@ -206,7 +206,9 @@ bool __fastcall session_user_has_ui_focus(long session_user_index);
 /* Sends input to the first shared window with a current or queued screen. If that leaves the event
    unhandled, the first such window of the controller's own slot gets it. A window that is not ready for
    input counts the event as handled. Unhandled input, or all input while a movie plays, goes to the
-   handler of the game mode (window_manager_handle_event). */
+   handler of the game mode (window_manager_handle_event).
+   The event must name controller 0 through 3. Any other index can cause an unhandled event to repeat
+   the shared window search forever. */
 void __fastcall window_manager_dispatch_controller_event(s_controller_event *event);
 
 /* Opens the first screen of the menus for an e_menu_open_reason.

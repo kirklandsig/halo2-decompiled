@@ -70,8 +70,8 @@ enum
 	k_clan_display_name_length = 16
 };
 
-/* The flags that a friend's entry takes from a presence result, and a user on both lists from the clan entry:
-   all but k_friend_presence_flags, a received friend request and the received game invitations. */
+/* A friend takes these flags from a presence result. A user on both lists also takes them from the clan entry.
+   The mask excludes k_friend_presence_flags, the received friend request and both received game invitation flags. */
 #define k_clan_presence_flags 0xffffff20
 
 /* An entry of the clan members list: a member of the user's clan, or a player who sent or received a clan
@@ -711,7 +711,8 @@ bool clan_display_name_find(XUID const *xuid, word *name)
 	return result;
 }
 
-/* Copies at most count - 1 characters and ends the copy with a zero. Returns destination. */
+/* Copies a string into destination and returns destination. The buffer must hold count bytes and count must
+   be positive. strncpy writes count bytes, padding a short string with zeros. The last byte is then set to zero. */
 static inline char *string_copy(char *destination, char const *source, long count)
 {
 	strncpy(destination, source, count);

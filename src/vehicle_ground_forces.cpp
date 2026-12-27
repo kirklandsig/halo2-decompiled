@@ -452,7 +452,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					point_offset_along_vector(&contact->base.position, &contact->normal,
 						0.0f - (contact_definition->radius - contact->compression - k_real_epsilon), &position);
 					s_impact_data impact_data;
-					// The material is read through a cast to match the original's code. A constructor call changes it.
+					// Read the material index through a cast to match the original's code.
+// Calling the constructor generates different code.
 					impact_data_set(&impact_data, false, object->havok_component_index, k_vehicle_main_body,
 						contact_definition->material, NONE, NONE, *(c_surface_material_index const *)&contact->material_index,
 						&position, &contact->normal, i, NULL);

@@ -279,7 +279,8 @@ __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 // @retail 0x308d90
 int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms, s_havok_point_triangle_distance *out)
 {
-	// These two directions start at corner 1, as in havok_triangle_prepare_barycentric_terms.
+	// The edges to corners 0 and 2 start at corner 1, as in havok_triangle_prepare_barycentric_terms.
+	// The vector to_corner points from the query point to corner 1.
 	__m128 const edge_to_corner_0 = _mm_sub_ps(corners[0], corners[1]);
 	__m128 const to_corner = _mm_sub_ps(corners[1], *point);
 	float const along_0 = havok_vector_dot3(to_corner, edge_to_corner_0);

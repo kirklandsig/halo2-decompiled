@@ -271,7 +271,8 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			channel_flags &= ~_channel_is_source_mixed_flag;
 		channel->flags = channel_flags;
 
-		/* With separate speaker gains, the overall level comes from the sum of their linear powers. */
+		/* Sum the four speaker powers and convert the result to decibels. add_sends adds
+		   level_offset to this level for reverb. The sound's overall gain stays separate. */
 		if (field_bit_test(properties->routing_flags, _channel_speaker_gains_bit))
 		{
 			memcpy(parameters.speaker_gains, properties->speaker_gains, sizeof(parameters.speaker_gains));

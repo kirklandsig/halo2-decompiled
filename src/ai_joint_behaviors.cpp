@@ -31,8 +31,10 @@ enum
 // The callbacks of a joint behavior. An ordinary one updates the actor directly. A group chooses a child
 // behavior instead, so its definition has another layout. Both have the same create and leave callbacks.
 // Only the leader gathers candidates.
-// The choose_child callback receives the proposed behavior slot's address in candidate_slot.
-// The console declaration uses bool for this argument. See t_slot_choice_argument in slot_handler.h.
+// joint_choose_behavior receives the proposed behavior slot's address in candidate_slot.
+// Its argument is a long on the port and a bool on the console. See t_slot_choice_argument
+// in slot_handler.h. The choose_child declaration below uses bool on both builds, so the
+// port converts the address to a truth value when it calls choose_child.
 typedef long (__stdcall *t_joint_create)(long actor_index, s_joint_behavior_state *behavior);
 typedef void (__stdcall *t_joint_proc)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
 typedef bool (__stdcall *t_joint_test)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);

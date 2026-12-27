@@ -76,8 +76,9 @@ public:
 
 	/* Write an update and return true if it fits with reserved_bits left for the rest of the packet.
 	   The writer can omit requested fields even on success. Read an update and return true if
-	   the data is valid and the read fits in the packet. Both directions report the fields
-	   actually transferred. */
+	   the entity type accepts it. Object readers check that the data is valid and the read fits
+	   in the packet. The surface group reader always returns true. Both directions report
+	   the fields actually transferred. */
 	virtual bool write_update(bool is_creation, dword mask, dword *written_mask, long state_size, void *state,
 		long observers, s_bitstream *stream, long reserved_bits) { return false; }
 	virtual bool read_update(bool is_creation, dword *read_mask, long state_size, void *state,

@@ -484,9 +484,9 @@ enum
 	k_arc_unidentified_drive = 2 /* The drive type is unidentified. */
 };
 
-/* Caches the unit's motion, body marker zone test, vehicle role, flight and airborne states,
-   vitality, combat strength and directions for facing, aiming and looking. A swarm takes its
-   motion from its creatures. */
+/* Cache the unit's motion, vehicle role, flight and airborne states, vitality, combat strength
+   and directions for facing, aiming and looking. Record whether its body marker is submerged.
+   A swarm takes its motion from its creatures. */
 // @retail 0x1e3b60
 void actor_refresh_movement_state(long actor_index)
 {
@@ -1482,8 +1482,10 @@ void actor_remove_and_adjust_drops(long actor_index)
 			grenade_options->discard_chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
 			((s_unit_record *)unit)->both_grenade_counts = 0;
 
-		// Both hands use the active weapon's settings. A round count overrides the fraction,
-		// puts all rounds in the first magazine and leaves the other magazine empty.
+		// Both hands use the active weapon's settings. The fraction sets the battery charge
+		// or the first magazine's load. A round count then sets the requested total for
+		// the first magazine. Keep the loaded rounds up to that total, put the rest in
+		// reserve up to its capacity and empty the other magazine.
 		if (weapon_options)
 		{
 			for (long hand = 0; hand < k_unit_hand_count; hand++)

@@ -1107,6 +1107,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 		object->object_flags |= k_object_outside_structure_flag;
 
 	// A full mask selects every cluster, but the partition takes only the first 256.
+	// Round the cluster count up to whole 32-bit words. Each cluster takes one bit.
 	dword cluster_bits[k_game_cluster_mask_words];
 	dword *bits = 0;
 	if ((bool)((object->object_flags >> _object_all_clusters_bit) & 1))
@@ -1398,7 +1399,7 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 // Updates the object's pose, velocities and rest flag from physics. A movable main body supplies the pose.
 // While the bodies are active, the first body supplies the velocities. A rotation lock leaves the object's
 // orientation and angular velocity alone during that update. The first inactive tick keeps the last pose
-// and velocities. Later inactive ticks set both velocities to zero.
+// and velocities. Later inactive ticks set both velocities to zero if the component has rigid bodies.
 // An object without active physics inherits its parent's rest flag or rests if it has no parent.
 // @retail 0xbc5e0
 void __stdcall object_copy_physics_motion(long object_index)

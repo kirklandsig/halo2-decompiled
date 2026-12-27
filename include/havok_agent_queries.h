@@ -320,7 +320,8 @@ public:
 		void const *sphere_body, void const *box_body, void const *input, void *collector);
 };
 
-/* Report the smaller separation only if it is strictly below tolerance. Ties select the second contact. */
+/* Report the closer contact's point and normal if its separation is strictly below tolerance.
+   Ties select the second contact. */
 class c_havok_capsule_triangle_distance
 {
 public:

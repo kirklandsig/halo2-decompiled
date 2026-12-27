@@ -21,9 +21,11 @@ enum
 	k_unit_fade_count
 };
 
-/* Movement selects these sets. Animation control uses them to choose overlays and handle the final frame.
-   The numbers 6 through 9 are the direction codes that biped_choose_movement_animation in bipeds.cpp turns
-   into the four sets. Nothing in the game's code produces those codes, so which way each one leads is unknown. */
+/* The first set suppresses fall dialogue. The second applies when a biped rides a living biped.
+   Movement selects the other six sets. Animation control uses these names to choose overlays and
+   handle the final frame. The numbers 6 through 9 are the direction codes that
+   biped_choose_movement_animation in bipeds.cpp turns into the last four sets.
+   Nothing in the game's code produces those codes, so which way each one leads is unknown. */
 enum
 {
 	_animation_suppress_fall_dialogue = 0xe0000c3,
@@ -149,13 +151,14 @@ void __stdcall unit_animation_reset(long unit_index);
    Always clears the stance delay. */
 void __fastcall unit_animation_restore_model_graph(long unit_index);
 
-/* Requests a base animation and returns true if a clip starts or the request accepts names alone.
+/* Requests a base animation and returns true if a clip starts, the names alone count as success,
+   or both mode and set are _string_id_current. In the last case the unit skips the lookup and
+   keeps its weapons. Passing the actual names of the current mode and set makes another lookup.
    A missing clip or a wait for a transition normally gives false. The flags passed to
    s_animation_state::animation_set can allow the names alone to count.
-   Without a transition, the same set keeps its progress and its mirror reverses it. _string_id_current for both
-   mode and set succeeds without starting a clip or changing weapons. The actual names of the current mode
-   and set start the clip again. force refreshes channels and overlays and requests at least blend seconds
-   of blending when allowed, even without a change. */
+   Without a transition, the same set keeps its progress and its mirror reverses it.
+   force refreshes channels and overlays and requests at least blend seconds of blending
+   when allowed, even without a change. */
 bool __stdcall unit_animation_base_change(
 	long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool force,
 	long flags);
@@ -165,8 +168,9 @@ bool __stdcall unit_animation_base_change(
    A failed request still counts as a match. */
 bool __fastcall unit_animation_stop_name(long unit_index, long name);
 
-/* Returns true if the unit starts the named overlay or starts or keeps the named base animation.
-   Tries the overlay first. On success, output can receive the channel.
+/* Returns true if the named overlay starts, the current base request already has that name,
+   or the base change succeeds. Tries the overlay first. A matching base request needs a clip,
+   but the graph can supply a different set. On success, output can receive the channel.
    For an overlay, overlay_weapon_choice selects the current weapon (0), the primary of a pair (2)
    or the offhand (1 or 3). Only 3 uses the second overlay channel. blend is in seconds. */
 bool __stdcall unit_animation_play_name(
@@ -194,9 +198,10 @@ bool __fastcall unit_animation_set_weapon(long unit_index, long weapon_type, lon
 bool __fastcall unit_animation_play_from_graph(
 	long animation_graph_index, long unit_index, long animation_name, bool loop, bool hold_last_pose);
 
-/* Returns true if a new action must wait. The first action overlay can override what the base animation and a
-   change of seat say. Depending on the set, a player may interrupt at event 4 of the base animation, or with
-   a primary weapon in hand once no time is left on the state timer of either weapon. */
+/* Returns true if a new action must wait. The first action overlay can override the decision
+   for the base animation or a change of seat. Some sets let a player interrupt when the base
+   animation reports its interrupt event (event type 4). Others require a primary weapon in hand
+   and no time left on the state timer of either weapon. */
 bool __stdcall unit_animation_blocks_new_action(long unit_index);
 
 /* Adds both action channels, a flinch or default overlay, dual weapon poses, a fallback overlay

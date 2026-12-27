@@ -159,7 +159,8 @@ struct s_friction_point
 	vector3f support;
 	vector3f normal;
 	long contact_handle;  /* Set to NONE on a batch hit. */
-	/* The driver clears these explicitly. A material constructor would also write them on entry. */
+	/* The drive clears each contact's material index explicitly. A material constructor
+	   would also write the index on entry. */
 	short material_index;
 	byte unknownb2;
 	bool destroyed;
@@ -167,8 +168,10 @@ struct s_friction_point
 };
 CHECK_SIZE(s_friction_point, 0xd8);
 
-/* One tick of the vehicle's physics. Setup supplies the body and marker transforms. The drive
-   sets steering in radians and the rolling speeds. Ground friction then contributes to engine_load_torque. */
+/* One tick of the vehicle's physics. Setup supplies the body and marker transforms.
+   The skating drive stores the heading error in radians in steering. The wheel drive
+   turns the contact matrices. The drive supplies rolling speeds for powered contacts.
+   Ground friction then contributes to engine_load_torque. */
 struct s_vehicle_physics_state
 {
 	long object_index;

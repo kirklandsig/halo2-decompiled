@@ -748,16 +748,8 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 			{
 				// Relative motion starts without the old parent or physics transform.
 				object_detach_by_type(unit_index);
-				// Test the unit's physics_active field to see whether to remove it from the physics world.
-				// This local view of _unit_physics_active_bit uses a bit field to match the original's code.
-				struct s_physics_world_flags
-				{
-					byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
-					word low_flags : _unit_physics_active_bit;
-					word is_in_physics_world : 1;
-					word high_flags : 9;
-				};
-				if (TEST_FIELD_BIT(((s_physics_world_flags *)unit)->is_in_physics_world))
+				// The bit field reads _unit_physics_active_bit in the rigid body flags to match the original's code.
+				if (TEST_FIELD_BIT(unit->physics_active))
 					object_physics_remove_from_world(unit_index);
 				object_set_position_and_axes(unit_index, g_real_math_origin3d, g_real_math_forward3d,
 					g_real_math_up3d, NULL, false);

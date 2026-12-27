@@ -534,8 +534,9 @@ static __forceinline void bitstream_finish_and_append(s_bitstream *channel_strea
 	output->rollback_count += STREAM_FIELD(stream_sizes, rollback_count);
 }
 
-// Writes changes in priority order and returns true if a candidate's estimated size exceeds the remaining budget.
-// Smaller candidates can still fit. A sequence of NONE writes only the channel terminators.
+// Tries changes in priority order and returns true if a candidate's estimated size exceeds the remaining budget.
+// Smaller candidates can still fit. The packet carries events first, then entities, then controls.
+// A sequence of NONE writes only the channel terminators.
 // reserved_bits stay free for others and client_bits is not used.
 // @retail 0x97ab0
 bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, long client_bits, long reserved_bits)

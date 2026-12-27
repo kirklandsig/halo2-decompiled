@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The core of the sound system. It starts sounds, gives them voices, updates their gain, pitch and place for the
-   selected listener each frame, and fades and stops them. A playing sound (g_sound_sources) uses a voice
+/* The sound system starts sounds, gives them voices, updates their gain and position for the selected listener,
+   and fades and stops them. A one-shot keeps its starting pitch. A looping track can change pitch as it plays.
+   A playing sound (g_sound_sources) uses a voice
    (g_sound_voices) to play through a channel of the sound driver, which streams the samples to the device in chunks.
    A positional sound also needs one of the driver's voice buffers, which place sounds around the listener.
    The stream can fade out after the voice is freed.
@@ -341,9 +342,9 @@ struct s_sound_system_view
 	long master_fade_delay;
 	vector3f master_fade_times;	/* delay, fade out and fade in, in seconds */
 	long ambience_index;	/* e_sound_ambience or NONE */
-	real ambience_time;	/* seconds since the ambience was set */
+	real ambience_time;	/* seconds since selection, plus the time away if the previous ambience returns */
 	long previous_ambience_index;
-	real previous_ambience_time;	/* seconds since it ended */
+	real previous_ambience_time;	/* seconds since the previous ambience ended, reset when it returns */
 	short voice_count;
 	short maximum_voice_count;
 };
@@ -1391,9 +1392,10 @@ real sound_get_position_gain(s_sound_location_overrides const *location, vector3
 }
 
 // A controller holds a group's streams until the sounds can start together.
-// synch_count counts the sounds still waiting to queue their first chunk. A sound that stops
-// before then also leaves the count. At zero, looping_sound_controllers_synchronize can start
-// the streams together and set synch_playback. The shared fallback has no owner and skips this wait.
+// synch_count counts the sounds the controller still waits for. A sound normally leaves the count
+// when it queues its first chunk or stops. A synchronized track sound that plays once stays in
+// the count until it stops. At zero, looping_sound_controllers_synchronize can start the streams
+// together and set synch_playback. The shared fallback has no owner and skips this wait.
 // This is the record of c_synchronized_sound_group in looping_sounds.h.
 struct s_sound_controller_view
 {
@@ -1757,7 +1759,7 @@ short sound_playback_choose_preempted_voice(long sound_index, short voice_count,
    Gets both limits from the sound's class. Sets definition.started_this_tick if a voice in the
    subset started at the current sound clock time. Leaves source.started_this_tick untouched. */
 // @retail 0x128500
-void sound_playback_count_matching_voices(long sound_index, s_looping_voice_counts *counts)
+void sound_playback_count_matching_voices(long sound_index, s_sound_voice_counts *counts)
 {
 	s_sound_playback *sound = SOUND_PLAYBACK_GET(sound_index);
 	s_sound_definition *definition = sound_definition_get(sound->definition_index);
@@ -1853,7 +1855,7 @@ short sound_voice_acquire(long sound_index, long *reason)
 	}
 	else
 	{
-		s_looping_voice_counts counts;
+		s_sound_voice_counts counts;
 
 		sound_playback_count_matching_voices(sound_index, &counts);
 		/* Reject a duplicate start from the same source this tick. At a voice limit, try to
@@ -2229,8 +2231,11 @@ enum
 	k_longest_ignored_sound_delay = 100	/* milliseconds */
 };
 
-// Creates a playing sound and returns its index. Selects its first chunk and schedules its arrival at the listener.
-// A silent result or a full pool returns NONE. Effect routing can change the request even on allocation failure.
+// Creates a playing sound and returns its index, or NONE for a silent result or a full pool.
+// Selects the first chunk and schedules its arrival at the listener. The delay uses the square root
+// of the distance returned by sound_source_get_listener_distance. For a world sound this gives the
+// distance in world units. For a listener-relative sound it takes the square root of a length.
+// Effect routing can change the request even on allocation failure.
 // @retail 0x126000
 long sound_playback_new(long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage)
 {
@@ -3302,9 +3307,10 @@ CHECK_OFFSET(s_sound_channel_settings, routing_flags, 0x30);
 CHECK_OFFSET(s_sound_channel_settings, playback_effects, 0x48);
 CHECK_OFFSET(s_sound_channel_settings, impulse_parameters, 0x468);
 
-// Starts or updates the channel of a sound that plays once and queues its chunks. A positional sound gets the
-// Doppler pitch in cents of its controller or listener, scaled by the output mix and the class.
-// looping_sound_feed_voice feeds looping tracks.
+// Starts or updates the channel of a sound that plays once and queues its chunks.
+// For a positional sound, the starting pitch includes the Doppler shift in cents from its controller
+// or listener, scaled by the output mix and the class. Later updates compute the pitch again but
+// tell the driver to keep the starting pitch. looping_sound_feed_voice feeds looping tracks.
 // @retail 0x128ca0
 void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_looping_channel_spatialization const *spatialization)
 {

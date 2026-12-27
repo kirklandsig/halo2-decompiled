@@ -271,7 +271,8 @@ public:
 	/* Returns true if the body's island is awake. A body without an island counts as asleep. */
 	hkBool body_is_simulating(void) const;
 	/* Cancels pending sleep requests for a body in a world and wakes its island if asleep.
-	   A fixed island stays asleep, but the body still cancels pending sleep requests.
+	   A duplicate request can survive if removal moves it into a slot already checked.
+	   A fixed island stays asleep, but the body still tries to cancel its sleep requests.
 	   A body outside a world does nothing. */
 	void activate(void);
 	/* Wakes the body and sets its pose unless it is fixed in a world. */
@@ -503,6 +504,7 @@ struct s_havok_component_constraint
 /* A contact between two rigid bodies and its impact (src/impacts.cpp).
    A is the body of the component that receives the contact. B is the other body.
    Havok can list either body first. The stored normal reverses when Havok lists A second.
+   Restitution determines how much the bodies bounce apart on contact.
    Bit 0x20 of surface_flags marks a surface that moves what lies on it. */
 struct s_havok_component_contact
 {
@@ -694,7 +696,8 @@ struct s_havok_component
 			dword is_single_root_body : 1;
 			dword is_constrained_to_world : 1;
 			dword uses_physics_model : 1;
-			/* Bit 0 blocks contact creation. The remaining bits include phantom and body flags. */
+			/* Bit 0 marks an object outside the world and blocks contact creation.
+			   The other bits include phantom, replacement body and surface velocity flags. */
 			dword outside_world_flags : 20;
 		};
 		struct
@@ -902,8 +905,9 @@ void __fastcall havok_component_add_constraint(
    world matrix otherwise. Both pass through havok_component_body_to_object. */
 void __fastcall havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
 
-/* Returns the sum of live contact bytes, reserved joint, body and overlap storage and external lists
-   of model bodies rounded up to four bytes each. */
+/* Returns the total bytes for live contacts, reserved joint, body and overlap storage,
+   and separate lists of model body indices. Each list's byte count rounds up to
+   a multiple of four. */
 long __fastcall havok_component_memory_usage_get(
 	s_havok_component const *component, long *contact_bytes, long *body_bytes, long *constraint_bytes,
 	long *phantom_bytes);

@@ -160,8 +160,9 @@ struct s_render_camera_viewport : s_camera_storage
 {
 };
 
-// Writes the left, right, bottom and top edges of the view in clip space and always returns true.
-// The height of safe_area spans -1 to 1 vertically. The viewport aspect sets the horizontal scale.
+// Writes the left, right, bottom and top edges of the rectangle that the projection shows on screen.
+// Always returns true. These coordinates are in clip space, with the origin at the center of safe_area.
+// The bottom and top of safe_area are at -1 and 1. The viewport aspect sets the horizontal scale.
 // Cropped and offset views and all views in the main menu scenario set the detail override.
 // This favors more detailed materials and textures.
 // @retail 0x2f970
@@ -1080,8 +1081,8 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
 // Updates the weather particles ahead of the camera and always returns true.
 // If the particle block is unavailable, only elapsed time advances.
 // Particles wrap at the edges of the box. Those inside the camera exclusion radius or a nearby
-// exclusion volume go out of use. New particles start around the camera at age zero and become
-// visible once their age is positive.
+// exclusion volume go out of use. New particles start around the camera at age zero.
+// The renderer draws only particles whose age is positive. Their opacity can still be zero.
 // state and definition are cast at each use: with typed locals the original compiler makes other code.
 // @retail 0x38450
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance)

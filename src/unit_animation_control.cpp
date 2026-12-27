@@ -424,8 +424,9 @@ short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutati
 	return dialogue_seconds_to_ticks(k_silent_line_seconds);
 }
 
-// Tells whether an animated unit has an eye node and is told to look at a point of its own
-// (bit 15 of its input) or to follow the local player.
+// Returns true if eye tracking is enabled and the unit can turn at least one eye toward a target.
+// The unit needs a base clip and must allow control updates. Input bit 15 supplies an explicit
+// target. Otherwise the unit must be set to follow the local player.
 // @retail 0x113260
 bool unit_eyes_can_look(long unit_index)
 {
@@ -666,7 +667,7 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 }
 
 bool unit_animation_state_finished(s_animation_state *state);
-long unit_animation_get_event_phase(long object_index, bool first);
+long unit_animation_get_event_phase(long unit_index, bool primary);
 
 // Tells whether the unit has an unfrozen base animation whose transition, if any, is still running.
 // Without a transition, tests the base animation itself.
@@ -1082,9 +1083,9 @@ void unit_animation_restore_model_graph(long unit_index)
 	}
 }
 
-// Requests a base animation and returns true if a clip starts or the request accepts names alone.
-// Passing _string_id_current for both mode and set always succeeds without starting a clip or
-// changing weapons. Otherwise k_animation_set_accepts_names_flag allows success even on a failed
+// Requests a base animation and returns true if a clip starts, the names alone count as success,
+// or both mode and set are _string_id_current. In the last case the unit skips the lookup and
+// keeps its weapons. Otherwise k_animation_set_accepts_names_flag allows success even on a failed
 // lookup. A new mode or set updates the overlays. Without a transition, the same set keeps its
 // progress and a mirrored set starts at one minus that fraction.
 // @retail 0x10f430
@@ -1171,13 +1172,14 @@ bool unit_animation_stop_name(long unit_index, long name)
 	return result;
 }
 
-/* Returns true if the unit starts the named overlay or starts or keeps the named base animation.
-   Written this way to match the original's code. */
+/* Returns true if the named overlay starts, the current base request already has that name,
+   or the base change succeeds. Written this way to match the original's code. */
 __declspec(noinline) bool __stdcall unit_animation_play_name(long unit_index, long name, real blend,
 	c_animation_channel **output, long overlay_weapon_choice);
 
-// Returns true if the unit starts the named overlay or starts or keeps the named base animation.
-// Tries the overlay first. On success, output can receive the channel.
+// Returns true if the named overlay starts, the current base request already has that name,
+// or the base change succeeds. Tries the overlay first. A matching base request needs a clip,
+// but the graph can supply a different set. On success, output can receive the channel.
 // For an overlay, overlay_weapon_choice selects the current weapon (0), the primary of a pair (2)
 // or the offhand (1 or 3). Only 3 uses the second overlay channel.
 // @retail 0x113e90
@@ -1555,7 +1557,8 @@ bool unit_animation_can_hold_weapon(long unit_index)
 
 // Returns true if a new action must wait. A change of seat blocks it initially. Otherwise the base
 // set decides. A listed action overlay can override either decision. Only a player can interrupt a
-// listed set early. The first group in each switch allows it at event 4 of the base animation.
+// listed set early. The first group in each switch allows it when the base animation reaches
+// its interrupt event (type 4). The clip determines which frame carries the event.
 // The second requires a primary weapon in hand and no time left on either weapon's state timer.
 // @retail 0x110ab0
 bool __stdcall unit_animation_blocks_new_action(long unit_index)
@@ -1576,10 +1579,10 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 		s_record_pool *primary_objects = g_object_headers;
 		long primary_weapon_index = unit_action_pool_hand_weapon_get(primary_objects, unit_index, _unit_hand_primary);
 		if (primary_weapon_index != NONE)
-			weapons_ready = ((s_weapon_firing_view *)UNIT_ANIMATION_OBJECT(primary_weapon_index))->state_ticks <= 0;
+			weapons_ready = ((s_weapon_firing_view *)OBJECT_DATUM_AT(primary_weapon_index))->state_ticks <= 0;
 		s_record_pool *offhand_objects = g_object_headers;
 		long offhand_weapon_index = unit_action_pool_hand_weapon_get(offhand_objects, unit_index, _unit_hand_offhand);
-		if (offhand_weapon_index != NONE && ((s_weapon_firing_view *)UNIT_ANIMATION_OBJECT(offhand_weapon_index))->state_ticks > 0)
+		if (offhand_weapon_index != NONE && ((s_weapon_firing_view *)OBJECT_DATUM_AT(offhand_weapon_index))->state_ticks > 0)
 			weapons_ready = false;
 		if (state->channels[_animation_channel_base].triggered_events & k_animation_interrupt_event)
 			interruptible = true;
@@ -1686,7 +1689,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 
 // Returns true if the base animation can change to the requested set now. The current base request
 // decides first, even if the graph supplies a different clip. A listed action overlay can override
-// the result. Players can interrupt on the relevant channel's event 4 or when weapon timers expire,
+// the result. Players can interrupt on the relevant channel's interrupt event (type 4) or when weapon timers expire,
 // depending on the set. For some sets the caller decides whether the unit may return to idle.
 // @retail 0x1103a0
 bool __stdcall unit_animation_can_change_to(long unit_index, long requested, bool allow_idle)
@@ -1706,9 +1709,9 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 	{
 		long primary_weapon_index = unit_action_pool_hand_weapon_get(primary_objects, unit_index, _unit_hand_primary);
 		if (primary_weapon_index != NONE)
-			weapons_ready = ((s_weapon_firing_view *)UNIT_ANIMATION_OBJECT(primary_weapon_index))->state_ticks <= 0;
+			weapons_ready = ((s_weapon_firing_view *)OBJECT_DATUM_AT(primary_weapon_index))->state_ticks <= 0;
 		long offhand_weapon_index = unit_action_pool_hand_weapon_get(offhand_objects, unit_index, _unit_hand_offhand);
-		if (offhand_weapon_index != NONE && ((s_weapon_firing_view *)UNIT_ANIMATION_OBJECT(offhand_weapon_index))->state_ticks > 0)
+		if (offhand_weapon_index != NONE && ((s_weapon_firing_view *)OBJECT_DATUM_AT(offhand_weapon_index))->state_ticks > 0)
 			weapons_ready = false;
 		if (state->channels[_animation_channel_base].triggered_events & k_animation_interrupt_event)
 			interruptible = true;
@@ -1986,6 +1989,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 	{
 		flags = 0;
 		// The sound weight drives a fallback overlay when the periodic animation is absent.
+		// The test looks up the unit's animation control again to read periodic_animation.
 		if (unit->default_overlay_weight > 0.0f &&
 			!UNIT_ANIMATION_CONTROL(UNIT_ANIMATION_OBJECT(unit_index))->periodic_animation.valid())
 		{
@@ -2547,7 +2551,8 @@ static inline bool animation_state_frozen(s_animation_state const *state)
 	return (bool)(state->flags & k_animation_state_is_frozen_flag);
 }
 
-/* whether the channel's animation is running: started, and neither paused nor at its end */
+/* Returns true if the channel has started and is neither paused nor ended.
+   A clip that reaches its end on the next step still counts as running. */
 static inline bool animation_channel_running(c_animation_channel const *channel)
 {
 	return (channel->flags & k_channel_plays_flag) && !(channel->status_flags & (k_channel_is_paused_flag | k_channel_has_ended_flag));
@@ -2894,7 +2899,8 @@ const long g_unit_animation_hit_reaction_table[k_indexed_hit_set_count] =
 	_animation_soft_flinch, _animation_hard_flinch, _animation_indexed_death, _animation_indexed_death_over_threshold
 };
 
-/* the channel's position in the clip in seconds, at 30 frames per second, or 0 when it plays nothing */
+/* Returns the channel's position in the clip in seconds at 30 frames per second.
+   A paused or ended clip keeps its position. A channel without a clip gives zero. */
 static inline real channel_position_seconds(c_animation_channel const *channel)
 {
 	real elapsed = 0.0f;

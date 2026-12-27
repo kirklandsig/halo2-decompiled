@@ -244,8 +244,8 @@ bool actor_is_aiming_at_target(long actor_index)
 }
 
 // Returns true if an explicit gaze request names the target or its prop, or if default gaze
-// follows an aim at the target. Default gaze uses actor_is_aiming_at_target only at
-// k_alert_fast_notice or above. Neither test requires the actor to have a current target.
+// passes the aim test at k_alert_fast_notice or above. The aim test calls actor_is_aiming_at_target.
+// Neither test requires a current target or checks the final gaze direction.
 // @retail 0x298bc0
 bool actor_is_looking_at_target(long actor_index)
 {
@@ -325,8 +325,9 @@ PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *referen
 }
 
 // Scores how much a prop draws the actor's attention.
-// A body scores more in its first seven seconds. The first part of the score is dropped for the actor's own
-// vehicle and for anyone in it, but also when both are on foot, since neither has a vehicle then.
+// A body scores more for the first seven seconds that the actor records it as dead.
+// The first part of the score is dropped for the actor's own vehicle and for anyone in it,
+// but also when both are on foot, since neither has a vehicle then.
 // @retail 0x296600
 real actor_score_prop_interest(long actor_index, long prop_ref_index)
 {
@@ -345,8 +346,8 @@ real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	{
 		if (state->has_depleted_body)
 		{
-			short ticks_since_death = state->depleted_body_ticks;
-			interest = k_recent_body_seconds > (real)ticks_since_death * g_game_time_globals->seconds_per_tick
+			short depleted_body_ticks = state->depleted_body_ticks;
+			interest = k_recent_body_seconds > (real)depleted_body_ticks * g_game_time_globals->seconds_per_tick
 				? k_recent_body_interest : k_old_body_interest;
 		}
 		else
@@ -841,8 +842,9 @@ done:
 	return result;
 }
 
-// Updates the aim the actor keeps while moving. Losing the path resets the aim mode for an aim along
-// the path but leaves the saved movement aim unchanged.
+// Saves an aim direction for steering when the actor aims on the move or aims to fire.
+// If the actor aims along a path that ends, it resets the aim mode to default and leaves
+// the saved direction and its validity flag unchanged.
 // @retail 0x296580
 void actor_update_movement_aim(long actor_index)
 {

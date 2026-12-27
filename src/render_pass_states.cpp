@@ -282,8 +282,9 @@ void texture_stage_set_sampler_flags(short stage, byte flags)
 
 /* Requests a flat (two-dimensional) bitmap for a texture stage and returns true if the request yields no
    texture yet. In that case the sampler settings stay unchanged. Otherwise it sets them and returns false.
-   The index wraps at the bitmap count. A tag of NONE selects round_spot. For an explicit tag, an empty
-   group or a ready bitmap of a different type selects bitmap 1 of the default flat bitmap tag.
+   A nonnegative index wraps at the bitmap count. A tag of NONE selects round_spot.
+   For an explicit tag, use a nonnegative index. An empty group or a ready bitmap of a different
+   type selects bitmap 1 of the default flat bitmap tag.
    The round spot has no such fallback. Even a missing round spot sets the sampler and returns false. */
 // @retail 0x47fd0
 bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)

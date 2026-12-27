@@ -768,7 +768,8 @@ long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_i
 
 /* Inserts a player at the position from player_configuration_cache_find and returns its index. If the cache
    is full, the player not used for the longest time is removed. The entries between the two places move by
-   one, and the chains are corrected for it. The new player is the newest in use and the oldest met. */
+   one, and the chains are corrected for it. The new player goes to the front of the use list and the end
+   of the meeting list. The met flag starts clear. */
 // @retail 0x7fe90
 long player_configuration_cache_insert(const s_cached_player_identity *identity, long position,
 	const s_cached_player_source *source)

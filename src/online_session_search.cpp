@@ -815,9 +815,9 @@ static inline long session_search_elapsed(dword start_time)
 	return (long)((g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount()) - start_time);
 }
 
-// Chooses the session to join and returns whether there is one. The first measured candidate at or above the minimum
-// score wins once all candidates have measurements. After the partial results delay, a quarter of the candidates
-// rounded down suffices.
+// Returns true when a measured candidate meets the minimum score and enough measurements are ready to choose it.
+// The first measured candidate at or above the minimum score wins. The search waits for measurements from all
+// candidates. After the partial results delay, a quarter of the candidates rounded down suffices.
 // A null session lets the caller test readiness without copying the winner.
 // @retail 0x91400
 bool session_search_select(s_session_search *search, s_search_session *session)

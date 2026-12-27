@@ -41,7 +41,7 @@ long __fastcall simulation_watcher_find_machine(
 	const s_simulation_world_owner *watcher, const s_machine_address *address);
 
 /* Marks players whose machines disappeared as having left. The host invalidates their world slots.
-   Saves the checked machine list and forces a fresh membership check. */
+   Saves the checked machine list and forces a fresh check of the session's players. */
 void __fastcall simulation_watcher_update_machines(s_simulation_world_owner *watcher);
 
 /* Starts the watcher over, without machines and players. */

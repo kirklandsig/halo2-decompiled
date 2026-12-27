@@ -2064,8 +2064,9 @@ static __forceinline long player_round_ticks(real value)
 // Applies one tick of player input to the unit and updates the action in place.
 // Handles interactions, reloading, leaving a vehicle, power-ups, melee attacks and grenades.
 // Counts sprint time on foot outside multiplayer. While either weapon tracks a target, the player
-// remembers the last target for five seconds after losing aim. When neither weapon tracks a target,
-// the player forgets it immediately.
+// saves the target and marker when a target exists and k_aim_requires_target is clear.
+// Otherwise the saved pair expires after more than five seconds. When neither weapon tracks
+// a target, the player forgets the pair immediately.
 // @retail 0x14f820
 void __stdcall player_perform_action_requests(long player_index, long unit_index, s_player_action *action)
 {
@@ -2915,7 +2916,8 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		}
 		else if (player->user_index != NONE)
 		{
-			// Wait for release before accepting another request to boot the betrayer.
+			// Allow another boot request when the Use button's held flag is clear.
+			// The button can still be down before it reaches the hold threshold.
 			long betrayer_index;
 			if (game_engine_has_betrayal_prompt(index, &betrayer_index) && player_can_boot_betrayer(index))
 			{

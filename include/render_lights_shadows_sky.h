@@ -71,8 +71,9 @@ extern s_octree_output g_placement_visible_cells[k_placement_visible_cell_limit]
    two extra passes around the lights. */
 void __fastcall render_set_split_screen_detail(long view_count);
 
-/* Draws the passes selected by e_view_passes. queue_layer_mode selects the geometry and layer_mode
-   sets the depth range. Both use e_depth_layer_mode. split_distance is in world units from the camera.
+/* Draws the passes selected by e_view_passes. queue_layer_mode selects the geometry to queue.
+   layer_mode sets the depth range, selects shadow casters and controls which passes run.
+   Both use e_depth_layer_mode. split_distance is in world units from the camera.
    The renderer sets the depth range before checking for a transition or blackout. Either skips the
    scene. Otherwise _view_passes_none builds the queues and skips the scene passes. The renderer
    restores the main target in all cases. */
@@ -178,8 +179,9 @@ void __fastcall visible_objects_submit_attachments(short group, s_visibility_obj
    the index of the depth group and the flags of the entries to draw. */
 void __stdcall overlay_object_render(void *payload);
 
-/* Draws a batch of see-through objects that do not overlap on screen, over a copy of the scene. payload holds the
-   number of depth groups and then the index of each, one byte apiece. */
+/* Draws depth groups whose screen bounds do not overlap over a copy of the scene.
+   The first group uses camouflage. The others can be of any type.
+   payload holds the number of groups and then the index of each, one byte apiece. */
 void __stdcall transparent_objects_render(void *payload);
 
 /* Collects the octree's cells that are near the camera and in view, for drawing the placed models. */

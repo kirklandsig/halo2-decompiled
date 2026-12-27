@@ -380,12 +380,12 @@ struct s_target_marker
 	byte unknown0c[4];
 	real turn_score_scale; // Zero excludes the marker from the candidate list.
 	dword flags;
-	real maximum_distance;
+	real tracking_range;
 };
 
 CHECK_SIZE(s_target_marker, sizeof(s_model_target));
 CHECK_OFFSET(s_target_marker, turn_score_scale, 0x10);
-CHECK_OFFSET(s_target_marker, maximum_distance, 0x18);
+CHECK_OFFSET(s_target_marker, tracking_range, 0x18);
 
 /* Returns true if lookup is allowed and finds the stored object and any specified marker.
    The k_aim_requires_target flag blocks lookup. Writes the object and marker indices.
@@ -459,7 +459,7 @@ struct s_sort_candidate_view
 	real secondary_score;
 	real turn_score;
 	dword flags;
-	real maximum_distance;
+	real tracking_range;
 };
 
 // The weapon tag supplies separate angles and ranges for shots and turning.
@@ -514,13 +514,13 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 					limits->outer_angle = outer_angle;
 					// An idle lock-on trigger takes precedence over active tracking.
 					limits->flags = 0;
-					limits->maximum_distance = 0.0f;
+					limits->default_tracking_range = 0.0f;
 					if (weapon_is_ready_to_track(weapon_index))
 					{
 						if (definition->tracking_mode == _weapon_tracking_lock_on)
 						{
 							limits->flags = k_aim_limits_ready_to_lock_on_flag;
-							limits->maximum_distance = limits->primary_range;
+							limits->default_tracking_range = limits->primary_range;
 						}
 					}
 					else if (weapon_is_tracking_target(weapon_index))
@@ -528,12 +528,12 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 						if (definition->tracking_mode == _weapon_tracking_lock_on)
 						{
 							limits->flags = k_aim_limits_tracking_lock_on_flag;
-							limits->maximum_distance = limits->primary_range;
+							limits->default_tracking_range = limits->primary_range;
 						}
 						else if (definition->tracking_mode == _weapon_tracking_homing)
 						{
 							limits->flags = k_aim_limits_tracking_homing_flag;
-							limits->maximum_distance = limits->primary_range;
+							limits->default_tracking_range = limits->primary_range;
 						}
 					}
 					// The second weapon can extend the reach of turn assistance.
@@ -677,7 +677,8 @@ bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_non
 		{
 			if (!game_is_team_hostile(team, occupant->team))
 			{
-				if (!(bool)((((s_unit_seat_definition *)definition->unit.seats.address)[iterator.seat_index].flag_bits >> _seat_boarding_bit) & 1))
+				if (!TEST_FIELD_BIT(((s_unit_seat_definition *)definition->unit.seats.address)
+					[iterator.seat_index].flags.is_boarding_seat))
 				{
 					result = true;
 					*is_nonhostile = result;
@@ -704,7 +705,7 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 	bool result = false;
 	candidate->object_index = object_index;
 	candidate->marker_index = marker_index;
-	candidate->maximum_distance = 0.0f;
+	candidate->tracking_range = 0.0f;
 	candidate->flags = 0;
 	if (marker_index == NONE)
 	{
@@ -722,7 +723,7 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 			candidate->flags &= ~k_candidate_can_home_flag;
 		else
 			candidate->flags |= k_candidate_can_home_flag;
-		candidate->maximum_distance = definition->biped.lock_on_data.lock_on_distance;
+		candidate->tracking_range = definition->biped.lock_on_data.lock_on_distance;
 		candidate->radius = object->bounds_radius;
 		candidate->maximum_facing_angle = 0.0f;
 		result = true;
@@ -746,7 +747,7 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 			candidate->flags &= ~k_candidate_can_home_flag;
 		else
 			candidate->flags |= k_candidate_can_home_flag;
-		candidate->maximum_distance = marker->maximum_distance;
+		candidate->tracking_range = marker->tracking_range;
 		candidate->radius = marker->radius;
 		candidate->maximum_facing_angle = marker->maximum_facing_angle;
 		candidate->facing = first->forward;
@@ -796,11 +797,11 @@ bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_w
 			if (limits->flags & k_aim_limits_tracking_lock_on_flag)
 			{
 				if (!(candidate->flags & k_candidate_can_lock_on_flag) || candidate->distance >
-					(candidate->maximum_distance == 0.0f ? limits->maximum_distance : candidate->maximum_distance))
+					(candidate->tracking_range == 0.0f ? limits->default_tracking_range : candidate->tracking_range))
 					result = false;
 			}
 			if ((candidate->flags & k_candidate_can_home_flag) && candidate->distance >
-				(candidate->maximum_distance == 0.0f ? limits->maximum_distance : candidate->maximum_distance))
+				(candidate->tracking_range == 0.0f ? limits->default_tracking_range : candidate->tracking_range))
 				candidate->flags &= ~k_candidate_can_home_flag;
 			if (result)
 			{
@@ -907,9 +908,10 @@ PRIVATE inline real aim_assist_distance_squared(vector3f const *delta)
 	return result;
 }
 
-// Adds candidates from siblings that touch the aiming cone and returns the new count. The cone reaches as
-// far as distance; cone_sine and cone_cosine are the sine and cosine of its angle. An object's children are
-// looked at only when it counts as a target itself.
+// Adds candidates from siblings and their children and returns the new count.
+// The cone reaches as far as distance. cone_sine and cone_cosine are the sine and cosine of its angle.
+// The search visits an object's children only if the object passes the visibility, cone and
+// target validity tests. None of the object's own aim points need to pass scoring.
 // @retail 0x1a56c0
 long __stdcall aim_assist_add_object_tree(s_aim_assist_weapon_limits const *limits, long object_index,
 	point3f const *origin, vector3f const *direction, real distance, real cone_sine,
@@ -1063,6 +1065,7 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *lim
 {
 	bool found = false;
 	s_sort_candidate_view candidates[k_aim_assist_candidate_limit];
+	// The level's partition tree locates the origin. The lookup takes a mutable point but only reads it.
 	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)origin);
 	if (leaf_index != NONE)
 	{
@@ -1140,9 +1143,11 @@ bool aim_assist_evaluate_target(s_unit_aim_target const *target, point3f const *
 	return result;
 }
 
-/* Chooses the aim target of a local player in a first person or following view. turn_rates gets the yaw and
-   pitch rates, in radians per second, that keep the view on the moving target, and in k how strongly to apply
-   them. Turn rates can change even without a target object. */
+/* Chooses the aim target of a local player in a first person or following view.
+   turn_rates gets the yaw and pitch rates in radians per second that keep the view on the
+   moving target. Its k component gives the strength of the assistance.
+   A hostile target can guide the turn even when both shot scores are zero. In that case
+   aim_target->object_index stays NONE. */
 // @retail 0x1a4900
 void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates)
 {
@@ -1270,8 +1275,8 @@ static inline void vector3f_interpolate(vector3f const *start, vector3f const *e
 
 // Adjusts the shot direction and returns true if the weapon score is full and the seat
 // allows the resulting direction, or if distributed play uses a stored point directly.
-// For a seated player, the weapon's outer angle limits how far the shot can turn
-// from the direction supplied by the caller.
+// Unless distributed play uses a stored point directly, the weapon's outer angle limits
+// how far a seated player's shot can turn from the direction supplied by the caller.
 // Traces a 128-unit ray along the view. The initial shot direction runs from the shot
 // origin (point) to the hit or, if the ray misses, to its endpoint. The primary or
 // secondary weapon score determines how far that direction bends toward the target.

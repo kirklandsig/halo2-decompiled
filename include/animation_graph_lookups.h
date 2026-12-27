@@ -388,7 +388,8 @@ struct s_graph_tag
 	/* Search locally, then in inheritance order until the first match or missing graph. */
 	c_animation_in_graph animation_by_name(long name);
 
-	/* Search sets with the same name fallbacks. Both indices must be in range. */
+	/* Find a clip by its item index and animation index in the named set. Try "any" for
+	   the mode, weapon class and weapon type as needed. Both indices must be in range. */
 	c_animation_in_graph animation_find(long mode, long weapon_class, long weapon_type, long set, long item_index,
 		long animation_index, long *found_mode, long *found_weapon_class, long *found_weapon_type);
 

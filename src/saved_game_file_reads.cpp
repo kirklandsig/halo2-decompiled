@@ -61,6 +61,8 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long data_size
 // Returns true if it copies a built-in save from the cache or queues a disk read.
 // The copy finishes at once. A queued read can still fail. It sets task->done when it finishes
 // and reports its result in task->succeeded. A disk read requires a location with a recognized language.
+// The directory scan gets the language from the save name's type prefix. If no prefix matches,
+// the scan still lists the save but leaves its language at NONE, so the read cannot start.
 // Without the cache, even a built-in index goes through the location lookup. The game keeps the
 // locations of signed-in disk profiles for later reads. For built-ins it keeps only the index.
 // @retail 0x2162b0

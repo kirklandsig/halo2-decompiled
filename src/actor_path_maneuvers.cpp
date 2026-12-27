@@ -230,7 +230,8 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 			if (actor->is_moving)
 			{
 				vector2f left = { 0.0f - heading->y, heading->x };
-				real side = dot_product2d((vector2f const *)&actor->path_direction, &left);
+				// The dot product takes the horizontal point as a vector.
+				real side = dot_product2d((vector2f const *)&actor->path_direction.xy, &left);
 				if (side > k_minimum_steering_component)
 				{
 					selected = _evade_left;
@@ -826,7 +827,9 @@ bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f co
 		NULL, NULL, NULL, NULL, NULL);
 }
 
-/* Return true if a high jump arc reaches the target and a perched unit accepts any required leap request.
+/* Return true if the solver finds a launch direction and a perched unit accepts any required leap request.
+   Ask for the high arc. The solver can also aim straight at the target. In that case it
+   leaves the minimum speed and both launch speed components untouched.
    Prefer a second solution at minimum speed plus 0.03 when forced or when the minimum is below
    1.25 times the given speed. Perched units (pose 5) leap by request.
    Normal movement handles low jumps. The lowest jump bit prevents a saved launch
@@ -906,7 +909,8 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 	return result;
 }
 
-// Return true if a jump arc reaches the target and the unit accepts any required leap from a perch.
+// Return true if the solver finds a launch direction and the unit accepts any required leap from a perch.
+// The solver can give a jump arc or aim straight at the target.
 // The lowest jump class on the link sets the initial speed, up to the character's limit.
 // A forced jump or one without a mask starts at the character's own speed.
 // Low jumps can succeed without queuing a jump.
@@ -970,8 +974,8 @@ bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, poi
 // A rejected exit request still counts as reaching the waypoint.
 // A perch request leaves the flag unchanged. The unit can still move up or down this tick.
 // @retail 0x1f5ab0
-void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *input, vector3f *facing_out,
-	short *movement_axis_out, vector3f *movement_out, bool *has_reached_waypoint)
+void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *path_direction,
+	vector3f *facing_out, short *movement_axis_out, vector3f *movement_out, bool *has_reached_waypoint)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	real distance = k_unmeasured_path_distance;
@@ -1009,7 +1013,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 		}
 
 		// Face along the surface direction or retain the unit's heading.
-		vector3f direction = *input;
+		vector3f direction = *path_direction;
 		if (vector3f_normalize_get_length(&direction) == 0.0f)
 			direction = *g_real_math_up3d;
 		if (surface)
@@ -1185,8 +1189,8 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 		{
 			// Closing speed uses only horizontal velocity. The dot product takes
 			// a vector2f, while velocity.xy is a point2f.
-			real closing = dot_product2d((vector2f const *)&object->velocity, path_direction) -
-				dot_product2d(path_direction, (vector2f const *)&other->velocity);
+			real closing = dot_product2d((vector2f const *)&object->velocity.xy, path_direction) -
+				dot_product2d(path_direction, (vector2f const *)&other->velocity.xy);
 			if (closing > 0.0f)
 			{
 				real fraction = (settings->slowdown_radius - gap) / settings->slowdown_radius;
@@ -1381,8 +1385,9 @@ PRIVATE inline real movement_normalize2d(point2f *direction)
 	return length;
 }
 
-// Return the angle in radians that changes the heading toward the waypoint to the heading
-// toward an adjusted approach point. A left turn gives a negative angle.
+// Return the steering correction in radians for the approach to a waypoint.
+// Measure the angle between the headings to the waypoint and to the adjusted approach point.
+// Give it a negative sign if the outgoing heading turns left from the heading to the waypoint.
 // At the destination (type 0), use the final facing to place the turn center.
 // At an earlier waypoint (type 1), use the heading of the next segment.
 // Return zero if the adjusted point is at most 0.11 turn radii ahead.

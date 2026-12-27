@@ -26,6 +26,7 @@ void voice_start_engine(void);
 long player_slot_find_online_user(XONLINE_USER *users);
 
 /* Requests a download of a file that belongs to the game itself, so the owner stays empty.
+   Zero retry flags allow both quick retries and later retries.
    The request can skip the download if it already has nondefault data. A busy request refuses it. */
 static inline void online_file_request_receive(s_pending_request *request, long controller)
 {
@@ -56,6 +57,8 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			long controller;
 
 			// A user who needs account management stops the whole sign-in.
+			// The user status _online_logon_users_need_management has the same value as
+			// the task result _online_logon_account_needs_attention.
 			if (task->type == _online_task_type_logon)
 				status = online_get_logon_users_status();
 			else
@@ -92,7 +95,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			online_presence_clear(users);
 			voice_start_engine();
 			// The three shared files use the first signed-in controller whose user is not a guest.
-// The settings request checks each signed-in user separately.
+			// The settings request checks each signed-in user separately.
 			controller = player_slot_find_online_user(users);
 			bungienet_user_settings_request_all();
 

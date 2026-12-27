@@ -284,7 +284,8 @@ struct s_text_widget : s_hud_widget
 {
 	byte unknown20[0x4];
 	long shader_tag_index;
-	long text; /* Message or numeric function ID. Zero skips the widget. */
+	long text; /* Zero skips the widget. Otherwise this is a message ID or a numeric function ID.
+	              A widget that shows the talker's name needs only a nonzero value. */
 	word alignment; /* e_hud_text_alignment */
 	byte unknown2e[0x2];
 	char fonts[k_hud_layout_size_count];

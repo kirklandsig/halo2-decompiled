@@ -3,6 +3,7 @@
    A clump is a group of actors that share one record (a prop) for each known object or swarm.
    Each actor keeps its own reference (prop_ref) and can allocate a tracking record for details
    such as the last known position. This file also manages the pools for all three records.
+   The two tables near the top describe prop types and actor kinds.
    For an actor giving up a vehicle seat to a player, see actor_yield_vehicle_seat. */
 
 #include "object_kinds.h"
@@ -267,8 +268,10 @@ void prop_announce_allegiance_change(long prop_ref_index, long actor_index)
 }
 
 // Records only stronger surprises. At level 3 or above the actor queues the surprise retreat trigger
-// and requests a callout if it has a unit. If free to act, it requests a front or rear animation
-// when the horizontal direction to the source is within 45 degrees of straight ahead or behind.
+// and requests a callout if it has a unit. If free to act, it can request a front or rear animation.
+// The test compares the horizontal direction to the source with the actor's forward vector.
+// For a level heading, the source must be less than 45 degrees from straight ahead or behind.
+// A flying actor that faces up or down has a shorter horizontal forward vector, so the test is stricter.
 // @retail 0x25ace0
 void actor_raise_surprise_level(short level, long actor_index, long prop_ref_index, vector3f const *direction)
 {
@@ -1271,6 +1274,7 @@ void actor_yield_vehicle_seat(long player_index, long actor_index)
 // Rates how well the actor hears a prop. Deaf squads hear nothing. Otherwise gunfire and
 // _prop_event_also_audible get the highest rating. For other sounds, mounted weapons are silent and
 // occupants use the vehicle's sound. The same-noise campaign modifier removes the range penalty for sound type.
+// perception_mode is the line-of-sight rating. A blocked view reduces hearing range for these other sounds.
 // @retail 0x25cb60
 short prop_rate_audibility(long listener_index, long object_index, short event_type,
 	s_actor_perception_origin const *listener_sample, point3f const *sound_point, s_location const *location, short perception_mode)
@@ -1311,6 +1315,8 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 }
 
 // Rates how well the actor sees a prop, from 0 (not at all) to 3.
+// perception_mode is the line-of-sight rating. Full sight allows all scores.
+// Limited sight caps the score at 1. A blocked view gives 0.
 // An actor in a blind squad, in activity mode 1 (low) or with suppressed perception sees nothing.
 // Camouflage above 0.05 for a player or 0.8 for others hides an enemy at any distance
 // and a friendly player beyond 4 units.

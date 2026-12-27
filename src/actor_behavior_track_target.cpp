@@ -347,9 +347,11 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 	}
 }
 
-// Starts tracking and returns true if the actor has a tracking record and the squad has a firing position near the
-// destination. At the last known position, a missing sector or firing position ends the whole search.
-// At an investigation point a missing firing position fails only this attempt.
+// Starts tracking and returns true if the actor has a tracking record and a nearby squad firing
+// position passes the access test. Ground actors need a valid sector at the destination.
+// Flyers need a clear flight path from just above the destination to the firing position.
+// At the last known position, a missing sector or a failed access test ends the whole search.
+// At an investigation point, a failed access test ends only this attempt.
 // Tracking starts with three seconds for the last known position. For an investigation point it
 // uses the character's search duration or eight seconds by default.
 // @retail 0x1b23c0

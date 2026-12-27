@@ -583,7 +583,8 @@ enum { k_netgame_placement_count = 100 };
 struct s_netgame_entry_state
 {
 	long index;  /* Object index, or NONE. */
-	short respawn_time;  /* Seconds left, 0 to check the respawn condition, 1 for the next check, NONE for never. */
+	short respawn_time;  /* Seconds left. Zero tests the respawn condition. NONE prevents respawn.
+	   Each check decrements a positive count, even one just set. Reaching zero triggers a respawn attempt. */
 	short abandoned_time;  /* Seconds spent abandoned. */
 };
 

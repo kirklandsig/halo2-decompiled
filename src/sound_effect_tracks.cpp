@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* One track plays the sound effect for damage to a local player, the other an effect that a script starts.
+   A hit selects a screen response by the player's shield state. That response pairs the flash and
+   controller rumble with a sound label, duration and scale curve.
    Each track can start an impulse, a short repeating curve, and change the sound processor settings
    for the whole mix. A playback label selects settings from the scenario or the game globals.
    sound_effect_start_damage_track and sound_effect_start_script_track start them. sound_effect_tracks_update,
@@ -103,6 +105,7 @@ static inline s_damage_screen_response *sound_track_definition_entry(s_sound_tra
 
 	if (track->active)
 	{
+		// This gives &definition->responses[track->entry_index] for the damage tag.
 		entry = (s_damage_screen_response *)tag_block_entry_address(
 			&((s_sound_track_definition *)g_tag_instances[track->damage_tag_index & k_tag_index_mask].bytes)->screen_responses,
 			track->entry_index, sizeof(s_damage_screen_response));
@@ -190,6 +193,7 @@ static inline real sound_track_function_evaluate(s_function_data const *function
 // @retail 0x225df0
 void sound_effect_start_damage_track(long tag_index, long entry_index)
 {
+	// This gives &definition->responses[entry_index] for the damage tag.
 	s_damage_screen_response *entry = (s_damage_screen_response *)tag_block_entry_address(
 		&((s_sound_track_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->screen_responses,
 		entry_index, sizeof(s_damage_screen_response));

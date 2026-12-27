@@ -130,16 +130,16 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 
 	if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
-		word zone_index = reference.block_or_type;
+		word zone_or_set = reference.block_or_type;
 
-		if (zone_index & k_dynamic_firing_position_flag)
+		if (zone_or_set & k_dynamic_firing_position_flag)
 		{
 			result = dynamic_firing_points_get_entry(reference);
 		}
 		else
 		{
 			long index = reference.entry_index;
-			s_scenario_firing_zone *zone = &g_scenario->candidate_zones[zone_index];
+			s_scenario_firing_zone *zone = &g_scenario->candidate_zones[zone_or_set];
 			if (index >= 0 && index < zone->count)
 				result = &zone->positions[index];
 		}

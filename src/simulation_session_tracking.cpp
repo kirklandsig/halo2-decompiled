@@ -2,7 +2,8 @@
 /* The simulation watcher (g_simulation_session_tracker) follows the machines and players of the network session
    for the simulation world. It turns changes in the session into player updates, makes and releases views
    of remote machines and lets the world take the role of host or client that the session gives it.
-   Each view tracks one connection. An authority view follows the host. The watcher also tells the joining screen
+   Each view tracks one connection. A channel is the network observer's link to a session member.
+   An authority view follows the host. The watcher also tells the joining screen
    how far this machine has got, and finds the machines and players again after a game state is loaded.
    Start at simulation_watcher_update, at the end. */
 

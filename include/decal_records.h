@@ -32,7 +32,8 @@ enum e_decal_layer
 	k_decal_layer_count = 7,
 };
 
-/* The flags of a decal's tag */
+/* The flags of a decal's tag. A chain of tags places several decals on the same hit.
+   Each decal forms its own group with its copies in other clusters. */
 enum
 {
 	k_decal_chain_shares_choices_flag = 1,  /* the next decal of the chain takes the same random choices */
@@ -245,10 +246,11 @@ void decals_leave_structure_bsp(void);
    The two addresses point to masks with one bit per cluster. */
 void __stdcall decals_update_clusters(long previous_mask_address, long current_mask_address, long cluster_count);
 
-/* Creates a decal in its layer and cluster and records its vertex cache block.
+/* Allocates a decal record, links it into its layer and cluster and records its vertex cache block.
+   The caller fills in the position, creation time, lifetime, fade time and drawing data.
    NONE for first_index starts a group. Otherwise first_index names the group head
-   and the caller must link the new member into the chain.
-   Returns its index, or NONE if allocation fails or too many decals remain protected. */
+   and the caller must set the previous member's next_in_group_index to the new index.
+   Returns the decal index, or NONE if allocation fails or too many decals remain protected. */
 long __fastcall decal_create(
 	long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent);
 

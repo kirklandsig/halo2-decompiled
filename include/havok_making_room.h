@@ -23,10 +23,11 @@ public:
 
 	bool is_nested() const { return was_running; }
 
-	/* Record the entity count before each attempt with begin_attempt.
-	   is_stuck returns true on the 32nd attempt that sends something away but leaves the entity count
-	   unchanged or higher. Call it only after an attempt that sends something away.
-	   A decrease does not reset the count of attempts. */
+	/* Record the entity count with begin_attempt before each eviction attempt.
+	   Call is_stuck only when havok_evict_object returns true. This includes rebuilding
+	   a client copy with fixed motion.
+	   is_stuck returns true on the 32nd such attempt that leaves the entity count
+	   unchanged or higher. A decrease does not reset the count of these attempts. */
 	void begin_attempt() { count_before = g_havok_world_entity_count; }
 	bool is_stuck()
 	{

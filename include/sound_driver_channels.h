@@ -61,9 +61,10 @@ void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usag
    channel with a controller stays paused until sound_driver_synchronize_controller_streams starts it. */
 void __fastcall sound_driver_reset_channel(long channel_index, long offset);
 
-/* Takes over the levels and settings of a sound mix for the effect sends and initializes the sends again. The
-   front and rear levels for direct and split sends are in decibels stored as real bits. settings supplies
-   k_sound_effect_settings_bytes. */
+/* Applies a sound mix and initializes the effect sends again. Split sends go straight to the speakers
+   and reverb. Direct sends can also go through the left, right and reverb buffers.
+   Each set of sends has front and rear levels in decibels stored as real bits.
+   settings supplies k_sound_effect_settings_bytes. */
 void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *split_levels, void const *settings);
 
 /* Rewinds one impulse buffer and sets it to full volume on _mixbin_impulse. A changed identifier

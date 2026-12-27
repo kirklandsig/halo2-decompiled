@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Game scripts use these built-in functions to read and change game state.
    Helpers for objects, damage, player profiles, strings and weather precede the evaluators.
+   A unit is a biped or vehicle. The scenario defines the level's named objects and placements.
    The first evaluator, hs_evaluate_boolean_negation [25], shows how a call returns a result.
    Its signature gives the evaluator, result type and argument types. The collector evaluates
    one argument at a time. A null return means the thread must come back. Evaluators send
@@ -241,35 +242,21 @@ enum
 	_player_look_disabled_bit = 0
 };
 
-// object_get returns a partial record. The common object record supplies physics flags,
-// vitality flags and shield timers.
-// The unit flags expose the player entry restriction and lethal hit as individual bits.
-struct s_unit
+// Scripts test the entry restriction and set the lethal hit directly in the unit's state flags.
+struct s_script_unit_flags
 {
-	byte unknown000[0x134];
-	union
-	{
-		dword unit_flags;
-		struct
-		{
-			dword : 12;
-			dword blocks_player_entry : 1;
-			dword : 14;
-			dword hit_on_lethal_region : 1;
-			dword : 4;
-		};
-	};
-	short team_index;
-	byte unknown13a[0x23e - 0x13a];
-	char grenade_counts[k_unit_grenade_type_count];
-	byte unknown240[0x248 - 0x240];
-	long driver_index;
-	long gunner_index;
+	byte unknown000[offsetof(s_unit_record, state_flags)];
+	dword : 12;
+	dword blocks_player_entry : 1;
+	dword : 14;
+	dword hit_on_lethal_region : 1;
+	dword : 4;
 };
 
-CHECK_OFFSET(s_unit, grenade_counts, 0x23e);
+CHECK_SIZE(s_script_unit_flags, offsetof(s_unit_record, team));
 CHECK_OFFSET(s_animated_unit, control_offset, 0x33e);
 
+// A machine stores its lock and one-sided flags after the common device record.
 struct s_script_device
 {
 	byte unknown000[0x134];
@@ -277,12 +264,12 @@ struct s_script_device
 	byte unknown138[0x140 - 0x138];
 	real position;
 	byte unknown144[0x1cc - 0x144];
-	dword device_flags;
+	dword machine_flags;
 };
 
 CHECK_OFFSET(s_script_device, power, 0x134);
 CHECK_OFFSET(s_script_device, position, 0x140);
-CHECK_OFFSET(s_script_device, device_flags, 0x1cc);
+CHECK_OFFSET(s_script_device, machine_flags, 0x1cc);
 
 s_record_pool *g_object_list_headers;
 
@@ -303,18 +290,8 @@ byte g_hs_paired_flags_second;
 
 s_bloom_overrides *g_bloom_overrides;
 
-// Existing members can still steer when spawning is disabled.
-struct s_flock_spawning_view
-{
-	byte unknown00[0xe];
-	bool can_spawn;
-	byte unknown0f[0x28 - 0xf];
-};
-
-CHECK_SIZE(s_flock_spawning_view, 0x28);
-
 // Sets when the script thread can run again.
-// A command script gives orders to an AI actor. It resumes its own thread when the actor can take the next order.
+// A command script gives orders to an actor, the AI controlling a unit. It resumes its own thread when the actor can take the next order.
 inline void hs_thread_set_sleep(long thread_index, long sleep_until)
 {
 	((s_hs_thread *)g_hs_threads->data)[thread_index & k_record_pool_index_mask].sleep_until = sleep_until;
@@ -354,6 +331,8 @@ CHECK_LAYOUT(offsetof(s_hud_state, timer_start_time) + sizeof(s_hud_timer_view) 
 
 s_light_globals *g_light_globals;
 
+// The renderer shares this array. Its first long is s_object_camera::object_index in object_camera.cpp.
+enum { k_object_camera_index_slot = 0 };
 long g_object_camera[k_object_camera_long_count];
 byte g_object_camera_replaces_view;
 long *g_mission_objective_states;
@@ -362,14 +341,19 @@ long g_command_script_current_actor_index;
 
 point3f g_screen_fade_color;
 
+// The two tracks in sound_effect_tracks.cpp share one block. The damage track occupies
+// the first 0x14 bytes. The script changes the second track only while its label matches.
 struct s_script_sound_track_view
 {
-	byte unknown00[0x14];
+	byte damage_track[0x14];
 	bool is_script_track_active;
 	byte unknown15[0x20 - 0x15];
-	long label;
-	real playback_strength;
+	long script_label;
+	real script_scale;
 };
+CHECK_OFFSET(s_script_sound_track_view, is_script_track_active, 0x14);
+CHECK_OFFSET(s_script_sound_track_view, script_label, 0x20);
+CHECK_OFFSET(s_script_sound_track_view, script_scale, 0x24);
 
 s_new_hud_globals *g_new_hud_state;
 
@@ -1003,6 +987,7 @@ s_fade_record *g_weather_fade_record;
 real g_weather_fade_current = 1.0f;
 real g_weather_fade_target = 1.0f;
 
+// Saves the current weather fade and marks the record as valid.
 inline void weather_store_fade(void)
 {
 	s_fade_record *record = g_weather_fade_record;
@@ -3415,7 +3400,7 @@ extern s_hs_builtin_signature const g_hs_set_object_camera_signature =
 void __stdcall hs_object_camera_clear(short function_index, long thread_index, bool initialize)
 {
 	memset(g_object_camera, 0, sizeof(g_object_camera));
-	g_object_camera[0] = NONE; // The first long holds the object index.
+	g_object_camera[k_object_camera_index_slot] = NONE;
 	g_object_camera_replaces_view = false;
 	hs_thread_return_value(thread_index, 0);
 }
@@ -4023,8 +4008,8 @@ void __stdcall hs_unit_set_controlled(short function_index, long thread_index, b
 		long unit_index = arguments[0].long_integer;
 		if (unit_index != NONE)
 		{
-			s_unit *unit = (s_unit *)object_get(unit_index);
-			dword *flags = &unit->unit_flags;
+			s_unit_record *unit = (s_unit_record *)object_get(unit_index);
+			dword *flags = &unit->state_flags;
 			SET_FLAG(*flags, (long)_unit_controlled_bit, arguments[1].boolean);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -4039,10 +4024,10 @@ extern s_hs_builtin_signature const g_hs_unit_set_controlled_signature =
 
 inline short unit_get_team_index(long unit_index)
 {
-	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
+	s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
 	short result = NONE;
 	if (unit)
-		result = unit->team_index;
+		result = unit->team;
 	return result;
 }
 
@@ -4067,11 +4052,12 @@ extern s_hs_builtin_signature const g_hs_unit_team_signature =
 	{ _hs_type_unit }
 };
 
+// Reports whether the unit blocks player entry. A missing unit counts as blocked.
 inline bool unit_is_player_entry_blocked(long unit_index)
 {
 	bool result = true;
 	if (unit_index != NONE)
-		result = TEST_FIELD_BIT(((s_unit *)object_get(unit_index))->blocks_player_entry);
+		result = TEST_FIELD_BIT(((s_script_unit_flags *)object_get(unit_index))->blocks_player_entry);
 	return result;
 }
 
@@ -4367,9 +4353,9 @@ void __stdcall hs_unit_set_alternate_camera(short function_index, long thread_in
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		s_unit *unit = (s_unit *)object_try_get(arguments[0].long_integer, k_object_unit_mask);
+		s_unit_record *unit = (s_unit_record *)object_try_get(arguments[0].long_integer, k_object_unit_mask);
 		if (unit)
-			SET_FLAG(unit->unit_flags, (long)_unit_alternate_camera_bit, arguments[1].boolean);
+			SET_FLAG(unit->state_flags, (long)_unit_alternate_camera_bit, arguments[1].boolean);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4589,7 +4575,7 @@ extern s_hs_builtin_signature const g_hs_unit_animation_mode_signature =
 
 inline long unit_get_driver_index(long unit_index)
 {
-	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
+	s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
 	long result = NONE;
 	if (unit)
 		result = unit->driver_index;
@@ -4645,7 +4631,7 @@ extern s_hs_builtin_signature const g_hs_vehicle_driver_signature =
 
 inline long unit_get_gunner_index(long unit_index)
 {
-	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
+	s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
 	long result = NONE;
 	if (unit)
 		result = unit->gunner_index;
@@ -4670,7 +4656,7 @@ extern s_hs_builtin_signature const g_hs_vehicle_gunner_signature =
 
 inline short unit_count_all_grenades(long unit_index)
 {
-	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
+	s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
 	short result = 0;
 	if (unit)
 		result = unit->grenade_counts[0] + unit->grenade_counts[1];
@@ -4802,7 +4788,8 @@ extern s_hs_builtin_signature const g_hs_units_hit_reactions_signature =
 	{ _hs_type_object_list, _hs_type_boolean }
 };
 
-// [249] Both stopping and releasing a unit clear its linear velocity. A biped also stops counting as airborne.
+// [249] Stops a unit when the argument is true and releases it when false.
+// Both settings clear its linear velocity. A biped also stops counting as airborne.
 // The paired extra campaign player shares the change.
 // @retail 0x2a4570
 void __stdcall hs_unit_set_motion_stopped(short function_index, long thread_index, bool initialize)
@@ -4904,7 +4891,7 @@ void __stdcall hs_machine_override_lock_output(short function_index, long thread
 		{
 			s_script_device *device = (s_script_device *)object_try_get(device_index, k_object_machine_flag);
 			if (device)
-				SET_FLAG(device->device_flags, (long)_machine_override_lock_bit, arguments[1].boolean);
+				SET_FLAG(device->machine_flags, (long)_machine_override_lock_bit, arguments[1].boolean);
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -5114,7 +5101,7 @@ void __stdcall hs_machine_set_one_sided(short function_index, long thread_index,
 	{
 		s_script_device *device = (s_script_device *)object_try_get(arguments[0].long_integer, k_object_machine_flag);
 		if (device)
-			SET_FLAG(device->device_flags, (long)_machine_one_sided_bit, arguments[1].boolean);
+			SET_FLAG(device->machine_flags, (long)_machine_one_sided_bit, arguments[1].boolean);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -6854,6 +6841,7 @@ extern s_hs_builtin_signature const g_hs_ai_maximum_alertness_signature =
 	{ _hs_type_ai }
 };
 
+// Changes whether a named flock can spawn and reports whether it exists. Existing members can still steer.
 inline bool flock_set_spawning_named(long name, bool active)
 {
 	bool result = false;
@@ -6861,7 +6849,7 @@ inline bool flock_set_spawning_named(long name, bool active)
 	if (index != NONE)
 	{
 		s_record_pool *flocks = g_ai_flock_pool;
-		((s_flock_spawning_view *)flocks->data)[index & k_record_pool_index_mask].can_spawn = active;
+		((s_flock *)flocks->data)[index & k_record_pool_index_mask].can_spawn = active;
 		result = true;
 	}
 	return result;
@@ -8510,8 +8498,10 @@ extern s_hs_builtin_signature const g_hs_command_deploy_signature =
 };
 
 /* [429-432] Has the actor approach or follow an object or, if none is given, the nearest player.
-   Approach waits for arrival. Follow resumes the script on finding a target. The distances set the stopping
-   distance, search radius from the actor's current position and follow radius from the first arrival point. */
+   Approach waits until the actor reaches the target or loses it.
+   Follow resumes the script on finding a target.
+   The distances set the stopping distance, search radius from the actor's current position
+   and follow radius from the first arrival point. */
 // @retail 0x2a81b0
 void __stdcall hs_command_approach_object(short function_index, long thread_index, bool initialize)
 {
@@ -8847,7 +8837,8 @@ extern s_hs_builtin_signature const g_hs_command_allow_vocalizations_signature =
 	{ _hs_type_boolean }
 };
 
-// Sets whether the running command script keeps a global AI timer at two seconds or more.
+// Sets whether the running command script suppresses AI speech.
+// While suppression is on, the script keeps at least two seconds on the shared silence timer.
 // @retail 0x2a87d0
 void __stdcall hs_command_suppress_vocalizations(short function_index, long thread_index, bool initialize)
 {
@@ -9764,7 +9755,8 @@ extern s_hs_builtin_signature const g_hs_player_unlock_turning_signature =
 	_hs_type_void, 0, hs_player_unlock_turning, NULL, 0
 };
 
-// [504, 505] These queries test vertical stick input before look inversion.
+// [504, 505] Return true if the player has pushed the stick up or down, respectively,
+// since the last action reset. The game records the direction before look inversion.
 // @retail 0x2a9520
 void __stdcall hs_player_has_pushed_stick_up(short function_index, long thread_index, bool initialize)
 {
@@ -10150,8 +10142,8 @@ inline void sequence_start_stage(long stage)
 	}
 }
 
-/* [571] A change in the light switch starts a timed transition.
-   Repeating the setting leaves its start time intact. */
+/* [571] Switches the lights on or off.
+   A change starts a timed transition. Repeating the setting leaves its start time intact. */
 // @retail 0x2a9aa0
 void __stdcall hs_lights_set_switch(short function_index, long thread_index, bool initialize)
 {
@@ -10766,8 +10758,8 @@ void __stdcall hs_sound_effect_set_scale(short function_index, long thread_index
 	if (arguments)
 	{
 		s_script_sound_track_view *state = (s_script_sound_track_view *)g_sound_effect_tracks;
-		if (state->is_script_track_active && state->label == arguments[0].long_integer)
-			state->playback_strength = arguments[1].real_value;
+		if (state->is_script_track_active && state->script_label == arguments[0].long_integer)
+			state->script_scale = arguments[1].real_value;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10841,7 +10833,7 @@ void __stdcall hs_biped_request_ragdoll_death(short function_index, long thread_
 			{
 				word *flags = &object->vitality_flags_word;
 				*flags |= FLAG((long)_vitality_request_silent_death_bit);
-				((s_unit *)object)->hit_on_lethal_region = true;
+				((s_script_unit_flags *)object)->hit_on_lethal_region = true;
 				object_wake_with_parents(unit_index);
 			}
 		}
@@ -11197,7 +11189,8 @@ extern s_hs_builtin_signature const g_hs_team_mark_object_signature =
 	{ _hs_type_navpoint, _hs_type_team, _hs_type_object, _hs_type_real }
 };
 
-/* [640-643] Removing a waypoint requires the same target and target kind used to create it.
+/* [640-643] Remove a player's or team's waypoint from a cutscene flag or an object.
+   The target and its kind must match those used to create the waypoint.
    Player commands also remove the extra campaign partner's mark. */
 // @retail 0x2aaab0
 void __stdcall hs_player_unmark_flag(short function_index, long thread_index, bool initialize)

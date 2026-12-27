@@ -2984,7 +2984,8 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 					effect_direction_to_world(&matrix, &up, &up);
 				}
 
-				// Each flare fades along its own curve. Its visibility slot has a six-bit index.
+				// Each flare fades along its own curve. The visibility slot stores the flare's index
+// within the effect in six bits.
 				if (part->group_tag == _tag_code_lens_flare)
 				{
 					if (flare_index < k_effect_flare_limit)

@@ -90,10 +90,11 @@ struct s_online_file_header
 };
 
 /* Each file has a definition shared across attempts. The request calls sent after an upload
-   or received after a download, even if the transfer fails. Either callback can reject the
-   result by returning false. Accepting a failure still leaves the request eligible for a
-   fallback or retry. After rejection or failure, set_defaults can return true to supply
-   a fallback and skip the retry that follows the callback. */
+   or received after a download if the callback is present, even if the transfer fails.
+   Either callback can reject the result by returning false. Accepting a failure still leaves
+   the request eligible for a fallback or retry. After rejection or failure, a true result
+   from set_defaults marks defaults as available and skips the retry that follows the callback.
+   The callback need not write any data. The daily message can use its saved file. */
 struct s_online_file_definition
 {
 	long owner;                            /* an e_online_storage_owner */

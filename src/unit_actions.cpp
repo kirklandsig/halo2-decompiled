@@ -486,8 +486,8 @@ void unit_action_on_animation_end(long unit_index, long animation_name, long *mo
 		long weapon_index = unit_action_hand_weapon_get(UNIT_RECORD_AT(unit_index), _unit_hand_primary);
 
 		if (weapon_index != NONE &&
-			((s_weapon_definition const *)g_tag_instances[((s_unit_action_header *)objects->data)
-				[weapon_index & k_object_pool_index_mask].unit->definition_index & k_tag_index_mask].bytes)->reload_style ==
+			((s_weapon_definition const *)g_tag_instances[((s_object_header_datum *)objects->data)
+				[weapon_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes)->reload_style ==
 				_reload_style_second_barrel_overheat)
 		{
 			unit_request_by_type(unit_index, _unit_request_overheated);
@@ -499,8 +499,8 @@ void unit_action_on_animation_end(long unit_index, long animation_name, long *mo
 		long weapon_index = unit_action_hand_weapon_get(UNIT_RECORD_AT(unit_index), _unit_hand_offhand);
 
 		if (weapon_index != NONE &&
-			((s_weapon_definition const *)g_tag_instances[((s_unit_action_header *)objects->data)
-				[weapon_index & k_object_pool_index_mask].unit->definition_index & k_tag_index_mask].bytes)->reload_style ==
+			((s_weapon_definition const *)g_tag_instances[((s_object_header_datum *)objects->data)
+				[weapon_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes)->reload_style ==
 				_reload_style_second_barrel_overheat)
 		{
 			unit_request_by_type(unit_index, _unit_request_offhand_overheated);
@@ -526,9 +526,10 @@ void unit_action_reset(long unit_index)
 	actions->pose_mode = _unit_pose_none;
 }
 
-// Tells whether the unit has the requested animation in its current mode, as an overlay or as a base animation.
-// With use_default_mode supplied, it also checks the default mode while the unit is still in the mode it has
-// after a script, and tells the caller if the animation was found there.
+// Returns true if the unit has the requested overlay or base animation in its current mode
+// or finds it in the optional search of the default mode.
+// Supplying use_default_mode permits that search while the unit is in the mode it has after a script.
+// The function sets the flag to true only when that search finds the animation.
 // @retail 0xe7020
 bool unit_action_animation_has_requested(long unit_index, bool *use_default_mode, long animation_name)
 {
@@ -1311,7 +1312,7 @@ void __stdcall unit_action_reset_weapon_animations(long unit_index, bool primary
 		if (TEST_FIELD_BIT(seat->flags.controls_weapon) && !TEST_FIELD_BIT(seat->flags.can_steer) && weapon_index != NONE)
 		{
 			s_weapon_definition const *weapon_definition = (s_weapon_definition const *)
-				g_tag_instances[UNIT_RECORD_AT(weapon_index)->definition_index & k_tag_index_mask].bytes;
+				g_tag_instances[OBJECT_DATUM_AT(weapon_index)->definition_index & k_tag_index_mask].bytes;
 
 			weapon_class = weapon_definition->animation_weapon_class;
 			weapon_type = weapon_definition->animation_weapon_type;
@@ -1362,7 +1363,7 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 		if (weapon_index != NONE)
 		{
 			s_weapon_definition const *weapon_definition = (s_weapon_definition const *)
-				g_tag_instances[UNIT_RECORD_AT(weapon_index)->definition_index & k_tag_index_mask].bytes;
+				g_tag_instances[OBJECT_DATUM_AT(weapon_index)->definition_index & k_tag_index_mask].bytes;
 			long weapon_class = weapon_definition->animation_weapon_class;
 
 			// A rider may keep the seat animation when the weapon has no matching set.
@@ -1574,7 +1575,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 		long other_weapon_index = unit_action_pool_hand_weapon_get(other_hand_pool, unit_index, primary != false);
 
 		if (other_weapon_index != NONE &&
-			UNIT_RECORD_AT(weapon_index)->definition_index == UNIT_RECORD_AT(other_weapon_index)->definition_index)
+			OBJECT_DATUM_AT(weapon_index)->definition_index == OBJECT_DATUM_AT(other_weapon_index)->definition_index)
 		{
 			weapon_merge_ammunition(other_weapon_index, weapon_index);
 		}
@@ -1595,7 +1596,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 			long user_index = player_get_user_index(unit_get_player_index(unit_index));
 
 			if (user_index != NONE)
-				hud_message_expire_item_count(user_index, UNIT_RECORD_AT(weapon_index)->definition_index);
+				hud_message_expire_item_count(user_index, OBJECT_DATUM_AT(weapon_index)->definition_index);
 		}
 		dropped = true;
 	}
@@ -1827,12 +1828,14 @@ bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *reques
 	return unit_action_open_or_close(unit_index, request, _animation_close);
 }
 
+// Turn an unattached unit to a horizontal heading or cancel the blend from its previous pose.
 // The impulse and facing handlers call these helpers out of line to match the original's code.
 __declspec(noinline) void unit_action_set_horizontal_facing(long unit_index, point2f const *facing);
 __declspec(noinline) void object_cancel_pose_blend(long unit_index);
 
 // Requests a single animation, called an impulse, and returns true if it starts or is already
-// playing as the base animation. Switches to the default mode if needed.
+// playing as the base animation. If the search finds it only in the default mode, the unit
+// tries to switch to that mode. It requests the animation even if the switch fails.
 // An unattached unit can turn to the requested heading.
 // @retail 0xe9690
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request)
@@ -1871,6 +1874,8 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 	return result;
 }
 
+// Requests an animation and returns true if it starts or is already playing as the base animation.
+// A base animation can turn an unattached unit toward the supplied heading or its aim.
 // The melee fallbacks call unit_action_play_facing_animation out of line to match the original's code.
 __declspec(noinline) bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out);
@@ -3135,7 +3140,7 @@ struct s_unit_request_move
 	point3f point;
 	point2f facing;
 	bool immediate;
-	byte unknown19[sizeof(s_unit_request) - (offsetof(s_unit_request, vertical.immediate) + sizeof(byte))];
+	byte unused_request_tail[sizeof(s_unit_request) - (offsetof(s_unit_request, vertical.immediate) + sizeof(byte))];
 };
 CHECK_SIZE(s_unit_request_move, sizeof(s_unit_request));
 CHECK_OFFSET(s_unit_request_move, point, offsetof(s_unit_request, vertical.point));
@@ -3263,7 +3268,7 @@ struct s_unit_request_cover_pose
 	point3f point;
 	vector3f facing;
 	short mode;
-	byte unknown1e[2];
+	byte unused_request_tail[2];
 };
 CHECK_SIZE(s_unit_request_cover_pose, sizeof(s_unit_request));
 CHECK_OFFSET(s_unit_request_cover_pose, point, offsetof(s_unit_request, cover_pose.point));
@@ -4060,6 +4065,7 @@ void __stdcall unit_action_jump_preparation_finished(long unit_index, long reque
 		biped_apply_takeoff_velocity(unit_index);
 }
 
+// Convert a point from local to world coordinates or from world to local coordinates.
 // These declarations let the console compiler inline the transforms before their definitions.
 PRIVATE __forceinline point3f *unit_action_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 PRIVATE __forceinline point3f *unit_action_untransform_point(transform4x3f const *matrix, point3f const *point, point3f *out);
@@ -4339,8 +4345,8 @@ bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long request_typ
 
 		if (weapon_index != NONE &&
 			// The byte that holds is_melee_weapon is read alone to match the original's code.
-			!(((s_weapon_definition const *)g_tag_instances[((s_unit_action_header *)objects->data)
-				[weapon_index & k_object_pool_index_mask].unit->definition_index & k_tag_index_mask].bytes)
+			!(((s_weapon_definition const *)g_tag_instances[((s_object_header_datum *)objects->data)
+				[weapon_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes)
 				->flag_bytes[k_weapon_flags_high_byte] & k_melee_weapon_high_byte_mask))
 		{
 			long actor_index = unit->actor_index;
@@ -4405,8 +4411,8 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 	if (weapon_index != NONE)
 	{
 		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)
-			g_tag_instances[((s_unit_action_header *)objects->data)
-				[weapon_index & k_object_pool_index_mask].unit->definition_index & k_tag_index_mask].bytes;
+			g_tag_instances[((s_object_header_datum *)objects->data)
+				[weapon_index & k_object_pool_index_mask].object->definition_index & k_tag_index_mask].bytes;
 
 		if (weapon_definition->deployed_definition_index != NONE)
 		{

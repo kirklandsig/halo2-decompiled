@@ -23,7 +23,8 @@ enum e_background_sound_flag
 	_background_sound_follows_weather_flag = 0x8
 };
 
-/* A background sound of the level. tag is its loop and detail_tag an extra loop heard inside its clusters.
+/* A background sound of the level. tag names its loop. When the nearest path is local, the first
+   chosen sound supplies an extra loop through detail_tag. The search skips sounds whose tag is NONE.
    range limits incoming paths and sets the distance over which gain changes from portal to inside or outside.
    These three gains are linear. A full fade takes fade_time seconds, or two if |fade_time| < 0.0001. */
 struct s_loop_path_sound

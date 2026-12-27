@@ -467,8 +467,9 @@ PRIVATE inline byte lens_flare_clamp_to_byte(real value)
 #define k_flare_direction_step (2.0f / 255.0f)
 #define k_flare_amount_step (1.0f / 255.0f)
 
-// Packs a flare into its visibility slot. With k_lens_flare_stores_scale_flag the color field holds the scale
-// and the amount byte holds alpha. Otherwise the color includes alpha and the amount byte the flare strength.
+// Packs a flare into a record for a visibility slot. With k_lens_flare_stores_scale_flag the color field holds
+// the scale and the amount byte holds alpha. Otherwise the color includes alpha and the amount byte holds
+// the flare strength.
 // @retail 0x2e230
 void lens_flare_record_pack(long tag, point3f const *position, vector3f const *direction,
 	color3f const *color, real alpha, real amount, real scale, s_lens_flare_record *record)
@@ -1073,17 +1074,48 @@ void packed_color_approach(dword *current, dword const *target, real step)
 	*current = pack_color3f(&color);
 }
 
-/* The fields of s_fade_list_entry that decide the order. object_index is compared as a signed number. */
-struct s_fade_list_sort_view
+/* A light or a shadow caster for the ranking in fade_list_rank_and_fade. The input holds full strength and the
+   ranked output holds the current strength. */
+struct s_fade_list_input
 {
-	dword unknown00[2];
-	long object_index;
-	dword unknown0c;
-	real screen_size;
-	dword unknown14;
-	real current_strength;
-	dword unknown1c[2];
+	union
+	{
+		dword data[5];
+		struct
+		{
+			byte first_person;
+			union { byte priority; bool has_priority; };
+			byte weapon_attachment;
+			byte exempt_from_fade;
+			long source_index;  /* the light, or the object that casts the shadow */
+			dword object_index;  /* for a light the root of its object, by which lights are grouped */
+			union { dword strength_bits; real strength; };
+			real screen_size;
+		};
+	};
 };
+CHECK_SIZE(s_fade_list_input, 0x14);
+CHECK_OFFSET(s_fade_list_input, first_person, 0);
+CHECK_OFFSET(s_fade_list_input, priority, 1);
+CHECK_OFFSET(s_fade_list_input, weapon_attachment, 2);
+CHECK_OFFSET(s_fade_list_input, exempt_from_fade, 3);
+CHECK_OFFSET(s_fade_list_input, source_index, 4);
+CHECK_OFFSET(s_fade_list_input, object_index, 8);
+CHECK_OFFSET(s_fade_list_input, strength, 0xc);
+CHECK_OFFSET(s_fade_list_input, strength_bits, 0xc);
+CHECK_OFFSET(s_fade_list_input, screen_size, 0x10);
+
+/* Fading adds strength_delta to current_strength. Creation and last sighting are tracked by frame number. */
+struct s_fade_list_entry
+{
+	s_fade_list_input input;
+	real strength_delta;
+	real current_strength;
+	dword last_seen;
+	dword created;
+};
+CHECK_SIZE(s_fade_list_entry, 0x24);
+CHECK_OFFSET(s_fade_list_entry, current_strength, 0x18);
 
 /* What fade_list_sort_range puts first */
 enum e_fade_list_order
@@ -1096,7 +1128,7 @@ enum e_fade_list_order
 // Sorts the entries from first to last, both included, so that the largest value comes first. order is an
 // e_fade_list_order and names the value.
 // @retail 0x4b160
-void fade_list_sort_range(long first, s_fade_list_sort_view *entries, long order, long last)
+void fade_list_sort_range(long first, s_fade_list_entry *entries, long order, long last)
 {
 	// The volatile reads and writes stand to match the original's code.
 	long const volatile *last_reference = &last;
@@ -1109,8 +1141,8 @@ void fade_list_sort_range(long first, s_fade_list_sort_view *entries, long order
 		{
 			for (long j = begin; j <= bound; ++j)
 			{
-				s_fade_list_sort_view *previous = &entries[j - 1];
-				s_fade_list_sort_view *current = &entries[j];
+				s_fade_list_entry *previous = &entries[j - 1];
+				s_fade_list_entry *current = &entries[j];
 				bool swap;
 				switch (order)
 				{
@@ -1118,15 +1150,16 @@ void fade_list_sort_range(long first, s_fade_list_sort_view *entries, long order
 					swap = current->current_strength > previous->current_strength;
 					break;
 				case _fade_list_by_object:
-					swap = previous->object_index < current->object_index;
+					// Object indices sort as signed values even though the input stores a dword.
+					swap = (long)previous->input.object_index < (long)current->input.object_index;
 					break;
 				default:
-					swap = current->screen_size > previous->screen_size;
+					swap = current->input.screen_size > previous->input.screen_size;
 					break;
 				}
 				if (swap)
 				{
-					s_fade_list_sort_view temporary = *previous;
+					s_fade_list_entry temporary = *previous;
 					*previous = *current;
 					*current = temporary;
 					bound = *last_reference;
@@ -2315,46 +2348,6 @@ void vector3d_approach_direction_and_length(vector3f *current, vector3f const *t
 	}
 }
 
-/* A light or a shadow caster for the ranking in fade_list_rank_and_fade. The input holds full strength and the
-   ranked output holds the current strength. */
-struct s_fade_list_input
-{
-	union
-	{
-		dword data[5];
-		struct
-		{
-			byte first_person;
-			union { byte priority; bool has_priority; };
-			byte weapon_attachment;
-			byte exempt_from_fade;
-			long source_index;  /* the light, or the object that casts the shadow */
-			dword object_index;  /* for a light the root of its object, by which lights are grouped */
-			union { dword strength_bits; real strength; };
-			real screen_size;
-		};
-	};
-};
-CHECK_SIZE(s_fade_list_input, 0x14);
-CHECK_OFFSET(s_fade_list_input, first_person, 0);
-CHECK_OFFSET(s_fade_list_input, priority, 1);
-CHECK_OFFSET(s_fade_list_input, weapon_attachment, 2);
-CHECK_OFFSET(s_fade_list_input, exempt_from_fade, 3);
-CHECK_OFFSET(s_fade_list_input, source_index, 4);
-CHECK_OFFSET(s_fade_list_input, object_index, 8);
-CHECK_OFFSET(s_fade_list_input, strength, 0xc);
-CHECK_OFFSET(s_fade_list_input, strength_bits, 0xc);
-CHECK_OFFSET(s_fade_list_input, screen_size, 0x10);
-
-/* Fading adds strength_delta to current_strength. Creation and last sighting are tracked by frame number. */
-struct s_fade_list_entry
-{
-	s_fade_list_input input;
-	real strength_delta;
-	real current_strength;
-	dword last_seen;
-	dword created;
-};
 enum { k_fade_list_limit = 32 };
 
 /* The lights or shadow casters of a view that are fading */
@@ -2545,18 +2538,18 @@ long __stdcall fade_list_rank_and_fade(s_fade_list *state, s_fade_list_input *ou
 		}
 		// Group by object and move unprotected adjacent duplicates to the end before sorting by size.
 		// The scan skips the entry swapped in from the end.
-		fade_list_sort_range(first, (s_fade_list_sort_view *)state->entries, _fade_list_by_object, last);
+		fade_list_sort_range(first, state->entries, _fade_list_by_object, last);
 		for (i = first; i <= last; ++i)
 		{
 			s_fade_list_entry *entry = &state->entries[i];
-			if (i > 0 && entry->input.object_index != -1 && entry->input.object_index == state->entries[i - 1].input.object_index && !entry->input.exempt_from_fade)
+			if (i > 0 && entry->input.object_index != NONE && entry->input.object_index == state->entries[i - 1].input.object_index && !entry->input.exempt_from_fade)
 			{
 				entry->current_strength = 0.0f;
 				entry->strength_delta = 0.0f - step;
 				fade_list_swap_entries(entry, &state->entries[last--]);
 			}
 		}
-		fade_list_sort_range(first, (s_fade_list_sort_view *)state->entries, _fade_list_by_screen_size, last);
+		fade_list_sort_range(first, state->entries, _fade_list_by_screen_size, last);
 		if (state->count > 0 && requested < state->count)
 		{
 			for (i = state->count - 1; i >= limit; --i)
@@ -2915,10 +2908,10 @@ enum { k_object_shadow_disabled_in_third_byte = k_object_shadow_disabled >> 16 }
 
 #define k_dead_biped_shadow_delay 2.0f  /* seconds */
 
-// Tells whether an object has a shadow and writes its opacity, which falls with distance. For a dead biped with
-// a shadow, opacity instead falls from 1 to 0 between two and three seconds after last_active_time. An attached
-// object without a shadow tries its root. Camouflage can reduce opacity twice for a biped. Creatures set
-// out_is_round, for a round shadow on the ground.
+// Writes the object's shadow opacity and returns true if it is positive. An attached object without a shadow
+// tries its root. Opacity falls with distance. For a dead biped with a shadow, it instead falls from 1 to 0
+// between two and three seconds after last_active_time. Camouflage can reduce opacity twice for a biped.
+// Sets out_is_round for creatures, which use a round shadow on the ground.
 // @retail 0x3d7f0
 bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, bool *out_is_round)
 {
@@ -3048,7 +3041,7 @@ typedef void (__stdcall *t_placement_draw)(long, long, long, long, long, dword, 
 void __stdcall placement_draw_third_quads(long tag, long context, long group, long stage,
 	long pass, dword handle, byte *sort_record);
 
-real g_placement_draw_distance_table[3];
+t_placement_distance_table g_placement_draw_distance_table;
 
 enum { k_placement_type_count = _placement_quads_third + 1 };
 
@@ -3922,8 +3915,9 @@ PRIVATE __forceinline bool transparent_fog_pass_is_enabled()
 	return false;
 }
 
-// Draws a batch of see-through objects that do not overlap on screen, over a copy of the scene. payload holds the
-// number of depth groups and then the index of each, one byte apiece (transparent_queue_add_merged_groups).
+// Draws depth groups whose screen bounds do not overlap over a copy of the scene.
+// transparent_queue_add_merged_groups starts the batch with a camouflage group and can add groups of any type.
+// payload holds the number of groups and then the index of each, one byte apiece.
 // @retail 0x41cc0
 void __stdcall transparent_objects_render(void *payload)
 {
@@ -3973,9 +3967,10 @@ struct s_weapon_crosshair_view
 enum { k_view_hides_water_flag = 0x10 };  /* in s_view_context_storage.flags */
 
 // Runs the view's passes from depth and lighting through weather and filters.
-// queue_layer_mode selects geometry while layer_mode sets the depth range. Both use
-// e_depth_layer_mode. Without layers the whole view is drawn, the far layer holds what lies beyond
-// split_distance and the sky, the near layer nearer geometry.
+// queue_layer_mode selects the geometry to queue. layer_mode sets the depth range, selects shadow casters
+// and controls which passes run. Both use e_depth_layer_mode.
+// Without layers the renderer draws the whole view. The far layer holds the sky and geometry beyond
+// split_distance. The near layer holds nearer geometry and skips the sky, scene fog, lens flares and screen effects.
 // @retail 0x2bcd0
 void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_lens_flares, bool draw_bloom,
 	long queue_layer_mode, long layer_mode, real split_distance)

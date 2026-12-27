@@ -37,8 +37,8 @@ enum e_actions_screen_mode
    different count.
    bind_item_row fills one row widget with the texts and pictures of the choice that it shows now. The widget's
    datum index identifies that choice's record in the pool. The record can hold the choice itself, whose number
-   can differ from the record's place in the pool. The second argument is the row's skin index, which all these
-   lists ignore.
+   can differ from the record's place in the pool. The list's skin supplies its scroll arrows and row animations.
+   The second argument is the index of that skin. All these lists ignore it.
    When the player activates a row, handler calls handle_item with the button event as a controller reference and
    a pointer to a copy of the row's datum index. user_flags selects controllers by bit.
    The original shares identical methods between lists (user_interface_list_methods.cpp). */

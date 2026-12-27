@@ -162,8 +162,9 @@ void __fastcall squad_board_transport_vehicles(long squad_index, long other_squa
 
 /* Recount units and combatants and average vitality by actor. Only members tracking a prop contribute
    to peak alertness and set the combat flag at alertness 7 or higher. Only orders that target
-   a player or borrow another squad's areas refresh target areas here. They do so if the squad
-   has no recorded selection time or the last selection was more than two seconds ago. */
+   a player or borrow another squad's areas request a new selection of target areas here.
+   They do so if no selection time is recorded or more than two seconds have passed.
+   Without a target, the request updates the time but leaves the area list alone. */
 void __fastcall squad_update_statistics(long squad_index);
 
 /* Add the actor to the squad and give it the squad's team unless keep_team is set.
@@ -171,8 +172,8 @@ void __fastcall squad_update_statistics(long squad_index);
    A changed binding sends previous members to the unassigned list. */
 void __fastcall squad_add_actor(long actor_index, short squad_index, bool keep_team);
 
-/* Wake or suspend squads and unassigned actors. Each call advances squad timers by one second.
-   The regular update runs once a second. Squad initialization also calls this function.
+/* Wake or suspend squads and unassigned actors. Each call counts as one second for the squad's
+   activation timers. The regular update runs once a second. Squad initialization also calls this function.
    A squad has a five-second grace period after its last reason to stay awake.
    Unassigned actors wake in visible clusters, the rooms of the level that a player can see.
    An awake actor following a valid path can stay awake if the point just above its destination
@@ -183,8 +184,10 @@ void __fastcall squad_update_activation(void);
 /* Updates the statistics of the squads whose actors have changed. */
 void __fastcall squad_update_pending_statistics(void);
 
-/* Counts down the wait of an actor that is looking for a squad and then moves it to one
-   nearby. If there is none it tries again in three seconds. */
+/* Counts down the actor's wait and then searches for a nearby squad.
+   The actor stops looking even if its current squad wins. If another squad wins, the actor
+   joins it or waits on the unassigned list until it can activate. If no squad qualifies,
+   the actor tries again in three seconds. */
 void __fastcall actor_update_squad_reassignment(long actor_index);
 
 /* Give the squad an order of its own or one inherited from its group, or clear it with NONE.

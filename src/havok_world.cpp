@@ -667,7 +667,8 @@ void __stdcall havok_object_rebuild_component(long object_index, dword flags)
 	}
 }
 
-// Activation rebuilds a component last built while its object was inactive.
+// Rebuilds the physics component when the object enters the active set if the object
+// was outside that set when the component was last built.
 // @retail 0x1c3850
 void havok_object_on_activation(long object_index)
 {

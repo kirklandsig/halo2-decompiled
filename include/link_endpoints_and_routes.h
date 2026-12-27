@@ -80,9 +80,9 @@ void __fastcall network_link_send_connection_packet(
 	c_packet_link *link, long connection_index, s_bitstream const *stream, long voice_size,
 	void const *voice, long *size_out);
 
-/* Receives waiting packets and passes on those that have a valid address and format.
-   A packet from a valid address restarts the search at endpoint zero, even if its format is invalid.
-   A full pass without a packet from a valid address ends the receive loop. */
+/* Receives nonempty packets and passes on those that have a valid address and format.
+   A nonempty packet from a valid address restarts the search at endpoint zero, even if its format is invalid.
+   A full pass without such a packet ends the receive loop. */
 void __fastcall network_link_receive(c_packet_link *link);
 
 /* Returns true if the address is the IPv4 loopback address, 127.0.0.1. */

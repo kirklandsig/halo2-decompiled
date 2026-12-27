@@ -27,7 +27,9 @@ struct s_replication_event_node;
 struct s_bitstream;
 
 /* Defines how the network game sends and applies one type of event. The dispatcher calls these
-   methods through c_simulation_event_definition. data_size counts decoded bytes.
+   methods through c_simulation_event_definition. The return values in the event descriptions
+   below refer to apply. The result of decode says whether it accepts the payload.
+   data_size counts decoded bytes.
    queued_event points to the queue entry whose first fields form an s_simulation_event_header.
    context and recipient point to the receiving machine's s_replication_observer_set.
    Some declarations here carry those addresses in longs. */

@@ -158,7 +158,8 @@ struct s_vehicle_tag_view
 };
 
 /* Actors entering together share this record, called a joint. object_index is the vehicle.
-   With reserves_last_seat, the last eligible seat is left to a member able to fire a powerful weapon. */
+   With reserves_last_seat set, only a member able to fire a powerful weapon can choose the last
+   eligible seat in a new search. The restriction does not apply when checking an existing choice. */
 struct s_vehicle_entry_joint
 {
 	short salt;
@@ -232,8 +233,9 @@ short vehicle_find_driver_seat(long object_index, long *seat_object_index)
 	return result;
 }
 
-// Returns the driver's unit index or NONE if there is no steering seat or it is empty.
-// The lookup uses the index in the combined seat list on the object that owns the seat.
+// Looks up the occupant of the first steering seat. Returns NONE if there is no steering seat
+// or the lookup finds no occupant. The lookup uses the combined seat index on the seat's owner.
+// On an attached unit this can miss the driver or find another rider.
 // @retail 0x1b8d40
 long vehicle_get_steering_unit(long object_index)
 {
@@ -1151,10 +1153,10 @@ static inline real distance2d(point2f const *start, point2f const *end)
    On success, out receives the approach and score if supplied. The score starts at 10 / (distance + 1).
    A weapon always adds 200. Unless disabled, steering an AI-drivable vehicle adds 50.
    Distance is horizontal to the nearer of the seat marker and entry point, or the full distance
-   to the entry point when vertical is set. */
+   to the entry point when use_3d_distance is set. */
 // @retail 0x1baae0
 bool actor_score_seat_approach(long actor_index, long object_index, short seat_index, bool ignore_steering_bonus,
-	bool ignore_reserved, bool vertical, s_seat_approach_result *out)
+	bool ignore_reserved, bool use_3d_distance, s_seat_approach_result *out)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -1175,7 +1177,7 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 				direction = actor->forward;
 			// A horizontal approach compares just x and y and counts whichever end is closer.
 			real distance;
-			if (vertical)
+			if (use_3d_distance)
 			{
 				vector3f offset;
 				vector3d_from_points3d(&actor->position, &entry_point, &offset);

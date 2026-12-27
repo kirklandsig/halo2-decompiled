@@ -210,8 +210,9 @@ struct s_player_control_fov
 	real effective_angle;
 };
 
-// Returns the field of view of a local player at its zoom level, in radians. A zoomed angle that is not
-// between 1.8 and 178.2 degrees is ignored. Without a unit the result is the camera's default.
+// Returns the local player's field of view in radians at the requested zoom level.
+// A zoomed angle must lie strictly between 1.8 and 178.2 degrees. Otherwise the unit's
+// base angle applies. Without a unit the result is the camera's default.
 // @retail 0x187130
 real player_control_zoomed_view_angle(long user_index)
 {

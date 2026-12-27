@@ -82,6 +82,7 @@ struct s_ai_squad_iterator
 	long next_squad_index; /* a single squad, then NONE. Groups use group_iterator instead. */
 };
 
+/* Returns the kind of selection encoded in the two high bits of an AI index. */
 inline long ai_index_get_type(long ai_index)
 {
 	return (dword)ai_index >> k_ai_index_type_shift;
@@ -208,7 +209,8 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 /* Ask selected riders in matching seats to leave. NONE matches all seats. */
 void ai_exit_vehicles(long ai_index, long filter_range);
 
-/* Sets whether selected squads stay active outside active clusters. Requires active AI. */
+/* Sets whether selected squads stay active outside active clusters. A cluster is a region
+   of the level that the game can activate separately. This command requires active AI. */
 void ai_squads_set_always_active(long ai_index, bool always_active);
 
 /* Change pursuit for each selected actor. For a nonswarm actor, a change also updates the unit's
@@ -240,10 +242,11 @@ bool ai_set_all_seats_reserved(long vehicle_index, bool block_seats);
 short ai_get_maximum_alertness(long ai_index);
 
 /* Play the sound on the actor's unit with sound_scale clamped to [0, 1]. Return its duration in
-   seconds times scale, or zero if playback fails. Make the script wait that long, or if script_index
-   is NONE extend the actor's firing delay if it is shorter. */
+   seconds times wait_scale, or zero if playback fails. The script waits for the scaled duration
+   rounded to ticks. A negative tick count never expires. If script_index is NONE, extend the
+   actor's firing delay only if it is shorter than the scaled duration in ticks. */
 real ai_play_sound_and_wait(
-	long actor_index, long script_index, long label, long sound_index, real scale, real sound_scale);
+	long actor_index, long script_index, long label, long sound_index, real wait_scale, real sound_scale);
 
 /* Return true if the selection resolves to one actor and its peeking unit accepts the request
    to return to the cover pose that matches its peek. */
@@ -359,7 +362,8 @@ long __fastcall actor_find_player_to_watch(long actor_index);
 /* Returns true if the named flock belongs to the loaded level section and creation succeeds. */
 bool __fastcall flock_create_by_name(long name);
 
-/* Returns true if any player unit's bounds center is strictly closer than distance to a selected actor. */
+/* Returns true if the center of any player unit's bounds is closer to a selected actor
+   than the absolute value of distance. A distance exactly equal to the limit does not count. */
 bool __fastcall ai_has_player_in_range(long ai_index, real distance);
 
 /* Sends the actor of the current command script to the nearest point of the set in the reference. The

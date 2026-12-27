@@ -119,8 +119,8 @@ public:
 		long key, s_bitstream *stream, long reserved_bits) {}
 	virtual void write_terminator(long key, s_replication_stream_cursor *stream);
 
-	/* Returns an e_replication_read_error. The output count includes completed blocks even
-	   on failure so the packet client can free them. */
+	/* Reads this channel's part of the packet into blocks and returns an e_replication_read_error.
+	   The output count includes completed blocks even on failure so the packet client can free them. */
 	virtual long read_blocks(dword key, s_bitstream *stream, long max_blocks,
 		s_replication_receive_block *blocks, long *count_out) { return 0; }
 	virtual void apply_block(s_replication_receive_block *block) {}
@@ -258,8 +258,9 @@ struct s_simulation_event_definitions
 class c_simulation_event_dispatcher
 {
 public:
-	/* Returns an e_replication_read_error. Appends one item for a nonempty payload and none
-	   for an empty one. The caller provides room for one item. maximum_count is not checked. */
+	/* Decodes the event payload and returns an e_replication_read_error.
+	   Appends one item for a nonempty payload and none for an empty one.
+	   The caller provides room for one item. maximum_count is not checked. */
 	virtual long decode_event(long event_type, long entity_references, long maximum_count,
 		long *count, s_replication_payload_item *items, void *stream);
 
@@ -434,8 +435,9 @@ public:
 	/* Returns the combined terminator sizes regardless of available space. */
 	virtual long reserve_bits(long capacity, long available);
 
-	/* Returns true if a candidate estimate exceeded the remaining budget. Smaller items can
-	   still fit. A sequence of NONE writes only the terminators. */
+	/* Writes the three channels into the packet and returns true if a candidate's estimated
+	   size exceeds the remaining budget. Smaller items can still fit.
+	   A sequence of NONE writes only the terminators. */
 	virtual bool write_packet(long sequence, s_bitstream *out, long client_bits, long reserved_bits);
 
 	/* Reads all channels and applies their changes only if the whole packet succeeds.

@@ -477,8 +477,9 @@ real ray_get_sphere_entry(
 
 // Returns true if point is less than 0.01 from the triangle's plane and its projection passes the area
 // and edge tests. The projection drops the coordinate where the normal has its largest absolute component.
-// Twice the projected triangle's area must exceed 0.0001. The edge tests allow an error of 0.0001 in
-// twice the signed area formed by each edge and the projected point. A point just outside an edge can pass.
+// Twice the projected triangle's area must exceed 0.0001. A point just outside an edge can pass.
+// The tests measure the error in twice the signed area formed by the edge and the projected point.
+// The error must be less than 0.0001 at edges AB and AC. Edge BC allows exactly 0.0001 as well.
 // Only a hit sets weight_b and weight_c, the projected point's weights for vertex_b and vertex_c.
 // @retail 0x11e800
 bool point_is_on_triangle(

@@ -64,7 +64,8 @@ enum
 // Scores one candidate turn and writes the result to turn->score.
 // The score starts at 10 and falls as the absolute turn angle grows. Reverse turns and turns away
 // from the waypoint lose more as forward speed and the distance from the circle center to the waypoint grow.
-// Facing along the next path segment preserves the score. Facing against it halves the score.
+// The desired exit direction follows the next path segment or the requested final facing.
+// Facing that way preserves the score. Facing the opposite way halves it.
 // @retail 0x298c30
 void actor_vehicle_score_turn(long object_index, s_character_vehicle_entry const *settings, real center_distance,
 	real forward_speed, s_actor_vehicle_turn *turn, point2f const *next_direction)
@@ -649,7 +650,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 		}
 		else
 		{
-			// Use the next segment to favor turns that leave the vehicle lined up.
+			// Favor turns that line up with the next segment or the requested final facing.
 			if (has_next_direction)
 			{
 				next_direction.k = 0.0f;
@@ -765,7 +766,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			}
 			if (has_turn)
 			{
-				// Allow for the following segment before applying the vehicle yaw limit.
+				// Adjust for the next segment or the requested final facing before limiting yaw.
 				real turn_adjustment = 0.0f;
 				if (has_next_direction && turn->arc_angle > 0.0f && !turn->ends_moving_away)
 				{

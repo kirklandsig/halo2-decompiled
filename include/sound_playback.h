@@ -1,4 +1,5 @@
 /* The sound system starts sounds from play requests and assigns voices to the ones a player can hear.
+   A voice streams samples for one sound at a time. A permutation is one variation of a sound.
    Each frame it follows the sources and listeners, queues more samples and adjusts the mix.
    Start with s_sound_playback, a playing sound, sound_playback_start and sound_system_update. */
 
@@ -35,7 +36,9 @@ enum e_sound_play_state_flag
 	_sound_play_state_has_permutation_flag = 0x400	/* pitch_range_index and permutation_index */
 };
 
-/* Output requested by the play state and copied to the playing sound. */
+/* Output requested by the play state and copied to the playing sound.
+   A mix bin collects sound for a speaker or for further processing, such as reverb.
+   See e_sound_mixbin in sound_mixbins.h. */
 enum e_sound_flag
 {
 	_sound_flag_common = 0x1,	/* nothing reads it */
@@ -97,7 +100,8 @@ enum e_sound_stop_reason
 	_sound_stop_later_rate_limit_stage
 };
 
-/* Fades interpolate linear gain, using elapsed fraction or its square root. */
+/* Fades interpolate linear gain. The fraction runs from zero to one for a fade in and from
+   one to zero for a fade out. The square root curve takes the square root of that fraction. */
 enum e_sound_fade_curve
 {
 	_sound_fade_linear,
@@ -133,14 +137,14 @@ struct s_sound_voice_group
 };
 
 /* The other voices that count against the two voice limits of a sound (sound_playback_count_matching_voices). */
-struct s_looping_voice_counts
+struct s_sound_voice_counts
 {
 	s_sound_voice_group definition;
 	s_sound_voice_group source;
 };
 
 CHECK_SIZE(s_sound_voice_group, 0x26);
-CHECK_SIZE(s_looping_voice_counts, 0x4c);
+CHECK_SIZE(s_sound_voice_counts, 0x4c);
 
 struct s_sound_location_overrides;
 struct s_sound_location_source;
@@ -381,7 +385,7 @@ short __fastcall sound_playback_choose_preempted_voice(
 
 /* List other voices playing the same definition and the subset from the same source, with both
    class limits. Set definition.started_this_tick if a voice in that subset started at this clock time. */
-void __fastcall sound_playback_count_matching_voices(long sound_index, s_looping_voice_counts *counts);
+void __fastcall sound_playback_count_matching_voices(long sound_index, s_sound_voice_counts *counts);
 
 /* Finds again in which leaf and cluster of the level the world sounds, active listeners, driver voices and loops are.
    Does nothing while the sound system is unavailable. */
@@ -395,7 +399,9 @@ void __fastcall sound_environments_update(s_sound_environment const *requests);
 /* Chooses the local player who hears a sound. Tests only the nearest active listener for a world sound. Returns NONE
    if unreachable or out of range. Forced audibility and extra nonspatial output bypass the range test and allow
    fallback to the first local player. Other spatial modes use the first local player at zero distance.
-   Optional distance receives world units after the search, even on failure, or FLT_MAX if out of range. */
+   Optional distance receives the nearest distance in world units even if that listener is unreachable.
+   A failed range test gives FLT_MAX. If no listener supplies a distance and the range test is
+   bypassed, the result is sqrt(FLT_MAX), even when the first local player takes the sound. */
 long __stdcall sound_source_find_listener(
 	s_sound_source_location const *source, real maximum_distance, real *distance);
 
@@ -410,8 +416,10 @@ bool __fastcall sound_can_be_heard(
 /* Creates a playing sound for a listener. Returns NONE if the randomized gain after adjustments is at most -64 dB or
    the pool is full.
    Otherwise selects the requested variation or chooses by rate limit stage (by pitch for NONE).
-   Delays the start only for travel times over 100 ms, and only if the location neither forces audibility nor adds
-   nonspatial output. Requests the first chunk immediately and returns the sound index. */
+   For a world sound, the delay uses the distance to the listener. For a listener-relative sound,
+   it uses the square root of that distance. A sound without a position has no delay.
+   Only delays over 100 ms postpone the start. Forced audibility or added nonspatial output skips
+   the delay. Requests the first chunk immediately and returns the sound index. */
 long __fastcall sound_playback_new(
 	long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage);
 

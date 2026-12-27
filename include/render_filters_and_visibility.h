@@ -1,7 +1,8 @@
 /* Sets up shader passes and device state, loads the drawing data for a level and finds
-   the baked lighting at a point. Visibility tests measure how much of the water and
-   lens flares to show. Screen filters add blur, glow and fades. The sections below run
-   from material setup through level lighting, visibility, lines and weather to filters. */
+   the baked lighting at a point. Visibility tests decide whether to draw water and
+   how far to fade lens flares in or out. Screen filters add blur, glow and fades.
+   The sections below run from material setup through level lighting, visibility,
+   lines and weather to filters. */
 
 #ifndef RENDER_FILTERS_AND_VISIBILITY_H
 #define RENDER_FILTERS_AND_VISIBILITY_H
@@ -184,8 +185,9 @@ void __stdcall render_filter_fade_saved_frame(real strength, real exponent);
 
 /* Blurs the image along lines through its center. The radius argument sets how far the
    samples move toward and away from the center. The spread doubles each pass.
-   low and high measure distance from the center, with one at the middle of an edge.
-   When they differ, the spread scales from zero at low to its full value at high.
+   low and high measure distance from the center. The distance reaches one at the
+   middle of an edge and stays at one farther out, including at the corners.
+   When low and high differ, the spread scales from zero at low to its full value at high.
    Draws to target and alternate in turn (NONE reuses source).
    Copies the result (source for zero passes) to output unless NONE. Returns the target holding the result. */
 long __fastcall render_filter_radial_blur(

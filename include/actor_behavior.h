@@ -442,8 +442,9 @@ short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry 
 bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level);
 
 /* Returns true if it queues a request to try type as a child of group_type.
-   The request lasts for duration_ticks successful behavior decisions. Its timer advances
-   only when an action accepts the decision.
+   The timer starts at duration_ticks. Each time an action accepts a decision, the actor
+   subtracts one tick and removes the request if the count is zero or less.
+   A request that starts at zero can still take part in the first decision.
    The queue compares and stores queue_priority as a signed short.
    It needs a free entry or a converted priority above the lowest priority in the full queue.
    insertion_mode selects first (0), before (1), in place of (2), after (3) or last (4).

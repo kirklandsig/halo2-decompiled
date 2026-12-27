@@ -1245,8 +1245,9 @@ __forceinline long local_player_find_unit(long local_player_index)
 }
 
 // Updates the warnings, sounds, displayed shield level and score lead of one player.
-// A shield drop starts a half-second hold if no fade has begun or the fade timer exceeds one second.
-// Otherwise the hold runs from the last shield update. Further losses during the hold do not restart it.
+// A shield drop starts a new half-second hold if the fade timer is negative or exceeds one second.
+// Otherwise the hold runs from the last shield update. The timer stays at zero during the hold,
+// so further losses do not restart it.
 // The score lead indicator takes half a second to move between 0 and 1.
 // @retail 0x13a838
 void __stdcall new_hud_update_local_player(long user_index)

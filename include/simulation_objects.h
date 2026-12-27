@@ -357,7 +357,8 @@ public:
 	/* Fills the creation data from the live object. */
 	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
 
-	/* Copies the requested fields that changed from the object to the state and returns them as a mask. */
+	/* Updates the saved state from the object and returns a mask of the requested fields to send.
+	   The base selects fields that changed. An empty weapon can send unchanged ammunition data. */
 	virtual long collect_object_changes(long object_index, long requested_flags, long state_size, long state);
 
 	/* Returns true if a joining machine must receive the object before synchronization can finish.
@@ -387,9 +388,10 @@ public:
 	virtual void set_smoothing(long state_size, s_entity_data *state, long *block);
 };
 
-/* A turret is a vehicle that is attached to another object, its mount. The mount's creation brings the turret along, so the
-   turret's own entity takes the first unclaimed child of the mount with the right definition. Advancing the
-   entity identifier advances the mount's salt too. Removing the entity leaves a mounted turret in place. */
+/* A turret is a vehicle attached to another object, its mount. The mount's creation brings the turret along, so the
+   turret's own entity takes the first unclaimed child of the mount with the right definition.
+   When the turret's identifier changes, the turret also advances the salt in its saved copy of the mount's identifier.
+   Removing the entity leaves a mounted turret in place. */
 class c_turret_entity_definition : public c_object_type_definition
 {
 public:
@@ -551,7 +553,8 @@ void __fastcall game_engine_globals_create_entity();
    only. */
 void __fastcall breakable_surface_group_create_entity(long slot);
 
-/* The host creates and announces up to four entities for the object and its variant children together. */
+/* Creates and announces up to four entities for the object and its variant children together.
+   Only the distributed host does this. */
 void __stdcall simulation_object_create_entities(long object_index);
 
 /* Blends the saved pose that an object is shown in toward its current one, before physics. Stops when both blends finish,

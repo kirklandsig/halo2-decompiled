@@ -3,6 +3,7 @@
 // level), requests the resources of clusters, decides which lights to draw, prepares object models and draws decals.
 // Start at render_view_build_visibility for what the camera sees, visible_geometry_collect for the lists and
 // object_render_batch_prepare near the end for the models.
+// A decal is an image drawn on a surface, such as a mark left by a shot.
 // Locals named ..._reference hold the address of a parameter or another local.
 // Taking a parameter's address keeps it on the stack as in the original's code.
 
@@ -466,9 +467,11 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
 	}
 }
 
-// Gives the value of a switch of the shader inputs, from the light or the material that is drawn. Switches 0 and
-// 1 are the number of times that the colors of the light were halved. Switch 6 tells whether the pass is for
-// the second color of the light and the light has one.
+// Returns a switch value that selects part of the pixel shader program. switch_index must be 0 through 7.
+// Switches 0 and 1 count how many times the renderer halves the light colors. Switches 2 and 3 come
+// from the light tag. Switches 4 and 5 give the secondary color mode and the material switch.
+// Switch 6 tests whether the light has an enabled second color and stage_mask includes its stage.
+// Switch 7 tests whether the light tag permits a second color.
 // @retail 0x34060
 long shader_external_index_get(long switch_index, dword stage_mask)
 {
@@ -985,8 +988,8 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 // @retail 0x31590
 bool light_should_draw(long index, s_light_shape *shape)
 {
-	// enabled is always false, and the &= true below does nothing. Both stand to match the original's code.
-	volatile bool enabled = false;
+	// The volatile false and the redundant &= true below match the original's code.
+	volatile bool visible_when_view_mode_disallows_light = false;
 	bool result = false;
 	bool *result_reference = &result;
 	if (index != NONE && light_is_bright_enough(index))
@@ -1002,7 +1005,7 @@ bool light_should_draw(long index, s_light_shape *shape)
 				visible = false;
 		}
 		else
-			visible = enabled;
+			visible = visible_when_view_mode_disallows_light;
 		*result_reference &= visible;
 		*result_reference &= true;
 		*result_reference &= light->location.cluster_index != NONE ||

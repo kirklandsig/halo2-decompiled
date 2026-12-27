@@ -278,7 +278,8 @@ PRIVATE __forceinline void decal_queue_face_across_edge(s_decal_mesh_view const 
 }
 
 // Clips the decal to a face, and adds the polygon that remains to the output, unless the surface takes no decals.
-// With gather set, clipped edges lead to nearby faces. Faces that fail the angle or distance test instead
+// With gather set, each crossing of the line through an edge prompts a check that the edge itself
+// is within reach before adding the neighboring face. Faces that fail the angle or distance test
 // lead to a search across all nearby edges and may themselves qualify for folding.
 // @retail 0x17dd80
 void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_projection_quad const *quad,
@@ -340,7 +341,7 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 				bool clipped;
 				point_count = polygon2d_clip_with_vertex_mask(polygon_points, point_count, points, &clip,
 					k_decal_clip_vertex_limit, &point_mask, &clipped, 0.0f);
-				// Where the decal crosses an edge, try the neighboring face.
+				// If the polygon crosses the line through this edge, check whether the edge is within reach.
 				if (gather && clipped)
 					decal_queue_face_across_edge(mesh, edge, reverse, vertex, quad, radius, mode, adjacent, &queued_face_count);
 			}

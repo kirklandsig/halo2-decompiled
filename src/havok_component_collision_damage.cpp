@@ -309,12 +309,12 @@ void havok_component_apply_collision_damage(long component_index)
 			{
 				point3f position = component->contacts.data[contact_index].position;
 				// A successful transfer credits the striker for speed damage.
-				bool use_owner = strongest_other_object_index != NONE &&
+				bool use_striker_owner = strongest_other_object_index != NONE &&
 					havok_collision_apply_transferred_damage(&component->contacts.data[object_contact_index].position,
 						havok_component_object_index_get(component), speed, strongest_other_object_index, object_impulse, world_impulse);
 
 				havok_collision_apply_speed_damage(havok_component_object_index_get(component), &position,
-					world_impulse, object_impulse, speed, use_owner, strongest_other_object_index);
+					world_impulse, object_impulse, speed, use_striker_owner, strongest_other_object_index);
 			}
 		}
 		// Each saved hit starts with the damage event that can shatter its surface.

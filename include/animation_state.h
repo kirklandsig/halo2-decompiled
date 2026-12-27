@@ -234,11 +234,13 @@ struct s_animation_state
 	void orientations_blend(s_blend_orientation const *previous_orientations, short count, dword const *mask,
 		s_blend_orientation *orientations);
 
-	/* Start the clip without lookup keys and return true if it starts. Refreshing the channel clears it. */
+	/* Return true if the channel starts the clip or a requested random variant.
+	   Neither has lookup keys, so refreshing the channel clears it. */
 	bool channel_play(c_animation_channel *channel, c_animation_in_graph animation_id, dword channel_flags);
 	/* Return true if the state has a graph tag index. channel_play and channel_start use this test. */
 	bool has_graph() const { return graph_tag_index != NONE; }
-	/* Look up the clip by name in the graph and return true if it starts on the channel. */
+	/* Look up the clip by name in the graph and return true if the channel starts it
+	   or a requested random variant. */
 	bool channel_play_named(c_animation_channel *channel, long name, dword channel_flags);
 	/* Return true if either blend advanced, including the tick that finishes it. */
 	bool blend_counters_update();
@@ -316,9 +318,9 @@ struct s_animation_state
 	   Clear both other channels on success. */
 	__declspec(noinline) bool play_indexed(long set, short hit_side, short hit_variant,
 		short *found_hit_side, short *found_hit_variant);
-	/* Return true if the given clip starts on the base channel.
-	   Select the scripted set first, even if the given clip fails to start.
-	   On success, clear both other channels so the given clip plays alone. */
+	/* Return true if the base channel starts the given clip or a requested random variant.
+	   Select the scripted set first, even if playback later fails.
+	   On success, clear both other channels so the selected clip plays alone. */
 	bool play(c_animation_in_graph animation_id, dword channel_flags);
 };
 

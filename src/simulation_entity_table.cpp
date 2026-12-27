@@ -503,6 +503,7 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 		real priority;
 		real priority_range;
 		// A positive weight overrides distance for this entity type.
+		// Otherwise the distance and aim score from 0 to 1 selects a priority between the two bounds.
 		if (weight->weight > 0.0f)
 		{
 			priority = weight->weight;

@@ -46,9 +46,10 @@ enum e_virtual_keyboard_type
    A new clan can supply NULL to use its own name field from the start.
    For both calls maximum_count includes the terminating zero. The insertion limit is 16 characters
    for profile, variant and session names and the unused name entries 8 through 11.
+   The same limit applies to a caller's buffer for a new clan name.
    Other entries have an insertion limit of 149. A smaller buffer stops insertion sooner.
    Done accepts gamertags of at most 15 characters.
-   When the keyboard switches to a clan field, it sets a new limit of 15 characters for the name
+   In the keyboard's own clan record the limit is 15 characters for the name
    or 149 for the description, motto or URL.
    Opening the keyboard can shorten a name. Cancel restores only as much of the original text
    as the current length limit allows. */

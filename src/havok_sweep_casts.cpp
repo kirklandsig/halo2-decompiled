@@ -3,7 +3,8 @@
 // Each endpoint marks the low or high face of a box along one axis.
 // havok_sweep_cast_rays follows rays that share one origin. havok_sweep_cast_box follows a moving box,
 // whose leading and trailing faces cross endpoints separately.
-// A collector receives each box and can shorten the cast by returning a smaller fraction of the path.
+// A collector receives the owner of each matching box and the ray index. Grid cells are skipped.
+// The collector can shorten the cast by returning a smaller fraction of the path.
 #include <float.h>
 #include "havok_sweep_search.h"
 #include <math.h>

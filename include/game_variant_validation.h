@@ -164,7 +164,10 @@ enum e_weapon_set_choice
 	k_random_weapon_set = 19                     /* one of 2 to 18, the same throughout a game */
 };
 
-/* The settings of capture the flag (engine type 1) and assault (9). Times are in seconds. */
+/* Capture the Flag (engine type 1) and Assault (9) share these settings. Times are in seconds.
+   For the team's own flag, marker modes 0, 1 and 2 mean dropped, always and away from home.
+   For an enemy bomb, they mean always, dropped and armed. Mode 3 hides these markers.
+   Both games default to the dropped item rule. */
 struct s_game_variant_flag_settings
 {
 	dword flags;                /* 8 bits */
@@ -177,7 +180,8 @@ struct s_game_variant_flag_settings
 	short bomb_fuse_time;       /* 0..15 (assault) */
 };
 
-/* The settings of oddball (engine type 3). */
+/* Oddball (engine type 3) defaults to marker mode 0, which marks loose balls and enemy carriers.
+   Mode 1 marks only loose balls. Modes 2 and 3 suppress these ball markers. */
 struct s_game_variant_ball_settings
 {
 	dword flags;                /* 3 bits */

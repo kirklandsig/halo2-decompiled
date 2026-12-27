@@ -19,8 +19,8 @@ struct s_vehicle_ray;
 struct s_collision_test_result;
 struct s_collision_shape_collection;
 
-/* Returns the exclusion bits cached in the object's cluster links. A query rejects the object
-   if any of these bits match its exclusion mask. */
+/* Computes the exclusion bits from the object and its header. The caller caches them in the
+   object's cluster links. A query rejects the object if any of these bits match its exclusion mask. */
 word __fastcall collision_object_flags(long object_index);
 
 void __fastcall plane_flip(plane3f const *plane, plane3f *out);

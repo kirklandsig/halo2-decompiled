@@ -189,8 +189,9 @@ static __forceinline void session_machine_copy_from_member(s_machine_address *de
 }
 
 // Fills the map with this machine's own proposal for an election and returns its session member index.
-// The proposal names this machine as host. The map (s_session_peer_map) lists the machines known to reach or to
-// support the proposed host, and this machine comes first.
+// The proposal names this machine as host and puts it first in the machine list.
+// Two masks mark which machines the proposed host can reach and which support it.
+// A machine that withdraws its vote stays in the list.
 // @retail 0x62b70
 long network_session_build_peer_map(c_network_game_session *session, s_session_peer_map *map)
 {
@@ -859,7 +860,7 @@ void __stdcall network_session_build_membership_update(c_network_game_session *s
 		}
 	}
 
-	// A player keeps its entry only if the user ID, session index, machine and local slot all agree.
+	// A player keeps its entry only if the user ID and flags, session index, machine and local slot all agree.
 	// Moving the machine to another membership index is harmless. Removing it drops all its players.
 	dword retained = 0;
 	if (previous)

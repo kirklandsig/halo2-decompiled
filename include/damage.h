@@ -23,7 +23,7 @@ enum
 	k_combat_restriction_no_firing = 1 << _unit_forbids_fire_bit
 };
 
-/* Event flags travel with the hit. An unscored kill also skips notification of the parent. */
+/* Event flags travel with the hit. An unscored outright kill also skips notification of the parent. */
 enum
 {
 	k_damage_blast = 0x1,
@@ -38,7 +38,7 @@ enum
 	k_damage_unscored = 1 << _damage_unscored_bit,
 	k_damage_collision = 0x100,
 	k_damage_passed_to_rider = 0x200,
-	k_damage_kill_option_11 = 0x800,
+	k_damage_team_change_kill = 0x800, /* Set on a team change. Its effect is unknown. */
 	k_damage_to_projectile_host = 0x1000,
 	k_damage_outside_blast = 0x2000
 };
@@ -349,9 +349,10 @@ short *__fastcall object_lookup_model_material(long object_index, long model_mat
 
 /* Requests an outright kill with the default kill tag. Protection against death can prevent the kill.
    Does nothing if the body is already depleted or the tag is missing. The owner can be null.
-   The game sets bit 11 on some unscored kills but does not test it here. */
+   The game sets bit 11 for an unscored kill when a player changes teams.
+   This function does not test the bit. Its effect is unknown. */
 void __fastcall damage_apply_default_kill(
-	long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored, bool kill_option_11);
+	long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored, bool team_change_kill);
 
 /* Records recent damage, applies impulses, scores deaths and triggers unit reactions.
    Passes the report to the network code, which decides whether to send it. */

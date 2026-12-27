@@ -599,10 +599,11 @@ long havok_bsp_find_next_scenery(long index)
 	return index;
 }
 
-/* Advances through structure surfaces, whole instances with surfaces, then scenery permutations.
-   Only the last structure surface is checked for the exclusion flag. Tree queries can expand instances
-   small enough for individual surface keys. This walk skips the activity test. NONE ends the walk and
-   cannot start it. */
+/* Returns the key after an existing structure surface, whole instance or scenery permutation.
+   The walk visits these groups in order and skips instances without surfaces. Only the last
+   structure surface is checked for the exclusion flag. Tree queries can expand small enough
+   instances into individual surface keys. Do not pass those keys to this function.
+   This walk skips the activity test. NONE ends the walk and cannot start it. */
 // @retail 0x1ef6d0
 dword c_havok_level_surface_collection::next_key(dword key) const
 {

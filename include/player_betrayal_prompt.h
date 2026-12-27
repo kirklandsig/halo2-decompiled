@@ -8,8 +8,9 @@
 
 #include "base_definitions.h"
 
-/* Keeps the teammate who betrayed a player, for the prompt, and tells the clients. Only the first one
-   counts until the player lives again. */
+/* Records the first teammate who betrayed the victim for the prompt. Later calls leave that choice
+   in place until the victim respawns. The distributed host marks the change for the next update
+   to clients if it owns the victim's simulation entity. */
 void __fastcall game_engine_record_betrayer(long player_index, long betrayer_player_index);
 
 /* Returns true while the betrayal prompt is active and only then writes the betrayer's index.

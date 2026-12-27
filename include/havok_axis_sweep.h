@@ -231,7 +231,8 @@ public:
 	virtual void insert_boxes(
 		s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_sweep_pair_array *pairs);
 
-	/* Report lost overlaps before the last box fills the gap. */
+	/* Remove one box and report lost overlaps before the last box fills the gap.
+	   The removed owner's index stays unchanged. */
 	virtual void havok_sweep_remove_box(long *owner, s_havok_sweep_pair_array *pairs);
 
 	/* Remove at least one box. Report lost overlaps, clear the removed owners' indices and update

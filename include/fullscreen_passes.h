@@ -21,7 +21,8 @@ struct s_coefficient_layout;
 struct s_render_model_matrix_set;
 
 /* One triangle corner stores a block index as a real and four weights.
-   The selected block of 16 reals holds a base color and the changes that the weights apply to it. */
+   The triangle sampler assumes ten blocks of 16 reals per node.
+   The selected block holds a base color and the changes that the weights apply to it. */
 struct s_sample_point
 {
 	real index;
@@ -161,8 +162,11 @@ void __fastcall fog_set_shader_constants(byte const *state, point3f const *posit
    Modes 0 to 3 select sprites, layered fog, sheets and weather.
    For sprites, configuration equal to (byte const *)NONE selects an extra texture.
    The other modes take an s_fog_state, s_fog_sheet_ramp or s_weather_layer_ramp respectively.
-   To widen a narrow ramp, center keeps the midpoint, shift keeps the far end
-   and clip allows the near end to stay fixed. Returns false for an empty or unusable range.
+   A ramp that needs widening fails if its depth range is magnified near the camera.
+   Otherwise center keeps the midpoint. If center is off, shift keeps the far end.
+   If both are off, clip permits widening from the near end.
+   For sheets and weather, a negative start requires both shift and clip.
+   Returns false for an empty or unusable range.
    On success depth_out, if supplied, gets the adjusted start clamped to the camera's near plane.
    skip_state leaves the common render states alone while still applying the shader. */
 bool __stdcall depth_ramp_set_pixel_shader(

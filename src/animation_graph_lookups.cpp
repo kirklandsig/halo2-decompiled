@@ -1462,7 +1462,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 			{
 				if (iterator->mode == _string_id_any)
 				{
-					goto mode_found;
+					goto check_mode_entry;
 				}
 				*found_mode = _string_id_any;
 			}
@@ -1475,7 +1475,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 			iterator->class_entry = NULL;
 		}
 
-	mode_found:
+	check_mode_entry:
 		// Skip a wildcard lookup if the requested name was already "any".
 		if (iterator->mode_entry)
 		{
@@ -1485,7 +1485,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 				{
 					if (iterator->weapon_class == _string_id_any)
 					{
-						goto class_found;
+						goto check_class_entry;
 					}
 					*found_weapon_class = _string_id_any;
 				}
@@ -1496,14 +1496,14 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 				iterator->class_entry = (s_graph_mode_entry *)sorted_array_find_by_key(
 					(s_sorted_array *)&iterator->mode_entry->child_count, *found_weapon_class, (long)sizeof(s_graph_mode_entry));
 			}
-		class_found:
+		check_class_entry:
 			if (iterator->class_entry)
 			{
 				if (iterator->step & k_any_weapon_type_flag)
 				{
 					if (iterator->weapon_type == _string_id_any)
 					{
-						goto type_found;
+						goto advance_past_type;
 					}
 					*found_weapon_type = _string_id_any;
 				}
@@ -1514,7 +1514,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 				result = (s_graph_weapon_type *)sorted_array_find_by_key((s_sorted_array *)&iterator->class_entry->child_count,
 					*found_weapon_type, (long)sizeof(s_graph_weapon_type));
 
-			type_found:
+			advance_past_type:
 				// Advance past this type, dropping cached entries when their names change.
 				iterator->step++;
 				if (!(iterator->step & k_any_weapon_type_flag))

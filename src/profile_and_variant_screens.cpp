@@ -3726,7 +3726,9 @@ void c_level_select_screen::update_tree()
 
 /* ---- the game engine variant category list ---- */
 
-/* The rows of the game types are numbered from 0 to 8 (settings_menu_rows.h). */
+/* Each row stores a game type code that also selects its icon frame (settings_menu_rows.h).
+   The seven codes run from 0 to 8 and skip 2 and 5. Hiding a choice changes the positions
+   of later rows but leaves their codes unchanged. */
 enum { k_game_type_row_limit = 9 };
 
 // Lists the game types. Juggernaut and territories are left out when online play is required.
@@ -3769,9 +3771,9 @@ void c_game_engine_variant_category_list::initialize()
 	}
 }
 
-/* Returns true if the row represents the given game engine.
-   The default branch treats the row as Territories. Saved file types follow the row order,
-   starting at 1 instead of 0. The engines have a different order. */
+/* Returns true if the game type code stored in the row represents the given game engine.
+   The default branch treats the code as Territories. Each saved file type is one greater
+   than the corresponding game type code. The engines have a different order. */
 static __forceinline bool variant_category_is_game_engine(short row, long engine_type)
 {
 	bool result;

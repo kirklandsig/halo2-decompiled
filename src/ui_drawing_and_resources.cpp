@@ -100,9 +100,9 @@ void ui_preload_bitmap_group(long tag_index)
 	}
 }
 
-// Plays one of the menu sounds. A sound is divided into pitch ranges, and each range holds one or more recordings to
-// choose from (permutations). A sound with a pitch range for each language plays only if it has one for the
-// current language.
+// Plays one of the menu sounds. A sound is divided into pitch ranges, and each range holds one or more recordings
+// to choose from (permutations). If the sound has the language ranges flag, it plays only if a range has the
+// name of the current language.
 // Choosing a permutation here can change which one the sound takes next, even though
 // sound_play_nonspatial_with_label ignores the choice.
 // @retail 0x236299

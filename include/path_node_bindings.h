@@ -42,8 +42,8 @@ bool __fastcall path_bind_object_nodes(s_path_object_sector_table *table, long o
    collision model key selects the node. A key of NONE skips the lookup. */
 short __fastcall path_get_object_node_binding_index(long object_index, long bsp_key);
 
-/* Returns the index in g_path_node_bindings of the object node that a sector moves with, or NONE for a
-   sector that belongs to no object. */
+/* Returns the index in g_path_node_bindings of the node that a sector moves with, or NONE if no binding
+   is found. A sector can belong to an object that has no node bindings. */
 short __fastcall path_get_sector_binding_index(long sector_index);
 
 /* Converts a path point to world space and returns true if the conversion succeeds or the binding is NONE.

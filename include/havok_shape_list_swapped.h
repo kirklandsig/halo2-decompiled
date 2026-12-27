@@ -46,7 +46,10 @@ public:
 	void havok_shape_list_agent_collect_contacts_swapped(long other_body,
 		s_havok_shape_list_side const *list_body, long input, s_havok_shape_list_contact_array **hits);
 
-	/* Puts the list first, then checks its children against the other body. */
+	/* Updates the child agents when the collision filter changes.
+	   Puts the list first and checks each child against the other body.
+	   Creates agents for newly accepted children, refreshes continuing agents
+	   and replaces newly rejected agents with the shared empty agent. */
 	void havok_shape_list_agent_update_filter_swapped(s_havok_shape_list_dispatch_shape **other,
 		s_havok_shape_list_side const *list_body, s_havok_shape_list_query_input const *context);
 };

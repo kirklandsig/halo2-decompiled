@@ -525,8 +525,10 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 }
 
 /* The player rows come first, followed by player pairs and team statistics.
-   Each damage category starts with a flag byte and a second byte that the packer skips.
-   Seven counters follow these two bytes. */
+   Each damage category starts with a flag byte and a second byte of unknown purpose.
+   Seven counters follow these two bytes. The packer copies the flag and starts its
+   counter copy at the first counter. That copy runs into later categories and picks
+   up both of their leading bytes. */
 struct s_damage_category_stats_source
 {
 	byte category_flag;
