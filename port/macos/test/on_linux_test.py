@@ -49,13 +49,15 @@ int pthread_cond_timedwait_relative_np(pthread_cond_t *cond, pthread_mutex_t *mu
     "crt_externs.h": "char ***_NSGetArgv(void);\n",
     "mach-o/dyld.h": """
 #include <stdint.h>
-struct mach_header;
+struct mach_header { uint32_t filetype; };
 int _NSGetExecutablePath(char *path, uint32_t *size);
+uint32_t _dyld_image_count(void);
 const struct mach_header *_dyld_get_image_header(uint32_t number);
 intptr_t _dyld_get_image_vmaddr_slide(uint32_t number);
 """,
     "mach-o/loader.h": """
-struct mach_header_64 { uint32_t ncmds; };
+#define MH_EXECUTE 2
+struct mach_header_64 { uint32_t filetype, ncmds; };
 struct load_command { uint32_t cmd, cmdsize; };
 struct segment_command_64 { uint32_t cmd, cmdsize; char segname[16]; uint64_t vmaddr, vmsize; };
 #define LC_SEGMENT_64 0x19
@@ -122,7 +124,7 @@ CALLS = r"""
 #include "mach/mach_time.h"
 #include "sys/event.h"
 #include "sys/syscall.h"
-static struct mach_header_64 no_segments;
+static struct mach_header_64 no_segments = { MH_EXECUTE, 0 };
 static char *no_words[1], **words = no_words;
 char ***_NSGetArgv(void) { return &words; }
 int _NSGetExecutablePath(char *path, uint32_t *size)
@@ -131,6 +133,7 @@ int _NSGetExecutablePath(char *path, uint32_t *size)
     path[length < 0 ? 0 : length] = 0;
     return length < 0;
 }
+uint32_t _dyld_image_count(void) { return 1; }
 const struct mach_header *_dyld_get_image_header(uint32_t number) { return (void *)&no_segments; }
 intptr_t _dyld_get_image_vmaddr_slide(uint32_t number) { return 0; }
 mach_port_t mach_task_self(void) { return 0; }
