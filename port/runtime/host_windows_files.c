@@ -388,7 +388,7 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 	/* read behind the room, so the longer form is built from the buffer's
 	   start: what is written never passes what is still to be read */
 	unsigned short *name = wide + PORT_NAME_LEAD;
-	int length, from, i, separators = 0, special, network;
+	int length, from, i, special, network;
 	length = size > PORT_NAME_LEAD ? MultiByteToWideChar(0 /* the process's code page */, 0, path, -1, name,
 		size - PORT_NAME_LEAD) : 0;
 	if (length <= 0)
@@ -397,9 +397,9 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 		return -1;
 	}
 	length--;
-	for (i = 0; i < length; i++)
-		separators += port_separator(name[i]);
-	if (separators && !port_separator(name[0]) && name[1] != ':' &&
+	for (i = 0; i < length && !port_separator(name[i]); i++)
+		;
+	if (i < length && !port_separator(name[0]) && name[1] != ':' &&
 		port_name_from_here(name, &length, size - PORT_NAME_LEAD) != 0)
 	{
 		errno = ENAMETOOLONG;
@@ -1175,7 +1175,7 @@ int port_host_statvfs(const char *path, struct statvfs *status)
 struct port_host_directory
 {
 	intptr_t search; /* -1: an empty folder for which we supply "." and ".." */
-	int first; /* the first name is in data still; for an empty drive, the names left */
+	int pending_entries; /* one buffered name or the remaining entries for an empty drive */
 	struct port_finddata64 data;
 	struct dirent entry;
 };
@@ -1204,10 +1204,11 @@ static __attribute__((noinline)) intptr_t port_search_first(const char *pattern,
 
 DIR *port_host_opendir(const char *path)
 {
-	char pattern[1024 + 4];
+	enum { PATH_CAPACITY = 1024, PATTERN_ALLOWANCE = 4 };
+	char pattern[PATH_CAPACITY + PATTERN_ALLOWANCE];
 	size_t length = strlen(path);
 	DIR *directory;
-	if (length + 3 > sizeof(pattern))
+	if (length + sizeof("/*") > sizeof(pattern))
 	{
 		errno = ENAMETOOLONG;
 		return NULL;
@@ -1224,7 +1225,7 @@ DIR *port_host_opendir(const char *path)
 		return NULL;
 	}
 	directory->search = port_search_first(pattern, &directory->data);
-	directory->first = 1;
+	directory->pending_entries = 1;
 	if (directory->search == -1)
 	{
 		/* a drive's own folder has no "." and "..", so an empty one (a new
@@ -1238,7 +1239,7 @@ DIR *port_host_opendir(const char *path)
 			errno = e;
 			return NULL;
 		}
-		directory->first = 2;
+		directory->pending_entries = 2;
 	}
 	return directory;
 }
@@ -1251,12 +1252,12 @@ struct dirent *port_host_readdir(DIR *directory)
 {
 	if (directory->search == -1)
 	{
-		if (!directory->first)
+		if (!directory->pending_entries)
 			return NULL;
-		strcpy(directory->entry.d_name, directory->first-- == 2 ? "." : "..");
+		strcpy(directory->entry.d_name, directory->pending_entries-- == 2 ? "." : "..");
 		return &directory->entry;
 	}
-	if (!directory->first)
+	if (!directory->pending_entries)
 	{
 		int e = errno;
 		if (_wfindnext64(directory->search, &directory->data) != 0)
@@ -1266,7 +1267,7 @@ struct dirent *port_host_readdir(DIR *directory)
 			return NULL;
 		}
 	}
-	directory->first = 0;
+	directory->pending_entries = 0;
 	if (!WideCharToMultiByte(0 /* the process's code page */, 0, directory->data.name, -1, directory->entry.d_name,
 		sizeof(directory->entry.d_name), NULL, NULL))
 		directory->entry.d_name[0] = 0;

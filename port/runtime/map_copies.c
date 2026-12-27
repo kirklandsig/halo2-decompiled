@@ -189,13 +189,15 @@ static int port_length_costs(int descriptor, off_t size)
 	(void)size;
 	return port_host_disk_fills_room(descriptor) || !port_copies_fit();
 #else
+	enum { BYTES_PER_STAT_BLOCK = 512 };
 	struct stat before, after;
 	int fills;
 	if (fstat(descriptor, &before) != 0)
 		return 0;
 	if (ftruncate(descriptor, size + PORT_ROOM_TRIAL) != 0)
 		return errno == ENOSPC; /* a length alone never needs room elsewhere */
-	fills = fstat(descriptor, &after) == 0 && (int64_t)(after.st_blocks - before.st_blocks) * 512 >= PORT_ROOM_TRIAL / 2;
+	fills = fstat(descriptor, &after) == 0 &&
+		(int64_t)(after.st_blocks - before.st_blocks) * BYTES_PER_STAT_BLOCK >= PORT_ROOM_TRIAL / 2;
 	return ftruncate(descriptor, size) == 0 && fills;
 #endif
 }

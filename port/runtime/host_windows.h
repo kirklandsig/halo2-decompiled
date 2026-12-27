@@ -250,7 +250,8 @@ char *port_host_from_utf8(const char *text);
 /* open always in binary mode; the file may be deleted, or another put at
    its name, while it is open, as on Linux; an open that fails makes no
    file and empties none. A file opened with O_TRUNC can be written to,
-   O_RDONLY or not. The mode given for a new file is ignored */
+   O_RDONLY or not. The mode given for a new file is ignored.
+   The save tests wrap this call with the same three arguments on both systems. */
 int port_host_open(const char *path, int flags, int mode);
 int __cdecl _close(int handle);
 int __cdecl _read(int handle, void *data, unsigned int size);
@@ -666,8 +667,8 @@ double __cdecl fmod(double x, double y);
 double __cdecl ldexp(double x, int power);
 
 /* C99's that msvcrt.dll does not export on 32-bit Windows, built here on
-   the ones above and on the compiler: the float forms go through double
-   (exact for floor, ceil, fabs and sqrt; within float's last digit for
+   the ones above and on the compiler: most float forms go through double
+   (exact for floor, ceil, fmax and sqrt; within float's last digit for
    the others), lrint rounds in the current rounding mode (to nearest,
    ties to even, unless changed) with SSE2's conversion, and fmin and
    fmax give the other value when one is NaN */
@@ -701,7 +702,7 @@ static inline double port_host_log2(double x) { return log(x) * 1.44269504088896
 static inline float port_host_log2f(float x) { return (float)port_host_log2(x); }
 static inline double port_host_fmin(double x, double y) { return x != x ? y : y != y ? x : x < y ? x : y; }
 static inline double port_host_fmax(double x, double y) { return x != x ? y : y != y ? x : x > y ? x : y; }
-static inline float port_host_fmaxf(float x, float y) { return x != x ? y : y != y ? x : x > y ? x : y; }
+static inline float port_host_fmaxf(float x, float y) { return (float)port_host_fmax(x, y); }
 long port_host_lrint(double x);
 long port_host_lrintf(float x);
 #define floorf port_host_floorf

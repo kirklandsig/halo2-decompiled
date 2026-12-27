@@ -28,8 +28,6 @@ enum { HOST_READ_WRITE = 2, HOST_NONBLOCK = 04000, HOST_BYTES_WAITING = 0x541b /
 	PAST_THE_PIPE = 0x18000 /* more than any of them */ };
 #endif
 
-/* Values the game does not name in the platform headers. */
-enum { FROM_THE_POSITION = 1 /* SetFilePointer's method */ };
 #define INVALID_ATTRIBUTES 0xFFFFFFFF /* GetFileAttributesA failed */
 
 static char g_root[512];
@@ -44,15 +42,22 @@ static const char *host(const char *relative)
 	return path;
 }
 
-static HANDLE create(const char *path, DWORD access_mode, DWORD disposition)
-{
-	return CreateFileA(path, access_mode, 0, NULL, disposition, FILE_ATTRIBUTE_NORMAL, NULL);
-}
-
 static HANDLE start(unsigned long(__stdcall *routine)(void *), void *parameter)
 {
 	return CreateThread(NULL, 0x4000, routine, parameter, 0, NULL);
 }
+
+/* Wait for each worker to finish before closing its handle. */
+static void wait_and_close_threads(const HANDLE *threads, int count)
+{
+	for (int i = 0; i < count; i++)
+	{
+		WaitForSingleObject(threads[i], INFINITE);
+		CloseHandle(threads[i]);
+	}
+}
+
+enum { WAIT_LIMIT_MS = 20000 };
 
 /* waits, a millisecond at a time, for a flag another thread sets; whether
    it came within the time */
@@ -88,7 +93,7 @@ struct pipe_call
 static pipe_call make_pipe_call(bool writing, DWORD size)
 {
 	pipe_call call = {};
-	call.file = create("z:\\flight\\pipe", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
+	call.file = test_open("z:\\flight\\pipe", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
 	call.writing = writing;
 	call.size = size;
 	return call;
@@ -108,8 +113,9 @@ static unsigned long __stdcall pipe_thread(void *parameter)
 /* whether the pipe holds the wanted number of bytes before time is up */
 static bool pipe_holds(int descriptor, int wanted)
 {
+	enum { PIPE_POLL_ATTEMPTS = 20000 };
 	int waiting = -1;
-	for (long i = 0; i < 20000 && waiting != wanted; i++)
+	for (long i = 0; i < PIPE_POLL_ATTEMPTS && waiting != wanted; i++)
 	{
 		if (i)
 			Sleep(1);
@@ -132,21 +138,21 @@ static void a_read_in_flight(int descriptor)
 	pipe_holds(descriptor, 0); /* the call has the first four and waits for more */
 	TEST_CHECK("CloseHandle", "closes a file a read is under way on", CloseHandle(call.file) != 0);
 	TEST_CHECK("ReadFile", "a new call on the closed file fails at once", !ReadFile(call.file, g_bytes, 1, &count, NULL) && count == 0);
-	other = create("z:\\flight\\other.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
+	other = test_open("z:\\flight\\other.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	WriteFile(other, "XXXXXXXX", 8, &count, NULL);
 	SetFilePointer(other, 0, NULL, FILE_BEGIN);
 	write(descriptor, "ef", 2);
 	pipe_holds(descriptor, 0); /* taken: the call goes on to the last two */
 	Sleep(SETTLE);
 	write(descriptor, "gh", 2);
-	came(&call.done, 20000);
+	came(&call.done, WAIT_LIMIT_MS);
 	bool same = call.done && call.result && call.count == 8;
 	for (long i = 0; i < 8; i++)
 		same = same && g_back[i] == "abcdefgh"[i];
 	TEST_CHECK("ReadFile", "a read under way when its file is closed ends with its own file's bytes", same);
-	TEST_CHECK("ReadFile", "and leaves the position of a file opened meanwhile alone", SetFilePointer(other, 0, NULL, FROM_THE_POSITION) == 0);
+	TEST_CHECK("ReadFile", "and leaves the position of a file opened meanwhile alone", SetFilePointer(other, 0, NULL, FROM_CURRENT_POSITION) == 0);
 	CloseHandle(other);
-	WaitForSingleObject(thread, 20000);
+	WaitForSingleObject(thread, WAIT_LIMIT_MS);
 	CloseHandle(thread);
 }
 
@@ -160,10 +166,10 @@ static void a_write_in_flight(int descriptor)
 	thread = start(pipe_thread, &call);
 	pipe_holds(descriptor, fcntl(descriptor, HOST_PIPE_SIZE)); /* the pipe is full: the call waits for room */
 	CloseHandle(call.file);
-	other = create("z:\\flight\\other.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
+	other = test_open("z:\\flight\\other.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	long got = 0;
 	DWORD begin = GetTickCount();
-	while (got < PAST_THE_PIPE && GetTickCount() - begin < 20000)
+	while (got < PAST_THE_PIPE && GetTickCount() - begin < WAIT_LIMIT_MS)
 	{
 		int n = read(descriptor, g_back + got, PAST_THE_PIPE - got);
 		if (n > 0)
@@ -173,14 +179,14 @@ static void a_write_in_flight(int descriptor)
 		else
 			Sleep(1);
 	}
-	came(&call.done, 20000);
+	came(&call.done, WAIT_LIMIT_MS);
 	bool same = call.done && call.result && call.count == PAST_THE_PIPE && got == PAST_THE_PIPE;
 	for (long i = 0; i < got; i++)
 		same = same && g_back[i] == g_bytes[i];
 	TEST_CHECK("WriteFile", "a write under way when its file is closed goes to its own file whole", same);
 	TEST_CHECK("WriteFile", "and writes nothing into a file opened meanwhile", GetFileSize(other, NULL) == 0);
 	CloseHandle(other);
-	WaitForSingleObject(thread, 20000);
+	WaitForSingleObject(thread, WAIT_LIMIT_MS);
 	CloseHandle(thread);
 }
 
@@ -221,9 +227,9 @@ static unsigned long __stdcall closing_thread(void *parameter)
 static void stale_handles()
 {
 	DWORD count;
-	HANDLE first = create("z:\\first.bin", GENERIC_WRITE, CREATE_ALWAYS);
+	HANDLE first = test_open("z:\\first.bin", GENERIC_WRITE, CREATE_ALWAYS);
 	CloseHandle(first);
-	HANDLE second = create("z:\\second.bin", GENERIC_WRITE, CREATE_ALWAYS);
+	HANDLE second = test_open("z:\\second.bin", GENERIC_WRITE, CREATE_ALWAYS);
 	TEST_CHECK("CloseHandle", "a second close of a closed file fails, a new file open since", !CloseHandle(first));
 	TEST_CHECK("CloseHandle", "and leaves the new file open", WriteFile(second, g_bytes, 4, &count, NULL) && count == 4);
 	CloseHandle(second);
@@ -303,7 +309,7 @@ static HANDLE start_wait(wait_call *call, HANDLE object, DWORD milliseconds)
 	call->error = 0;
 	call->started = call->done = 0;
 	HANDLE thread = start(waiting_thread, call);
-	came(&call->started, 20000);
+	came(&call->started, WAIT_LIMIT_MS);
 	Sleep(SETTLE);
 	return thread;
 }
@@ -313,7 +319,7 @@ static volatile long g_release;
 static unsigned long __stdcall held_thread(void *parameter)
 {
 	(void)parameter;
-	came(&g_release, 20000);
+	came(&g_release, WAIT_LIMIT_MS);
 	return 0;
 }
 
@@ -326,8 +332,8 @@ static bool closed_under_wait(HANDLE object, DWORD *close_time)
 	DWORD begin = GetTickCount();
 	bool closed = CloseHandle(object) != 0;
 	*close_time = GetTickCount() - begin;
-	bool ended = came(&call.done, 20000);
-	WaitForSingleObject(waiter, 20000);
+	bool ended = came(&call.done, WAIT_LIMIT_MS);
+	WaitForSingleObject(waiter, WAIT_LIMIT_MS);
 	CloseHandle(waiter);
 	return closed && ended && call.waited >= 1990 && call.error == 0;
 }
@@ -355,23 +361,24 @@ static void closed_under_waits()
 	close_time = GetTickCount() - begin;
 	bool waiting = !call.done;
 	g_release = 1;
-	bool ended = came(&call.done, 20000);
+	bool ended = came(&call.done, WAIT_LIMIT_MS);
 	TEST_CHECK("CloseHandle", "a running thread's handle another thread waits on closes at once", closed && close_time < 1000);
 	TEST_CHECK("WaitForSingleObject", "a wait on a thread whose handle is closed meanwhile ends with the thread",
 		waiting && ended && call.error == 0);
-	WaitForSingleObject(waiter, 20000);
+	WaitForSingleObject(waiter, WAIT_LIMIT_MS);
 	CloseHandle(waiter);
 }
 
 /* ---- waits ---- */
 
 static HANDLE g_items;
-static volatile long g_taken[4];
+enum { TAKERS = 4, TAKES_PER_THREAD = 5000, TOTAL_TAKES = TAKERS * TAKES_PER_THREAD };
+static volatile long g_taken[TAKERS];
 
 static unsigned long __stdcall taking_thread(void *parameter)
 {
 	long self = (long)parameter;
-	for (long i = 0; i < 5000; i++)
+	for (long i = 0; i < TAKES_PER_THREAD; i++)
 	{
 		WaitForSingleObject(g_items, INFINITE);
 		g_taken[self] = g_taken[self] + 1;
@@ -408,7 +415,7 @@ static void waits_on_a_semaphore()
 	begin = GetTickCount();
 	WaitForSingleObject(semaphore, 120);
 	DWORD waited = GetTickCount() - begin;
-	TEST_CHECK("WaitForSingleObject", "a wait of 120 ms on an empty semaphore ends after them", waited >= 119 && waited < 20000);
+	TEST_CHECK("WaitForSingleObject", "a wait of 120 ms on an empty semaphore ends after them", waited >= 119 && waited < WAIT_LIMIT_MS);
 	CloseHandle(semaphore);
 }
 
@@ -425,7 +432,7 @@ static void waits_on_a_mutex()
 	Sleep(SETTLE);
 	bool still = !call.done;
 	ReleaseMutex(mutex);
-	TEST_CHECK("ReleaseMutex", "a mutex taken twice is free after the second release", still && came(&call.done, 20000));
+	TEST_CHECK("ReleaseMutex", "a mutex taken twice is free after the second release", still && came(&call.done, WAIT_LIMIT_MS));
 	WaitForSingleObject(waiter, INFINITE);
 	CloseHandle(waiter);
 	CloseHandle(mutex);
@@ -434,29 +441,25 @@ static void waits_on_a_mutex()
 /* no release is lost and none counts twice: four threads take 20000 */
 static void many_releases()
 {
-	g_items = CreateSemaphoreA(NULL, 0, 20000, NULL);
-	HANDLE takers[4];
-	for (long i = 0; i < 4; i++)
+	g_items = CreateSemaphoreA(NULL, 0, TOTAL_TAKES, NULL);
+	HANDLE takers[TAKERS];
+	for (long i = 0; i < TAKERS; i++)
 		takers[i] = start(taking_thread, (void *)i);
-	for (long i = 0; i < 20000;)
+	for (long i = 0; i < TOTAL_TAKES;)
 	{
 		long n = 1 + i % 7;
-		if (n > 20000 - i)
-			n = 20000 - i;
+		if (n > TOTAL_TAKES - i)
+			n = TOTAL_TAKES - i;
 		ReleaseSemaphore(g_items, n, NULL);
 		i += n;
 		if (i % 64 < 7)
 			SwitchToThread();
 	}
-	for (long i = 0; i < 4; i++)
-	{
-		WaitForSingleObject(takers[i], INFINITE);
-		CloseHandle(takers[i]);
-	}
+	wait_and_close_threads(takers, TAKERS);
 	LONG previous = -1;
 	ReleaseSemaphore(g_items, 1, &previous);
 	TEST_CHECK("ReleaseSemaphore", "wakes a waiting thread for each count (four threads, 20000 counts)",
-		g_taken[0] + g_taken[1] + g_taken[2] + g_taken[3] == 20000 && previous == 0);
+		g_taken[0] + g_taken[1] + g_taken[2] + g_taken[3] == TOTAL_TAKES && previous == 0);
 	CloseHandle(g_items);
 }
 
@@ -469,7 +472,7 @@ static void a_threads_end()
 	WaitForSingleObject(thread, 0);
 	WaitForSingleObject(thread, 60);
 	DWORD waited = GetTickCount() - begin;
-	TEST_CHECK("WaitForSingleObject", "a wait of 60 ms on a running thread ends after them", waited >= 59 && waited < 20000);
+	TEST_CHECK("WaitForSingleObject", "a wait of 60 ms on a running thread ends after them", waited >= 59 && waited < WAIT_LIMIT_MS);
 	static wait_call calls[3];
 	HANDLE waiters[3];
 	for (long i = 0; i < 3; i++)
@@ -478,7 +481,7 @@ static void a_threads_end()
 	g_release = 1;
 	for (long i = 0; i < 3; i++)
 	{
-		all = came(&calls[i].done, 20000) && all;
+		all = came(&calls[i].done, WAIT_LIMIT_MS) && all;
 		WaitForSingleObject(waiters[i], INFINITE);
 		CloseHandle(waiters[i]);
 	}
@@ -523,10 +526,11 @@ static bool bytes_are(const char *bytes, long count, char value)
    setting its length without writing to it. Returns -1 on failure. */
 static long room_of_length(long length)
 {
+	enum { BYTES_PER_STAT_BLOCK = 512 };
 	long status[32]; /* the host's struct: its count of 512-byte blocks at +0x38, on ARM at +0x40 */
-	HANDLE file = create("z:\\length.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
+	HANDLE file = test_open("z:\\length.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	bool set = SetFilePointer(file, length, NULL, FILE_BEGIN) == (DWORD)length && SetEndOfFile(file) && GetFileSize(file, NULL) == (DWORD)length;
-	long room = set && stat64(host("z/length.bin"), status) == 0 ? status[ROOM_WORD] * 512 : -1;
+	long room = set && stat64(host("z/length.bin"), status) == 0 ? status[ROOM_WORD] * BYTES_PER_STAT_BLOCK : -1;
 	CloseHandle(file);
 	DeleteFileA("z:\\length.bin");
 	return room;
@@ -571,7 +575,7 @@ static void past_a_files_end(HANDLE file)
 	bool end = ReadFile(file, g_back, 32, &count, NULL) && count == 5 && bytes_are(g_back + 5, 27, 'k');
 	TEST_CHECK("ReadFile", "across the end: the bytes there are, the buffer's rest as it was", end);
 	end = SetFilePointer(file, 0x5000, NULL, FILE_BEGIN) == 0x5000 && ReadFile(file, g_back, 32, &count, NULL) && count == 0 &&
-		GetFileSize(file, NULL) == 0x3000 && SetFilePointer(file, 0, NULL, FROM_THE_POSITION) == 0x5000;
+		GetFileSize(file, NULL) == 0x3000 && SetFilePointer(file, 0, NULL, FROM_CURRENT_POSITION) == 0x5000;
 	TEST_CHECK("SetFilePointer", "past the end: a read there gives 0, the size and the position stay", end);
 	end = WriteFile(file, g_bytes, 3, &count, NULL) && count == 3 && GetFileSize(file, NULL) == 0x5003 &&
 		SetFilePointer(file, 0x3000, NULL, FILE_BEGIN) == 0x3000 && ReadFile(file, g_back, 0x2000, &count, NULL) &&
@@ -594,8 +598,8 @@ static void past_a_files_end(HANDLE file)
 	TEST_CHECK("SetFilePointer", "a method it does not know fails, with an error", end);
 	SetFilePointer(file, 100, NULL, FILE_BEGIN);
 	LONG high = -1;
-	end = SetFilePointer(file, -200, &high, FROM_THE_POSITION) == INVALID_SET_FILE_POINTER && GetLastError() != 0 &&
-		SetFilePointer(file, 0, NULL, FROM_THE_POSITION) == 100;
+	end = SetFilePointer(file, -200, &high, FROM_CURRENT_POSITION) == INVALID_SET_FILE_POINTER && GetLastError() != 0 &&
+		SetFilePointer(file, 0, NULL, FROM_CURRENT_POSITION) == 100;
 	TEST_CHECK("SetFilePointer", "a move before the start fails and moves nothing", end);
 }
 
@@ -605,13 +609,13 @@ static void past_a_files_end(HANDLE file)
    and a closed handle cannot give the file size. */
 static void the_wrong_way()
 {
-	HANDLE file = create("z:\\edges.bin", GENERIC_WRITE, OPEN_EXISTING);
+	HANDLE file = test_open("z:\\edges.bin", GENERIC_WRITE, OPEN_EXISTING);
 	SetLastError(0);
 	DWORD count = 77;
 	TEST_CHECK("ReadFile", "of a file open for writing alone fails with 0 and an error",
 		!ReadFile(file, g_back, 4, &count, NULL) && count == 0 && GetLastError() != 0);
 	CloseHandle(file);
-	file = create("z:\\edges.bin", GENERIC_READ, OPEN_EXISTING);
+	file = test_open("z:\\edges.bin", GENERIC_READ, OPEN_EXISTING);
 	SetLastError(0);
 	count = 77;
 	TEST_CHECK("WriteFile", "to a file open for reading alone fails with 0 and an error",
@@ -630,20 +634,20 @@ static void the_wrong_way()
    empties an existing file but cannot create one. */
 static void opened_again()
 {
-	HANDLE file = create("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);
+	HANDLE file = test_open("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);
 	TEST_CHECK("CreateFileA", "OPEN_ALWAYS keeps a file's bytes", GetFileSize(file, NULL) == 0x9000);
 	CloseHandle(file);
-	file = create("z:\\edges.bin", GENERIC_WRITE, TRUNCATE_EXISTING);
+	file = test_open("z:\\edges.bin", GENERIC_WRITE, TRUNCATE_EXISTING);
 	TEST_CHECK("CreateFileA", "TRUNCATE_EXISTING empties it", file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 0);
 	CloseHandle(file);
 	DeleteFileA("z:\\edges.bin");
 	TEST_CHECK("CreateFileA", "TRUNCATE_EXISTING makes no file",
-		create("z:\\edges.bin", GENERIC_WRITE, TRUNCATE_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
+		test_open("z:\\edges.bin", GENERIC_WRITE, TRUNCATE_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
 }
 
 static void positions()
 {
-	HANDLE file = create("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
+	HANDLE file = test_open("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	pieces_of_a_file(file);
 	past_a_files_end(file);
 	CloseHandle(file);
@@ -673,7 +677,7 @@ static long count_found(const char *pattern)
 
 static bool make(const char *path)
 {
-	HANDLE file = create(path, GENERIC_WRITE, CREATE_ALWAYS);
+	HANDLE file = test_open(path, GENERIC_WRITE, CREATE_ALWAYS);
 	return file != INVALID_HANDLE_VALUE && CloseHandle(file);
 }
 
@@ -715,7 +719,7 @@ static void names()
 	TEST_CHECK("GetFileAttributesExA", "an empty name fails", !GetFileAttributesExA("", GetFileExInfoStandard, &data));
 	SetLastError(0);
 	TEST_CHECK("CreateFileA", "an empty name is a path not found",
-		create("", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
+		test_open("", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("RemoveDirectoryA", "an empty name removes nothing",
 		!RemoveDirectoryA("") && GetFileAttributesA("d:\\") != INVALID_ATTRIBUTES);
 
@@ -766,7 +770,7 @@ static void names()
 		path[at + 300] = 0;
 		SetLastError(0);
 		TEST_CHECK("CreateFileA", "a name no host folder can hold fails as a bad name",
-			create(path, GENERIC_WRITE, CREATE_ALWAYS) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_INVALID_NAME);
+			test_open(path, GENERIC_WRITE, CREATE_ALWAYS) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_INVALID_NAME);
 		for (unsigned long i = at; i < 1900; i++)
 			path[i] = i % 100 ? 'n' : '\\';
 		path[1900] = 0;
@@ -778,7 +782,7 @@ static void names()
 	/* a name below a file */
 	SetLastError(0);
 	TEST_CHECK("CreateFileA", "a name below a file is a path not found",
-		create("z:\\kept.bin\\x.bin", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
+		test_open("z:\\kept.bin\\x.bin", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("DeleteFileA", "leaves a folder alone", !DeleteFileA("z:\\Names") && GetLastError() == ERROR_ACCESS_DENIED);
 	TEST_CHECK("RemoveDirectoryA", "leaves a file alone",
 		!RemoveDirectoryA("z:\\kept.bin") && GetFileAttributesA("z:\\kept.bin") != INVALID_ATTRIBUTES);
@@ -807,11 +811,7 @@ static void clocks()
 	HANDLE threads[4];
 	for (long i = 0; i < 4; i++)
 		threads[i] = start(clock_thread, NULL);
-	for (long i = 0; i < 4; i++)
-	{
-		WaitForSingleObject(threads[i], INFINITE);
-		CloseHandle(threads[i]);
-	}
+	wait_and_close_threads(threads, 4);
 	TEST_CHECK("GetTickCount", "never moves back in any of four threads", g_clock_faults == 0);
 
 	/* file times: the parts of a known time, and the local time
@@ -913,11 +913,7 @@ static void memory()
 	HANDLE threads[4];
 	for (long i = 0; i < 4; i++)
 		threads[i] = start(memory_thread, (void *)(i + 1));
-	for (long i = 0; i < 4; i++)
-	{
-		WaitForSingleObject(threads[i], INFINITE);
-		CloseHandle(threads[i]);
-	}
+	wait_and_close_threads(threads, 4);
 	TEST_CHECK("VirtualAlloc", "four threads at once are given no address twice", g_memory_faults == 0);
 }
 

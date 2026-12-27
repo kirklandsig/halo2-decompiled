@@ -20,7 +20,11 @@ FILES = {
     "none": "there is no patch.lvl and no patch_v3.lvl in it",
     "later": "patch_v3.lvl has %d bytes (%d records and %d bytes), patch.lvl has 185340 and is passed over",
     "later alone": "patch_v3.lvl has 556020 bytes (3 records and 0 bytes), there is no patch.lvl"}
+# Byte offsets in the patch record and map header (map_pack_records.c).
 RECORD = 185340
+PATCH_SUM, PATCH_KIND, PATCH_MAP_PATH, PATCH_MAP_ID = 0x4, 0x8, 0xc, 0x10c
+MAP_VERSION, MAP_LENGTH, MAP_BUILD, MAP_NEEDS, MAP_FOOTER = 0x4, 0x8, 0x120, 0x174, 0x7fc
+SHARED_MAP = 1  # second in the header's list of shared files
 FACTS = "Its file has 4096 bytes, version 8, this game's build, goes with the shared files here."
 LISTED, NO_MATCH = " The menu lists it.", " The menu lists it. No match on it can begin."
 HIDDEN = " The menu hides it until the player has reached the campaign's last level."
@@ -209,15 +213,18 @@ def make_pack_folder(program, root, mode, prefix=""):
 def make_look_pack(folder):
     """the pack of such a run: a patch.lvl with one record, and its map"""
     record = bytearray(RECORD)
-    struct.pack_into("<III", record, 0, 2, 0, 1)        # its type, its sum, its kind
-    record[0xc:0x11] = b"a_map"
-    struct.pack_into("<I", record, 0x10c, 70001)        # the map's number
-    struct.pack_into("<I", record, 4, binascii.crc32(record) ^ 0xffffffff)
+    struct.pack_into("<I", record, 0, 2)  # file type
+    struct.pack_into("<I", record, PATCH_KIND, 1)
+    struct.pack_into("5s", record, PATCH_MAP_PATH, b"a_map")
+    struct.pack_into("<I", record, PATCH_MAP_ID, 70001)
+    struct.pack_into("<I", record, PATCH_SUM, binascii.crc32(record) ^ 0xffffffff)
     made = bytearray(4096)
-    struct.pack_into("<4sII", made, 0, b"daeh", 8, len(made))
-    made[0x120:0x12e] = b"02.09.27.09809"
-    made[0x175] = 1                                     # it needs a shared.map, and the time that was made is 0
-    made[0x7fc:0x800] = b"toof"
+    struct.pack_into("4s", made, 0, b"daeh")
+    struct.pack_into("<I", made, MAP_VERSION, 8)
+    struct.pack_into("<I", made, MAP_LENGTH, len(made))
+    struct.pack_into("14s", made, MAP_BUILD, b"02.09.27.09809")
+    made[MAP_NEEDS + SHARED_MAP] = 1  # requires shared.map with timestamp zero
+    struct.pack_into("4s", made, MAP_FOOTER, b"toof")
     folder.mkdir(parents=True)
     (folder / "patch.lvl").write_bytes(record)
     (folder / "a_map.map").write_bytes(made)
@@ -236,8 +243,8 @@ def many_pack_lines(lines):
 def pack_line_checks(output, errors, mode):
     """the log's lines about the map packs: every fault in the player's words, every fact on each pack, once, and as many as
     there is room for"""
-    said = [line.partition("port runtime: map packs: ")[2] for line in errors.replace("\r", "").splitlines()
-            if line.startswith("port runtime: map packs: ")]
+    prefix = "port runtime: map packs: "
+    said = [line[len(prefix):] for line in errors.replace("\r", "").splitlines() if line.startswith(prefix)]
     # a folder's name is the end of its line: the test's own root stands in front of what is known of it
     said = [re.sub(r"( The folder: ).*[/\\]([dt])[/\\]content(?=[/\\]|$)", r"\1{root}/\2/content", line) for line in said]
     said = [line.replace("\\", "/") if " The folder: " in line else line for line in said]

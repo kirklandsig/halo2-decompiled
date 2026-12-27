@@ -39,10 +39,6 @@ struct joypad_button
 
 static bool joypad_buttons(HANDLE pad, int id, const joypad_button *buttons, int count)
 {
-	static const unsigned short directions[] = {
-		FAKE_UP, FAKE_UP | FAKE_RIGHT, FAKE_RIGHT, FAKE_RIGHT | FAKE_DOWN,
-		FAKE_DOWN, FAKE_DOWN | FAKE_LEFT, FAKE_LEFT, FAKE_LEFT | FAKE_UP
-	};
 	bool right = true;
 	for (int i = 0; i < count; i++)
 	{
@@ -57,7 +53,7 @@ static bool joypad_buttons(HANDLE pad, int id, const joypad_button *buttons, int
 	{
 		const unsigned long angle = i * JOY_ANGLE_STEP;
 		g_joypads[id].direction = angle;
-		if (sample_and_read(pad) && buttons_are(directions[i], -1, 0))
+		if (sample_and_read(pad) && buttons_are(direction_masks[i], -1, 0))
 			continue;
 		printf("NOTE wrong for the direction %lu: digital %04x\n", angle, g_state.Gamepad.wButtons);
 		right = false;
@@ -155,6 +151,20 @@ static HANDLE check_switch_comes(const long *anew)
 	return pad;
 }
 
+/* Pull each trigger alone and check its analog button. Always release
+   both axes, even when an earlier check ruled out further reads. */
+static bool joypad_triggers(HANDLE pad, int id, int left_axis, int right_axis, bool good)
+{
+	fake_joypad &one = g_joypads[id];
+	one.axis[left_axis] = 65535;
+	good = good && sample_and_read(pad) && buttons_are(0, 6, 0xff);
+	one.axis[left_axis] = 0;
+	one.axis[right_axis] = 65535;
+	good = good && sample_and_read(pad) && buttons_are(0, 7, 0xff);
+	one.axis[right_axis] = 0;
+	return good;
+}
+
 /* The DualSense is pulled out and put back under another number, with its last
    three axes in another order: at rest it shows which of them is the stick.
    Gives the game's handle */
@@ -172,12 +182,7 @@ static HANDLE check_dualsense_returns()
 	TEST_CHECK("XGetDeviceChanges", "put back, it has its port again under another number", changes_are(1, 0));
 	HANDLE pad = open_port(0);
 	bool order = pad != NULL && joypad_sticks(pad, 11, sticks);
-	one.axis[3] = 65535;
-	order = order && sample_and_read(pad) && buttons_are(0, 6, 0xff);
-	one.axis[3] = 0;
-	one.axis[4] = 65535;
-	order = order && sample_and_read(pad) && buttons_are(0, 7, 0xff);
-	one.axis[4] = 0;
+	order = joypad_triggers(pad, 11, 3, 4, order);
 	TEST_CHECK("XInputGetState", "and its stick and triggers are right with the calls' last axes in another order", order);
 	return pad;
 }
@@ -278,12 +283,7 @@ static int run_with_forms(const char *, void *library)
 	TEST_CHECK("XInputGetState", "each of its buttons is where that pad's is",
 		pad != NULL && joypad_buttons(pad, 3, playstation_buttons, PLAYSTATION_BUTTON_COUNT));
 	TEST_CHECK("XInputGetState", "and its sticks", joypad_sticks(pad, 3, straight_axes));
-	g_joypads[3].axis[4] = 65535;
-	bool pulls = sample_and_read(pad) && buttons_are(0, 6, 0xff);
-	g_joypads[3].axis[4] = 0;
-	g_joypads[3].axis[5] = 65535;
-	pulls = pulls && sample_and_read(pad) && buttons_are(0, 7, 0xff);
-	g_joypads[3].axis[5] = 0;
+	const bool pulls = joypad_triggers(pad, 3, 4, 5, true);
 	TEST_CHECK("XInputGetState", "and its triggers", pulls && sample_and_read(pad) && buttons_are(0, -1, 0));
 	g_joypads[6].axis[4] = 0;
 	TEST_CHECK("XGetDeviceChanges", "the other one is in the next port once its trigger is let go", changes_are(2, 0));
@@ -383,6 +383,7 @@ static void press_twins(unsigned short button, unsigned long joypad_button)
    two threads, the reader and the search, have the test's clock. */
 static int run_with_twins(const char *, void *library)
 {
+	enum { DUALSENSE_CROSS = 1 << 1, DUALSENSE_CIRCLE = 1 << 2 };
 	if (!joypads_there(library))
 		return 1;
 	test_clock_take(2);
@@ -393,7 +394,7 @@ static int run_with_twins(const char *, void *library)
 	TEST_CHECK("XGetDeviceChanges", "one pad that Windows shows twice is in one port", just_these_come(1, 2500));
 	HANDLE pad = open_port(0);
 	for (int i = 0; i < 4; i++)
-		press_twins(FAKE_A, 2);
+		press_twins(FAKE_A, DUALSENSE_CROSS);
 	TEST_CHECK("XGetDeviceChanges", "its presses, which come from both, bring no second player", nothing_changes(200));
 	set_buttons(1, FAKE_B);
 	TEST_CHECK("XInputGetState", "the game reads it as the library gives it", pad != NULL && sample_and_read(pad) && buttons_are(0, 1, 0xff));
@@ -403,7 +404,7 @@ static int run_with_twins(const char *, void *library)
 	TEST_CHECK("XGetDeviceChanges", "when the program that shows it twice ends, the pad itself is in the port", changes_are(1, 1));
 	XInputClose(pad);
 	pad = open_port(0);
-	g_joypads[3].buttons = 4;
+	g_joypads[3].buttons = DUALSENSE_CIRCLE;
 	TEST_CHECK("XInputGetState", "and plays", pad != NULL && sample_and_read(pad) && buttons_are(0, 1, 0xff));
 	g_joypads[3].buttons = 0;
 	XInputClose(pad);
@@ -411,7 +412,7 @@ static int run_with_twins(const char *, void *library)
 	g_fake[2].plugged_in = 1;
 	for (int i = 0; i < 3; i++)
 	{
-		g_joypads[3].buttons = 2;
+		g_joypads[3].buttons = DUALSENSE_CROSS;
 		Sleep(20);
 		set_buttons(2, FAKE_A);
 		Sleep(400);

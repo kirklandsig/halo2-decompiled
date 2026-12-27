@@ -29,6 +29,7 @@
 #define PORT_LOG_MB 8
 #define PORT_LOG_MB_MOST 2000
 #define PORT_LOG_PART 262144 /* bytes kept at most of the beginning, and of the end */
+#define PORT_LOG_SETTLE_MS 2000 /* maximum wait for a cut before reporting a crash */
 #define PORT_LOG_WORDS 200   /* room for the line that says how much is left out */
 /* the log's line on the player's copy of the game's files. The two programs
    that make the file for a helper look for these words */
@@ -190,7 +191,7 @@ static void *port_log_look(void *argument)
 void port_log_settle(void)
 {
 	__atomic_store_n(&port_log_settled, 1, __ATOMIC_SEQ_CST);
-	if (port_log_take(2000))
+	if (port_log_take(PORT_LOG_SETTLE_MS))
 		port_log_give();
 }
 

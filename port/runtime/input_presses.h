@@ -119,6 +119,15 @@ static void port_input_change(struct port_input_presses *presses, int device, ui
 		port_input_look(presses, pad);
 }
 
+/* Report one button as released, counting the eight analog buttons first. */
+static void port_input_release_button(struct port_input_gamepad *pad, int index)
+{
+	if (index < 8)
+		pad->bAnalogButtons[index] = 0;
+	else
+		pad->wButtons &= (WORD)~(1u << (index - 8));
+}
+
 /* Returns the source's state for this read, including queued presses.
    Each queued press gives the game one read with the button down. If the last read was down,
    the game gets a read up first so it can tell the presses apart. A queued press of a released
@@ -148,10 +157,7 @@ static struct port_input_gamepad port_input_taken(struct port_input_presses *pre
 		else if (button->given)
 		{
 			button->given = 0;
-			if (i < 8)
-				taken.bAnalogButtons[i] = 0;
-			else
-				taken.wButtons &= (WORD)~(1u << (i - 8));
+			port_input_release_button(&taken, i);
 		}
 		else
 		{
@@ -182,10 +188,7 @@ static void port_input_leave_out(struct port_input_presses *presses, struct port
 		if (away || presses->button[i].held_over)
 		{
 			presses->button[i].given = 0;
-			if (i < 8)
-				taken->bAnalogButtons[i] = 0;
-			else
-				taken->wButtons &= (WORD)~(1u << (i - 8));
+			port_input_release_button(taken, i);
 		}
 }
 

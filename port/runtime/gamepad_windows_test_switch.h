@@ -140,6 +140,21 @@ static const struct { unsigned key; unsigned short digital; int analog; } switch
 };
 enum { SWITCH_KEYS = sizeof(switch_game_keys) / sizeof(switch_game_keys[0]) };
 
+/* Check one row of the key table and report the bits if the read fails. */
+static bool switch_key_matches(HANDLE pad, int i)
+{
+	if (read_state(pad) && buttons_are(switch_game_keys[i].digital, switch_game_keys[i].analog, 0xff))
+		return true;
+	printf("NOTE wrong for the keys %06x: digital %04x\n", switch_game_keys[i].key, g_state.Gamepad.wButtons);
+	return false;
+}
+
+/* Return true if the game sees every button released. */
+static bool switch_keys_released(HANDLE pad)
+{
+	return read_state(pad) && buttons_are(0, -1, 0);
+}
+
 /* Checks each key and direction as the game reads it, then checks
    that all are released. Short reports omit the edge buttons and use
    a single direction number, so they cannot show opposing directions. */
@@ -149,23 +164,25 @@ static bool switch_buttons(HANDLE pad, int number, bool shorter)
 	for (int i = 0; i < SWITCH_KEYS - (shorter ? 6 : 0); i++)
 	{
 		switch_keys(number, switch_game_keys[i].key);
-		if (read_state(pad) && buttons_are(switch_game_keys[i].digital, switch_game_keys[i].analog, 0xff))
-			continue;
-		printf("NOTE wrong for the keys %06x: digital %04x\n", switch_game_keys[i].key, g_state.Gamepad.wButtons);
-		good = false;
+		good = switch_key_matches(pad, i) && good;
 	}
 	switch_keys(number, 0);
-	return read_state(pad) && buttons_are(0, -1, 0) && good;
+	return switch_keys_released(pad) && good;
 }
 
-/* Send four distinct 12-bit axis patterns on one pad and keep the raw positions for the scale check.
-   The two-half test sends two axes to each pad and waits for both reports. */
-static void set_switch_positions(int number, int value, int places[4])
+/* Give each stick axis a distinct 12-bit pattern for the scale check. */
+static void make_switch_positions(int value, int places[4])
 {
 	places[0] = value;
 	places[1] = 4095 - value;
 	places[2] = value ^ 0x555;
 	places[3] = value ^ 0xaaa;
+}
+
+/* Send all four positions on one pad. The two-half test sends two axes to each pad. */
+static void set_switch_positions(int number, int value, int places[4])
+{
+	make_switch_positions(value, places);
 	for (int i = 0; i < 4; i++)
 		g_switch_pads[number].place[i] = (unsigned short)places[i];
 	switch_keys(number, 0);
@@ -207,7 +224,7 @@ static bool switch_pads_there(void *library)
    window for the pad that was plugged in */
 static void __cdecl away_and_back(void)
 {
-	port_gamepad_away(15);
+	port_gamepad_away(ALL_FOUR_PORTS);
 	port_gamepad_away(0);
 }
 
@@ -265,7 +282,7 @@ static void check_switch_motors(HANDLE pad)
 		good = switch_motors_reach(0, steps[i].step, 100) && good;
 	}
 	TEST_CHECK("XInputSetState", "a weaker one by the pad's own steps", good && one.wrong == 0);
-	port_gamepad_away(15);
+	port_gamepad_away(ALL_FOUR_PORTS);
 	TEST_CHECK("port_gamepad_away", "with another program in front the motors stand still", switch_motors_reach(0, 0, 0));
 	port_gamepad_away(0);
 	TEST_CHECK("port_gamepad_away", "and run again behind it", switch_motors_reach(0, 0, 100));

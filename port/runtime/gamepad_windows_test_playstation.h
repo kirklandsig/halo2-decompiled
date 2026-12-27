@@ -139,13 +139,12 @@ static bool report_button_matches(HANDLE pad, int number, int bit)
    All higher codes mean neutral. */
 static bool report_directions_match(HANDLE pad, int number, int count)
 {
-	static const unsigned short ways[16] = {1, 9, 8, 10, 2, 6, 4, 5};
 	bool good = true;
 	for (int i = 0; i < count; i++)
 	{
 		set_report(number, 128, 128, 128, 128, 0, 0, i, 0);
 		reports_pass(number);
-		good = read_state(pad) && buttons_are(ways[i], -1, 0) && good;
+		good = read_state(pad) && buttons_are(direction_masks[i], -1, 0) && good;
 	}
 	return good;
 }
@@ -231,13 +230,15 @@ static void check_report_motors()
 	TEST_CHECK("XInputSetState", "a rumble: the strong motor at the left speed and the weak one at the right, and nothing else of the pad",
 		report_motors_reach(0, 0xff, 0x40) && one.wrong == 0 && one.out_opened == 1);
 	Sleep(300);
-	const long writes = one.writes; /* (read before the clock is: one may go every two seconds) */
+	/* Allow 100 ms of slack on a two-second interval. Count writes before reading the clock. */
+	enum { MIN_MOTOR_INTERVAL_MS = 1900 };
+	const long writes = one.writes;
 	TEST_CHECK("XInputSetState", "speeds that stay the same are not sent at each look", writes >= 1 &&
-		writes <= 1 + (long)(GetTickCount() - start) / 1900);
+		writes <= 1 + (long)(GetTickCount() - start) / MIN_MOTOR_INTERVAL_MS);
 	while (one.writes == writes && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(10);
 	TEST_CHECK("XInputSetState", "but again after two seconds", one.writes > writes && one.strong == 0xff);
-	port_gamepad_away(15);
+	port_gamepad_away(ALL_FOUR_PORTS);
 	TEST_CHECK("port_gamepad_away", "with another program in front the motors stand still", report_motors_reach(0, 0, 0));
 	port_gamepad_away(0);
 	TEST_CHECK("port_gamepad_away", "and run again behind it", report_motors_reach(0, 0xff, 0x40));
@@ -569,8 +570,9 @@ static void set_mixed_report(int number)
 static bool mixed_report_is_read(HANDLE pad)
 {
 	const BYTE *analog = g_state.Gamepad.bAnalogButtons;
-	return read_state(pad) && g_state.Gamepad.wButtons == (10 | 0x20) && analog[0] == 0xff && analog[1] == 0 &&
-		analog[6] == 90 && analog[7] == 200 && sticks_are(-32768, -32768, 128, 16319);
+	return read_state(pad) && g_state.Gamepad.wButtons == (FAKE_DOWN | FAKE_RIGHT | FAKE_BACK) &&
+		analog[0] == 0xff && analog[1] == 0 && analog[6] == 90 && analog[7] == 200 &&
+		sticks_are(-32768, -32768, 128, 16319);
 }
 
 /* Checks the maker's long wireless reports. Tests the first 14 buttons,
@@ -605,6 +607,7 @@ static void check_sound_reports(HANDLE pad)
 	set_report(2, 128, 128, 128, 128, 0, 0, 8, 1);
 	reports_pass(2);
 	report_reads_reach(2, before + 510);
+	/* The counter covers stick, trigger and direction lookups. Button queries use a separate page. */
 	TEST_CHECK("ReadFile", "over 500 sound reports without asking the library for buttons",
 		one.reads >= before + 510 && !one.sound_lookups);
 	TEST_CHECK("XInputGetState", "a report that has sound alone changes nothing", read_state(pad) && buttons_are(0, 0, 0xff));

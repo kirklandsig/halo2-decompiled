@@ -26,8 +26,16 @@ PORT_IMPORT void *__stdcall VirtualAllocEx(void *process, void *address, size_t 
 PORT_IMPORT int __stdcall VirtualFreeEx(void *process, void *address, size_t size, unsigned long type);
 PORT_IMPORT int __stdcall VirtualProtectEx(void *process, void *address, size_t size, unsigned long protection,
 	unsigned long *old_protection);
-/* SYSTEM_INFO (36 bytes for x86): its processors' count is the word at 20 */
-PORT_IMPORT void __stdcall GetSystemInfo(void *information);
+/* SYSTEM_INFO on 32-bit Windows. Only the highest address and processor count are used. */
+struct port_system_info
+{
+	unsigned long unused[3];
+	unsigned long highest_address;
+	unsigned long active_processor_mask;
+	unsigned long processor_count;
+	unsigned long rest[3];
+};
+PORT_IMPORT void __stdcall GetSystemInfo(struct port_system_info *information);
 PORT_IMPORT unsigned long __stdcall GetEnvironmentVariableW(const unsigned short *name, unsigned short *value,
 	unsigned long size);
 PORT_IMPORT unsigned long __stdcall GetLongPathNameW(const unsigned short *path, unsigned short *whole,
@@ -378,18 +386,22 @@ void port_host_message(const char *text, int seconds)
 
 /* ---- memory ---- */
 
-/* sysconf by name (the header): the page, and the system's count of
-   logical processors (SYSTEM_INFO's word at 20; for a 32-bit program
-   the system gives 32 at most) */
+/* Query the address range and logical processors visible to this process. */
+static struct port_system_info port_get_system_info(void)
+{
+	struct port_system_info information = {0};
+	GetSystemInfo(&information);
+	return information;
+}
+
 long port_host_sysconf(int name)
 {
 	if (name == _SC_PAGESIZE)
 		return 4096L;
 	if (name == _SC_NPROCESSORS_ONLN)
 	{
-		unsigned long information[9] = {0};
-		GetSystemInfo(information);
-		return information[5] ? (long)information[5] : 1L;
+		const unsigned long count = port_get_system_info().processor_count;
+		return count ? (long)count : 1L;
 	}
 	errno = EINVAL;
 	return -1L;
@@ -425,12 +437,9 @@ uint64_t port_host_free_memory(void)
 	return GlobalMemoryStatusEx(&status) ? status.available_physical : 0;
 }
 
-/* SYSTEM_INFO's word at 12: the highest address a program may use */
 uintptr_t port_host_highest_address(void)
 {
-	unsigned long information[9] = {0};
-	GetSystemInfo(information);
-	return information[3];
+	return port_get_system_info().highest_address;
 }
 
 /* ---- the user's language and folders ---- */
@@ -457,16 +466,23 @@ char *port_host_from_utf8(const char *text)
 {
 	const int count = MultiByteToWideChar(65001 /* UTF-8 */, 8 /* reject invalid UTF-8 */, text, -1, NULL, 0);
 	unsigned short *wide = count > 0 ? (unsigned short *)malloc((size_t)count * 2) : NULL;
-	/* Convert back and compare with the original wide text to catch
-	   characters the process's code page can only approximate. */
 	unsigned short *back = count > 0 ? (unsigned short *)malloc((size_t)count * 2) : NULL;
 	char *letters = NULL;
-	int size;
-	if (wide && back && MultiByteToWideChar(65001, 8, text, -1, wide, count) == count &&
-		(size = WideCharToMultiByte(0 /* the process's code page */, 0, wide, -1, NULL, 0, NULL, NULL)) > 0 &&
-		(letters = (char *)malloc((size_t)size)) != NULL &&
-		(WideCharToMultiByte(0, 0, wide, -1, letters, size, NULL, NULL) != size ||
-			MultiByteToWideChar(0, 0, letters, -1, back, count) != count || memcmp(wide, back, (size_t)count * 2) != 0))
+	int size, exact = 0;
+	if (!wide || !back || MultiByteToWideChar(65001, 8, text, -1, wide, count) != count)
+		goto done;
+	size = WideCharToMultiByte(0 /* the process's code page */, 0, wide, -1, NULL, 0, NULL, NULL);
+	if (size <= 0)
+		goto done;
+	letters = (char *)malloc((size_t)size);
+	if (!letters)
+		goto done;
+	if (WideCharToMultiByte(0, 0, wide, -1, letters, size, NULL, NULL) != size)
+		goto done;
+	/* Convert back to catch characters the process's code page can only approximate. */
+	exact = MultiByteToWideChar(0, 0, letters, -1, back, count) == count && memcmp(wide, back, (size_t)count * 2) == 0;
+done:
+	if (!exact)
 	{
 		free(letters);
 		letters = NULL;
@@ -775,11 +791,13 @@ int port_host_report_pad(unsigned long model)
 
 /* ---- the system's wave calls (host_wave.h) ---- */
 
+#define PORT_WAVE_LIBRARY_NAME_SIZE 260
+
 /* the libraries loaded so far, by name, each with its table; guarded by
    one slim lock (a load is rare) */
 static struct
 {
-	char name[260];
+	char name[PORT_WAVE_LIBRARY_NAME_SIZE];
 	struct port_wave_calls calls;
 } port_wave_loaded[PORT_WAVE_LIBRARIES];
 static int port_wave_count;
@@ -829,23 +847,21 @@ const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *li
 		if (loaded)
 		{
 			struct port_wave_calls *calls = &port_wave_loaded[port_wave_count].calls;
-			int found_in = 0, found_out = 0;
 			memset(calls, 0, sizeof(*calls));
+			calls->input = calls->output = 1;
 			for (i = 0; i < PORT_WAVE_CALLS; i++)
 			{
 				port_library_call call = GetProcAddress(loaded, port_wave_names[i].name);
 				/* a function's address into its place: bytes, since C has no
 				   conversion between the two kinds of pointer */
 				memcpy((char *)calls + port_wave_names[i].offset, &call, sizeof(call));
-				if (!call)
+				if (call)
 					continue;
 				if (i < PORT_WAVE_INPUT_CALLS)
-					found_in++;
+					calls->input = 0;
 				else if (i < PORT_WAVE_INPUT_CALLS + PORT_WAVE_OUTPUT_CALLS)
-					found_out++;
+					calls->output = 0;
 			}
-			calls->input = found_in == PORT_WAVE_INPUT_CALLS;
-			calls->output = found_out == PORT_WAVE_OUTPUT_CALLS;
 			strcpy(port_wave_loaded[port_wave_count].name, name);
 			result = calls;
 			port_wave_count++;

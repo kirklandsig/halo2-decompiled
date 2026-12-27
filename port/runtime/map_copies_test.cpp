@@ -175,7 +175,8 @@ static bool bytes_are(const char *bytes, long count, char value)
 	return count == 0;
 }
 
-static bool sized(HANDLE file, DWORD length)
+/* Move the file pointer to the requested length and set the end there. */
+static bool set_file_length(HANDLE file, DWORD length)
 {
 	return SetFilePointer(file, (LONG)length, NULL, FILE_BEGIN) == length && SetEndOfFile(file);
 }
@@ -184,6 +185,8 @@ static bool sized(HANDLE file, DWORD length)
    cache_file_reads.cpp): its whole length first, then as many bytes as a map
    has, its header last. */
 enum { WHOLE = 0x5000000, MAP = 0x180000, HEADER = 0x800 };
+/* Allow a small extension on creation and one allocation trial on reopening (port_length_costs). */
+enum { NEW_COPY_LIMIT = 2 << 20, ALLOCATION_TRIAL = 1 << 20, REOPENED_COPY_LIMIT = HEADER + MAP + ALLOCATION_TRIAL };
 enum { MAP_SIGNATURE = 0x68656164, MAP_VERSION = 8 };
 static const char g_copy[] = "n:\\cache003.map";
 static char g_page[0x1000]; /* what is read back of it */
@@ -209,14 +212,15 @@ static void copy_on_a_stick()
 	DWORD count = 0;
 	g_longest_length = 0;
 	HANDLE file = open_unbuffered(g_copy);
-	bool good = GetFileSize(file, NULL) == 0 && sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE;
+	bool good = GetFileSize(file, NULL) == 0 && set_file_length(file, WHOLE) && GetFileSize(file, NULL) == WHOLE;
 	TEST_CHECK("SetEndOfFile", "a map's copy on a disk that writes empty room out: it has the length, and the disk is not given it",
-		good && g_longest_length <= 0x200000);
+		good && g_longest_length <= NEW_COPY_LIMIT);
 	test_fill(piece, 'm', sizeof(piece));
 	SetFilePointer(file, 0, NULL, FILE_BEGIN);
 	WriteFile(file, piece, HEADER, &count, NULL);
-	good = page_at(file, 0, 0x1000, 0x1000) && bytes_are(g_page, HEADER, 'm') && bytes_are(g_page + HEADER, 0x800, 0) &&
-		SetFilePointer(file, 0, NULL, FROM_CURRENT_POSITION) == 0x1000;
+	good = page_at(file, 0, sizeof(g_page), sizeof(g_page)) && bytes_are(g_page, HEADER, 'm') &&
+		bytes_are(g_page + HEADER, sizeof(g_page) - HEADER, 0) &&
+		SetFilePointer(file, 0, NULL, FROM_CURRENT_POSITION) == sizeof(g_page);
 	TEST_CHECK("ReadFile", "there, across what was written: zeros after it, and the position goes on", good);
 	good = page_at(file, WHOLE - 0x10, 0x20, 0x10) && bytes_are(g_page, 0x10, 0) && bytes_are(g_page + 0x10, 0x10, 'k') &&
 		ReadFile(file, g_page, 0x20, &count, NULL) && count == 0;
@@ -230,7 +234,7 @@ static void copy_on_a_stick()
 
 	g_longest_length = 0;
 	file = open_unbuffered(g_copy);
-	good = GetFileSize(file, NULL) == WHOLE && g_longest_length <= HEADER + MAP + 0x100000 && page_at(file, 0, HEADER, HEADER) &&
+	good = GetFileSize(file, NULL) == WHOLE && g_longest_length <= REOPENED_COPY_LIMIT && page_at(file, 0, HEADER, HEADER) &&
 		memcmp(g_page, header, sizeof(header[0])) == 0 && g_page[HEADER - 1] == 'm';
 	TEST_CHECK("GetFileSize", "such a copy at the next start: the whole length, and the map is in it", good);
 	CloseHandle(file);
@@ -243,17 +247,17 @@ static void copy_on_any_other_disk()
 	HANDLE file = open_unbuffered(g_copy);
 	bool good = GetFileSize(file, NULL) == WHOLE && !g_longest_length;
 	TEST_CHECK("GetFileSize", "a short copy on any other disk, where a folder was moved to: the whole length too", good);
-	good = sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && g_longest_length == WHOLE;
+	good = set_file_length(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && g_longest_length == WHOLE;
 	TEST_CHECK("SetEndOfFile", "a map's copy on any other disk: it gets the whole length", good);
 #ifndef __ELF__
-	good = sized(file, HEADER + MAP);
+	good = set_file_length(file, HEADER + MAP);
 	g_little_room = true;
 	g_longest_length = 0;
-	good = good && sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && !g_longest_length;
+	good = good && set_file_length(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && !g_longest_length;
 	g_little_room = false;
 	TEST_CHECK("SetEndOfFile", "a Windows disk with too little room for all copies: it is not given the length", good);
 #endif
-	sized(file, HEADER);
+	set_file_length(file, HEADER);
 	CloseHandle(file);
 
 	file = open_unbuffered(g_copy);
@@ -273,7 +277,7 @@ static void copy_lengths()
 	g_fills_room = true;
 	HANDLE file = open_unbuffered("z:\\test\\other.bin");
 	g_longest_length = 0;
-	const bool good = sized(file, WHOLE / 16) && GetFileSize(file, NULL) == WHOLE / 16 && g_longest_length == WHOLE / 16;
+	const bool good = set_file_length(file, WHOLE / 16) && GetFileSize(file, NULL) == WHOLE / 16 && g_longest_length == WHOLE / 16;
 	TEST_CHECK("SetEndOfFile", "any other file on a disk that writes empty room out has its length on it", good);
 	CloseHandle(file);
 	DeleteFileA("z:\\test\\other.bin");
@@ -298,7 +302,8 @@ enum { WAITED = 500 };
 
 struct copy_run
 {
-	int beside, here, last, left; /* flushes beside the game's thread, on it, at the game's own flush; megabytes behind the disk after that */
+	int background_flushes, game_thread_flushes; /* during the writes */
+	int final_flushes, unflushed_mb; /* calls by the game at the end and data still pending afterwards */
 	DWORD longest;                /* milliseconds of the longest write; one of WAITED waits for the disk */
 	bool wrote;
 };
@@ -341,12 +346,12 @@ static void fill_copy(HANDLE file, copy_case which, copy_run *run)
 			g_done_with_it += g_flushes_done == g_flushes;
 		}
 	}
-	run->here = g_flushes_here;
-	run->beside = g_flushes - run->here;
+	run->game_thread_flushes = g_flushes_here;
+	run->background_flushes = g_flushes - run->game_thread_flushes;
 	g_flush_held = g_clock_set_back = false;
 	FlushFileBuffers(file);
-	run->last = g_flushes_here - run->here;
-	run->left = g_written - g_on_disk;
+	run->final_flushes = g_flushes_here - run->game_thread_flushes;
+	run->unflushed_mb = g_written - g_on_disk;
 	g_flush_ms = -1;
 }
 
@@ -360,11 +365,11 @@ static void failed_flush_on_the_way(HANDLE file)
 	for (int i = 0; i < 12000 && !failed; i++)
 	{
 		Sleep(5);
-		failed = !write_copy(file, 0x800);
+		failed = !write_copy(file, HEADER);
 	}
 	g_fail_flush = false;
 	FlushFileBuffers(file);
-	write_copy(file, 0x800);
+	write_copy(file, HEADER);
 	TEST_CHECK("WriteFile", "an unbuffered file: a flush on the way that fails makes a later write fail", failed);
 }
 
@@ -376,7 +381,7 @@ static void failed_flush_before_the_header(HANDLE file, copy_case which)
 	g_fail_flush = true;
 	FlushFileBuffers(file);
 	g_fail_flush = false;
-	const bool first = write_copy(file, 0x800), second = write_copy(file, 0x800);
+	const bool first = write_copy(file, HEADER), second = write_copy(file, HEADER);
 	if (which == QUICK || which == BUFFERED_FILE)
 		TEST_CHECK("WriteFile", which == QUICK ? "an unbuffered file: after a flush that failed the next write fails, and the one after it does not"
 			: "any other file: a flush that failed fails no later write", first == (which == BUFFERED_FILE) && second);
@@ -406,15 +411,18 @@ static void copies_on_each_disk()
 	}
 	const copy_run &quick = runs[QUICK], &buffered = runs[BUFFERED_FILE], &slow = runs[SLOW], &stopped = runs[STOPPED];
 	printf("     30 MB: %d flushes beside the game on a quick disk, %d on a slow one; the longest write %lu, %lu and %lu ms on one that is held up\n",
-		quick.beside, slow.beside, quick.longest, slow.longest, stopped.longest);
+		quick.background_flushes, slow.background_flushes, quick.longest, slow.longest, stopped.longest);
 	TEST_CHECK("WriteFile", "30 MB into an unbuffered file: flushed on the way, and never by the thread that writes",
-		wrote && quick.beside >= 5 && slow.beside >= 1 && stopped.beside == 1 && !quick.here && !slow.here && !stopped.here);
+		wrote && quick.background_flushes >= 5 && slow.background_flushes >= 1 && stopped.background_flushes == 1 &&
+			!quick.game_thread_flushes && !slow.game_thread_flushes && !stopped.game_thread_flushes);
 	/* (more than half: a busy PC may make a quick flush a slow one) */
 	TEST_CHECK("WriteFile", "a quick disk: the write that begins a flush returns when that is done", g_begun_by_a_write >= 5 && 2 * g_done_with_it > g_begun_by_a_write);
 	TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, also when the calendar's clock is set back, nor for one that never ends", slow.longest < WAITED && stopped.longest < WAITED);
 	TEST_CHECK("FlushFileBuffers", "the game's own flush: once more, and nothing is behind the disk after it",
-		quick.last == 1 && slow.last == 1 && stopped.last == 1 && !quick.left && !slow.left && !stopped.left);
-	TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone", buffered.beside + buffered.here == 0 && buffered.last == 1);
+		quick.final_flushes == 1 && slow.final_flushes == 1 && stopped.final_flushes == 1 &&
+			!quick.unflushed_mb && !slow.unflushed_mb && !stopped.unflushed_mb);
+	TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone",
+		buffered.background_flushes + buffered.game_thread_flushes == 0 && buffered.final_flushes == 1);
 }
 
 /* 31 MB ahead of a disk that is held up: the next write waits for it */
@@ -461,7 +469,7 @@ static void flush_beside_a_failing_one(bool write_fails)
 	}
 	HANDLE disk = CreateThread(NULL, 0, disk_goes_on, NULL, 0, NULL);
 	FlushFileBuffers(file);
-	const bool header = write_copy(file, 0x800), again = write_copy(file, 0x800);
+	const bool header = write_copy(file, HEADER), again = write_copy(file, HEADER);
 	if (write_fails)
 		TEST_CHECK("WriteFile", "a late failure of the same copy does not cost another try", header && again);
 	else

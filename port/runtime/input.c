@@ -52,12 +52,12 @@ void PORT_HOST_CALL port_mac_gamepads_poll(void);
    told apart by address */
 struct port_xdevice_type
 {
-	int port_kind;
+	int unused;
 };
-struct port_xdevice_type port_xdevice_gamepad = {1};
-struct port_xdevice_type port_xdevice_memory_unit = {2};
-struct port_xdevice_type port_xdevice_voice_microphone = {3};
-struct port_xdevice_type port_xdevice_voice_headphone = {4};
+struct port_xdevice_type port_xdevice_gamepad = {0};
+struct port_xdevice_type port_xdevice_memory_unit = {0};
+struct port_xdevice_type port_xdevice_voice_microphone = {0};
+struct port_xdevice_type port_xdevice_voice_headphone = {0};
 
 #define PORT_GAMEPAD_PORTS 4
 
@@ -289,7 +289,7 @@ static void port_input_film_read(int port)
 
 int PORT_HOST_CALL port_gamepad_down(char *text, unsigned size)
 {
-	static const char *const names[PORT_INPUT_BUTTONS] = {"a", "b", "x", "y", "black", "white", "left trigger",
+	static const char *const names[] = {"a", "b", "x", "y", "black", "white", "left trigger",
 		"right trigger", "up", "down", "left", "right", "start", "back", "left stick", "right stick"};
 	unsigned used = 0;
 	int port, i, count = 0;
@@ -297,7 +297,7 @@ int PORT_HOST_CALL port_gamepad_down(char *text, unsigned size)
 		text[0] = 0;
 	pthread_mutex_lock(&port_input_lock);
 	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
-		for (i = 0; i < 16; i++)
+		for (i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
 		{
 			const struct port_input_gamepad *given = port_input_given[port];
 			int value = i < 8 ? given[0].bAnalogButtons[i] : given[0].wButtons >> (i - 8) & 1;
@@ -805,6 +805,12 @@ static int port_device_port(HANDLE device)
 	return port;
 }
 
+/* With the input lock held, return true if either source supplies this backend port. */
+static int port_input_has_source(int port)
+{
+	return port_gamepads[port].connected || port_gamepad_second[port].there;
+}
+
 PORT_EXPORT(XInputOpen, "_XInputOpen@16");
 HANDLE WINAPI port_XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD slot, void *parameters)
 {
@@ -819,7 +825,7 @@ HANDLE WINAPI port_XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD 
 	}
 	pthread_mutex_lock(&port_input_lock);
 	port_input_picture = fifty ? PORT_INPUT_PICTURE_50 : PORT_INPUT_PICTURE_60;
-	connected = port_gamepads[port_input_seats[port]].connected || port_gamepad_second[port_input_seats[port]].there;
+	connected = port_input_has_source(port_input_seats[port]);
 	pthread_mutex_unlock(&port_input_lock);
 	if (!connected)
 	{
@@ -843,7 +849,7 @@ DWORD WINAPI port_XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capa
 	if (port < 0)
 		return PORT_ERROR_INVALID_HANDLE;
 	pthread_mutex_lock(&port_input_lock);
-	connected = port_gamepads[port].connected || port_gamepad_second[port].there;
+	connected = port_input_has_source(port);
 	pthread_mutex_unlock(&port_input_lock);
 	if (!connected)
 		return PORT_ERROR_HOST(19);
@@ -871,7 +877,7 @@ DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
 		port_input_read_still(port, state);
 		result = ERROR_SUCCESS;
 	}
-	else if (port_gamepads[port].connected || port_gamepad_second[port].there)
+	else if (port_input_has_source(port))
 	{
 		port_input_seated |= unseated && port_input_opens(port);
 		*state = port_gamepads[port].state;

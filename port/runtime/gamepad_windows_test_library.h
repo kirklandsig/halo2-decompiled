@@ -217,6 +217,16 @@ unsigned int __stdcall port_fake_joy_anew(unsigned long flags)
 	return flags ? 165 : 0;
 }
 
+/* Add a device index to the first base for the system's device list.
+   The other ranges use pad indices for reading, writing and describing reports. */
+#define FAKE_DEVICE_BASE ((unsigned long)0x100)
+#define FAKE_OPEN ((unsigned long)0x200)
+#define FAKE_OPEN_OUT ((unsigned long)0x280) /* for writing */
+#define FAKE_PREPARSED ((unsigned long)0x300)
+#define FAKE_SWITCH ((unsigned long)0x400)
+#define FAKE_SWITCH_OUT ((unsigned long)0x480)
+#define FAKE_SWITCH_PREPARSED ((unsigned long)0x500)
+
 /* RAWINPUTDEVICELIST */
 struct fake_listed
 {
@@ -246,7 +256,7 @@ unsigned int __stdcall port_fake_device_list(fake_listed *list, unsigned int *co
 	{
 		if (!(port_fake_devices[i].part & listed))
 			continue;
-		list[put].device = (void *)(0x100 + i);
+		list[put].device = (void *)(FAKE_DEVICE_BASE + i);
 		list[put++].kind = port_fake_devices[i].kind;
 	}
 	*count = have;
@@ -257,7 +267,7 @@ unsigned int __stdcall port_fake_device_list(fake_listed *list, unsigned int *co
    (0x2000000b, RIDI_DEVICEINFO, in a RID_DEVICE_INFO of 32 bytes) */
 unsigned int __stdcall port_fake_device_told(void *device, unsigned int what, void *data, unsigned int *size)
 {
-	const fake_device &one = port_fake_devices[(unsigned long)device - 0x100];
+	const fake_device &one = port_fake_devices[(unsigned long)device - FAKE_DEVICE_BASE];
 	if (what == 0x20000007) /* its name */
 	{
 		unsigned int length = 0;
@@ -281,18 +291,10 @@ unsigned int __stdcall port_fake_device_told(void *device, unsigned int what, vo
 }
 
 /* A pad's path opens like a file. A read waits for its next report.
-   Each kind of pad has separate ranges of handles for reading, writing
-   and describing reports. Add the pad's index to the base of each range.
 
    The test stores PlayStation input in the wired format. Report number 1
    comes first, then four stick values, two triggers and a count. The next
    byte holds the direction in its low four bits. The buttons start at bit 4. */
-#define FAKE_OPEN ((unsigned long)0x200)
-#define FAKE_OPEN_OUT ((unsigned long)0x280) /* for writing */
-#define FAKE_PREPARSED ((unsigned long)0x300)
-#define FAKE_SWITCH ((unsigned long)0x400)
-#define FAKE_SWITCH_OUT ((unsigned long)0x480)
-#define FAKE_SWITCH_PREPARSED ((unsigned long)0x500)
 
 /* Maximum input and output report lengths in bytes. The system asks for
    buffers of these sizes even when the pad sends a shorter report.
@@ -351,13 +353,13 @@ static void fake_switch_state(const fake_switch_pad &pad, volatile unsigned char
 {
 	to[1] = (unsigned char)pad.reads;
 	to[2] = 0x8e;
-	to[3] = pad.sits == 1 ? 0 : pad.keys[0];
+	to[3] = pad.device_type == 1 ? 0 : pad.keys[0];
 	/* (minus, the left stick and the picture key are the left half's; plus, the right stick and home the right one's) */
-	to[4] = pad.keys[1] & (pad.sits == 1 ? 0x29 : pad.sits == 2 ? 0x16 : 0xff);
-	to[5] = pad.sits == 2 ? 0 : pad.keys[2];
+	to[4] = pad.keys[1] & (pad.device_type == 1 ? 0x29 : pad.device_type == 2 ? 0x16 : 0xff);
+	to[5] = pad.device_type == 2 ? 0 : pad.keys[2];
 	for (int i = 0; i < 2; i++)
 	{
-		if (pad.sits == 2 - i)
+		if (pad.device_type == 2 - i)
 		{
 			to[6 + 3 * i] = to[7 + 3 * i] = to[8 + 3 * i] = 0;
 			continue;
@@ -456,7 +458,7 @@ static bool fake_switch_valid_order(const fake_switch_pad &pad, unsigned char or
    Returns whether the order is valid even if the pad ignores or rejects it. */
 static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigned char what)
 {
-	const unsigned char device_info[12] = {3, 0x48, (unsigned char)pad.sits, 2, 2, 0, 0x5e, 0x10, 0, 1, 1, 1};
+	const unsigned char device_info[12] = {3, 0x48, (unsigned char)pad.device_type, 2, 2, 0, 0x5e, 0x10, 0, 1, 1, 1};
 	const bool right = fake_switch_valid_order(pad, order, what);
 	if (pad.mute)
 		return right;
@@ -539,9 +541,9 @@ static void fake_switch_short(const fake_switch_pad &pad, unsigned char *report)
 	static const unsigned char numbers[16] = {4, 8, 1, 2, 0, 0, 0x20, 0x80, 0, 0, 0, 0, 0, 0, 0x10, 0x40};
 	static const unsigned char ways[16] = {8, 4, 0, 8, 2, 3, 1, 8, 6, 5, 7, 8, 8, 8, 8, 8};
 	report[0] = FAKE_SHORT_REPORT;
-	if (pad.sits)
+	if (pad.device_type)
 	{
-		report[1] = pad.keys[pad.sits == 1 ? 2 : 0] & 0x3f;
+		report[1] = pad.keys[pad.device_type == 1 ? 2 : 0] & 0x3f;
 		report[2] = pad.keys[1] & 0x3f;
 		report[3] = 8;
 		for (int i = 4; i < 12; i++)
@@ -702,14 +704,14 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 		/* Convert the wired report to the long wireless format. PlayStation 5
 		   keeps the field order and adds one byte after the report number.
 		   PlayStation 4 adds two and puts the buttons before the triggers. */
-		static const unsigned char four[12] = {0x11, 0xc0, 0, 1, 2, 3, 4, 8, 9, 10, 5, 6};
 		*got = 78;
 		to[0] = which >= 2 ? 0x11 : 0x31;
 		if (which >= 2)
 		{
+			static const unsigned char wired_indices[] = {1, 2, 3, 4, 8, 9, 10, 5, 6};
 			to[1] = pad.sound_only ? 0x40 : 0xc0;
-			for (int i = 3; i < 12; i++)
-				to[i] = pad.report[four[i]];
+			for (unsigned i = 0; i < sizeof(wired_indices); i++)
+				to[3 + i] = pad.report[wired_indices[i]];
 		}
 		else
 		{
@@ -789,28 +791,31 @@ int __stdcall port_fake_write(void *file, const unsigned char *data, unsigned lo
 		*(unsigned long *)record = 0x103;
 		return fake_fails(997);
 	}
-	/* where the weak motor's byte is, and what stands before it */
-	const int five = which < 2, at = pad.wireless ? five ? 5 : 6 : five ? 3 : 4;
-	const unsigned char marks[2][2][6] = {{{0x05, 1, 0, 0}, {0x11, 0xc4, 0, 1, 0, 0}},
+	enum { CHECKSUM_OFFSET = 74, CHECKSUM_BYTES = 4 };
+	const bool is_ps5 = which < 2;
+	const int wired_offset = is_ps5 ? 3 : 4;
+	const int weak_motor_offset = wired_offset + (pad.wireless ? 2 : 0);
+	/* Bytes before the motor speeds, indexed by model and then by wireless mode. */
+	const unsigned char report_prefixes[2][2][6] = {{{0x05, 1, 0, 0}, {0x11, 0xc4, 0, 1, 0, 0}},
 		{{0x02, 3, 0}, {0x31, data[1], 0x10, 3, 0}}};
 	bool right = size == fake_out_length(which);
-	for (int i = 0; right && i < at; i++)
-		right = data[i] == marks[five][pad.wireless != 0][i];
+	for (int i = 0; right && i < weak_motor_offset; i++)
+		right = data[i] == report_prefixes[is_ps5][pad.wireless != 0][i];
 	if (right && pad.wireless)
 	{
-		const unsigned long sum = fake_sum(data, 74);
-		for (int i = 0; i < 4; i++)
-			right = right && data[74 + i] == (unsigned char)(sum >> 8 * i);
+		const unsigned long sum = fake_sum(data, CHECKSUM_OFFSET);
+		for (int i = 0; i < CHECKSUM_BYTES; i++)
+			right = right && data[CHECKSUM_OFFSET + i] == (unsigned char)(sum >> 8 * i);
 		/* (each report has the next number, in the upper half) */
-		if (five)
+		if (is_ps5)
 			right = right && data[1] == (unsigned char)((pad.writes - 1) << 4);
 	}
-	for (unsigned long i = at + 2; right && i < size; i++)
-		right = data[i] == 0 || (pad.wireless && i >= 74 && i < 78);
+	for (unsigned long i = weak_motor_offset + 2; right && i < size; i++)
+		right = data[i] == 0 || (pad.wireless && i >= CHECKSUM_OFFSET && i < CHECKSUM_OFFSET + CHECKSUM_BYTES);
 	if (!right)
 		__atomic_add_fetch(&pad.wrong, 1, __ATOMIC_SEQ_CST);
-	pad.weak = data[at];
-	pad.strong = data[at + 1];
+	pad.weak = data[weak_motor_offset];
+	pad.strong = data[weak_motor_offset + 1];
 	pad.own_form = pad.wireless;
 	*put = size;
 	if (port_fake_report_motor_hook)
