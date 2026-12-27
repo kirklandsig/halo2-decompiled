@@ -16,6 +16,8 @@ import link
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 APP = HERE / "app"
+# zipalign takes the native library alignment in KiB and the other files' alignment in bytes.
+APK_ALIGNMENT = ["-P", str(link.PAGE_BYTES // 1024), "4"]
 
 
 def parse_options(parser):
@@ -91,7 +93,7 @@ def build_bridge(run, cc, temp, game):
     """Build the JNI bridge and check its imports against the game and Android."""
     bridge = temp / "libbridge.so"
     run(cc, "--target=aarch64-linux-android30", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
-        "-shared", "-Wl,-z,defs,-z,max-page-size=16384", "-I", HERE.parent / "compat/not_x86",
+        "-shared", "-Wl,-z,defs,-z,max-page-size=%d" % link.PAGE_BYTES, "-I", HERE.parent / "compat/not_x86",
         APP / "bridge.c", APP / "driver.c", game, "-landroid", "-lvulkan", "-o", bridge)
     link.check(cc, bridge, {"libgame.so": game})
     return bridge
@@ -132,7 +134,7 @@ def add_code(base, temp, game, bridge, decoder):
 def align_and_sign(run, tools, args, base, apk):
     """Align the APK and sign it with the supplied key or the build directory's test key."""
     aligned = base.with_name("aligned.apk")
-    run(tools.bin / "zipalign", "-P", "16", "4", base, aligned)
+    run(tools.bin / "zipalign", *APK_ALIGNMENT, base, aligned)
 
     # Reuse the test key so later builds can update an installed app.
     key = args.key.resolve() if args.key else args.out / "test.p12"
@@ -148,7 +150,7 @@ def align_and_sign(run, tools, args, base, apk):
 
 def verify_apk(run, tools, apk):
     """Check the signed APK's alignment and signature and print its manifest details."""
-    run(tools.bin / "zipalign", "-c", "-P", "16", "4", apk)
+    run(tools.bin / "zipalign", "-c", *APK_ALIGNMENT, apk)
     run(tools.bin / "apksigner", "verify", "--verbose", apk)
     run(tools.bin / "aapt2", "dump", "badging", apk)
 

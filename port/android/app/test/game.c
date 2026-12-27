@@ -1,6 +1,7 @@
 /* Stand in for the game while Test.java exercises the JNI bridge.
    Check incoming settings and pad state, and supply a fixed run and log. */
 #include "app.h"
+#include "../../../runtime/host_waits.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,7 +20,9 @@ int port_start(const struct port_setting_pair *files, size_t count)
 		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = 1000000000,
 			.game = 32000000, .vertex = 7000000, .draw = 35000000, .wait = 15000000,
 			.driver = 22000000, .show = 6000000, .pace = 1000000, .still = 11000000, .held = 14,
-			.files = {8000000, 3000000, 9000000, 4000000, 1000000, 2000000}}};
+			.files = {[PORT_WORK_NONE] = 8000000, [PORT_WORK_CHECKPOINT] = 3000000,
+				[PORT_WORK_LEVEL] = 9000000, [PORT_WORK_COPY] = 4000000,
+				[PORT_WORK_SAVE] = 1000000, [PORT_WORK_FILE] = 2000000}}};
 	return 0;
 }
 

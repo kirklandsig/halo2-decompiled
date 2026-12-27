@@ -148,7 +148,7 @@ static void late_driver_test(void)
 	assert(picture() && presents == 1);
 	assert(!first.refs && closes == closed + 1);
 
-	/* It keeps a frame of the window. */
+	/* This time the driver times out holding a frame during presentation. */
 	frame_stays = 1;
 	assert(!picture() && presents == 2);
 	frame_stays = 0;
@@ -160,11 +160,21 @@ static void late_driver_test(void)
 	puts("PASS a driver that does not answer: the window is given up, left alone and replaced later");
 }
 
-int main(void)
+/* Start the stand-in and wait until its thread has published the session. */
+static void start_game(void)
 {
 	assert(!port_start(NULL, 0));
 	while (port_status().state != PORT_RUNNING)
 		usleep(1000);
+}
+
+/* Digital mask and analog button indices from runtime/host_input.h. */
+enum { start_mask = 0x10 };
+enum { pressure_a = 0, pressure_x = 2, pressure_y = 3, left_trigger = 6, right_trigger = 7 };
+
+int main(void)
+{
+	start_game();
 	window_test();
 	late_driver_test();
 
@@ -172,7 +182,8 @@ int main(void)
 	   The game sees no pads until the setting allows them. */
 	DWORD added, gone;
 	setenv("HALO2_PORT_GAMEPADS", "0", 1);
-	struct port_pad_state state = {.buttons = 16, .analog = {0, 0, 255, 0, 0, 0, 1, 201}, .left_x = -1234};
+	struct port_pad_state state = {.buttons = start_mask, .left_x = -1234,
+		.analog = {[pressure_x] = 255, [left_trigger] = 1, [right_trigger] = 201}};
 	for (unsigned i = 0; i <= 4; i++)
 		port_pad(i, &state);
 	XInitDevices(0, NULL);
@@ -181,13 +192,13 @@ int main(void)
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
 	XInitDevices(0, NULL);
 	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && added == 15 && !gone);
-	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, 0, NULL);
+	HANDLE device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
 	assert(device);
 	XINPUT_STATE got;
 	assert(!XInputGetState(device, &got));
-	assert(got.Gamepad.sThumbLX == -1234 && got.Gamepad.wButtons == 16);
-	assert(!got.Gamepad.bAnalogButtons[2] && got.Gamepad.bAnalogButtons[3] == 255);
-	assert(!got.Gamepad.bAnalogButtons[6] && got.Gamepad.bAnalogButtons[7] == 201);
+	assert(got.Gamepad.sThumbLX == -1234 && got.Gamepad.wButtons == start_mask);
+	assert(!got.Gamepad.bAnalogButtons[pressure_x] && got.Gamepad.bAnalogButtons[pressure_y] == 255);
+	assert(!got.Gamepad.bAnalogButtons[left_trigger] && got.Gamepad.bAnalogButtons[right_trigger] == 201);
 	/* A round stick at its edge reaches a tenth further. A drag on the touch controls does not. */
 	struct port_pad_state edge = {.right_x = 29697, .right_y = 13848};
 	port_pad(3, &edge);
@@ -204,18 +215,18 @@ int main(void)
 	assert(!port_rumble(3).left && XInputGetState(device, &got));
 	XInputClose(device);
 	/* A film tap lasts until the next state read on slot zero or the film ends. */
-	device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, 0, NULL);
+	device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	assert(device && !port_film(1));
 	port_gamepad_film(1);
 	assert(port_film(0));
-	assert(!XInputGetState(device, &got) && !got.Gamepad.bAnalogButtons[0]);
+	assert(!XInputGetState(device, &got) && !got.Gamepad.bAnalogButtons[pressure_a]);
 	assert(port_film(1) && port_film(0));
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone);
-	assert(!XInputGetState(device, &got) && got.Gamepad.bAnalogButtons[0] == 255);
-	assert(!XInputGetState(device, &got) && !got.Gamepad.bAnalogButtons[0]);
+	assert(!XInputGetState(device, &got) && got.Gamepad.bAnalogButtons[pressure_a] == 255);
+	assert(!XInputGetState(device, &got) && !got.Gamepad.bAnalogButtons[pressure_a]);
 	assert(port_film(1));
 	port_gamepad_film(0);
-	assert(!XInputGetState(device, &got) && !got.Gamepad.bAnalogButtons[0]);
+	assert(!XInputGetState(device, &got) && !got.Gamepad.bAnalogButtons[pressure_a]);
 	assert(!port_film(1));
 	XInputClose(device);
 	puts("PASS a tap presses A once during a film and never carries over");
@@ -225,9 +236,7 @@ int main(void)
 	/* With a failed worker, stop must time out and a new start
 	   must fail until the old game thread exits. */
 	stalled = 1;
-	assert(!port_start(NULL, 0));
-	while (port_status().state != PORT_RUNNING)
-		usleep(1000);
+	start_game();
 	pthread_mutex_lock(&session->lock);
 	session->worker_failed = 1;
 	pthread_mutex_unlock(&session->lock);

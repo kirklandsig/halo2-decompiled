@@ -30,7 +30,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     private Pads pads;
     private Surface surface;
     private boolean attached;
-    private boolean audible, playing, leaving, filmTouch;
+    private boolean audible, runRequested, leaving, filmTouch;
     // Only the control thread uses these. Even a failed start has a log to save.
     private boolean started, attempted;
     private final Runnable poll = this::tick;
@@ -112,7 +112,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     public synchronized void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         surface = holder.getSurface();
-        if (playing)
+        if (runRequested)
             control.execute(this::attach);
         else
             update();
@@ -141,19 +141,24 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         update();
     }
 
+    // Hide the preparation message and stop polling and input before queuing a pause or stop.
+    private void stopPollingAndInput() {
+        preparing.setVisibility(View.GONE);
+        ui.removeCallbacks(poll);
+        pads.pause();
+    }
+
     // The UI requests a running game only when both sound and a surface
     // are available. The control thread starts, resumes or pauses it.
     private void update() {
         boolean run = !leaving && audible && surface != null;
-        if (playing == run)
+        if (runRequested == run)
             return;
-        playing = run;
+        runRequested = run;
         if (run) {
             control.execute(this::start);
         } else {
-            preparing.setVisibility(View.GONE);
-            pads.pause();
-            ui.removeCallbacks(poll);
+            stopPollingAndInput();
             control.execute(() -> {
                 if (started && Bridge.pause() != 0)
                     ui.post(this::end);
@@ -179,7 +184,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             return;
         }
         ui.post(() -> {
-            if (playing && !ui.hasCallbacks(poll)) {
+            if (runRequested && !ui.hasCallbacks(poll)) {
                 pads.listen();
                 tick();
             }
@@ -200,16 +205,16 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     // A film takes the whole gesture, even with a controller connected.
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
-            filmTouch = playing && Bridge.film(true);
+            filmTouch = runRequested && Bridge.film(true);
         return filmTouch || super.dispatchTouchEvent(event);
     }
 
     public boolean dispatchKeyEvent(KeyEvent event) {
-        return (playing && pads.key(event)) || super.dispatchKeyEvent(event);
+        return (runRequested && pads.key(event)) || super.dispatchKeyEvent(event);
     }
 
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        return (playing && pads.motion(event)) || super.dispatchGenericMotionEvent(event);
+        return (runRequested && pads.motion(event)) || super.dispatchGenericMotionEvent(event);
     }
 
     // Requests a pause and asks whether to resume or leave the game.
@@ -233,10 +238,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         if (leaving)
             return;
         leaving = true;
-        playing = false;
-        preparing.setVisibility(View.GONE);
-        ui.removeCallbacks(poll);
-        pads.pause();
+        runRequested = false;
+        stopPollingAndInput();
         control.execute(() -> {
             detach();
             if (!attempted) {

@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+PAGE_BYTES = 16 * 1024
+
 
 def symbols(nm, path, option):
     """Map each dynamic symbol's name, without its version suffix, to its nm type letter."""
@@ -32,11 +34,11 @@ def check(compiler, path, bundled=None):
         fields = line.split()
         if fields and fields[0] == "LOAD":
             flags = "".join(fields[6:-1])
-            if int(fields[-1], 0) != 16384 or ("W" in flags and "E" in flags):
+            if int(fields[-1], 0) != PAGE_BYTES or ("W" in flags and "E" in flags):
                 sys.exit("%s: bad load segment: %s" % (path.name, line))
             start, size = int(fields[2], 0), int(fields[5], 0)
             # Separate load segments can still share part of a 16 KiB page.
-            pages = range(start // 16384, (start + size + 16383) // 16384)
+            pages = range(start // PAGE_BYTES, (start + size + PAGE_BYTES - 1) // PAGE_BYTES)
             if "W" in flags:
                 writable.update(pages)
             if "E" in flags:

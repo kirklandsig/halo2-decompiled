@@ -241,36 +241,44 @@ static void picture(unsigned width, unsigned height, int filter)
 	free(pixels);
 }
 
+enum { small_width = 5, small_height = 3, small_pitch = 4 * small_width };
+
+/* Present the small test frame and return whether the window accepted it. */
+static int show_small_frame(const unsigned char *pixels, struct port_window_picture *picture)
+{
+	return port_window_library_backend.show(pixels, small_width, small_height, small_pitch, picture);
+}
+
 static void check(int window_width, int window_height, unsigned width, unsigned height)
 {
 	ANativeWindow window = {window_width, window_height, 0, 0};
-	unsigned char small[4 * 5 * 3] = {0};
+	unsigned char small[small_pitch * small_height] = {0};
 	struct port_window_picture p;
 	port_window(&window);
 	/* A timeout leaves the surface open for the filter tests below. */
 	skip = VK_TIMEOUT;
-	assert(!port_window_library_backend.show(small, 5, 3, 20, &p));
+	assert(!show_small_frame(small, &p));
 	skip = VK_SUCCESS;
 	assert(view.extent.width == (unsigned)window_width && view.extent.height == (unsigned)window_height);
 	for (int filter = PORT_WINDOW_NEAREST; filter <= PORT_WINDOW_SHARP; filter++)
 		picture(width, height, filter);
 	skip = VK_ERROR_OUT_OF_DATE_KHR;
-	assert(!port_window_library_backend.show(small, 5, 3, 20, &p));
+	assert(!show_small_frame(small, &p));
 	assert(!view.device && window.refs == 1);
 	skip = VK_SUCCESS;
 	/* Reuse both slots and detach without any readback waits. */
 	for (int i = 0; i < 8; i++)
 	{
 		small[0]++;
-		assert(port_window_library_backend.show(small, 5, 3, 20, &p));
+		assert(show_small_frame(small, &p));
 	}
 	/* The app gets its window back while the driver keeps a frame, and the surface goes once it is done. */
 	keeps_frames = 1;
-	assert(!port_window_library_backend.show(small, 5, 3, 20, &p));
+	assert(!show_small_frame(small, &p));
 	port_window(NULL);
 	assert(view.device && window.refs == 1);
 	keeps_frames = 0;
-	assert(!port_window_library_backend.show(small, 5, 3, 20, &p));
+	assert(!show_small_frame(small, &p));
 	assert(!view.device && !window.refs && window.hints == 2);
 }
 

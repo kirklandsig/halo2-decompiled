@@ -161,6 +161,9 @@ static int surface_format(VkSurfaceFormatKHR *chosen)
 	return failed("no RGBA or BGRA blit destination", 0);
 }
 
+/* window_draw.c relies on this bound for 32-bit pixel offsets. */
+enum { max_picture_dimension = 16384 };
+
 static int open_swapchain(ANativeWindow *window)
 {
 	VkSurfaceCapabilitiesKHR caps;
@@ -180,7 +183,7 @@ static int open_swapchain(ANativeWindow *window)
 	}
 	if (!view.extent.width || !view.extent.height)
 		return 0;
-	if (view.extent.width > 16384 || view.extent.height > 16384 ||
+	if (view.extent.width > max_picture_dimension || view.extent.height > max_picture_dimension ||
 		view.extent.width < caps.minImageExtent.width || view.extent.height < caps.minImageExtent.height ||
 		view.extent.width > caps.maxImageExtent.width || view.extent.height > caps.maxImageExtent.height)
 		return failed("unsupported surface size", 0);

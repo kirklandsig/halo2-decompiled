@@ -49,7 +49,13 @@ ROOT = Path(__file__).resolve().parent.parent
 # port/platform goes before it.
 SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
 
-INCLUDES = ["-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", "-Ibuild/port/shim"]
+
+def include_arguments(compat, platform):
+    """Search the compiler and platform headers before the game's headers and empty stand-ins."""
+    return ["-include", compat + "/msvc.h", "-I" + compat, "-I" + platform, "-Iinclude", "-Ibuild/port/shim"]
+
+
+INCLUDES = include_arguments("port/compat", "port/platform")
 
 GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fshort-wchar",
              "-malign-double", "-fpermissive", "-w", "-fmax-errors=50"]
@@ -157,8 +163,7 @@ def ensure_shims():
 
 
 def includes(args):
-    platform = getattr(args, "platform", "port/platform")
-    return ["-include", args.compat + "/msvc.h", "-I" + args.compat, "-I" + platform] + INCLUDES[4:]
+    return include_arguments(args.compat, getattr(args, "platform", "port/platform"))
 
 
 def with_std(flags, std):
@@ -213,7 +218,8 @@ def command(args, src, out_dir):
                   for flag in common if not flag.startswith("-msse")] + ARM_FLAGS
         if not getattr(args, "as_written", False):
             extra += source_without_asm(out_dir)
-        extra += ["-DPORT_PLAIN_FLOATS"] * getattr(args, "plain_floats", False)   # (console_floats.py reads it)
+        if getattr(args, "plain_floats", False):
+            extra.append("-DPORT_PLAIN_FLOATS")  # console_floats.py reads it
     return float_unit(args) + ["clang++"] + CLANG_TARGETS[args.target] + common + includes(args) + extra + [src]
 
 
@@ -258,6 +264,7 @@ def source_without_asm(out_dir):
         return NOT_X86_SOURCE[out_dir]
 
 
+I32_UPPER_BOUND = "0x41E0000000000000"  # LLVM floating-point spelling of 2**31, the exclusive upper bound for signed i32
 CAST = re.compile(r"^(\s*)(%[-\w.$]+) = fpto(s|u)i (float|double) (\S+) to i(8|16|32)(,.*)?$", re.M)
 
 
@@ -281,7 +288,7 @@ def pc_casts(code):
         used.add("declare i32 @llvm.fptosi.sat.i32.%s(%s)" % (short, kind))
         last = name if bits == "32" else part + "wide"
         lines = ["%snear = call i32 @llvm.fptosi.sat.i32.%s(%s %s)" % (part, short, kind, value),
-                 "%sfits = fcmp olt %s %s, 0x41E0000000000000" % (part, kind, value),
+                 "%sfits = fcmp olt %s %s, %s" % (part, kind, value, I32_UPPER_BOUND),
                  "%s = select i1 %sfits, i32 %snear, i32 -2147483648" % (last, part, part)]
         if bits != "32":
             lines.append("%s = trunc i32 %s to i%s" % (name, last, bits))
@@ -878,9 +885,21 @@ def options():
 
 
 def mode_name(args):
-    words = [args.compiler] + [args.target] * (args.compiler == "clang") + [args.std] * bool(args.std) + [args.cc]
-    words += ["--strip-asm"] * args.strip_asm + ["GAME_BUILD=1"] * game_build(args) + ["-O" + args.opt] * args.objects
-    words += ["platform " + args.platform] * (args.platform != "port/platform")
+    """Describe the selected compiler and build options in the probe summary."""
+    words = [args.compiler]
+    if args.compiler == "clang":
+        words.append(args.target)
+    if args.std:
+        words.append(args.std)
+    words.append(args.cc)
+    if args.strip_asm:
+        words.append("--strip-asm")
+    if game_build(args):
+        words.append("GAME_BUILD=1")
+    if args.objects:
+        words.append("-O" + args.opt)
+    if args.platform != "port/platform":
+        words.append("platform " + args.platform)
     return " ".join(words)
 
 

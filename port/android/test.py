@@ -39,37 +39,24 @@ def headless_driver():
     return None
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("ndk", type=Path)
-    parser.add_argument("--tag", default="arm64-android")
-    parser.add_argument("--devices", action="store_true", help="only the Linux stand-ins")
-    args = parser.parse_args()
-    tools = args.ndk.resolve() / "toolchains/llvm/prebuilt/linux-x86_64"
-    os.chdir(ROOT)
-    base = ROOT / "build/port" / args.tag
-    out = base / "tests"
-    out.mkdir(parents=True, exist_ok=True)
+def run_test(out, name, command, env=None):
+    """Save the full log and print its results, or exit with the log if the test failed."""
+    log = out / (name + ".log")
+    with log.open("w") as stream:
+        result = subprocess.run(command, env=env or {"PATH": os.environ["PATH"]},
+                                stdout=stream, stderr=subprocess.STDOUT, timeout=120)
+    lines = log.read_text(errors="replace")
+    if result.returncode or "PASS " not in lines:
+        sys.exit(lines + "status %d" % result.returncode)
+    for line in lines.splitlines():
+        if line.startswith(("PASS ", "Bionic page size", "port app: heap")):
+            print(line)
+    return lines
 
-    def run(name, command, env=None):
-        log = out / (name + ".log")
-        with log.open("w") as stream:
-            result = subprocess.run(command, env=env or {"PATH": os.environ["PATH"]},
-                                    stdout=stream, stderr=subprocess.STDOUT, timeout=120)
-        lines = log.read_text(errors="replace")
-        if result.returncode or "PASS " not in lines:
-            sys.exit(lines + "status %d" % result.returncode)
-        for line in lines.splitlines():
-            if line.startswith(("PASS ", "Bionic page size", "port app: heap")):
-                print(line)
-        return lines
 
-    # Run the device stand-ins under ARM64 Linux with the Android headers.
-    answers = load("answers", HERE + "/same_answers.py")
+def run_device_tests(out, common, answers):
+    """Build and run the sound, preparation and device stand-ins under ARM64 Linux."""
     _, cc, flags, qemu = answers.KINDS["arm64-32"]
-    common = ["-O2", "-DPORT_ANDROID_TEST", "-I" + HERE, "-Iport/platform", "-fms-extensions",
-              "-Wno-ignored-attributes", "-idirafter", tools / "sysroot/usr/include", "-D__INTRODUCED_IN(x)=",
-              "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
     for name, sources in (
         ("sound", [HOST + "sound_test.c", HOST + "audio_test.c", "port/sound/android/aaudio.c",
                    "port/sound/output.c", "port/sound/wave_file.c",
@@ -83,28 +70,34 @@ def main():
         subprocess.run(["clang", *cc, *flags, *common, *sources, "-pthread", "-lm", "-o", out / name], check=True)
         with tempfile.TemporaryDirectory(dir=out) as folder:
             args_for_test = [folder] if name == "preparation" else []
-            run(name, answers.one_processor() + qemu + [out / name] + args_for_test)
+            run_test(out, name, answers.one_processor() + qemu + [out / name] + args_for_test)
 
-    # The surface test runs directly on the build host with its Vulkan driver.
+
+def run_surface_test(out, common):
+    """Compare the window filters with Vulkan on the build host when a headless driver is available."""
     driver = headless_driver()
     if driver:
         subprocess.run(["clang", *common, HOST + "surface_test.c", HOST + "screen.c", HOST + "window.c", *WINDOW_PARTS,
                         "-pthread", "-lm", "-lvulkan", "-o", out / "surface"], check=True)
-        lines = run("surface", [out / "surface"], driver)
+        lines = run_test(out, "surface", [out / "surface"], driver)
         if any(not line.startswith("PASS ") for line in lines.splitlines()):
             sys.exit("unexpected output from Vulkan\n" + lines)
         print("PASS llvmpipe headless surface,", driver.get("VK_INSTANCE_LAYERS", "validation layer unavailable"))
     else:
         print("SKIP Vulkan surface test (need vulkaninfo and llvmpipe with VK_EXT_headless_surface)")
-    if args.devices:
-        return
 
+
+def check_exports(tools, base):
+    """Require exactly the ten calls the Android app expects from the game library."""
     exports = subprocess.check_output([tools / "bin/llvm-nm", "-D", "--defined-only", base / "libgame.so"], text=True)
     calls = ("start", "status", "pause", "resume", "stop", "last", "window", "pad", "rumble", "film")
     if {line.split()[-1] for line in exports.splitlines()} != {"port_" + name for name in calls}:
         sys.exit("unexpected exports\n" + exports)
     print("PASS ten app exports")
 
+
+def compare_bionic_pictures(tools, base, out, answers):
+    """Compare pictures from Android's C library (Bionic) with Linux at each page size."""
     # Link the same image.s and imports.s into a static Bionic test program.
     # Stand-ins supply the Android services that QEMU lacks.
     program = out / "bionic"
@@ -122,13 +115,36 @@ def main():
             (root / "d").mkdir()
             frame = out / ("bionic-%d.bmp" % size)
             frame.unlink(missing_ok=True)
-            lines = run(frame.stem, answers.one_processor() +
-                        ["qemu-aarch64", "-p", str(size), program, root, root / "d", frame])
+            lines = run_test(out, frame.stem, answers.one_processor() +
+                             ["qemu-aarch64", "-p", str(size), program, root, root / "d", frame])
             if "Bionic page size %d\n" % size not in lines or "there is no mainmenu.map " not in lines:
                 sys.exit("missing page size or disc diagnostic")
             if frame.read_bytes() != (linux / ("link-" + name + ".bmp")).read_bytes():
                 sys.exit("picture differs from Linux")
             print("PASS same BMP sha256", hashlib.sha256(frame.read_bytes()).hexdigest())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("ndk", type=Path)
+    parser.add_argument("--tag", default="arm64-android")
+    parser.add_argument("--devices", action="store_true", help="only the Linux stand-ins")
+    args = parser.parse_args()
+    tools = args.ndk.resolve() / "toolchains/llvm/prebuilt/linux-x86_64"
+    os.chdir(ROOT)
+    base = ROOT / "build/port" / args.tag
+    out = base / "tests"
+    out.mkdir(parents=True, exist_ok=True)
+
+    answers = load("answers", HERE + "/same_answers.py")
+    common = ["-O2", "-DPORT_ANDROID_TEST", "-I" + HERE, "-Iport/platform", "-fms-extensions",
+              "-Wno-ignored-attributes", "-idirafter", tools / "sysroot/usr/include", "-D__INTRODUCED_IN(x)=",
+              "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
+    run_device_tests(out, common, answers)
+    run_surface_test(out, common)
+    if not args.devices:
+        check_exports(tools, base)
+        compare_bionic_pictures(tools, base, out, answers)
 
 
 if __name__ == "__main__":

@@ -131,10 +131,12 @@ public final class Main extends Activity {
                         String missing = files.missing();
                         valid = missing == null;
                         note = valid ? getString(R.string.ready) : missingFile(missing);
-                        if (valid && !files.packs().isEmpty())
-                            note += " " + getString(R.string.packs_ready, files.packs().size());
-                        if (valid)
+                        if (valid) {
+                            int packCount = files.packs().size();
+                            if (packCount > 0)
+                                note += " " + getString(R.string.packs_ready, packCount);
                             note += leftOut(files);
+                        }
                     }
                 }
             } catch (IOException | RuntimeException error) {

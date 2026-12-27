@@ -1,3 +1,5 @@
+/* Pass Bridge.java's calls through the Java Native Interface (JNI) to app.h.
+   launch starts a run and last joins the log with its picture statistics. */
 #include <jni.h>
 #include <string.h>
 #include <stdio.h>
@@ -41,11 +43,14 @@ METHOD(jboolean, stoppingOrEnded)(CLASS)
 	enum port_app_state state = port_status().state;
 	return state == PORT_STOPPING || state == PORT_ENDED;
 }
+
+enum { PREPARATION_DELAY_NS = 2000000000 };
+
 METHOD(jboolean, preparing)(CLASS)
 {
 	struct port_progress status = port_status();
 	uint64_t since = status.pictures.waiting_since;
-	return status.state == PORT_RUNNING && since && status.nanoseconds >= since + 2000000000 && !port_film(0);
+	return status.state == PORT_RUNNING && since && status.nanoseconds >= since + PREPARATION_DELAY_NS && !port_film(0);
 }
 
 METHOD(jint, result)(CLASS) { return port_status().result; }
@@ -112,6 +117,14 @@ METHOD(void, window)(CLASS, jobject surface)
 }
 #endif
 
+/* Word offsets in Pad.snapshot(), including the final touch flag. */
+enum
+{
+	PAD_BUTTONS = 0, PAD_PRESSURES = 1, PAD_PRESSURE_COUNT = 8,
+	PAD_LEFT_X = PAD_PRESSURES + PAD_PRESSURE_COUNT, PAD_LEFT_Y, PAD_RIGHT_X, PAD_RIGHT_Y, PAD_TOUCH,
+	PAD_WORDS
+};
+
 METHOD(void, pad)(CLASS, jint slot, jintArray state)
 {
 	if (!state)
@@ -119,14 +132,15 @@ METHOD(void, pad)(CLASS, jint slot, jintArray state)
 		port_pad(slot, NULL);
 		return;
 	}
-	jint words[14];
-	(*env)->GetIntArrayRegion(env, state, 0, 14, words);
+	jint words[PAD_WORDS];
+	(*env)->GetIntArrayRegion(env, state, 0, PAD_WORDS, words);
 	if ((*env)->ExceptionCheck(env))
 		return;
-	struct port_pad_state pad = {.buttons = words[0], .left_x = words[9], .left_y = words[10],
-		.right_x = words[11], .right_y = words[12], .touch = words[13]};
-	for (int i = 0; i < 8; i++)
-		pad.analog[i] = words[i + 1];
+	struct port_pad_state pad = {.buttons = words[PAD_BUTTONS],
+		.left_x = words[PAD_LEFT_X], .left_y = words[PAD_LEFT_Y],
+		.right_x = words[PAD_RIGHT_X], .right_y = words[PAD_RIGHT_Y], .touch = words[PAD_TOUCH]};
+	for (int i = 0; i < PAD_PRESSURE_COUNT; i++)
+		pad.analog[i] = words[PAD_PRESSURES + i];
 	port_pad(slot, &pad);
 }
 

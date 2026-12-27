@@ -21,8 +21,8 @@ void ANativeWindow_release(struct ANativeWindow *);
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct ANativeWindow *current;     /* the window that the driver draws to */
-static struct ANativeWindow *next;        /* the one that takes its place, if replaced is set */
-static int replaced;
+static struct ANativeWindow *next;        /* NULL for a pending removal */
+static int replacement_pending;
 static int frame_late;                    /* the driver has held a frame for too long */
 static atomic_int code_late;              /* it owes the renderer an answer */
 
@@ -41,7 +41,7 @@ static int driver_is_late(void)
 
 static void replace_window(void)
 {
-	if (!replaced || driver_is_late())
+	if (!replacement_pending || driver_is_late())
 		return;
 	if (current)
 	{
@@ -53,7 +53,7 @@ static void replace_window(void)
 	}
 	current = next;
 	next = NULL;
-	replaced = 0;
+	replacement_pending = 0;
 }
 
 void port_window(struct ANativeWindow *window)
@@ -64,7 +64,7 @@ void port_window(struct ANativeWindow *window)
 	if (next)
 		ANativeWindow_release(next);
 	next = window;
-	replaced = 1;
+	replacement_pending = 1;
 	replace_window();
 	pthread_mutex_unlock(&lock);
 }
@@ -74,7 +74,7 @@ int port_android_show(const struct port_frame *frame)
 	int shown = 0;
 	pthread_mutex_lock(&lock);
 	replace_window();
-	if (current && !replaced && !driver_is_late())
+	if (current && !replacement_pending && !driver_is_late())
 	{
 		shown = port_surface_present(current, frame);
 		frame_late = shown < 0;
