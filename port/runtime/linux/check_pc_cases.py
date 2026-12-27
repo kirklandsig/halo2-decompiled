@@ -92,6 +92,9 @@ NO_PACKAGE = ("to know", "This check does not know the decoder's package on this
 GAME_LOG = "port build: 5\nport runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan\n"
 # the line that every game ends with, but for one that crashed or was ended from outside
 END_LINE = "port link: sse fix-up: 0 moves made unaligned in the run, at 0 places\n"
+# its pictures stop, and come again
+STOPPED = "port link: no new picture for 10 s. Where the game's threads are:\n"
+GOES_ON = "port link: a new picture again, after 12 s\n"
 SHORT_LOG = GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n"
 GOOD_LOG = GAME_LOG + "graphics: Vulkan backend on (A Card), depth buffer: 24-bit depth\n" + "".join(
     "port window: %d00 frames shown (%s a second over the last 100), 2 events\n" % row for row in enumerate(
@@ -306,6 +309,11 @@ CASES = [
     ("a game that was ended from outside", {"log": SHORT_LOG}, [
         ("passed", "The last game opened its window."),
         ("to know", "The last game was gone all at once, without a word of its own.")], None),
+    ("a game whose pictures had stopped", {"log": SHORT_LOG + STOPPED + GOES_ON + STOPPED}, [
+        ("passed", "The last game opened its window."),
+        ("DID NOT PASS", "The last game showed no new picture for 10 seconds or more, and none came until it ended.")], None),
+    ("a game whose pictures stopped for a while", {"log": SHORT_LOG + STOPPED + GOES_ON + END_LINE}, [
+        ("passed", "The last game opened its window.")], None),
     ("a game that still runs", {"log": SHORT_LOG, "runs": True}, [("passed", "The last game opened its window.")], None),
     ("a game that crashed in play", {"log": SHORT_LOG + "port runtime: the game crashed: a bad address (signal 11), a read of 0x0, at 0x8050000\n"}, [
         ("to know", "The last game started with no terminal ended in a crash: a bad address (signal 11)."),

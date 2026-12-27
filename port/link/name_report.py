@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""port/link/name_report.py: which functions a player's game was in when it crashed.
+"""port/link/name_report.py: which functions a player's game was in when it crashed or stopped showing pictures.
 
     python3 port/link/name_report.py REPORT PROGRAM
 
@@ -16,7 +16,10 @@ have already ended. The script finds the chain of calls that fits best and marks
 of the crashed thread with "perhaps". Where the report has the game's frame pointers, the callers
 along them are certain. The other Windows threads follow, those in the same place on one line.
 
-Exit status is 0 for a crash, 1 for no crash and 2 for unreadable input or an unsuitable program.
+A game that showed no new picture for 10 seconds has its threads in the log too. They come behind the crashes in
+the same form, the main thread first.
+
+Exit status is 0 for a crash or such a standstill, 1 for neither and 2 for unreadable input or an unsuitable program.
 """
 
 import argparse
@@ -46,6 +49,13 @@ LINUX_LINE_RE = re.compile(
 LEFT_OUT_RE = re.compile(r"(?:; stack words:)? \(\d+ that are no place in the program are left out\)$", re.M)
 # the crash in words, behind the threads (port/runtime/windows/start_crash.h): it names the library that a place lies in
 WINDOWS_WORDS_RE = re.compile(r"^port windows: the program crashed: .*?, exception 0x[0-9a-f]{8} at 0x([0-9a-f]{8})", re.M)
+# a game that shows no new picture any more, and one that does again (port/link/standstill.c); between them a line a thread
+# (port/runtime/sse_fixup.c, port/runtime/windows/start_watch.h)
+STANDSTILL_RE = re.compile(r"^port link: (no new picture for \d+ s)\b.*$|^port link: (a new picture again, after \d+ s)$", re.M)
+STANDSTILL_THREAD_RE = re.compile(
+    r"^port (?P<system>runtime|windows): at the standstill (?P<thread>thread \w+)(?P<main> \(the main thread\))? was at "
+    r"0x(?P<at>[0-9a-f]{8}).*?(?: \(image base 0x(?P<base>[0-9a-f]{8})\))?(?:, called from 0x(?P<library_caller>[0-9a-f]{8}))?"
+    r"; callers(?P<callers>(?: 0x[0-9a-f]{8})*).*$", re.M)
 BUILD_RE = re.compile(r"^(?:Source|The game's program): .*$", re.M)
 CALLERS, OTHER_CALLERS = 12, 4      # as many as are shown of the thread that crashed, and of another one
 
@@ -59,7 +69,8 @@ class Unusable(Exception):
 # the Windows image base (base, None on Linux), and the callers that Windows
 # found along the frame pointers of the thread that crashed (frames).
 Place = collections.namedtuple("Place", "said at stack base frames", defaults=[()])
-# One crash. known: the return addresses that the player's program itself found; others: the other threads' Places.
+# One crash, or a standstill with the main thread's place. known: the return addresses that the player's program itself
+# found; others: the other threads' Places.
 Crash = collections.namedtuple("Crash", "place known others")
 
 
@@ -106,6 +117,31 @@ def linux_crashes(text):
     chains = [library_caller + max(callers, frames, key=len) for _, _, callers, frames, library_caller in crashes]
     return [Crash(Place(said, at[0] if at else None, chain, None), chain, [])
             for (said, at, *_), chain in zip(crashes, chains)]
+
+
+def standstills(text, system):
+    """A Crash for each time that the game's pictures stopped, with the threads that SYSTEM's program wrote, up to the next
+    such line: the main thread's place, and the others'."""
+    found, heads = [], list(STANDSTILL_RE.finditer(text))
+    for head, following in zip(heads, heads[1:] + [None]):
+        if not head.group(1):
+            continue
+        said = head.group(1) + (", and then " + following.group(2) if following and following.group(2) else "")
+        main, others, known = None, [], []
+        for thread in STANDSTILL_THREAD_RE.finditer(text, head.end(), following.start() if following else len(text)):
+            if thread.group("system") != system:
+                continue
+            chain, base = numbers(thread.group("library_caller")) + numbers(thread.group("callers")), thread.group("base")
+            known += chain
+            place = Place(thread.group("thread"), int(thread.group("at"), 16), [] if base else chain,
+                          int(base, 16) if base else None, chain if base else [])
+            if thread.group("main"):
+                main = place._replace(said=said + ": the main thread")
+            else:
+                others.append(place)
+        if main or others:
+            found.append(Crash(main or Place(said, None, [], others[0].base), known, others))
+    return found
 
 
 class Program:
@@ -156,6 +192,8 @@ class Program:
 
     def callers(self, place):
         """[(a caller in words, whether it is sure)], innermost first."""
+        if not place.stack and not place.frames:
+            return []
         found = self.code.callers_by_frames(place.stack, place.frames, place.at) if self.windows else \
             [(word, True) for word in place.stack if self.code.function(word - 1)]
         return [(self.words(word, 1), sure) for word, sure in found]
@@ -181,15 +219,16 @@ def crash_lines(program, crash):
 
 
 def report_lines(text, program):
-    """The answer for a report's text: (its lines, whether there was a crash)."""
-    ours, theirs = (windows_crashes, linux_crashes) if program.windows else (linux_crashes, windows_crashes)
-    crashes, build = ours(text), [line.strip() for line in BUILD_RE.findall(text)][:2]
-    if not crashes and theirs(text):
+    """The answer for a report's text: (its lines, whether there was a crash or a standstill)."""
+    windows, linux = windows_crashes(text) + standstills(text, "windows"), linux_crashes(text) + standstills(text, "runtime")
+    crashes, theirs = (windows, linux) if program.windows else (linux, windows)
+    build = [line.strip() for line in BUILD_RE.findall(text)][:2]
+    if not crashes and theirs:
         raise Unusable("the report is of the game on the other system: give that program")
     if not program.is_the_players(crashes):
         raise Unusable("the report is of another program than %s%s" % (program.path, ": " + "; ".join(build) if build else ""))
     if not crashes:
-        return build + ["The report has no crash in it."], False
+        return build + ["The report has no crash in it, and no game whose pictures stopped."], False
     return build + [line for crash in crashes for line in [""] + crash_lines(program, crash)], True
 
 

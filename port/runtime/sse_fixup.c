@@ -1290,6 +1290,36 @@ static void port_fault_put_place(struct port_sse_line *line, uint32_t at)
 	port_sse_put_hex(line, at - start);
 }
 
+/* Write what follows a thread's place, AT: where that is in a library, the function of the program that called it, if
+   the stack shows it, and then the callers. */
+static void port_fault_put_called_from(struct port_sse_line *line, uint32_t at, uint32_t stack, uint32_t frame)
+{
+	const struct port_program_code program = port_sse_program();
+	const uint32_t caller = port_fault_own(at) ? 0 : port_library_caller(&program, stack, frame);
+	if (caller)
+	{
+		port_sse_put(line, ", called from ");
+		port_sse_put_hex(line, caller);
+	}
+	port_sse_put_callers(line, stack, frame);
+}
+
+/* Write where the calling thread was when a signal interrupted it, for a game that shows no new picture. */
+void PORT_HOST_CALL port_fault_thread_place(const void *context)
+{
+	const greg_t *r = ((const ucontext_t *)context)->uc_mcontext.gregs;
+	const int thread = port_fault_thread_id(), error = errno;
+	struct port_sse_line line;
+	line.length = 0;
+	port_sse_put(&line, "port runtime: at the standstill thread ");
+	port_sse_put_number(&line, (unsigned long)thread);
+	port_sse_put(&line, thread == (int)getpid() ? " (the main thread) was at " : " was at ");
+	port_fault_put_place(&line, (uint32_t)r[REG_EIP]);
+	port_fault_put_called_from(&line, (uint32_t)r[REG_EIP], (uint32_t)r[REG_ESP], (uint32_t)r[REG_EBP]);
+	port_sse_say(&line);
+	errno = error;
+}
+
 /* log_limit.c's: the log left alone, and player.c's: the message window;
    weak names, null in a program without them */
 void port_log_settle(void) __attribute__((weak));
@@ -1304,7 +1334,6 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 	/* a page fault's access, from the processor's error code */
 	const int page_fault = r[REG_TRAPNO] == 14 && information->si_code > 0;
 	const int ran = page_fault && (r[REG_ERR] & 16 || address == at);
-	const struct port_program_code program = port_sse_program();
 	const uint32_t stack = (uint32_t)r[REG_ESP], frame = (uint32_t)r[REG_EBP];
 	/* a call to a place that holds no code: what called it is on top of the
 	   stack, and in no frame yet */
@@ -1330,12 +1359,10 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 		port_sse_put(&line, called ? ", where there is no code, called from " : ", at ");
 		port_fault_put_place(&line, called ? caller : at);
 	}
-	if (!called && !port_fault_own(at) && (caller = port_library_caller(&program, stack, frame)) != 0)
-	{
-		port_sse_put(&line, ", called from ");
-		port_sse_put_hex(&line, caller);
-	}
-	port_sse_put_callers(&line, stack, frame);
+	if (called)
+		port_sse_put_callers(&line, stack, frame);
+	else
+		port_fault_put_called_from(&line, at, stack, frame);
 	port_fault_put_help(&line);
 	port_sse_say(&line);
 }

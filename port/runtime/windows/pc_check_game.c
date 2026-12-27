@@ -290,14 +290,14 @@ static int count_lines(const char *own, const char *name, const char *const *wor
    which has the same log (launch_windows.c) */
 enum { BEGAN, FAULT, BY_CARD, BY_PROCESSOR, LOST_SOUND, SOUND_BACK, PORT_TAKEN, DISK_FULL, NOT_WRITABLE,
 	FOLDER_GONE, DISK_FAILS, STARTED_AGAIN, NO_PLACE, OTHER_PORTS, NO_MUSIC, FRAMES, BY_SOFTWARE,
-	SILENT, SILENT_BY_ITSELF, KEYS, KEYS_FILE, OTHER_BUILD, LOG_KINDS };
+	SILENT, SILENT_BY_ITSELF, KEYS, KEYS_FILE, OTHER_BUILD, STANDSTILL, WENT_ON, LOG_KINDS };
 static const char *const log_words[] = {LOG_BEGAN, LOG_CRASH, LOG_VULKAN_ON, LOG_BY_PROCESSOR, LOG_LOST_SOUND, LOG_SOUND_BACK,
 	LOG_PORT_NOT_BOUND, LOG_DISK_FULL, LOG_NOT_WRITABLE, LOG_FOLDER_GONE, LOG_DISK_FAILS, LOG_STARTED_AGAIN, LOG_NO_PLACE,
 	LOG_OTHER_PORTS, LOG_NO_MUSIC, LOG_FRAMES, LOG_BY_SOFTWARE, LOG_SILENT, LOG_SILENT_BY_ITSELF, LOG_KEYS, LOG_KEYS_FILE,
-	LOG_OTHER_BUILD};
+	LOG_OTHER_BUILD, LOG_STANDSTILL, LOG_WENT_ON};
 
-/* whether its window opened, and whether it stopped at a fault or for want of
-   a place in memory */
+/* whether its window opened, and whether it stopped at a fault, stood still at
+   its end or had no place in memory */
 static void tell_start(const char *own, const unsigned long *log)
 {
 	enum { OPENED, NOT_OPENED, WINDOW_KINDS };
@@ -316,6 +316,9 @@ static void tell_start(const char *own, const unsigned long *log)
 	if (log[FAULT])
 		result(FAILED, "The last game stopped at a fault. When you ask for help, send report.txt, which make-report.cmd makes: it "
 			"says where.");
+	else if (log[STANDSTILL] > log[WENT_ON])
+		result(FAILED, "The last game showed no new picture for 10 seconds or more, and none came until it ended. When you ask for "
+			"help, send report.txt, which make-report.cmd makes: it says where the game was.");
 	if (log[NO_PLACE])
 		result(FAILED, "The last game could not have a place in memory it needs, in any of its starts: see above, \"The game's "
 			"fixed memory\", and log.txt, which "

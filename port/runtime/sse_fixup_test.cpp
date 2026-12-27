@@ -60,6 +60,7 @@ extern "C" int __cdecl prctl(int option, ...);
 #define TEST_SIG_BLOCK 0
 extern "C" int __cdecl sigprocmask(int how, const unsigned long *set, unsigned long *before);
 #define TEST_SA_SIGINFO 4
+#define TEST_SIGURG 23
 /* the thread's state: ucontext's 20 bytes, then the registers, EIP the
    15th; the signal's information: number, error, code */
 #define TEST_CONTEXT_EIP 76
@@ -1448,6 +1449,39 @@ static void test_ends_that_never_finish(int interrupt_child_pid, int exit_child_
 		exit_status == test_exit_status(FIRST_EXIT_CODE));
 }
 
+extern "C" int __cdecl raise(int signal_number);
+
+/* a handler that has the runtime write where its thread was (port/link/standstill.c has one) */
+static void __cdecl test_asked_for_place(int signal_number, void *information, void *context)
+{
+	(void)signal_number;
+	(void)information;
+	port_fault_thread_place(context);
+}
+
+/* asks while the system sends the signal, so the thread is in a library. (The frames' addresses are taken in both functions, so
+   that they have frame pointers as the game's have.) */
+static __declspec(noinline) int test_asks_for_place()
+{
+	g_frame_pointer = __builtin_frame_address(0);
+	const int sent = raise(TEST_SIGURG);
+	g_frame_pointer = NULL; /* so that the call is no jump */
+	return sent;
+}
+
+static __declspec(noinline) void test_thread_place()
+{
+	test_action action, before;
+	g_frame_pointer = __builtin_frame_address(0);
+	test_fill(&action, 0, sizeof(action));
+	action.call = test_asked_for_place;
+	action.flags = TEST_SA_SIGINFO;
+	printf("NOTE the place is asked for in 0x%08lx\n", (unsigned long)test_asks_for_place);
+	fflush(NULL);
+	TEST_CHECK("port_fault_thread_place", "the thread goes on after its line", sigaction(TEST_SIGURG, &action, &before) == 0 &&
+		test_asks_for_place() == 0 && sigaction(TEST_SIGURG, &before, NULL) == 0);
+}
+
 #endif
 
 /* the packed instructions */
@@ -1494,6 +1528,7 @@ int main()
 	test_refusing_pages();
 	test_switch();
 #ifdef __ELF__
+	test_thread_place();
 	test_plain_handler();
 	test_default_action();
 	test_alternate_stacks();

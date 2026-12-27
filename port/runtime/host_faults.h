@@ -106,6 +106,17 @@ void PORT_HOST_CALL port_host_end_limit(int status);
 
    sse_fixup.c supplies this call. port/linker/missing_code.s makes it. */
 void PORT_HOST_CALL port_fault_last_words(void);
+
+/* On x86 Linux, write the calling thread's place and its callers for a
+   game that shows no new picture (port/link/standstill.c). Call it from a
+   signal handler with the interrupted context, the handler's third
+   argument. sse_fixup.c supplies it. */
+void PORT_HOST_CALL port_fault_thread_place(const void *context);
+#else
+/* On Windows, write the same for every thread that is in a function of the
+   program. Each is held still while its registers and stack are read, and
+   then goes on. windows/start_watch.h supplies this call. */
+void PORT_HOST_CALL port_windows_threads_places(void);
 #endif
 
 #ifdef __cplusplus

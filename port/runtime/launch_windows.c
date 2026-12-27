@@ -64,6 +64,7 @@ int __cdecl _open_osfhandle(intptr_t file, int flags);
 
 /* how the game ends (port/docs/trouble.md) */
 #define ENDED_BY_CLOSE 0xc000013aul /* Ctrl+C, and the close of a window */
+#define ENDED_BY_TASK_MANAGER 1
 #define ENDED_AT_LIMIT 5            /* HALO2_PORT_WINDOWS_SECONDS were over */
 #define ENDED_WITHOUT_PLACE 2       /* another copy has one of the game's folders, or a memory reservation failed */
 #define ENDED_AT_FAULT 3
@@ -462,6 +463,12 @@ static enum told say_end(unsigned long status)
 	{
 		say("The game closed itself: its own words above say why.\n");
 		return TOLD_ADVICE;
+	}
+	if ((status == ENDED_BY_CLOSE || status == ENDED_BY_TASK_MANAGER) &&
+		log_lines(LOG_STANDSTILL, 0) > log_lines(LOG_WENT_ON, 0))
+	{
+		say("The game had shown no new picture for a while when it was ended. Its log says\nwhere it was.\n");
+		return ask_for_help();
 	}
 	if (status == 0 || status == ENDED_BY_CLOSE)
 	{

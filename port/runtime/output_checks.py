@@ -68,6 +68,17 @@ def stack_overflow_checks(output, errors):
              "the last line after such a report says which line tells of it")]
 
 
+def thread_place_checks(output, errors):
+    """On Linux: a thread that is asked where it is says so in one line, the function that called the library it is in
+    first (its place is the test's NOTE line)."""
+    asked = re.search(r"^NOTE the place is asked for in 0x([0-9a-f]{8})$", output, re.M)
+    lines = [line for line in errors.splitlines() if line.startswith("port runtime: at the standstill ")]
+    said = re.match(r"port runtime: at the standstill thread \d+ \(the main thread\) was at 0x[0-9a-f]{8} in .*?"
+                    r"(?:, called from|; callers) 0x([0-9a-f]{8}).* 0x[0-9a-f]{8}$", lines[0]) if len(lines) == 1 else None
+    return [("PASS" if said and asked and 0 < int(said.group(1), 16) - int(asked.group(1), 16) < 0x200 else "FAIL",
+             "port_fault_thread_place", "one line with the thread's place, who called the library, and the callers (%d lines)" % len(lines))]
+
+
 def call_to_nowhere_checks(output, errors):
     """A call to address 0 on Windows: the crash report names that address and the function that made the call (its place
     is the test's NOTE line), and not the fix-up's handler."""
@@ -122,7 +133,7 @@ def fixup_report_checks(output, errors, mode):
     if mode == "nowhere":
         checks += call_to_nowhere_checks(output, errors.replace("\r", ""))
     if "NOTE stack overflow reports: " in output or "port runtime: stack overflow on thread " in errors:
-        checks += stack_overflow_checks(output, errors.replace("\r", ""))
+        checks += stack_overflow_checks(output, errors.replace("\r", "")) + thread_place_checks(output, errors)
     return checks
 
 
@@ -373,9 +384,12 @@ def overflow_report_checks(output, errors, mode):
 
 
 # the crash report's words for a crash inside code written at run time (memory_test.cpp's crash way: byte 0x1230 of its
-# block): a line of its own on Windows (windows/start_crash.h), within the crash's line on Linux (sse_fixup.c)
+# block): a line of its own on Windows and in the last line there (windows/start_crash.h), within the crash's line on Linux
+# (sse_fixup.c)
 WRITTEN_CODE_LINE_RE = re.compile(r"^port windows: the crash is in written code: (0x[0-9a-f]{8}) is byte 0x00001230 of "
                                   r"the block \"port test code\"$")
+WRITTEN_CODE_LAST_RE = re.compile(r"^port windows: the program crashed: .*; in the written code \"port test code\" \+ 0x00001230, "
+                                  r"exception 0xc0000005 at 0x[0-9a-f]{8} \(.*$", re.M)
 WRITTEN_CODE_LINUX_RE = re.compile(r"^port runtime: the game crashed: a bad address \(signal 11\), a read of 0x00000010, at "
                                    r"0x[0-9a-f]{8} in the written code \"port test code\" \+ 0x00001230, called from "
                                    r"0x[0-9a-f]{8}; callers.*$")
@@ -571,7 +585,9 @@ def written_code_report_checks(output, errors, mode):
     return [("PASS" if len(at) == 1 and named and named[0] and "; reading 0x00000010" in lines[at[0]] and
              named[0].group(1) == CRASH_AT.match(lines[at[0]]).group(1) else "FAIL",
              "port_host_code_memory_name", "a crash in written code is reported with the block's name and the "
-             "address's place in it, right after the crash's line")]
+             "address's place in it, right after the crash's line"),
+            ("PASS" if WRITTEN_CODE_LAST_RE.search("\n".join(lines)) else "FAIL", "port_host_code_memory_name",
+             "and so it is in the last line, which a player sees")]
 
 
 # ---------------------------------------------------------------------------

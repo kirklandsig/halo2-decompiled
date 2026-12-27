@@ -16,6 +16,9 @@
 #define LOG_CRASH "port windows: crash: exception"
 #define LOG_CRASH_IN_WORDS "port windows: the program crashed: "
 #define LOG_NO_PHYSICS "start-up values were not found"
+/* (a game that shows no new picture any more, and one that does again: port/link/standstill.c) */
+#define LOG_STANDSTILL "port link: no new picture for "
+#define LOG_WENT_ON "port link: a new picture again, after "
 
 /* the player's copy of the game, and the folders the game writes in */
 #define LOG_DATA "port link: game data: "

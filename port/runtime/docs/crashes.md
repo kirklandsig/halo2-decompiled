@@ -66,6 +66,7 @@ The possible callers are the first return addresses on the stack, and some are o
 with the function that called it. The port's C files are built with `-fno-omit-frame-pointer` for this.
 [`name_report.py`](../../link/docs/running.md#reading-a-players-report) puts both together.
 
+WHERE is the program, a library or, as on Linux, a block of code that the port wrote as the game ran.
 For a call to an address that holds no code WHAT names the address, what called it and the library that lies in; the
 callers further up are the program's own alone.
 
@@ -83,6 +84,29 @@ seconds. At the limit the program writes the list of threads and ends through `e
 To get the list during play, set `HALO2_PORT_WINDOWS_PLACES_FILE` to an unused file name before starting.
 Create that file when you want the list. The program writes the list to standard error and deletes the file.
 Create it again for another list. If the program cannot delete it, it stops taking requests.
+
+## A game that shows no new picture
+
+A game that waits for ever, or goes round in a loop, has no fault to report. The player ends it by hand. So
+`port/link/standstill.c` looks at the game's count of pictures once a second. After 10 seconds without a new one the log
+has a line for it and one for each of the game's threads, with the function it was in:
+
+    port link: no new picture for 10 s. Where the game's threads are:
+    port runtime: at the standstill thread 4711 (the main thread) was at 0xf7f0a1ea in no file, called from 0x0857d8f2; callers 0x0857d7e0 0x08335298
+    port link: a new picture again, after 22 s
+
+The last line comes only where the game went on: a slow PC can take that long to begin a level. Three such standstills are
+written of one run, at most. `name_report.py` names the functions, as for a crash.
+
+- **On Linux** a signal that hardly any program uses has each thread write its own line. A thread that a library started
+  is not asked, since the library may take the interrupted call for a failure. "In no file" is the kernel's own page,
+  where a thread is that waits.
+- **On Windows** the thread that looks holds one thread after the other still while it reads its stack. Threads that are in
+  no function of the program have no line.
+- **On ARM** the first line comes alone.
+
+When the game was ended during a standstill the start file and the check of the PC say so, by these lines. A program that
+was ended by force looks the same to them as one that Linux ended for want of memory.
 
 ## Ctrl+C and the console's other events
 
