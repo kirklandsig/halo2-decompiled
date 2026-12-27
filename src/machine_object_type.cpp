@@ -193,7 +193,7 @@ struct s_scenario_machine_placement
 };
 CHECK_SIZE(s_scenario_machine_placement, 0x48);
 
-// path_bind_object_nodes reads this same table as s_path_sector_and_object_table. Placement tests only the low byte.
+// path_bind_object_nodes reads this same table as s_path_object_sector_table. Placement tests only the low byte.
 struct s_machine_path_object
 {
 	byte flags;
@@ -319,7 +319,7 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 					if (pathfinding_index >= 0 && pathfinding_index < table->object_count &&
 						(table->objects[pathfinding_index].flags & k_path_object_has_node_bindings_flag))
 					{
-						path_bind_object_nodes((s_path_sector_and_object_table *)table, machine_index);
+						path_bind_object_nodes((s_path_object_sector_table *)table, machine_index);
 					}
 				}
 			}

@@ -11,16 +11,18 @@
 
 #define k_particle_rate_intervals_per_second 30.f
 
+// Returns one of the input values cached for this particle.
 PRIVATE inline real particle_property_input(real const *values, short input_index)
 {
 	return values[input_index];
 }
 
 // Map the curve to its numeric bounds. A color curve needs the fraction itself.
+// Both evaluators use s_function_data to read the curve header from a generic tag data block.
 PRIVATE __forceinline void particle_property_evaluate(s_tag_data const *function, real input, real range, real &result)
 {
 	result = tag_function_evaluate_fraction(function, input, range);
-	s_function_header const *header = (s_function_header const *)function->address;
+	s_function_header const *header = ((s_function_data const *)function)->header;
 	if (!(header->flags & k_function_output_kind_mask))
 	{
 		real lower = header->minimum;
@@ -61,7 +63,7 @@ real particle_evaluate_scalar_property(s_particle_property const *property, real
 // @retail 0x246d80
 void particle_evaluate_color_property(s_particle_property const *property, real const *values, color3f *color)
 {
-	s_function_header const *header = (s_function_header const *)property->function.address;
+	s_function_header const *header = ((s_function_data const *)&property->function)->header;
 	real range;
 	if (header->flags & k_function_has_two_ranges_flag)
 		range = values[property->range_index];

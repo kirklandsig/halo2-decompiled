@@ -476,7 +476,7 @@ bool network_session_local_is_leader(c_network_game_session *session);
 
 /* Close the matchmaking query and probes and release the result buffers.
    Pass the address of is_search_active, the start of the search record. */
-void __stdcall session_search_stop(byte *search_or_size);
+void __stdcall session_search_stop(byte *search_record);
 
 /* Look up the host and probe it for a session description. */
 void session_state_joining_update_lookup(c_session_state_joining *self);

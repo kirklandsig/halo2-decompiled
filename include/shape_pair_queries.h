@@ -42,7 +42,7 @@ public:
 	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_body, void const *second_body, void const *input)
 	{
-		callback_ignore_three_arguments(first_body, second_body, input);
+		ignore_filter_change(first_body, second_body, input);
 	}
 };
 

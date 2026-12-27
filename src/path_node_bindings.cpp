@@ -1,9 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Points of a path that move with a node of an object, such as those on a lift. g_path_node_bindings lists the
    nodes, and a point names its place in the list or is in world space. path_rebuild_node_bindings fills the
-   list when a part of the level starts. */
+   list when a part of the level (a structure BSP) starts. path_node_point_to_world shows how a
+   binding turns stored coordinates into a world position for distance and direction calculations. */
 
 #include "object_kinds.h"
+#include "object_datum.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -61,9 +63,9 @@ struct s_path_object_sectors
 };
 
 // The pathfinding data of the loaded part of the level, as far as this file reads it.
-struct s_path_sector_and_object_table
+struct s_path_object_sector_table
 {
-	long count;
+	long sector_count;
 	s_path_sector_flags *sectors;
 	byte unknown08[0x28];
 	long object_count;
@@ -72,17 +74,18 @@ struct s_path_sector_and_object_table
 
 s_path_node_binding *g_path_node_bindings;
 
-/* Returns the binding for a node number, or an entry with no object if the number is out of range.
+/* Returns the binding at the given index, or an entry with no object if the index is out of range.
    The level supplies the numbers. The console does not check that they have entries. */
 static s_path_node_binding *path_node_binding_at(short index)
 {
-	static s_path_node_binding nobody = { NONE };
-	return index >= 0 && index < k_path_node_binding_count ? &g_path_node_bindings[index] : &nobody;
+	static s_path_node_binding unbound = { NONE };
+	return index >= 0 && index < k_path_node_binding_count ? &g_path_node_bindings[index] : &unbound;
 }
 
 // Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false.
+// The object view gives each kind its own field for the index into the table.
 // @retail 0x2101d0
-bool path_bind_object_nodes(s_path_sector_and_object_table *table, long object_index)
+bool path_bind_object_nodes(s_path_object_sector_table *table, long object_index)
 {
 	s_pathfinding_object *object = (s_pathfinding_object *)OBJECT_DATUM_AT(object_index);
 	short pathfinding_index = NONE;
@@ -119,12 +122,12 @@ bool path_bind_object_nodes(s_path_sector_and_object_table *table, long object_i
 							continue;
 						}
 #endif
-						s_path_node_binding *output = &g_path_node_bindings[node->binding_index];
+						s_path_node_binding *binding = &g_path_node_bindings[node->binding_index];
 
-						output->node_index = i;
-						output->object_index = object_index;
-						output->vertical_axis = node->vertical_axis;
-						output->projection_side = node->projection_side;
+						binding->node_index = i;
+						binding->object_index = object_index;
+						binding->vertical_axis = node->vertical_axis;
+						binding->projection_side = node->projection_side;
 						i++;
 					}
 					while (i < entry->node_count);
@@ -140,8 +143,8 @@ bool path_bind_object_nodes(s_path_sector_and_object_table *table, long object_i
 	return false;
 }
 
-// Returns the index in g_path_node_bindings of an object's node, or -1 if the node has none. Unless bsp_key is
-// NONE, its low byte selects the node.
+// Returns the index in g_path_node_bindings of an object's node, or NONE if the lookup fails.
+// The low byte of the collision model key selects the node. A key of NONE skips the lookup.
 // @retail 0x210310
 short path_get_object_node_index(long object_index, long bsp_key)
 {
@@ -150,7 +153,7 @@ short path_get_object_node_index(long object_index, long bsp_key)
 
 	if (structure->pathfinding_count > 0 && structure->pathfinding)
 	{
-		s_path_sector_and_object_table *table = (s_path_sector_and_object_table *)structure->pathfinding;
+		s_path_object_sector_table *table = (s_path_object_sector_table *)structure->pathfinding;
 		s_pathfinding_object *object = (s_pathfinding_object *)OBJECT_DATUM_AT(object_index);
 		short pathfinding_index = NONE;
 
@@ -173,11 +176,11 @@ short path_get_object_node_index(long object_index, long bsp_key)
 
 				if (lookup.initialize(object_index))
 				{
-					short i = (short)(bsp_key & 0xff);
+					short node_index = (short)(bsp_key & k_bsp_key_node_mask);
 
-					if (i >= 0 && i < entry->node_count)
+					if (node_index >= 0 && node_index < entry->node_count)
 					{
-						result = entry->nodes[i].binding_index;
+						result = entry->nodes[node_index].binding_index;
 					}
 				}
 			}
@@ -197,9 +200,9 @@ inline short path_get_sector_node_index(long sector_index)
 
 	if (structure->pathfinding_count > 0 && structure->pathfinding)
 	{
-		s_path_sector_and_object_table *table = (s_path_sector_and_object_table *)structure->pathfinding;
+		s_path_object_sector_table *table = (s_path_object_sector_table *)structure->pathfinding;
 
-		if (sector_index >= 0 && sector_index < table->count)
+		if (sector_index >= 0 && sector_index < table->sector_count)
 		{
 			if (table->sectors[sector_index].flags & k_path_object_sector_flag)
 			{
@@ -241,13 +244,11 @@ inline short path_get_sector_node_index(long sector_index)
 
 enum
 {
-	k_node_axis_count = 3,
-	k_projection_side_count = 2,
-	k_node_projection_count = k_node_axis_count * k_projection_side_count
+	k_projection_side_count = 2
 };
 
 /* This table reverses the coordinate permutations in g_projection_axis_order_table. */
-extern short const g_projection_inverse_axis_table[k_node_projection_count][k_node_axis_count] =
+extern short const g_projection_inverse_axis_table[k_real_projection_count][k_real_axis_count] =
 {
 	{ 2, 1, 0 }, { 2, 0, 1 }, { 0, 2, 1 },
 	{ 1, 2, 0 }, { 1, 0, 2 }, { 0, 1, 2 }
@@ -255,7 +256,7 @@ extern short const g_projection_inverse_axis_table[k_node_projection_count][k_no
 
 // Permute the node coordinates into pathfinding space.
 // @retail 0x210d10
-inline point3f *path_permute_node_axes(short vertical_axis, byte projection_side, real *in, point3f *out)
+inline point3f *path_permute_node_axes(short vertical_axis, byte projection_side, real const *in, point3f *out)
 {
 	long index = vertical_axis * (long)k_projection_side_count + projection_side;
 	real z = in[g_projection_axis_order_table[index][2]];
@@ -269,7 +270,7 @@ inline point3f *path_permute_node_axes(short vertical_axis, byte projection_side
 
 // Puts coordinates of the pathfinding data back into the order of the object's node.
 // @retail 0x210d60
-inline point3f *path_restore_node_axes(short vertical_axis, byte projection_side, real *in, point3f *out)
+inline point3f *path_restore_node_axes(short vertical_axis, byte projection_side, real const *in, point3f *out)
 {
 	long index = vertical_axis * (long)k_projection_side_count + projection_side;
 	real z = in[g_projection_inverse_axis_table[index][2]];
@@ -281,39 +282,38 @@ inline point3f *path_restore_node_axes(short vertical_axis, byte projection_side
 	return out;
 }
 
-struct s_node_matrix_object
-{
-	byte unknown00[0x114];
-	short nodes_size;
-	short nodes_offset;
-};
+/* The four conversions find the node transforms in a variable-sized block inside the object.
+   node_matrices_size and node_matrices_offset count bytes. The original reads vertical_axis as
+   a signed byte. The port checks the binding index before the lookup. The console uses the
+   level's index directly. */
 
 // Converts a path point to world space and returns true if the conversion succeeds or the point is already
 // in world space (index -1). A missing object or invalid node leaves the coordinates unchanged and returns false.
 // @retail 0x2104b0
-bool path_node_point_to_world(short output_index, point3f const *point, point3f *out)
+bool path_node_point_to_world(short binding_index, point3f const *point, point3f *out)
 {
 	bool success = false;
 
-	if (output_index != NONE)
+	if (binding_index != NONE)
 	{
 #if GAME_BUILD
-		s_path_node_binding *output = path_node_binding_at(output_index);
+		s_path_node_binding *binding = path_node_binding_at(binding_index);
 #else
-		s_path_node_binding *output = &g_path_node_bindings[output_index];
+		s_path_node_binding *binding = &g_path_node_bindings[binding_index];
 #endif
 
-		if (output->object_index != NONE)
+		if (binding->object_index != NONE)
 		{
-			s_node_matrix_object *object = (s_node_matrix_object *)OBJECT_DATUM_AT(output->object_index);
-			short node_index = output->node_index;
+			s_object_common_datum *object = OBJECT_DATUM_AT(binding->object_index);
+			short node_index = binding->node_index;
 
-			if (node_index >= 0 && node_index < (long)(object->nodes_size / sizeof(transform4x3f)))
+			if (node_index >= 0 && node_index < (long)(object->node_matrices_size / sizeof(transform4x3f)))
 			{
 				point3f local;
 
-				path_restore_node_axes((char)output->vertical_axis, output->projection_side, (real *)point, &local);
-				transform4x3f_apply_point((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, &local, out);
+				path_restore_node_axes((char)binding->vertical_axis, binding->projection_side, point->n, &local);
+				transform4x3f_apply_point(
+					(transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index, &local, out);
 				success = true;
 			}
 			else
@@ -353,7 +353,7 @@ point3f *path_point_get_world_position(s_path_node_position const *point, point3
 }
 
 // Returns the squared distance between two path points. They are changed to the world only if their nodes
-// differ.
+// differ. The distance functions sum the squares in different orders to match the original code.
 // @retail 0x210a30
 real path_point_distance_squared(s_path_node_position const *first, s_path_node_position const *second)
 {
@@ -409,29 +409,30 @@ inline real path_point_world_distance_squared(s_path_node_position const *first,
 // in world space (index -1). As in path_node_point_to_world, a missing object or invalid node leaves the
 // coordinates unchanged and returns false.
 // @retail 0x2105b0
-bool path_node_vector_to_world(short output_index, vector3f const *vector, vector3f *out)
+bool path_node_vector_to_world(short binding_index, vector3f const *vector, vector3f *out)
 {
 	bool success = false;
 
-	if (output_index != NONE)
+	if (binding_index != NONE)
 	{
 #if GAME_BUILD
-		s_path_node_binding *output = path_node_binding_at(output_index);
+		s_path_node_binding *binding = path_node_binding_at(binding_index);
 #else
-		s_path_node_binding *output = &g_path_node_bindings[output_index];
+		s_path_node_binding *binding = &g_path_node_bindings[binding_index];
 #endif
 
-		if (output->object_index != NONE)
+		if (binding->object_index != NONE)
 		{
-			s_node_matrix_object *object = (s_node_matrix_object *)OBJECT_DATUM_AT(output->object_index);
-			short node_index = output->node_index;
+			s_object_common_datum *object = OBJECT_DATUM_AT(binding->object_index);
+			short node_index = binding->node_index;
 
-			if (node_index >= 0 && node_index < (long)(object->nodes_size / sizeof(transform4x3f)))
+			if (node_index >= 0 && node_index < (long)(object->node_matrices_size / sizeof(transform4x3f)))
 			{
 				vector3f local;
 
-				path_restore_node_axes((char)output->vertical_axis, output->projection_side, (real *)vector, (point3f *)&local);
-				matrix4x3_turn_and_scale_vector((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, &local, out);
+				path_restore_node_axes((char)binding->vertical_axis, binding->projection_side, vector->n, &local.xyz);
+				matrix4x3_turn_and_scale_vector(
+					(transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index, &local, out);
 				success = true;
 			}
 			else
@@ -457,29 +458,30 @@ bool path_node_vector_to_world(short output_index, vector3f const *vector, vecto
 // path_node_point_to_world. NONE copies the point and returns true. A missing object or invalid
 // node copies the point and returns false.
 // @retail 0x210690
-bool path_node_point_from_world(short output_index, point3f const *point, point3f *out)
+bool path_node_point_from_world(short binding_index, point3f const *point, point3f *out)
 {
 	bool success = false;
 
-	if (output_index != NONE)
+	if (binding_index != NONE)
 	{
 #if GAME_BUILD
-		s_path_node_binding *output = path_node_binding_at(output_index);
+		s_path_node_binding *binding = path_node_binding_at(binding_index);
 #else
-		s_path_node_binding *output = &g_path_node_bindings[output_index];
+		s_path_node_binding *binding = &g_path_node_bindings[binding_index];
 #endif
 
-		if (output->object_index != NONE)
+		if (binding->object_index != NONE)
 		{
-			s_node_matrix_object *object = (s_node_matrix_object *)OBJECT_DATUM_AT(output->object_index);
-			short node_index = output->node_index;
+			s_object_common_datum *object = OBJECT_DATUM_AT(binding->object_index);
+			short node_index = binding->node_index;
 
-			if (node_index >= 0 && node_index < (long)(object->nodes_size / sizeof(transform4x3f)))
+			if (node_index >= 0 && node_index < (long)(object->node_matrices_size / sizeof(transform4x3f)))
 			{
 				point3f local;
 
-				matrix4x3_unapply_point((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, point, &local);
-				path_permute_node_axes((char)output->vertical_axis, output->projection_side, (real *)&local, out);
+				matrix4x3_unapply_point(
+					(transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index, point, &local);
+				path_permute_node_axes((char)binding->vertical_axis, binding->projection_side, local.n, out);
 				success = true;
 			}
 			else
@@ -505,29 +507,30 @@ bool path_node_point_from_world(short output_index, point3f const *point, point3
 // path_node_vector_to_world. NONE copies the vector and returns true. A missing object or invalid
 // node copies the vector and returns false.
 // @retail 0x210770
-bool path_node_vector_from_world(short output_index, vector3f const *vector, vector3f *out)
+bool path_node_vector_from_world(short binding_index, vector3f const *vector, vector3f *out)
 {
 	bool success = false;
 
-	if (output_index != NONE)
+	if (binding_index != NONE)
 	{
 #if GAME_BUILD
-		s_path_node_binding *output = path_node_binding_at(output_index);
+		s_path_node_binding *binding = path_node_binding_at(binding_index);
 #else
-		s_path_node_binding *output = &g_path_node_bindings[output_index];
+		s_path_node_binding *binding = &g_path_node_bindings[binding_index];
 #endif
 
-		if (output->object_index != NONE)
+		if (binding->object_index != NONE)
 		{
-			s_node_matrix_object *object = (s_node_matrix_object *)OBJECT_DATUM_AT(output->object_index);
-			short node_index = output->node_index;
+			s_object_common_datum *object = OBJECT_DATUM_AT(binding->object_index);
+			short node_index = binding->node_index;
 
-			if (node_index >= 0 && node_index < (long)(object->nodes_size / sizeof(transform4x3f)))
+			if (node_index >= 0 && node_index < (long)(object->node_matrices_size / sizeof(transform4x3f)))
 			{
 				vector3f local;
 
-				matrix4x3_unapply_vector((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, vector, &local);
-				path_permute_node_axes((char)output->vertical_axis, output->projection_side, (real *)&local, (point3f *)out);
+				matrix4x3_unapply_vector(
+					(transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index, vector, &local);
+				path_permute_node_axes((char)binding->vertical_axis, binding->projection_side, local.n, &out->xyz);
 				success = true;
 			}
 			else
@@ -652,10 +655,10 @@ void path_rebuild_node_bindings(void)
 		count = k_path_placed_object_limit;
 	}
 #endif
-	s_path_sector_and_object_table *table = NULL;
+	s_path_object_sector_table *table = NULL;
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	if (structure->pathfinding_count > 0)
-		table = (s_path_sector_and_object_table *)structure->pathfinding;
+		table = (s_path_object_sector_table *)structure->pathfinding;
 	for (long i = 0; i < k_path_node_binding_count; i++)
 		g_path_node_bindings[i].object_index = NONE;
 	if (table)

@@ -70,13 +70,13 @@ inline s_scenario_script_point *scenario_script_point_get(long reference)
    position and ground actors start in their current sector. */
 void actor_initialize_path_source(long actor_index, s_path_source *source);
 
-/* Return true if the search contains node_index and measure the route through it to target
+/* Return true if the search reached sector_index and measure the route through it to target
    in world units. The last two arguments are optional addresses of a real and a vector3f.
    The real receives the closest sampled distance to the point the route tries to avoid.
    Earlier segments count only inside its radius. The final segment always counts.
    Without such a point the distance is zero. The vector receives the initial direction.
    If the node is missing, return false, set distances to FLT_MAX and clear the direction. */
-bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
+bool path_estimate_distance(byte *buffer, long sector_index, s_actor_point_target const *target,
 	real *distance, long repeller_distance_out, long direction_out);
 
 /* Look for a firing position, falling back to a reusable claim. The fallback displaces
@@ -89,7 +89,7 @@ s_reference firing_position_search_with_fallback(
 /* Recalculates the target score of each tracked prop, a shared record of an object or swarm. */
 void actor_refresh_target_scores(long actor_index);
 
-/* Return the slot for node_index in the search buffer, or NONE if the search has no such node. */
-short path_find_search_node(s_path_search_state *state, long node_index);
+/* Return the slot for sector_index in the search buffer, or NONE if the search has no such node. */
+short path_find_search_node(s_path_search_state *state, long sector_index);
 
 #endif

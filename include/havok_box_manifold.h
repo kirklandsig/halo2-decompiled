@@ -145,7 +145,7 @@ public:
 	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_side, void const *second_side, void const *input)
 	{
-		callback_ignore_three_arguments(first_side, second_side, input);
+		ignore_filter_change(first_side, second_side, input);
 	}
 };
 

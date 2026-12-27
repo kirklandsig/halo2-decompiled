@@ -80,6 +80,7 @@ bool __stdcall network_session_manager_player_counts(long players, long maximum,
 
 /* Return true if the manager is initialized and the requested party or match session is in use.
    On success, store the session if the caller supplies an address. On failure, leave the output alone.
+   The manager stores opaque pointers to c_network_game_session. A state of zero means unused.
    Other files call network_session_manager_get_party and network_session_manager_get_match instead. */
 static inline bool session_manager_find_party(c_network_game_session **session)
 {
@@ -357,6 +358,7 @@ void network_session_manager_clear_lobby_status_code(long unused_value)
 		network_session_parameters_clear_lobby_status_code(session, 0);
 }
 
+// Returns the seconds left in a live session's countdown, or NONE when it has no active countdown.
 static inline long session_get_countdown_seconds(c_network_game_session *session)
 {
 	long result = NONE;
@@ -365,6 +367,7 @@ static inline long session_get_countdown_seconds(c_network_game_session *session
 	return result;
 }
 
+// Returns the countdown of a live session or NONE. The repeated live test matches the original code.
 static inline long session_get_established_countdown_seconds(c_network_game_session *session)
 {
 	long result = NONE;
@@ -373,7 +376,7 @@ static inline long session_get_established_countdown_seconds(c_network_game_sess
 	return result;
 }
 
-// Returns the seconds left before the match starts, or NONE when no countdown runs.
+// Returns the seconds left in the start-match countdown, or NONE outside that state or without a countdown.
 // @retail 0x59590
 long network_session_manager_get_countdown_seconds(void)
 {
@@ -644,8 +647,8 @@ void network_session_manager_dispose(void)
 }
 
 // Starts to join the session of a friend. The target is an XONLINE_FRIEND, whose session ID is looked up, and users
-// holds the XUIDs of user_count local players. can_join_private lets them take private slots. Any online round ends
-// early without statistics, even if the join fails.
+// holds the account IDs (XUIDs) of user_count local players. can_join_private lets them take private slots.
+// Any online round ends early without statistics, even if the join fails.
 // @retail 0x59200
 void network_session_manager_join(const void *target, long user_count, const void *users, bool can_join_private)
 {
@@ -698,18 +701,11 @@ bool network_session_manager_host_system_link(void)
 	return network_session_manager_host_session(_network_session_type_system_link, NULL, NULL);
 }
 
-/* The one field of a c_network_game_session that the function below reads, its state (e_network_session_state). It is
-   zero while the session is not in use. */
-struct s_network_session_state_view
-{
-	byte unknown00[0x741c];
-	long session_state;
-};
-
 // Returns true if the session selected by the manager's state is in use.
 // On success, stores it in out if supplied. Otherwise returns false.
 // The party's session applies through matchmaking and the match session from start-match through post-match.
 // Unlike network_session_manager_get_session, this function never prefers the match during matchmaking.
+// The output keeps the manager's opaque pointer type. Only the state test needs the game session record.
 // @retail 0x597d0
 bool network_session_manager_get_active(s_network_session_state_view **out)
 {
@@ -730,7 +726,7 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 		if (g_session_lifecycle_state.initialized)
 		{
 			s_network_session_state_view *session = g_session_lifecycle_state.party_session;
-			if (session->session_state)
+			if (((c_network_game_session *)session)->state)
 			{
 				if (out)
 					*out = session;
@@ -745,7 +741,7 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 		if (g_session_lifecycle_state.initialized)
 		{
 			s_network_session_state_view *session = g_session_lifecycle_state.match_session;
-			if (session->session_state)
+			if (((c_network_game_session *)session)->state)
 			{
 				if (out)
 					*out = session;

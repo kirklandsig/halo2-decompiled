@@ -4,7 +4,8 @@
    a location has emitters and an emitter has particles, which can have child systems of their own.
    Start at particle_systems_advance_roots for simulation and particle_systems_queue_for_view for drawing.
    Around these two stand the pools of the records, the creation, linking and deletion of systems and the inputs
-   (particle_evaluate_inputs) that make the properties of particles vary. */
+   (particle_evaluate_inputs) that make the properties of particles vary. particle_location_visit_particles
+   passes each particle to the sprite or model renderer. */
 
 #include "tag_groups.h"
 #include "game_time_conversion.h"
@@ -175,6 +176,7 @@ struct s_particle_render_request
 // @retail 0x173c90
 void __stdcall particle_on_transparent_draw(s_particle_render_request const *request)
 {
+	// This callback copies its argument through a pointer like particle_fill_sort_record.
 	s_particle_render_request const *const *argument = &request;
 	request = *argument;
 	particle_system_draw_with_cluster_fog(request->system, request->location, _render_mode_transparent, k_particle_first_pass);
@@ -537,7 +539,7 @@ void particle_location_visit_particles(s_particle_input_cache *cache, s_particle
 			if (emitter_definition->shared_flags & k_particle_emitter_alpha_is_shared_flag)
 				color.alpha = particle_evaluate_scalar_property(&emitter_definition->alpha, cache->values);
 			if (emitter_definition->shared_flags & k_particle_emitter_color_is_shared_flag)
-				particle_evaluate_color_property(&emitter_definition->color, cache->values, (color3f *)&color.red);
+				particle_evaluate_color_property(&emitter_definition->color, cache->values, &color.rgb);
 			if ((bool)((emitter_definition->shared_flags >> _particle_emitter_scale_is_shared_bit) & 1))
 				scale = particle_evaluate_scalar_property(&emitter_definition->scale, cache->values) * sky_scale;
 
@@ -558,12 +560,13 @@ void particle_location_visit_particles(s_particle_input_cache *cache, s_particle
 				if (!(emitter_definition->shared_flags & k_particle_emitter_alpha_is_shared_flag))
 					color.alpha = particle_evaluate_scalar_property(&emitter_definition->alpha, cache->values);
 				if (!(emitter_definition->shared_flags & k_particle_emitter_color_is_shared_flag))
-					particle_evaluate_color_property(&emitter_definition->color, cache->values, (color3f *)&color.red);
+					particle_evaluate_color_property(&emitter_definition->color, cache->values, &color.rgb);
 				if (!(bool)((emitter_definition->shared_flags >> _particle_emitter_scale_is_shared_bit) & 1))
 					scale = particle_evaluate_scalar_property(&emitter_definition->scale, cache->values) * sky_scale;
 				if (definition->coordinate_system != _particle_world_space)
 				{
 					// Translate only the position. Velocity needs just the rotation.
+					// The rotation takes a vector, so the position is treated as an offset from the emitter.
 					matrix3x3_rotate_vector(rotation_result, (vector3f *)&translated_position, (vector3f *)&translated_position);
 					translated_position.x = origin_result->x + translated_position.x;
 					translated_position.y = origin_result->y + translated_position.y;
@@ -587,6 +590,7 @@ void s_particle_input_cache::particle_inputs_ensure(dword mask)
 	this->mask |= mask;
 }
 
+// Returns one position or velocity component limited to the allowed range.
 PRIVATE inline real particle_spawn_clamp_component(real const &component, real minimum, real maximum)
 {
 	return component < minimum ? minimum : component > maximum ? maximum : component;
@@ -785,6 +789,7 @@ void s_particle_system_datum::particle_system_set_tint(dword color_a, dword colo
 		if (tinted)
 		{
 			unpack_color3f(color_b, &color);
+			// The three color components form a vector for scaling.
 			vector3f_scale((vector3f *)&color, k_particle_tint_scale, (vector3f *)&color);
 		}
 	}
@@ -966,6 +971,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 					point3f position;
 					if (camera_relative)
 					{
+						// Both positions serve as vectors until the camera origin is added.
 						vector3f_rotate_into_axes(&camera, (vector3f const *)&request.location->position, (vector3f *)&position);
 						position.x = g_render_view_storage.camera.position.x + position.x;
 						position.y = g_render_view_storage.camera.position.y + position.y;
@@ -987,6 +993,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 								if (!TEST_FIELD_BIT(definition->ignores_cluster_visibility))
 								{
 									bool contained = false;
+									// The original sign-extends the one-byte frustum index.
 									long frustum = ((signed char *)g_visibility_camera_query.indices)[cluster];
 									draw = frustum_set_test_sphere(g_visibility_camera_query.context,
 										frustum,

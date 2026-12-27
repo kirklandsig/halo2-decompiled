@@ -1,5 +1,6 @@
 /* Pressing Y on Xbox Live opens the friends, clan and recent players tabs. They share the
-   signed-in player's pending messages. */
+   signed-in player's pending messages. c_online_y_menu_screen owns the tabs and their lists.
+   The friends and clan lists also supply the recipient buffers for outgoing messages. */
 
 #ifndef ONLINE_Y_MENU_H
 #define ONLINE_Y_MENU_H
@@ -60,7 +61,7 @@ public:
 	c_ui_list_entry items[k_y_menu_row_count];
 	long item_count; /* Last pool count used to assign rows, or NONE before the first update. */
 	/* the ids of the friends that a message goes to, filled in by the friends options screen */
-	byte entries[k_message_recipient_limit][sizeof(XUID)];
+	byte recipient_ids[k_message_recipient_limit][sizeof(XUID)];
 	c_list_item_handler handler;
 };
 
@@ -87,7 +88,7 @@ public:
 	c_ui_list_entry items[k_y_menu_row_count];
 	long item_count; /* Last pool count used to assign rows, or NONE before the first update. */
 	/* the ids of the members that a message goes to, filled in by the clan options screen */
-	byte entries[k_message_recipient_limit][sizeof(XUID)];
+	byte recipient_ids[k_message_recipient_limit][sizeof(XUID)];
 	c_list_item_handler handler;
 };
 

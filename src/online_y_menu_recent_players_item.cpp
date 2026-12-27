@@ -31,6 +31,7 @@ inline __declspec(noinline) long y_menu_recent_players_list_is_current(c_online_
 // @retail 0x2b3a9d
 void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 {
+	// The row belongs to a list inside a tab, three parents below the Y menu.
 	if (!(byte)y_menu_recent_players_list_is_current((c_online_y_menu_screen *)parent->parent->parent) || !data)
 		return;
 	c_ui_widget *name = item->find_child(_ui_widget_label, _row_label_name, false);
@@ -47,6 +48,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 		word display_name[k_ui_text_capacity];
 		display_name[0] = 0;
 		bool has_identifier = memcmp(&datum->player.identity, zero, sizeof(zero)) != 0;
+		// The cache and the inbox each store the account ID and flags in XUID order.
 		XUID const *xuid = (XUID const *)&datum->player.identity;
 		bool in_session = false;
 		dword friend_flags = 0;
@@ -181,12 +183,13 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 		s_widget_item layout;
 		if (has_identifier)
 		{
-			dword values[k_ui_appearance_words];
-			// xuid is also the address of the whole cached player, whose colors, model and emblem follow the ID.
-			player_configuration_get_appearance((s_player_appearance_output *)values, (s_recent_player_appearance_source const *)xuid);
+			dword appearance_words[k_ui_appearance_words];
+			// The converter copies colors, model and emblem through its own views of the player and row.
+			player_configuration_get_appearance((s_player_appearance_output *)appearance_words,
+				(s_recent_player_appearance_source const *)&datum->player);
 			widget_item_set_value_range(datum->player.highest_level, &layout);
 			word *name_text = datum->player.name;
-			memcpy(layout.appearance, values, sizeof(values));
+			memcpy(layout.appearance, appearance_words, sizeof(appearance_words));
 			layout.flags |= k_widget_item_has_appearance_flag;
 			layout.display_text = (long)name_text;
 			layout.flags |= k_widget_item_has_text_flag;

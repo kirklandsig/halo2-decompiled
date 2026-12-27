@@ -1,4 +1,5 @@
-/* The packet link keeps a route to each connected machine and counts the traffic of its endpoints. */
+/* The packet link routes packets between machines, packs and unpacks game and voice data,
+   and counts the traffic of its endpoints. */
 
 #ifndef PACKET_LINK_H
 #define PACKET_LINK_H
@@ -36,9 +37,9 @@ public:
 	/* Start with no routes or open endpoints and the next handshake number at zero. */
 	c_packet_link();
 
-	/* Write a connection packet as a two-byte payload length, payload and voice. Out-of-band
-	   packets contain only the payload. Return the byte count in *size. The caller must provide
-	   enough space because the writer ignores buffer_size. */
+	/* Writes a connection packet as a two-byte payload length, payload and voice and gives the byte
+	   count in *size. Out-of-band packets go through the message gateway without a connection and
+	   contain only the payload. The caller must provide enough space because the writer ignores buffer_size. */
 	void flatten_link_packet(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const;
 
 	/* Returns true if the received bytes fit the packet and the function fills it in.
@@ -53,7 +54,7 @@ public:
 	c_out_of_band_packet_consumer *m_out_of_band_consumer;
 	long m_route_count;
 	s_link_route m_routes[k_link_route_capacity];
-	long m_unknown224;
+	long m_unknown224; /* No known reader or writer for this long between routes and traffic counts. */
 
 	/* Traffic counts exclude loopback. Wire bytes include voice, alignment and protocol overhead. */
 	s_network_statistics m_payload_sent;

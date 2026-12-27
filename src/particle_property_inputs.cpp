@@ -1,6 +1,7 @@
 // Supplies the inputs that the properties of particle systems vary with: ages, random numbers, the scales of
 // the effect, the view and the game time.
 
+#include <stddef.h>
 #include "base_definitions.h"
 #include "frame_storage.h"
 #include "effects.h"
@@ -26,6 +27,7 @@ PRIVATE __forceinline real particle_wrap_view_phase(real phase)
 	return wrapped_phase;
 }
 
+// Returns the fractional turn of the stored rotation. Negative turns wrap into the same range.
 PRIVATE __forceinline real particle_wrap_rotation(real const *rotation)
 {
 	long whole_turns = real_truncate(*rotation);
@@ -87,7 +89,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 		if (system)
 		{
 			/* The two consecutive input numbers select system->random[0] and system->random[1]. The system read as an
-			   array of reals, to match the original's code. */
+			   array of reals, to match the original's code. The index counts from the start of the system. */
 			real const *values = (real const *)system;
 			long value_index = input_index + (long)(offsetof(s_particle_system_datum, random) / sizeof(real)) -
 				_particle_input_system_random_0;

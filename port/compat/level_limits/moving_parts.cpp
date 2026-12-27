@@ -12,7 +12,7 @@ static long told;
 extern "C" void __cdecl port_game_note(char const *) { told++; }
 
 static s_path_object_node node;
-static s_path_sector_and_object_table table;
+static s_path_object_sector_table table;
 
 /* The object that stands behind the last number, when the lift's floor has this one. */
 static long last_has(short number)

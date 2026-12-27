@@ -1,8 +1,7 @@
-/* What happens when a particle dies: its death effect starts and its emitter counts one particle fewer.
-   Nothing here deals with BSP shapes, although the name of the file mentions them. */
+/* A dying particle leaves its emitter and may start a sound or effect. */
 
-#ifndef PARTICLE_DEATH_AND_BSP_SHAPES_H
-#define PARTICLE_DEATH_AND_BSP_SHAPES_H
+#ifndef PARTICLE_DEATH_H
+#define PARTICLE_DEATH_H
 
 struct s_particle_system_datum;
 struct s_particle_datum;

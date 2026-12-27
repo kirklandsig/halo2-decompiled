@@ -37,7 +37,7 @@ static void port_test(void)
 	static s_loaded_scenario scenario;
 	static s_path_object_sectors way;
 	static s_path_object_node node;
-	static s_path_sector_and_object_table table;
+	static s_path_object_sector_table table;
 	static s_structure_bsp_tag level;
 	s_pathfinding_object *lift = (s_pathfinding_object *)memory_before_a_wall(sizeof(s_pathfinding_object));
 

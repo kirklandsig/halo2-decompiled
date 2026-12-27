@@ -543,6 +543,6 @@ void c_havok_capsule_capsule_agent::is_swapped(bool *result)
 
 void c_havok_capsule_capsule_agent::update_filter(void const *a, void const *b, void const *input)
 {
-	((c_havok_pair_cast_agent *)this)->callback_ignore_three_arguments(a, b, input);
+	((c_havok_pair_cast_agent *)this)->ignore_filter_change(a, b, input);
 }
 #endif

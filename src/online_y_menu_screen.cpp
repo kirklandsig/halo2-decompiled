@@ -36,9 +36,12 @@
 #include "settings_menu_rows.h"
 #include "ui_widgets.h"
 #include "screen_ids.h"
+#include "online_clan_name_cache.h"
+#include "game_option_records.h"
 
 #pragma intrinsic(memcpy)
 
+// Sets the mask of controllers that can use this widget.
 static inline void widget_set_user_flags(c_ui_widget *widget, word user_flags)
 {
 	widget->user_flags = user_flags;
@@ -67,7 +70,8 @@ enum
 {
 	_tab_bar_frame_friends = 0,
 	_tab_bar_frame_clan,
-	_tab_bar_frame_recent_players
+	_tab_bar_frame_recent_players,
+	k_y_menu_tab_count
 };
 
 /* Gives each tab the same screen definition as the Y menu, chosen according to whether the main menu is running. */
@@ -82,9 +86,9 @@ c_y_menu_tab_screen::c_y_menu_tab_screen(long channel, long window_slot, word us
 /* The menu reads group_title in s_player_properties as wide text and highest_level as signed. */
 struct s_y_menu_record_view
 {
-	wchar_t name[0x20];
-	dword appearance[4];
-	word group_title[0x10];
+	wchar_t name[k_session_player_name_length];
+	dword appearance[k_ui_appearance_words];
+	word group_title[k_clan_name_length];
 	byte unknown70[0x7f - 0x70];
 	char highest_level;
 	byte unknown80[0x90 - 0x80];
@@ -120,6 +124,7 @@ void c_y_menu_tab_screen::update_tree()
 	/* the user's look, name and rank or clan */
 	s_widget_item item;
 
+	// The slot getters fill these local views through pointers to the full records.
 	player_slot_get_profile(get_controller_index(), (s_player_profile *)&profile, &profile_index);
 	player_slot_get_session_record(get_controller_index(), NULL, (s_player_properties *)&record);
 	widget_item_set_value_range(record.highest_level, &item);
@@ -198,6 +203,7 @@ void c_y_menu_friends_screen::load(void *parameters)
 	c_ui_widget::initialize();
 }
 
+// Builds the friends tab and its list before a controller is assigned.
 // @retail 0x23169c
 c_y_menu_friends_screen::c_y_menu_friends_screen(long channel, long window_slot, word user_flags) :
 	c_y_menu_tab_screen(channel, window_slot, user_flags),
@@ -213,7 +219,7 @@ c_y_menu_friends_screen::c_y_menu_friends_screen(long channel, long window_slot,
 
 /* Handles X, B, Y and Back on the friends tab and returns true for those buttons.
    X opens friends options and lends them two buffers from the friends list.
-   name holds a typed gamertag and entries holds the IDs of the message recipients.
+   The buffers hold the typed gamertag and the recipients' account IDs.
    The visible rows stay untouched. B, Y and Back close the menu.
    Other events go to the base screen. */
 // @retail 0x231703
@@ -234,14 +240,14 @@ bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
 			c_friends_options_screen *screen;
 
 			parameters.unused0c = 0;
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index,
+			screen_parameters_initialize(&parameters, 0, 0, 1 << event->controller_index,
 				_window_channel_submenu, k_window_channel_shared_window, (long)friends_options_screen_load);
 			screen = (c_friends_options_screen *)parameters.load(&parameters);
 			if (screen)
 			{
 				list.name[0] = 0;
 				screen->list.name = list.name;
-				screen->list.recipient_buffer = list.entries;
+				screen->list.recipient_buffer = list.recipient_ids;
 				screen->list.recipient_capacity = k_message_recipient_limit;
 				screen->list.source = list.data;
 			}
@@ -288,14 +294,14 @@ bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
 				c_clan_options_screen *screen;
 
 				parameters.unused0c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index,
+				screen_parameters_initialize(&parameters, 0, 0, 1 << event->controller_index,
 					_window_channel_submenu, k_window_channel_shared_window, (long)clan_options_screen_load);
 				screen = (c_clan_options_screen *)parameters.load(&parameters);
 				if (screen)
 				{
 					list.name[0] = 0;
 					screen->list.name = list.name;
-					screen->list.recipient_buffer = list.entries;
+					screen->list.recipient_buffer = list.recipient_ids;
 					screen->list.recipient_capacity = k_message_recipient_limit;
 					screen->list.source = list.data;
 				}
@@ -311,6 +317,7 @@ bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
+// Builds the recent players tab and its copy of the cached players.
 // @retail 0x23179c
 c_y_menu_recent_players_screen::c_y_menu_recent_players_screen(long channel, long window_slot, word user_flags) :
 	c_y_menu_tab_screen(channel, window_slot, user_flags),
@@ -342,6 +349,7 @@ bool c_y_menu_recent_players_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
+// Queues the Y menu in the requested window and returns it, or NULL if allocation fails.
 // @retail 0x231995
 c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 {
@@ -372,6 +380,7 @@ c_online_y_menu_screen::c_online_y_menu_screen(long channel, long window_slot, w
 	voice_initialize_menu_pool();
 }
 
+// Releases the menu voice pool.
 // @retail 0x231a7b
 c_online_y_menu_screen::~c_online_y_menu_screen()
 {
@@ -380,6 +389,7 @@ c_online_y_menu_screen::~c_online_y_menu_screen()
 
 // @retail 0x231a5d deleting c_online_y_menu_screen
 
+// Returns the function that opens the Y menu.
 // @retail 0x2312bc
 screen_load_proc c_online_y_menu_screen::get_load_proc()
 {
@@ -395,6 +405,7 @@ void c_online_y_menu_screen::dispose()
 	friends_list_reset(true);
 }
 
+// Prepares all three tabs before the menu builds its layout.
 // @retail 0x231ac4
 void c_online_y_menu_screen::before_load()
 {
@@ -416,8 +427,9 @@ void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, l
 	for (; count; count--, messages++)
 	{
 		XUID const *xuid = 0;
+		// The inbox stores an XUID as two halves of the account ID followed by the flags.
 		if (messages)
-			xuid = (XUID const *)&messages->sender.low;
+			xuid = (XUID const *)&messages->sender;
 
 		if ((messages->flags & _online_message_plain_flag) && !friends_list_contains(xuid) &&
 			!clan_members_list_contains(xuid))
@@ -481,19 +493,19 @@ void c_online_y_menu_screen::load(void *parameters)
 {
 	word user_flags = ((s_screen_parameters *)parameters)->user_flags;
 
-	if (user_flags & 1)
+	if (user_flags & (1 << 0))
 	{
 		controller_index = 0;
 	}
-	else if (user_flags & 2)
+	else if (user_flags & (1 << 1))
 	{
 		controller_index = 1;
 	}
-	else if (user_flags & 4)
+	else if (user_flags & (1 << 2))
 	{
 		controller_index = 2;
 	}
-	else if (user_flags & 8)
+	else if (user_flags & (1 << 3))
 	{
 		controller_index = 3;
 	}
@@ -540,7 +552,7 @@ void c_online_y_menu_screen::load(void *parameters)
 		s_screen_layout layout =
 		{
 			&tab_bar,
-			3,
+			k_y_menu_tab_count,
 			{
 				{ 0, 0, (c_ui_item_list *)(parameters = &friends.list), 0 },
 				{ 0, 0, &clan.list, 0 },

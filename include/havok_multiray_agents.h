@@ -103,7 +103,7 @@ public:
 	/* Changes to the collision filter leave the ray contacts alone. */
 	virtual void update_filter(void const *multiray_body, void const *convex_body, void const *input)
 	{
-		((c_havok_pair_cast_agent *)this)->callback_ignore_three_arguments(multiray_body, convex_body, input);
+		((c_havok_pair_cast_agent *)this)->ignore_filter_change(multiray_body, convex_body, input);
 	}
 
 protected:
