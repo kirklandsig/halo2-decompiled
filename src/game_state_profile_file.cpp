@@ -34,9 +34,9 @@ bool game_state_profile_read_header(long profile_index, void *header, long heade
 	return succeeded;
 }
 
-// Reads the whole saved game state and waits for completion. The port returns true only if the read
-// succeeds and the signature matches. The console returns no status. A signature mismatch leaves
-// the bytes already read in the destination.
+// Reads the whole saved game state and waits for completion. It does not say whether that went well, and a wrong
+// signature leaves in state what has been read. The PC version asks game_state_profile_read_back
+// (game_state_read_back.h).
 // @retail 0x124800
 void game_state_profile_read(long profile_index, void *state, long size)
 {

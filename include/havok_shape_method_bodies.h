@@ -183,6 +183,7 @@ enum
 #define DEFINE_HAVOK_CAPSULE_METHODS(own_class, first, second)
 #define DEFINE_HAVOK_TEMPORARY_CAPSULE_METHODS(own_class, first, second)
 #define DEFINE_HAVOK_TRANSFORM_SHAPE_METHODS(own_class)
+#define HAVOK_TRIANGLE_METHODS(own_class)
 
 #endif
 

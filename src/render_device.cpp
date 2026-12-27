@@ -7804,12 +7804,12 @@ enum
 // @retail 0x1f5c0
 void __stdcall font_render_cache_add_character(long character_index)
 {
-	// As in the original, neither the decoder nor the row copy checks that the pixels fit.
+	// On the console neither the decoder nor the row copy checks that the pixels fit.
 	word pixels[k_character_pixel_limit];
 	if (font_cache_character_render_index_get(character_index) != NONE)
 		return;
 	s_font_character_header *header = font_cache_character_get_header(character_index);
-	// The console gives the character a place first and never asks whether its pixels came.
+	// Without pixels, or with too many, the character gets no place. The console never asks.
 	PORT_LEAVE_IF(!font_cache_character_copy_pixels(character_index, pixels));
 	bool removed = false;
 	// A new line when the character does not fit behind the last one

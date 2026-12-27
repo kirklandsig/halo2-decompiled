@@ -17,7 +17,7 @@
 #include <string.h>
 #include "pathfinding_object_owners.h"
 #include "path_node_bindings.h"
-#include "game_notes.h"
+#include "level_limits.h"
 #include "port_differences.h"
 
 enum
@@ -83,14 +83,6 @@ static s_path_node_binding *path_node_binding_at(short index)
 	return index >= 0 && index < k_path_node_binding_count ? &g_path_node_bindings[index] : &unbound;
 }
 
-PORT_ONLY(static bool path_binding_is_missing(short index)
-{
-	if (index >= 0 && index < k_path_node_binding_count)
-		return false;
-	port_game_note("this level has more than 100 moving parts to walk on: characters do not know the rest");
-	return true;
-})
-
 // Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false.
 // The object view gives each kind its own field for the index into the table.
 // @retail 0x2101d0
@@ -123,7 +115,8 @@ bool path_bind_object_nodes(s_path_object_sector_table *table, long object_index
 					do
 					{
 						s_path_object_node *node = &entry->nodes[i];
-						PORT_ONLY(if (path_binding_is_missing(node->binding_index)) { i++; continue; })
+						// The console takes the level's number unchecked.
+						PORT_ONLY(if (!path_node_binding_has_place(node->binding_index)) { i++; continue; })
 						s_path_node_binding *binding = &g_path_node_bindings[node->binding_index];
 
 						binding->node_index = i;
@@ -631,10 +624,9 @@ void path_point_vector_from_world(point3f const *start, s_path_node_position con
 // @retail 0x210280
 void path_rebuild_node_bindings(void)
 {
-	// As in the original, a larger combined placement count makes the loop below read past objects.
 	long objects[k_path_placed_object_limit];
 	long count = path_collect_placed_objects((s_path_object_counts *)g_scenario, objects, k_path_placed_object_limit);
-	// The count is that of the level. The console reads on past the end of objects.
+	// The count is that of the level. If it is larger, the console's loop below reads on past the end of objects.
 	PORT_SET_WITH_NOTE_IF(count > k_path_placed_object_limit, count, k_path_placed_object_limit,
 		"this level has more than 2,000 placed objects: characters find no way over the rest");
 	s_path_object_sector_table *table = NULL;

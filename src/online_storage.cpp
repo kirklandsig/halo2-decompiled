@@ -184,7 +184,7 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
    which include g_upload_storage. */
 s_http_connection g_online_result_upload_connection;
 
-word g_online_result_upload_port; /* 1000 in network byte order from the start */
+word g_online_result_upload_port; /* 1000 in network byte order from the start (port_startup_values.h) */
 extern char const g_online_result_upload_path_literal[] = "/upload_server/stats.ashx";
 char const *g_online_result_upload_path = g_online_result_upload_path_literal;
 

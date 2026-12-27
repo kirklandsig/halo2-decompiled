@@ -7,6 +7,7 @@
 #if GAME_BUILD
 
 #include "base_definitions.h"
+#include "float_rounding.h"
 #include "simulation_aim_target.h"
 #include "weapon_definition.h"
 
@@ -52,6 +53,18 @@ inline void send_shot_target(long player_index, s_object_aim_target *source, s_a
 	simulation_aim_target_to_entity(source, result);
 	if (shot_tracks_only(player_index, source->aim_flags))
 		result->primary_strength = result->secondary_strength = 0.0f;
+}
+
+/* Returns true if an aim target goes to the other machines. Two zero strengths say that it is only tracked. Weak help
+   from a gamepad would round to the same signal, so it is not sent. Each strength is multiplied by steps for sending. */
+inline bool aim_target_is_sent(s_aim_target_result const *target, real steps)
+{
+	bool is_tracked = target->primary_strength == 0.0f && target->secondary_strength == 0.0f;
+	real half_step = 0.5f;
+
+	return target->entity_identifier != NONE && (is_tracked ||
+		PORT_ROUNDED(target->primary_strength * steps) > half_step ||
+		PORT_ROUNDED(target->secondary_strength * steps) > half_step);
 }
 
 /* Takes a target whose two strengths are zero for one that serves only shots that track it. */

@@ -24,7 +24,7 @@
 #include "matrix_products.h"
 #include "vector_basis_and_quaternion.h"
 #include "port_differences.h"
-#include "float_rounding.h"
+#include "mouse_aim.h"
 
 enum
 {
@@ -44,7 +44,6 @@ enum
 // The ranges and scales of the codes. Angles are in radians.
 #define k_motion_maximum_speed_squared 122500.0f
 #define k_aim_strength_scale 15.0f
-#define k_aim_half_step 0.5f
 #define k_control_yaw_limit 6.2831855f
 #define k_control_pitch_limit 3.1415927f
 #define k_control_yaw_scale 1303.6381f
@@ -159,23 +158,12 @@ PRIVATE inline void write_aim_strength(s_bitstream *stream, real strength)
 	bitstream_write_number(stream, quantized, k_aim_strength_bits);
 }
 
-/* Two zero strengths say that the target is only tracked. Weak help from a gamepad would round to the same signal, so it is
-   not sent. */
-PORT_ONLY(static bool aim_target_is_sent(s_aim_target_result const *state)
-{
-	bool is_tracked = state->primary_strength == 0.0f && state->secondary_strength == 0.0f;
-
-	return state->entity_identifier != NONE && (is_tracked ||
-		PORT_ROUNDED(state->primary_strength * k_aim_strength_scale) > k_aim_half_step ||
-		PORT_ROUNDED(state->secondary_strength * k_aim_strength_scale) > k_aim_half_step);
-})
-
 // Writes the optional aim target and its strengths to the stream. The console sends targets with positive
 // strength. On PC two zero strengths mean tracking only.
 // @retail 0xab5e0
 void simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream)
 {
-	if (PORT_OR_CONSOLE(aim_target_is_sent(state),
+	if (PORT_OR_CONSOLE(aim_target_is_sent(state, k_aim_strength_scale),
 		(state->primary_strength > 0.0f || state->secondary_strength > 0.0f) && state->entity_identifier != NONE))
 	{
 		stream_write_bit(stream, true);

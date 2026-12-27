@@ -142,9 +142,9 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	description->privacy = (short)bitstream_read_number(stream, k_privacy_bits);
 	char name[k_description_name_bytes];
 	bitstream_read_buffer(stream, name, k_description_name_bytes * k_stream_bits_per_byte);
-                  // The last byte of a name field must be zero, even if the name ends earlier. A name without
-                  // a terminator would be read on past its 32 bytes.
-                  PORT_RETURN_IF(name[k_description_name_bytes - 1], false);
+	// The last byte of a name field must be zero, even if the name ends earlier. A name without a terminator would be
+	// read on past its 32 bytes.
+	PORT_RETURN_IF(name[k_description_name_bytes - 1], false);
 	utf8_string_to_utf16_string(name, (word *)description->name, k_session_description_name_length);
 	// The browser gets the host's address and key for joining.
 	bitstream_read_buffer(stream, &description->session_id, k_session_id_bits);
@@ -269,8 +269,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 		if (i < description->player_count)
 		{
 			identifier = description->player_id_list[i];
-			memcpy(name_buffer, description->player_names[i], sizeof(name_buffer));
-			PORT_ONLY(memset(name_buffer, 0, sizeof(name_buffer));)
+			PORT_OR_CONSOLE(memset(name_buffer, 0, sizeof(name_buffer)),
+				memcpy(name_buffer, description->player_names[i], sizeof(name_buffer)));
 			utf16_string_to_utf8_string((const word *)description->player_names[i], name_buffer, sizeof(name_buffer));
 			score = description->player_scores[i];
 			team = description->player_teams[i];

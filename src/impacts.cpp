@@ -120,8 +120,7 @@ PRIVATE inline s_object_header_datum *impact_object_header_get(long object_index
 long g_impact_lowest_sorted_position;
 long g_impacts_by_priority[k_maximum_impacts];
 
-// The original takes the cosine of 45 radians. The literal keeps the same value
-// without adding a startup call to the console build.
+// The original takes the cosine of 45 radians. The literal keeps the same value without a call at the start.
 #define k_impact_matching_cosine 0.52532196f
 real g_impact_matching_normal_cosine = k_impact_matching_cosine;
 

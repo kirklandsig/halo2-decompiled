@@ -279,14 +279,15 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 
 	if (bitstream_read_flag(stream))
 	{
-		// Zero means no selection. As in the original, distinct slots 4 through 6 pass despite the four-slot inventory.
+		// Zero means no selection.
 		update->weapon_set_identifier = (short)(bitstream_read_number(stream, k_unit_weapon_set_bits) - 1);
 		update->desired_primary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 		update->desired_secondary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 		*flags |= k_unit_update_weapon_set;
 		if (update->desired_primary_slot != NONE && update->desired_primary_slot == update->desired_secondary_slot)
 			is_valid = false;
-		// The three bits reach slot 6, which the unit would take over and look up.
+		// The three bits reach slot 6, but a unit has four. The console takes two different ones of the others too, and
+		// the unit looks them up.
 		PORT_SET_IF(update->desired_primary_slot >= k_unit_weapon_slot_count ||
 			update->desired_secondary_slot >= k_unit_weapon_slot_count, is_valid, false);
 	}
@@ -330,7 +331,7 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 
 	// Camouflage has a presence bit and a separate on/off bit.
 	// The next two bits are read in place to match the original's code.
-	// As in the original, a read right at capacity takes a bit past the end before the final check fails.
+	// On the console a read right at capacity takes a bit past the end before the final check fails (STREAM_HOLDS_BIT).
 	long capacity = stream->size_in_bytes;
 	capacity <<= k_byte_to_bit_shift;
 	long position = stream->bit_position;

@@ -19,7 +19,6 @@
 #include "simulation_vehicle_entity.h"
 #include "simulation_item_events.h"
 
-#include <new.h>
 #include "simulation_entity_table.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "port_differences.h"

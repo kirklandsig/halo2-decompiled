@@ -460,7 +460,12 @@ public:
 	dword last_menu_focus_time;
 };
 
+CHECK_OFFSET(c_window_manager, requires_online_play, 0x8);
 CHECK_OFFSET(c_window_manager, last_input_time, 0x24);
+CHECK_OFFSET(c_window_manager, profile_edit, 0x1038);
+CHECK_OFFSET(c_window_manager, is_campaign_resume_requested, 0x1234);
+CHECK_OFFSET(c_window_manager, was_campaign_chosen, 0x1235);
+CHECK_OFFSET(c_window_manager, music_and_content_status, 0x125c);
 CHECK_OFFSET(c_window_manager, last_menu_focus_time, 0x1264);
 CHECK_SIZE(c_window_manager, 0x1268);
 

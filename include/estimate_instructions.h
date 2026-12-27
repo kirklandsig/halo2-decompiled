@@ -1,6 +1,7 @@
 /* The processor's quick estimates of 1 / x and of 1 / the square root of x, for assembly blocks. Processors differ in
    the last digits of these, so the PC version may have a routine of its own for each (port/compat/msvc.h) that gives the
-   console's. The matching build has the plain instruction. The names say the registers, and FROM a real in memory. */
+   same on every PC. What the console's processor gives is unknown. The matching build has the plain instruction. The
+   names say the registers, and FROM a real in memory. */
 
 #ifndef ESTIMATE_INSTRUCTIONS_H
 #define ESTIMATE_INSTRUCTIONS_H

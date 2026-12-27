@@ -285,7 +285,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 		(kind > _havok_shape_type_multisphere && kind <= _havok_shape_type_triangle_collection);
 	if (collection_kind)
 	{
-  shape = shape->get_child(shape->first_key(CONSOLE_ONLY(buffer)) PORT_ALSO(buffer));
+		shape = shape->get_child(shape->first_key(CONSOLE_ONLY(buffer)) PORT_ALSO(buffer));
 		if (shape->shape_kind() == _havok_shape_type_bounding_volume)
 		{
 			shape = shape->child;

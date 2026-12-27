@@ -18,9 +18,9 @@ bool __fastcall game_state_profile_begin_header_read(
 bool __fastcall game_state_profile_read_header(
 	long profile_index, void *header, long header_size, long total_size);
 
-/* Reads the whole saved game state and waits for completion. The port returns true only if the read
-   succeeds and the signature matches. The console returns no status. Neither undoes writes to state
-   if the signature check fails. */
+/* Reads the whole saved game state and waits for completion. It does not say whether that went well, and a wrong
+   signature leaves in state what has been read. The PC version asks game_state_profile_read_back
+   (game_state_read_back.h). */
 void __fastcall game_state_profile_read(long profile_index, void *state, long size);
 
 /* Writes a game state to a profile, waits and returns true if the write or reservation succeeds.

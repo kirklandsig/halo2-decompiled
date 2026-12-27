@@ -19,6 +19,7 @@
 #endif
 #else
 #define length_sq3f_unrounded(vector) length_sq3f(vector)
+#define length_sq3f_unrounded_jki(vector) length_sq3f(vector)
 #endif
 
 #endif

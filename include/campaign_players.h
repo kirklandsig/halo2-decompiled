@@ -27,7 +27,7 @@ bool __fastcall campaign_has_extra_players();
 long __fastcall campaign_ai_player_count();
 
 /* Puts the AI's records of a third and a fourth player at the end of the saved memory (campaign_ai_players.h). */
-void campaign_reserve_extra_ai_players();
+void __fastcall campaign_reserve_extra_ai_players();
 
 /* Returns the first teammate's unit, or NONE without extra players or an available teammate. */
 long __fastcall campaign_find_unit_to_start_beside(long player_index);
@@ -50,7 +50,7 @@ struct s_campaign_respawn
 	bool all_ride;
 	bool is_retry;
 };
-s_campaign_respawn campaign_respawn_begin();
+s_campaign_respawn __fastcall campaign_respawn_begin();
 
 /* Returns true if this player does not come back in this respawn: one who starts beside a teammate, one who fell and has
    to wait for the next countdown, and one who waits for a ride while everybody rides. The last starts the countdown anew

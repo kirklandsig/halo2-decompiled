@@ -24,6 +24,9 @@ typedef double unrounded_real;
 
 #else
 
+/* No brackets here: with them the original compiler makes other code of a difference or of a changed sign
+   (havok_contact_build, interpolate_sweep). So give these names no sum that a factor follows. */
+#undef PORT_ROUNDED
 #define PORT_ROUNDED(x) x
 #define PORT_ROUND(variable)
 #define PORT_UNROUNDED(x) x

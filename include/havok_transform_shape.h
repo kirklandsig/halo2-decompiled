@@ -44,7 +44,7 @@ public:
 	}
 	static void operator delete(void *object)
 	{
-		// This path reads size_and_flags without setting it during allocation or construction, as in the original.
+		// The console takes size_and_flags for the size, which neither the allocation nor the constructor sets.
 		g_havok_block_allocator->release_block(object,
 			PORT_OR_CONSOLE(k_transform_shape_size, ((c_havok_referenced_object *)object)->size_and_flags), block_category);
 	}

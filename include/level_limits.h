@@ -1,5 +1,6 @@
-/* What a level may hold more of than the game has room for: parts of a structure, and the arcs of a liquid. The console
-   takes the level's numbers unchecked and writes past its tables. The PC version leaves out what has no room. */
+/* What a level may hold more of than the game has room for: parts of a structure, the arcs of a liquid, and the moving
+   parts that characters walk on. The console takes the level's numbers unchecked and writes past its tables. The PC
+   version leaves out what has no room. */
 
 #ifndef LEVEL_LIMITS_H
 #define LEVEL_LIMITS_H
@@ -10,6 +11,7 @@
 
 #include "globals.h"
 #include "liquid_draw.h"
+#include "path_node_bindings.h"
 #include "sound_portal_paths.h"
 #include "structure_geometry.h"
 
@@ -31,6 +33,15 @@ inline bool structure_bsp_has_room(s_structure_bsp_tag const *structure)
 	return result;
 }
 
+/* Tells whether the table of the moving parts that characters walk on has a place for the number that a level gives one. */
+inline bool path_node_binding_has_place(long index)
+{
+	if (index >= 0 && index < k_path_node_binding_count)
+		return true;
+	port_game_note("this level has more than 100 moving parts to walk on: characters do not know the rest");
+	return false;
+}
+
 /* Returns how many arcs of a liquid have room for their noise. */
 inline long liquid_get_arc_count(s_liquid_definition const *definition)
 {
@@ -38,7 +49,7 @@ inline long liquid_get_arc_count(s_liquid_definition const *definition)
 
 	if (definition->arc_count <= k_liquid_arc_limit)
 		return definition->arc_count;
-	port_game_note("this level has a liquid with more than 3 arcs: the rest of them is left out");
+	port_game_note("this level has a liquid with more than 3 arcs: the rest of them are left out");
 	return k_liquid_arc_limit;
 }
 

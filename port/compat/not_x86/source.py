@@ -12,10 +12,10 @@ source's own: every #include finds them, and messages and __FILE__ name the sour
 port/probe.py does this by itself for its ARM targets unless given --as-written.
 
 CALLS is the first list. A block finds its call by its instructions alone, wherever it stands. Variables and labels
-are numbered in the order in which they come, and the call takes them by their numbers. The source's own instruction
-macros stand as MACRO. So a variable, a function or a file can be renamed or moved without changing CALLS. A block that
-no line knows is an error that names its file and line: a new block, or one with another instruction, is never left out
-silently. A line that no longer finds a block is an error too.
+are numbered in the order in which they come, and the call takes them by their numbers. So a variable, a function or a
+file can be renamed or moved without changing CALLS. A block that no line knows is an error that names its file and line:
+a new block, or one with another instruction, is never left out silently. A line that no longer finds a block is an error
+too.
 
 VOLATILE is the second list: members that another thread writes and that the game reads as plain memory. An x86 shows
 one thread's writes to another in their order. ARM does so for a volatile member alone (with -fms-volatile, which
@@ -183,8 +183,8 @@ OPERAND = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|\d\w*")
 
 
 def numbered(instructions):
-    """(the block as CALLS has it, its names in their order). A macro of the source's own that stands for an
-    instruction is MACRO. The estimates of an inverse (include/estimate_instructions.h) keep their names"""
+    """(the block as CALLS has it, its names in their order). An instruction keeps its name, and so do the estimates of
+    an inverse (include/estimate_instructions.h)"""
     names, lines = [], []
 
     def number(m):
@@ -200,8 +200,6 @@ def numbered(instructions):
     for line in instructions:
         m = re.match(r"(\w+)(?![\w:])(.*)$", line)
         first, others = m.groups() if m else ("", line)
-        if first[:1].isupper() and not first.startswith("ESTIMATE_"):
-            first = "MACRO"
         lines.append(re.sub(r"\bst\b(?!\()", "st(0)", first + OPERAND.sub(number, others)))
     text = " ; ".join(lines)
     if len(lines) > LONG:

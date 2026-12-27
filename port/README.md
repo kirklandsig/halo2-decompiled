@@ -91,8 +91,8 @@ Use `--linux ~/halo2` in place of `--windows ~/halo2-windows` for a Linux folder
 
 ## How the pieces fit together
 
-The port builds the same `src/` and `include/` as the console build. Where the two need different code, the source
-uses `GAME_BUILD`. The game still calls the console's libraries by their names. Each folder here answers one family
+The port builds the same `src/` and `include/` as the console build. Where the two need different code, one line of the
+source says so by a name of `include/port_differences.h`. The game still calls the console's libraries by their names. Each folder here answers one family
 of those calls.
 
     src/, include/                       the game, as it was written for the console

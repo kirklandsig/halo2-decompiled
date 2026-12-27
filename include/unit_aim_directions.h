@@ -3,11 +3,10 @@
 #ifndef UNIT_AIM_DIRECTIONS_H
 #define UNIT_AIM_DIRECTIONS_H
 
-#include "matrix4x3.h"
-
 #if GAME_BUILD
 
 #include <math.h>
+#include "vector_magnitudes.h"
 
 /* Turns a yaw (i) and a pitch (j) in a frame into a direction. Like the original this rounds only the three results. */
 inline void unit_direction_from_frame_angles(vector3f *direction, transform4x3f const *frame, vector2f const *angles)

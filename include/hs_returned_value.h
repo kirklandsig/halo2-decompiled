@@ -6,6 +6,9 @@
 
 #if GAME_BUILD
 
+#include "base_definitions.h"
+#include "hs_scheduler.h"
+
 extern short const g_hs_type_size_table[k_hs_type_count];
 
 /* Clears the upper bytes of a byte and extends the sign of a short, by the sizes that script comparisons use. */
