@@ -35,7 +35,7 @@ def run_settings(args, root, script, picture):
     env = dict(off_the_network(os.environ), HALO2_PORT_ROOT=str(root))
     if script is not None:
         env["HALO2_PORT_GAMEPAD_SCRIPT"] = str(script)
-        env.setdefault("HALO2_PORT_GAMEPADS", os.environ.get("HALO2_PORT_GAMEPADS", "0"))
+        env["HALO2_PORT_GAMEPADS"] = os.environ.get("HALO2_PORT_GAMEPADS", "0")
     if picture is not None:
         env["HALO2_PORT_FRAME_FILE"] = str(picture)
         if args.frame > 0:

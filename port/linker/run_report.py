@@ -45,7 +45,7 @@ def time_end_note(ended, errs, where=None):
     if tl and status == TIME_STATUS:
         return "then it ended through exit with the exit-time functions (exit %d, %.1f s after the signal; " \
             "%s)" % (status, ended["seconds"], "the standard error got %d line%s after the exit began, the last: "
-                     "%r" % (len(after), "" if len(after) == 1 else "s", after[-1][:160])
+                     "%r" % (len(after), plural(len(after)), after[-1][:160])
                      if after else "nothing on the standard error after the exit began")
     name = where or (lambda a: "0x%08x" % a)
     later = list(FAULT_RE.finditer(errs, tl.end())) if tl else []
@@ -95,7 +95,8 @@ class Report:
             "the run was interrupted (Ctrl+C) after %.0f s" % interrupted
 
     def row(self, *cells):
-        self.rows.append(tuple(cells) + ("",) * (5 - len(cells)))
+        """Fill any unused columns of the five-column run report with empty strings."""
+        self.rows.append(cells + ("",) * (5 - len(cells)))
 
     def end(self, kind, words):
         """How the run ended: one kind, in a word or two, and the note's words."""
@@ -119,7 +120,7 @@ class Report:
     def say_missing(self):
         """Add missing-function reports in call order and return the last match, or None.
         With --run-through, a returning stand-in reports only its first call.
-        run-order.tsv includes any rows already in the report."""
+        run-order.tsv includes only missing-function rows, numbered from one."""
         calls = list(MISSING_RE.finditer(self.run.err))
         for call in calls:
             self.row("missing", *call.group(1, 2, 3), self.where(int(call.group(4), 16) - 1) if call.group(4) else "")
@@ -264,6 +265,7 @@ class Report:
 
     def say_progress(self, unread):
         fields, rows = self.run.fields, self.run.progress
+        # Unlike the Windows report, write the headings even if the run ended before the first reading.
         if fields:
             self.link.list("progress.tsv", ["seconds"] + [f[0] for f in fields],
                            (["%.2f" % seconds] + list(values) for seconds, values in rows))

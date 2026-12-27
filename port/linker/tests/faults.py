@@ -434,3 +434,22 @@ def check_elf_sections(case, link, out):
             link.object_alignments(obj).get("slot") != (16, ".data"):
         return failed("ELF sections: extended section count or name index")
     return passed("ELF sections: extended indexes, exclusive offset limit and fallback size")
+
+
+def check_rela_offsets(link):
+    """Only matching symbols need their RELA addends, which are signed and stored in the entry."""
+    names = b"wanted\0other\0"
+    symbols = b"".join(link.ELF_SYMBOL_ENTRY.pack(at, 0, 0, 0, 0, 0) for at in (0, names.index(b"other")))
+    rela = struct.Struct("<IIi")
+    entries = b"".join(rela.pack(0, link.R_386_32, add) for add in (-1, 17))
+    # The last reference names the other symbol and ends just before its addend.
+    entries += struct.pack("<II", 0, (1 << 8) | link.R_386_32)
+    data = names + symbols + entries
+    section = types.SimpleNamespace
+    sections = [section(kind=0, start=0), section(kind=link.SHT_SYMTAB, start=len(names), link=0),
+                section(kind=link.SHT_RELA, start=len(names + symbols), length=3 * rela.size, link=1, of=0)]
+    with link.replaced(read_elf_object=lambda path: data, elf_section_table=lambda data: (),
+                       elf_sections=lambda data: sections):
+        offsets = link.data_offsets(["object"], ["wanted"])
+    return verdict("RELA offsets", [] if offsets == {"wanted": 17} else [str(offsets)],
+                   "signed addends and an unrelated entry cut short")

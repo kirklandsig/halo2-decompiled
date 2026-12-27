@@ -332,13 +332,17 @@ def check_thread_census(link, thread_stacks):
     main, library = link.THREAD_MAIN, link.THREAD_LIBRARY
     given, opened = link.THREAD_GIVEN, link.THREAD_OPENED
     blocked_mask = link.THREAD_BLOCKED * ((1 << len(link.CENSUS_FAULT_SIGNALS)) - 1)
-    threads = [(t["what"], t["blocked"]) for t in ((run.census or {}).get("threads") or {}).values()]
-    kind = lambda what: "past" if what is None else "main" if what & main else "library" if what & library else "port"
-    kinds, by = sorted(kind(what) for what, _ in threads), dict((kind(what), (what, held)) for what, held in threads)
-    right = "port test: census ready" in run.err and kinds == ["library", "main", "past", "port", "port"] and \
+    threads = [(t["flags"], t["blocked"]) for t in ((run.census or {}).get("threads") or {}).values()]
+    def kind(flags):
+        if flags is None:
+            return "unrecorded"
+        return "main" if flags & main else "library" if flags & library else "port"
+
+    kinds, by = sorted(kind(flags) for flags, _ in threads), dict((kind(flags), (flags, held)) for flags, held in threads)
+    right = "port test: census ready" in run.err and kinds == ["library", "main", "port", "port", "unrecorded"] and \
         run.census.get("taken") == 4 and all(by[k][0] & given for k in ("main", "port", "library")) and \
         by["library"][0] & opened and by["library"][0] & blocked_mask == blocked_mask and not by["library"][1] and \
-        not by["port"][0] & (opened | blocked_mask) and not by["port"][1] and signal.SIGSEGV in by["past"][1]
+        not by["port"][0] & (opened | blocked_mask) and not by["port"][1] and signal.SIGSEGV in by["unrecorded"][1]
     return verdict("thread census", [] if right else ["%s, %r, %s" % (run.status, run.census, run.err[-300:])],
                    right and link.census_summary(run.census))
 
@@ -348,8 +352,8 @@ def check_census_words(link):
     thread with no row."""
     blocked = [signal.SIGSEGV, signal.SIGBUS, signal.SIGILL, signal.SIGFPE]
     made = {"pid": 10, "taken": 2, "read": 2, "threads": {
-        10: {"name": "main", "blocked": [], "passing": [signal.SIGSEGV], "what": link.THREAD_MAIN | link.THREAD_GIVEN},
-        11: {"name": "helper", "blocked": blocked, "passing": [], "what": None}}}
+        10: {"name": "main", "blocked": [], "passing": [signal.SIGSEGV], "flags": link.THREAD_MAIN | link.THREAD_GIVEN},
+        11: {"name": "helper", "blocked": blocked, "passing": [], "flags": None}}}
     faults = []
     for said, wanted in (
             (link.census_thread_words(made, 10),
@@ -358,7 +362,8 @@ def check_census_words(link):
              ["started past the image's thread start", "blocks a bad address, a bus error, an illegal instruction, an arithmetic "
                                                        "fault"]),
             (link.census_summary(made),
-             ["1 with a fault signal blocked in some of %d reads" % link.CENSUS_MASK_READS, "1 started past the image's thread "
+             ["1 with a fault signal blocked in some successful reads of its mask but not all",
+              "2 rows attempted", "1 started past the image's thread "
               "start (the C library's own, by its inner name), 1 of them blocking a fault signal"])):
         faults += ["%r lacks %r" % (said, words) for words in wanted if words not in said]
     return verdict("census words", faults, "a mask read in a handler, and a thread past the image's thread start, are said")

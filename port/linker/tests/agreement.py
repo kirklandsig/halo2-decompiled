@@ -5,10 +5,13 @@ check_reach uses small examples. check_game_reach checks the game's files.
 check_loops covers waits and endless loops. check_work_list covers missing platform functions.
 port/link/link_test.py runs these checks."""
 
+import contextlib
+import io
 import re
 import shutil
 import time
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import loops
 from .case import ROOT, failed, fresh, options_with, passed, rel, small_link, source, verdict
@@ -716,8 +719,9 @@ def check_inline_attempts(link, out):
     class Trial(link.Unit):
         def attempt(self, forms, plain_inline=False):
             symbols = second if plain_inline else first
-            self.tries.append(SimpleNamespace(forms=forms, symbols=symbols, log=""))
-            return symbols
+            attempt = SimpleNamespace(number=len(self.tries), forms=forms, symbols=symbols, log="")
+            self.tries.append(attempt)
+            return attempt
 
         def take(self, best):
             self.symbols = best.symbols
@@ -730,11 +734,15 @@ def check_inline_attempts(link, out):
             return failed("inline attempts: wrong attempt or direct calls")
     step = small_link(folder, symbols_of_file={"trial.cpp": first})
     unit = link.Unit(step, "trial.cpp", entries, [])
-    best = link.Try({"present": "plain"}, False, first, {}, "", "", {})
-    unit.tries.append(best)
-    unit.kept_try(0).touch()
+    earlier = link.Try(0, {"present": "typed"}, False, [], {}, "", "earlier", {})
+    best = link.Try(1, {"present": "plain"}, False, first, {}, "", "best", {})
+    unit.tries.extend([earlier, best])
+    unit.kept_try(0).write_bytes(b"earlier")
+    unit.kept_try(1).write_bytes(b"best")
     with link.replaced(write_record=lambda *args: None):
         unit.take(best)
+    if unit.object.read_bytes() != b"best" or unit.source.read_text() != "best" or any(folder.rglob("*.try*.o")):
+        return failed("inline attempts: wrong files restored or temporary objects left")
     if [row[-1] for row in unit.rows] != ["kept", "not kept: file-local (static) in its file",
                                          "not kept: the unit does not emit it"]:
         return failed("inline attempts: %r" % unit.rows)
@@ -757,3 +765,142 @@ def check_type_differences(link, out):
     rows.clear()
     link.list_type_clashes(made)
     return verdict("type differences", [str(row) for row in rows], "conflicting global and function types only")
+
+
+def check_report_limits(link, out):
+    """Check both limits in bodies.tsv and its summary, including zero names and an exact fit."""
+    keys = [("body", name) for name in "abcdefg"]
+    note = link.names_known_note({}, keys, [], {"a": "first"})
+    if not note.endswith("7 (first; b; c; d; e; f; ...) new, 0 gone"):
+        return failed("report limits: " + note)
+    if not link.names_known_note({}, [], keys[:6], {}).endswith("0 new, 6 (a; b; c; d; e; f) gone"):
+        return failed("report limits: shortened an exact fit")
+    step = small_link(fresh(out / "report-limits"), microsoft=True)
+    rows = [("a", "code", [(8, "abcd"), (9, "abcdef")], "a")]
+    with link.replaced(body_rows=lambda *args: (rows, 1), read_names_known=lambda kinds: {}):
+        link.list_bodies(step)
+    forms = (step.out / "bodies.tsv").read_text().splitlines()[1].split("\t")[4]
+    if forms != "8 bytes in 4: a, b, c, d; 9 bytes in 6: a, b, c, d (+2)":
+        return failed("report limits: " + forms)
+    return passed("report limits: six names, four files and the count left over")
+
+
+def check_tool_failures(link, out):
+    """Both code lists keep the diagnostic's tail and fall back to a silent tool's status."""
+    folder = fresh(out / "tool-failures")
+    for error, expected in (("  ", "exit 7"), ("before" + "x" * 300 + "\n", "x" * 300)):
+        result = SimpleNamespace(returncode=7, stdout="", stderr=error)
+        with link.replaced(run=lambda command: result):
+            for read in (link.loop_rows, link.reach_rows):
+                if read([], folder, 1) != (None, expected):
+                    return failed("tool failures: " + read.__name__)
+    return passed("tool failures: silent and long diagnostics from both tools")
+
+
+def check_duplicate_sizes(link, out):
+    """Repeated sizes count once, and unknown sizes sort last."""
+    tables = {"a": [("equal", "D", 4), ("weak", "V", None), ("mixed", "D", 8)],
+              "b": [("equal", "D", 4), ("weak", "V", 4), ("mixed", "D", 2)]}
+    step = small_link(fresh(out / "duplicate-sizes"), symbols=link.Symbols(tables), plain={},
+                      index=SimpleNamespace(defs={}))
+    link.list_duplicates(step)
+    rows = [line.split("\t") for line in (step.out / "duplicates.tsv").read_text().splitlines()[1:]]
+    sizes = [(row[0], row[4], row[5]) for row in rows]
+    if sizes != [("equal", "yes", "4"), ("mixed", "no", "2, 8"), ("weak", "no", "4, None")]:
+        return failed("duplicate sizes: %r" % sizes)
+    return passed("duplicate sizes: strong and weak definitions, repeated and unknown sizes")
+
+
+def check_keep_members(link):
+    """Only Microsoft nonstatic members need an object for the direct call and a member pointer for the typed form."""
+    for prefix, member in (("public: ", True), (" private: ", True), ("protected: static ", False), ("", False)):
+        args = (3, "?f", prefix + "void __thiscall A::f(int) const", "A::f")
+        _, call = link.keep_statement(*args, "call")
+        template, statement = link.keep_statement(*args, "typed")
+        if ("->" in call) != member or ("A::*" in template) != member or (" const" in template) != member or \
+                statement != "port_link_keep_typed_3(&A::f);":
+            return failed("keep members: %s %s %s" % (prefix, call, template))
+        pop, _ = link.callee_pops("?f", prefix + "void __stdcall A::f(int)", True, False)
+        if pop != (8 if member else 4):
+            return failed("keep members: wrong stack adjustment for %r" % prefix)
+    if link.keep_statement(0, "_Z", "public: void A::f()", "A::f", "call")[1] != "A::f();":
+        return failed("keep members: an Itanium call received an object")
+    return passed("keep members: direct calls and typed pointers for members and static functions")
+
+
+def check_joined_lists(link, out):
+    """Check join order and source names, then clear stale past.tsv files even if the scan fails."""
+    folder = fresh(out / "joined-lists")
+    row = dict(ident="g", name="symbol", size=4, record="r", at=12, record_size=16, why="why",
+               homes=["obj", "other"], record_home="obj", state="new")
+    rows = [SimpleNamespace(verdict=v, **row) for v in ("constant", "joined", "apart", "cannot be joined")]
+    path = folder / "inside.tsv"
+    link.write_inside(path, rows, {"obj": "file"})
+    expected = ["\t".join(link.INSIDE_COLUMNS)] + [
+        v + "\tg\tsymbol\t4\tr\t0xc\t16\twhy\tfile, other\tfile\tnew" for v in ("cannot be joined", "joined", "apart", "constant")]
+    if path.read_text() != "\n".join(expected) + "\n" or link.inside_failing(rows) != [rows[-1]]:
+        return failed("joined lists: " + path.read_text())
+    step = small_link(folder)
+    path = folder / "past.tsv"
+
+    def interrupted(*args):
+        raise OSError("scan failed")
+
+    for level in ("2", None):
+        step.args.game_opt = level
+        path.write_text("old")
+        with patch.object(link.past, "outside", interrupted):
+            try:
+                link.list_past(step)
+            except OSError:
+                if step.args.game_opt:
+                    raise
+            else:
+                if not step.args.game_opt:
+                    return failed("joined lists: missing scan failure")
+            if path.exists():
+                return failed("joined lists: stale past.tsv")
+    return passed("joined lists: verdicts, source names and stale report removal")
+
+
+def check_link_summary(link, out):
+    """The full summary printed on success includes the same final newline as the file."""
+    step = small_link(fresh(out / "link-summary"), flags="flags", syntax_cmd=[], compiled_after=1, seconds=lambda: 2)
+    step.tell("files", "first", "second")
+    with contextlib.redirect_stdout(io.StringIO()) as output:
+        status = link.finish(step)
+    saved = (step.out / "summary.txt").read_text()
+    if status or output.getvalue() != saved or not saved.endswith("first\nsecond\ntime: compile 1 s, total 2 s\n"):
+        return failed("link summary: %r, %r" % (saved, output.getvalue()))
+    return passed("link summary: printed and saved text agree")
+
+
+def check_host_warnings(link, out):
+    """Restore the original symbol names in both links, with main removed only from the first."""
+    step = small_link(fresh(out / "host-warnings"), unlink={"a.b": "a@b"}, microsoft=True)
+    result = SimpleNamespace(returncode=1, stdout="", stderr="undefined reference to `main'\n"
+                             "undefined reference to `a.b'\nundefined references to `a.b' follow\n")
+    with link.replaced(host_link_command=lambda *args: ["link"], run=lambda cmd: result,
+                       missing_functions=lambda step: ({}, []),
+                       assembled=lambda *args: step.out / "test.o", stand_in_globals=lambda *args: []):
+        link.link_with_libraries(step)
+        link.link_program(step)
+    if step.host_missing != {"a@b"} or step.unanswered != {"a@b", "main"}:
+        return failed("host warnings: %s, %s" % (step.host_missing, step.unanswered))
+    return passed("host warnings: repeated warnings, original names and main")
+
+
+def check_replaced_code(link, out):
+    """Ignore a changed relocation word but count any other byte difference against the replacement."""
+    obj = fresh(out / "replacement-code") / "port.o"
+    obj.touch()
+    definitions = SimpleNamespace(code=lambda name: (b"x1234", [1]))
+    for image, count, words in ((b"x5678", 1, "the port's (p.c)"), (b"y1234", 0, "NOT the port's")):
+        rows = [["entry", "p.c", "", "", "", "replaced"]]
+        with link.replaced(is_elf=lambda path: True, ObjectBodies=lambda *args: definitions,
+                           text_symbols=lambda path: [(100, "entry")], data_symbols=lambda path: [],
+                           image_reader=lambda path: lambda at, size: image):
+            kept = link.replaced_in_image(obj, rows, {}, [{"file": "p.c", "object": rel(obj)}], {})
+        if kept != count or rows[0][-1] != words:
+            return failed("replaced code: %s, %s" % (kept, rows))
+    return passed("replaced code: the count and verdict ignore only relocated words")

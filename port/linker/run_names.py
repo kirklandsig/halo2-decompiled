@@ -5,12 +5,11 @@ import subprocess
 
 from .common import environment, find_tool
 from .names import demangle_all
-from .objects import data_at, data_symbols, exec_ranges, symbol_at, text_symbols
+from .objects import SYMBOL_DISTANCE_LIMIT, data_at, data_symbols, exec_ranges, symbol_at, text_symbols
 
 
-# A symbol at or below an address is a plausible match only within these byte offsets (exclusive).
+# A library export is a plausible match only below this byte offset.
 EXPORT_OFFSET_LIMIT = 0x10000
-PROGRAM_OFFSET_LIMIT = 0x100000
 
 _DYNAMIC_SYMBOLS = {}
 
@@ -81,7 +80,7 @@ class RunNames:
     def code_at(self, addr):
         """Return the nearest preceding program symbol and byte offset, or None if too far away."""
         name, offset = symbol_at(self.syms, addr)
-        return (name, offset) if name is not None and offset < PROGRAM_OFFSET_LIMIT else None
+        return (name, offset) if name is not None and offset < SYMBOL_DISTANCE_LIMIT else None
 
     def in_code(self, addr):
         """Estimate whether addr is in the program's code by its distance from the preceding text symbol."""

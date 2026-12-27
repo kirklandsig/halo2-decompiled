@@ -66,9 +66,10 @@ def add_build_options(ap):
     add("--no-host-link", help="skip the link with the PC's libraries, and so the program that runs", **ON)
     add(LEFT_OUT_FLAG, help="go on without a port file that does not compile. Otherwise no program is made and link.py "
         "exits with %d" % LEFT_OUT_STATUS, **ON)
-    add(MISSING_FLAG, help="go on when a program lacks a name it can come to, with a stand-in that ends the program there. "
-        "Otherwise no program is made and link.py exits with %d (port/link/missing_known.tsv holds what may be missing)"
-        % MISSING_STATUS, **ON)
+    add(MISSING_FLAG, help="go on with stand-ins for missing functions. By default a call to one stops the program. "
+        "Without this option, a full game build with Microsoft names fails with status %d if it can reach a missing "
+        "name that port/link/missing_known.tsv does not accept as reachable. The Windows link also fails for missing "
+        "names referenced by the port itself, even in a partial build." % MISSING_STATUS, **ON)
     add(APART_FLAG, help="go on when a global that lies inside another object's record cannot be put there. Otherwise no "
         "program is made and link.py exits with %d" % APART_STATUS, **ON)
 

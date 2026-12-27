@@ -14,8 +14,8 @@ from .common import ROOT, from_root, plural, run, stem_of
 from .compiler_errors import ERROR_RE
 from .names import MS_DATA_RE, SPECIAL_RE, c_name, name_parts
 from .objects import (
-    ELF_SYMBOL_ENTRY, R_386_32, R_386_GOTOFF, SHT_NOBITS, SHT_REL, SHT_RELA, elf_section_table, elf_sections,
-    read_elf_object, read_symbols
+    ELF_REL, ELF_RELA, ELF_SYMBOL_ENTRY, R_386_32, R_386_GOTOFF, SHT_NOBITS, SHT_REL, SHT_RELA, elf_section_table,
+    elf_sections, read_elf_object, read_symbols
 )
 from .source_index import strip_source
 
@@ -56,9 +56,11 @@ def data_offsets(objs, names):
             if target.kind == SHT_NOBITS or symtab.link >= len(secs):
                 continue                                    # NOBITS: nothing to read
             strtab = secs[symtab.link]
-            esize = 12 if reloc.kind == SHT_RELA else 8
-            for k in range(reloc.length // esize):
-                off, info = struct.unpack_from("<II", data, reloc.start + esize * k)
+            stride = ELF_RELA.size if reloc.kind == SHT_RELA else ELF_REL.size
+            for k in range(reloc.length // stride):
+                # Both entries start with offset and info. An unrelated reference needs no addend.
+                entry = reloc.start + stride * k
+                off, info = ELF_REL.unpack_from(data, entry)
                 if info & 0xff not in (R_386_32, R_386_GOTOFF):
                     continue
                 si = info >> 8
@@ -72,7 +74,7 @@ def data_offsets(objs, names):
 
                 # RELA stores the addend in the relocation. REL stores it in the target section.
                 if reloc.kind == SHT_RELA:
-                    add = struct.unpack_from("<i", data, reloc.start + esize * k + 8)[0]
+                    _, _, add = ELF_RELA.unpack_from(data, entry)
                 elif off + 4 <= target.length:
                     add = struct.unpack_from("<i", data, target.start + off)[0]
                 else:

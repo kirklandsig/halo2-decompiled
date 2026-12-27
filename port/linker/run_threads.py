@@ -12,7 +12,7 @@ import struct
 import subprocess
 import time
 
-from .common import find_tool
+from .common import find_tool, plural
 from .objects import STRONG_TYPES
 
 
@@ -166,7 +166,7 @@ def thread_table(image):
 def thread_census(pid, table=None):
     """Reports who started each live thread when known and which fault signals it blocks.
     In threads, blocked lists signals blocked in every successful read, passing those blocked in only some.
-    what holds the thread's table flags or None. taken is the table counter or None.
+    flags holds the thread's table bits or None. taken counts attempted rows or is None.
     read is the number of distinct positive thread IDs read from the table."""
     rows, taken = {}, None
     if table:
@@ -178,9 +178,9 @@ def thread_census(pid, table=None):
                 mem.seek(table["address"])
                 data = mem.read(n * THREAD_ROW.size) if n else b""
             for i in range(len(data) // THREAD_ROW.size):
-                tid, what = THREAD_ROW.unpack_from(data, i * THREAD_ROW.size)
+                tid, flags = THREAD_ROW.unpack_from(data, i * THREAD_ROW.size)
                 if tid > 0:
-                    rows[tid] = what
+                    rows[tid] = flags
         except (OSError, ValueError, OverflowError, struct.error):
             taken, rows = None, {}
 
@@ -204,7 +204,7 @@ def thread_census(pid, table=None):
         first = faults_blocked(tid)
         if first is None:
             continue
-        threads[tid] = {"name": name, "blocked": first, "seen": set(first), "what": rows.get(tid)}
+        threads[tid] = {"name": name, "blocked": first, "seen": set(first), "flags": rows.get(tid)}
     for _ in range(CENSUS_MASK_READS - 1):
         again = [tid for tid, t in threads.items() if t["blocked"]]
         if not again:
@@ -222,9 +222,15 @@ def thread_census(pid, table=None):
     return {"pid": pid, "threads": threads, "taken": taken, "read": len(rows)}
 
 
-def startup_signals(what):
+def startup_signals(flags):
     """Name the fault signals blocked when the thread started, in table order."""
-    return ", ".join(name for i, (_, name) in enumerate(CENSUS_FAULT_SIGNALS) if what & (THREAD_BLOCKED << i))
+    return ", ".join(name for i, (_, name) in enumerate(CENSUS_FAULT_SIGNALS) if flags & (THREAD_BLOCKED << i))
+
+
+def missing_thread_rows(census):
+    """Return true when fewer distinct thread IDs were read than rows attempted, as when the table fills."""
+    taken = census.get("taken")
+    return taken is not None and census.get("read", taken) < taken
 
 
 def census_thread_words(census, tid):
@@ -232,7 +238,7 @@ def census_thread_words(census, tid):
     t = (census or {}).get("threads", {}).get(tid)
     if t is None:
         return ""
-    pid, what = census["pid"], t["what"]
+    pid, flags = census["pid"], t["flags"]
     names = dict(CENSUS_FAULT_SIGNALS)
     blocked = "blocks %s" % ", ".join(names[n] for n in t["blocked"]) if t["blocked"] else \
         "lets the fault signals in"
@@ -242,16 +248,20 @@ def census_thread_words(census, tid):
     if census.get("taken") is None:
         # no threads' table read: whose it is, and its stack, not known
         return "named %s; %s" % (t["name"] or "(none)", blocked)
-    if what is None:
-        whose = "the main thread, no row in the threads' table" if tid == pid else \
-            "started past the image's thread start (no row in the threads' table)"
+    if flags is None:
+        if tid == pid:
+            whose = "the main thread, no row in the threads' table"
+        elif missing_thread_rows(census):
+            whose = "no row in the threads' table"
+        else:
+            whose = "started past the image's thread start (no row in the threads' table)"
         stack = "its alternate stack not known"
     else:
-        whose = "the main thread" if what & THREAD_MAIN else "a host library's" if what & THREAD_LIBRARY \
+        whose = "the main thread" if flags & THREAD_MAIN else "a host library's" if flags & THREAD_LIBRARY \
             else "the port's code's"
-        stack = "the runtime's alternate stack" if what & THREAD_GIVEN else "no alternate stack"
-    if what is not None and what & THREAD_OPENED:
-        blocked += " (started blocking %s; its beginning let them in)" % startup_signals(what)
+        stack = "the runtime's alternate stack" if flags & THREAD_GIVEN else "no alternate stack"
+    if flags is not None and flags & THREAD_OPENED:
+        blocked += " (started blocking %s; its beginning let them in)" % startup_signals(flags)
     return "%s, named %s; %s; %s" % (whose, t["name"] or "(none)", stack, blocked)
 
 
@@ -265,39 +275,52 @@ def census_summary(census):
         return "%d threads at the time limit, %d of them blocking a fault signal; no threads' table read (the " \
             "image has none, or it could not be read), so whose each is and which have the alternate stack are " \
             "not known" % (len(threads), sum(1 for t in threads.values() if t["blocked"]))
-    kinds = collections.OrderedDict((k, [0, 0, 0]) for k in ("main", "port", "library", "past"))
-    for tid, t in threads.items():
-        what = t["what"]
-        k = "main" if tid == pid else "past" if what is None else "library" if what & THREAD_LIBRARY else "port"
-        kinds[k][0] += 1
-        kinds[k][1] += bool(what is not None and what & THREAD_GIVEN)
-        kinds[k][2] += bool(t["blocked"])
+    groups = collections.defaultdict(list)
+    for tid, thread in threads.items():
+        flags = thread["flags"]
+        if tid == pid:
+            kind = "main"
+        elif flags is None:
+            kind = "unrecorded"
+        else:
+            kind = "library" if flags & THREAD_LIBRARY else "port"
+        groups[kind].append(thread)
     words = {"main": "the main thread", "port": "of the port's code", "library": "of the host's libraries",
-             "past": "started past the image's thread start (the C library's own, by its inner name)"}
+             "unrecorded": "started past the image's thread start (the C library's own, by its inner name)"}
+    if missing_thread_rows(census):
+        words["unrecorded"] = "with no row in the threads' table"
     parts = []
-    for k, (n, given, blocked) in kinds.items():
-        if not n and k != "past":
+    for kind, label in words.items():
+        group = groups[kind]
+        if not group and kind != "unrecorded":
             continue
-        if k == "past":
-            parts.append("%d %s%s" % (n, words[k], ", %d of them blocking a fault signal" % blocked if n else ""))
-        elif k == "main":
-            parts.append("%s %s%s" % (words[k], "with the runtime's alternate stack" if given else
-                                     "with no alternate stack" if threads[pid]["what"] is not None
+        given = sum(1 for t in group if t["flags"] is not None and t["flags"] & THREAD_GIVEN)
+        blocked = sum(1 for t in group if t["blocked"])
+        if kind == "unrecorded":
+            parts.append("%d %s%s" % (len(group), label, ", %d of them blocking a fault signal" % blocked if group else ""))
+        elif kind == "main":
+            parts.append("%s %s%s" % (label, "with the runtime's alternate stack" if given else
+                                     "with no alternate stack" if threads[pid]["flags"] is not None
                                      else "(no row in the threads' table)", ", blocking a fault signal"
                                      if blocked else ""))
         else:
             parts.append("%d %s, %d with the runtime's alternate stack%s" % (
-                n, words[k], given, ", %d blocking a fault signal" % blocked if blocked else ""))
-    opened = [t["what"] for t in threads.values() if t["what"] is not None and t["what"] & THREAD_OPENED]
-    shapes = collections.Counter(startup_signals(what) for what in opened)
+                len(group), label, given, ", %d blocking a fault signal" % blocked if blocked else ""))
+    opened = [t["flags"] for t in threads.values() if t["flags"] is not None and t["flags"] & THREAD_OPENED]
+    shapes = collections.Counter(startup_signals(flags) for flags in opened)
     taken = census.get("taken")
     passing = sum(1 for t in threads.values() if t.get("passing"))
     return "%d threads at the time limit: %s; %d started with a fault signal blocked and let in at their " \
-        "beginning%s;%s the threads' table: %d rows written" % (
+        "beginning%s;%s the threads' table: %d row%s attempted" % (
             len(threads), ", ".join(parts), len(opened), " (%s)" % "; ".join(
                 "%d blocking %s" % (n, shape) for shape, n in shapes.most_common()) if opened else "",
-            " %d with a fault signal blocked in some of %d reads of its mask but not all (a handler of it " \
-            "running then);" % (passing, CENSUS_MASK_READS) if passing else "", taken)
+            " %d with a fault signal blocked in some successful reads of its mask but not all " \
+            "(a handler of it running then);" % passing if passing else "", taken, plural(taken))
+
+
+# In /proc/<pid>/task/<tid>/stat the single state letter follows the final ") " of the thread name.
+STATE_AFTER_NAME = 2
+STOPPED_STATES = ("T", "t")  # Stopped by a signal or by a tracer.
 
 
 def stand_still(pid, seconds=1.0):
@@ -318,10 +341,10 @@ def stand_still(pid, seconds=1.0):
             for t in os.listdir("/proc/%d/task" % pid):
                 with open("/proc/%d/task/%s/stat" % (pid, t)) as f:
                     st = f.read()
-                states.append(st[st.rindex(")") + 2])
+                states.append(st[st.rindex(")") + STATE_AFTER_NAME])
         except (OSError, ValueError):
             return
-        if states and all(c in "Tt" for c in states):
+        if states and all(state in STOPPED_STATES for state in states):
             return
         time.sleep(0.002)
 

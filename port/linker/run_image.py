@@ -11,9 +11,9 @@ import threading
 import time
 
 from .common import environment, find_tool
-from .progress import ProgressReader
+from .progress import ProgressReader, child_ids
 from .run_endings import TIME_GRACE, TIME_SIGNAL
-from .run_files import TRACE_CALLS
+from .run_files import TRACE_CALLS, TRACE_STRING_BYTES
 from .run_threads import SNAPSHOT_TRIES, read_maps, stop_and_snapshot, thread_census, thread_snapshot
 from .streams import stream_readers
 from .tag_folder import HELD
@@ -118,8 +118,7 @@ def stack_limiter(limit):
 def run_children(pid):
     """The processes pid started (its main thread's children)."""
     try:
-        with open("/proc/%d/task/%d/children" % (pid, pid)) as children:
-            return [int(k) for k in children.read().split()]
+        return [int(child) for child in child_ids(pid)]
     except (OSError, ValueError):
         return []
 
@@ -148,7 +147,7 @@ class Run(object):
         self.stack_limit, self.table, self.notes, self.early = stack_limit, table, notes, early
         if trace:
             self.command = [find_tool("strace") or "strace", "-f", "-qq", "-e", "trace=" + ",".join(TRACE_CALLS),
-                            "-e", "signal=none", "-s", "4096", "-o", str(trace)] + self.command
+                            "-e", "signal=none", "-s", str(TRACE_STRING_BYTES), "-o", str(trace)] + self.command
         self.status, self.out, self.err = None, "", ""
         self.stamps, self.progress, self.maps, self.threads, self.census, self.ended = [], [], [], [], {}, {}
         self.pressed = []           # the times of the Ctrl+C that ended the last wait

@@ -11,7 +11,7 @@ import shutil
 from .common import ROOT, from_root, run, say, stem_of
 from .compiler_errors import first_error
 from .leftovers import delete_leftovers
-from .names import demangle_all, name_parts, other_variant, split_signature
+from .names import demangle_all, name_parts, nonstatic_member, other_variant, split_signature
 from .objects import STRONG_TYPES, Symbols, WEAK_TYPES, read_symbols, symbols_of
 from .reuse import headers_state, made_of, reusable, reuse_record, tools_state, write_record
 from .source_index import split_top
@@ -53,13 +53,13 @@ KEEP_PLAIN_INLINE = "#undef __forceinline\n#define __forceinline inline\n"
 FILE_LOCAL_TYPES = "tdbr"  # nm letters for code and data private to the object.
 
 
-def keep_statement(k, mangled, demangled, q, form):
-    """Return (template text, statement) to make the compiler emit function q, or (None, reason).
+def keep_statement(template_number, mangled, demangled, qualified_name, form):
+    """Return (template text, statement) to make the compiler emit the named function, or (None, reason).
     Except for constructors and destructors, "plain" takes its address and "typed" selects an overload.
     A virtual function's address can point to code that calls the function. The "call" form calls
     the function directly with placeholder arguments. The generated function never runs."""
-    ident = q.split("::")[-1]
-    scope = q.rsplit("::", 1)[0] if "::" in q else ""
+    ident = qualified_name.split("::")[-1]
+    scope = qualified_name.rsplit("::", 1)[0] if "::" in qualified_name else ""
     sig = split_signature(demangled)
     params = sig[1].strip() if sig else ""
     nparams = 0 if params in ("", "void") else len(split_top(params))
@@ -71,26 +71,25 @@ def keep_statement(k, mangled, demangled, q, form):
     if scope and ident.startswith("~"):
         return "", "{ %s *port_link_keep_p = 0; port_link_keep_p->%s::%s(); }" % (scope, scope, ident)
     if form == "plain":
-        return "", "port_link_keep_take(&%s);" % q
+        return "", "port_link_keep_take(&%s);" % qualified_name
     if form == "call":
         args_text = ", ".join(["port_link_keep_any()"] * nparams)
-        if scope and mangled.startswith("?") and re.match(r"\s*(public|private|protected):", sig[0] if sig else "") \
-                and not re.search(r"\bstatic\b", sig[0]):
-            return "", "((%s *)0)->%s(%s);" % (scope, q, args_text)
-        return "", "%s(%s);" % (q, args_text)
+        if scope and mangled.startswith("?") and sig and nonstatic_member(sig[0]):
+            return "", "((%s *)0)->%s(%s);" % (scope, qualified_name, args_text)
+        return "", "%s(%s);" % (qualified_name, args_text)
     if not sig:
         return None, "not a function"
     head, params, const = sig
-    head = head[:len(head) - len(q)] if head.endswith(q) else head
+    if qualified_name and head.endswith(qualified_name):
+        head = head[:-len(qualified_name)]
     conv = (re.findall(r"\b__\w+call\b", head) or [""])[-1]
-    member = bool(scope) and bool(re.match(r"\s*(public|private|protected):", head)) and \
-        not re.search(r"\bstatic\b", head)
+    member = bool(scope) and nonstatic_member(head)
     if scope and not mangled.startswith("?"):
         return None, "an Itanium member name (no typed form)"
     pointer = "(%s %s::*)" % (conv, scope) if member else "(%s *)" % conv
     tmpl = "template <class R> static PORT_LINK_KEEP_RECEIVER void port_link_keep_typed_%d(R %s(%s)%s) {}\n" % (
-        k, pointer, params, const if member else "")
-    return tmpl, "port_link_keep_typed_%d(&%s);" % (k, q)
+        template_number, pointer, params, const if member else "")
+    return tmpl, "port_link_keep_typed_%d(&%s);" % (template_number, qualified_name)
 
 
 def keep_unit_text(src, stem, entries, forms, plain_inline):
@@ -98,14 +97,14 @@ def keep_unit_text(src, stem, entries, forms, plain_inline):
     Return the text and a map of skipped symbols to reasons. Each entry holds (mangled name, demangled name,
     qualified name). forms is keyed by mangled name."""
     tmpls, stmts, skipped = [], [], {}
-    for k, (mangled, d, q) in enumerate(entries):
-        tmpl, stmt = keep_statement(k, mangled, d, q, forms[mangled])
+    for template_number, (mangled, demangled, qualified_name) in enumerate(entries):
+        tmpl, stmt = keep_statement(template_number, mangled, demangled, qualified_name, forms[mangled])
         if tmpl is None:
             skipped[mangled] = stmt
             continue
         if tmpl:
             tmpls.append(tmpl)
-        stmts.append("\t" + stmt + "  // " + d.replace("\n", " "))
+        stmts.append("\t" + stmt + "  // " + demangled.replace("\n", " "))
     text = KEEP_HEAD % (src, KEEP_PLAIN_INLINE if plain_inline else "", str(ROOT / src)) + \
         "".join(tmpls) + "\nPORT_LINK_KEEP_FUNCTION void port_link_keep_%s()\n{\n%s\n}\n" % (
             re.sub(r"\W", "_", stem), "\n".join(stmts))
@@ -118,6 +117,9 @@ FORM_WORDS = {"plain": "", "typed": " (typed form)", "call": " (direct call)"}
 def emitted(symbols):
     """The names an object defines for others."""
     return set(name for name, kind, size in symbols if kind in STRONG_TYPES or kind in WEAK_TYPES)
+
+
+Try = collections.namedtuple("Try", "number forms plain_inline symbols skipped log text record")
 
 
 class Unit:
@@ -134,7 +136,7 @@ class Unit:
         self.symbols, self.rows = None, []
 
     def attempt(self, forms, plain_inline=False):
-        """One try: its object's symbols, or None where it does not compile."""
+        """Save and return the numbered attempt, with symbols set to None if compilation failed."""
         text, skipped = keep_unit_text(self.file, self.source.stem, self.entries, forms, plain_inline)
         self.source.write_text(text)
         command = self.command + ["-c", "-o", from_root(self.object), str(self.source)]
@@ -149,11 +151,13 @@ class Unit:
             p = run(shown)
             log += p.stderr
             symbols = read_symbols(self.object) if p.returncode == 0 else None
+        number = len(self.tries)
         if symbols is not None:
-            shutil.copy2(self.object, self.kept_try(len(self.tries)))
-        self.tries.append(Try(dict(forms), plain_inline, symbols, skipped, log, text,
-                              reuse_record(command, self.link.out, "", digest, self.made)))
-        return symbols
+            shutil.copy2(self.object, self.kept_try(number))
+        attempt = Try(number, dict(forms), plain_inline, symbols, skipped, log, text,
+                      reuse_record(command, self.link.out, "", digest, self.made))
+        self.tries.append(attempt)
+        return attempt
 
     def kept_try(self, number):
         return self.object.with_name("%s.try%d.o" % (self.object.stem, number))
@@ -168,22 +172,21 @@ class Unit:
         """Compiles the unit and says what became of each function; self.symbols are its object's when it may take the place of
         the file's own."""
         forms = dict((name, "plain") for name, _, _ in self.entries)
-        symbols = self.attempt(forms)
-        if symbols is None:
-            forms = dict((name, "typed") for name in forms)
-            symbols = self.attempt(forms)
-        static = {name for name, kind, _ in symbols or () if kind in FILE_LOCAL_TYPES}
-        wanted = self.wanted_in(symbols)
+        best = self.attempt(forms)
+        if best.symbols is None:
+            forms = dict.fromkeys(forms, "typed")
+            best = self.attempt(forms)
+        static = {name for name, kind, _ in best.symbols or () if kind in FILE_LOCAL_TYPES}
+        wanted = self.wanted_in(best.symbols)
         again = [name for name in forms if name not in wanted and name not in static]
         if again:
-            called = self.attempt(dict(forms, **dict((name, "call") for name in again)), True)
-            if called is not None and (symbols is None or len(self.wanted_in(called)) > len(wanted)):
-                symbols = called
+            calls = forms.copy()
+            calls.update(dict.fromkeys(again, "call"))
+            called = self.attempt(calls, plain_inline=True)
+            if called.symbols is not None and (best.symbols is None or len(self.wanted_in(called.symbols)) > len(wanted)):
+                best = called
         self.log.write_text("\n".join(t.log for t in self.tries))
-
-        # Each attempt saves its own symbol list. Its identity selects the matching source, object and build record.
-        best = next((t for t in self.tries if t.symbols is not None and t.symbols is symbols), None)
-        if best is None:
+        if best.symbols is None:
             self.refuse("the unit does not compile (%s)" % first_error(self.tries[-1].log.split("\n", 1)[1])[2])
         else:
             self.take(best)
@@ -197,15 +200,16 @@ class Unit:
         visible to other files."""
         self.source.write_text(best.text)
         self.object.with_suffix(".cmd").unlink(missing_ok=True)
-        shutil.copy2(self.kept_try(self.tries.index(best)), self.object)
+        shutil.copy2(self.kept_try(best.number), self.object)
         write_record(self.object.with_suffix(".cmd"), best.record, self.file)
-        for number in range(len(self.tries)):
-            self.kept_try(number).unlink(missing_ok=True)
-        lost = sorted(emitted(self.link.symbols_of_file[self.file]) - emitted(best.symbols))
+        for attempt in self.tries:
+            self.kept_try(attempt.number).unlink(missing_ok=True)
+        names = emitted(best.symbols)
+        lost = sorted(emitted(self.link.symbols_of_file[self.file]) - names)
         if lost:
             self.refuse("the unit's object lacks %d of the file's own names (%s)" % (len(lost), lost[0]))
             return
-        self.symbols, names = best.symbols, emitted(best.symbols)
+        self.symbols = best.symbols
         kinds = dict((name, kind) for name, kind, _ in best.symbols)
         for name, plain, _ in self.entries:
             if name in names or other_variant(name) in names:
@@ -217,9 +221,6 @@ class Unit:
                 reason = "file-local (static) in its file" if local else "the unit does not emit it"
                 said = "not kept: " + (best.skipped.get(name) or reason)
             self.rows.append((self.file, plain, name, said))
-
-
-Try = collections.namedtuple("Try", "forms plain_inline symbols skipped log text record")
 
 
 GAME_BUILD_ONLY = 1  # SourceIndex.branch_at returns this for lines inside #if GAME_BUILD.

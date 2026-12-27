@@ -35,7 +35,7 @@ def write_script_bodies(out, bodies, name_of, addrs):
     asked for that no sample read. name_of names a function by its address. Returns run.txt's words for it."""
     types = hs_type_names()
     asked = "every script" if bodies.wanted is None else \
-        "script%s %s" % ("" if len(bodies.wanted) == 1 else "s", ", ".join(str(i) for i in bodies.wanted))
+        "script%s %s" % (plural(len(bodies.wanted)), ", ".join(str(i) for i in bodies.wanted))
     read = sorted(set(r[3] for r in bodies.rows))
     never = [] if bodies.wanted is None else [i for i in bodies.wanted if i not in read]
     counts = sorted(bodies.counts)
@@ -64,10 +64,10 @@ def write_script_bodies(out, bodies, name_of, addrs):
                                     types.get(rtype, "type %d" % rtype), root, n))
             f.write("\n".join(script_body_lines(expr, name_of, types)) + "\n")
         if never:
-            f.write("\nNever read: script%s %s (%s)\n" % ("" if len(never) == 1 else "s",
+            f.write("\nNever read: script%s %s (%s)\n" % (plural(len(never)),
                                                      ", ".join(str(i) for i in never), why))
     return "the scripts' bodies (script-bodies.txt, %s asked): %d bodies written, of %d script%s, read at %d samples%s%s" % (
-        asked, len(bodies.rows), len(read), "" if len(read) == 1 else "s", bodies.reads,
+        asked, len(bodies.rows), len(read), plural(len(read)), bodies.reads,
         "; %s" % why if bodies.reads or not bodies.rows else "",
         "; never read: %s" % ", ".join(str(i) for i in never) if never else "")
 
@@ -198,11 +198,16 @@ class SampleReport:
         head = "script %d" % node[1] if what == "script" else "%s (function %d)" % (self.short_name(node[2]), node[1])
         return head + ("[%s]" % ", ".join(self.expression(argument) for argument in node[-1]) if node[-1] else "")
 
-    def frame(self, x):
-        if x[0] == "function":
-            f = self.code.function(x[2]) if x[2] else None
-            return "%s (function %d)" % (f[1] if f else "?", x[1])
-        return "script %d" % x[1] if x[0] == "script" else "a value"
+    def frame(self, frame):
+        """Name the function, script or value in one script thread frame."""
+        if frame[0] == "function":
+            _, index, evaluator, *_ = frame
+            function = self.code.function(evaluator) if evaluator else None
+            return "%s (function %d)" % (function[1] if function else "?", index)
+        if frame[0] == "script":
+            _, index = frame
+            return "script %d" % index
+        return "a value"
 
     def say_scripts(self):
         """scripts.tsv: a row when a script thread first shows, does something else or goes."""
@@ -215,7 +220,7 @@ class SampleReport:
             clock, now = scripts[0], {}
             for thread, kind, script, sleep, _, frames in scripts[1]:
                 doing = self.expression(frames[0][3]) if frames and len(frames[0]) > 3 else ""
-                frames = " <- ".join(self.frame(x) for x in frames)
+                frames = " <- ".join(self.frame(frame) for frame in frames)
                 # Compare negative sleep states separately. A change of wake tick alone adds no row.
                 now[thread] = kind, script, sleep if sleep < 0 else "time", frames, doing
                 if last.get(thread) != now[thread]:
@@ -266,12 +271,12 @@ class SampleReport:
 
     def say_pictures(self):
         """How many of the pictures were new, and when one came again."""
-        first, again, shown = {}, [], None
+        first, again, last_reported_repeat = {}, [], None
         pictures = [(seconds, picture[0]) for seconds, _, _, picture in self.sampler.samples if picture]
         for seconds, checksum in pictures:
-            if checksum in first and (not again or shown != checksum):
+            if checksum in first and (not again or last_reported_repeat != checksum):
                 again.append((seconds, first[checksum]))
-                shown = checksum
+                last_reported_repeat = checksum
             first.setdefault(checksum, seconds)
         if pictures:
             self.tell("pictures", "the pictures sampled: %d, %d distinct%s" % (

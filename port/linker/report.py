@@ -105,7 +105,8 @@ def finish(link):
     lines = ["port link (%s), tag %s: %s" % (" ".join(word for word in (link.args.compiler, link.record["target"]) if word),
                                              link.args.tag, link.flags)]
     lines += [line for subject in ORDER for line in link.lines[subject]]
-    (link.out / "summary.txt").write_text("\n".join(lines) + "\n")
+    summary = "\n".join(lines) + "\n"
+    (link.out / "summary.txt").write_text(summary)
     link.record.update(
         flags=link.flags, command=link.syntax_cmd, files=link.results, port_sources=link.port_results, interrupted=link.interrupted,
         left_out=[dict(zip(LEFT_OUT_COLUMNS, row)) for row in link.left_out], left_out_fails=left_out_fails,
@@ -116,5 +117,5 @@ def finish(link):
         say("port link: the program has ended; the link's whole report (%d lines) is in %s" % (
             len(lines), from_root(link.out / "summary.txt")))
     else:
-        sys.stdout.write("\n".join(lines) + "\n")
+        sys.stdout.write(summary)
     return INTERRUPT_STATUS if link.interrupted else status

@@ -52,9 +52,12 @@ def progress_fields(image, out):
                                               for r in rows)))
         cmd = [f for f in (folder_c_command(folder) or (["clang", "--target=i686-linux-gnu"] + PORT_C_FLAGS))
                if f != "-c"]
-        q = run(cmd + ["-I" + folder, "-o", from_root(exe), from_root(src)])
-        r2 = subprocess.run([str(exe)], capture_output=True, text=True) if q.returncode == 0 else None
-        vals = [l.split() for l in r2.stdout.splitlines()] if r2 is not None and r2.returncode == 0 else []
+        compile_result = run(cmd + ["-I" + folder, "-o", from_root(exe), from_root(src)])
+        vals = []
+        if compile_result.returncode == 0:
+            offsets_result = subprocess.run([str(exe)], capture_output=True, text=True)
+            if offsets_result.returncode == 0:
+                vals = [line.split() for line in offsets_result.stdout.splitlines()]
         if len(vals) != len(rows):
             missing += [r[0] for r in rows]
             continue
@@ -67,13 +70,17 @@ def progress_fields(image, out):
     # the game's sound work calls, where the link counts them (work_call_plan)
     if WORK_COUNTER in objects:
         got.append((WORK_LABEL, objects[WORK_COUNTER], "<I"))
-    # the threads the port's code started, where the link wraps their start
-    if all(n in objects for n in THREAD_COUNTERS):
-        got += [(label, objects[n], "<I") for label, n in zip(THREAD_LABELS, THREAD_COUNTERS)]
-    # and those the host's libraries started, where the image takes their start
-    if all(n in objects for n in THREAD_LIBRARY_COUNTERS):
-        got += [(label, objects[n], "<I") for label, n in zip(THREAD_LIBRARY_LABELS, THREAD_LIBRARY_COUNTERS)]
+    # Each group reports threads started and how many received an alternate signal stack.
+    for counters, labels in ((THREAD_COUNTERS, THREAD_LABELS), (THREAD_LIBRARY_COUNTERS, THREAD_LIBRARY_LABELS)):
+        if all(name in objects for name in counters):
+            got.extend((label, objects[name], "<I") for label, name in zip(labels, counters))
     return got, ("not read: " + ", ".join(missing)) if missing else ""
+
+
+def child_ids(pid):
+    """Read the main thread's child process IDs as strings, in the order /proc lists them."""
+    with open("/proc/%d/task/%d/children" % (pid, pid)) as children:
+        return children.read().split()
 
 
 class ProgressReader(threading.Thread):
@@ -92,8 +99,7 @@ class ProgressReader(threading.Thread):
         if not self.traced:
             return self.proc.pid
         try:
-            with open("/proc/%d/task/%d/children" % (self.proc.pid, self.proc.pid)) as children:
-                kids = children.read().split()
+            kids = child_ids(self.proc.pid)
             return int(kids[0]) if kids else None
         except (OSError, ValueError):
             return None
