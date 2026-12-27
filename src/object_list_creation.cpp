@@ -12,7 +12,8 @@
 #include "game_notes.h"
 #endif
 
-// Creates an empty list. When there is no room it frees lists held by no script variable and tries once more.
+// Creates an empty list and returns its index or NONE.
+// When there is no room it frees lists held by no script variable and tries once more.
 // @retail 0x1ded60
 long object_list_create(void)
 {
@@ -27,7 +28,8 @@ long object_list_create(void)
 
 	if (list_index != NONE)
 	{
-		s_script_object_list *list = &((s_script_object_list *)lists->data)[list_index & 0xffff];
+		s_script_object_list *list =
+			&((s_script_object_list *)lists->data)[list_index & k_record_pool_index_mask];
 		list->count = 0;
 		list->first_reference_index = NONE;
 	}
@@ -47,13 +49,14 @@ void object_list_prepend(long list_index, long object_index)
 	if (list_index == NONE)
 		return;
 #endif
-	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff];
+	s_script_object_list *list =
+		&((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask];
 	long reference_index = record_pool_allocate(g_object_list_references);
 
 	if (reference_index != NONE)
 	{
 		s_script_object_reference *reference = (s_script_object_reference *)(g_object_list_references->data +
-			(reference_index & 0xffff) * g_object_list_references->size);
+			(reference_index & k_record_pool_index_mask) * g_object_list_references->size);
 		reference->object_index = object_index;
 		reference->next_reference_index = list->first_reference_index;
 		list->first_reference_index = reference_index;

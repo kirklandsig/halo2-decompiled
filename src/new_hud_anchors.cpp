@@ -1,5 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Finds the screen points that hud widgets are placed from: the corners of the safe area, the hud center,
+/* Finds the screen points that hud widgets are placed from: the corners of the safe area
+   (the part a TV can show without clipping), the HUD center,
    or the target a weapon locks on to. */
 
 #include "hud_status.h"
@@ -87,6 +88,8 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 			lowered_point.y = (0.0f - view->deviation) * g_render_view_storage.camera.up.j + ahead.y;
 			real const &height = 0.0f - view->deviation;
 			lowered_point.z = g_render_view_storage.camera.up.k * height + ahead.z;
+			// The projection starts with the world-to-camera transform. Projection takes the resulting
+			// point as a vector from the eye and the viewport from the camera storage.
 			point3f transformed;
 			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &lowered_point,
 				&transformed);
@@ -102,7 +105,7 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 	default:
 	{
 		// The marker follows the target even before the weapon locks.
-		s_hud_player_status *status = ((s_new_hud_globals *)g_new_hud_state)->current_status;
+		s_hud_player_status *status = g_new_hud_state->current_status;
 		if (status->primary_weapon.is_locking_on || status->primary_weapon.has_target_lock)
 		{
 			point3f transformed;

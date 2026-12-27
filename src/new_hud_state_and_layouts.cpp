@@ -63,7 +63,6 @@
 #include "value_limits.h"
 
 /* The timing of the warning icons, in seconds. k_warning_icon_fades_per_second is one over the fade. */
-#define k_warning_icon_flash_seconds 0.5f
 #define k_warning_icon_fade_seconds 0.66f
 #define k_warning_icon_fades_per_second 1.5151515f
 #define k_ammunition_warning_repeat_seconds 5.0f
@@ -74,6 +73,8 @@ enum { k_new_ammunition_warning_flashes = 3 };
 /* A shield below the first of these sounds its warning, and below the second starts a blinking input. */
 #define k_low_shield_sound_fraction 0.25f
 #define k_low_shield_blink_fraction 0.2f
+
+#define k_hud_lead_per_second 2.0f
 
 /* The HUD holds the old shield level this long after a drop. */
 #define k_shield_drop_hold_seconds 0.5f
@@ -203,6 +204,7 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 		if (g_current_game->game_type == _game_state_multiplayer && status->shield_vitality >= 1.0f)
 			flags &= ~k_hud_sound_shield_falling_flag;
 	}
+	// The sound code updates only the low word of the active mask.
 	new_hud_apply_sound_flags(user_index, flags, &g_hud_tag_settings->sounds,
 		user->warning_sound_indices, (word *)&user->active_sound_mask);
 }
@@ -239,10 +241,11 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 				}
 			}
 		}
+		// Tracking uses the object and marker indices at the start of the aim record.
 		if (((status->primary_weapon_layout_index != NONE && status->primary_weapon.is_charged) ||
 			(status->secondary_weapon_layout_index != NONE && status->secondary_weapon.is_charged)) &&
 			weapon_charged_shot_can_track((s_weapon_target_reference *)aim) &&
-				aim->primary_aim_strength >= k_full_aim_strength)
+			aim->primary_aim_strength >= k_full_aim_strength)
 			status->target_flags |= k_hud_target_trackable_flag;
 	}
 }
@@ -509,6 +512,7 @@ void new_hud_set_colored_player(long player_index)
 	if (player_index != NONE)
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
+		// The player stores the appearance as a block of bytes.
 		new_hud_set_player_colors((s_player_appearance const *)player->appearance);
 	}
 }
@@ -905,9 +909,9 @@ void hud_get_message_text(long string_handle, word *buffer)
 }
 
 // Fills a weapon record of the HUD with the weapon's first magazine, battery, heat, trigger and lock state
-// and returns the layout tag, or NONE, through definition_out.
+// and writes the layout tag index or NONE to layout_index_out.
 // @retail 0x13afa9
-void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_weapon_record *record)
+void new_hud_status_set_weapon(long object_index, long *layout_index_out, s_hud_weapon_record *record)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_weapon_status status;
@@ -930,7 +934,7 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 	record->valid = true;
 	record->target_fraction = status.target_fraction;
 	record->target_position = status.target_position;
-	*definition_out =
+	*layout_index_out =
 		((s_weapon_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->hud_layout_index;
 }
 
@@ -1026,7 +1030,7 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 }
 
 // Draws the visible widgets of a layout: overlays first, then bitmaps, then text. Each gets four inputs from
-// the same status and weapon used to test its conditions.
+// the same status and weapon used to test its conditions. The shader takes the four inputs as a color.
 // @retail 0x13a532
 void new_hud_layout_draw(long layout_index, long user_index, byte const *status_data, long weapon_role)
 {
@@ -1252,7 +1256,7 @@ void __stdcall new_hud_update_local_player(long user_index)
 		real *shown_lead = &user_state->shown_lead;
 		if (*shown_lead != target_lead)
 		{
-			real step = 2.0f / g_game_time_globals->ticks_per_second;
+			real step = k_hud_lead_per_second / g_game_time_globals->ticks_per_second;
 			if (target_lead > *shown_lead)
 			{
 				real next_lead = *shown_lead + step;

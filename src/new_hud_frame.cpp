@@ -58,12 +58,13 @@ void new_hud_render_current_view(void)
 		long user_index = g_render_view_storage.view_context.local_user;
 		long player_index = player_get_index(user_index);
 		new_hud_set_opacity(user_index,
-			game_engine_get_hud_opacity(user_index) * ((s_new_hud_globals *)g_new_hud_state)->opacity);
+			game_engine_get_hud_opacity(user_index) * g_new_hud_state->opacity);
 		render_mode_begin_pass(_render_mode_interface);
 		if (!game_engine_is_active() || game_engine_can_draw_hud(player_index))
 		{
 			s_hud_player_status status;
 			hud_player_status_build(&status, user_index);
+			// Both layout passes take the status as a byte buffer and make it current.
 			if (new_hud_status_is_loaded(user_index, (byte *)&status))
 			{
 				new_hud_status_draw(user_index, (byte *)&status);
@@ -92,7 +93,7 @@ void new_hud_render_current_view(void)
 		}
 		game_engine_render_overlay();
 		render_mode_end();
-		((s_new_hud_globals *)g_new_hud_state)->status_address = 0;
+		g_new_hud_state->current_status = 0;
 	}
 	else
 	{

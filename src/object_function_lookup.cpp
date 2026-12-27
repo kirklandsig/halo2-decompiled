@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The value of an object's function by its name: one of the values that the object's types give, or a
-   function of the object's definition. */
+/* Looks up a named value that drives effects such as tints and sounds. A script can override a
+   constant, a value supplied by the object's type or a function in its definition. */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -4,6 +4,7 @@
 
 #include "first_person_render_models.h"
 #include "object_tag_definitions.h"
+#include "tag_links.h"
 #include "player_datum.h"
 #include "object_datum.h"
 #include "view_context_storage.h"
@@ -26,6 +27,8 @@
 #include "record_pool.h"
 
 #include "object_lighting_update.h"
+
+#define k_age_if_frame_went_back 1000.0f
 
 // Finds the unit through whose eyes the view is drawn and collects its first-person models, four at most. A
 // unit named by the camera script or by g_first_person_fallback_unit_index goes first, without models.
@@ -55,7 +58,8 @@ void first_person_render_models_update()
 }
 
 // Returns the lighting to draw the object with: the scripted lighting, a record stored in the level, or that
-// of its topmost parent, which attached objects share. Without a cache record it uses shared temporary storage.
+// of the root (the object itself or its topmost parent). Attached objects share the root's lighting.
+// Without a cache record it uses shared temporary storage.
 // screen_size is the projected diameter of the bounding sphere in pixels, scaled for split-screen.
 // @retail 0x3db00
 s_lighting_record *object_lighting_for_drawing(long object_index, real screen_size)
@@ -87,10 +91,11 @@ s_lighting_record *object_lighting_for_drawing(long object_index, real screen_si
 		}
 		return &state->inputs.lighting;
 	}
-	s_object_common_datum *parent = OBJECT_DATUM_AT(root_index);
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+	s_object_common_datum *root = OBJECT_DATUM_AT(root_index);
+	s_object_definition *definition =
+		(s_object_definition *)g_tag_instances[root->definition_index & k_tag_index_mask].bytes;
 	long takes_several_samples = 0;
-	if ((bool)((parent->object_flags >> _object_takes_several_light_samples_bit) & 1))
+	if ((bool)((root->object_flags >> _object_takes_several_light_samples_bit) & 1))
 		takes_several_samples = 1;
 	if ((bool)((definition->flags >> _object_definition_takes_several_light_samples_bit) & 1))
 		takes_several_samples |= 1;
@@ -130,12 +135,13 @@ long __stdcall object_cached_state_acquire(long object_index)
 				record_pool_get_next_used_index(g_object_lighting_cache_pool, 0));
 			while (index != NONE)
 			{
-				long slot = index & 0xffff;
+				// The pool walk uses the slot directly for both the address and the next search.
+				long slot = index & k_record_pool_index_mask;
 				s_object_drawing_state *state = (s_object_drawing_state *)(g_object_lighting_cache_pool->data +
 					slot * (long)sizeof(s_object_drawing_state));
 				real age = (real)((long)g_render_frame_number - (long)state->last_drawn_frame);
 				if (age < 0.0f)
-					age = 1000.0f;
+					age = k_age_if_frame_went_back;
 				if (age > oldest)
 				{
 					oldest = age;

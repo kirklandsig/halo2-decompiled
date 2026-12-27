@@ -1,7 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Voice chat and voice mail share the voice engine. Chat routes packets between machines in a session
    and plays each talker through headsets or speakers. Nearby voices can sound as if they come from
-   the talker's position. Start at voice_run_frame, near the end. */
+   the talker's position. A member is one machine, possibly with several players. A relay forwards
+   speech to members the talker cannot reach directly.
+   voice_run_frame updates chat and voice_receive_packet handles incoming speech. The entry points
+   for recorded messages are voice_play_voice_mail and voice_record_voice_mail. */
 
 #include "data_array.h"
 #include "base_definitions.h"
@@ -53,6 +56,11 @@ struct s_voice_wave_header
 };
 CHECK_SIZE(s_voice_wave_header, 16);
 
+// A little-endian load puts the first letter of each file tag in the low byte.
+#define k_voice_riff_tag 'FFIR'
+#define k_voice_wave_tag 'EVAW'
+#define k_voice_format_tag ' tmf'
+
 // Each player publishes these two words together in s_network_session_player::voice_flags.
 struct s_voice_player_state
 {
@@ -100,6 +108,7 @@ XHV_PROCESSING_MODE g_voice_processing_mode_table[k_voice_port_mode_count];
 /* Players can use their own voice or disguise it. */
 const XHV_VOICE_MASK g_voice_port_mask_table[k_voice_mask_count] = { XHV_VOICE_MASK_NONE, XHV_VOICE_MASK_ANONYMOUS };
 
+// Returns whether both the chat state and the voice engine have been initialized.
 static inline bool voice_available(void)
 {
 	// Volatile keeps the original compiler from reusing an earlier initialization check.
@@ -107,13 +116,19 @@ static inline bool voice_available(void)
 }
 
 /* The player list of a session's membership (s_network_session_membership): a count, a bit for each occupied
-   slot and the player records. */
+   slot and the player records. The original uses player_count inside the membership as the base
+   for the mask and the array. */
 struct s_voice_session_players
 {
 	long player_count;
 	dword player_mask;
 	s_network_session_player players[k_voice_player_slots];
 };
+
+CHECK_OFFSET(s_voice_session_players, player_mask, offsetof(s_network_session_membership, player_mask) -
+	offsetof(s_network_session_membership, player_count));
+CHECK_OFFSET(s_voice_session_players, players, offsetof(s_network_session_membership, players) -
+	offsetof(s_network_session_membership, player_count));
 
 /* Returns the player list or NULL. The callers already check for membership.
    The repeated check matches the original's code. */
@@ -132,6 +147,7 @@ static inline s_network_session_player *voice_player_records(void *players)
 	return NULL;
 }
 
+// Returns the current chat mode or off while the engine or voice state is unavailable.
 static inline long voice_get_mode(void)
 {
 	long result = _voice_mode_off;
@@ -187,6 +203,7 @@ static inline XUID voice_xuid(long player_index)
 
 /* ---- the voice engine ---- */
 
+// Turns off every voice disguise effect on all four ports.
 // @retail 0x556a0
 void voice_xhv_reset_masks(c_voice_xhv *xhv)
 {
@@ -305,6 +322,7 @@ bool voice_xhv_create(c_voice_xhv *xhv)
 	return result;
 }
 
+// Sets up the requested voice pool mode and creates the engine once.
 // @retail 0x55080
 void voice_xhv_initialize(c_voice_xhv *xhv, long mode)
 {
@@ -392,6 +410,7 @@ bool voice_xhv_is_talking(c_voice_xhv *xhv, long player_index)
 	return result;
 }
 
+// Applies a disguise to one port and saves it if the engine accepts it.
 // @retail 0x55210
 void voice_xhv_set_voice_mask(c_voice_xhv *xhv, long port, const XHV_VOICE_MASK *mask)
 {
@@ -402,6 +421,7 @@ void voice_xhv_set_voice_mask(c_voice_xhv *xhv, long port, const XHV_VOICE_MASK 
 	}
 }
 
+// Assigns a remote talker to mix bins, the audio channels that feed the selected output.
 // @retail 0x55250
 void voice_xhv_set_mix_bins(c_voice_xhv *xhv, long player_index, DWORD port, const DSMIXBINS *bins)
 {
@@ -438,16 +458,16 @@ bool voice_xhv_set_remote_talker(c_voice_xhv *xhv, long player_index, bool regis
 // Plays a sound file on a port in voice mail mode. A forced message can play without a headset.
 // Keep the same header tests as voice_data_is_wave inline here for the original compiler.
 // @retail 0x554c0
-void voice_xhv_play_voice_mail(DWORD port, c_voice_xhv *controller, const long *wave_file, long size, bool force)
+void voice_xhv_play_voice_mail(DWORD port, c_voice_xhv *voice_engine, const long *wave_file, long size, bool force)
 {
-	// Keep the controller parameter on the stack in the original compiler.
-	c_voice_xhv *const *controller_reference = &controller;
-	c_voice_xhv *xhv = *controller_reference;
+	// The extra pointer keeps the voice engine argument on the stack in the original compiler.
+	c_voice_xhv *const *engine_reference = &voice_engine;
+	c_voice_xhv *xhv = *engine_reference;
 	if (xhv->initialized && xhv->port_modes[port] == _voice_port_voice_mail &&
 		size > (long)sizeof(s_voice_wave_header) &&
-		((s_voice_wave_header const *)wave_file)->riff == 'FFIR' &&
-		((s_voice_wave_header const *)wave_file)->wave == 'EVAW' &&
-		((s_voice_wave_header const *)wave_file)->format == ' tmf')
+		((s_voice_wave_header const *)wave_file)->riff == k_voice_riff_tag &&
+		((s_voice_wave_header const *)wave_file)->wave == k_voice_wave_tag &&
+		((s_voice_wave_header const *)wave_file)->format == k_voice_format_tag)
 	{
 		if (force || xhv->communicator_present[port])
 		{
@@ -484,6 +504,7 @@ void voice_xhv_record_voice_mail(DWORD port, c_voice_xhv *xhv, DWORD maximum_tim
 
 void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size);
 
+// Marks this port as speaking when chat data arrives and passes the data to the voice channels.
 // @retail 0x555f0
 HRESULT c_voice_xhv::LocalChatDataReady(DWORD port, DWORD size, VOID *data)
 {
@@ -518,6 +539,7 @@ HRESULT c_voice_xhv::VoiceMailDataReady(DWORD port, DWORD duration, DWORD size)
 	return S_OK;
 }
 
+// Clears the port's busy flag when playback or recording stops.
 // @retail 0x55680
 HRESULT c_voice_xhv::VoiceMailStopped(DWORD port)
 {
@@ -525,12 +547,14 @@ HRESULT c_voice_xhv::VoiceMailStopped(DWORD port)
 	return S_OK;
 }
 
+// Returns E_NOTIMPL because the game ignores speech recognition.
 // @retail 0x55630
 HRESULT c_voice_xhv::SpeechRecognized(DWORD port, XHV_SR_ITEM *items, DWORD item_count)
 {
 	return E_NOTIMPL;
 }
 
+// Returns E_NOTIMPL without examining the microphone samples or setting voice_detected.
 // @retail 0x55620
 HRESULT c_voice_xhv::MicrophoneRawDataReady(DWORD port, DWORD size, VOID *samples, BOOL *voice_detected)
 {
@@ -539,6 +563,7 @@ HRESULT c_voice_xhv::MicrophoneRawDataReady(DWORD port, DWORD size, VOID *sample
 
 /* ---- the voice globals ---- */
 
+// Returns the port's processing mode or off if the engine is unavailable.
 // @retail 0x537f0
 long voice_get_port_mode(long port)
 {
@@ -547,6 +572,7 @@ long voice_get_port_mode(long port)
 	return _voice_port_off;
 }
 
+// Returns the kind of session carrying voice or none if voice is unavailable.
 // @retail 0x54f20
 long voice_get_session_kind(void)
 {
@@ -574,6 +600,7 @@ void voice_set_port_state(long controller_index, long output)
 		g_voice_globals.port_states[controller_index] = output;
 }
 
+// Returns the port's output setting, defaulting to automatic when voice is unavailable.
 // @retail 0x54f90
 long voice_get_port_state(long port)
 {
@@ -583,6 +610,7 @@ long voice_get_port_state(long port)
 	return result;
 }
 
+// Returns true when the engine and voice globals are ready and chat is on.
 // @retail 0x54ec0
 inline bool voice_is_enabled(void)
 {
@@ -609,9 +637,9 @@ bool voice_data_is_wave(const long *wave_file, long size)
 {
 	bool result = false;
 	if (size > (long)sizeof(s_voice_wave_header) &&
-		((s_voice_wave_header const *)wave_file)->riff == 'FFIR' &&
-		((s_voice_wave_header const *)wave_file)->wave == 'EVAW' &&
-		((s_voice_wave_header const *)wave_file)->format == ' tmf')
+		((s_voice_wave_header const *)wave_file)->riff == k_voice_riff_tag &&
+		((s_voice_wave_header const *)wave_file)->wave == k_voice_wave_tag &&
+		((s_voice_wave_header const *)wave_file)->format == k_voice_format_tag)
 		result = true;
 	return result;
 }
@@ -625,6 +653,7 @@ void voice_fpu_enter(void)
 	_mm_setcsr(_mm_getcsr() | k_sse_exception_masks);
 }
 
+// Clears pending exceptions and resets the floating point control word after voice processing.
 // @retail 0x53f80
 void voice_fpu_leave(void)
 {
@@ -633,6 +662,7 @@ void voice_fpu_leave(void)
 	_control87(k_voice_fpu_exceptions, k_fpu_all_control_bits);
 }
 
+// Stops voice mail even without a headset. Any active port mode loses its busy flag.
 // @retail 0x53940
 void voice_mail_stop(long port)
 {
@@ -676,6 +706,7 @@ void voice_apply_player_voice_mask(long voice_mask, long controller_index)
 		voice_xhv_set_voice_mask(&g_voice_xhv, controller_index, &g_voice_port_mask_table[voice_mask]);
 }
 
+// Returns whether this listener has muted the talker. Unavailable voice returns false.
 // @retail 0x53850
 bool voice_player_is_muted(long listener_player, long talker_player)
 {
@@ -685,6 +716,7 @@ bool voice_player_is_muted(long listener_player, long talker_player)
 	return result;
 }
 
+// Returns whether the voice engine has registered this remote player.
 // @retail 0x53720
 bool voice_has_remote_talker(long player_index)
 {
@@ -714,6 +746,7 @@ bool voice_get_session(c_network_game_session **session)
 	return result;
 }
 
+// Returns the roster starting at its version number, or NULL until the session has one.
 static inline void *voice_session_get_membership(c_network_game_session *session)
 {
 	void *result = NULL;
@@ -722,6 +755,7 @@ static inline void *voice_session_get_membership(c_network_game_session *session
 	return result;
 }
 
+// Returns this machine's member index or NONE without a roster.
 static inline long voice_session_get_current_member(c_network_game_session *session)
 {
 	long result = NONE;
@@ -730,6 +764,7 @@ static inline long voice_session_get_current_member(c_network_game_session *sess
 	return result;
 }
 
+// Returns the host's member index or NONE without a roster.
 static inline long voice_session_get_host_member(c_network_game_session *session)
 {
 	long result = NONE;
@@ -931,6 +966,7 @@ void *voice_allocate(long size, long attributes)
 	return result;
 }
 
+// Frees a voice allocation from the currently selected pool.
 // @retail 0x532e0
 void voice_free(void *pointer, long attributes)
 {
@@ -961,6 +997,7 @@ void voice_start_engine(void)
 	}
 }
 
+// Releases the voice engine and clears the mask of enabled talkers.
 // @retail 0x53550
 inline void voice_stop_engine(void)
 {
@@ -971,6 +1008,7 @@ inline void voice_stop_engine(void)
 	}
 }
 
+// Creates a voice pool or returns NULL. Without a memory source it uses the virtual allocator.
 PRIVATE __forceinline s_loop_allocator *voice_pool_allocate(c_memory_source *source, long size, const char *name)
 {
 	if (!source)
@@ -1001,6 +1039,7 @@ void voice_initialize_menu_pool(void)
 	}
 }
 
+// Clears the pool header and returns the allocation to its original source.
 PRIVATE __forceinline void voice_menu_pool_release(s_loop_allocator *pool)
 {
 	c_memory_source *memory_source = pool->source;
@@ -1088,6 +1127,7 @@ void voice_play_voice_mail(long port, const long *wave_file, long size)
 	}
 }
 
+// Starts a voice mail recording if voice is available. The caller supplies storage until the callback.
 // @retail 0x539a0
 void voice_record_voice_mail(long port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer, DWORD *size, DWORD *duration)
 {
@@ -1298,6 +1338,7 @@ void voice_xhv_submit_packet(c_voice_xhv *xhv, long player_index, void *data, lo
 	}
 }
 
+// Passes incoming speech to the engine for a registered talker while chat is enabled.
 // @retail 0x53890
 void voice_submit_incoming_packet(long player_index, void *data, long size)
 {
@@ -1441,6 +1482,7 @@ struct s_voice_channels
 	s_voice_channel channels[k_voice_player_slots];
 };
 
+// Returns true if the channel is active and has voice queued for the given member.
 static inline bool voice_channel_has_member(const s_voice_channel *channel, long member_index)
 {
 	bool result = false;
@@ -1449,6 +1491,7 @@ static inline bool voice_channel_has_member(const s_voice_channel *channel, long
 	return result;
 }
 
+// Opens one empty channel per player slot and clears the per-machine delivery counts.
 // @retail 0x56080
 void voice_channels_initialize(s_voice_channels *channels)
 {
@@ -1640,6 +1683,7 @@ long voice_channel_write_entries(s_voice_channel *queue, byte *cursor, long memb
 					/* Drop fully sent entries. The order matches the original's code. */
 					result = written * entry_size + k_voice_channel_header_size;
 					((s_voice_channel_header *)output)->entry_count = (byte)written;
+					// Only the low byte of the channel index goes on the wire.
 					((s_voice_channel_header *)output)->player_index = *(byte *)&queue->index;
 					if ((word)kept != (1 << queue->queued_entry_count) - 1)
 						voice_queue_compact(queue, (word)kept);
@@ -1883,7 +1927,8 @@ void voice_channels_add_packet(s_voice_channels *channels, long channel_index, c
 		voice_channel_add_packet(&channels->channels[channel_index], route, data, k_voice_data_size, talks_by_radio);
 }
 
-/* These inline versions of voice_get_players, voice_get_player_mask and voice_has_remote_talker
+/* Returns the voice session's player records or NULL without a roster.
+   These inline versions of voice_get_players, voice_get_player_mask and voice_has_remote_talker
    match the original's code. */
 static inline s_network_session_player *voice_get_players_inlined(void)
 {
@@ -1896,6 +1941,7 @@ static inline s_network_session_player *voice_get_players_inlined(void)
 	return result;
 }
 
+// Returns the occupied player slots as a bit mask, or zero without a roster.
 static inline dword voice_get_player_mask_inlined(void)
 {
 	dword result = 0;
@@ -1908,6 +1954,7 @@ static inline dword voice_get_player_mask_inlined(void)
 	return result;
 }
 
+// Returns true if the voice engine has registered the remote player.
 static inline bool voice_has_remote_talker_inlined(long player_index)
 {
 	bool result = false;
@@ -2046,6 +2093,7 @@ long voice_member_get_bandwidth(long member_index)
 
 /* ---- talking and the outgoing chat data ---- */
 
+// Returns true if the port has supplied chat data this frame.
 static inline bool voice_xhv_chat_data_ready(c_voice_xhv *xhv, long port)
 {
 	bool result = false;
@@ -2126,6 +2174,8 @@ dword voice_get_shared_session_members(void)
 		match = NULL;
 		if (network_session_manager_get_match(&match) && network_session_manager_get_party(&party))
 		{
+			// The live roster starts at membership_version. The original walks member_count and members
+			// from that address and assumes the match already has a roster.
 			s_network_session_membership *membership = NULL;
 			if (match->state && match->membership_version != NONE)
 				membership = (s_network_session_membership *)&match->membership_version;
@@ -2316,6 +2366,7 @@ long voice_lobby_allows_talker(long listener, long talker)
 		dword mask = voice_get_player_mask_inlined();
 		if ((mask & (1 << listener)) && (mask & (1 << talker)))
 		{
+			// Each player stores the assigned properties as bytes. The team is signed so NONE stays negative.
 			long listener_team = ((s_player_properties *)players[listener].assigned_properties)->team;
 			long talker_team = ((s_player_properties *)players[talker].assigned_properties)->team;
 			if (listener_team != NONE && talker_team != NONE && listener_team == talker_team)
@@ -2454,7 +2505,7 @@ static __forceinline long voice_session_get_relay_member(c_network_game_session 
 
 // Selects the voice relay on the host and uses the host's choice on other machines.
 // The host picks the peer with the highest upload rate that reaches every member, meets both bandwidth
-// limits and has no strict NAT. In the lobby the host is the fallback.
+// limits and has no strict network address translation (NAT). In the lobby the host is the fallback.
 // @retail 0x53e30
 void voice_choose_relay_member(void)
 {
@@ -2581,6 +2632,7 @@ static __forceinline bool voice_player_is_muted_inlined(long player, long other)
 	return result;
 }
 
+// Returns true if player has muted other. This check uses the ordinary initialization flags.
 static __forceinline bool voice_player_has_muted(long player, long other)
 {
 	bool is_muted = false;
@@ -2716,23 +2768,23 @@ void __stdcall voice_player_settings_update_dead(s_voice_player_settings *settin
 void voice_talker_set_headset_listeners(s_voice_player_settings *settings, dword players, long talker)
 {
 	dword ports = 0;
-	for (long player = 0; player < k_voice_player_slots; player++)
+	for (long listener = 0; listener < k_voice_player_slots; listener++)
 	{
 		long port = NONE;
-		if (voice_available() && (voice_get_local_player_mask() & (1 << player)))
+		if (voice_available() && (voice_get_local_player_mask() & (1 << listener)))
 		{
 			s_network_session_player *session_players = voice_get_players_inlined();
 			if (session_players)
-				port = session_players[player].controller_index;
+				port = session_players[listener].controller_index;
 		}
-		if (players & (1 << player))
+		if (players & (1 << listener))
 		{
-			settings->headset_talker_masks[player] |= 1 << talker;
+			settings->headset_talker_masks[listener] |= 1 << talker;
 			if (port != NONE)
 				ports |= 1 << port;
 		}
 		else
-			settings->headset_talker_masks[player] &= ~(1 << talker);
+			settings->headset_talker_masks[listener] &= ~(1 << talker);
 	}
 	for (long port = 0; port != NONE; port = voice_port_next_index(port))
 	{
@@ -2833,6 +2885,7 @@ void __stdcall voice_player_settings_update_proximity(s_voice_player_masks *tabl
 	}
 }
 
+// Returns whether the route includes the given machine.
 static __forceinline bool voice_route_contains_member(dword members, long member_index)
 {
 	dword tested_members = members;
@@ -3125,13 +3178,13 @@ void voice_update_talkers(void)
 }
 
 class c_voice_observer;
-void voice_observer_compute_mix_bins(long player, c_voice_observer *observer, long *count,
-	DSMIXBINVOLUMEPAIR *bins, const point3f *position);
+void voice_observer_compute_mix_bins(long listener_index, c_voice_observer *observer, long *count,
+	DSMIXBINVOLUMEPAIR *bins, const point3f *talker_position);
 
 // Plays a talker evenly or from its unit's position, or mutes it on the speakers.
 // Without a unit, positional playback keeps the existing mix.
 // @retail 0x58590
-void voice_talker_set_speaker_mix(long talker, long playback, c_voice_observer *observer, long player)
+void voice_talker_set_speaker_mix(long talker, long playback, c_voice_observer *observer, long listener_index)
 {
 	if (playback == _voice_playback_none)
 	{
@@ -3165,7 +3218,8 @@ void voice_talker_set_speaker_mix(long talker, long playback, c_voice_observer *
 				DSMIXBINS bins = {0};
 				DSMIXBINVOLUMEPAIR pairs[k_voice_mixbin_count] = {0};
 				bins.lpMixBinVolumePairs = pairs;
-				voice_observer_compute_mix_bins(player, observer, (long *)&bins.dwMixBinCount, pairs, &position);
+				// The mix routine writes a signed count into the audio driver's 32-bit count field.
+				voice_observer_compute_mix_bins(listener_index, observer, (long *)&bins.dwMixBinCount, pairs, &position);
 				voice_xhv_set_mix_bins(&g_voice_xhv, talker, k_voice_speakers_port, &bins);
 			}
 		}
@@ -3177,7 +3231,7 @@ void voice_talker_set_speaker_mix(long talker, long playback, c_voice_observer *
 /* Each choice records a listener's output mode and, for positional sound, the talker's distance. */
 struct s_voice_route_choice
 {
-	long player;
+	long listener_index;
 	long mode;                      /* an e_voice_playback */
 	real distance;
 };
@@ -3196,12 +3250,12 @@ void voice_talker_apply_routes(s_voice_player_settings *settings, long talker,
 	{
 		const s_voice_route_choice *choice = &choices[i];
 		if (choice->mode == _voice_playback_headset)
-			headset |= 1 << choice->player;
+			headset |= 1 << choice->listener_index;
 		else
-			headset &= ~(1 << choice->player);
+			headset &= ~(1 << choice->listener_index);
 		if (choice->mode == _voice_playback_speakers || choice->mode == _voice_playback_at_position)
 		{
-			settings->speaker_talker_masks[choice->player] |= 1 << talker;
+			settings->speaker_talker_masks[choice->listener_index] |= 1 << talker;
 			if (choice->mode == _voice_playback_speakers)
 				evenly = true;
 			else if (!evenly && choice->mode == _voice_playback_at_position &&
@@ -3209,7 +3263,7 @@ void voice_talker_apply_routes(s_voice_player_settings *settings, long talker,
 				nearest = i;
 		}
 		else
-			settings->speaker_talker_masks[choice->player] &= ~(1 << talker);
+			settings->speaker_talker_masks[choice->listener_index] &= ~(1 << talker);
 	}
 
 	// Headsets are independent. The speakers share one mix for all local listeners.
@@ -3233,7 +3287,7 @@ void voice_talker_apply_routes(s_voice_player_settings *settings, long talker,
 	}
 	else if (nearest != NONE)
 		voice_talker_set_speaker_mix(talker, _voice_playback_at_position, (c_voice_observer *)settings,
-			choices[nearest].player);
+			choices[nearest].listener_index);
 	else if (g_voice_xhv.initialized)
 		g_voice_xhv.engine->SetPlaybackPriority(voice_xuid(talker), k_voice_speakers_port, k_voice_playback_muted);
 }
@@ -3256,26 +3310,26 @@ void __stdcall voice_player_settings_update_passive(s_voice_player_settings *set
 		{
 			s_voice_route_choice choices[k_voice_player_slots] = {0};
 			// The original compiler walks the array from the mode field inside each choice.
-			// The subtraction below reaches choices[player].player from that field.
+			// The subtraction below reaches choices[listener].listener_index from that field.
 			long *mode_cursor = &choices[0].mode;
-			for (long player = 0; player < k_voice_player_slots;)
+			for (long listener = 0; listener < k_voice_player_slots;)
 			{
 				long mode = _voice_playback_none;
-				if (local & (1 << player))
+				if (local & (1 << listener))
 				{
 					// A true team check doubles as the radio route.
-					mode = voice_lobby_allows_talker(player, talker);
+					mode = voice_lobby_allows_talker(listener, talker);
 					_ReadWriteBarrier();
 					// Apply mutes and output settings after the lobby team check.
-					mode = voice_route_apply_port_state(mode, player, talker);
+					mode = voice_route_apply_port_state(mode, listener, talker);
 					if (mode != _voice_playback_none)
 						settings->routed_talker_mask |= bit;
 				}
 				((s_voice_route_choice *)((byte *)mode_cursor -
-					(long)offsetof(s_voice_route_choice, mode)))->player = player;
+					(long)offsetof(s_voice_route_choice, mode)))->listener_index = listener;
 				*mode_cursor = mode;
 				mode_cursor += sizeof(s_voice_route_choice) / sizeof(long);
-				player++;
+				listener++;
 			}
 			voice_talker_apply_routes(settings, talker, choices, k_voice_player_slots);
 		}
@@ -3296,22 +3350,22 @@ void __stdcall voice_talker_update_active_routes(s_voice_player_settings *settin
 		bool talker_in_world = voice_player_is_in_world(talker);
 		s_voice_route_choice choices[k_voice_player_slots] = {0};
 		s_voice_route_choice *choice = choices;
-		for (long player = 0; player < k_voice_player_slots; player++)
+		for (long listener = 0; listener < k_voice_player_slots; listener++)
 		{
 			long playback = _voice_playback_none;
-			if ((local & (1 << player)) && voice_player_is_in_world(player) && talker_in_world)
+			if ((local & (1 << listener)) && voice_player_is_in_world(listener) && talker_in_world)
 			{
-				long requested = voice_player_settings_choose_route(settings, player, talker, talks_by_radio);
-				long listener_output = voice_route_apply_port_state(requested, player, talker);
+				long requested = voice_player_settings_choose_route(settings, listener, talker, talks_by_radio);
+				long listener_output = voice_route_apply_port_state(requested, listener, talker);
 				if (requested == _voice_route_radio)
 					settings->last_radio_time[talker] = g_game_time_globals->game_time;
 				if (listener_output == _voice_playback_at_position)
-					choice->distance = voice_get_player_distance(player, talker);
+					choice->distance = voice_get_player_distance(listener, talker);
 				playback = listener_output;
 				if (playback != _voice_playback_none)
 					settings->routed_talker_mask |= 1 << talker;
 			}
-			choice->player = player;
+			choice->listener_index = listener;
 			choice->mode = playback;
 			choice++;
 		}
@@ -3376,6 +3430,7 @@ void voice_run_frame(void)
 	}
 }
 
+// Returns the packet's count or player index clamped to the caller's range.
 static inline long voice_packet_clamp_count(byte count, long minimum, long maximum)
 {
 	if (count < minimum)
