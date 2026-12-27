@@ -51,8 +51,9 @@ class BothHands:
         return self.new_take(tick, place, left=True)
 
     def with_both_triggers(self, lines):
-        """Lines for the right trigger, and the same for the left one while that hand holds a weapon."""
+        """Lines for the right trigger, and the same for the left one while that hand holds a weapon. Once it holds none,
+        the left one is let go of: the lines that would have done so are taken back by these."""
         if not self.s.get("left"):
-            return lines
+            return lines + [(0, "up left-trigger")] * self.s.pop("left_trigger", False)
         self.s["left_trigger"] = True
         return lines + [(at, line.replace("right-trigger", "left-trigger")) for at, line in lines]

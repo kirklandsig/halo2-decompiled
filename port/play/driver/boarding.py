@@ -2,7 +2,7 @@
 import math
 
 from driver.geometry import SPEED, bearing, flat, half_turn, off_line
-from driver.levels import level4, level5, level6
+from driver.levels import level4, level5, level6, level7
 from driver.look import LET_GO
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
@@ -38,7 +38,7 @@ class Boarding:
         """A seat that is not to be driven, a gun's most often, into which the button for a fallen enemy's weapon took
         the unit: out of it again, and no weapon looked for there any more. True while it sits in one."""
         s, seat, u = self.s, self.s.get("seat"), self.s.get("unseat")
-        if self.level == 7 and self.goal in (4053, "scene7", "fly7", "land7") or s.get("later") and seat and \
+        if self.level == 7 and self.goal in level7.IN_FLIGHT + ("land7",) or s.get("later") and seat and \
                 seat["seat"] and self.later_boarding():
             return False                    # (it is meant to be in that one)
         if not seat:

@@ -108,7 +108,7 @@ KEYS = {
     "aligning": ("view", "the tick the view was last turned toward a place the walk or a control needs"),
     "lag": ("aim", "the seconds from a sample until its push is made, smoothed: the aim counts on them"),
     # ---- weapons
-    "rounds": ("weapons", "(rounds in the weapon in hand, in the other one), None where not read"),
+    "rounds": ("weapons", "(rounds in hand, both hands together, in the weapon carried besides), None where not read"),
     "weapon": ("weapons", "the handle of the weapon in hand"),
     "in_hand": ("weapons", "what kind of weapon it is (objects.py, Make), None where not read"),
     "left": ("both_hands", "what kind of weapon the left hand holds (Make), None for none"),

@@ -20,6 +20,9 @@ GOALS = (4013, 4014, "hall7", 4016, "mouth7", "lift7", 4018, 4019, 4020, 4021, "
          4024, 4026, 4029, 4030, 4031, 4032, "core7", 4035, "ride7", "cut7", "down7", "core8", 4049,
          "fall7", 4050, 4051, 4053, "scene7", "fly7", "land7", 4057, 4065, 4064, 4063, 4068, 4067, 4076, 4077,
          4073, 4074, 4075, 4091, 4083, "boss7", "end7")
+# those at which the unit sits in the flying vehicle: the scene behind volume 53 can seat it before it counts as having
+# been in that volume
+IN_FLIGHT = (4053, "scene7", "fly7")
 DWELL = dict((goal, 5) for goal in GOALS if isinstance(goal, int))
 # (those of the last building)
 UP = (4057, 4065, 4064, 4063, 4068, 4067, 4076, 4077, 4073, 4074, 4075, 4091, 4083)
@@ -223,9 +226,6 @@ class Level7:
         if now != goal and isinstance(now, int):
             return True                     # (a volume again: the next sample walks there)
         goal = now
-        if goal == 4053 and self.s.get("seat"):
-            self.passed(seconds, tick, pos, "the scene behind the volume has put the unit into the flying vehicle")
-            return True
         if goal == 4067:
             return self.behind_ramp(seconds, tick, pos, fw)
         if goal in (4050, 4051):
@@ -426,6 +426,8 @@ class Level7:
         there, stood = [a for a in s.get("actors") or () if a.squad in RAMP_SQUADS], tick - s["lee7"]
         if flat(self.frame(pos), RAMP_LEE) <= 3.0 and (stood >= 1200 or stood >= 120 and not there and self.healed()):
             return False
+        if s.get("walk_way"):
+            self.reset_walk()               # (it was on its way up: that way's places are not the corner's)
         self.stand_in_tower("lee7", RAMP_LEE, seconds, tick, pos, fw, 0.6)
         return True
 

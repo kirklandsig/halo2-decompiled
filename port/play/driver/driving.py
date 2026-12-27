@@ -12,6 +12,7 @@ from driver.look import LET_GO
 TIP, TIP_LOST, TIP_LONG = 0.7, 0.4, 45
 # a way a tick under which it stands, and for so long that something holds it
 STANDS, STANDS_FOR = 0.02, 45
+ROADS = {4: level4.ROAD, 5: level5.ROAD}    # the levels whose road a vehicle is driven along
 HELD_MOST = 7               # so often held in one place it is left
 SIGHT, SHOT = 25.0, 22.0    # how near an enemy the view goes up or down to, and how near one is fired at
 SHOT_EVERY = 40             # ticks from shot to shot of the fifth level's vehicle, whose gun fires once a pull
@@ -47,9 +48,9 @@ class Driving:
     turns the way the view does."""
 
     def ride(self, seconds, tick, reads, pos):
-        """One sample at the wheel. True while the unit drives."""
+        """One sample at the wheel, on a level with a road. True while the unit drives."""
         s, seat = self.s, self.s.get("seat")
-        if not seat or seat["seat"] != 0:
+        if not seat or seat["seat"] != 0 or self.level not in ROADS:
             self.ride_over(seconds, tick, pos)
             return False
         r = self.ride_so_far(seconds, tick, pos, seat)
@@ -62,7 +63,7 @@ class Driving:
         if not ticks:
             return True                     # (the game stands: the last lines let go by themselves)
         r.update(went=r["went"] + moved, last=pos, tick=tick)
-        road, at = level5.ROAD if self.level == 5 else level4.ROAD, self.frame(pos)
+        road, at = ROADS[self.level], self.frame(pos)
         off, along = self.on_the_road(r, at, road)
         if along >= 1.0 and r["i"] >= len(road) - 1:
             if tick - r.get("left", -1000) > 60:

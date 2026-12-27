@@ -3,7 +3,7 @@ nothing to."""
 
 from winplay.driver_rules import armoured
 from winplay.tests.support import check
-from winplay.tests.arms_worlds import HERE, Actor, Field, Fight
+from winplay.tests.arms_worlds import HERE, SWARM, Actor, Field, Fight
 
 
 @check
@@ -84,6 +84,21 @@ def armoured_fight():
         f.change("foe", left=left)
         f.go(tick)
         assert d.s["armoured"] == marked, (tick, d.s["armoured"])
+
+
+@check
+def armoured_is_no_creature():
+    """Blows go over a small creature and take nothing from it. It is not armoured for that, nor is an enemy whose squad
+    was not read, and the known pair's goal is come to with nothing amiss."""
+    for squad in (SWARM, None):
+        f = Fight()
+        d, goal = f.unit, min(armoured.KNOWN)
+        d.s["actors"] = [f.foe._replace(squad=squad)]
+        f.go(*range(3000, 3010 + 10 * armoured.BLOWS, 10))
+        assert d.s["armoured"] == set() and not any("blows took nothing" in line for line in d.said), (squad, d.said)
+        d.goals, d.s["goal"] = ("here", goal, "there"), 1
+        f.go(3200)
+        assert d.s["armoured"] == set(armoured.KNOWN[goal]), (squad, d.s["armoured"])
 
 
 @check

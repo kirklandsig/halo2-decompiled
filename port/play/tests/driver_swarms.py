@@ -91,10 +91,21 @@ def swarm_is_not_hunted():
 
 
 @check
+def nobody_to_go_to_but_a_swarm():
+    """The log names a creature, or an enemy whose squad was not read, like any other, and those left alone are enemies
+    again."""
+    d, _, log = fighter(swarm((6.0, 0.0, 0.0)) + [ENEMY._replace(squad=None)])
+    d.s["left_alone"] = {3: ENEMY.place}
+    for tick in range(1000, 1301, 30):
+        d.forget_spent(tick)
+    assert "left_alone" not in d.s and any("squad swarm at" in line and "squad None at" in line for line in log), log
+
+
+@check
 def aim_at_a_creature():
     """The view goes lower for a small creature than for a unit that stands in the same place."""
     d, _, _ = fighter([])
-    d.look, d.now = None, 1.0
+    d.now = 1.0
     d.push_before = lambda *more: (0.0, (0.0, 0.0), (0.0, 0.0), (1.0, 1.0))
     d.look = type("Look", (), {"push": staticmethod(lambda x, y, *more: ((x, y), 0.1)),
                                "stick": staticmethod(lambda x, y: (x, y))})

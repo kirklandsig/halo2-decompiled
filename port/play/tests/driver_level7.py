@@ -303,15 +303,34 @@ def ramp_of_the_last_building():
 
 
 @check
+def way_back_to_the_ramps_corner():
+    """Hit on the first steps up the ramp, the unit waits behind the corner again. The places of the way up are not the
+    corner's: it begins that way anew, and only once."""
+    w = Waits(4067, walk_way=(4067, ()), known_point=0, known_line=0, vitality=Vitality(1, 1, 1.0, 0.5))
+    assert w.wait(4067, (155.5, -8.0, 28.4), 5000) and w.stood, "it waits"
+    assert not {"walk_way", "known_point", "known_line"} & set(w.d.s), w.d.s
+    w.d.s["known_point"] = 13
+    assert w.wait(4067, (155.5, -8.0, 28.4), 5010) and w.d.s["known_point"] == 13, "the corner's own way goes on"
+
+
+@check
 def scene_before_the_flight():
     """The scene behind volume 53 can begin before the unit counts as having been in the volume. It then sits in the
-    flying vehicle, high over nothing: it stays there, and the goal is passed."""
+    flying vehicle, high over nothing: it stays there, the goal is passed, and the flight begins, for no road of another
+    level leads anywhere here. After the flight nothing is steered while the seat is still read."""
+    d, lines_sent, _ = a_driver()
+    d.begin_level(1.0, 100, ORIGIN, 4053, "a check")
+    d.look = None
+    lines_sent.clear()
+    seat = {"handle": 0xe1000009, "seat": 0, "place": (6.5, -24.3, 14.9), "speed": AHEAD, "forward": AHEAD, "up": AHEAD}
+    d.s.update(seat=seat, view=(0.0, 0.0), facing=AHEAD, globals={}, actors=[], team=1)
+    assert not d.unwanted(200, {}, seat["place"]) and not lines_sent, lines_sent
+    assert d.off_foot(1.0, 200, {}, seat["place"], AHEAD) and d.goal == "fly7" and "ride" not in d.s, (d.goal, d.s)
+    d.s["goal"] = level7.GOALS.index("land7")
+    lines_sent.clear()
+    assert not d.off_foot(1.0, 210, {}, seat["place"], AHEAD) and "ride" not in d.s, d.s
+    assert not any("button" in line or "left 0 1" in line for line in lines_sent), lines_sent
     w = Waits(4053)
-    seat = {"handle": 0xe1000009, "seat": 0, "place": (6.5, -24.3, 14.9)}
-    w.d.s["seat"] = seat
-    assert not w.d.unwanted(200, {}, seat["place"]) and not w.lines_sent, w.lines_sent
-    assert "flying vehicle" in w.passes(4053, seat["place"])
-    w.d.s["seat"] = None
     assert not w.wait(4053, (0.1, -10.7, 12.0)) and not w.passed, "on foot it walks there"
 
 

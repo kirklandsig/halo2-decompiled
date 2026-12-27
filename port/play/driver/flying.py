@@ -88,10 +88,10 @@ class Flying:
     def fly(self, seconds, tick, pos):
         """One sample of those levels' flights. True while the unit sits in the vehicle."""
         s, goal, seat = self.s, self.goal, self.s.get("seat")
-        if not seat or seat["seat"] != 0 or goal not in ("board6", "fly6", "scene7", "fly7"):
+        if not seat or seat["seat"] != 0 or goal not in ("board6", "fly6") + level7.IN_FLIGHT:
             self.flight_over(seconds, tick, pos)
             return False
-        if goal in ("scene7", "fly7"):
+        if goal in level7.IN_FLIGHT:
             line, places = level7.FLIGHT, range(len(level7.FLIGHT))
         else:
             if abs(pos[0]) < 47.0 and pos[1] > 100.5 and not self.peeked():
@@ -106,7 +106,9 @@ class Flying:
         if not self.flight_goes_on(r, line, tick):
             r = s["fly"] = self.begin_flight(seconds, tick, pos, line,
                                              min(places, key=lambda k: math.dist(pos, line[k])))
-            if goal in ("board6", "scene7"):
+            if goal == 4053:
+                self.passed(seconds, tick, pos, "the scene behind the volume has put the unit into the flying vehicle")
+            if goal in ("board6", 4053, "scene7"):
                 self.passed(seconds, tick, pos, "in the vehicle's seat")
         ticks, moved, s["in_flight"] = tick - r["tick"], math.dist(pos, r["last"]), tick
         if ticks:

@@ -221,7 +221,8 @@ class Shooting:
     def for_a_blow(self, f, d, a, pos, crowd):
         """How near the unit goes up to the enemy for a blow; 0 where it does not: with both weapons dry, or with one
         nearly beaten that the last bursts did little to. Into a crowd only with dry weapons, and with a low shield
-        only then and at arm's length. Never up to a small creature."""
+        only then and at arm's length. Never up to a small creature, nor with a weapon in the left hand, which a blow
+        lets fall, while there are rounds."""
         left, dry = self.left_of(a), self.dry()
         empty = dry and (not f.get("harm") or f.get("dry", 0) >= 2)
         if not self.o["charge"] or abs(a.place[2] - pos[2]) > 1.0 or a.squad in levels.ARMOURED.get(self.goal, ()) or \

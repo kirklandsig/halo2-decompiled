@@ -184,6 +184,8 @@ class Armoured(Rule):
         a = next((a for a in around if a.record == f.get("target")), None)
         if not a or f.get("blows", 0) <= before or a.left is None or math.dist(a.place, pos) > BLOW_REACH:
             return
+        if not isinstance(a.squad, int):
+            return                              # (a small creature, over which blows go, or one whose squad was not read)
         v = unhurt.get(a.record)
         if not v or a.left < v["left"] - BLOW_LITTLE:
             v = unhurt[a.record] = {"n": 0, "left": a.left}

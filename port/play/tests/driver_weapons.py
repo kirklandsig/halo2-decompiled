@@ -121,7 +121,10 @@ def what_a_weapon_is():
         (True, False, None, True), (True, True, None, False), (False, True, None, False), (True, False, 11, True),
         (True, False, objects.PULL_LEAST, False)]
     there.parts.clear()
-    assert d.make_of(0xab0003, there.TABLE).pull == 11 and d.make_of(0xab0005, there.TABLE) is None
+    assert d.make_of(0xab0003, there.TABLE).pull == 11
+    asked = []
+    d.memory = lambda at, size: asked.append(at) or bytes(size)
+    assert d.make_of(0xab0005, there.TABLE) is None and len(asked) == 1, "nothing is read where no definition is"
 
 
 @check
@@ -303,6 +306,18 @@ def rack_gone_to():
     assert not d.take(tick + 41, at, AHEAD) and "a weapon taken" in log[-1] and not d.s.get("take"), log
     back = [d.frame(q) for q in d.s["return"]]
     assert len(back) == 2 and all(map(same, back, level3.RACK_17[1::-1])), back
+
+
+@check
+def rack_with_both_hands_full():
+    """With a weapon in each hand and few rounds in them the unit goes to no rack: the button for the dry one on its
+    back would put the left one down. Once both are empty it goes, and does not press that button."""
+    both = objects.Make(True, False, None, True)
+    d, _, _ = near_the_racks(rounds=(30, 0), left=both)
+    at = in_world(d, DOORWAY)
+    assert not d.take(1000, at, AHEAD) and not d.s.get("take"), d.s.get("take")
+    d.s["rounds"] = 0, 0
+    assert d.take(1000, at, AHEAD) and not d.s["take"]["spare"], d.s["take"]
 
 
 @check

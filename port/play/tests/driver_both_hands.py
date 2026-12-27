@@ -96,6 +96,22 @@ def both_triggers():
 
 
 @check
+def left_weapon_lost_in_a_fight():
+    """The left weapon falls while both triggers are held and the right one goes on firing. The next lines take back the
+    ones that would let go of the left trigger, so they let go of it themselves, once."""
+    for make in (HOLDS, PULLS):
+        d, _, _ = fighter([])
+        f = {}
+        d.s.update(in_hand=make, left=make, rounds=(60, 0))
+        d.trigger(f, 1000, 0)
+        d.s["left"] = None
+        lines = [line for _, line in d.trigger(f, 1008, 0)]
+        assert lines.count("up left-trigger") == 1 and "down left-trigger" not in lines, lines
+        assert any("right-trigger" in line for line in lines), lines
+        assert not any("left-trigger" in line for _, line in d.trigger(f, 1016, 0)), "once"
+
+
+@check
 def hands_that_are_full():
     """With two weapons the unit throws no grenade and strikes no blow while they have rounds: near by, it fires. Nor
     does it change them after many bursts. With both empty it strikes."""

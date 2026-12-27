@@ -153,7 +153,8 @@ hand is free takes a second weapon that lies within 3, if the game lets both be 
 together and both fire the same way for a pull of the trigger (`both_hands.py`). It then
 pulls both triggers together. The left trigger throws no grenade meanwhile, and a blow
 would drop the left weapon, so the unit fires at an enemy at arm's length too and strikes
-only once both are empty.
+only once both are empty. It goes to the weapons that the level keeps only then too, for the
+button that changes weapons puts the left one down.
 
 **Vehicles.** In the fourth and fifth levels the driver looks near the road for
 an upright, still vehicle of a known kind with nobody driving. It stands beside

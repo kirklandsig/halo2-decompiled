@@ -184,8 +184,8 @@ class Weapons:
         return back
 
     def take(self, tick, pos, fw):
-        """Going for a weapon, kept in s["take"]: low on rounds, both dry, or the second one that bursts on board
-        of the platform. True while the unit is at it."""
+        """Going for a weapon, kept in s["take"]: low on rounds, both dry, the second one bursts on board of the
+        platform, or the left hand is free for one more. True while the unit is at it."""
         s, t = self.s, self.s.get("take")
         if t and (t["t0"] > tick or tick - t["t0"] > (KEPT_FOR if t.get("via") is not None else TAKE_FOR)):
             if t.get("via") is not None and not t["tries"] and t["held"] is None:
@@ -221,7 +221,8 @@ class Weapons:
         if now == 0 and other and calm and tick - s.get("swapped", -1000) >= 60:
             # (a dry weapon in hand and the shield up after a quiet spell: the other one, before the next fight begins)
             self.change_weapon(tick)
-        if self.short() and (calm or self.dry() and tick - s.get("hit_at", -10000) > 60):
+        # (with a weapon in each hand only once both are empty: the button for the second one would put the left one down)
+        if self.short() and (self.dry() and tick - s.get("hit_at", -10000) > 60 or calm and not s.get("left")):
             way = self.arms(tick, pos)
             if way:
                 self.log("t%d %d rounds left: to the weapons kept at %s, %.1f away" % (

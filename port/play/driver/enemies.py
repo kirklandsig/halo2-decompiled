@@ -180,7 +180,7 @@ class Enemies:
         if not 0 <= tick - s.get("nobody_told_at", tick - 900) < 900:
             s["nobody_told_at"] = tick
             self.log("t%d nobody to go to for %d ticks; the enemies read: %s" % (tick, waited, "; ".join(
-                "squad %d at %s" % (a.squad, self.where(a.place)) for a in self.foes()) or "none"))
+                "squad %s at %s" % (a.squad, self.where(a.place)) for a in self.foes()) or "none"))
         if s.get("left_alone"):
             self.log("t%d nobody to go to for %d ticks: the %d left alone are enemies again" % (
                 tick, waited, len(s["left_alone"])))

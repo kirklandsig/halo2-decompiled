@@ -104,9 +104,10 @@ class Objects:
         if kind not in makes:
             entry = self.memory(table + 16 * (kind & NONE) + 8, 4)
             at = struct.unpack("<I", entry)[0] if entry else 0
-            parts, flags = self.memory(at + PARTS, 24) if at else None, self.memory(at + FLAGS, 4)
+            parts = self.memory(at + PARTS, 24) if at else None
             if parts is None:
                 return None
+            flags = self.memory(at + FLAGS, 4)
             magazines, first, triggers, trigger, barrels, barrel = struct.unpack("<iIiIiI", parts)
             fires = triggers > 0 and barrels > 0
             makes[kind] = Make(fires, magazines <= 0 or self.memory(first + LOADED, 2) == bytes(2),

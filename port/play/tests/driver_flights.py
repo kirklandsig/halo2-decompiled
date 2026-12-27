@@ -235,8 +235,9 @@ def flight_told_to_the_second():
     seats the first player and "over" for a while after the flight ends unless the first player boards again."""
     d, seat = load_drive().Driver(lambda lines: 1, lambda: "", lambda text: None), {"handle": 1, "seat": 0}
     assert d.flight(5000) is None
-    d.s.update(level=7, goal=level7.GOALS.index("scene7"), seat=seat)
-    assert d.flight(5000) == "on"
+    for goal in (4053, "scene7"):           # (the scene can come before volume 53 is counted)
+        d.s.update(level=7, goal=level7.GOALS.index(goal), seat=seat)
+        assert d.flight(5000) == "on", goal
     d.s.update(goal=level7.GOALS.index("land7"), seat=None, in_flight=6000)
     assert [d.flight(t) for t in (5990, 6000, 8900, 9001)] == [None, "over", "over", None]
     d.s["seat"] = seat
