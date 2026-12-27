@@ -18,10 +18,10 @@ public:
 		placement = body->range.placement;
 	}
 
-	__forceinline void set_shape(c_havok_pair_ray_target *value)
+	__forceinline void set_shape(c_havok_pair_ray_target *ray_target)
 	{
 		key = parent->range.key;
-		shape = value;
+		shape = ray_target;
 	}
 };
 
@@ -31,18 +31,19 @@ public:
 class c_havok_pair_ray_target
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual void slot5() = 0;
-	virtual void slot6() = 0;
-	virtual void slot7() = 0;
+	virtual void destructor_slot() = 0;
+	virtual void copy_name_slot() = 0;
+	virtual void set_name_slot() = 0;
+	virtual void get_type_descriptor_slot() = 0;
+	virtual void add_referenced_object_slot() = 0;
+	virtual void shape_kind_slot() = 0;
+	virtual void get_bounds_slot() = 0;
+	virtual void reach_slot() = 0;
 	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) = 0;
 	virtual void collect_hit(void const *ray, const c_havok_pair_ray_body *query, void *collector) = 0;
 };
 
+// Returns the second shape's ray test result without testing the bounding shape.
 // @retail 0x2fe1a0
 c_havok_ray_test_result c_pair_shape::cast_ray(
 	s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
@@ -50,6 +51,7 @@ c_havok_ray_test_result c_pair_shape::cast_ray(
 	return target->cast_ray(ray, hit);
 }
 
+// Reports hits through a child body linked to the original pair.
 // @retail 0x2fe1c0
 void c_pair_shape::collect_hit(void const *ray, const s_shape_query_body *body, void *collector) const
 {

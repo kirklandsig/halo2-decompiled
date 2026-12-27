@@ -4,17 +4,21 @@
 // skips that test. Overlaps change only if the volume is in a world.
 
 #include "placed_query_shape.h"
+#include "sphere_box_contact.h"
+#include "havok_matrix_compare.h"
+
+#define k_havok_query_corner_tolerance 1e-4f
 
 // The mask clears the sign bit in each lane.
-extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[k_havok_matrix_lane_count];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
 // Returns true if no x, y or z coordinate differs by more than the tolerance.
 // The comparison ignores the fourth lane.
-inline bool havok_volume_corner_is_close(__m128 const &a, __m128 const &b, float tolerance)
+inline bool havok_volume_corner_is_close(__m128 const &stored, __m128 const &proposed, float tolerance)
 {
 	return (_mm_movemask_ps(_mm_cmplt_ps(_mm_set1_ps(tolerance),
-		_mm_and_ps(_mm_sub_ps(a, b), *(__m128 const *)havok_vector_absolute_mask))) & 7) == 0;
+		_mm_and_ps(_mm_sub_ps(stored, proposed), *(__m128 const *)havok_vector_absolute_mask))) & k_havok_vector_xyz_mask) == 0;
 }
 
 // This view of c_havok_box_volume_writer inherits the box bounds under the same linker name to match the original's code.
@@ -40,8 +44,8 @@ void c_havok_box_volume_writer::havok_bounds_volume_apply_description(void const
 {
 	c_contact_query_bounds_info const *description = (c_contact_query_bounds_info const *)info;
 	((c_havok_object_property_view *)this)->havok_world_object_apply_properties(description);
-	if (!havok_volume_corner_is_close(bounds.minimum, description->bounds.minimum, 1e-4f) ||
-		!havok_volume_corner_is_close(bounds.maximum, description->bounds.maximum, 1e-4f))
+	if (!havok_volume_corner_is_close(bounds.minimum, description->bounds.minimum, k_havok_query_corner_tolerance) ||
+		!havok_volume_corner_is_close(bounds.maximum, description->bounds.maximum, k_havok_query_corner_tolerance))
 	{
 		bounds.minimum = description->bounds.minimum;
 		bounds.maximum = description->bounds.maximum;
@@ -49,6 +53,7 @@ void c_havok_box_volume_writer::havok_bounds_volume_apply_description(void const
 	}
 }
 
+// Replaces both corners without a tolerance test and refreshes overlaps if the box is in a world.
 // @retail 0x30b080
 void c_havok_query_bounds_volume::havok_bounds_volume_set_corners(__m128 const *replacement_bounds)
 {

@@ -29,9 +29,9 @@ struct s_havok_quaternion
 {
 	__m128 v;
 
-	/* For unit quaternions the difference rotates from b to a.
+	/* For unit quaternions the difference rotates from current to target.
 	   The destination must be separate from both inputs. */
-	void havok_quaternion_get_difference(s_havok_quaternion const &a, s_havok_quaternion const &b);
+	void havok_quaternion_get_difference(s_havok_quaternion const &target, s_havok_quaternion const &current);
 
 	/* Stores the unit axis of the shorter rotation in the first three components of out.
 	   The input's vector part must have nonzero length. Its inverse length scales all four

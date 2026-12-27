@@ -26,7 +26,7 @@ public:
 
 	/* Ignores changes to the filter that decides which bodies may collide. The contact listener shape
 	   also uses this callback for ray queries. */
-	void ignore_filter_change(void const *first_body, void const *second_body, void const *input);
+	void ignore_filter_change(void const *first_argument, void const *second_argument, void const *third_argument);
 
 	/* Report the hit as a fraction of the sweep. Before testing whether the bodies approach,
 	   send the nearest starting contact and its separation to the optional start collector

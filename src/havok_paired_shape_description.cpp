@@ -16,7 +16,7 @@ struct s_havok_empty_paired_shape : s_havok_shape_description
 	s_havok_empty_paired_shape() : bounding_shape(0), ray_target(0) {}
 };
 
-// Construct the description in the caller's storage with both child references cleared.
+// Initializes the description in the caller's storage with the user value and both child references cleared.
 // @retail 0x2fe120
 void __cdecl havok_paired_shape_init_description(void *memory)
 {
@@ -28,7 +28,7 @@ void __cdecl havok_paired_shape_init_description(void *memory)
 // @retail 0x2fe170
 void c_havok_paired_shape_source::havok_paired_shape_export_description(s_havok_paired_shape_description *out) const
 {
-	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->user_value);
+	shape_header.havok_shape_get_user_value(&out->user_value);
 	out->bounding_shape = bounding_shape;
 	out->ray_target = ray_target;
 }

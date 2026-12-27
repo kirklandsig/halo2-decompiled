@@ -6,6 +6,7 @@
 #include "havok_multisphere_dispatch.h"
 #include "havok_growable_array.h"
 
+// Builds the list of child agents. The dispatcher selects a factory for each pair of shape types.
 // @retail 0x2e8a40
 c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_transform_agent_side const *multisphere_body,
 	s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager) : c_havok_agent_base(manager)
@@ -25,11 +26,13 @@ c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_transform_agent_sid
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, *point);
 		// Each centre is relative to the parent body, so translations never accumulate between spheres.
-		havok_set_add(placement.transform.columns[3], multisphere_body->placement->transform.columns[3], rotated);
-		sphere.radius = point->m128_f32[3];
+		havok_set_add(placement.transform.columns[k_havok_transform_translation_column],
+			multisphere_body->placement->transform.columns[k_havok_transform_translation_column], rotated);
+		sphere.radius = point->m128_f32[k_havok_sphere_radius_lane];
 		child.shape = &sphere;
 		child.key = i;
 		s_havok_dispatch *table = *input;
+		// Both shapes use the same virtual type query to select the factory.
 		long sphere_type = ((c_havok_transform_type_view *)child.shape)->type();
 		long other_type = ((c_havok_transform_type_view *)other_body->shape)->type();
 		havok_create_handler_proc handler = table->create[sphere_type][other_type];

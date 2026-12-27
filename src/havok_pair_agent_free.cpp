@@ -16,6 +16,6 @@ void __cdecl havok_pair_agent_free_block(s_havok_block_header *block)
 // shape calls it for ray queries.
 // @retail 0x2dae30 standard
 void c_havok_pair_cast_agent::ignore_filter_change(
-	void const *first_body, void const *second_body, void const *input)
+	void const *first_argument, void const *second_argument, void const *third_argument)
 {
 }

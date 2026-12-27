@@ -1,5 +1,5 @@
 /* Phantom shapes report overlaps without generating contacts. At entry and exit each phantom
-   receives its own root body first and the other root second. */
+   receives its own root body (the outermost parent) first and the other root second. */
 
 #ifndef HAVOK_PHANTOM_AGENT_H
 #define HAVOK_PHANTOM_AGENT_H
@@ -19,8 +19,9 @@ public:
 	virtual ~c_havok_pair_query_defaults() {}
 	virtual void havok_phantom_agent_penetrations(long first_body, long second_body,
 		long collision_input, c_havok_body_pair_listener *listener);
+	/* Leaves the query collector or collision output untouched. */
 	virtual void havok_phantom_agent_ignore_query(long first_body, long second_body,
-		long collision_input, long collector);
+		long collision_input, long output);
 	virtual void havok_phantom_agent_ignore_cast(long first_body, long second_body,
 		long collision_input, long collector, long start_collector);
 };

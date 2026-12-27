@@ -209,9 +209,10 @@ public:
 	/* Copies pivots, axes, limits and friction. import_description also copies priority. */
 	void import_fields(s_havok_ragdoll_description const *description);
 	/* Builds solver rows for the cone and plane limits on the joint's swing.
-	   In world space, twist is A's twist axis, cone is B's twist axis and plane is B's plane axis.
+	   The three axes are in world space.
 	   Skips limits whose axes are too close to parallel to give a stable rotation axis. */
-	void build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
+	void build_swing_limits(__m128 const &world_twist_axis_a, __m128 const &world_twist_axis_b,
+		__m128 const &world_plane_axis_b,
 		s_havok_solver_input const *input, s_havok_solver_output *output) const;
 	void import_description(s_havok_ragdoll_description const *description);
 	virtual s_havok_solver_result *runtime();

@@ -65,13 +65,13 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 			(s_havok_solver_output_cursors *)output);
 
 		// The slide axis crossed with the first transverse axis gives the second transverse axis.
-		__m128 a = linear.axis, b = axis.value;
-		__m128 ac = _mm_shuffle_ps(a, a, k_joint_shuffle_yzx);
-		__m128 bd = _mm_shuffle_ps(b, b, k_joint_shuffle_zxy);
-		__m128 first_product = _mm_mul_ps(bd, ac);
-		__m128 ad = _mm_shuffle_ps(a, a, k_joint_shuffle_zxy);
-		__m128 bc = _mm_shuffle_ps(b, b, k_joint_shuffle_yzx);
-		linear.axis = _mm_sub_ps(_mm_mul_ps(bc, ad), first_product);
+		__m128 transverse = linear.axis, slide = axis.value;
+		__m128 transverse_yzx = _mm_shuffle_ps(transverse, transverse, k_joint_shuffle_yzx);
+		__m128 slide_zxy = _mm_shuffle_ps(slide, slide, k_joint_shuffle_zxy);
+		__m128 first_product = _mm_mul_ps(slide_zxy, transverse_yzx);
+		__m128 transverse_zxy = _mm_shuffle_ps(transverse, transverse, k_joint_shuffle_zxy);
+		__m128 slide_yzx = _mm_shuffle_ps(slide, slide, k_joint_shuffle_yzx);
+		linear.axis = _mm_sub_ps(_mm_mul_ps(slide_yzx, transverse_zxy), first_product);
 		havok_solver_add_linear_correction(&linear, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}
