@@ -36,12 +36,13 @@ typedef struct _XUID
 } XUID;
 #pragma pack(pop)
 
-#define XOnlineUserGuestNumber(flags) ((DWORD)(flags) & 3)
+#define PORT_XONLINE_GUEST_MASK 3
+#define XOnlineUserGuestNumber(flags) ((DWORD)(flags) & PORT_XONLINE_GUEST_MASK)
 #define XOnlineIsUserGuest(flags) (XOnlineUserGuestNumber(flags) != 0)
 /* the same id and the same guest number (xuid_equal 0x63d00) */
 static inline BOOL __stdcall XOnlineAreUsersIdentical(const XUID *a, const XUID *b)
 {
-	return a->qwUserID == b->qwUserID && ((a->dwUserFlags ^ b->dwUserFlags) & 3) == 0;
+	return a->qwUserID == b->qwUserID && ((a->dwUserFlags ^ b->dwUserFlags) & PORT_XONLINE_GUEST_MASK) == 0;
 }
 
 /* 16: online_friends.cpp copies at most this many characters; the user
@@ -122,7 +123,7 @@ typedef struct port_ld_downloader
 	DWORD port_unused00;
 	BYTE port_unused04[0x10 - 4];
 	XONLINE_LOGON_STATE LogonState;
-	BYTE port_unused214[0xc00 - 0x214];
+	BYTE port_unused214[MAX_LAUNCH_DATA_SIZE - 0x214];
 } LD_DOWNLOADER;
 
 /* a service's address: 0xc bytes, its address at +4
@@ -556,8 +557,7 @@ typedef struct port_xonline_feedback_params
      XOnlineGetLogonUsers: NULL (online_get_logon_users 0x6ced0 then
      leaves the four users cleared).
      XOnlineFriendsGetAcceptedGameInvite: a failure (no invitation).
-     XOnlineStorageCreateServerPath fails. See the storage calls below
-     for what the game does next.
+     See XOnlineStorageCreateServerPath below for storage requests.
      XOnlineFriendsGetTitleName: a failure; online_get_title_name 0x6b590
      then shows "?".
      XOnlineSaveLogonState: a failure; xbox_launch_content_downloader 0x22387b then tries
@@ -711,9 +711,9 @@ HRESULT __stdcall XOnlineArbitrationReport(const XONLINE_ARB_ID *id, DWORD count
 
 /* storage */
 /* XOnlineStorageCreateServerPath returns a negative HRESULT.
-   The storage helpers ask for the path before checking sign-in,
-   so online_storage_build_server_path (0xb4120) returns error 1
-   without starting a transfer task. */
+   This makes online_storage_build_server_path (0xb4120) return false.
+   The upload and download helpers ask for the path before checking
+   sign-in, so they return error 1 without starting a transfer task. */
 HRESULT __stdcall XOnlineStorageCreateServerPath(DWORD facility, ULONGLONG user, ULONGLONG team,
 	const WCHAR *name, WCHAR *path, DWORD *path_size);
 HRESULT __stdcall XOnlineStorageDownload(DWORD facility, DWORD user, const WCHAR *path, const char *directory,

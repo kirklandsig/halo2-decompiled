@@ -7,8 +7,6 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-#include <string.h>
-
 #include "online_host.h"
 #include "../platform/game_address.h"
 #include "../sound/voice_source.h"
@@ -27,18 +25,16 @@ struct port_test_speakers
 	unsigned int last_count;         /* the last feed's samples */
 };
 
-static struct port_test_speakers port_test_speakers_seen = {
+static const struct port_test_speakers port_test_speakers_initial = {
 	.on = {[sound_voice_mail] = 1, [sound_voice_mail + 1] = 1, [sound_voice_mail + 2] = 1, [sound_voice_mail + 3] = 1}
 };
+static struct port_test_speakers port_test_speakers_seen = port_test_speakers_initial;
 
 /* Clear the recorded calls and sample counts and restore the initial settings.
    Only the voice mail talkers start on, as they do in the voice source. */
 void PORT_NET_CALL port_test_speakers_reset(void)
 {
-	int i;
-	memset(&port_test_speakers_seen, 0, sizeof(port_test_speakers_seen));
-	for (i = sound_voice_mail; i < sound_voice_talkers; i++)
-		port_test_speakers_seen.on[i] = 1;
+	port_test_speakers_seen = port_test_speakers_initial;
 }
 
 const struct port_test_speakers *PORT_NET_CALL port_test_speakers_get(void)

@@ -326,7 +326,7 @@ static void port_gamepad_change(int port, uint64_t when, WORD buttons, const BYT
 		&port_gamepads[port].state.Gamepad, buttons, analog, left_x, left_y, right_x, right_y);
 	/* the first word counts the changes (the port's choice; the game does
 	   not read it) */
-	port_gamepads[port].state.port_unknown00++;
+	port_gamepads[port].state.port_change_count++;
 	port_gamepad_changes[port]++;
 }
 

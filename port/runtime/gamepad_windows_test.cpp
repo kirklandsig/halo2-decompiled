@@ -671,13 +671,13 @@ static void check_sticks_and_triggers()
 static void check_nothing_new()
 {
 	sample_and_read(g_first);
-	DWORD changes_before = g_state.port_unknown00;
+	DWORD changes_before = g_state.port_change_count;
 	long empty_before = g_fake[2].state_calls, plugged_before = g_fake[1].state_calls;
 	Sleep(2100);
 	long empty_asks = g_fake[2].state_calls - empty_before, plugged_asks = g_fake[1].state_calls - plugged_before;
 	printf("NOTE in 2.1 s: %ld asks for the plugged-in gamepad, %ld for an empty number\n", plugged_asks, empty_asks);
 	TEST_CHECK("XInputGetState", "an unchanged gamepad's state is not passed on again",
-		sample_and_read(g_first) && g_state.port_unknown00 == changes_before);
+		sample_and_read(g_first) && g_state.port_change_count == changes_before);
 	TEST_CHECK("XGetDeviceChanges", "a plugged-in gamepad is read often, an empty number about once a second",
 		plugged_asks >= 20 && empty_asks >= 1 && empty_asks <= 4);
 }

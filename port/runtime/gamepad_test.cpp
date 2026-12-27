@@ -71,9 +71,9 @@ static bool next_state(HANDLE pad, DWORD *counter)
 {
 	for (long i = 0; i < 2000; i++)
 	{
-		if (SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.port_unknown00 != *counter)
+		if (SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.port_change_count != *counter)
 		{
-			*counter = g_state.port_unknown00;
+			*counter = g_state.port_change_count;
 			return true;
 		}
 		Sleep(1);
@@ -254,9 +254,9 @@ static void check_attached()
 		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals) && insertions == 1 && removals == 0);
 	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	TEST_CHECK("port_evdev_attach", "the gamepad opens", g_pad != NULL);
-	g_state.port_unknown00 = 0;
+	g_state.port_change_count = 0;
 	XInputGetState(g_pad, &g_state);
-	g_counter = g_state.port_unknown00;
+	g_counter = g_state.port_change_count;
 	TEST_CHECK("port_evdev_attach", "a new gamepad reads centred, nothing pressed",
 		g_state.Gamepad.wButtons == 0 && analog_only(0, 0, 0, 0, 0, 0, 0, 0) &&
 		g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0 && g_state.Gamepad.sThumbRX == 0 && g_state.Gamepad.sThumbRY == 0);
@@ -408,7 +408,7 @@ static int check_more_gamepads()
 	HANDLE second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
 	DWORD second_counter = 0;
 	XInputGetState(second, &g_state);
-	second_counter = g_state.port_unknown00;
+	second_counter = g_state.port_change_count;
 	send_event(more[0][1], EV_KEY, BTN_X, 1);
 	report(more[0][1]);
 	next_state(second, &second_counter);
@@ -537,7 +537,7 @@ static void check_stop_and_refusals(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 		refusals == 6 && g_device.refusals == 6 && !device_event(false, &code, &value));
 	DWORD rumbler_counter;
 	XInputGetState(rumbler, &g_state);
-	rumbler_counter = g_state.port_unknown00;
+	rumbler_counter = g_state.port_change_count;
 	send_event(g_device.other, EV_KEY, BTN_A, 1);
 	report(g_device.other);
 	TEST_CHECK("XInputSetState", "and its buttons go on as before",

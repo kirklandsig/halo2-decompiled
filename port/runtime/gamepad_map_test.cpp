@@ -267,9 +267,9 @@ static bool next_state(HANDLE pad, DWORD *counter)
 {
 	for (long i = 0; i < 2000; i++)
 	{
-		if (SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.port_unknown00 != *counter)
+		if (SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.port_change_count != *counter)
 		{
-			*counter = g_state.port_unknown00;
+			*counter = g_state.port_change_count;
 			return true;
 		}
 		Sleep(1);
@@ -382,7 +382,7 @@ static visit visit_begin(stand_in *pad)
 	v.handle = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
 	test_fill(&g_state, 0x55, sizeof(g_state));
 	v.plugged = v.plugged && SUCCEEDED(XInputGetState(v.handle, &g_state));
-	v.counter = g_state.port_unknown00;
+	v.counter = g_state.port_change_count;
 	return v;
 }
 
@@ -715,7 +715,7 @@ static void test_plain_pad(int *plain_end)
 	device_change(&insertions, &removals);
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
 	XInputGetState(pad, &g_state);
-	counter = g_state.port_unknown00;
+	counter = g_state.port_change_count;
 	plain_buttons(*plain_end, pad, &counter);
 	plain_hat(*plain_end, pad, &counter);
 	plain_sticks(*plain_end, pad, &counter);
@@ -830,7 +830,7 @@ static void test_halves_pad(int *halves_end)
 	device_change(&insertions, &removals);
 	HANDLE second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
 	XInputGetState(second, &g_state);
-	second_counter = g_state.port_unknown00;
+	second_counter = g_state.port_change_count;
 	halves_triggers(*halves_end, second, &second_counter);
 	halves_sticks(*halves_end, second, &second_counter);
 	halves_buttons(*halves_end, second, &second_counter);
@@ -877,7 +877,7 @@ static void test_no_line()
 	send_event(other, EV_KEY, BTN_A, 1);
 	DWORD none_counter = 0;
 	XInputGetState(handle, &g_state);
-	none_counter = g_state.port_unknown00;
+	none_counter = g_state.port_change_count;
 	bool seen_a = report(other, handle, &none_counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff;
 	TEST_CHECK("port_evdev_attach", "a pad with no line keeps the kernel's layout: its BTN_A event is the game's A", plugged && seen_a);
 	XInputClose(handle);
@@ -1053,7 +1053,7 @@ static void test_buttons_by_position()
 		DWORD count = 0;
 		HANDLE handle = port >= 0 ? XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) : 0;
 		bool right = handle && SUCCEEDED(XInputGetState(handle, &g_state));
-		count = g_state.port_unknown00;
+		count = g_state.port_change_count;
 		send_event(end, EV_KEY, BTN_Y, 1);
 		right = right && report(end, handle, &count) &&
 			(kinds[k].left_is_x ? analog_only(0, 0, 0xff, 0, 0, 0, 0, 0) : analog_only(0, 0, 0, 0xff, 0, 0, 0, 0));
@@ -1137,7 +1137,7 @@ static void test_flood(bool gone, int *after_end)
 	HANDLE late = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
 	DWORD late_counter = 0;
 	XInputGetState(late, &g_state);
-	late_counter = g_state.port_unknown00;
+	late_counter = g_state.port_change_count;
 	send_event(*after_end, EV_KEY, BTN_A, 1);
 	TEST_CHECK("port_evdev_attach", "and is read: its BTN_A reaches the game",
 		report(*after_end, late, &late_counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff);

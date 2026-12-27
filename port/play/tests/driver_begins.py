@@ -668,8 +668,13 @@ def lines_count_from_now():
     d.send(["+0 drop"])
     d.pid = 1
     d.send(["+0 stick left 0 1", "+66t stick left 0 0"])
+    d.s.update(trigger=True, newest_tick=33)
     d.send(["+0 drop", "+0 down right-trigger"])
+    assert d.s["trigger"] and d.s["trigger_line_at"] == 33
+    d.send(["+0 drop"])
+    assert not d.s["trigger"]
     d.send(["+30t press a-button 4t"])
     d.send(["level5 mark"])
     assert sent == ["+0 drop", "now mark", "+0 stick left 0 1", "+66t stick left 0 0", "now mark", "+0 drop",
-                     "+0 down right-trigger", "now mark", "+30t press a-button 4t", "level5 mark"], sent
+                    "+0 down right-trigger", "now mark", "+0 drop", "+0 up right-trigger",
+                    "now mark", "+30t press a-button 4t", "level5 mark"], sent

@@ -50,13 +50,14 @@ def one_check(name):
     sys.exit(OUTCOMES.index(how))
 
 
-def side_by_side(names, most):
-    """Run at most most checks at once and return their outcomes.
+def side_by_side(names, max_jobs):
+    """Run up to max_jobs checks at once and return their outcomes.
     Fork here because a Pool can fork from a thread while another thread holds a lock the child needs."""
     fork, waiting, going, outcomes = multiprocessing.get_context("fork"), list(names), [], []
     while waiting or going:
-        while waiting and len(going) < most:
-            going.append(fork.Process(target=one_check, args=(waiting[0],), name=waiting.pop(0)))
+        while waiting and len(going) < max_jobs:
+            name = waiting.pop(0)
+            going.append(fork.Process(target=one_check, args=(name,), name=name))
             going[-1].start()
         connection.wait([p.sentinel for p in going])
         for p in [p for p in going if p.exitcode is not None]:

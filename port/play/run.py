@@ -231,7 +231,7 @@ def ready_folder(plan, settings):
             f.write(text)
 
 
-def play(plan, settings, env):
+def play(plan, env):
     """Run link.py, remove the scratch root and return (exit status, kept frames, launch time).
     The status is None on interruption."""
     args, launched = plan.args, time.time()
@@ -372,7 +372,7 @@ def main(argv=None):
         if args.cache:
             settings["cache_preferences"] = ready_cache(args)
         ready_folder(plan, settings)
-        status, kept, launched = play(plan, settings, run_environment(args))
+        status, kept, launched = play(plan, run_environment(args))
         if status is None:
             return STOPPED
         keep_files(plan, launched)

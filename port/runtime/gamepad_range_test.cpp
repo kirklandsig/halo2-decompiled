@@ -175,9 +175,9 @@ static bool give(int type, int code, long value, XINPUT_STATE *state)
 	write(g_other, events, sizeof(events));
 	for (long i = 0; i < 2000; i++)
 	{
-		if (SUCCEEDED(XInputGetState(g_reader, state)) && state->port_unknown00 != g_counter)
+		if (SUCCEEDED(XInputGetState(g_reader, state)) && state->port_change_count != g_counter)
 		{
-			g_counter = state->port_unknown00;
+			g_counter = state->port_change_count;
 			return true;
 		}
 		if (i > 20)
@@ -350,7 +350,7 @@ static void plug_in()
 	g_reader = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	g_counter = 0;
 	XInputGetState(g_reader, &state);
-	g_counter = state.port_unknown00;
+	g_counter = state.port_change_count;
 	input_update_all();
 	input_apply_layouts();
 	TEST_CHECK("port_evdev_attach", "nothing is pushed or pressed before its first event", input_current_buttons_and_sticks(0) &&

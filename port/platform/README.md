@@ -26,7 +26,7 @@ From the game alone: never from the console SDK's headers, samples or documents,
   give `void`. Some calls still have a result the game ignores, as the comments in `xhv.h` show.
 - **A number or a field's place** was read from the game's compiled code. The function that shows it stands
   beside it.
-- **A field the game never touches** is padding. Its name gives its byte offset in hexadecimal, as in
+- **A field neither the game nor the port uses** is padding. Its name gives its byte offset in hexadecimal, as in
   `port_unused0c`. Where the compiler folded a number away, the port chooses the value and the comment says so.
 
 So a new name needs a use in the game first, and then the function that shows how it is used.

@@ -28,7 +28,7 @@ const unsigned int port_voice_talking_milliseconds = 250;
    (voice_channel_add_packet 0x55b40) */
 const int port_voice_frames_a_call = 8;
 
-/* The next five constants control the order of a remote talker's frames.
+/* These constants control the order of a remote talker's frames.
    The queue has room for a frame up to 15 numbers ahead of the next one.
    The game's own queue holds at most 15 frames. */
 const int port_voice_hold = 16;
@@ -43,6 +43,8 @@ const unsigned int port_voice_silence_milliseconds = 500;
 /* and so does one whose number is this far from the expected one, unless the game
    names another distance */
 const int port_voice_sync_default = 32;
+/* port_voice_take measures the distance as a signed byte, from -128 to 127. */
+const DWORD port_voice_half_sequence_range = 256 / 2;
 
 /* A datagram holds about 46 frames, and each costs the host's decoder its time,
    as does each number that is given up. So a talker has no more played than one
@@ -54,6 +56,7 @@ const unsigned int port_voice_burst = 512;
 /* a message's file: the format word that names the port's own frames, and the
    bytes in front of the first one */
 const unsigned int port_voice_mail_format = 0x7076;
+const DWORD port_voice_mail_format_size = 16;
 const DWORD port_voice_mail_header = 44;
 /* so much longer than its longest time a recording may take: a headset gives
    frames only while someone talks */
@@ -307,18 +310,23 @@ static void port_voice_mail_finish(DWORD port)
 {
 	port_voice_mail *mail = &port_voice.local[port].mail;
 	BYTE *out = mail->buffer;
-	DWORD data = mail->count * PORT_VOICE_HEADSET_SIZE;
+	const unsigned int channels = 1;
+	const unsigned int frames_per_second = 1000 / PORT_VOICE_FRAME_MILLISECONDS;
+	const unsigned int block_bytes = PORT_VOICE_HEADSET_SIZE;
+	const unsigned int bytes_per_second = block_bytes * frames_per_second;
+	const unsigned int bits_per_sample = 0;  /* the codec packs whole frames */
+	DWORD data = mail->count * block_bytes;
 	memcpy(out, "RIFF", 4);
 	port_write_le32(out + 4, port_voice_mail_header - 8 + data);
 	memcpy(out + 8, "WAVE", 4);
 	memcpy(out + 12, "fmt ", 4);
-	port_write_le32(out + 16, 16);
+	port_write_le32(out + 16, port_voice_mail_format_size);
 	port_write_le16(out + 20, port_voice_mail_format);
-	port_write_le16(out + 22, 1);
-	port_write_le32(out + 24, 1000 / PORT_VOICE_FRAME_MILLISECONDS);
-	port_write_le32(out + 28, PORT_VOICE_HEADSET_SIZE * (1000 / PORT_VOICE_FRAME_MILLISECONDS));
-	port_write_le16(out + 32, PORT_VOICE_HEADSET_SIZE);
-	port_write_le16(out + 34, 0);
+	port_write_le16(out + 22, channels);
+	port_write_le32(out + 24, frames_per_second);
+	port_write_le32(out + 28, bytes_per_second);
+	port_write_le16(out + 32, block_bytes);
+	port_write_le16(out + 34, bits_per_sample);
 	memcpy(out + 36, "data", 4);
 	port_write_le32(out + 40, data);
 	DWORD count = mail->count;
@@ -333,11 +341,11 @@ static bool port_voice_mail_read(const BYTE *data, DWORD size, const BYTE **fram
 	if (size < port_voice_mail_header || memcmp(data, "RIFF", 4) || memcmp(data + 8, "WAVE", 4) || memcmp(data + 12, "fmt ", 4))
 		return false;
 	DWORD format_size = port_read_le32(data + 16);
-	if (format_size < 16 || format_size > size - 20 ||
+	if (format_size < port_voice_mail_format_size || format_size > size - 20 ||
 		port_read_le16(data + 20) != port_voice_mail_format || port_read_le16(data + 32) != PORT_VOICE_HEADSET_SIZE)
 		return false;
 	DWORD at = 20 + format_size + (format_size & 1);
-	while (at <= size - 8 && size >= 8)
+	while (at <= size - 8)
 	{
 		DWORD chunk = port_read_le32(data + at + 4);
 		if (!memcmp(data + at, "data", 4))
@@ -401,7 +409,8 @@ HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **en
 	if (parameters)
 	{
 		port_voice.remote_room = parameters->dwMaxRemoteTalkers;
-		if (parameters->dwOutOfSyncThreshold >= (DWORD)port_voice_hold && parameters->dwOutOfSyncThreshold <= 128)
+		if (parameters->dwOutOfSyncThreshold >= (DWORD)port_voice_hold &&
+			parameters->dwOutOfSyncThreshold <= port_voice_half_sequence_range)
 			port_voice.sync = (int)parameters->dwOutOfSyncThreshold;
 	}
 	if (port_voice.remote_room > (DWORD)port_voice_remote_room)

@@ -413,7 +413,8 @@ static void mail_of_another_format(XHVEngine *engine)
 	BYTE empty[64];
 	memset(empty, 0, sizeof(empty));
 	check(FAILED(engine->VoiceMailPlay(0, sizeof(other), other, TRUE)) && FAILED(engine->VoiceMailPlay(0, sizeof(empty), empty, TRUE)) &&
-		FAILED(engine->VoiceMailPlay(0, 40, mail_message, TRUE)) && test_voice.mail == calls,
+		FAILED(engine->VoiceMailPlay(0, 40, mail_message, TRUE)) && FAILED(engine->VoiceMailPlay(0, 43, mail_message, TRUE)) &&
+		test_voice.mail == calls,
 		"voice mail: a message in another format, or too short, fails as offline and makes no callback");
 }
 
@@ -570,6 +571,11 @@ static void voice_comes_back(XHVEngine *engine, DWORD given)
 	memset(talkers, 0xff, sizeof(talkers));
 	check(SUCCEEDED(engine->GetRemoteTalkers(&count, talkers)) && count == 1 && XOnlineAreUsersIdentical(&talkers[0], &five),
 		"voice: GetRemoteTalkers lists it, the id whole (voice_xhv_has_remote_talker 0x55130)");
+	XUID guest = five, same_guest = five;
+	guest.dwUserFlags = 2;
+	same_guest.dwUserFlags = 0xfffffffeu;
+	check(XOnlineAreUsersIdentical(&guest, &same_guest) && !XOnlineAreUsersIdentical(&guest, &five) &&
+		!XOnlineAreUsersIdentical(&five, &six), "voice: user identity depends on the id and only the guest bits of the flags");
 	check(!engine->IsTalking(five), "voice: registered and silent: not talking");
 	bool taken = true;
 	DWORD sent = given < 64 ? given : 64;
@@ -650,6 +656,12 @@ static void voice_on_the_speakers(XHVEngine *engine)
 		speakers->fed[12] == fed + 160,
 		"speakers: the frames still go to the voice source, which takes none while the talker is off");
 	check(SUCCEEDED(engine->UnregisterRemoteTalker(twelve)), "speakers: the talker is unregistered");
+
+	port_test_speakers_reset();
+	bool reset = !speakers->routes && !speakers->route_bins && !speakers->enables && !speakers->feeds && !speakers->last_count;
+	for (unsigned i = 0; i < PORT_VOICE_MAIL_EAR + PORT_VOICE_PORTS; i++)
+		reset = reset && !speakers->fed[i] && speakers->on[i] == (i >= PORT_VOICE_MAIL_EAR);
+	check(reset, "speakers: resetting the stand-in clears its calls and leaves only voice mail enabled");
 }
 
 /* the talkers taken off the engine's list again */

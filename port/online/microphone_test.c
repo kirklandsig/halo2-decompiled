@@ -1,6 +1,6 @@
-/* port: when the sound headset takes what its microphone hears for speech
-   (voice_sound.c), in blocks made up here and given without a wait. A room is as
-   loud as the test says; headset_server_test.py builds and runs it. */
+/* Test the sound headset's speech detection, playback delay and shutdown.
+   The test feeds voice_sound.c blocks at chosen levels without waiting for
+   a device. headset_server_test.py builds and runs it. */
 #include "voice_sound.c"
 
 /* so many seconds of one level, in decibels, or of the zeros that a muted headset
@@ -20,6 +20,22 @@ static int heard(int seconds, int level)
 	return speech;
 }
 
+/* Return 1 if a break in a word adds two blocks of lead up to the limit of twenty. */
+static int earpiece_runs_dry(void)
+{
+	struct port_voice_ear *ear = &port_voice_sound_ears[0];
+	short samples[BLOCK];
+	port_voice_decoder_start(&ear->decoder);
+	ear->used = ear->playing = ear->loud = 1;
+	ear->lead = 17;
+	earpiece_block(samples);
+	if (ear->lead != 19 || port_voice_sound_left(0) != 0)
+		return 0;
+	ear->playing = 1;
+	earpiece_block(samples);
+	return ear->lead == 20 && port_voice_sound_left(0) == 0;
+}
+
 int main(void)
 {
 	int level, bad = 0;
@@ -34,6 +50,25 @@ int main(void)
 		printf("  %s: a room of %d decibels after ten seconds of the mute switch: %d blocks of 250 taken for speech, "
 			"and %d of 50 of a word\n", room || word < 40 ? "FAIL" : "ok  ", level, room, word);
 		bad |= room || word < 40;
+	}
+	port_voice_out_kind = port_voice_sound_device;
+	if (!earpiece_runs_dry())
+	{
+		puts("FAIL: a break in speech should add two blocks of lead up to twenty");
+		bad = 1;
+	}
+	port_voice_sound_end();
+	if (port_voice_out_kind != port_voice_sound_device)
+	{
+		puts("FAIL: closing the earpiece file changed the host device");
+		bad = 1;
+	}
+	port_voice_out_kind = port_voice_sound_file;
+	port_voice_sound_end();
+	if (port_voice_out_kind != port_voice_sound_none)
+	{
+		puts("FAIL: the earpiece still expects a file after closing it");
+		bad = 1;
 	}
 	return bad;
 }

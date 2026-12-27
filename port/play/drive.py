@@ -52,6 +52,8 @@ from driver.levels.level6 import Level6  # noqa: E402
 from driver.levels.level7 import Level7  # noqa: E402
 from driver.levels.level7_top import Top  # noqa: E402
 
+MIN_PLAY_VOLUMES = 41  # Trigger volume count at which the driver starts following level goals.
+
 
 class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
              Walk, Search, View, Enemies, Swarms, Fight, Steps, Aim, Shooting, Weapons, BothHands, Retreat, Runs,
@@ -101,9 +103,9 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
 
     def send(self, lines):
         """Appends the lines to the followed script; the last line number, or None if send_lines gives none."""
-        if any("right-trigger" in l for l in lines):
+        if any("right-trigger" in line for line in lines):
             self.s["trigger_line_at"] = self.s.get("newest_tick") or 0
-        if self.s.get("trigger") and "+0 drop" in lines and not any("right-trigger" in l for l in lines):
+        elif self.s.get("trigger") and "+0 drop" in lines:
             # (the drop takes the release of a held trigger with it)
             i = lines.index("+0 drop") + 1
             lines = list(lines[:i]) + ["+0 " + line for _, line in self.let_go()] + list(lines[i:])
@@ -170,11 +172,11 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         prev_tick, s["newest_tick"] = s.get("newest_tick"), tick
         if s.get("saving") and self.saving(seconds, tick, prev_tick, count, pos):
             return
-        if not isinstance(count, int) or count <= 40:
+        if not isinstance(count, int) or count < MIN_PLAY_VOLUMES:
             self.no_level(seconds, count)
             return
         s["no_level_looks"] = 0
-        if "play" in s and self.goals[s["goal"]] == "boss7" and count not in (0, level7.VOLUMES):
+        if "play" in s and self.goals[s["goal"]] == "boss7" and count != level7.VOLUMES:
             self.passed(seconds, tick or 0, pos or (0.0, 0.0, 0.0), "the seventh level is over: another one is loaded")
         if count in later.LEVELS:
             self.later_sample(seconds, tick, reads, scripts, pos, fw)
