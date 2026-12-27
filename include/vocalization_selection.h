@@ -44,6 +44,9 @@ real __fastcall vocalization_get_player_weight(long object_index);
 void __fastcall vocalization_on_playback_start(
 	long record_index, long object_index, short line_type, s_vocalization_context const *context);
 
+/* An event with no team information has this relation. Zero in a rule accepts any relation. */
+enum { _vocalization_no_teams = 0 };
+
 /* Tests one dialogue rule and appends at most one candidate with positive weight.
    It advances *count when it adds a candidate. The caller supplies room for it.
    target_type and source_type are the actors' zero-based behavior classes or NONE. ai_index names a squad or

@@ -37,11 +37,11 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	long user_index;
 
+	// The second player lookup on success matches the original's code.
 	if (unit_get_player_index(unit_index) == NONE)
 		user_index = NONE;
 	else
-		user_index = ((s_player_datum *)(g_player_records->data +
-			(unit_get_player_index(unit_index) & k_player_slot_mask) * (long)sizeof(s_player_datum)))->user_index;
+		user_index = PLAYER_DATUM_AT(unit_get_player_index(unit_index))->user_index;
 
 	// The unit is looked up again, through a reference to the pool, to match the original's code.
 	s_record_pool *objects = g_object_headers;

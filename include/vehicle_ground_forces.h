@@ -55,7 +55,7 @@ struct s_hover_point_definition
 	byte unknown24[0x32 - 0x24];
 	short region_index;  /* Outside the region array, damage causes no wobble. */
 	byte unknown34[4];
-	real strengths[k_hover_damage_state_count];  /* Fraction of lift that noise can remove at each damage state. */
+	real wobble_by_damage_state[k_hover_damage_state_count];  /* Fraction of lift that noise can remove at each damage state. */
 };
 
 /* The vehicle tag selects which contacts the drive powers, the handbrake stops or damage can destroy. */
@@ -97,7 +97,7 @@ struct s_friction_point_definition
 
 CHECK_SIZE(s_hover_point_definition, 0x4c);
 CHECK_OFFSET(s_hover_point_definition, region_index, 0x32);
-CHECK_OFFSET(s_hover_point_definition, strengths, 0x38);
+CHECK_OFFSET(s_hover_point_definition, wobble_by_damage_state, 0x38);
 CHECK_SIZE(s_friction_point_definition, 0x4c);
 CHECK_OFFSET(s_friction_point_definition, flags, 4);
 CHECK_OFFSET(s_friction_point_definition, material, 0x40);

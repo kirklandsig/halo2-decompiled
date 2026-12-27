@@ -326,7 +326,7 @@ struct s_weapon_definition
 			dword : 3;
 			dword override_melee_damage : 1;
 			dword blocks_unit_zoom : 1;
-			dword : 1;
+			dword holds_firing_animation : 1;
 			dword prevents_sprinting : 1;
 			dword blocks_fire_while_boosting : 1;
 			dword prevents_driver_seat : 1;

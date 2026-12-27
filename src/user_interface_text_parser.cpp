@@ -1190,6 +1190,7 @@ void __stdcall parse_target_player_clan_name(long text_token, word *buffer)
 	}
 selected:
 	{
+		// The window manager copies clan and membership records as words. The text needs the clan name.
 		s_local_clan_info clan;
 		s_target_clan_member_words membership;
 
@@ -1232,7 +1233,7 @@ void __stdcall parse_target_player_game_title_name(long text_token, word *buffer
 			return;
 		}
 selected:
-		friends_lists_get_user((XUID const *)&target.xuid, &on_friends_list, &on_clan_members_list,
+		friends_lists_get_user(&target.xuid, &on_friends_list, &on_clan_members_list,
 			&status_flags, &title_id, &in_session, 0);
 	}
 	if (title_id)

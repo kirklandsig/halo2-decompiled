@@ -218,7 +218,7 @@ void camera_update_seat_view(long local_index, bool force)
 				state->seat_index = NONE;
 				state->pitch = 0.0f;
 				state->yaw = 0.0f;
-				state->scale = 1.0f;
+				state->camera_offset_scale = 1.0f;
 				state->alternate = 0;
 				camera_install_update_callback(local_index, camera_follow_update, !force);
 			}

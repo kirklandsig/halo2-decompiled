@@ -496,8 +496,15 @@ struct s_unit_damage_event_view
 	s_damage_owner owner;
 	long owner_object_index;
 	long ignored_object_index;
-	long leaf_index; /* This and the next field are an s_location. */
-	long cluster_and_bsp;
+	union
+	{
+		s_location location;
+		struct
+		{
+			long leaf_index;
+			long cluster_and_bsp;
+		};
+	};
 	point3f position;
 	point3f origin;
 	vector3f direction;
@@ -521,6 +528,7 @@ struct s_unit_damage_event_view
 #endif
 	byte unknown85[3];
 };
+CHECK_OFFSET(s_unit_damage_event_view, location, 0x1c);
 CHECK_OFFSET(s_unit_damage_event_view, cluster_and_bsp, 0x20);
 #undef s_unit_damage_event_view
 
@@ -2692,7 +2700,7 @@ void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, 
    Shortens the acceleration and braking phases of the turn that would finish first and recalculates
    how long it moves at constant speed. If almost no speed remains, that turn ends. */
 // @retail 0xc75d0
-void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real scale)
+void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real acceleration)
 {
 	if (!yaw->done && !pitch->done)
 	{
@@ -2719,9 +2727,10 @@ void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real
 		if (motion)
 		{
 			// Acceleration and braking shorten together to lower the peak speed.
-			real x = (difference + motion->coast_time) * scale;
+			real x = (difference + motion->coast_time) * acceleration;
 			real speed = (real)fabs(motion->ramp_up_duration * motion->acceleration + motion->velocity);
-			real step = ((real)sqrt(x * x - (0.0f - speed * difference) * scale * 4.0f) - x) / (scale + scale);
+			real step = ((real)sqrt(x * x - (0.0f - speed * difference) * acceleration * 4.0f) - x) /
+				(acceleration + acceleration);
 			real limit = motion->ramp_up_duration > motion->braking_duration ? motion->braking_duration :
 				motion->ramp_up_duration;
 
@@ -3157,6 +3166,7 @@ void __stdcall unit_scatter_grenades(long unit_index)
 		{
 			do
 			{
+				// Distributed clients lose the grenade from the count even though they skip the drop.
 				if (g_current_game->simulation_mode != _simulation_distributed_client)
 				{
 					byte placement[sizeof(s_object_placement_data)];
@@ -3513,9 +3523,9 @@ void unit_push_off_parent(long unit_index)
 	}
 }
 
-/* Predicts aim from origin. A living biped on foot uses biped_get_aim_origin. Others shift the eyes, head
-   marker (modes 1 and 2) or barrel (mode 3, falling back to the head) by the change in position. A biped
-   riding a vehicle uses its ground location as the reference when available. */
+/* Predicts the firing point if the unit moves to origin. A living biped on foot uses biped_get_aim_origin.
+   Others shift the eyes, head marker (modes 1 and 2) or barrel (mode 3, falling back to the head) by the
+   change in position. A biped riding a vehicle uses its ground location as the reference when available. */
 // @retail 0xcb500
 void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f const *origin, vector3f const *forward,
 	real const *offsets, point3f *point)
@@ -3534,16 +3544,17 @@ void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f cons
 	}
 	else if (unit->object_type == _object_kind_biped && parent_index != NONE && UNIT_GET(parent_index)->object_type == _object_kind_vehicle)
 	{
-		long location;
+		long ground_surface_index;
 
-		vehicle_get_ground_location(parent_index, &location, 0, &reference, 0, 0);
-		if (location != NONE)
+		vehicle_get_ground_location(parent_index, &ground_surface_index, 0, &reference, 0, 0);
+		if (ground_surface_index != NONE)
 		{
 			goto have_reference;
 		}
 	}
 	object_get_world_position(unit_index, &reference);
 have_reference:
+	// The current muzzle, head or eye position supplies the offset from the reference point.
 	switch (mode)
 	{
 	case _aim_origin_barrel:
@@ -4177,11 +4188,11 @@ void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
    the target angle in radians. The turn speeds up, coasts at speed_limit if needed and brakes.
    A speed_limit of zero means no limit. A turn in the other direction uses a mirrored plan. */
 // @retail 0xc7300
-void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_limit, real acceleration, s_unit_motion *motion)
+void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real speed_limit, real acceleration, s_unit_motion *motion)
 {
-	motion->position = distance;
+	motion->position = angle_offset;
 	motion->velocity = velocity;
-	motion->done = (real)fabs(distance) < k_unit_turn_tolerance && (real)fabs(velocity) < k_unit_turn_tolerance;
+	motion->done = (real)fabs(angle_offset) < k_unit_turn_tolerance && (real)fabs(velocity) < k_unit_turn_tolerance;
 	if (motion->done)
 	{
 		motion->acceleration = 0.0f;
@@ -4194,9 +4205,9 @@ void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_li
 	// Choose the direction of the turn using half the braking distance.
 	real stop_time = (real)fabs(velocity) / acceleration;
 	bool moving_away = velocity > 0.0f;
-	if (0.0f > (stop_time * 0.5f) * velocity * 0.5f + distance)
+	if (0.0f > (stop_time * 0.5f) * velocity * 0.5f + angle_offset)
 	{
-		unit_turn_motion_plan(0.0f - distance, 0.0f - velocity, speed_limit, acceleration, motion);
+		unit_turn_motion_plan(0.0f - angle_offset, 0.0f - velocity, speed_limit, acceleration, motion);
 		motion->position *= -1.0f;
 		motion->velocity *= -1.0f;
 		motion->acceleration *= -1.0f;
@@ -4204,10 +4215,10 @@ void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_li
 		return;
 	}
 	// If normal braking would overshoot, brake just hard enough to stop at the goal.
-	real stop_position = (velocity * 0.5f) * stop_time + distance;
+	real stop_position = (velocity * 0.5f) * stop_time + angle_offset;
 	if (0.0f > stop_position)
 	{
-		real deceleration = velocity * velocity / (distance * 2.0f);
+		real deceleration = velocity * velocity / (angle_offset * 2.0f);
 
 		motion->acceleration = 0.0f;
 		motion->ramp_up_duration = 0.0f;
@@ -4979,11 +4990,12 @@ void unit_cause_area_damage(long unit_index, short type)
 		damage_definition_index = definition->unit.melee_damage.tag_index;
 		if (unit->actor_index != NONE)
 		{
-			s_unit_weapon_melee_settings *actor_definition = (s_unit_weapon_melee_settings *)actor_get_current_weapon_settings(unit->actor_index);
+			s_unit_weapon_melee_settings *actor_weapon_settings =
+				(s_unit_weapon_melee_settings *)actor_get_current_weapon_settings(unit->actor_index);
 
-			if (actor_definition && actor_definition->melee_damage_index != NONE)
+			if (actor_weapon_settings && actor_weapon_settings->melee_damage_index != NONE)
 			{
-				damage_definition_index = actor_definition->melee_damage_index;
+				damage_definition_index = actor_weapon_settings->melee_damage_index;
 			}
 		}
 		if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
@@ -5056,7 +5068,7 @@ void unit_cause_area_damage(long unit_index, short type)
 
 		damage.material_index = NONE;
 		damage_event_initialize(&damage, damage_definition_index);
-		object_get_root_location(unit_index, (s_location *)&damage.leaf_index);
+		object_get_root_location(unit_index, &damage.location);
 		object_get_damage_owner(unit_index, &damage.owner);
 		damage.position = point;
 		damage.origin = unit->bounds_center;
@@ -6789,7 +6801,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 				*(byte *)&damage.attack_category = _damage_kind_item_detonation;
 				damage.owner = owner;
 				damage.scale = 1.0f;
-				object_get_root_location(unit_index, (s_location *)&damage.leaf_index);
+				object_get_root_location(unit_index, &damage.location);
 				damage.origin = center;
 				damage.position = center;
 				damage_apply_in_radius(&damage, NONE);

@@ -96,7 +96,6 @@ enum
 // accepts any relation.
 enum
 {
-	_relation_no_teams = 0,
 	_relation_unspecified = 2, // the start value, which every pair of teams replaces
 	_relation_nonenemy = 3,
 	_relation_hostile = 4,
@@ -1547,7 +1546,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, s_vocalization_rule
 		short required = rule->relation;
 		if (!required)
 		{
-			if (team_relation != _relation_no_teams && team_relation != NONE)
+			if (team_relation != _vocalization_no_teams && team_relation != NONE)
 				scale = k_unspecified_detail_weight;
 		}
 		else if (required != team_relation)
@@ -1788,7 +1787,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 		}
 		// Dialogue rules distinguish broken alliances from ordinary hostility.
 		if (source_team == NONE && target_team == NONE)
-			relation = _relation_no_teams;
+			relation = _vocalization_no_teams;
 		else if (source_team != NONE && source_team == target_team)
 			relation = _relation_nonenemy;
 		else if (game_allegiance_has_hostile_allies((short)target_team, (short)source_team))

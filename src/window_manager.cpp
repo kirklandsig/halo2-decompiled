@@ -72,7 +72,7 @@ c_window_manager g_window_manager;
 #define k_any_controller_mask 0xffff
 #define k_all_controllers_mask 0xff
 
-// Leaves the first values of the plain fields to window_manager_initialize.
+// Constructs the menu windows. window_manager_initialize sets the plain fields.
 // @retail 0x147645
 c_window_manager::c_window_manager()
 {
@@ -916,7 +916,7 @@ void online_task_screen_open(long controller_index, long task_index, long poll_t
 	c_online_task_screen *screen;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_index < k_player_slot_count ?
+	screen_parameters_initialize(&parameters, 0, 0, controller_index < k_player_slot_count ?
 		1 << controller_index : k_all_controllers_mask, _window_channel_dialog, k_window_channel_shared_window,
 		(long)online_task_screen_load);
 	screen = (c_online_task_screen *)parameters.load(&parameters);
@@ -1087,7 +1087,7 @@ void window_manager_open_postgame_statistics(void)
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_clears_history_flag, 0,
+	screen_parameters_initialize(&parameters, k_screen_clears_history_flag, 0,
 		player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window,
 		(long)postgame_create_match_report);
 	parameters.load(&parameters);
@@ -1366,6 +1366,7 @@ extern dword g_window_manager_time_ms;
 // @retail 0x147dbe
 void window_manager_dispatch_controller_event(s_controller_event *event)
 {
+	// Widgets use the first three fields of the controller event and ignore the button amount.
 	s_widget_event *message = (s_widget_event *)event;
 
 	if (bink_playback_has_open_movie())
@@ -1416,7 +1417,7 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 			// The player's own windows get the next chance.
 			if (index == k_window_channel_shared_window)
 			{
-				index = controller_get_window_index(message->controller_index);
+				index = controller_get_window_index(event->controller_index);
 				if (index != NONE)
 				{
 					continue;
@@ -1627,6 +1628,7 @@ void __stdcall saved_game_delete_and_reindex(long index)
 	{
 		s_player_profile_settings profile;
 		long profile_index;
+		// The slot copies the saved profile into the menu's view of the same bytes.
 		player_slot_get_profile(controller, (s_player_profile *)&profile, &profile_index);
 		if (profile_index != NONE)
 		{
@@ -1712,6 +1714,8 @@ enum
 	k_opening_fade_length = k_opening_fade_end - k_opening_black_end
 };
 
+#define k_opening_fade_per_millisecond 0.001f
+#define k_opening_opaque_alpha 255.f
 #define k_paused_game_shade 0x7f000000
 
 /* The safe frame spans 85 percent of each dimension of a 640 by 480 screen. Its edges are this far from the middle. */
@@ -1781,8 +1785,8 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 				{
 					fade_time = k_opening_fade_length;
 				}
-				real fade = (1.f - (real)fade_time * 0.001f) * 255.f;
-				color = (dword)real_to_long(fade) << 24;
+				real fade = (1.f - (real)fade_time * k_opening_fade_per_millisecond) * k_opening_opaque_alpha;
+				color = (dword)real_to_long(fade) << k_ui_alpha_shift;
 			}
 			else
 			{

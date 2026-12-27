@@ -46,7 +46,7 @@ bool unit_has_weapon_definition(long unit_index, long definition_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	/* The same header array supplies the unit and its weapons. */
-	s_unit_record *unit = (s_unit_record *)headers[unit_index & k_object_pool_index_mask].object;
+	s_unit_record *unit = ((s_unit_header *)headers)[unit_index & k_object_pool_index_mask].unit;
 	bool result = false;
 
 	for (long slot = 0; slot < k_unit_weapon_slot_count; slot++)

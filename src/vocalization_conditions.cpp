@@ -46,7 +46,7 @@ enum e_vocalization_object_condition
 	_dialogue_postcombat_heavy_losses = 16,
 	_dialogue_player_representation_0 = 17,
 	_dialogue_player_representation_1 = 18,
-	_dialogue_actor_team_6 = 19,
+	_dialogue_heretic_actor = 19,
 	_dialogue_high_base_strength = 20,
 	_dialogue_only_driver_or_gunner = 21,
 	_dialogue_voice_bit_clear = 22,
@@ -57,8 +57,7 @@ enum e_vocalization_object_condition
 enum
 {
 	k_dialogue_voice_flag = 1,
-	k_dialogue_actor_team_6 = 6,
-	_damage_grenade_0 = 0x15  /* The other grenade reports _damage_sticky. */
+	k_dialogue_heretic_team = 6
 };
 
 #define k_unspecified_object_weight 0.8f
@@ -268,9 +267,9 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 					result = dialogue_player_representation(player_index) == k_second_player_representation;
 			}
 			break;
-		case _dialogue_actor_team_6:
+		case _dialogue_heretic_actor:
 			if (actor)
-				result = actor->team == k_dialogue_actor_team_6;
+				result = actor->team == k_dialogue_heretic_team;
 			break;
 		case _dialogue_high_base_strength:
 			if (actor)
@@ -334,7 +333,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			{
 				s_projectile_definition *definition =
 					(s_projectile_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
-				if (definition->damage_reporting_type == _damage_grenade_0 ||
+				if (definition->damage_reporting_type == _damage_nonsticky_grenade ||
 					definition->damage_reporting_type == _damage_sticky)
 					result = true;
 			}

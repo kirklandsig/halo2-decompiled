@@ -238,7 +238,7 @@ struct s_unit_animation_object_header
    that, and the type of the second one.
    action_channel plays the overlays of the unit's actions, secondary_action_channel those of the weapon in
    its other hand, and flinch_channel flinches or else the default overlay. raised_aim_animation is the first
-   aiming pose. */
+   aiming pose. The fade slots double as s_blend_counter records, whose tick counts are signed. */
 #define s_unit_animation_control_state_view s_unit_animation_control
 struct s_unit_animation_control_state_view
 {
@@ -1270,6 +1270,7 @@ bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_cl
 	if (TEST_FIELD_BIT(unit->body_depleted))
 		return true;
 
+	// A second weapon changes the class while the first weapon keeps its type.
 	long type = weapon_type;
 	if (take_other)
 	{
@@ -2244,7 +2245,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 	long tag_index;
 	bool was_killed = was_lethal;
 	// This byte holds the kill result on death and the body damage test on injury.
-	bool has_body_damage = killed_outright;
+	bool killed_outright_or_has_body_damage = killed_outright;
 	// Written this way to match the original's code.
 	long const *unit_reference = &unit_index;
 	unit_index = *unit_reference;
@@ -2280,14 +2281,14 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 		else if (!was_alert_or_damaged && category == _damage_category_surprise_death_cry)
 			selection = _cry_surprise_death;
 		else
-			selection = has_body_damage ? _cry_killed_outright : _cry_default_death;
+			selection = killed_outright_or_has_body_damage ? _cry_killed_outright : _cry_default_death;
 	}
 	else
 	{
 		// Only an injury can be suppressed by a recent cry.
 		if (state->severe_cry_ticks)
 			goto finish;
-		has_body_damage = ((s_object_common_datum *)unit)->lingering_body_damage > 0.0f;
+		killed_outright_or_has_body_damage = ((s_object_common_datum *)unit)->lingering_body_damage > 0.0f;
 		long severity;
 		unit_get_flinch_severity(unit_index, &severity, recent_shield_damage, recent_body_damage);
 		is_severe_flinch = severity == _unit_reaction_hard;
@@ -2295,7 +2296,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 			selection = _cry_ignore_difficulty_injury;
 		else if (is_severe_flinch)
 		{
-			if (has_body_damage)
+			if (killed_outright_or_has_body_damage)
 				selection = random_draw_fraction(&g_random_seeds->deterministic_seed) < k_first_severe_cry_chance ?
 					_cry_severe_body_first : _cry_severe_body_second;
 			else
@@ -2308,7 +2309,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 				goto finish;
 			if (state->request.priority && !(random_draw_fraction(&g_random_seeds->deterministic_seed) < k_cry_during_speech_chance))
 				goto finish;
-			selection = has_body_damage ? _cry_body : _cry_shield;
+			selection = killed_outright_or_has_body_damage ? _cry_body : _cry_shield;
 		}
 	}
 	tag_index = NONE;
@@ -2581,7 +2582,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 		else
 		{
 			s_unit_record *acting_unit = (s_unit_record *)UNIT_ANIMATION_OBJECT(unit_index);
-			if (((s_unit_actions *)((byte *)acting_unit + acting_unit->actions_offset))->pose_mode)
+			if (UNIT_ACTIONS_GET(acting_unit)->pose_mode)
 				next_set = _string_id_current;
 			else
 			{

@@ -3278,7 +3278,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 	long unit_index = weapon_get_owner_unit_index(weapon_index);
 	long recoil_damage_index = NONE, tag_index = NONE;
 	real heat_fraction = 0.0f, effect_scale = 0.0f;
-	bool fired = false, battery_failure = false;
+	bool shot_accepted = false, battery_failure = false;
 	long rounds = barrel_tag->rounds_per_shot;
 	long extra_shot_count = 0;
 	object_wake_with_parents(weapon_index);
@@ -3315,14 +3315,14 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 			else if (magazine_definition->flags & k_magazine_chamber_after_shot)
 				weapon_magazine_enter_reload_phase(_magazine_waiting_to_chamber, weapon_index,
 					barrel_tag->magazine_index);
-			fired = true;
+			shot_accepted = true;
 		}
 	}
 	else if (!TEST_FIELD_BIT(definition->stops_when_depleted) || !(weapon->battery_used_fraction >= 1.0f))
 	{
-		fired = true;
+		shot_accepted = true;
 	}
-	if (fired)
+	if (shot_accepted)
 		simulation_weapon_mark_ammunition_changed(weapon_index);
 
 	if (barrel_tag->firing_effect_count > 0)
@@ -3371,7 +3371,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 
 		// Select the effect and recoil damage for this outcome.
 		short effect_kind;
-		if (!fired)
+		if (!shot_accepted)
 		{
 			effect_kind = _firing_effect_dry_fire;
 			barrel->has_dry_fired = true;
@@ -3404,9 +3404,9 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 			recoil_damage[0].tag_index) + effect_kind * sizeof(s_tag_reference));
 	}
 
-	if (fired)
+	if (shot_accepted)
 	{
-		// The burst count grows by the shots fired this tick. The muzzle advances only once.
+		// The burst counts accepted shots even on battery failure. The muzzle advances only once.
 		if (extra_shot_count)
 			barrel->shots_due -= (real)extra_shot_count;
 		barrel->burst_shot_count += (short)(extra_shot_count + 1);
@@ -4439,7 +4439,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 		real inherited_speed = 0.0f;
 		real spread = 0.0f;
 		real actor_speed = 0.0f;
-		bool player_controlled = false;
+		bool original_unit_has_player = false;
 		// A cycling barrel uses just one marker on this shot.
 		bool selected = true;
 		if (marker_count > 1 && TEST_FIELD_BIT(barrel_tag->cycles_markers))
@@ -4470,9 +4470,9 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 				long active_index = unit_index;
 				bool use_aim = true;
 				if (player_index != NONE)
-					player_controlled = true;
+					original_unit_has_player = true;
 				// Follow the gunner chain to get the last gunner's player, actor and aim target.
-				// With a gunner, the call to unit_get_aim_origin below turns off use_aim.
+				// With a gunner, use_aim is cleared before the call to unit_get_aim_origin.
 				// The original unit still decides whether the shot may start outside a level cluster.
 				s_unit_record *holder = unit;
 				long const *gunner_index = &unit->gunner_index;
@@ -4627,7 +4627,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 				object_placement_set_defaults(&creation, projectile_definition_index, projectile_owner_index, &owner);
 				creation.position = origin;
 				creation.forward = direction;
-				if (player_controlled)
+				if (original_unit_has_player)
 					creation.flags |= k_placement_allow_no_cluster;
 				// The interval counts the projectiles between tracers.
 				if (BARREL_FIELD(real, barrel, firing_level) == 0.0f ||

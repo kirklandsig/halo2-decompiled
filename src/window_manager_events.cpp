@@ -226,7 +226,7 @@ void window_manager_online_menu_open(long controller_index)
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters,
+	screen_parameters_initialize(&parameters,
 		k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << controller_index, _window_channel_online_menu,
 		k_window_channel_shared_window, (long)online_y_menu_open);
 	parameters.load(&parameters);
@@ -251,26 +251,26 @@ void window_manager_handle_main_menu_event(s_widget_event const *event)
 	}
 }
 
-/* Opens a screen for these controllers in the shared window for submenus. */
+/* Opens a shared submenu for these controllers and returns the screen loader's result. */
 // @retail 0x149ef3
 c_ui_screen *window_manager_open_submenu_screen(word user_flags, long load)
 {
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_submenu,
+	screen_parameters_initialize(&parameters, 0, 0, user_flags, _window_channel_submenu,
 		k_window_channel_shared_window, load);
 	return parameters.load(&parameters);
 }
 
-/* Opens a screen for these controllers in the shared window for menus. */
+/* Opens a shared menu for these controllers and returns the screen loader's result. */
 // @retail 0x149f1e
 c_ui_screen *window_manager_open_menu_screen(short user_flags, long load)
 {
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_menu,
+	screen_parameters_initialize(&parameters, 0, 0, user_flags, _window_channel_menu,
 		k_window_channel_shared_window, load);
 	return parameters.load(&parameters);
 }
@@ -447,6 +447,7 @@ void window_manager_update_team_task(void)
 
 				if (controller_index >= 0 && controller_index < k_player_slot_count)
 				{
+					// The manager stores both Xbox Live records as arrays of words.
 					online_team_get_details(g_window_manager.team_task, &teams[0],
 						(XONLINE_TEAM *)&g_window_manager.team_details);
 					g_window_manager.team_members_task = online_team_members_enumerate(controller_index, &teams[0]);
@@ -483,10 +484,10 @@ void window_manager_update_team_members_task(void)
 			switch (g_window_manager.target_player.type)
 			{
 			case _target_player_user:
-				xuid = (XUID const *)&g_window_manager.target_player.xuid;
+				xuid = &g_window_manager.target_player.xuid;
 				break;
 			case _target_player_friend:
-				xuid = (XUID const *)&g_window_manager.target_player.xuid;
+				xuid = &g_window_manager.target_player.xuid;
 				break;
 			}
 			count = k_clan_maximum_members;
@@ -604,7 +605,7 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 					{
 						s_screen_parameters parameters;
 						parameters.unused0c = 0;
-						screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index,
+						screen_parameters_initialize(&parameters, 0, 0, 1 << controller_index,
 							_window_channel_menu, own_window, (long)mp_pause_game_open);
 						parameters.load(&parameters);
 					}

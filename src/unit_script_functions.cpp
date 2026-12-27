@@ -307,7 +307,8 @@ bool unit_is_spawning_squad(long unit_index)
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 		if (!TEST_FIELD_BIT(unit->body_depleted))
-			result = (UNIT_ACTIONS_GET(unit)->active[1] & k_unit_request_squad_spawn_flag) != 0;
+			result = (UNIT_ACTIONS_GET(unit)->active[_unit_request_squad_spawn >> k_unit_request_word_shift] &
+				k_unit_request_squad_spawn_flag) != 0;
 	}
 	return result;
 }

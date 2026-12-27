@@ -363,7 +363,7 @@ real g_camera_maximum_field_of_view = g_camera_first_person_fov_limit;
 
 // Builds the first person camera command from the local player's view angles and zoom.
 // camera_modes_update passes the address of s_camera_mode_state::state as previous_fov.
-// Its first word, first_person.previous_field_of_view, holds the last field of view in radians
+// Its first 32 bits, first_person.previous_field_of_view, hold the last field of view in radians
 // so changes can blend separately.
 // @retail 0x23c110
 void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_observer_command *command)
@@ -523,10 +523,10 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 		real total_pitch = follow->pitch + angles.pitch;
 		real pitch = total_pitch < -k_camera_pitch_limit ? -k_camera_pitch_limit :
 			total_pitch > k_camera_pitch_limit ? k_camera_pitch_limit : total_pitch;
-		real time = camera_track_find_pitch_time((s_unit_definition_camera *)target.camera, pitch, alternate);
+		real time = camera_track_find_pitch_time(target.camera, pitch, alternate);
 		vector3f track_direction;
 		point3f offset;
-		camera_track_sample((s_unit_definition_camera *)target.camera, time, &offset, &track_direction, alternate);
+		camera_track_sample(target.camera, time, &offset, &track_direction, alternate);
 
 		// The observer turns the offset by yaw, then steps back along forward by distance.
 		// Adding that step here recovers the track position at scale 1. Positive offset.j is right.
@@ -537,9 +537,9 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 		real sine = (real)sin(pitch);
 		real distance = (real)sqrt(offset.x * offset.x + offset.y * offset.y + offset.z * offset.z);
 		command->distance = distance;
-		command->offset.i = (cosine * distance + offset.x) * follow->scale;
-		command->offset.j = -follow->scale * offset.y;
-		command->offset.k = (sine * distance + offset.z) * follow->scale;
+		command->offset.i = (cosine * distance + offset.x) * follow->camera_offset_scale;
+		command->offset.j = -follow->camera_offset_scale * offset.y;
+		command->offset.k = (sine * distance + offset.z) * follow->camera_offset_scale;
 		object_root_read_velocities(target.unit_index, &command->velocity, 0);
 		command->flags |= k_camera_command_sets_view_flag;
 		vector3f_get_up_for_forward(forward, &command->up);

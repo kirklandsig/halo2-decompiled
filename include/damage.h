@@ -62,6 +62,7 @@ enum e_damage_reporting_kind
 	_damage_sniper_medal_first = 0xd,
 	_damage_sniper_medal_second = 0xe,
 	_damage_melee_battery_drain = 0x14,  /* A kill can drain the attacking weapon's battery. */
+	_damage_nonsticky_grenade = 0x15,
 	_damage_sticky = 0x16,
 	_damage_melee_17 = 0x17,
 	_damage_melee_18 = 0x18,
