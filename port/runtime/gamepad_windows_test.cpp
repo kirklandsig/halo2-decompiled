@@ -220,14 +220,20 @@ static int trigger_place(long place)
 	return place > 30 ? (int)place : 0;
 }
 
+/* Compare the game's four stick values against an exact expectation. */
+static bool stick_values_are(short left_x, short left_y, short right_x, short right_y)
+{
+	return g_state.Gamepad.sThumbLX == left_x && g_state.Gamepad.sThumbLY == left_y && g_state.Gamepad.sThumbRX == right_x &&
+		g_state.Gamepad.sThumbRY == right_y;
+}
+
 /* whether the game reads the sticks at these places of the pad, with the reach that input.c gives a real one */
 static bool sticks_are(int lx, int ly, int rx, int ry)
 {
 	short left_x = (short)lx, left_y = (short)ly, right_x = (short)rx, right_y = (short)ry;
 	port_stick_reach(&left_x, &left_y);
 	port_stick_reach(&right_x, &right_y);
-	return g_state.Gamepad.sThumbLX == left_x && g_state.Gamepad.sThumbLY == left_y && g_state.Gamepad.sThumbRX == right_x &&
-		g_state.Gamepad.sThumbRY == right_y;
+	return stick_values_are(left_x, left_y, right_x, right_y);
 }
 
 /* which parts of its list of devices the stand-in shows (FAKE_LIST_...) */
@@ -635,6 +641,7 @@ static void check_buttons()
 /* triggers (past 30, input.c) and sticks go as they are (up and right positive) */
 static void check_sticks_and_triggers()
 {
+	/* Keep one fixed expectation independent of the reach calculation used in the sweep below. */
 	g_fake[1].left_trigger = 31;
 	g_fake[1].right_trigger = 254;
 	g_fake[1].left_x = -32768;
@@ -643,8 +650,7 @@ static void check_sticks_and_triggers()
 	g_fake[1].right_y = -4321;
 	TEST_CHECK("XInputGetState", "triggers past their rest and sticks as the library gives them",
 		sample_and_read(g_first) && g_state.Gamepad.bAnalogButtons[6] == 31 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
-		g_state.Gamepad.sThumbLX == -32768 && g_state.Gamepad.sThumbLY == 32767 &&
-		g_state.Gamepad.sThumbRX == 1234 && g_state.Gamepad.sThumbRY == -4321);
+		stick_values_are(-32768, 32767, 1234, -4321));
 	/* and so at every place past a trigger's rest, but for the sticks' reach near their edge */
 	bool every = true;
 	for (long value = -32768; value <= 32767 && every; value++)

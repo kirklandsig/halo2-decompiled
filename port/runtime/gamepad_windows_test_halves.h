@@ -24,12 +24,13 @@ static void half_in(int half, int sits)
 /* each key of a whole pad, pressed on the half that has it */
 static bool halves_buttons(HANDLE pad, int left, int right)
 {
+	enum { LEFT_HALF_KEYS = 0xff2900, RIGHT_HALF_KEYS = 0x0016ff };
 	bool good = true;
 	for (int i = 0; i < SWITCH_KEYS; i++)
 	{
 		const unsigned key = switch_game_keys[i].key;
-		switch_keys(left, key & 0xff2900);
-		switch_keys(right, key & 0x0016ff);
+		switch_keys(left, key & LEFT_HALF_KEYS);
+		switch_keys(right, key & RIGHT_HALF_KEYS);
 		if (read_state(pad) && buttons_are(switch_game_keys[i].digital, switch_game_keys[i].analog, 0xff))
 			continue;
 		printf("NOTE wrong for the keys %06x: digital %04x\n", key, g_state.Gamepad.wButtons);
@@ -130,7 +131,8 @@ static void check_halves_change(HANDLE pad)
 	static XINPUT_FEEDBACK feedback;
 	rumble(pad, 0x8000, 0x4000, &feedback);
 	TEST_CHECK("XInputSetState", "the motors: both halves are sent both speeds, and each has the motor of its side",
-		switch_motors_reach(FAKE_HALF_LEFT, 69, 37) && switch_motors_reach(FAKE_HALF_RIGHT, 69, 37));
+		switch_motors_reach(FAKE_HALF_LEFT, STEP_AT_0x8000, STEP_AT_0x4000) &&
+		switch_motors_reach(FAKE_HALF_RIGHT, STEP_AT_0x8000, STEP_AT_0x4000));
 	switch_pad_out(FAKE_HALF_RIGHT);
 	TEST_CHECK("XGetDeviceChanges", "one half goes: the game sees its gamepad go", changes_are(0, 1));
 	TEST_CHECK("XInputSetState", "and the other one's motor stops", switch_motors_reach(FAKE_HALF_LEFT, 0, 0));
@@ -166,7 +168,8 @@ static void check_more_pairs()
 
 	rumble(second, 0x2000, 0x1000, &feedback);
 	TEST_CHECK("XInputSetState", "with its own motors",
-		switch_motors_reach(FAKE_HALF_LEFT_2, 18, 12) && switch_motors_reach(FAKE_HALF_RIGHT, 18, 12) &&
+		switch_motors_reach(FAKE_HALF_LEFT_2, STEP_AT_0x2000, STEP_AT_0x1000) &&
+		switch_motors_reach(FAKE_HALF_RIGHT, STEP_AT_0x2000, STEP_AT_0x1000) &&
 		switch_motors_reach(FAKE_HALF_LEFT, 0, 0) && switch_motors_reach(FAKE_HALF_RIGHT_2, 0, 0));
 	port_gamepad_stop_rumble();
 	bool right = true;
@@ -190,7 +193,7 @@ static void check_silent_halves()
 	if (pad)
 		rumble(pad, 0x8000, 0x8000, &feedback);
 	switch_keys(FAKE_HALF_RIGHT_2, 0x000004);
-	switch_motors_reach(FAKE_HALF_RIGHT_2, 69, 69);
+	switch_motors_reach(FAKE_HALF_RIGHT_2, STEP_AT_0x8000, STEP_AT_0x8000);
 	far.quiet = 1;
 	TEST_CHECK("XGetDeviceChanges", "a half out of reach: the game sees its gamepad go", changes_are(0, 1));
 	const long writes = far.writes;
@@ -293,7 +296,7 @@ static int run_halves_grip(const char *, void *library)
 	TEST_CHECK("WriteFile", "a half in the grip is greeted and asked which one it is", waits && half_was_asked(FAKE_GRIP_SIDE_2, 5) &&
 		g_switch_pads[FAKE_GRIP_SIDE_2].greeted == 2 && g_switch_pads[FAKE_GRIP_SIDE_2].stays == 1);
 	TEST_CHECK("WriteFile", "the empty side is greeted on", empty.writes >= 4 && empty.asked == 0 && empty.wrong == 0);
-	empty.reject = 0x02;
+	empty.reject = FAKE_DEVICE_INFO;
 	empty.sits = 2;
 	empty.mute = 0;
 	TEST_CHECK("XGetDeviceChanges", "a refused question about the half is asked again and the two play",

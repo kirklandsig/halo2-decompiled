@@ -54,7 +54,8 @@
 
 #ifdef _WIN32
 
-#include "host_windows.h"
+#include "host_windows_calls.h"
+#include "monotonic.h"
 
 #include "runtime.h"
 #include "gamepad_windows.h"
@@ -70,6 +71,9 @@
 #define PORT_REPORT_SHARED_LEAST 12  /* so many shared presses in a row, */
 #define PORT_REPORT_PUSHED_LEAST 4   /* and so many of them with a stick pushed: the same pad */
 #define PORT_REPORT_PUSHED 12000     /* pushed: past the quarter by which the two may differ */
+#define PORT_HID_GENERIC_DESKTOP 1  /* usage page for axes and the direction pad */
+#define PORT_HID_BUTTON 9           /* usage page for numbered buttons */
+#define PORT_SHARE_READ_WRITE 3ul   /* other programs may read and write the pad */
 #define PORT_REPORT_LATER 0x40000000ul /* opened so that a write does not wait, */
 #define PORT_REPORT_PENDING 997      /* the system's error for a write that goes on, */
 #define PORT_REPORT_GOES_ON 0x103ul  /* and what its record has until the end; then 0, or why not */
@@ -87,14 +91,14 @@ typedef unsigned short port_report_sizes[32];
 static struct
 {
 	int asked, ready;
-	unsigned char (__stdcall *describe)(void *file, void **told);
-	unsigned char (__stdcall *forget)(void *told);
-	long (__stdcall *sizes)(void *told, unsigned short *sizes);
+	unsigned char (__stdcall *describe)(void *file, void **preparsed_data);
+	unsigned char (__stdcall *forget)(void *preparsed_data);
+	long (__stdcall *sizes)(void *preparsed_data, unsigned short *sizes);
 	/* KIND 0: an input report; GROUP 0: the whole report */
 	long (__stdcall *value)(int kind, unsigned short page, unsigned short group, unsigned short use, unsigned long *value,
-		void *told, const char *report, unsigned long length);
+		void *preparsed_data, const char *report, unsigned long length);
 	long (__stdcall *buttons)(int kind, unsigned short page, unsigned short group, unsigned short *pressed,
-		unsigned long *count, void *told, const char *report, unsigned long length);
+		unsigned long *count, void *preparsed_data, const char *report, unsigned long length);
 	void *(__stdcall *open)(const unsigned short *path, unsigned long access, unsigned long share, void *security,
 		unsigned long disposition, unsigned long flags, void *template_file);
 	int (__stdcall *read)(void *file, void *data, unsigned long size, unsigned long *got, void *overlapped);
@@ -155,24 +159,19 @@ static const struct port_report_kind *port_report_kind_of(unsigned long model)
 	}
 }
 
-static long long port_report_milliseconds(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
-}
-
 /* ---- what the kinds' files call ---- */
 
 int port_report_value(const struct port_report_pad *pad, const void *report, unsigned short use, unsigned long *value)
 {
 	*value = 0;
-	return port_report_calls.value(0, 1, 0, use, value, pad->told, report, pad->length) == PORT_REPORT_FINE;
+	return port_report_calls.value(0, PORT_HID_GENERIC_DESKTOP, 0, use, value, pad->preparsed_data,
+		report, pad->length) == PORT_REPORT_FINE;
 }
 
 int port_report_buttons(const struct port_report_pad *pad, const void *report, unsigned short *pressed, unsigned long *count)
 {
-	return port_report_calls.buttons(0, 9, 0, pressed, count, pad->told, report, pad->length) == PORT_REPORT_FINE;
+	return port_report_calls.buttons(0, PORT_HID_BUTTON, 0, pressed, count, pad->preparsed_data,
+		report, pad->length) == PORT_REPORT_FINE;
 }
 
 void port_report_places(const struct port_report_pad *pad, unsigned places, unsigned direction, struct port_report_state *state)
@@ -241,7 +240,7 @@ static void port_report_count_shared(struct port_report_pad *pad)
    it has shown itself to be this one */
 static int port_report_compare(struct port_report_pad *pad, const struct port_report_state *state)
 {
-	const long long now = port_report_milliseconds();
+	const long long now = port_monotonic_ms();
 	long long when = 0;
 	unsigned theirs = 0;
 	const unsigned down = port_report_down(state);
@@ -349,7 +348,7 @@ static void port_report_leaves(struct port_report_pad *pad)
 		return;
 	port_gamepad_disconnect(pad->port);
 	pad->port = -1;
-	pad->gone = port_report_milliseconds();
+	pad->gone = port_monotonic_ms();
 }
 
 /* ---- a gamepad in two halves ----
@@ -521,17 +520,22 @@ static int port_report_is_silent(struct port_report_pad *pad, long long now)
 
 /* ---- what a pad is sent ---- */
 
+/* Open an existing pad for shared access. Each byte of its name gives one wide character. */
+static void *port_report_open_file(const char *name, unsigned long access, unsigned long flags)
+{
+	unsigned short path[PORT_HOST_PAD_NAME];
+	int i;
+	for (i = 0; i < PORT_HOST_PAD_NAME - 1 && name[i]; i++)
+		path[i] = (unsigned char)name[i];
+	path[i] = 0;
+	return port_report_calls.open(path, access, PORT_SHARE_READ_WRITE, NULL, PORT_OPEN_EXISTING, flags, NULL);
+}
+
 /* opens the pad a second time, for writing; the sending lock held */
 static void port_report_open_out(struct port_report_pad *pad)
 {
-	unsigned short path[PORT_HOST_PAD_NAME];
-	void *file;
-	int i;
-	for (i = 0; i < PORT_HOST_PAD_NAME - 1 && pad->name[i]; i++)
-		path[i] = (unsigned char)pad->name[i];
-	path[i] = 0;
-	file = port_report_calls.write ? port_report_calls.open(path, 0x40000000ul, 3, NULL, 3, PORT_REPORT_LATER, NULL) : NULL;
-	pad->out = file == (void *)-1 ? NULL : file;
+	void *file = port_report_calls.write ? port_report_open_file(pad->name, PORT_ACCESS_WRITE, PORT_REPORT_LATER) : NULL;
+	pad->out = file == PORT_INVALID_HANDLE ? NULL : file;
 	if (pad->out)
 		return;
 	__atomic_store_n(&pad->refused, PORT_REPORT_REFUSED_MOST, __ATOMIC_RELAXED);
@@ -539,7 +543,9 @@ static void port_report_open_out(struct port_report_pad *pad)
 		"keeps them; it does not rumble\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
 }
 
-/* the report for two speeds, or the one that leaves the pad (SPEEDS -1), in
+#define PORT_REPORT_LEAVE (-1)
+
+/* the report for two speeds, or the one that leaves the pad (PORT_REPORT_LEAVE), in
    the pad's record: its bytes, or 0 */
 static unsigned long port_report_make(struct port_report_pad *pad, int speeds)
 {
@@ -547,7 +553,9 @@ static unsigned long port_report_make(struct port_report_pad *pad, int speeds)
 		return 0;
 	/* (the system wants the longest report's length, whichever it is) */
 	memset(pad->report, 0, pad->out_length);
-	return speeds >= 0 ? pad->kind->motors(pad, (unsigned)speeds, pad->report) : pad->kind->leave ? pad->kind->leave(pad, pad->report) : 0;
+	if (speeds >= 0)
+		return pad->kind->motors(pad, (unsigned)speeds, pad->report);
+	return pad->kind->leave ? pad->kind->leave(pad, pad->report) : 0;
 }
 
 /* gives the pad the report in its record: 1 when it took it or has it to
@@ -559,7 +567,7 @@ static int port_report_send(struct port_report_pad *pad, unsigned long length)
 	if (port_report_calls.write(pad->out, pad->report, length, &put, (void *)pad->progress))
 		return 1;
 	pad->waits = port_host_last_error() == PORT_REPORT_PENDING;
-	pad->waits_since = port_report_milliseconds();
+	pad->waits_since = port_monotonic_ms();
 	return pad->waits;
 }
 
@@ -584,29 +592,36 @@ static int port_report_busy(struct port_report_pad *pad, int *taken)
 static int port_report_busy_for(struct port_report_pad *pad, int milliseconds)
 {
 	const struct timespec step = {0, 1000000L};
-	const long long until = port_report_milliseconds() + milliseconds;
+	const long long until = port_monotonic_ms() + milliseconds;
 	int taken;
-	while (port_report_busy(pad, &taken) && port_report_milliseconds() < until)
+	while (port_report_busy(pad, &taken) && port_monotonic_ms() < until)
 		nanosleep(&step, NULL);
 	return pad->waits;
+}
+
+/* Send a fresh report at shutdown and return 1 if the write is still pending after the wait. */
+static int port_report_send_final(struct port_report_pad *pad, int speeds)
+{
+	unsigned long length = port_report_make(pad, speeds);
+	if (length)
+		port_report_send(pad, length);
+	return port_report_busy_for(pad, PORT_REPORT_LAST_MS);
 }
 
 /* a pad's motors off and the pad left as it was found, for the program's end */
 static void port_report_pad_off(struct port_report_pad *pad)
 {
-	unsigned long length;
 	int i;
 	if (!__atomic_load_n(&pad->out, __ATOMIC_ACQUIRE) || port_report_busy_for(pad, PORT_REPORT_LAST_MS))
 		return;
-	/* (made anew each time, since a kind may number its reports) */
-	for (i = __atomic_load_n(&pad->sent, __ATOMIC_RELAXED) || pad->stops ? 0 : pad->kind->stops + 1; i <= pad->kind->stops + 1; i++)
+	if (__atomic_load_n(&pad->sent, __ATOMIC_RELAXED) || pad->stops)
 	{
-		length = port_report_make(pad, i <= pad->kind->stops ? 0 : -1);
-		if (length)
-			port_report_send(pad, length);
-		if (port_report_busy_for(pad, PORT_REPORT_LAST_MS))
-			return;
+		/* Build each stop anew because some pads number their reports. */
+		for (i = 0; i <= pad->kind->stops; i++)
+			if (port_report_send_final(pad, 0))
+				return;
 	}
+	port_report_send_final(pad, PORT_REPORT_LEAVE);
 }
 
 /* the pad has not taken a report for its motors; after so many it is asked no
@@ -727,7 +742,7 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 
 void port_report_pads_send(void)
 {
-	const long long now = port_report_milliseconds();
+	const long long now = port_monotonic_ms();
 	int i;
 	pthread_mutex_lock(&port_report_send_lock);
 	for (i = 0; i < PORT_REPORT_PADS; i++)
@@ -738,11 +753,11 @@ void port_report_pads_send(void)
 void port_report_pads_off(void)
 {
 	const struct timespec step = {0, 1000000L};
-	const long long until = port_report_milliseconds() + PORT_REPORT_LAST_MS;
+	const long long until = port_monotonic_ms() + PORT_REPORT_LAST_MS;
 	int i, held;
 	/* (the sender is let finish, but the thread that crashed may be the one
 	   that has the lock) */
-	while (!(held = pthread_mutex_trylock(&port_report_send_lock) == 0) && port_report_milliseconds() < until)
+	while (!(held = pthread_mutex_trylock(&port_report_send_lock) == 0) && port_monotonic_ms() < until)
 		nanosleep(&step, NULL);
 	for (i = 0; i < PORT_REPORT_PADS; i++)
 	{
@@ -775,7 +790,7 @@ static void port_report_close(struct port_report_pad *pad)
 	pad->stops = 0;
 	pthread_mutex_unlock(&port_report_send_lock);
 	port_report_calls.close(pad->file);
-	port_report_calls.forget(pad->told);
+	port_report_calls.forget(pad->preparsed_data);
 	pthread_mutex_lock(&port_report_turn_lock);
 	port_report_out(pad, 1);
 	pthread_mutex_unlock(&port_report_turn_lock);
@@ -786,7 +801,7 @@ static void port_report_close(struct port_report_pad *pad)
 static void port_report_heard(struct port_report_pad *pad, unsigned char number)
 {
 	if (number == pad->kind->steady[0] || number == pad->kind->steady[1])
-		pad->heard = (unsigned)port_report_milliseconds() | 1;
+		pad->heard = (unsigned)port_monotonic_ms() | 1;
 	else if (number == pad->kind->short_report && pad->heard)
 	{
 		/* A power cycle can finish before the timeout. Short
@@ -846,23 +861,18 @@ static void *port_report_thread(void *argument)
    or -1 for a failure after opening */
 static int port_report_open(struct port_report_pad *pad)
 {
-	unsigned short path[PORT_HOST_PAD_NAME];
 	port_report_sizes sizes;
 	pthread_t thread;
 	pthread_attr_t attributes;
-	int i, started = 0;
-	for (i = 0; i < PORT_HOST_PAD_NAME - 1 && pad->name[i]; i++)
-		path[i] = (unsigned char)pad->name[i];
-	path[i] = 0;
-	/* to read, shared with every other program that has it open; it must be there */
-	pad->file = port_report_calls.open(path, 0x80000000ul, 3, NULL, 3, 0, NULL);
-	if (pad->file == (void *)-1 || !pad->file)
+	int started = 0;
+	pad->file = port_report_open_file(pad->name, PORT_ACCESS_READ, 0);
+	if (pad->file == PORT_INVALID_HANDLE || !pad->file)
 		return 0;
-	pad->told = NULL;
-	if (port_report_calls.describe(pad->file, &pad->told) && pad->told)
+	pad->preparsed_data = NULL;
+	if (port_report_calls.describe(pad->file, &pad->preparsed_data) && pad->preparsed_data)
 	{
 		memset(sizes, 0, sizeof(sizes));
-		if (port_report_calls.sizes(pad->told, sizes) == PORT_REPORT_FINE && sizes[2] && sizes[2] <= PORT_REPORT_MOST)
+		if (port_report_calls.sizes(pad->preparsed_data, sizes) == PORT_REPORT_FINE && sizes[2] && sizes[2] <= PORT_REPORT_MOST)
 		{
 			pad->length = sizes[2];
 			pad->out_length = sizes[3];
@@ -879,7 +889,7 @@ static int port_report_open(struct port_report_pad *pad)
 			}
 		}
 		if (!started)
-			port_report_calls.forget(pad->told);
+			port_report_calls.forget(pad->preparsed_data);
 	}
 	if (!started)
 		port_report_calls.close(pad->file);

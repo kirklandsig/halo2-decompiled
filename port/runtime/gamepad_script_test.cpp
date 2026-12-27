@@ -90,12 +90,12 @@ enum { WINDOW_SHARED = 0x194, WINDOW_FRONT = 0x404 }; /* menu_windows[4], where 
    of ROWS records, or on the screen itself if ROW is zero. A screen
    number of zero clears the window. The transition flag used here marks
    the screen as closing. The script waits during either transition. */
-static void show(unsigned window, s_test_widget *screen, unsigned number, bool opening, unsigned row, unsigned rows)
+static void show(unsigned window, s_test_widget *screen, unsigned number, bool closing, unsigned row, unsigned rows)
 {
 	*(unsigned *)(g_windows + window + PORT_GAME_WINDOW_SCREEN) = number ? (unsigned)screen : 0;
 	*(unsigned *)(g_windows + window + PORT_GAME_WINDOW_FOCUS) = !number ? 0 : row ? (unsigned)&g_item : (unsigned)screen;
 	screen->put(PORT_GAME_SCREEN_ID, number);
-	screen->put(PORT_GAME_WIDGET_MOVES & ~3u, opening ? 2u << 16 : 0);
+	screen->put(PORT_GAME_WIDGET_MOVES & ~3u, closing ? 2u << 16 : 0);
 	g_list.put(PORT_GAME_WIDGET_PARENT, (unsigned)screen);
 	g_list.put(PORT_GAME_LIST_ROWS, (unsigned)&g_pool);
 	g_item.put(PORT_GAME_WIDGET_PARENT, (unsigned)&g_list);
@@ -132,25 +132,27 @@ static void join(char *path, const char *folder, const char *name)
 	test_copy(path + test_length(path), name);
 }
 
-static bool write_file(const char *path, const char *text)
+/* Return true if the whole text was written in one call. */
+static bool write_with_flags(const char *path, const char *text, int flags)
 {
-	int fd = open(path, HOST_O_WRONLY | HOST_O_CREAT | HOST_O_TRUNC, 0644);
+	int fd = open(path, HOST_O_WRONLY | flags, 0644);
 	if (fd < 0)
 		return false;
-	bool ok = write(fd, text, (unsigned int)test_length(text)) == (int)test_length(text);
+	const unsigned int length = (unsigned int)test_length(text);
+	bool ok = write(fd, text, length) == (int)length;
 	close(fd);
 	return ok;
+}
+
+static bool write_file(const char *path, const char *text)
+{
+	return write_with_flags(path, text, HOST_O_CREAT | HOST_O_TRUNC);
 }
 
 /* text added at the end of a file (a followed script) */
 static bool append_file(const char *path, const char *text)
 {
-	int fd = open(path, HOST_O_WRONLY | HOST_O_APPEND, 0644);
-	if (fd < 0)
-		return false;
-	bool ok = write(fd, text, (unsigned int)test_length(text)) == (int)test_length(text);
-	close(fd);
-	return ok;
+	return write_with_flags(path, text, HOST_O_APPEND);
 }
 
 /* the analog buttons, and the bits of the others */
@@ -384,10 +386,11 @@ static void test_steps(HANDLE pad)
 	wait_until(1.8);
 	TEST_CHECK("XInputGetState", "the press ends after its hold time", digital_down(pad, UP));
 	wait_until(2.2);
-	TEST_CHECK("XInputGetState", "+0.8 after the press: the left stick half right and fully down", read_state(pad) && state_is(0x01, -1, 0, 16384, -32767, 0, 0));
+	TEST_CHECK("XInputGetState", "+0.8 after the press: the left stick half right and fully down",
+		read_state(pad) && state_is(UP, -1, 0, 16384, -32767, 0, 0));
 	wait_until(2.6);
 	TEST_CHECK("XInputGetState", "the right stick left and up, the left trigger half down (128)",
-		read_state(pad) && state_is(0x01, 6, 128, 16384, -32767, -32767, 32767));
+		read_state(pad) && state_is(UP, LEFT_TRIGGER, 128, 16384, -32767, -32767, 32767));
 	wait_until(3.0);
 	TEST_CHECK("XInputGetState", "release: every button up, the sticks centred", nothing_down(pad));
 }
@@ -708,7 +711,7 @@ static void test_from_now(HANDLE pad)
 		"still to come", analog_down(pad, WHITE));
 	wait_until(added + 0.65);
 	TEST_CHECK("XInputGetState", "the first lot at its own time (the pad left 0x04), the second still held",
-		read_state(pad) && state_is(0x04, 5, 255, 0, 0, 0, 0));
+		read_state(pad) && state_is(LEFT, WHITE, 255, 0, 0, 0, 0));
 	wait_until(added + 1.05);
 	TEST_CHECK("XInputGetState", "the second's hold over, the first's not", digital_down(pad, LEFT));
 	wait_until(added + 1.45);

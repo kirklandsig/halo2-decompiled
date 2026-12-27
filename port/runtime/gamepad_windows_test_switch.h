@@ -86,6 +86,9 @@ static void switch_keys(int pad, unsigned keys)
 		Sleep(5);
 }
 
+/* Expected motor steps for the game's 16-bit speeds, on whole pads and halves. */
+enum { STEP_AT_0x1000 = 12, STEP_AT_0x2000 = 18, STEP_AT_0x4000 = 37, STEP_AT_0x8000 = 69 };
+
 static bool switch_motors_reach(int pad, long left, long right)
 {
 	DWORD start = GetTickCount();
@@ -227,15 +230,18 @@ static void check_switch_motors(HANDLE pad)
 	Sleep(300);
 	TEST_CHECK("XInputSetState", "it is sent nothing for its motors before the game asks for a rumble", one.motor_reports == 0 && one.asked == 4);
 	rumble(pad, 0xffff, 0x4000, &feedback);
-	TEST_CHECK("XInputSetState", "a rumble: the left motor at the left speed and the right one at the right", switch_motors_reach(0, 100, 37) &&
-		one.wrong == 0);
+	TEST_CHECK("XInputSetState", "a rumble: the left motor at the left speed and the right one at the right",
+		switch_motors_reach(0, 100, STEP_AT_0x4000) && one.wrong == 0);
 	const long before = one.motor_reports;
 	DWORD start = GetTickCount();
 	switch_count_reaches(one.motor_reports, before + 20);
 	const long times = one.motor_reports - before, most = (long)(GetTickCount() - start) / 50 + 1;
 	printf("NOTE a held speed was sent %ld times in %lu ms\n", times, GetTickCount() - start);
 	TEST_CHECK("XInputSetState", "held, it is sent again and again, 20 times a second at most", times >= 20 && times <= most);
-	static const struct { WORD speed; long step; } steps[] = {{0x0100, 1}, {0x1000, 12}, {0x2000, 18}, {0x8000, 69}, {0xc000, 87}, {0x00ff, 0}};
+	static const struct { WORD speed; long step; } steps[] = {
+		{0x0100, 1}, {0x1000, STEP_AT_0x1000}, {0x2000, STEP_AT_0x2000},
+		{0x8000, STEP_AT_0x8000}, {0xc000, 87}, {0x00ff, 0}
+	};
 	bool good = true;
 	for (unsigned i = 0; i < sizeof(steps) / sizeof(steps[0]); i++)
 	{
@@ -280,8 +286,8 @@ static void check_switch_wireless()
 	TEST_CHECK("XInputGetState", "its keys", switch_buttons(pad, 1, false));
 	TEST_CHECK("XInputGetState", "its left stick by the maker's measures and its right one by the player's", switch_sticks(pad, 1, ends));
 	rumble(pad, 0x2000, 0x1000, &feedback);
-	TEST_CHECK("XInputSetState", "its motors run, and the other pad's do not", switch_motors_reach(1, 18, 12) && two.wrong == 0 &&
-		one.left_step == 0 && one.right_step == 0);
+	TEST_CHECK("XInputSetState", "its motors run, and the other pad's do not",
+		switch_motors_reach(1, STEP_AT_0x2000, STEP_AT_0x1000) && two.wrong == 0 && one.left_step == 0 && one.right_step == 0);
 	/* switched off while they run, and on again */
 	XInputClose(pad);
 	switch_pad_out(1);
@@ -396,7 +402,8 @@ static void check_motors_run_without_replies(HANDLE pad)
 	static XINPUT_FEEDBACK feedback;
 	fake_switch_pad &two = g_switch_pads[1];
 	rumble(pad, 0x8000, 0x4000, &feedback);
-	TEST_CHECK("XInputSetState", "and its motors run all the same", switch_motors_reach(1, 69, 37) && two.wrong == 0);
+	TEST_CHECK("XInputSetState", "and its motors run all the same",
+		switch_motors_reach(1, STEP_AT_0x8000, STEP_AT_0x4000) && two.wrong == 0);
 	rumble(pad, 0, 0, &feedback);
 	switch_motors_reach(1, 0, 0);
 }
@@ -551,13 +558,16 @@ static volatile long g_switch_over;
 
 static void switch_end_checks()
 {
+	/* Shutdown sends a stop and five repeats. A regular stop may already be on its way. */
+	enum { SWITCH_STOP_REPORTS = 1 + 5 };
 	for (int i = 0; i < 2; i++)
 		printf("NOTE pad %d: %ld reports, %ld wrong, %s, sent back to short reports %ld times\n", i, g_switch_pads[i].writes, g_switch_pads[i].wrong,
 			g_switch_pads[i].full ? "full" : "short", g_switch_pads[i].shortened);
 	const char *const call = g_switch_crash ? "port_windows_gamepads_motors_off" : "port_gamepad_stop_rumble";
 	TEST_CHECK(call, g_switch_crash ? "the crash report stops a Switch pad's motors before the program ends" :
 		"the program's end stops a Switch pad's motors", g_switch_pads[0].left_step == 0 && g_switch_pads[0].right_step == 0 &&
-		g_switch_pads[1].left_step == 0 && g_switch_pads[1].right_step == 0);
+		g_switch_pads[1].left_step == 0 && g_switch_pads[1].right_step == 0 &&
+		g_switch_pads[0].stop_reports >= SWITCH_STOP_REPORTS && g_switch_pads[1].stop_reports >= SWITCH_STOP_REPORTS);
 	TEST_CHECK(call, "one without a cable is told to go back to its short reports, and nothing of what they were sent was wrong",
 		g_switch_pads[1].shortened == 1 && !g_switch_pads[1].full && g_switch_pads[0].full && g_switch_pads[0].wrong == 0 && g_switch_pads[1].wrong == 0);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
@@ -602,7 +612,8 @@ static int run_switch_end(const char *mode, void *library)
 		rumble(pads[0], 0x8000, 0x8000, &first);
 		rumble(pads[1], 0x8000, 0x8000, &second);
 	}
-	TEST_CHECK("XInputSetState", "both pads' motors run", pads[0] && pads[1] && switch_motors_reach(0, 69, 69) && switch_motors_reach(1, 69, 69));
+	TEST_CHECK("XInputSetState", "both pads' motors run", pads[0] && pads[1] &&
+		switch_motors_reach(0, STEP_AT_0x8000, STEP_AT_0x8000) && switch_motors_reach(1, STEP_AT_0x8000, STEP_AT_0x8000));
 	if (!g_switch_crash)
 		return 0;
 	*heard = switch_heard;

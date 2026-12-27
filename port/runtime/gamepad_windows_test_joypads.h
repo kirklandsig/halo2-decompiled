@@ -10,6 +10,9 @@
 
 static fake_joypad *g_joypads;
 
+/* Windows measures clockwise from up in hundredths of a degree. */
+enum { JOY_ANGLE_STEP = 45 * 100, JOY_CENTERED = 0xffff };
+
 static void joypad_in(int id, unsigned short maker, unsigned short model, unsigned int has)
 {
 	fake_joypad &pad = g_joypads[id];
@@ -21,7 +24,7 @@ static void joypad_in(int id, unsigned short maker, unsigned short model, unsign
 	if (maker == 0x054c)
 		pad.axis[4] = pad.axis[5] = 0; /* its triggers, let go */
 	pad.buttons = 0;
-	pad.direction = 0xffff;
+	pad.direction = JOY_CENTERED;
 	pad.plugged_in = 1;
 }
 
@@ -36,8 +39,10 @@ struct joypad_button
 
 static bool joypad_buttons(HANDLE pad, int id, const joypad_button *buttons, int count)
 {
-	static const struct { unsigned long angle; unsigned short digital; } directions[] = {
-		{0, 1}, {4500, 1 | 8}, {9000, 8}, {13500, 8 | 2}, {18000, 2}, {22500, 2 | 4}, {27000, 4}, {31500, 4 | 1}};
+	static const unsigned short directions[] = {
+		FAKE_UP, FAKE_UP | FAKE_RIGHT, FAKE_RIGHT, FAKE_RIGHT | FAKE_DOWN,
+		FAKE_DOWN, FAKE_DOWN | FAKE_LEFT, FAKE_LEFT, FAKE_LEFT | FAKE_UP
+	};
 	bool right = true;
 	for (int i = 0; i < count; i++)
 	{
@@ -50,13 +55,14 @@ static bool joypad_buttons(HANDLE pad, int id, const joypad_button *buttons, int
 	g_joypads[id].buttons = 0;
 	for (int i = 0; i < 8; i++)
 	{
-		g_joypads[id].direction = directions[i].angle;
-		if (sample_and_read(pad) && buttons_are(directions[i].digital, -1, 0))
+		const unsigned long angle = i * JOY_ANGLE_STEP;
+		g_joypads[id].direction = angle;
+		if (sample_and_read(pad) && buttons_are(directions[i], -1, 0))
 			continue;
-		printf("NOTE wrong for the direction %lu: digital %04x\n", directions[i].angle, g_state.Gamepad.wButtons);
+		printf("NOTE wrong for the direction %lu: digital %04x\n", angle, g_state.Gamepad.wButtons);
 		right = false;
 	}
-	g_joypads[id].direction = 0xffff;
+	g_joypads[id].direction = JOY_CENTERED;
 	return sample_and_read(pad) && buttons_are(0, -1, 0) && right;
 }
 
@@ -96,15 +102,23 @@ static bool joypads_there(void *library)
 	return g_joypads && g_listed;
 }
 
+/* The player's DualSense map and the inferred PlayStation 4 layout
+   put each control in the same place. Buttons 6 and 7 have separate trigger axes. */
+static const joypad_button playstation_buttons[] = {
+	{0, 0, 2}, {1, 0, 0}, {2, 0, 1}, {3, 0, 3}, {4, 0, 5}, {5, 0, 4},
+	{8, 0x20, -1}, {9, 0x10, -1}, {10, 0x40, -1}, {11, 0x80, -1},
+	{6, 0, -1}, {7, 0, -1}, {12, 0, -1}, {13, 0, -1}
+};
+enum { PLAYSTATION_BUTTON_COUNT = sizeof(playstation_buttons) / sizeof(playstation_buttons[0]) };
+static const int straight_axes[] = {0, 1, 2, 3};
+
 /* every control of the DualSense at joystick 3, by the map in windows_tests.py */
 static void check_dualsense(HANDLE pad)
 {
-	static const joypad_button buttons[] = {{0, 0, 2}, {1, 0, 0}, {2, 0, 1}, {3, 0, 3}, {4, 0, 5}, {5, 0, 4}, {8, 0x20, -1}, {9, 0x10, -1},
-		{10, 0x40, -1}, {11, 0x80, -1}, {6, 0, -1}, {7, 0, -1}, {12, 0, -1}, {13, 0, -1}};
-	static const int sticks[] = {0, 1, 2, 3};
 	static XINPUT_FEEDBACK feedback;
-	TEST_CHECK("XInputGetState", "each button of a DualSense and its direction pad", pad != NULL && joypad_buttons(pad, 3, buttons, 14));
-	TEST_CHECK("XInputGetState", "its sticks, at each of their 256 steps", joypad_sticks(pad, 3, sticks));
+	TEST_CHECK("XInputGetState", "each button of a DualSense and its direction pad",
+		pad != NULL && joypad_buttons(pad, 3, playstation_buttons, PLAYSTATION_BUTTON_COUNT));
+	TEST_CHECK("XInputGetState", "its sticks, at each of their 256 steps", joypad_sticks(pad, 3, straight_axes));
 	bool pulls = true;
 	for (long raw = 0; raw <= 65535; raw += 257)
 	{
@@ -261,11 +275,9 @@ static int run_with_forms(const char *, void *library)
 	XInitDevices(3, g_device_types);
 	TEST_CHECK("XGetDeviceChanges", "of two pads with a PlayStation 4 pad's form and a wheel the pad that rests is in a port", just_these_come(1, 3500));
 	HANDLE pad = open_port(0);
-	static const joypad_button numbers[] = {{0, 0, 2}, {1, 0, 0}, {2, 0, 1}, {3, 0, 3}, {4, 0, 5}, {5, 0, 4}, {8, 0x20, -1}, {9, 0x10, -1},
-		{10, 0x40, -1}, {11, 0x80, -1}, {6, 0, -1}, {7, 0, -1}, {12, 0, -1}, {13, 0, -1}};
-	TEST_CHECK("XInputGetState", "each of its buttons is where that pad's is", pad != NULL && joypad_buttons(pad, 3, numbers, 14));
-	static const int sticks[] = {0, 1, 2, 3};
-	TEST_CHECK("XInputGetState", "and its sticks", joypad_sticks(pad, 3, sticks));
+	TEST_CHECK("XInputGetState", "each of its buttons is where that pad's is",
+		pad != NULL && joypad_buttons(pad, 3, playstation_buttons, PLAYSTATION_BUTTON_COUNT));
+	TEST_CHECK("XInputGetState", "and its sticks", joypad_sticks(pad, 3, straight_axes));
 	g_joypads[3].axis[4] = 65535;
 	bool pulls = sample_and_read(pad) && buttons_are(0, 6, 0xff);
 	g_joypads[3].axis[4] = 0;
@@ -311,15 +323,15 @@ static bool two_sticks_play(const char *buttons, const int sticks[4])
    are centered. A flight stick and a pad with too few buttons stay out. */
 static int run_with_two_sticks(const char *, void *library)
 {
-	static const int straight[] = {0, 1, 2, 3}, right_xy_swapped[] = {0, 1, 3, 2};
+	static const int right_xy_swapped[] = {0, 1, 3, 2};
 	static const struct { unsigned short maker, model; const char *buttons; const int *sticks; const char *what; } known[] = {
-		{0x046d, 0xc216, "XABYWKLR<>()", straight, "a pad of Logitech's plays"},
-		{0x20d6, 0xa711, "XABYWKLR<>()--", straight, "a pad with a cable for the Switch plays"},
-		{0x2563, 0x0575, "YBAXWKLR<>()-", straight, "one whose buttons are counted from the uppermost plays"},
-		{0x146b, 0x0c01, "ABXYWKLR<>()-", straight, "one whose buttons are counted from A plays"},
+		{0x046d, 0xc216, "XABYWKLR<>()", straight_axes, "a pad of Logitech's plays"},
+		{0x20d6, 0xa711, "XABYWKLR<>()--", straight_axes, "a pad with a cable for the Switch plays"},
+		{0x2563, 0x0575, "YBAXWKLR<>()-", straight_axes, "one whose buttons are counted from the uppermost plays"},
+		{0x146b, 0x0c01, "ABXYWKLR<>()-", straight_axes, "one whose buttons are counted from A plays"},
 		{0x0810, 0x0001, "YBAXLRWK<>()", right_xy_swapped, "a PlayStation 2 pad's adapter plays"},
-		{0x0925, 0x8866, "YBAXLRWK><()", straight, "another maker's adapter plays"},
-		{0x2dc8, 0x6002, "BA-YX-WKLR<>-()", straight, "one with gaps in its numbers plays"}};
+		{0x0925, 0x8866, "YBAXLRWK><()", straight_axes, "another maker's adapter plays"},
+		{0x2dc8, 0x6002, "BA-YX-WKLR<>-()", straight_axes, "one with gaps in its numbers plays"}};
 	if (!joypads_there(library))
 		return 1;
 	*g_listed = FAKE_LIST_TWO_STICKS;
@@ -338,7 +350,7 @@ static int run_with_two_sticks(const char *, void *library)
 	const bool waits = nothing_changes(2500);
 	g_joypads[0].axis[3] = 32768;
 	TEST_CHECK("XGetDeviceChanges", "one that nobody knows is in a port once its sticks are let go", waits && changes_are(1, 0));
-	TEST_CHECK("XInputGetState", "and plays as a PlayStation 3 pad", two_sticks_play("XABYWKLR<>()--", straight));
+	TEST_CHECK("XInputGetState", "and plays as a PlayStation 3 pad", two_sticks_play("XABYWKLR<>()--", straight_axes));
 	g_joypads[0].plugged_in = 0;
 	const bool gone = changes_are(0, 1);
 	joypad_in(0, 0x1234, 0x0007, TWO_STICKS);
@@ -436,7 +448,7 @@ static void check_own_line(HANDLE pad)
 	one.axis[3] = 32768;
 	one.direction = 0;
 	right = right && sample_and_read(pad) && buttons_are(0x20, -1, 0);
-	one.direction = 0xffff;
+	one.direction = JOY_CENTERED;
 	TEST_CHECK("XInputGetState", "a direction pad that is an axis, a button that is a direction", right);
 	one.axis[1] = 0;
 	TEST_CHECK("XInputGetState", "an axis turned round", sample_and_read(pad) && g_state.Gamepad.sThumbLY == -32768);

@@ -111,7 +111,8 @@ struct port_report_pad
 	long long pressed; /* start time of the press under comparison, or 0 */
 	unsigned down;     /* the buttons of the last report */
 	unsigned long model;
-	void *file, *told;
+	void *file;
+	void *preparsed_data; /* Windows' description of the controls in this pad's reports */
 	unsigned long length;     /* the longest input report's, with its number */
 	/* The turn lock covers a report and the check for silence. */
 	unsigned heard;          /* last steady report in milliseconds, 0 for short reports */

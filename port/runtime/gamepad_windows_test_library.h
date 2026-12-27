@@ -289,10 +289,10 @@ unsigned int __stdcall port_fake_device_told(void *device, unsigned int what, vo
    byte holds the direction in its low four bits. The buttons start at bit 4. */
 #define FAKE_OPEN ((unsigned long)0x200)
 #define FAKE_OPEN_OUT ((unsigned long)0x280) /* for writing */
-#define FAKE_TOLD ((unsigned long)0x300)
+#define FAKE_PREPARSED ((unsigned long)0x300)
 #define FAKE_SWITCH ((unsigned long)0x400)
 #define FAKE_SWITCH_OUT ((unsigned long)0x480)
-#define FAKE_SWITCH_TOLD ((unsigned long)0x500)
+#define FAKE_SWITCH_PREPARSED ((unsigned long)0x500)
 
 /* Maximum input and output report lengths in bytes. The system asks for
    buffers of these sizes even when the pad sends a shorter report.
@@ -323,6 +323,26 @@ static int fake_fails(unsigned long error)
 }
 
 /* ---- the Switch Pro Controllers, and the gamepads in two halves ---- */
+
+/* Report numbers, separate from the command byte inside an order. */
+enum
+{
+	FAKE_ORDER_REPORT = 0x01, FAKE_MOTOR_REPORT = 0x10, FAKE_REPLY_REPORT = 0x21,
+	FAKE_FULL_REPORT = 0x30, FAKE_SHORT_REPORT = 0x3f,
+	FAKE_CABLE_REPORT = 0x80, FAKE_CABLE_REPLY = 0x81
+};
+
+/* The input buffer must fit the longest report the device describes. */
+static unsigned short fake_switch_input_size(const fake_switch_pad &pad)
+{
+	return pad.wireless ? 362 : 64;
+}
+
+/* Full reports, command replies and writes use the same length in bytes. */
+static unsigned short fake_switch_report_length(const fake_switch_pad &pad)
+{
+	return pad.wireless ? 49 : 64;
+}
 
 /* Fills the state shared by full reports and command replies after the
    report number. It writes the read count, status, buttons and sticks.
@@ -355,7 +375,7 @@ static void fake_switch_answers(fake_switch_pad &pad, unsigned char order,
 {
 	for (int i = 0; i < 64; i++)
 		pad.answers[i] = 0;
-	pad.answers[0] = 0x21;
+	pad.answers[0] = FAKE_REPLY_REPORT;
 	fake_switch_state(pad, pad.answers);
 	pad.answers[13] = done ? 0x80 : 0;
 	pad.answers[14] = order;
@@ -387,7 +407,7 @@ static bool fake_switch_cable_word(fake_switch_pad &pad, unsigned char word)
 	pad.stays += word == 4;
 	if (word != 4)
 	{
-		pad.answers[0] = 0x81;
+		pad.answers[0] = FAKE_CABLE_REPLY;
 		pad.answers[1] = word;
 		__atomic_store_n(&pad.answer, 1, __ATOMIC_SEQ_CST);
 	}
@@ -408,8 +428,26 @@ static bool fake_switch_measure(fake_switch_pad &pad, const unsigned char *order
 	for (int i = 0; i < 22; i++)
 		more[5 + i] = players ? pad.players[i] : i < 18 ? pad.makers[i] : 0;
 	if (!pad.mute)
-		fake_switch_answers(pad, 0x10, more, 5 + order[5]);
+		fake_switch_answers(pad, FAKE_READ_CALIBRATION, more, 5 + order[5]);
 	return makers || players;
+}
+
+/* Return true if the command and its argument are valid for this pad. */
+static bool fake_switch_valid_order(const fake_switch_pad &pad, unsigned char order, unsigned char what)
+{
+	switch (order)
+	{
+	case FAKE_DEVICE_INFO:
+		return what == 0 && &pad >= port_fake_switch_pads + FAKE_GRIP_SIDE;
+	case FAKE_ENABLE_MOTORS:
+		return what == 1;
+	case FAKE_SET_LAMPS:
+		return what == 1 || what == 3 || what == 7 || what == 15;
+	case FAKE_INPUT_MODE:
+		return what == FAKE_FULL_REPORT || (what == FAKE_SHORT_REPORT && pad.wireless);
+	default:
+		return false;
+	}
 }
 
 /* Checks an order and its argument and simulates the pad's response.
@@ -418,10 +456,7 @@ static bool fake_switch_measure(fake_switch_pad &pad, const unsigned char *order
 static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigned char what)
 {
 	const unsigned char device_info[12] = {3, 0x48, (unsigned char)pad.sits, 2, 2, 0, 0x5e, 0x10, 0, 1, 1, 1};
-	const bool right = order == 0x02 ? what == 0 && &pad >= port_fake_switch_pads + FAKE_GRIP_SIDE :
-		order == 0x48 ? what == 1 :
-		order == 0x30 ? what == 1 || what == 3 || what == 7 || what == 15 :
-		order == 0x03 && (what == 0x30 || (what == 0x3f && pad.wireless));
+	const bool right = fake_switch_valid_order(pad, order, what);
 	if (pad.mute)
 		return right;
 	if (pad.reject == order)
@@ -430,13 +465,13 @@ static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigne
 		fake_switch_answers(pad, order, 0, 0, false);
 		return right;
 	}
-	pad.motors_on |= order == 0x48;
-	if (order == 0x30)
+	pad.motors_on |= order == FAKE_ENABLE_MOTORS;
+	if (order == FAKE_SET_LAMPS)
 		pad.lamps = what;
-	if (order == 0x03)
-		pad.full = what == 0x30;
-	pad.shortened += order == 0x03 && what == 0x3f;
-	fake_switch_answers(pad, order, device_info, order == 0x02 ? sizeof(device_info) : 0);
+	if (order == FAKE_INPUT_MODE)
+		pad.full = what == FAKE_FULL_REPORT;
+	pad.shortened += order == FAKE_INPUT_MODE && what == FAKE_SHORT_REPORT;
+	fake_switch_answers(pad, order, device_info, order == FAKE_DEVICE_INFO ? sizeof(device_info) : 0);
 	return right;
 }
 
@@ -446,25 +481,39 @@ static int fake_switch_write(int which, const unsigned char *data, unsigned long
 	if (!pad.here)
 		return fake_fails(31);
 	__atomic_add_fetch(&pad.writes, 1, __ATOMIC_SEQ_CST);
-	bool right = size == (pad.wireless ? 49u : 64u);
+	bool right = size == fake_switch_report_length(pad);
 	int used = 2;
-	if (data[0] == 0x80)
+	if (data[0] == FAKE_CABLE_REPORT)
 		right = fake_switch_cable_word(pad, data[1]) && right;
 	else
 	{
-		const long left = fake_switch_motor(data + 2), weak = fake_switch_motor(data + 6);
-		right = right && (data[0] == 0x01 || data[0] == 0x10) && data[1] == (pad.turn & 15) && left >= 0 && weak >= 0 &&
+		const long left_step = fake_switch_motor(data + 2), right_step = fake_switch_motor(data + 6);
+		right = right && (data[0] == FAKE_ORDER_REPORT || data[0] == FAKE_MOTOR_REPORT) &&
+			data[1] == (pad.turn & 15) && left_step >= 0 && right_step >= 0 &&
 			(pad.wireless || pad.stays || pad.full);
 		pad.turn++;
-		pad.left_step = left;
-		pad.right_step = weak;
-		used = data[0] != 0x01 ? 10 : data[10] == 0x10 ? 16 : 12;
-		if (data[0] == 0x10)
-			pad.motor_reports++;
-		else if (data[0] == 0x01)
+		pad.left_step = left_step;
+		pad.right_step = right_step;
+		used = 10;
+		if (data[0] == FAKE_MOTOR_REPORT)
 		{
-			(data[10] == 0x30 ? pad.lamp_orders : pad.asked)++;
-			right = (data[10] == 0x10 ? fake_switch_measure(pad, data + 10) : fake_switch_order(pad, data[10], data[11])) && right;
+			pad.motor_reports++;
+			pad.stop_reports = left_step || right_step ? 0 : pad.stop_reports + 1;
+		}
+		else if (data[0] == FAKE_ORDER_REPORT)
+		{
+			const unsigned char order = data[10];
+			(order == FAKE_SET_LAMPS ? pad.lamp_orders : pad.asked)++;
+			if (order == FAKE_READ_CALIBRATION)
+			{
+				used = 16;
+				right = fake_switch_measure(pad, data + 10) && right;
+			}
+			else
+			{
+				used = 12;
+				right = fake_switch_order(pad, order, data[11]) && right;
+			}
 		}
 	}
 	for (unsigned long i = used; right && i < size; i++)
@@ -483,7 +532,7 @@ static void fake_switch_short(const fake_switch_pad &pad, unsigned char *report)
 {
 	static const unsigned char numbers[16] = {4, 8, 1, 2, 0, 0, 0x20, 0x80, 0, 0, 0, 0, 0, 0, 0x10, 0x40};
 	static const unsigned char ways[16] = {8, 4, 0, 8, 2, 3, 1, 8, 6, 5, 7, 8, 8, 8, 8, 8};
-	report[0] = 0x3f;
+	report[0] = FAKE_SHORT_REPORT;
 	if (pad.sits)
 	{
 		report[1] = pad.keys[pad.sits == 1 ? 2 : 0] & 0x3f;
@@ -512,7 +561,7 @@ static int fake_switch_read(int which, unsigned char *to, unsigned long size, un
 	for (;;)
 	{
 		port_fake_wait_hook();
-		if (!pad.here || size != (pad.wireless ? 362u : 64u))
+		if (!pad.here || size != fake_switch_input_size(pad))
 			return 0;
 		if (pad.quiet)
 			continue;
@@ -520,7 +569,7 @@ static int fake_switch_read(int which, unsigned char *to, unsigned long size, un
 		{
 			for (int i = 0; i < 64; i++)
 				to[i] = pad.answers[i];
-			*got = pad.wireless ? 49 : 64;
+			*got = fake_switch_report_length(pad);
 			__atomic_store_n(&pad.answer, 0, __ATOMIC_SEQ_CST);
 			return 1;
 		}
@@ -546,8 +595,8 @@ static int fake_switch_read(int which, unsigned char *to, unsigned long size, un
 		__atomic_add_fetch(&pad.reads, 1, __ATOMIC_SEQ_CST);
 		return 1;
 	}
-	*got = pad.wireless ? 49 : 64;
-	to[0] = 0x30;
+	*got = fake_switch_report_length(pad);
+	to[0] = FAKE_FULL_REPORT;
 	fake_switch_state(pad, to);
 	__atomic_add_fetch(&pad.reads, 1, __ATOMIC_SEQ_CST);
 	return 1;
@@ -555,20 +604,27 @@ static int fake_switch_read(int which, unsigned char *to, unsigned long size, un
 
 /* ---- the calls ---- */
 
-/* CreateFileW: a pad's path opened for reading (0x80000000) or for writing (0x40000000) */
+/* CreateFileW flags the stand-in expects from the report reader. */
+enum
+{
+	FAKE_ACCESS_READ = 0x80000000ul, FAKE_ACCESS_WRITE = 0x40000000ul,
+	FAKE_SHARE_READ_WRITE = 3, FAKE_OPEN_EXISTING = 3, FAKE_OVERLAPPED = 0x40000000ul
+};
+
+/* Open a shared pad handle. Only writes may finish asynchronously. */
 void *__stdcall port_fake_open(const unsigned short *path, unsigned long access, unsigned long share, void *, unsigned long how,
 	unsigned long flags, void *)
 {
-	/* (one for writing has to be opened so that no write waits) */
-	if (flags != (access == 0x40000000ul ? 0x40000000ul : 0))
+	const bool out = access == FAKE_ACCESS_WRITE;
+	if ((!out && access != FAKE_ACCESS_READ) || share != FAKE_SHARE_READ_WRITE || how != FAKE_OPEN_EXISTING ||
+		flags != (out ? FAKE_OVERLAPPED : 0))
 		return (void *)-1;
 	for (int i = 0; i < FAKE_SWITCH_PADS; i++)
 	{
 		fake_switch_pad &pad = port_fake_switch_pads[i];
 		if (!fake_same_path(path, port_fake_devices[i < FAKE_HALF_LEFT ? FAKE_FIRST_SWITCH + i : FAKE_FIRST_HALF + i - FAKE_HALF_LEFT].name))
 			continue;
-		const bool out = access == 0x40000000ul;
-		if (!pad.here || share != 3 || how != 3 || (!out && access != 0x80000000ul) || (out && pad.out_kept))
+		if (!pad.here || (out && pad.out_kept))
 			return (void *)-1;
 		if (!out && pad.opening)
 		{
@@ -582,17 +638,13 @@ void *__stdcall port_fake_open(const unsigned short *path, unsigned long access,
 	}
 	for (int i = 0; i < FAKE_REPORT_PADS; i++)
 	{
+		fake_report_pad &pad = port_fake_report_pads[i];
 		if (!fake_same_path(path, port_fake_devices[FAKE_FIRST_REPORT_PAD + i].name))
 			continue;
-		if (access == 0x40000000ul && share == 3 && how == 3 && !port_fake_report_pads[i].out_kept && port_fake_report_pads[i].here)
-		{
-			__atomic_add_fetch(&port_fake_report_pads[i].out_opened, 1, __ATOMIC_SEQ_CST);
-			return (void *)(FAKE_OPEN_OUT + i);
-		}
-		if (access != 0x80000000ul || share != 3 || how != 3 || port_fake_report_pads[i].kept || !port_fake_report_pads[i].here)
+		if ((out ? pad.out_kept : pad.kept) || !pad.here)
 			return (void *)-1;
-		__atomic_add_fetch(&port_fake_report_pads[i].opened, 1, __ATOMIC_SEQ_CST);
-		return (void *)(FAKE_OPEN + i);
+		__atomic_add_fetch(out ? &pad.out_opened : &pad.opened, 1, __ATOMIC_SEQ_CST);
+		return (void *)((out ? FAKE_OPEN_OUT : FAKE_OPEN) + i);
 	}
 	return (void *)-1;
 }
@@ -643,7 +695,6 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 		/* Convert the wired report to the long wireless format. PlayStation 5
 		   keeps the field order and adds one byte after the report number.
 		   PlayStation 4 adds two and puts the buttons before the triggers. */
-		static const unsigned char five[11] = {0x31, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10};
 		static const unsigned char four[12] = {0x11, 0xc0, 0, 1, 2, 3, 4, 8, 9, 10, 5, 6};
 		*got = 78;
 		to[0] = which >= 2 ? 0x11 : 0x31;
@@ -657,10 +708,10 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 		{
 			to[1] = 0x41;
 			for (int i = 2; i < 8; i++)
-				to[i] = pad.report[five[i]];
+				to[i] = pad.report[i - 1];
 			to[8] = 0x77; /* a count */
 			for (int i = 9; i < 12; i++)
-				to[i] = pad.report[five[i - 1]];
+				to[i] = pad.report[i - 1];
 		}
 		__atomic_add_fetch(&pad.reads, 1, __ATOMIC_SEQ_CST);
 		return 1;
@@ -761,33 +812,35 @@ int __stdcall port_fake_write(void *file, const unsigned char *data, unsigned lo
 }
 
 /* HidD_GetPreparsedData: the description of a pad's reports, which the HidP_ calls below read */
-unsigned char __stdcall port_fake_describe(void *file, void **told)
+unsigned char __stdcall port_fake_describe(void *file, void **preparsed_data)
 {
-	*told = (void *)((unsigned long)file >= FAKE_SWITCH ? FAKE_SWITCH_TOLD + ((unsigned long)file - FAKE_SWITCH) :
-		FAKE_TOLD + ((unsigned long)file - FAKE_OPEN));
+	*preparsed_data = (void *)((unsigned long)file >= FAKE_SWITCH ? FAKE_SWITCH_PREPARSED + ((unsigned long)file - FAKE_SWITCH) :
+		FAKE_PREPARSED + ((unsigned long)file - FAKE_OPEN));
 	return 1;
 }
 
 /* HidD_FreePreparsedData: the description given back */
 unsigned char __stdcall port_fake_forget(void *) { return 1; }
 
+enum { FAKE_GENERIC_DESKTOP = 1, FAKE_BUTTON_PAGE = 9 };
+
 /* HidP_GetCaps: what a pad is, and the lengths of its longest reports (HIDP_CAPS: usage,
    page, input length, output length). 0x00110000 is HIDP_STATUS_SUCCESS */
-long __stdcall port_fake_sizes(void *told, unsigned short *sizes)
+long __stdcall port_fake_sizes(void *preparsed_data, unsigned short *sizes)
 {
 	if (port_fake_open_hook)
 		port_fake_open_hook();
 	sizes[0] = 5;
-	sizes[1] = 1;
-	if ((unsigned long)told >= FAKE_SWITCH_TOLD)
+	sizes[1] = FAKE_GENERIC_DESKTOP;
+	if ((unsigned long)preparsed_data >= FAKE_SWITCH_PREPARSED)
 	{
-		const fake_switch_pad &pad = port_fake_switch_pads[(unsigned long)told - FAKE_SWITCH_TOLD];
-		sizes[2] = pad.wireless ? 362 : 64;
-		sizes[3] = pad.wireless ? 49 : 64;
+		const fake_switch_pad &pad = port_fake_switch_pads[(unsigned long)preparsed_data - FAKE_SWITCH_PREPARSED];
+		sizes[2] = fake_switch_input_size(pad);
+		sizes[3] = fake_switch_report_length(pad);
 		return 0x00110000;
 	}
-	sizes[2] = (unsigned short)fake_length((int)((unsigned long)told - FAKE_TOLD));
-	sizes[3] = (unsigned short)fake_out_length((int)((unsigned long)told - FAKE_TOLD));
+	sizes[2] = (unsigned short)fake_length((int)((unsigned long)preparsed_data - FAKE_PREPARSED));
+	sizes[3] = (unsigned short)fake_out_length((int)((unsigned long)preparsed_data - FAKE_PREPARSED));
 	return 0x00110000;
 }
 
@@ -796,19 +849,28 @@ long __stdcall port_fake_sizes(void *told, unsigned short *sizes)
 #define FAKE_OTHER_REPORT ((long)0xc011000a) /* HIDP_STATUS_INCOMPATIBLE_REPORT_ID */
 #define FAKE_WRONG ((long)0xc0110001)        /* HIDP_STATUS_INVALID_PREPARSED_DATA */
 
+/* Return zero for a readable input report or the HID error for this query.
+   Count attempts to read values from sound reports even though the report number fails. */
+static long fake_check_report(int kind, unsigned short page, unsigned short group, unsigned short expected_page,
+	void *preparsed_data, const unsigned char *report, unsigned long length)
+{
+	const unsigned long index = (unsigned long)preparsed_data - FAKE_PREPARSED;
+	if (kind || page != expected_page || group || index >= FAKE_REPORT_PADS || length != fake_length((int)index))
+		return FAKE_WRONG;
+	if (page == FAKE_GENERIC_DESKTOP && report[0] == 0x11 && !(report[1] & 0x80))
+		port_fake_report_pads[index].sound_lookups++;
+	return report[0] == 1 ? 0 : FAKE_OTHER_REPORT;
+}
+
 /* HidP_GetUsageValue: one stick, trigger or direction out of a report. 0xc0110004 is
    HIDP_STATUS_USAGE_NOT_FOUND */
 long __stdcall port_fake_value(int kind, unsigned short page, unsigned short group, unsigned short use, unsigned long *value,
-	void *told, const unsigned char *report, unsigned long length)
+	void *preparsed_data, const unsigned char *report, unsigned long length)
 {
 	static const unsigned char uses[7] = {0x30, 0x31, 0x32, 0x35, 0x33, 0x34, 0x39};
-	if (kind || page != 1 || group || (unsigned long)told - FAKE_TOLD >= FAKE_REPORT_PADS ||
-		length != fake_length((int)((unsigned long)told - FAKE_TOLD)))
-		return FAKE_WRONG;
-	if (report[0] == 0x11 && !(report[1] & 0x80))
-		port_fake_report_pads[(unsigned long)told - FAKE_TOLD].sound_lookups++;
-	if (report[0] != 1)
-		return FAKE_OTHER_REPORT;
+	const long error = fake_check_report(kind, page, group, FAKE_GENERIC_DESKTOP, preparsed_data, report, length);
+	if (error)
+		return error;
 	for (int i = 0; i < 7; i++)
 		if (uses[i] == use)
 		{
@@ -820,15 +882,13 @@ long __stdcall port_fake_value(int kind, unsigned short page, unsigned short gro
 
 /* HidP_GetUsages: the numbers of the buttons that are down in a report */
 long __stdcall port_fake_buttons(int kind, unsigned short page, unsigned short group, unsigned short *pressed, unsigned long *count,
-	void *told, const unsigned char *report, unsigned long length)
+	void *preparsed_data, const unsigned char *report, unsigned long length)
 {
+	const long error = fake_check_report(kind, page, group, FAKE_BUTTON_PAGE, preparsed_data, report, length);
+	if (error)
+		return error;
 	const unsigned long bits = (unsigned long)report[8] >> 4 | (unsigned long)report[9] << 4 | (unsigned long)(report[10] & 7) << 12;
 	unsigned long have = 0;
-	if (kind || page != 9 || group || (unsigned long)told - FAKE_TOLD >= FAKE_REPORT_PADS ||
-		length != fake_length((int)((unsigned long)told - FAKE_TOLD)))
-		return FAKE_WRONG;
-	if (report[0] != 1)
-		return FAKE_OTHER_REPORT;
 	for (int i = 0; i < 15; i++)
 		if (bits >> i & 1 && have < *count)
 			pressed[have++] = (unsigned short)(i + 1);

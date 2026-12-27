@@ -28,7 +28,8 @@
    - +aN and -aN are the halves of an axis, aN~ the axis turned round;
    - the only hat is the direction pad: 1 up, 2 right, 4 down, 8 left.
 
-   The GUID must match the pad's vendor and product. Skip lines for
+   The GUID, the 32-digit hexadecimal identifier at the start of the line,
+   must match the pad's vendor and product. Skip lines for
    another system, lines with a nonzero GUID byte 14 (counting from 0)
    and lines whose hint condition fails.
 
@@ -68,6 +69,7 @@ struct port_joy_caps
 	char registry[32], driver[260];
 };
 typedef char port_joy_caps_check[sizeof(struct port_joy_caps) == 404 ? 1 : -1];
+#define PORT_JOY_SONY 0x054c
 #define PORT_JOY_HAS_Z 1
 #define PORT_JOY_HAS_R 2
 #define PORT_JOY_HAS_U 4
@@ -77,7 +79,7 @@ typedef char port_joy_caps_check[sizeof(struct port_joy_caps) == 404 ? 1 : -1];
 struct port_joy_state
 {
 	unsigned long size, asked;
-	unsigned long axis[6]; /* X, Y, Z, R, U, V */
+	unsigned long axis[PORT_JOYPAD_AXES]; /* X, Y, Z, R, U, V */
 	unsigned long buttons, button_number;
 	unsigned long direction; /* in hundredths of a degree from up, to the right */
 	unsigned long rest[2];
@@ -157,10 +159,11 @@ static const struct
 static const char *port_joy_line(const char *line, const char *end, unsigned long model)
 {
 	unsigned char guid[16];
+	const size_t guid_field_length = 2 * sizeof(guid) + 1; /* two hex digits per byte, then the comma */
 	if (port_map_line(&line, end, "Windows", guid) != PORT_MAP_GOOD ||
 		((unsigned long)(guid[4] | guid[5] << 8) << 16 | (unsigned long)(guid[8] | guid[9] << 8)) != model)
 		return NULL;
-	return line + 33;
+	return line + guid_field_length;
 }
 
 /* Returns the fields after the GUID in the last applicable Windows map line for the model,
@@ -530,7 +533,7 @@ int port_joypad_open(void *library, unsigned id, const unsigned long *models, in
 	if (i == count || (fields = port_joy_map(pad->model, &length, &chosen)) == NULL)
 		return 0;
 	port_joy_axes(pad, &caps);
-	if (pad->axes == PORT_JOYPAD_AXES && (caps.maker == 0x054c || port_joy_playstation_form(&caps)))
+	if (pad->axes == PORT_JOYPAD_AXES && (caps.maker == PORT_JOY_SONY || port_joy_playstation_form(&caps)))
 		port_joy_look_at_rest(pad);
 	for (end = fields + length; fields < end; fields++)
 	{
