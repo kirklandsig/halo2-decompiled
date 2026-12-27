@@ -196,7 +196,8 @@ class Beside:
         self.unit |= lines - self.stored
 
     def takes_from_the_unit(self, i):
-        """Is line i an unrounded return, a widening to double, a root or its like, or a number cut on the float unit"""
+        """Whether line i is an unrounded return, a widening to double, a root or its like, a step narrowed from double, or a
+        number cut on the float unit"""
         kind = self.f.steps[i][0]
         if kind == "return":
             return not self.f.rounds_result

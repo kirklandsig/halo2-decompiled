@@ -97,7 +97,7 @@ def arms(lines):
     arms, x * (c ? y : 1), and one such choice serves several steps: `if (c) { x *= y; z *= y; }`. Here each of them becomes a
     choice again, between x and x * y."""
     uses = index_names(lines)
-    folded = {}                                          # {the choice's name: (its line, the step's word, the number)}
+    folded, between = {}, set()                          # {the choice's name: (its line, the step's word, the number)}
     for i, line in enumerate(lines):
         choice = CHOICE.match(line)
         kind = choice and ONE_ARM.get(re.match(r"%([a-z]*)", choice.group(1)).group(1))
@@ -106,6 +106,12 @@ def arms(lines):
             steps = [STEP_OF_TWO.match(lines[u]) for u in uses[choice.group(1)] if u != i]
             if steps and all(step and folded_operand(step, own) for step in steps):
                 folded.update(own)
+    # (a step between two of them, x * x or x * y, has no other operand to choose, so both stay)
+    for step in filter(None, map(STEP_OF_TWO.match, lines)):
+        if {step.group(4), step.group(5)} <= folded.keys():
+            between.update(step.groups()[3:5])
+    for name in between:
+        del folded[name]
     out, gone = [], set()
     for line in lines:
         step = STEP_OF_TWO.match(line)

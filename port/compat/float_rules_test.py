@@ -5,7 +5,7 @@ import unittest
 
 from float_rules.compiling import free_to_inline
 from float_rules.function import Function
-from float_rules.source_form import equal_results, index_names
+from float_rules.source_form import arms, equal_results, index_names
 from float_rules.waiting import in_memory, lasting
 
 
@@ -35,6 +35,30 @@ class FloatRules(unittest.TestCase):
         self.assertEqual(f.operands(1), ["%x", "%y"])
         self.assertEqual(f.operands(2), ["%x", "%y"])
         self.assertEqual(equal_results(lines, set(), set()), lines)
+
+    def test_a_step_goes_back_into_its_arm(self):
+        """`if (c) { y *= k; z *= k; }`, of which clang makes one choice of the factor."""
+        lines = ["define void @both(float %y, float %z, float %k, i1 %c) {",
+                 "  %mul = select i1 %c, float %k, float 1.000000e+00", "  %a = fmul contract float %y, %mul",
+                 "  %b = fmul contract float %mul, %z", "  call void @keep(float %a, float %b)", "  ret void", "}"]
+        self.assertEqual(arms(lines), [
+            lines[0], '  %"mul.of.a" = fmul contract float %y, %k', '  %a = select i1 %c, float %"mul.of.a", float %y',
+            '  %"mul.of.b" = fmul contract float %k, %z', '  %b = select i1 %c, float %"mul.of.b", float %z', *lines[4:]])
+
+    def test_a_step_between_two_choices_leaves_both(self):
+        """x * x, or x * y, where an arm of a branch set each: the step has no other operand to choose, so the choices stay,
+        while one that every step takes alone still goes."""
+        for last in ("%mul, %mul", "%mul, %mul1"):
+            lines = ["define void @two(float %y, float %z, float %k, float %l, i1 %c, i1 %d) {",
+                     "  %mul = select i1 %c, float %k, float 1.000000e+00", "  %mul1 = select i1 %d, float %l, float 1.000000e+00",
+                     "  %a = fmul contract float %y, %mul", "  %b = fmul contract float %z, %mul1",
+                     "  %s = fmul contract float " + last, "  call void @keep(float %a, float %b, float %s)", "  ret void", "}"]
+            got = arms(lines)
+            defined = {line.split(" = ")[0].strip() for line in got if " = " in line}
+            self.assertLessEqual({name for line in got[1:] for name in index_names(["", line])} - {"@keep"},
+                                 defined | {"%y", "%z", "%k", "%l", "%c", "%d"}, last)
+            self.assertIn(lines[5], got)
+            self.assertEqual(lines[2] in got, last == "%mul, %mul1", last)
 
     def test_phi_uses_only_the_supplying_edges(self):
         lines = ['define float @pick(float %x, i1 %c) {', 'entry:', '  %v = fneg float %x',
