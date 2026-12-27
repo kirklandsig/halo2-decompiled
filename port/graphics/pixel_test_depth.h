@@ -16,11 +16,7 @@ static void set_depth_states(void)
 	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 0);
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
 	set_text_registers(1.0f, 1.0f);
-	static DWORD own[1 + 4 * 4];
-	own[0] = 4u << 16;
-	own_program_tail(own + 1);
-	D3DDevice_LoadVertexShaderProgram(own, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	load_own_program(NULL, 0);
 	plain_program(0, SHOW_VERTEX_COLOR);
 	D3DDevice_SetTexture(0, NULL);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
@@ -30,7 +26,7 @@ static void set_depth_states(void)
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-	D3DDevice_SetDepthClipPlanes(100.0f, 16777215.0f, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
+	D3DDevice_SetDepthClipPlanes(100.0f, DEPTH_STEPS, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
 }
 
 static void test_nearest_wins(void)
@@ -124,65 +120,51 @@ static void test_depth_across_quads(void)
 		"elsewhere", depth_ok);
 }
 
-/* Two visibility tests over this depth buffer, as visibility_slots_draw makes them: the count cleared and begun by two
-   words in the push buffer, the slot's draw, the end with the index slot * 3 + set, and the result read later. No draw
-   writes a colour or a depth.
-
-   The first uses lens_flare_draw_test_quad's depth test over 0, 0 to 320, 240 at w 3000. It passes everywhere but
-   over the 160 x 100 pixels at w 2000: 76,800 - 16,000 = 60,800 pixels.
-   The second also uses water_draw_visibility_quad's stencil test (always, replaced by 0) over 100, 60 to 200,
-   120 at w 3500. It lies before the quad at w 4000, but behind the one at w 2000 in 120, 80 to 200, 120: 6,000 - 3,200
-   = 2,800 pixels */
-static void test_visibility_tests(void)
+struct visibility_test
 {
-	unsigned bytes = g_width * g_height * 4;
-	struct visibility_test { DWORD index; long x0, y0, x1, y1; float w; bool stencil; UINT expected; };
-	visibility_test const tests[] = {
-		{ 4 * 3 + 1, 0, 0, 320, 240, 3000.0f, false, 60800 },
-		{ 7 * 3 + 2, 100, 60, 200, 120, 3500.0f, true, 2800 } };
-	unsigned long before[PORT_VISIBILITY_COUNTS];
-	port_visibility_counts(before);
-	static unsigned char depth_before[g_width * g_height * 4], depth_after[g_width * g_height * 4];
-	bool depth_kept = port_backend_read_depth_buffer(depth_before, bytes) == bytes;
-	bool ended = true;
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-	for (unsigned t = 0; t < 2; t++)
+	DWORD index;
+	long x0, y0, x1, y1;
+	float w;
+	bool stencil;
+	UINT expected;
+};
+
+/* Count the pixels that pass the quad's tests and return whether the device ended the test with S_OK. */
+static inline __attribute__((always_inline)) bool issue_visibility_test(visibility_test const &test)
+{
+	if (test.stencil)
 	{
-		if (tests[t].stencil)
-		{
-			D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 1);
-			D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
-			D3DDevice_SetRenderState(D3DRS_STENCILREF, 0);
-			D3DDevice_SetRenderState(D3DRS_STENCILMASK, 0xffffffff);
-			D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff);
-			D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
-			D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_REPLACE);
-			D3DDevice_SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
-		}
-		DWORD **device = (DWORD **)D3D__pDevice;
-		DWORD volatile *push = device[0];
-		if (push >= device[1])
-		{
-			DWORD full_size = D3D::CDevice::m_PushSegmentSize;
-			push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
-		}
-		/* two words from 0x17c8 on: 1 clears the pixel count, 1 at 0x17cc begins to count */
-		push[0] = 0x817c8;
-		push[1] = 1;
-		push[2] = 1;
-		device[0] = (DWORD *)(push + 3);
-		quad((float)tests[t].x0, (float)tests[t].y0, (float)tests[t].x1, (float)tests[t].y1, tests[t].w,
-			tests[t].w, 0xffffffff);
-		ended = D3DDevice_EndVisibilityTest(tests[t].index) == S_OK && ended;
-		if (tests[t].stencil)
-			D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 1);
+		D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+		D3DDevice_SetRenderState(D3DRS_STENCILREF, 0);
+		D3DDevice_SetRenderState(D3DRS_STENCILMASK, 0xffffffff);
+		D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff);
+		D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+		D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_REPLACE);
+		D3DDevice_SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
 	}
-	/* a draw after the end counts for no test */
-	quad(0, 0, 320, 240, 3000.0f, 3000.0f, 0xffffffff);
-	TEST_CHECK("pixel", "the visibility tests end with S_OK", ended);
-	/* read in the other order than they ended */
+	DWORD **device = (DWORD **)D3D__pDevice;
+	DWORD volatile *push = device[0];
+	if (push >= device[1])
+	{
+		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
+		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
+	}
+	/* two words from 0x17c8 on: 1 clears the pixel count, 1 at 0x17cc begins to count */
+	push[0] = 0x817c8;
+	push[1] = 1;
+	push[2] = 1;
+	device[0] = (DWORD *)(push + 3);
+	quad((float)test.x0, (float)test.y0, (float)test.x1, (float)test.y1, test.w, test.w, 0xffffffff);
+	bool const ended = D3DDevice_EndVisibilityTest(test.index) == S_OK;
+	if (test.stencil)
+		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+	return ended;
+}
+
+/* Read both results in reverse order and report every wrong count or failed read. */
+static void check_visibility_results(visibility_test const tests[2])
+{
 	bool counted = true;
 	for (int t = 1; t >= 0; t--)
 	{
@@ -198,22 +180,68 @@ static void test_visibility_tests(void)
 	}
 	TEST_CHECK("pixel", "each visibility test's result is the pixels its draw passed the depth test with (60,800 "
 		"and, with the stencil on, 2,800), read in the other order than they ended; a draw after the end adds none", counted);
+}
+
+/* A card that counts exactly must read every query without loss.
+   With the check enabled the software path also counts and both paths must agree. */
+static void check_visibility_counts(unsigned long const before[PORT_VISIBILITY_COUNTS])
+{
+	/* In the order returned by port_visibility_counts in graphics_visibility.c. */
+	enum
+	{
+		TESTS_ENDED, RESULTS_READ, DISAGREEMENTS, LARGEST_DIFFERENCE, QUERIES_MADE, QUERIES_READ, COUNTS_LOST
+	};
+	unsigned long after[PORT_VISIBILITY_COUNTS];
+	port_visibility_counts(after);
+	unsigned long const made = after[QUERIES_MADE] - before[QUERIES_MADE];
+	unsigned long const read = after[QUERIES_READ] - before[QUERIES_READ];
+	bool const backend_counted = g_counting ?
+		made >= 2 && read == made && after[COUNTS_LOST] == before[COUNTS_LOST] : made == 0;
+	TEST_CHECK("pixel", g_counting ? "the backend counted the tests' pixels with host queries, every one read and none "
+		"lost; with the check the two paths' counts are the same" : "without the backend, or a card that counts "
+		"exactly, no query is made",
+		backend_counted && after[DISAGREEMENTS] == before[DISAGREEMENTS] &&
+		after[TESTS_ENDED] - before[TESTS_ENDED] == 2 && after[RESULTS_READ] - before[RESULTS_READ] == 2);
+	printf("visibility tests: %lu ended, %lu read, %lu different (largest %lu), queries %lu made %lu read %lu "
+		"lost\n", after[TESTS_ENDED], after[RESULTS_READ], after[DISAGREEMENTS], after[LARGEST_DIFFERENCE],
+		after[QUERIES_MADE], after[QUERIES_READ], after[COUNTS_LOST]);
+}
+
+/* Two visibility tests over this depth buffer, as visibility_slots_draw makes them: the count cleared and begun by two
+   words in the push buffer, the slot's draw, the end with the index slot * 3 + set, and the result read later. No draw
+   writes a colour or a depth.
+
+   The first uses lens_flare_draw_test_quad's depth test over 0, 0 to 320, 240 at w 3000. It passes everywhere but
+   over the 160 x 100 pixels at w 2000: 76,800 - 16,000 = 60,800 pixels.
+   The second also uses water_draw_visibility_quad's stencil test (always, replaced by 0) over 100, 60 to 200,
+   120 at w 3500. It lies before the quad at w 4000, but behind the one at w 2000 in 120, 80 to 200, 120: 6,000 - 3,200
+   = 2,800 pixels */
+static void test_visibility_tests(void)
+{
+	unsigned bytes = g_width * g_height * 4;
+	visibility_test const tests[] = {
+		{ 4 * 3 + 1, 0, 0, 320, 240, 3000.0f, false, 60800 },
+		{ 7 * 3 + 2, 100, 60, 200, 120, 3500.0f, true, 2800 } };
+	unsigned long before[PORT_VISIBILITY_COUNTS];
+	port_visibility_counts(before);
+	static unsigned char depth_before[g_width * g_height * 4], depth_after[g_width * g_height * 4];
+	bool depth_kept = port_backend_read_depth_buffer(depth_before, bytes) == bytes;
+	bool ended = true;
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	for (visibility_test const &test : tests)
+		if (!issue_visibility_test(test))
+			ended = false;
+	/* a draw after the end counts for no test */
+	quad(0, 0, 320, 240, 3000.0f, 3000.0f, 0xffffffff);
+	TEST_CHECK("pixel", "the visibility tests end with S_OK", ended);
+	check_visibility_results(tests);
 	depth_kept = depth_kept && port_backend_read_depth_buffer(depth_after, bytes) == bytes &&
 		memcmp(depth_before, depth_after, bytes) == 0;
 	TEST_CHECK("pixel", "the visibility tests' draws (no colour, no depth write) leave every pixel and depth word "
 		"as it was", depth_kept && backend_holds_expected());
-	unsigned long after[PORT_VISIBILITY_COUNTS];
-	port_visibility_counts(after);
-	/* where the card counts exactly, the backend counts the tests' draws itself: a query for each pass, all of them
-	   read. With the check the software path counts too, and the two agree */
-	bool backend_counted = g_counting ? after[4] - before[4] >= 2 && after[5] - before[5] == after[4] - before[4] &&
-		after[6] == before[6] : after[4] == before[4];
-	TEST_CHECK("pixel", g_counting ? "the backend counted the tests' pixels with host queries, every one read and none "
-		"lost; with the check the two paths' counts are the same" : "without the backend, or a card that counts "
-		"exactly, no query is made",
-		backend_counted && after[2] == before[2] && after[0] - before[0] == 2 && after[1] - before[1] == 2);
-	printf("visibility tests: %lu ended, %lu read, %lu different (largest %lu), queries %lu made %lu read %lu "
-		"lost\n", after[0], after[1], after[2], after[3], after[4], after[5], after[6]);
+	check_visibility_counts(before);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 }
 
@@ -287,16 +315,16 @@ static void test_depth_offset(void)
 }
 
 /* the depth buffer's word at a pixel, as the last read of the whole buffer has it */
-static DWORD g_depth_words[640 * 480];
+static DWORD g_depth_words[g_width * g_height];
 
 /* whether every depth word in a rectangle is this one; the first other one is told */
 static bool words_are(long x0, long y0, long x1, long y1, DWORD word)
 {
 	for (long y = y0; y < y1; y++)
 		for (long x = x0; x < x1; x++)
-			if (g_depth_words[y * 640 + x] != word)
+			if (g_depth_words[y * (long)g_width + x] != word)
 			{
-				printf("depth word at %ld %ld: %08lx, not %08lx\n", x, y, (unsigned long)g_depth_words[y * 640 + x],
+				printf("depth word at %ld %ld: %08lx, not %08lx\n", x, y, (unsigned long)g_depth_words[y * (long)g_width + x],
 					(unsigned long)word);
 				return false;
 			}

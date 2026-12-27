@@ -120,14 +120,13 @@ static D3DTexture *g_texture;
    colour on the first stage */
 static void set_scene(void)
 {
-	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	D3DLOCKED_RECT r;
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderTarget(back, depth);
 	load_own_program(texture_program, 1);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	D3DDevice_SetViewport(&whole);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
@@ -141,28 +140,44 @@ static void set_scene(void)
 			((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] = 0xff40c080u;
 	D3DTexture_UnlockRect(g_texture, 0);
 	/* (the third address mode is left as it is: a flat read does not use it) */
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 3);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, 3);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, 1);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, 1);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTexture(0, g_texture);
 	program(1, 0);
+}
+
+/* Clear the scene and draw its first textured square with three unsupported states or values. */
+static void start_sample_scene(void)
+{
+	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
+	D3DDevice_SetRenderState(D3DRS_FILLMODE, 0x1b01);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x309);
+	D3DDevice_SetTextureStageState(0, D3DTSS_COLORKEYOP, 1);
+	sheet(100, 100, 0xffffffff);
+}
+
+enum { SAMPLE_TEXEL = 116 * WIDTH + 116, SAMPLE_COLOUR = 116 * WIDTH + 216, SAMPLE_CLEAR = 116 * WIDTH + 300 };
+
+/* Report the textured square, the bare square and the background from one readback. */
+static void report_samples(void)
+{
+	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
+	printf("note pixel %08lx %08lx %08lx\n", (unsigned long)g_pixels[SAMPLE_TEXEL],
+		(unsigned long)g_pixels[SAMPLE_COLOUR], (unsigned long)g_pixels[SAMPLE_CLEAR]);
 }
 
 /* without the setting: the same scene, and nothing counted */
 static void nothing_counted(void)
 {
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
-	D3DDevice_SetRenderState(D3DRS_FILLMODE, 0x1b01);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x309);
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORKEYOP, 1);
-	sheet(100, 100, 0xffffffff);
+	start_sample_scene();
 	D3DDevice_SetPixelShader(0);
 	sheet(200, 100, 0xff0000ff);
-	printf("note pixel %08lx %08lx %08lx\n", pixel(116, 116), pixel(216, 116), pixel(300, 116));
+	report_samples();
 	TEST_CHECK("passed", "without the setting no draw or clear is counted", totals_are(0, 0, 0, 0, 0, 0) &&
 		port_passed_unset_of(-1, D3DRS_ZFUNC) == 0 && port_passed_unset_of(0, D3DTSS_MAXANISOTROPY) == 0);
 	TEST_CHECK("passed", "without the setting no set is counted", row_is(-1, D3DRS_FILLMODE, 0, 0, 0, 0, 0) &&
@@ -245,18 +260,18 @@ static void values_and_switches(void)
 	sheet(100, 100, 0xffffffff);
 	sheet(100, 100, 0xffffffff);
 	TEST_CHECK("passed", "with the blend on each draw is", row_is(-1, D3DRS_SRCBLEND, 0, 0, 1, 0, 2));
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 1);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
 	sheet(100, 100, 0xffffffff);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	TEST_CHECK("passed", "a factor the reader knows: done, and no draw more", row_is(-1, D3DRS_SRCBLEND, 1, 0, 1, 0, 2));
 	/* the blend's constant colour, never set: three draws were blended, none by it */
 	TEST_CHECK("passed", "the blend's colour, not set: not read by a blend with no constant factor",
 		port_passed_unset_of(-1, D3DRS_BLENDCOLOR) == 0);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x8001);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_CONSTANTCOLOR);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
 	sheet(100, 100, 0xffffffff);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 1);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
 	TEST_CHECK("passed", "and read by one with a constant factor", port_passed_unset_of(-1, D3DRS_BLENDCOLOR) == 1);
 }
 
@@ -291,11 +306,11 @@ static void stage_states(void)
 	TEST_CHECK("passed", "a stage state's value its reader does not know: value, its draw counted",
 		row_is(0, D3DTSS_ADDRESSU, 1, 0, 1, 0, 1));
 	/* the border's address mode reads the border's colour, which was never set */
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 4);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_BORDER);
 	sheet(100, 100, 0xffffffff);
 	TEST_CHECK("passed", "with the border's address mode the border's colour is read",
 		port_passed_unset_of(0, D3DTSS_BORDERCOLOR) == 1);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 3);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	TEST_CHECK("passed", "the third address mode, not set: not read by a flat texture's read",
 		port_passed_unset_of(0, D3DTSS_ADDRESSW) == 0);
 }
@@ -343,11 +358,7 @@ static void fog_factor(void)
 /* Checks the draw and clear totals and reproduces the sample pixels from nothing_counted. */
 static void picture_and_totals(void)
 {
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
-	D3DDevice_SetRenderState(D3DRS_FILLMODE, 0x1b01);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x309);
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORKEYOP, 1);
-	sheet(100, 100, 0xffffffff);
+	start_sample_scene();
 	port_passed_totals(totals);
 	unsigned long draws = totals[0];
 	TEST_CHECK("passed", "control: every draw so far had a pixel program", totals_are(draws, 2, 0, 0, 0, 0));
@@ -363,10 +374,10 @@ static void picture_and_totals(void)
 	sheet(100, 100, 0xffffffff);
 	TEST_CHECK("passed", "a draw whose program has a compare word", totals_are(draws + 3, 2, 2, 1, 1, 0));
 	program(1, 0);
-	printf("note pixel %08lx %08lx %08lx\n", pixel(116, 116), pixel(216, 116), pixel(300, 116));
+	report_samples();
 	TEST_CHECK("passed", "the scene is drawn as the device draws it: the texel, the bare colour, the clear",
-		g_pixels[116 * WIDTH + 116] == 0xff40c080 && g_pixels[116 * WIDTH + 216] == 0xff0000ff &&
-		g_pixels[116 * WIDTH + 300] == 0xff102030);
+		g_pixels[SAMPLE_TEXEL] == 0xff40c080 && g_pixels[SAMPLE_COLOUR] == 0xff0000ff &&
+		g_pixels[SAMPLE_CLEAR] == 0xff102030);
 	/* a clear of the depth alone, then one with a bit past the six known */
 	D3DDevice_Clear(0, NULL, 1, 0, 1.0f, 0);
 	TEST_CHECK("passed", "a clear of known bits has no unknown one", totals_are(draws + 3, 3, 2, 1, 1, 0));

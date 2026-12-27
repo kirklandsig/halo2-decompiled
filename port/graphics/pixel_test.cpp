@@ -110,6 +110,7 @@ static void check_counts(void)
    Only where the host device blends may the glyphs off the pixel grid differ by one step. */
 static void check_pixel_stage(void)
 {
+	enum { MIN_BACKEND_DRAWS = 50 };
 	unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];
 	unsigned long blending_shapes = port_vulkan_blending_shapes();
 	port_vulkan_pixel_counts(counts);
@@ -121,7 +122,7 @@ static void check_pixel_stage(void)
 		"light passes' seven caster draws (their colour target over their depth buffer) and the visibility "
 		"tests' three (two of these are the software path's where the card does not count exactly)" :
 		"without the backend no draw goes through its pixel stage",
-		g_drawing ? counts[PORT_VKP_DRAWN] > 50 && left == (g_counting ? 0u : 2u) &&
+		g_drawing ? counts[PORT_VKP_DRAWN] > MIN_BACKEND_DRAWS && left == (g_counting ? 0u : 2u) &&
 			counts[PORT_VKP_DEPTH_ONLY] == (g_counting ? 12u : 10u) :
 			counts[PORT_VKP_DRAWN] == 0 && counts[PORT_VKP_DEPTH_ONLY] == 0);
 	TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
@@ -141,12 +142,15 @@ static void check_pixel_stage(void)
    test, the depth on w). The host device must take them all */
 static void check_host_shaders(void)
 {
+	enum { SHAPES_ACCEPTED, SHAPES_REFUSED, SHAPES_OVER_CAPACITY };
 	unsigned long shaders[3];
 	port_vulkan_shader_counts(shaders);
 	TEST_CHECK("pixel", g_drawing ? "the host device took every pixel stage shape drawn as a shader, refusing none" :
 		"without the backend no pixel stage shape is made into a host shader",
-		g_drawing ? shaders[0] > 0 && shaders[1] == 0 && shaders[2] == 0 : shaders[0] == 0);
-	printf("pixel stage shapes made into host shaders: %lu (refused %lu)\n", shaders[0], shaders[1]);
+		g_drawing ? shaders[SHAPES_ACCEPTED] > 0 && shaders[SHAPES_REFUSED] == 0 && shaders[SHAPES_OVER_CAPACITY] == 0 :
+			shaders[SHAPES_ACCEPTED] == 0);
+	printf("pixel stage shapes made into host shaders: %lu (refused %lu)\n",
+		shaders[SHAPES_ACCEPTED], shaders[SHAPES_REFUSED]);
 }
 
 /* The numbers test.py compares between runs (frame_tests.py's COUNTED and shape_tests.py), a line for each subject */
