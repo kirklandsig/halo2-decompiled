@@ -36,12 +36,15 @@ enum
 	_animation_move_direction_9 = 0xc000033
 };
 
-/* The unit definition controls which layers are updated. */
+/* The first two names identify the eye nodes in the model. The unit definition flags below control
+   destruction on death and which layers are updated. */
 enum
 {
 	_unit_first_eye_node = 0x80001a2,
 	_unit_second_eye_node = 0x90001a3,
-	_unit_destroy_without_death_animation_bit = 1,
+	// A unit can be destroyed if no death animation starts or when a grounded death ends.
+	// Replicated client copies wait for the host to remove them.
+	_unit_destroy_on_death_bit = 1,
 	_unit_skip_aim_update_bit = 10,
 	_unit_skip_control_update_bit = 11
 };

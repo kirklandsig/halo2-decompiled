@@ -5677,7 +5677,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 			s_animation_state *animation = UNIT_ANIMATION_STATE(unit);
 			animation->flags |= k_animation_state_is_frozen_flag;
 			state->holds_death_pose = true;
-			bool dies_unanimated = TEST_FIELD_BIT((definition->unit.flags >> _unit_destroy_without_death_animation_bit) & 1);
+			bool dies_unanimated = TEST_FIELD_BIT((definition->unit.flags >> _unit_destroy_on_death_bit) & 1);
 			if (dies_unanimated)
 			{
 				if (!simulation_object_is_client_copy(unit_index))

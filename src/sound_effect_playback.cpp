@@ -30,6 +30,9 @@ extern long const g_sound_effect_mode_state_table[] =
 	_looping_sound_request_go_on,
 	_looping_sound_request_end
 };
+
+// The parent loop's playback state selects the request for a companion loop.
+// An ending or silent parent asks the companion to end.
 extern long const g_sound_effect_repeat_state_table[] =
 {
 	_looping_sound_request_begin,
@@ -121,16 +124,19 @@ struct s_sound_system_effect_view
 
 extern s_sound_source_callbacks const g_sound_effect_source_callback_table;
 
+// Returns the pool that owns the active effects.
 static inline s_record_pool *sound_effect_get_pool(void)
 {
 	return (s_record_pool *)g_sound_effects;
 }
 
+// Returns the effect in the slot named by the low bits of its handle.
 static inline s_sound_effect *sound_effect_get(long effect_index)
 {
 	return &((s_sound_effect *)sound_effect_get_pool()->data)[effect_index & k_record_pool_index_mask];
 }
 
+// Returns the playing sound whose source the effect replaced.
 static inline s_playing_sound *playing_sound_get(long sound_index)
 {
 	return &((s_playing_sound *)g_sound_sources->data)[sound_index & k_record_pool_index_mask];
@@ -524,6 +530,7 @@ void sound_effect_update_location(long effect_index, s_sound_source_location *lo
 	}
 }
 
+// Returns the extended marker that holds the effect link for a source callback.
 static inline s_sound_effect_marker const *sound_effect_marker(void const *marker)
 {
 	return (s_sound_effect_marker const *)marker;

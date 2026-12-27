@@ -8,7 +8,8 @@
 
    The handlers reload, switch, drop and trade weapons, set a weapon up on the ground, throw grenades, strike in
    melee, smash obstacles, get in and out of vehicles, turn overturned vehicles upright, let squad members out
-   of a vehicle, and make bipeds climb, take cover, fly and leap. Also here are the events and the end of an
+   of a vehicle, and make bipeds climb, take cover, fly and leap. They also open and close units, hold a unit
+   in its revival pose and check whether a flinch knocks a weapon loose. Also here are the events and the end of an
    animation, first-person weapon animations and the switch between a biped's physics modes.
    unit_action_on_animation_event handles blows. unit_action_on_animation_end chooses what plays next.
    A biped is a unit that moves on foot. Its root node sets the position and orientation of the whole pose.

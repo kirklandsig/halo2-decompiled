@@ -46,12 +46,13 @@ enum
 
 extern real g_weather_fade_current;
 
-/* One of the nearest loops. It has two independent levels. decibels comes from the full path length, including
-   travel between clusters. The playback scale blends the portal gain toward the inside or outside gain
-   as the distance to the portal grows from zero to the sound's range. Weather can change all three gains. */
+/* One of the nearest loops. A portal joins two clusters. The loop has two independent levels.
+   decibels comes from the full path length, including travel between clusters. The playback scale
+   blends the portal gain toward the inside or outside gain as the distance to the portal grows from zero
+   to the sound's range. Weather can change all three gains. */
 struct s_loop_path_choice
 {
-	real distance;
+	real portal_distance;
 	real inside;
 	real portal;
 	real outside;
@@ -142,6 +143,7 @@ PRIVATE inline long loop_path_source(s_loop_path_datum const *sound)
 	return sound->type == _object_looping_sound_ambient ? (long)sound->ambient_source_index : NONE;
 }
 
+// Limits the blend to the interval from lower to upper.
 PRIVATE inline real loop_path_pin(real blend, real lower, real upper)
 {
 	return lower > blend ? lower : (blend > upper ? upper : blend);
@@ -225,6 +227,7 @@ PRIVATE inline real loop_path_fraction(real start, real end, real position, bool
 	return fraction;
 }
 
+// Returns the loop record for an ambient or detail sound.
 PRIVATE inline s_loop_path_datum *loop_path_get(s_record_pool *pool, long index)
 {
 	return &((s_loop_path_datum *)pool->data)[index & k_record_pool_index_mask];
@@ -249,8 +252,8 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real scale)
 }
 
 // Fades the nearest two distinct ambient loops toward distance-based gains and fades the rest out.
-// A cluster is a region of the level. A portal joins two clusters. The path length includes travel
-// between clusters and the distance to the portal. The playback scale uses the distance to the portal alone.
+// A cluster is a region of the level. The path length includes travel between clusters and the distance
+// to the portal. The playback scale uses the distance to the portal alone.
 // Also switches the listener's separate detail loop. An override with its own loop leaves target fields unset.
 // elapsed is in seconds.
 // @retail 0x18ae80
@@ -318,10 +321,10 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 						else
 							choice->use_alternate_tracks = false;
 						if (portals[i] != NONE)
-							choice->distance = structure_portal_distance_to_point(bsp,
+							choice->portal_distance = structure_portal_distance_to_point(bsp,
 								&bsp->portals[portals[i]], point);
 						else
-							choice->distance = 0.0f;
+							choice->portal_distance = 0.0f;
 					}
 				}
 			}
@@ -342,7 +345,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 				long index = indices[i];
 				if (index != NONE && bsp->background_sounds[index].tag == choices.elements[0].tag)
 				{
-					choices.elements[0].distance = structure_portal_distance_to_point(bsp,
+					choices.elements[0].portal_distance = structure_portal_distance_to_point(bsp,
 						&bsp->portals[portals[i]], point);
 					if ((sound->flags & _background_sound_outside_like_next_flag) || (sound->flags & _background_sound_portal_like_next_flag))
 					{
@@ -362,7 +365,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 		for (long i = 0; i < count; i++)
 		{
 			s_loop_path_choice *choice = &choices.elements[i];
-			real fraction = loop_path_fraction(0.0f, bsp->background_sounds[choice->source].range, choice->distance, true);
+			real fraction = loop_path_fraction(0.0f, bsp->background_sounds[choice->source].range, choice->portal_distance, true);
 			real square = fraction * fraction;
 			real blend = loop_path_pin(square * 3.0f - fraction * square * 2.0f, 0.0f, 1.0f);
 			real scale = inside ? choice->inside : choice->outside;

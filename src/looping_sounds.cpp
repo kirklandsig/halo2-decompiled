@@ -1345,7 +1345,7 @@ struct s_looping_voice_view
 {
 	long sound_index;
 	long driver_voice_index;
-	byte definition_type;
+	byte channel_type;
 	bool stream_reset;
 	byte output_flags;
 	byte previous_output_flags;
@@ -1649,7 +1649,7 @@ struct s_looping_channel_settings_view
 		long nonspatial_gain;
 		long left_gain;
 		long right_gain;
-		short buffer_index;
+		short output_voice_index;
 		byte unknown26[2];
 		long voice_gain;
 		long controller_index;
@@ -1662,7 +1662,7 @@ CHECK_SIZE(s_looping_voice_view, 0x24);
 CHECK_OFFSET(s_looping_voice_view, buffer_index, 0xe);
 CHECK_SIZE(s_looping_channel_properties, 0x478);
 CHECK_OFFSET(s_looping_channel_properties, sound_class, 0x10);
-CHECK_OFFSET(s_looping_channel_properties, buffer_index, 0x24);
+CHECK_OFFSET(s_looping_channel_properties, output_voice_index, 0x24);
 CHECK_OFFSET(s_looping_channel_properties, voice_gain, 0x28);
 CHECK_OFFSET(s_looping_channel_properties, effects, 0x30);
 CHECK_OFFSET(s_looping_channel_effects, speaker_gains, 8);
@@ -1716,7 +1716,7 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	properties->sample_rate_index = (char)definition->sample_rate_index;
 	*(short *)(output + offsetof(s_looping_channel_properties, sound_class)) = definition->sound_class_index;
 	properties->mixbin = sound->mixbin;
-	properties->buffer_index = voice->buffer_index;
+	properties->output_voice_index = voice->buffer_index;
 	properties->level_offset = sound_class_definition_get(definition->sound_class_index)->base_reverb_gain_bits;
 	properties->nonspatial_gain = spatialization->nonspatial_gain;
 	properties->voice_gain = spatialization->voice_gain;

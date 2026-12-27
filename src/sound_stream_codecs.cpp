@@ -7,6 +7,7 @@
    add_effect_sends and add_source_mixbins. */
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include "layout_checks.h"
 #include <xtl.h>
 #include <string.h>
@@ -459,7 +460,7 @@ void sound_stream_release_chunks(s_sound_stream *stream)
 /* Sets a bit by its number, 32 to a dword. */
 static inline void bit_vector_or_flag(dword *vector, long index)
 {
-	vector[index >> 5] |= 1 << (index & 0x1f);
+	vector[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
 // Marks the cache entries of the chunks that the stream is playing from.

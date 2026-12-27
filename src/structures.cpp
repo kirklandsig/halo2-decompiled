@@ -282,14 +282,15 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		triangle->collision_model_index = NONE;
 		s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 		// The section: that of the permutation that the region shows, at the detail level for the light
-		byte *regions;
+		byte *region_permutation_indices;
 		long region_count;
-		object_get_region_arrays(collision->struck_object_index, &region_count, &regions, NULL, NULL);
+		object_get_region_arrays(collision->struck_object_index, &region_count, &region_permutation_indices, NULL, NULL);
 		s_render_model_region_sections *region_data = &model->regions[collision->region_index];
-		if (regions[collision->region_index] != k_no_render_model_section)
+		if (region_permutation_indices[collision->region_index] != k_no_render_model_section)
 		{
 			triangle->section_index =
-				region_data->permutations[(char)regions[collision->region_index]].section_indices[k_lightmap_detail_level];
+				region_data->permutations[(char)region_permutation_indices[collision->region_index]]
+					.section_indices[k_lightmap_detail_level];
 		}
 		else
 			triangle->section_index = k_no_render_model_section;
@@ -328,18 +329,18 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		if (node_count <= 0)
 			goto done;
 		byte *nodes = section_mesh->nodes;
-		long node_index = NONE;
+		long section_node_index = NONE;
 		for (long node = 0; node < node_count; ++node)
 		{
 			if (nodes[node] == collision->node_index)
 			{
-				node_index = node;
+				section_node_index = node;
 				break;
 			}
 		}
-		if (node_index == NONE)
+		if (section_node_index == NONE)
 			goto done;
-		s_render_model_node_triangles *node_triangles = &section_triangles->nodes[node_index];
+		s_render_model_node_triangles *node_triangles = &section_triangles->nodes[section_node_index];
 		if (node_triangles->leaf_count != bsp->leaf_count)
 			goto done;
 		// Each triangle at the leaf that was hit, if it lies in the plane of the hit
@@ -405,7 +406,7 @@ done:
    A scenery hit can supply a triangle only with policy _scenery_lightmap_policy_without_entry.
    The probe receives the starting point of the last attempt. */
 // @retail 0x14af40
-bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3f const *direction,
+bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3f const *displacement,
 	long ignore_object_index, bool excluded_scenery_scratch, void *triangle_address, point3f *probe)
 {
 	s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)triangle_address;
@@ -427,7 +428,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 	do
 	{
 		retry = false;
-		if (!collision_trace_line(flags, probe, direction, ignore_object_index, NONE,
+		if (!collision_trace_line(flags, probe, displacement, ignore_object_index, NONE,
 			(s_collision_test_result *)collision)) break;
 		long object_index = ((s_collision_test_result *)collision)->struck_object_index;
 		bool search_level_geometry = true;
@@ -447,7 +448,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 				{
 					// Retry from the same start, ignoring objects for this and later attempts.
 					flags = k_collision_level_geometry_skip_surface_bit_1_mask;
-					search_level_geometry = collision_trace_line(flags, probe, direction, NONE, NONE,
+					search_level_geometry = collision_trace_line(flags, probe, displacement, NONE, NONE,
 						(s_collision_test_result *)collision);
 				}
 			}
@@ -462,9 +463,9 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 		if (!result && (((s_collision_test_result *)collision)->bsp_surface_flags[0] & k_surface_two_sided_flag) &&
 			++attempts < k_lightmap_trace_limit)
 		{
-			probe->x += direction->i * k_lightmap_trace_step;
-			probe->y += direction->j * k_lightmap_trace_step;
-			probe->z += direction->k * k_lightmap_trace_step;
+			probe->x += displacement->i * k_lightmap_trace_step;
+			probe->y += displacement->j * k_lightmap_trace_step;
+			probe->z += displacement->k * k_lightmap_trace_step;
 			retry = true;
 		}
 	} while (retry);

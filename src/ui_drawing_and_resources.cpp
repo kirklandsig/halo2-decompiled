@@ -116,6 +116,7 @@ void ui_play_sound(long sound)
 		long tag_index = sound < k_ui_sound_count ? globals->sounds[sound].tag_index : NONE;
 		if (tag_index != NONE)
 		{
+			// The sound_definition_get lookup is written out here to match the original's code.
 			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 			if (tag->flags & _sound_definition_has_language_ranges_flag)
 			{

@@ -4,7 +4,8 @@
    a child. An action (2) controls the actor itself. Groups and actions start with the whole s_slot_handler.
    Groups and actions for several actors at once are called joint. The handler is the same for all actors.
    Each actor keeps its running behaviors on a stack, one s_slot per level (slot_owner.h).
-   A prop is an object the actor knows about.
+   A prop is an object the actor knows about. Nearby actors on the same team share the list of props.
+   Each actor tracks what it has noticed through its own references (s_prop_node_view).
    The handlers also share the views below of the actor, its vehicle, nearby objects and the other participants. */
 
 #ifndef SLOT_HANDLER_H
@@ -411,7 +412,7 @@ CHECK_OFFSET(s_prop_view_fields, investigation_destination.binding_index, 0x84);
 CHECK_OFFSET(s_prop_view_fields, last_position_visibility, 0x8c);
 
 /* This view of s_actor_object_observation in props.h reads just the height of the sight point
-   and skips the BSP location before the path position. */
+   and skips the location in the level partition tree (BSP) before the path position. */
 struct s_prop_state_view
 {
 	long sample_ticks;

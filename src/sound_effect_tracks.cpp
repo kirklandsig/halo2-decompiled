@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* One track plays the sound effect for damage to a local player, the other an effect that a script starts.
-   Each track can start an impulse and change the sound processor settings for the whole mix.
+   Each track can start an impulse, a short repeating curve, and change the sound processor settings
+   for the whole mix. A playback label selects settings from the scenario or the game globals.
    sound_effect_start_damage_track and sound_effect_start_script_track start them. sound_effect_tracks_update,
    at the end of the file, runs both each frame and decides which one sets the processor. */
 
@@ -214,7 +215,7 @@ void sound_effect_start_damage_track(long tag_index, long entry_index)
 }
 
 // Replaces the script track at full scale. hs_sound_effect_set_scale can change it later by label.
-// The track has no duration of its own.
+// The track has no duration of its own. An unknown label leaves the current track alone.
 // @retail 0x225ef0
 void sound_effect_start_script_track(long label)
 {

@@ -73,7 +73,8 @@ struct s_sound_object_view
 };
 CHECK_OFFSET(s_sound_object_view, first_portal_reference, 0x1da);
 
-/* an entry of g_object_headers */
+/* The sound code reads the type and object pointer of s_object_header_datum.
+   The skipped bytes hold the identifier and flags, then the cluster index and allocation size. */
 struct s_sound_object_header
 {
 	byte unknown00[3];
@@ -476,7 +477,7 @@ PRIVATE __forceinline void loop_location_clear(s_sound_source_location *location
 void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location)
 {
 	s_looping_sound_datum *sound = &((s_looping_sound_datum *)g_object_looping_sounds->data)[looping_sound_index & k_record_pool_index_mask];
-	byte *definition = g_tag_instances[sound->tag_index & k_tag_index_mask].bytes;
+	byte *definition_flags_low_byte = g_tag_instances[sound->tag_index & k_tag_index_mask].bytes;
 	location->flags = 0;
 	long gain_bits = *(sound->type == _object_looping_sound_ambient ? &sound->ambient_gain_bits : &g_sound_source_default_gain);
 	long const &kept_gain_bits = gain_bits;
@@ -591,7 +592,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		location->spatialization = spatialization;
 		/* The definition can ask for a position on the local unit and objects above or below it as well. Only the low
 		   byte of s_looping_sound_tag::flags is read, to match the original's code. */
-		if ((*definition & _looping_sound_stays_positioned_flag) && !location->spatialization)
+		if ((*definition_flags_low_byte & _looping_sound_stays_positioned_flag) && !location->spatialization)
 		{
 			location->spatialization = _sound_spatialization_in_world;
 			location->flags |= (long)_sound_location_ambient_flag;
