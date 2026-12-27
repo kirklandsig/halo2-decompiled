@@ -1,7 +1,8 @@
 # port/macos: the game on a Mac with Apple Silicon
 
 Early work: levels can be played, with sound and gamepads. System link is new: it has run between two copies on one Mac
-only ([Network play](#network-play)). To play a build that is ready, see [Play it](../../README.md#play-it). This page is for building the game on a Mac yourself, and for work on this
+only ([Network play](#network-play)). To play a build that is ready, see [Play it](../../README.md#play-it).
+This page is for building the game on a Mac yourself, and for work on this
 folder.
 
 ## The application: "Halo 2 Port.app"
