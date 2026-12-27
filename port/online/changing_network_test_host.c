@@ -27,18 +27,22 @@
 
 static volatile unsigned int *counts;   /* shared with the senders: the datagrams that went out, by each */
 
-unsigned int CALL cn_microseconds(void)
+/* Return the low 32 bits of the clock in microseconds so elapsed times wrap by unsigned subtraction. */
+static unsigned int clock_microseconds(clockid_t clock)
 {
 	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
+	clock_gettime(clock, &now);
 	return (unsigned int)now.tv_sec * 1000000u + (unsigned int)(now.tv_nsec / 1000);
+}
+
+unsigned int CALL cn_microseconds(void)
+{
+	return clock_microseconds(CLOCK_MONOTONIC);
 }
 
 unsigned int CALL cn_processor_microseconds(void)
 {
-	struct timespec now;
-	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &now);
-	return (unsigned int)now.tv_sec * 1000000u + (unsigned int)(now.tv_nsec / 1000);
+	return clock_microseconds(CLOCK_PROCESS_CPUTIME_ID);
 }
 
 /* how long this thread has been ready to run so far while a busy PC had no processor for it */

@@ -115,7 +115,7 @@ class Copy:
             return self.proc.pid, 0
         if self.base is None:
             self.base = mapped_base(self.proc.pid, self.windows[0])
-        return None if self.base is None else (self.proc.pid, self.base - self.windows[1])
+        return None if self.base is None else (self.proc.pid, self.moved())
 
     def moved(self):
         """How far the copy's image lies from the names' addresses (0 for a

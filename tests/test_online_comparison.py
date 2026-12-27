@@ -80,3 +80,23 @@ def test_case_failure_counts_once_and_prints_diagnostics(capsys):
     assert cases.report_case("sample", False, (False, "detail")) == 1
     assert cases.report_case("next", True, (True, "hidden")) == 0
     assert capsys.readouterr().out == "FAILED  sample: found wrong\ndetail\nok      next: agrees\n"
+
+
+def test_observation_summary_uses_upper_middle_and_truncates_percentile():
+    assert compare.observation_summary([9]) == (9, 9, 9)
+    assert compare.observation_summary(list(reversed(range(22)))) == (11, 20, 21)
+
+
+def test_own_players_reads_only_available_mask_bytes(tmp_path):
+    import sys
+
+    for length in range(10):
+        header = bytes(range(1, length + 1))
+        (tmp_path / "host-samples-2").write_bytes(header)
+        assert compare.own_players(tmp_path, ["host"], "-2") == {"host": int.from_bytes(header[4:8], sys.byteorder)}
+
+
+def test_crate_fall_begins_after_seventy_seconds():
+    from port.online import full_house_compare_test as cases
+
+    assert [cases.falls(t) for t in (69000, 70000, 70500, 71000)] == [0, 0, 1.25, 5]

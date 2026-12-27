@@ -64,6 +64,14 @@ enum
 	HITS_AFTER = 1500,	/* and so long after it the copies still look */
 	HITS_REST = 1000,
 	HITS_SIDE = 1100,	/* a runner turns back after so long */
+	HITS_PLAN_POLL_MS = 100,
+	HITS_GRENADE_CYCLE_MS = 1000,
+	HITS_GRENADE_PRESS_MS = 200,
+	HITS_ZOOM_CYCLE_MS = 500,
+	HITS_ZOOM_PRESS_MS = 100,
+	HITS_NOTICE_MS = 200,	/* the plan must arrive more than this long before the first shot */
+	HITS_DEFAULT_MIN_ROUNDS = 16,
+	HITS_PLAN_STRIDE = 10,	/* the last decimal digit identifies the pair within a plan */
 	HITS_PAIRS = 4,		/* at a time */
 	HITS_MEETINGS = 400,
 	HITS_BLOW = 100,	/* the ways that are not a weapon's number */
@@ -304,10 +312,9 @@ static void hits_pad(long local, s_pad_state *pad)
 	if (!hits_asked)
 		return;
 	memset(pad->analog, 0, sizeof(pad->analog));
-	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE, unit;
+	long player = house_local_player(local), unit;
 	if (player == NONE)
 		return;
-	player &= 15;
 	s_hits_seen *seen = hits_now();
 	while (seen && player != seen->plan.shooter && player != seen->plan.victim)
 		seen = hits_now(seen);
@@ -317,7 +324,7 @@ static void hits_pad(long local, s_pad_state *pad)
 		if (hits_with_two())
 			finds_pad(local, pad);
 		else if (hits_way == HITS_STICK && has_sticking_grenades(player) && unit->current_grenade_index != STICKING_GRENADE &&
-			port_link_test_milliseconds() % 1000 < 200)
+			port_link_test_milliseconds() % HITS_GRENADE_CYCLE_MS < HITS_GRENADE_PRESS_MS)
 			pad->analog[PAD_SWITCH_GRENADE] = 255;
 		return;
 	}
@@ -337,7 +344,8 @@ static void hits_pad(long local, s_pad_state *pad)
 	seen->by_mouse = attacks && port_window_mouse_aims((int)local);
 	int since = (int)(port_link_test_shared_milliseconds() - seen->from);
 	bool zoomed = player_control_requested_magnification_index(local) != NONE;
-	if (attacks && hits_way == HITS_SCOPE && !zoomed && since > -HITS_ZOOM && (since + HITS_ZOOM) % 500 < 100)
+	if (attacks && hits_way == HITS_SCOPE && !zoomed && since > -HITS_ZOOM &&
+		(since + HITS_ZOOM) % HITS_ZOOM_CYCLE_MS < HITS_ZOOM_PRESS_MS)
 		pad->buttons |= RIGHT_STICK_IN;		/* the right stick pressed */
 	if (attacks && since >= 0 && !seen->rounds)
 		seen->by_scope = zoomed;
@@ -358,7 +366,9 @@ static bool hits_is_armed(long player)
 		return has_sticking_grenades(player);	/* which kind a client's player has in its hand the host learns with the throw */
 	if (hits_with_two())
 		return holds_two_weapons(player) && weapon_has_ammunition(hits_weapon(player)) && weapon_has_ammunition(hits_weapon(player, _unit_hand_offhand));
-	return hits_way == HITS_BLOW || (hits_way ? hits_weapon(player) != NONE && weapon_has_ammunition(hits_weapon(player)) : hits_loaded(player) > 15);
+	if (!hits_way)
+		return hits_loaded(player) >= HITS_DEFAULT_MIN_ROUNDS;
+	return hits_way == HITS_BLOW || (hits_weapon(player) != NONE && weapon_has_ammunition(hits_weapon(player)));
 }
 
 /* Searches for a place to put the shooter near the victim or at the
@@ -484,7 +494,7 @@ static void hits_frame(void)
 		hits_host_frame();
 	static unsigned int read_at;
 	unsigned int now = port_link_test_shared_milliseconds();
-	if (now - read_at >= 100)
+	if (now - read_at >= HITS_PLAN_POLL_MS)
 	{
 		read_at = now;
 		s_hits_plan plan;
@@ -496,10 +506,10 @@ static void hits_frame(void)
 		{
 			hits_plan = plan;
 			/* one that this copy hears of too late is not looked at */
-			for (long k = 0; (int)(plan.from - now) > 200 && k < plan.count && k < HITS_PAIRS && hits_count < HITS_MEETINGS; k++)
+			for (long k = 0; (int)(plan.from - now) > HITS_NOTICE_MS && k < plan.count && k < HITS_PAIRS && hits_count < HITS_MEETINGS; k++)
 			{
 				memset(&hits_seen[hits_count], 0, sizeof(hits_seen[0]));
-				hits_seen[hits_count].number = plan.number * 10 + k;
+				hits_seen[hits_count].number = plan.number * HITS_PLAN_STRIDE + k;
 				hits_seen[hits_count].from = plan.from;
 				hits_seen[hits_count].plan = plan.pairs[k];
 				hits_seen[hits_count].weapons[_unit_hand_primary] = hits_seen[hits_count].weapons[_unit_hand_offhand] = NONE;

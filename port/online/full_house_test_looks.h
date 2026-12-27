@@ -261,12 +261,11 @@ static bool weapon_beside(const real *at)
    stands still and holds Y; and of one who has taken one and lets it fall */
 static void finds_pad(long local, s_pad_state *pad)
 {
-	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE, parent = NONE;
+	long player = house_local_player(local), parent = NONE;
 	unsigned int now = port_link_test_milliseconds();
 	real at[3];
 	if (player == NONE)
 		return;
-	player &= 15;
 	if (!voice_player_is_alive(player) || player_unit(player, &parent) == NONE || parent != NONE)
 		return;
 	if (holds_two_weapons(player))

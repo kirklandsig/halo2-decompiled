@@ -203,17 +203,12 @@ static void wait_for_files(const char *directory, const char *what, long from, l
 
 static bool drive_asked;		/* PORT_TEST_DRIVE (full_house_test_drive.h) */
 
-/* a time kept as "since then": never 0, which says there is none, and never
-   ahead of the clock, or the time since would be endless */
-static unsigned int marked(unsigned int now)
-{
-	return (now - 1) | 1;
-}
+static bool objective_put(long player, const real *target);
 
 #include "full_house_test_mouse.h"
+#include "full_house_test_board.h"
 #include "full_house_test_objective.h"
 #include "full_house_test_world.h"
-#include "full_house_test_board.h"
 #include "full_house_test_jumps.h"
 #include "full_house_test_looks.h"
 #include "full_house_test_hits.h"
@@ -273,7 +268,6 @@ static void house_pads_still(void)
 static void house_sample(void)
 {
 	bool keep = house_frames++ % 3 == 0 && house.count < HOUSE_SAMPLES;
-	s_house_sample *sample = &house.samples[keep ? house.count : 0];
 	long mask = 0, count = 0;
 	real places[PLAYERS][3];
 	memset(places, 0, sizeof(places));
@@ -297,12 +291,15 @@ static void house_sample(void)
 	}
 	if (count > house_most)
 		house_most = count;
-	if (g_local_player_assignments)
-		for (long i = 0; i < 4; i++)
-			if (g_local_player_assignments->entries[i] != NONE)
-				house.own_mask |= 1 << (g_local_player_assignments->entries[i] & 15);
+	for (long i = 0; i < 4; i++)
+	{
+		long player = house_local_player(i);
+		if (player != NONE)
+			house.own_mask |= 1 << player;
+	}
 	if (!keep)
 		return;
+	s_house_sample *sample = &house.samples[house.count];
 	sample->game_time = g_game_time_globals ? g_game_time_globals->game_time : NONE;
 	sample->clock = port_link_test_shared_milliseconds();
 	sample->unit_mask = mask;
@@ -312,17 +309,23 @@ static void house_sample(void)
 
 #include "full_house_test_meet.h"
 
+/* True once the session is in the game and its map has loaded. */
+static bool ready_to_play(void)
+{
+	return g_session_lifecycle_state.state == _session_manager_state_in_game && map_is_loaded();
+}
+
 /* frames until the map is loaded and the game is on */
 static bool into_the_map(unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < limit && !(g_session_lifecycle_state.state == _session_manager_state_in_game && map_is_loaded()))
+	while (port_link_test_milliseconds() - start < limit && !ready_to_play())
 	{
 		frame();
 		pace();
 		objective_take_teams();
 	}
-	bool there = g_session_lifecycle_state.state == _session_manager_state_in_game && map_is_loaded();
+	bool there = ready_to_play();
 	printf("%sinto the map: %s after %u ms\n", who, there ? "there" : "not there", port_link_test_milliseconds() - start);
 	check(there, "the map is loaded and the session is in the game");
 	for (long i = 0; there && i < locals; i++)
@@ -382,8 +385,8 @@ static void play_the_house(unsigned int milliseconds)
 	fflush(NULL);
 }
 
-/* a new play begins: what this copy wrote down of the last one goes */
-static void forget_the_walks(void)
+/* Clear the records for this stretch of play, including a second stretch after a player rejoins. */
+static void reset_play_records(void)
 {
 	world_anew();
 	jumps_anew();
@@ -399,9 +402,9 @@ static void forget_the_walks(void)
 
 static s_game_variant house_variant;	/* of this game (choose_the_variant) */
 
-/* who had a unit here and how many went somewhere. Some of the ready-made
-   variants let only so many live at once, the others wait (0x15d770) */
-static void house_walks(const char *directory, long players)
+/* Check movement, write this copy's observations and mark the current host with a leads file.
+   Some of the ready-made variants let only so many live at once, the others wait (0x15d770) */
+static void finish_play_report(const char *directory, long players)
 {
 	long there = 0, walked_ones = 0;
 	printf("%sthe players here (units, how far on foot):", who);
@@ -664,7 +667,7 @@ static void end_the_house(const char *directory, long members, long players, boo
 		check(session_party_request_game_end(), "the leader ends the game as its pause menu does (session_party_request_game_end 0x19a1bd)");
 	}
 	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < 90000 && !(g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded()))
+	while (port_link_test_milliseconds() - start < 90000 && !game_over_and_menu_loaded())
 	{
 		frame();
 		/* a point may come after the play: the results have it */
@@ -674,7 +677,7 @@ static void end_the_house(const char *directory, long members, long players, boo
 	}
 	printf("%sthe game is over and the main menu's map loaded after %u ms; owner state %ld\n", who,
 		port_link_test_milliseconds() - start, g_session_lifecycle_state.state);
-	check(g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded(), "the game is over and the main menu's map is loaded again");
+	check(game_over_and_menu_loaded(), "the game is over and the main menu's map is loaded again");
 	frames(5000, NULL);
 	check(house_is(members, players), "the session still has its members and players after the game");
 	write_results(directory);
@@ -730,11 +733,11 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 		return;
 
 	/* the game: whole, or until somebody leaves */
-	forget_the_walks();
+	reset_play_records();
 	play_the_house(whole ? WHOLE_GAME : milliseconds);
 	house_voice_report();
 	if (scene != SCENE_BOOT || g_session_lifecycle_state.state == _session_manager_state_in_game)
-		house_walks(directory, size.players);	/* but not on the copy that was booted */
+		finish_play_report(directory, size.players);	/* but not on the copy that was booted */
 	if (whole)
 		objective_ends(directory);
 	if (!somebody_leaves(directory, hosting, last, machines, &size))
@@ -775,11 +778,11 @@ static void and_another(const char *directory, long members, long players, long 
 			start_the_game(map_id, map_path);
 		if (!into_the_map(60000))
 			return;
-		forget_the_walks();
+		reset_play_records();
 		objective_anew(false);
 		play_the_house(WHOLE_GAME);
 		house_voice_report();
-		house_walks(directory, players);
+		finish_play_report(directory, players);
 		objective_ends(directory);
 		end_the_house(directory, members, players, true);
 	}

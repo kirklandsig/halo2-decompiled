@@ -42,7 +42,7 @@ enum { bytes_a_millisecond = 16, ahead = 60, piece = 30, piece_samples = piece *
 
 /* the hum, 38 decibels: no two samples in a row are the same (headset_server_test.c
    looks for the order) */
-const short stand_in_hum[7] = { 75, -75, 80, -80, 70, -70, 0 };
+const short stand_in_hum[] = { 75, -75, 80, -80, 70, -70, 0 };
 
 /* a main loop, its connection and its stream are the same record */
 struct stand_in
@@ -192,6 +192,7 @@ int pa_stream_write(struct stand_in *s, const void *data, size_t size, void (*re
 
 int pa_stream_peek(struct stand_in *s, const void **data, size_t *size)
 {
+	const size_t hum_samples = sizeof(stand_in_hum) / sizeof(stand_in_hum[0]);
 	int hole = s->pieces % hole_every == hole_every - 1;
 	int i;
 	*data = NULL;
@@ -200,7 +201,7 @@ int pa_stream_peek(struct stand_in *s, const void **data, size_t *size)
 		return 0;
 	if (!s->given && !hole)
 		for (i = 0; i < piece_samples; i++)
-			s->samples[i] = stand_in_hum[s->hummed++ % 7];
+			s->samples[i] = stand_in_hum[s->hummed++ % hum_samples];
 	s->given = 1;
 	*data = hole ? NULL : s->samples;
 	*size = sizeof(s->samples);

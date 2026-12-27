@@ -30,7 +30,6 @@ enum
 };
 static const real JUMP_STEP = 0.25f;	/* in one tick, on the ground: three times a run */
 static const real JUMP_VEHICLE = 0.2f;	/* a change in a vehicle's way from one tick to the next that counts as a jump */
-static const long VEHICLE_DRIVER = 0x248;	/* of a vehicle's data: its driver's unit (driver_index, include/unit_record.h) */
 
 /* whose jump it is */
 enum
@@ -85,8 +84,8 @@ static void jump_note(long player, long whose, real step, const real *from, cons
 static long driven_by(long player)
 {
 	long parent = NONE, unit = player_unit(player, &parent);
-	const byte *vehicle = unit != NONE && parent != NONE ? object_data(parent) : NULL;
-	return vehicle && vehicle[OBJECT_TYPE] == _object_kind_vehicle && *(const long *)(vehicle + VEHICLE_DRIVER) == unit ? parent : NONE;
+	const s_unit_record *vehicle = unit != NONE && parent != NONE ? unit_data(parent) : NULL;
+	return vehicle && vehicle->object_type == _object_kind_vehicle && vehicle->driver_index == unit ? parent : NONE;
 }
 
 /* a vehicle that a player drives, this many ticks after the last look */

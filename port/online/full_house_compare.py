@@ -23,6 +23,13 @@ import sys
 
 CLOCK_SKEW_MS = 200            # a change may appear this much earlier on another copy
 TICKS_PER_MINUTE = 30 * 60
+SAMPLE_WORD_BYTES = 4          # full_house_test.cpp writes the sample count, then the local player mask
+OWN_MASK_OFFSET = SAMPLE_WORD_BYTES
+STILL_NEIGHBORS = 8            # samples to examine on each side
+STILL_ALLOWANCE_MS = 300       # extra time to find samples spanning the full interval
+STILL_GAP_LIMIT_MS = 1000      # gaps this long interrupt the observation
+OBJECTIVE_SAMPLE_TOLERANCE_MS = 600
+WORLD_SAMPLE_TOLERANCE_MS = 1100
 LATE = 1.5                     # a client may be so many seconds behind the host with what it says of the game
 PLACE = 0.5                    # and have a thing that lies still so far from where the host has it, in world units
 SANK = 2.0                     # what a crate that came before the one below it is off by, at most
@@ -185,6 +192,13 @@ def objective_summary(host):
     return says
 
 
+def observation_summary(values):
+    """Sort a nonempty list and return its upper middle, 95th percentile and maximum."""
+    values.sort()
+    count = len(values)
+    return values[count // 2], values[int(count * 0.95)], values[-1]
+
+
 def same_objective(exchange, names, kind, later="", what="-objective"):
     """Whether the clients' games said of the objective what the host's
     did; says what happened in it. With what "-rides" the same about who sits
@@ -218,10 +232,9 @@ def same_objective(exchange, names, kind, later="", what="-objective"):
         says.append("a vehicle came to lie on its roof %d times" % sum(v == 1 for key, changes in host.items() if key >= BOARD_VEHICLE for _, v in changes))
     else:
         says.extend(objective_summary(host))
-    behind.sort()
     if behind:
-        says.append("the others behind by %.2f s in the middle, %.2f at 95 of 100, %.2f at most" % (
-            behind[len(behind) // 2], behind[int(len(behind) * 0.95)], behind[-1]))
+        says.append("the others behind by %.2f s in the middle, %.2f at 95 of 100, %.2f at most" %
+                    observation_summary(behind))
     print("  %s: %s\n  the %d copies' games %s about it" % (kind, "; ".join(says), len(names), "agree" if good else "do NOT agree"))
     return good
 
@@ -256,8 +269,10 @@ def lay_still(rows, begin, end):
     for i, row in enumerate(rows):
         if not begin + margin <= row[0] <= end - margin:
             continue
-        near = [r for r in rows[max(0, i - 8):i + 9] if abs(r[0] - row[0]) <= margin + 300]
-        if near[0][0] <= row[0] - margin and near[-1][0] >= row[0] + margin and all(b[0] - a[0] < 1000 for a, b in zip(near, near[1:])) and \
+        neighbors = rows[max(0, i - STILL_NEIGHBORS):i + STILL_NEIGHBORS + 1]
+        near = [r for r in neighbors if abs(r[0] - row[0]) <= margin + STILL_ALLOWANCE_MS]
+        if near[0][0] <= row[0] - margin and near[-1][0] >= row[0] + margin and \
+                all(b[0] - a[0] < STILL_GAP_LIMIT_MS for a, b in zip(near, near[1:])) and \
                 all(math.dist(row[1], r[1]) < 0.1 for r in near):
             still.append(row)
     return still
@@ -291,7 +306,7 @@ def same_places(exchange, names, later=""):
             its, k, worst = lists[name].get(slot, []), 0, (0.0, 0)
             for at, place, ground in still:
                 k = nearest_sample_index(its, k, at)
-                if not its or abs(its[k][0] - at) > 600:
+                if not its or abs(its[k][0] - at) > OBJECTIVE_SAMPLE_TOLERANCE_MS:
                     print("  %s has no thing %d where it lies on %s at %d" % (name, slot, leader, at))
                     good = False
                     break
@@ -304,10 +319,9 @@ def same_places(exchange, names, later=""):
             if worst[0] > PLACE:
                 good = False
                 print("  %s had thing %d %.2f from where it lay on %s" % (name, slot, worst[0], leader))
-    apart.sort()
     if apart:
         print("  what lay still did so in %d places; on the others %.2f from there in the middle, %.2f at 95 of 100, %.2f at most" % (
-            len(spots), apart[len(apart) // 2], apart[int(len(apart) * 0.95)], apart[-1]))
+            len(spots), *observation_summary(apart)))
     for name, slot, *place in sorted(fell):
         print("  on %s thing %d fell from the edge at %s, where it lay on %s: the game's own" % (name, slot, tuple(place), leader))
     return good
@@ -381,10 +395,12 @@ def went_on(host, its, at, place, there, item, ground):
             if math.dist(row[1], place) >= 0.1:
                 break
             since = row[0]
-    left = next((row[1] for row in its if since - 1100 <= row[0] <= at + 1100 and place[2] - row[1][2] > PLACE), there)
+    earliest = since - WORLD_SAMPLE_TOLERANCE_MS
+    latest = at + WORLD_SAMPLE_TOLERANCE_MS
+    left = next((row[1] for row in its if earliest <= row[0] <= latest and place[2] - row[1][2] > PLACE), there)
     through = place[2] - left[2] > max(2 * math.dist(place[:2], left[:2]), PLACE)
     return not (ground and through) and any(
-        since - 1100 <= one[0] <= at and passed_by(one[1], two[1], place) <= PLACE for one, two in zip(its, its[1:]))
+        earliest <= one[0] <= at and passed_by(one[1], two[1], place) <= PLACE for one, two in zip(its, its[1:]))
 
 
 class MachineWay:
@@ -457,7 +473,7 @@ class WorldComparison:
             way = MachineWay(host, wheel) if machine else None
             for at, place, _, ground in rows:
                 k = nearest_sample_index(its, k, at)
-                if not its or abs(its[k][0] - at) > 1100:
+                if not its or abs(its[k][0] - at) > WORLD_SAMPLE_TOLERANCE_MS:
                     missing += 1
                     continue
                 away_by = way.off(its[k], self.turned) if machine else math.dist(place, its[k][1])
@@ -511,9 +527,8 @@ class WorldComparison:
                 "%x on %s, by %.2f" % (number, name, offset) for name, number, offset in self.sank))
         for what, by in (("what lay still did so on the others", self.apart), ("the machines had come as far there", self.turned)):
             if by:
-                by.sort()
                 print("  %s, %.2f apart in the middle, %.2f at 95 of 100, %.2f at most, in %d looks" % (
-                    what, by[len(by) // 2], by[int(len(by) * 0.95)], by[-1], len(by)))
+                    what, *observation_summary(by), len(by)))
         return few
 
 
@@ -580,7 +595,8 @@ def own_players(exchange, names, later):
     own = {}
     for name in names:
         with open(os.path.join(exchange, name + "-samples" + later), "rb") as f:
-            own[name] = int.from_bytes(f.read(8)[4:], sys.byteorder)
+            header = f.read(OWN_MASK_OFFSET + SAMPLE_WORD_BYTES)
+            own[name] = int.from_bytes(header[OWN_MASK_OFFSET:], sys.byteorder)
     return own
 
 

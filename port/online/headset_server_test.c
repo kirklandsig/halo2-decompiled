@@ -35,9 +35,11 @@ static int hum_in_order(const short *hum)
 
 int main(void)
 {
-	/* what the stand-in counts */
+	/* Indices of stand_in_milliseconds in headset_server_test_stand_in.c. */
+	enum { PLAYBACK, RECORDING };
+	enum { BEFORE_OUTAGE, AFTER_OUTAGE, PERIODS };
 	void *library = dlopen(getenv("PORT_ONLINE_HEADSET_LIBRARY"), RTLD_NOW);
-	int (*heard)[2] = library ? dlsym(library, "stand_in_milliseconds") : NULL;
+	int (*stream_milliseconds)[PERIODS] = library ? dlsym(library, "stand_in_milliseconds") : NULL;
 	const short *hum = library ? dlsym(library, "stand_in_hum") : NULL;
 	int *open = library ? dlsym(library, "stand_in_open") : NULL;
 	int *asked = library ? dlsym(library, "stand_in_asked") : NULL;
@@ -46,7 +48,7 @@ int main(void)
 	int wrong, bad, sent = 0, held_up;
 	unsigned char frame[PORT_VOICE_HEADSET_SIZE];
 	unsigned int before;
-	if (!heard)
+	if (!stream_milliseconds)
 		return 2;
 	/* the headset is switched on, asked for frames until it has played and recorded for a
 	   second after the server came back (or for two minutes, when it never does), and switched
@@ -57,7 +59,8 @@ int main(void)
 	held_up = __atomic_load_n(answers, __ATOMIC_ACQUIRE);
 	__atomic_store_n(goes_on, 1, __ATOMIC_RELEASE);
 	before = port_net_milliseconds();
-	while ((__atomic_load_n(&heard[0][1], __ATOMIC_ACQUIRE) < 1000 || __atomic_load_n(&heard[1][1], __ATOMIC_ACQUIRE) < 1000) &&
+	while ((__atomic_load_n(&stream_milliseconds[PLAYBACK][AFTER_OUTAGE], __ATOMIC_ACQUIRE) < 1000 ||
+		__atomic_load_n(&stream_milliseconds[RECORDING][AFTER_OUTAGE], __ATOMIC_ACQUIRE) < 1000) &&
 		port_net_milliseconds() - before < 120000)
 	{
 		usleep(10000);
@@ -68,11 +71,13 @@ int main(void)
 	before = port_net_milliseconds();
 	port_voice_sound_settings();
 	printf("  %d ms played, %d recorded before the sound server went; %d and %d after it came back; asked %d times; "
-		"closed in %u ms with %d left open\n", heard[0][0], heard[1][0], heard[0][1], heard[1][1], *asked,
+		"closed in %u ms with %d left open\n",
+		stream_milliseconds[PLAYBACK][BEFORE_OUTAGE], stream_milliseconds[RECORDING][BEFORE_OUTAGE],
+		stream_milliseconds[PLAYBACK][AFTER_OUTAGE], stream_milliseconds[RECORDING][AFTER_OUTAGE], *asked,
 		port_net_milliseconds() - before, *open);
-	bad = heard[0][0] < 1000 || heard[1][0] < 1000;
+	bad = stream_milliseconds[PLAYBACK][BEFORE_OUTAGE] < 1000 || stream_milliseconds[RECORDING][BEFORE_OUTAGE] < 1000;
 	printf("  %s: the headset plays and records once the sound server is there\n", bad ? "FAIL" : "ok  ");
-	wrong = heard[0][1] < 1000 || heard[1][1] < 1000 || *open;
+	wrong = stream_milliseconds[PLAYBACK][AFTER_OUTAGE] < 1000 || stream_milliseconds[RECORDING][AFTER_OUTAGE] < 1000 || *open;
 	printf("  %s: and again once it is back\n", wrong ? "FAIL" : "ok  ");
 	bad = bad || wrong;
 	printf("  %s: a server that is slow to answer does not hold the game up\n", held_up ? "FAIL" : "ok  ");

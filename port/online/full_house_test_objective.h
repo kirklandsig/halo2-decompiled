@@ -37,6 +37,7 @@
 #include "full_house_test_pad.h"
 #include "game_engine_markers.h"
 #include "game_engine_shared_rules.h"
+#include "player_slots.h"
 #include "saved_game_variant_types.h"
 
 short game_engine_find_team_designator(long team);
@@ -79,6 +80,10 @@ enum
 	OBJECTIVE_RUN = 4000,		/* and runs for so long before the next time */
 	OBJECTIVE_CARRY = 5000,		/* who took a thing fires no shot for so long: a trigger lets it go */
 
+	OBJECTIVE_FLAG_ROTATION_MS = 10000,	/* switch flags this often while all are home */
+	OBJECTIVE_CARRIER_DELAY_MS = 2500,	/* after moving a player, wait before moving them to a goal */
+
+	NEUTRAL_FLAG_TURNS_PER_GOAL = 2,
 	OBJECTIVE_LAST_TICKS = 5 * 30	/* the game's last five seconds, which a flag or a bomb can hold up */
 };
 
@@ -86,7 +91,6 @@ static const real OBJECTIVE_REACH = 1.0f;	/* a thing so near is reached for */
 static const real OBJECTIVE_FAR = 4.0f;		/* a move must be longer than 3 */
 static const real OBJECTIVE_DUEL = 6.0f;	/* an opponent so near is fought */
 static const real OBJECTIVE_AWAY = 1.0f;	/* once the time is up nobody stays so near to where a flag is fought for */
-static const real EYES = 0.62f;			/* a standing player's eyes are so high above its place */
 
 /* the bytes at which the fields read here lie in the state that each kind of
    game keeps for itself (objective_state). The records are their source files'
@@ -224,7 +228,7 @@ static bool objective_waits(const s_game_engine_object_entry *things, long count
 			first = i;
 	}
 	if (in_play >= count || !away[in_play])
-		in_play = first != NONE ? first : (long)(port_link_test_shared_milliseconds() / 10000 % count);
+		in_play = first != NONE ? first : (long)(port_link_test_shared_milliseconds() / OBJECTIVE_FLAG_ROTATION_MS % count);
 	return which != in_play;
 }
 
@@ -273,6 +277,20 @@ static bool objective_time_is_up(void)
 		game_engine_round_ticks_remaining(false) <= OBJECTIVE_LAST_TICKS;
 }
 
+/* True for a free item this player is allowed to take, even during a test-imposed wait. */
+static bool objective_available(long player, const s_game_engine_object_entry *thing)
+{
+	return thing->carrier_player_index == NONE && object_data(thing->object_index) && objective_may_take(player, thing);
+}
+
+/* Measure the distance to the item after the caller has checked availability and any waiting rules. */
+static real objective_distance(const real *at, const s_game_engine_object_entry *thing)
+{
+	point3f place;
+	object_get_world_position(thing->object_index, &place);
+	return separation(at, place.n);
+}
+
 /* the thing that a player at a place fights for, or NONE: one it could take
    whose reach, and the margin beside it, has the place in it. apart: how far it
    is, 1 at the end of the reach */
@@ -283,12 +301,9 @@ static long objective_fights(long player, const real *at, real margin, real *apa
 	real radius = mp_globals_block()->constants->pickup_radius;
 	for (long i = 0; i < count; i++)
 	{
-		if (things[i].carrier_player_index != NONE || !object_data(things[i].object_index) || !objective_may_take(player, &things[i]))
+		if (!objective_available(player, &things[i]))
 			continue;
-		point3f place;
-		object_get_world_position(things[i].object_index, &place);
-		real there[3] = {place.x, place.y, place.z};
-		real distance = separation(at, there);
+		real distance = objective_distance(at, &things[i]);
 		if (distance >= radius + margin)
 			continue;
 		if (apart)
@@ -367,13 +382,6 @@ static bool objective_opponents(long player, long other)
 
 /* ---- the gamepads ---- */
 
-/* Centre both sticks and release the analog buttons. Digital buttons stay as they are. */
-static void objective_stand_still(s_pad_state *pad)
-{
-	pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
-	memset(pad->analog, 0, sizeof(pad->analog));
-}
-
 /* Turns the player toward the nearest opponent in sight and in reach,
    stops the player and fires or strikes a blow. These games score kills,
    and players who shoot as they run hit nobody. If there is no such
@@ -399,7 +407,7 @@ static void objective_duel(long local, long player, const real *at, unsigned int
 	facing.j /= length;
 	facing.k /= length;
 	player_control_point_view(local, &facing);
-	objective_stand_still(pad);
+	reset_analog_controls(pad);
 	if (now % 1000 < 800)
 		pad->analog[best < 0.9f ? PAD_BLOW : PAD_FIRE] = 255;
 }
@@ -418,13 +426,10 @@ static bool objective_takes(long player, const real *at, const s_game_engine_obj
 {
 	for (long i = 0; i < count; i++)
 	{
-		if (things[i].carrier_player_index != NONE || !object_data(things[i].object_index) || !objective_may_take(player, &things[i]) ||
+		if (!objective_available(player, &things[i]) ||
 			objective_left_alone(&things[i]) || objective_waits(things, count, i))
 			continue;
-		point3f place;
-		object_get_world_position(things[i].object_index, &place);
-		real there[3] = {place.x, place.y, place.z};
-		if (separation(at, there) < OBJECTIVE_REACH)
+		if (objective_distance(at, &things[i]) < OBJECTIVE_REACH)
 			return true;
 	}
 	return false;
@@ -444,7 +449,7 @@ static bool objective_things_pad(long local, long player, const real *at, unsign
 	   trigger does (player_perform_action_requests 0x14f820), not Y */
 	if (objective_kind != KIND_BALL && objective_time_is_up())
 	{
-		objective_stand_still(pad);
+		reset_analog_controls(pad);
 		if (carried != NONE && now % 1000 < 300)
 			pad->analog[PAD_FIRE] = 255;
 		return false;
@@ -486,14 +491,13 @@ static bool objective_still_stands(long local, bool still, unsigned int now)
    house_pads has it */
 static void objective_pad(long local, unsigned int now, s_pad_state *pad)
 {
-	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE;
+	long player = house_local_player(local);
 	real at[3];
-	if (!objective_looks() || player == NONE || !player_unit_position(player & 15, at))
+	if (!objective_looks() || player == NONE || !player_unit_position(player, at))
 	{
 		objective_still_from[local] = 0;
 		return;
 	}
-	player &= 15;
 	bool still = false, take = false;
 	if (objective_kind == KIND_JUGGERNAUT || objective_kind == KIND_SLAYER)
 	{
@@ -514,7 +518,7 @@ static void objective_pad(long local, unsigned int now, s_pad_state *pad)
 	}
 	if (!objective_still_stands(local, still, now))
 		return;
-	objective_stand_still(pad);
+	reset_analog_controls(pad);
 	if (take && now % 1700 < 1500)
 		pad->analog[PAD_USE] = 255;		/* by a player that lives */
 }
@@ -656,8 +660,9 @@ static void objective_host_frame(void)
 			{
 				/* not too soon after the host's last move: every copy is to see it carried */
 				long player = things[i].carrier_player_index & 15;
-				if (now - objective_put_at[player] >= 2500 && objective_goal(player, place,
-					objective_kind == KIND_FLAG && things[i].objective_slot == EVERYBODYS_THING && turn % 4 >= 2))
+				bool neutral_flag = objective_kind == KIND_FLAG && things[i].objective_slot == EVERYBODYS_THING;
+				bool try_other_goal = neutral_flag && turn / NEUTRAL_FLAG_TURNS_PER_GOAL % 2 == 1;
+				if (now - objective_put_at[player] >= OBJECTIVE_CARRIER_DELAY_MS && objective_goal(player, place, try_other_goal))
 					objective_put(player, place);
 			}
 			else if (object_data(things[i].object_index) && !objective_left_alone(&things[i]) && !objective_waits(things, count, i))
@@ -804,8 +809,6 @@ static void objective_frame(void)
 
 /* ---- the teams ---- */
 
-enum { SLOT_TEAM = 0x1fc };	/* s_player_slot_view's team (include/player_slots.h) */
-
 /* this copy's players share themselves out over two teams, as confirming a
    choice on the lobby's screen does it (set_team_choice_open 0x250cda), once the
    session has teams */
@@ -816,10 +819,9 @@ static void objective_take_teams(void)
 	if (done || !objective_teams || !data || !(data[k_game_variant_rule_flags_offset] & k_variant_teams_flag))
 		return;
 	done = true;
-	long machine = who[1] == 'h' ? 0 : port_link_test_setting_number("PORT_TEST_CLIENT", 1);
 	for (long i = 0; i < locals; i++)
 	{
-		*(long *)((byte *)&g_player_slots[i] + SLOT_TEAM) = (machine * locals + i) % 2;
+		((s_player_slot_view *)g_player_slots)[i].team = (original_machine * locals + i) % 2;
 		player_slot_send_session_record(i);
 	}
 	step("this copy's players take their teams");

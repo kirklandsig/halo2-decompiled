@@ -26,25 +26,20 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
 
+#include "devices.h"
 #include "object_datum.h"
 #include "object_dispatch.h"
 
 enum
 {
 	WORLD_NOTES = 250000,	/* the room for lines */
+	WORLD_BYTES_PER_LINE = 76,	/* space for the formatted fields and newline */
 	WORLD_EVERY = 500	/* milliseconds */
 };
 
-/* the bytes at which the fields read here lie in an object's data
-   (s_object_view of include/simulation_objects.h, s_machine of
-   machine_object_type.cpp, s_control_object_view of device_control.cpp) */
+/* Offsets in the device records defined in machine_object_type.cpp and device_control.cpp. */
 enum
 {
-	OBJECT_PARENT = 0x14,		/* what it hangs on, or NONE */
-	OBJECT_MIDDLE = 0x30,		/* of the ball around it */
-	OBJECT_PLACE = 0x64,
-	OBJECT_TYPE = 0xaa,		/* _object_kind_* */
-	OBJECT_NUMBER = 0xd4,		/* the session's, or NONE */
 	MACHINE_POWER = 0x134,
 	MACHINE_POSITION = 0x140,
 	CONTROL_GROUP = 0x13c		/* the group of machines that a switch moves, or NONE */
@@ -72,13 +67,13 @@ static bool world_on_ground(long thing, const real *at)
 }
 
 /* Return the object and its handle for a live slot, or NULL for an empty slot. */
-static byte *world_object_at(long slot, long *handle)
+static const s_object_common_datum *world_object_at(long slot, long *handle)
 {
 	const s_object_header_datum *header = (const s_object_header_datum *)(g_object_headers->data + slot * g_object_headers->size);
 	if (!header->identifier || !header->object)
 		return NULL;
 	*handle = (long)(((dword)(word)header->identifier << 16) | (dword)slot);
-	return (byte *)header->object;
+	return header->object;
 }
 
 /* one frame in the map: twice a second a line for each object */
@@ -91,14 +86,14 @@ static void world_frame(void)
 	for (long i = 0; i < g_object_headers->maximum_count && world_note_count < WORLD_NOTES; i++)
 	{
 		long handle;
-		byte *object = world_object_at(i, &handle);
+		const s_object_common_datum *object = world_object_at(i, &handle);
 		if (!object)
 			continue;
-		long type = object[OBJECT_TYPE], number = *(long *)(object + OBJECT_NUMBER);
+		long type = object->object_type, number = object->replication_entity_index;
 		bool machine = type == _object_kind_machine || type == _object_kind_control;
 		bool item = type == _object_kind_weapon || type == _object_kind_equipment;
 		/* one that hangs on another, or that the session does not know, is left out */
-		if (number == NONE || *(long *)(object + OBJECT_PARENT) != NONE ||
+		if (number == NONE || object->parent_index != NONE ||
 			!(machine || item || type == _object_kind_vehicle || type == _object_kind_crate || type == _object_kind_scenery))
 			continue;
 		world_notes[world_note_count].clock = now;
@@ -107,12 +102,12 @@ static void world_frame(void)
 		world_notes[world_note_count].on_ground = true;
 		if (machine)
 		{
-			world_notes[world_note_count].value[0] = *(real *)(object + MACHINE_POWER);
-			world_notes[world_note_count].value[1] = *(real *)(object + MACHINE_POSITION);
+			world_notes[world_note_count].value[0] = *(const real *)((const byte *)object + MACHINE_POWER);
+			world_notes[world_note_count].value[1] = *(const real *)((const byte *)object + MACHINE_POSITION);
 			world_notes[world_note_count].value[2] = 0.0f;
 		}
 		else
-			memcpy(world_notes[world_note_count].value, object + OBJECT_PLACE, sizeof(world_notes[0].value));
+			memcpy(world_notes[world_note_count].value, object->position.n, sizeof(world_notes[0].value));
 		if (type == _object_kind_crate)
 			world_notes[world_note_count].on_ground = world_on_ground(handle, world_notes[world_note_count].value);
 		world_note_count++;
@@ -121,7 +116,7 @@ static void world_frame(void)
 
 static void world_ends(const char *directory)
 {
-	static char text[(WORLD_NOTES + 1) * 76];
+	static char text[(WORLD_NOTES + 1) * WORLD_BYTES_PER_LINE];
 	int at = 0;
 	for (long i = 0; i < world_note_count; i++)
 		at += sprintf(text + at, "%u %ld %ld %.3f %.3f %.3f %d\n", world_notes[i].clock, world_notes[i].number, world_notes[i].type,
@@ -134,20 +129,12 @@ static void world_ends(const char *directory)
 
 /* ---- the switch ---- */
 
-bool control_is_usable_from_direction(long control_index, vector3f const *direction);
-bool device_can_be_operated(long device_index);
-bool voice_player_is_alive(long player_index);
-
 enum
 {
 	/* milliseconds */
 	SWITCH_TURN = 700,	/* a player before it looks at it for so long, */
 	SWITCH_PRESS = 400,	/* holds X for so long, */
-	SWITCH_WAIT = 3000,	/* and stands there for so long more, while the group moves */
-
-	/* a group of machines in the game's table of them (s_device_group, devices.h) */
-	GROUP_SIZE = 12,
-	GROUP_VALUE = 4		/* how far it is to go, 0 to 1 */
+	SWITCH_WAIT = 3000	/* and stands there for so long more, while the group moves */
 };
 static bool switch_asked;	/* PORT_TEST_SWITCH */
 static long switch_presses;	/* by this copy's players in this game, */
@@ -162,14 +149,20 @@ static struct
 } switch_visit[4];		/* for each local player */
 static long switch_was = NONE;	/* switch_is_on in the last frame */
 
+/* Return the device group the switch moves, or NONE if the switch has no group. */
+static long switch_group(const s_object_common_datum *control)
+{
+	return *(const long *)((const byte *)control + CONTROL_GROUP);
+}
+
 /* the map's switch: its object's data, and in control its handle; or NULL */
-static byte *switch_find(long *control)
+static const s_object_common_datum *switch_find(long *control)
 {
 	for (long i = 0; g_object_headers && i < g_object_headers->maximum_count; i++)
 	{
 		long handle;
-		byte *object = world_object_at(i, &handle);
-		if (!object || object[OBJECT_TYPE] != _object_kind_control || *(long *)(object + CONTROL_GROUP) == NONE)
+		const s_object_common_datum *object = world_object_at(i, &handle);
+		if (!object || object->object_type != _object_kind_control || switch_group(object) == NONE)
 			continue;
 		*control = handle;
 		return object;
@@ -179,9 +172,9 @@ static byte *switch_find(long *control)
 
 /* Returns true when the switch's group has a target value above 0.5.
    The switch itself uses this rule (control_activate, 0x11ba50). */
-static bool switch_is_on(const byte *control)
+static bool switch_is_on(const s_object_common_datum *control)
 {
-	return *(real *)(g_device_groups.groups->data + (*(long *)(control + CONTROL_GROUP) & 0xffff) * GROUP_SIZE + GROUP_VALUE) > 0.5f;
+	return DEVICE_GROUP_GET(switch_group(control))->value > 0.5f;
 }
 
 /* Give the vector from the player's eyes to the switch, at its actual length. */
@@ -201,10 +194,10 @@ static vector3f switch_direction(const real *centre, const real *at)
 static bool switch_place(real *place)
 {
 	long control;
-	byte *object = switch_find(&control);
+	const s_object_common_datum *object = switch_find(&control);
 	if (!object || !device_can_be_operated(control))
 		return false;
-	const real *centre = (const real *)(object + OBJECT_MIDDLE);
+	const real *centre = object->bounds_center.n;
 	static const real radii[] = {0.6f, 0.45f, 0.8f};  /* try the usual reach, then nearer, then farther */
 	for (real apart : radii)
 	{
@@ -226,12 +219,12 @@ static bool switch_place(real *place)
 /* the gamepad of a player who stands before the switch */
 static void switch_pad(long local, s_pad_state *pad)
 {
-	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE, control;
+	long player = house_local_player(local), control;
 	unsigned int now = port_link_test_milliseconds();
 	real at[3];
-	byte *object = switch_asked ? switch_find(&control) : NULL;
-	bool here = object && player != NONE && player_unit_position(player & 15, at) && voice_player_is_alive(player & 15) &&
-		separation(at, (const real *)(object + OBJECT_MIDDLE)) < 1.3f;
+	const s_object_common_datum *object = switch_asked ? switch_find(&control) : NULL;
+	bool here = object && player != NONE && player_unit_position(player, at) && voice_player_is_alive(player) &&
+		separation(at, object->bounds_center.n) < 1.3f;
 	if (switch_visit[local].pressed && object && switch_is_on(object) != switch_visit[local].before)
 	{
 		switch_answers++;
@@ -248,13 +241,13 @@ static void switch_pad(long local, s_pad_state *pad)
 	unsigned int since = now - switch_visit[local].since;
 	if (since > SWITCH_TURN + SWITCH_PRESS + SWITCH_WAIT)
 		return;		/* and it runs on */
-	vector3f along = switch_direction((const real *)(object + OBJECT_MIDDLE), at);
+	vector3f along = switch_direction(object->bounds_center.n, at);
 	real length = sqrtf(along.i * along.i + along.j * along.j + along.k * along.k);
 	along.i /= length;
 	along.j /= length;
 	along.k /= length;
 	player_control_point_view(local, &along);
-	objective_stand_still(pad);
+	reset_analog_controls(pad);
 	if (since < SWITCH_TURN || since >= SWITCH_TURN + SWITCH_PRESS)
 		return;
 	if (!switch_visit[local].done)
@@ -280,7 +273,7 @@ static bool switch_takes(long player, long)
 static void switch_frame(void)
 {
 	long control;
-	byte *object = switch_asked ? switch_find(&control) : NULL;
+	const s_object_common_datum *object = switch_asked ? switch_find(&control) : NULL;
 	if (!object)
 		return;
 	long on = switch_is_on(object);
