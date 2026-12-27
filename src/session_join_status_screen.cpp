@@ -150,7 +150,7 @@ void session_join_status_screen_open()
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
-	parameters.type = 0;
+	parameters.open_flags = 0;
 	parameters.user_flags = 0;
 	parameters.channel = _window_channel_submenu;
 	parameters.window_slot = k_window_channel_shared_window;

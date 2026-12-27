@@ -87,12 +87,12 @@ bool saved_game_file_read_async(long file_index, void *buffer, long data_size_by
 	{
 		s_saved_game_read_location location;
 		s_saved_game_file_path path;
-		location.name[0] = 0;
+		location.directory[0] = 0;
 		location.display_name[0] = 0;
 		path.text[0] = 0;
 		if (saved_game_file_get_location(file_index, &location) && location.language != NONE)
 		{
-			path.build(location.name, location.type);
+			path.build(location.directory, location.type);
 			result = saved_game_file_read_begin(buffer, data_size_bytes, false, task, path.text);
 		}
 	}

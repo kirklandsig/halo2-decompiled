@@ -79,7 +79,7 @@ void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
 	bool enabled = network_session_manager_is_leader() && !(byte)session_lobby_screen_any_team_valid(screen) &&
 		!session_lobby_is_starting() && network_session_interface_local_is_lobby_leader();
 	c_ui_widget *wait_text = 0;
-	switch (screen->mode)
+	switch (screen->lobby_pane_index)
 	{
 	case _lobby_pane_custom_game:
 	case _lobby_pane_matchmaking:
@@ -196,7 +196,7 @@ void c_session_lobby_screen::update_privacy_text()
 {
 	long index;
 
-	switch (mode)
+	switch (lobby_pane_index)
 	{
 	case _lobby_pane_custom_game:
 		index = _lobby_label_privacy;
@@ -2366,7 +2366,7 @@ void c_session_lobby_screen::update_alone_hint_text()
 {
 	long index;
 
-	switch (mode)
+	switch (lobby_pane_index)
 	{
 	case _lobby_pane_custom_game:
 		index = _lobby_label_alone_in_custom_game;
@@ -2609,7 +2609,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 		c_ui_widget *widget;
 
 		local = local_player_find(local_list, players[i]);
-		lobby_slot_widget_indices(screen->mode, i, &team_label, &name_label, &image, &voice_image);
+		lobby_slot_widget_indices(screen->lobby_pane_index, i, &team_label, &name_label, &image, &voice_image);
 		if (!is_campaign && variant && TEST_FIELD_BIT(variant->teams_enabled))
 		{
 			char team = player->team;
@@ -2662,7 +2662,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 		short name_label;
 		short image;
 
-		lobby_slot_widget_indices(screen->mode, j, &team_label, &name_label, &image, &voice_image);
+		lobby_slot_widget_indices(screen->lobby_pane_index, j, &team_label, &name_label, &image, &voice_image);
 		screen->set_child_visible(_ui_widget_label, team_label, false);
 		screen->set_child_visible(_ui_widget_label, name_label, false);
 		screen->set_child_visible(_ui_widget_image, image, false);
@@ -3107,7 +3107,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
 	long results_index;
 	long i;
 	// Campaign has its own results label and no variant settings.
-	switch (screen->mode)
+	switch (screen->lobby_pane_index)
 	{
 	case _lobby_pane_custom_game:
 		for (i = 0; i < k_lobby_setting_count; ++i)

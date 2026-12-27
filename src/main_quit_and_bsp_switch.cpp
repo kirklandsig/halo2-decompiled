@@ -110,7 +110,7 @@ void main_perform_quit(void)
 		g_game_time_globals->is_paused = true;
 	s_screen_parameters parameters;
 	parameters.unused0c = 0;
-	parameters.type = 0;
+	parameters.open_flags = 0;
 	#pragma inline_depth(0)
 	parameters.user_flags = player_slots_signed_in_mask();
 	#pragma inline_depth()

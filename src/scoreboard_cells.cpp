@@ -6,6 +6,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "unicode_characters.h"
+#include <string.h>
 #include <stdarg.h>
 #include <wchar.h>
 #include "multiplayer_starting_weapons.h"
@@ -17,7 +18,7 @@
 
 enum
 {
-	k_text_buffer_maximum_length = 0x4f,
+	k_text_buffer_maximum_length = k_scoreboard_title_capacity - 1,
 	k_connection_minimum_bars = 1,
 	k_connection_fair_bars = 2,
 	k_connection_good_bars = 4,
@@ -42,6 +43,7 @@ void score_row_draw_icon(s_scoreboard_value_cell const *cell)
 {
 	if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE && cell->valid)
 	{
+		// Both rectangles store top, left, bottom and right as shorts. A copy of each alone changes the code.
 		s_bitmap_quad_bounds bounds = *(s_bitmap_quad_bounds const *)&cell->bounds;
 		s_multiplayer_globals *definition = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 		byte *runtime_globals = (byte *)definition->data;
@@ -49,16 +51,17 @@ void score_row_draw_icon(s_scoreboard_value_cell const *cell)
 		bounds.right += g_render_view_storage.camera.left;
 		bounds.top += g_render_view_storage.camera.top;
 		bounds.bottom += g_render_view_storage.camera.top;
+		// The cell stores the player index as four bytes. The icon takes it as one long.
 		if (cell->text[0] == _score_icon_player)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, SCOREBOARD_ICON_TAG(runtime_globals, player_icon_shader),
+			new_hud_draw_player_icon(&bounds, SCOREBOARD_ICON_TAG(runtime_globals, player_icon_shader),
 				SCOREBOARD_ICON_TAG(runtime_globals, player_icon_bitmap), 0, *(long *)cell->icon_player_index, cell->text_color.alpha);
 		else if (cell->text[0] == _score_icon_dead)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, SCOREBOARD_ICON_TAG(runtime_globals, dead_icon_shader),
+			new_hud_draw_player_icon(&bounds, SCOREBOARD_ICON_TAG(runtime_globals, dead_icon_shader),
 				SCOREBOARD_ICON_TAG(runtime_globals, dead_icon_bitmap), 0, *(long *)cell->icon_player_index, cell->text_color.alpha);
 	}
 }
 
-// Formats a text into a buffer, which cuts it off after 79 characters.
+// Formats up to 79 characters, terminates the string and returns the buffer.
 // @retail 0x163110
 s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...)
 {
@@ -174,6 +177,7 @@ void connection_cell_draw(s_scoreboard_connection_cell const *cell)
 			bar_count = cell->text[0];
 		}
 		// The black background fades with the scoreboard text.
+		// The default color starts with the four components of a color4f.
 		color = *(color4f *)g_color_argb_black;
 		bounds.left = cell->bounds.left + k_connection_border_inset;
 		bounds.right = cell->bounds.right - k_connection_border_inset;

@@ -12,6 +12,9 @@
 #include <math.h>
 #include "globals.h"
 #include "bitmap_sequences.h"
+#include "bitmap_pixels.h"
+#include "render_pass_states.h"
+#include "packed_shader_alpha.h"
 #include "render_globals_definition.h"
 #include "slot_handler.h"
 #include "render_view_records.h"
@@ -377,7 +380,7 @@ void virtual_keyboard_open(long controller, long type, word *name, long maximum_
 	c_virtual_keyboard_screen *keyboard;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, _window_channel_keyboard,
+	screen_parameters_initialize(&parameters, 0, 0, 1 << controller, _window_channel_keyboard,
 		k_window_channel_shared_window, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = type;
@@ -394,7 +397,7 @@ void virtual_keyboard_open_for_variant(long controller, long type, long save_typ
 	c_virtual_keyboard_screen *keyboard;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, _window_channel_keyboard,
+	screen_parameters_initialize(&parameters, 0, 0, 1 << controller, _window_channel_keyboard,
 		k_window_channel_shared_window, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = type;
@@ -1231,7 +1234,7 @@ void c_virtual_keyboard_screen::move_cursor(long direction)
 	ui_play_sound(_ui_sound_keyboard_cursor);
 }
 
-// Turns Shift on or off and leaves the Accents and Extra layouts. Symbols stays on.
+// Turns Shift on or off and leaves the Accents and Extra layouts. The Symbols setting stays unchanged.
 // @retail 0x238aa6
 void c_virtual_keyboard_screen::toggle_shift()
 {
@@ -1255,7 +1258,7 @@ void c_virtual_keyboard_screen::toggle_accents()
 	update_keys();
 }
 
-// Turns the layout of symbols on or off and leaves Accents and Extra. Shift stays on.
+// Turns the layout of symbols on or off and leaves Accents and Extra. The Shift setting stays unchanged.
 // @retail 0x238af8
 void c_virtual_keyboard_screen::toggle_symbols()
 {
@@ -1476,7 +1479,7 @@ bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
 		player_slot_profile_get(keyboard->get_controller_index())->set_profile(profile_index);
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags,
+		screen_parameters_initialize(&parameters, 0, 0, keyboard->user_flags,
 			_window_channel_menu, k_window_channel_shared_window, (long)profile_edit_screen_load_new);
 		parameters.load(&parameters);
 	}
@@ -1525,7 +1528,7 @@ bool finish_profile_create_to_edit(c_virtual_keyboard_screen *keyboard)
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
 		parameters.unused0c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags,
+		screen_parameters_initialize(&parameters, 0, 0, keyboard->user_flags,
 			_window_channel_menu, k_window_channel_shared_window, (long)profile_edit_screen_load_new);
 		parameters.load(&parameters);
 	}
@@ -1567,6 +1570,7 @@ bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 {
 	long profile_index = g_window_manager.profile_edit.profile_index;
 	long current;
+	// The separate stack read after the preference lookup matches the original code.
 	volatile long saved_profile_index = profile_index;
 	long controller_index = keyboard->get_controller_index();
 
@@ -1600,7 +1604,7 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 	{
 		unicode_string_copy((word *)g_window_manager.edited_variant.name, keyboard->string, k_variant_name_capacity);
 	}
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, _window_channel_menu,
+	screen_parameters_initialize(&parameters, 0, 0, keyboard->user_flags, _window_channel_menu,
 		k_window_channel_shared_window, (long)variant_editing_screen_load);
 	if (parameters.load)
 	{
@@ -1634,9 +1638,9 @@ bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard)
 	request.type = _target_player_typed_gamertag;
 	strncpy(request.typed_gamertag, name, XONLINE_GAMERTAG_SIZE);
 	request.typed_gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
-	window_manager_set_target_player((s_target_player_selection *)&request, _target_player_clan_forget);
+	window_manager_set_target_player(&request, _target_player_clan_forget);
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags,
+	screen_parameters_initialize(&parameters, 0, 0, keyboard->user_flags,
 		_window_channel_submenu, k_window_channel_shared_window,
 		(long)xbox_live_message_send_screen_load_friend_request_to_gamertag);
 	parameters.load(&parameters);
@@ -1660,9 +1664,9 @@ bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard)
 		request.type = _target_player_typed_gamertag;
 		strncpy(request.typed_gamertag, name, XONLINE_GAMERTAG_SIZE);
 		request.typed_gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
-		window_manager_set_target_player((s_target_player_selection *)&request, _target_player_clan_forget);
+		window_manager_set_target_player(&request, _target_player_clan_forget);
 		parameters.unused0c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags,
+		screen_parameters_initialize(&parameters, 0, 0, keyboard->user_flags,
 			_window_channel_submenu, k_window_channel_shared_window,
 			(long)xbox_live_message_send_screen_load_clan_invite_to_gamertag);
 		parameters.load(&parameters);
@@ -1671,6 +1675,9 @@ bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard)
 }
 
 #define k_opaque_white 0xffffffff
+#define k_cursor_alpha_shift 24
+#define k_clamp_sprite_to_bitmap 1
+#define k_draw_sprite_unclamped 0
 
 /* the pace of the cursor, which fades in and out about once every 2.1 seconds */
 #define k_cursor_radians_per_millisecond 0.003f
@@ -1690,8 +1697,9 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 			// a white rectangle behind the text, from the second image of the default bitmap
 			byte *settings = g_globals_tag->render_globals_count ? g_globals_tag->render_globals : 0;
 			long tag_index = ((s_render_globals_definition *)settings)->default_bitmap.tag_index;
+			// ui_draw_sprite takes the dimensions as a prefix and reads texture flags just beyond it.
 			s_sprite_element *sprite =
-				&((s_sprite_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->sprite->second;
+				(s_sprite_element *)&g_tag_instances[tag_index & k_tag_index_mask].bitmap->bitmaps[1];
 			short_rectangle2d selected;
 			text->widget_text_project_selection_bounds(screen, &selected);
 			s_float_rect from, to;
@@ -1703,7 +1711,7 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 			to.x1 = selected.right;
 			to.y0 = selected.top;
 			to.y1 = selected.bottom;
-			ui_draw_sprite(sprite, &from, &to, k_opaque_white, 1, 0);
+			ui_draw_sprite(sprite, &from, &to, k_opaque_white, k_clamp_sprite_to_bitmap, _blend_mode_alpha);
 		}
 		s_sprite_element *cursor = (s_sprite_element *)ui_get_cursor_bitmap(0, 0);
 		if (cursor)
@@ -1712,7 +1720,7 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 			real fade =
 				(real)((cos(*(dword const *)&g_window_manager_time_ms * k_cursor_radians_per_millisecond) + 1.0f) * 0.5f);
 			fade *= animation.scale;
-			fade *= 255.0f;
+			fade *= k_shader_alpha_scale;
 			long alpha = real_to_long(fade);
 			s_float_rect from, to;
 			from.y0 = 0.0f;
@@ -1726,7 +1734,8 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 			to.y0 = position.top;
 			to.y1 = position.bottom;
 			// White, with the fade as its opacity.
-			ui_draw_sprite(cursor, &from, &to, ((dword)alpha << 24) | 0xffffff, 0, 0);
+			ui_draw_sprite(cursor, &from, &to, ((dword)alpha << k_cursor_alpha_shift) | k_pixel32_rgb_mask,
+				k_draw_sprite_unclamped, _blend_mode_alpha);
 		}
 	}
 }

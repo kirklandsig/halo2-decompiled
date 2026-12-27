@@ -120,7 +120,7 @@ void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 
 	if (window)
 	{
-		if (!(parameters->type & k_screen_is_return_flag) && screen_id != _screen_title)
+		if (!(parameters->open_flags & k_screen_is_return_flag) && screen_id != _screen_title)
 		{
 			ui_play_sound(_ui_sound_open_screen);
 		}
@@ -1474,7 +1474,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		   The mask is a word, so NONE is stored through a short. */
 		*(short *)&parameters.user_flags = NONE;
 		parameters.channel = _window_channel_menu;
-		parameters.type = k_screen_clears_history_flag;
+		parameters.open_flags = k_screen_clears_history_flag;
 		parameters.window_slot = k_window_channel_shared_window;
 		memset(parameters.id, NONE, sizeof(parameters.id));
 		parameters.load = press_start_screen_open;

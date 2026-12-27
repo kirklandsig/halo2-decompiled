@@ -6,6 +6,7 @@
 // Locals named ..._reference hold the address of a parameter, which keeps the parameter on the stack as in the
 // original's code.
 
+#include "bit_vector.h"
 #include "model_tag.h"
 #include "object_datum.h"
 #include "object_kinds.h"
@@ -50,6 +51,7 @@
 #include "resource_requests.h"
 #include "object_queries.h"
 #include "decal_records.h"
+#include "decal_quad_creation.h"
 #include "structure_cluster_portals.h"
 #include "camera_modes.h"
 #include "local_player_lookup.h"
@@ -66,6 +68,11 @@
 #include "fullscreen_passes.h"
 #include "object_lighting_cache.h"
 #include "decal_render_state.h"
+#include "animation_graph_lookups.h"
+#include "physical_memory_stages.h"
+
+#define k_decal_vertex_size_shift 4  // Each s_decal_quad_vertex occupies 16 bytes.
+#define k_placement_cell_width 8.0f
 
 long g_placement_visible_node_count;
 
@@ -84,13 +91,15 @@ extern D3DResource *g_decal_vertex_buffer;
 // @retail 0x439d0
 void *decal_vertex_cache_get_vertices(long index)
 {
+	// The cache starts with the page allocator. The repeated lookup matches the original code.
 	s_page_cache_allocator *manager = (s_page_cache_allocator *)g_decal_vertex_cache;
-	s_physical_block *block = &((s_physical_block *)((s_page_cache_allocator *)g_decal_vertex_cache)->blocks->data)[index & k_record_pool_index_mask];
+	s_physical_block *block = &((s_physical_block *)((s_page_cache_allocator *)g_decal_vertex_cache)->blocks->data)
+		[index & k_record_pool_index_mask];
 	D3DResource *resource = g_decal_vertex_buffer;
 	long offset = block->offset << manager->page_shift;
 	block->time = manager->time;
 	D3DDevice_FlushVertexCache();
-	return (void *)((resource->Data | 0x80000000) + offset);  // the processor's address of the device's memory
+	return (void *)((resource->Data | k_physical_address_flag) + offset);  // the processor's address of the device's memory
 }
 
 // Supplies the bounds the vertex shader uses to unpack compressed model vertices.
@@ -166,7 +175,7 @@ bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *bit_index)
 	if (iterator->index < iterator->count)
 	{
 		long bit = first_set_bit(iterator->remaining);
-		*bit_index = iterator->index * 32 + bit;
+		*bit_index = iterator->index * k_bit_vector_dword_bits + bit;
 		iterator->remaining &= ~(1 << bit);
 		return true;
 	}
@@ -185,6 +194,7 @@ void placement_visible_nodes_clear(void)
 // @retail 0x31c20
 void visibility_object_lists_add_light_carrier(s_visibility_query *query, bool casts_shadow, long object_index)
 {
+	// The query uses its stack address to match the original code.
 	s_visibility_query *const *reference = &query;
 	long flags = casts_shadow ? k_visible_item_is_lit_flag | k_visible_item_casts_shadow_flag : k_visible_item_is_lit_flag;
 	if (object_index != NONE)
@@ -212,7 +222,7 @@ void visible_clusters_mark_seen(void)
 	for (long i = 0; i < list->cluster_count; ++i)
 	{
 		long index = list->clusters[i].index;
-		g_visible_cluster_mask.bits[index >> 5] |= 1 << (index & 31);
+		g_visible_cluster_mask.bits[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 	}
 }
 
@@ -262,11 +272,12 @@ void cluster_predict_visible_resources(long cluster_index)
 	if (cluster_index != NONE)
 	{
 		s_structure_bsp_tag *structure = g_loaded_level_section;
-		dword const *visible = structure->cluster_visibility + ((structure->cluster_count + 31) >> 5) * (short)cluster_index;
+		dword const *visible = structure->cluster_visibility +
+			((structure->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * (short)cluster_index;
 		predicted_resources_request(&structure->clusters[cluster_index].predicted_resources, _predicted_resources_all);
 		for (long i = 0; i < structure->cluster_count; ++i)
 		{
-			if (visible[i >> 5] & (1 << (i & 31)))
+			if (visible[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask)))
 				predicted_resources_request(&structure->clusters[i].predicted_resources, _predicted_resources_all);
 		}
 	}
@@ -281,19 +292,20 @@ void cluster_predict_adjacent_resources(long cluster_index)
 	if (cluster_index != NONE)
 	{
 		s_structure_bsp_tag *structure = g_loaded_level_section;
-		dword const *visible = structure->cluster_visibility + ((structure->cluster_count + 31) >> 5) * (short)cluster_index;
+		dword const *visible = structure->cluster_visibility +
+			((structure->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * (short)cluster_index;
 		predicted_resources_request(&structure->clusters[cluster_index].predicted_resources, _predicted_resources_without_bitmaps);
 		for (long i = 0; i < structure->cluster_count; ++i)
 		{
-			if (g_visible_cluster_mask.bits[i >> 5] & (1 << (i & 31)))
+			if (g_visible_cluster_mask.bits[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask)))
 			{
 				s_level_cluster *cluster = &structure->clusters[i];
 				for (long j = 0; j < cluster->portal_count; ++j)
 				{
 					s_structure_portal *portal = &structure->portals[cluster->portal_indices[j]];
 					short adjacent = portal->back_cluster_index == i ? portal->front_cluster_index : portal->back_cluster_index;
-					if ((visible[adjacent >> 5] & (1 << (adjacent & 31))) &&
-						!(g_visible_cluster_mask.bits[adjacent >> 5] & (1 << (adjacent & 31))))
+					if ((visible[adjacent >> k_bit_vector_dword_shift] & (1 << (adjacent & k_bit_vector_dword_mask))) &&
+						!(g_visible_cluster_mask.bits[adjacent >> k_bit_vector_dword_shift] & (1 << (adjacent & k_bit_vector_dword_mask))))
 					{
 						cluster = &structure->clusters[adjacent];
 						predicted_resources_request(&cluster->predicted_resources, _predicted_resources_without_bitmaps);
@@ -389,7 +401,7 @@ bool render_model_sections_are_loaded(long tag, byte const *section_indices)
 }
 
 bool g_decal_color_pending;
-byte g_decal_current_color[4];
+byte g_decal_current_color[sizeof(dword)];
 long g_decal_current_bitmap_index, g_decal_current_bitmap_tag_index;
 long g_decal_current_layer;
 
@@ -405,12 +417,15 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
 	{
 		do
 		{
-			s_decal_datum *entry = (s_decal_datum *)(g_decals->data + (handle & k_record_pool_index_mask) * (long)sizeof(s_decal_datum));
-			s_decal_datum *group = (s_decal_datum *)(g_decals->data + (entry->first_index & k_record_pool_index_mask) * (long)sizeof(s_decal_datum));
+			s_decal_datum *entry = (s_decal_datum *)(g_decals->data +
+				(handle & k_record_pool_index_mask) * (long)sizeof(s_decal_datum));
+			s_decal_datum *group = (s_decal_datum *)(g_decals->data +
+				(entry->first_index & k_record_pool_index_mask) * (long)sizeof(s_decal_datum));
 			if (group->last_view_index != (short)g_render_world_view_count)
 			{
-				// A pointer into the middle of s_decal_tag_settings, to match the original's code
-				s_decal_texture_settings *definition = (s_decal_texture_settings *)(g_tag_instances[entry->tag_index & k_tag_index_mask].bytes + k_decal_texture_settings_offset);
+				// The local points into the middle of s_decal_tag_settings, at its texture settings, to match the original's code.
+				s_decal_texture_settings *definition = (s_decal_texture_settings *)(
+					g_tag_instances[entry->tag_index & k_tag_index_mask].bytes + k_decal_texture_settings_offset);
 				group->last_view_index = (short)g_render_world_view_count;
 				if (g_decal_current_bitmap_tag_index != definition->bitmap_index || g_decal_current_bitmap_index != entry->signed_bitmap_index)
 				{
@@ -419,6 +434,7 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
 					texture_stage_bind_typed_bitmap(0, _bitmap_type_flat, g_decal_current_bitmap_tag_index, 1, (short)g_decal_current_bitmap_index, 0.0f);
 					texture_stages_apply();
 				}
+				// The four color channels compare and copy as a single word.
 				if (*(dword *)g_decal_current_color != entry->color || g_decal_color_pending)
 				{
 					*(dword *)g_decal_current_color = entry->color;
@@ -429,9 +445,10 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
 					D3DDevice_SetVertexDataColor(k_vertex_attribute_decal_second_color, 0);
 				}
 				long block_index = entry->vertex_block_index & k_record_pool_index_mask;
-				long vertex_count = entry->quad_count * 4;
+				long vertex_count = entry->quad_count * (int)k_decal_quad_corner_count;
 				s_physical_block *block = (s_physical_block *)((s_page_cache_allocator *)g_decal_vertex_cache)->blocks->data + block_index;
-				dword first_vertex = ((dword)block->offset << ((s_page_cache_allocator *)g_decal_vertex_cache)->page_shift) >> 4;  // 16 bytes for each vertex
+				dword first_vertex = ((dword)block->offset << ((s_page_cache_allocator *)g_decal_vertex_cache)->page_shift)
+					>> k_decal_vertex_size_shift;
 				D3DDevice_DrawVertices(D3DPT_QUADLIST, first_vertex, vertex_count);
 			}
 			handle = entry->next_index;
@@ -588,11 +605,11 @@ point3f *placement_unpack_position(dword packed_x, dword packed_y, dword packed_
 	dword const *reference = &packed_z;
 	point3f value;
 	real x, y, z;
-	x = (real)packed_x * 8.0f;
+	x = (real)packed_x * k_placement_cell_width;
 	value.x = x * g_placement_unpack_xy_scale;
-	y = (real)packed_y * 8.0f;
+	y = (real)packed_y * k_placement_cell_width;
 	value.y = y * g_placement_unpack_xy_scale;
-	z = (real)*reference * 8.0f;
+	z = (real)*reference * k_placement_cell_width;
 	value.z = z * g_placement_unpack_z_scale;
 	*out = value;
 	return out;
@@ -694,7 +711,7 @@ void visible_geometry_mark_subparts(short index, bool ranges,
 		if (!ranges)
 		{
 			dword bit = (word)enclosed->indices[i];
-			mask[bit >> 5] |= 1 << (bit & 31);
+			mask[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 		}
 		else
 		{
@@ -702,7 +719,7 @@ void visible_geometry_mark_subparts(short index, bool ranges,
 			for (long j = geometry->tree_indices[(short)enclosed->indices[i] + geometry->subpart_count]; j <= end; ++j)
 			{
 				dword bit = geometry->tree_indices[(short)j];
-				mask[bit >> 5] |= 1 << (bit & 31);
+				mask[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 			}
 			++i;
 		}
@@ -710,7 +727,7 @@ void visible_geometry_mark_subparts(short index, bool ranges,
 	for (long i = 0; i < leaf_indices->count; ++i)
 	{
 		dword bit = (word)leaf_indices->indices[i];
-		mask[bit >> 5] |= 1 << (bit & 31);
+		mask[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 	}
 }
 
@@ -719,7 +736,7 @@ PRIVATE __forceinline void mark_visible_part(s_draw_geometry *geometry, long ind
 {
 	s_geometry_part_range *part = TABLE_ENTRY(s_geometry_part_range, geometry->parts, index);
 	for (long bit = part->first_subpart; bit < part->first_subpart + part->subpart_count; ++bit)
-		mask[bit >> 5] |= 1 << (bit & 31);
+		mask[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 }
 
 // Marks all subparts of each visible part of an entry. With ranges set, each pair of indices in the first list gives
@@ -820,6 +837,7 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 		long model_tag = model->render_model_index;
 		s_render_model_tag_view *geometry = (s_render_model_tag_view *)g_tag_instances[model_tag & k_tag_index_mask].bytes;
 		*tag = model_tag;
+		// The repeated lookup and the overwritten count match the original code.
 		object = ((s_object_header_datum *)(g_object_headers->data + offset))->object;
 		**count_reference = (dword)(long)object->node_matrices_size / sizeof(transform4x3f);
 		*transforms = (transform4x3f *)((byte *)object + object->node_matrices_offset);
@@ -868,7 +886,7 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 		long first = part->first_subpart;
 		long count = part->subpart_count;
 		for (long i = first; i < first + count && !result; ++i)
-			result = (mask[i >> 5] & (1 << (i & 31))) != 0;
+			result = (mask[i >> k_bit_vector_dword_shift] & (1 << (i & k_bit_vector_dword_mask))) != 0;
 	}
 	return result;
 }
@@ -1069,7 +1087,7 @@ PRIVATE inline u_view_stamp view_stamp_get()
 }
 
 /* Returns the controls of the local user whose view this is, if they request zoom, or null. */
-PRIVATE inline s_player_control_view *active_view_entry_get()
+PRIVATE inline s_player_control_view *active_view_zoom_controls_get()
 {
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
@@ -1104,7 +1122,7 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 	long model_count = object_render_batch_setup((byte *)batch, object_index, distance, query_mode,
 		&batch->uses_first_person_models, ignores_first_person, &initial_level);
 	batch->detail_level = initial_level;
-	if (batch->uses_first_person_models && active_view_entry_get())
+	if (batch->uses_first_person_models && active_view_zoom_controls_get())
 		model_count = 0;
 	batch->model_count = 0;
 	short lightmap_index = NONE;
@@ -1186,7 +1204,8 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 		{
 			if (batch->flags & k_render_batch_light_transfer_flag)
 			{
-				s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[batch->render_model_indices[slot] & k_tag_index_mask].bytes;
+				s_render_model_tag_view *definition =
+					(s_render_model_tag_view *)g_tag_instances[batch->render_model_indices[slot] & k_tag_index_mask].bytes;
 				s_coefficient_layout const *layout = definition->coefficients;
 				s_render_model_matrix_set const *matrix_set = NULL;
 				if (render_memory_handle_valid(batch->matrix_sets[slot]))
@@ -1224,7 +1243,8 @@ void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc 
 void decals_draw_layer(long layer)
 {
 	decal_layer_set_render_state(layer);
-	masked_list_iterate(g_visibility_camera_query.legacy_lists.clusters, 0xffff, decals_draw_cluster);  // with any mask
+	// All 16 bits set also select clusters with no flags.
+	masked_list_iterate(g_visibility_camera_query.legacy_lists.clusters, 0xffff, decals_draw_cluster);
 	g_render_state_cache[_render_state_solid_offset_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 }

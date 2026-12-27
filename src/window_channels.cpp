@@ -286,7 +286,7 @@ void c_window_channel::remove(c_ui_screen *screen)
 	user_interface_memory_pool_return_block(screen);
 }
 
-// Frees the screens but keeps a request, marked by its type, to load the current one again.
+// Frees the screens but keeps a request, marked by k_screen_reload_type, to load the current one again.
 // @retail 0x2352d3
 void c_window_channel::unload_screens()
 {
@@ -307,10 +307,10 @@ void c_window_channel::unload_screens()
 // @retail 0x23531c
 void c_window_channel::reload_screen()
 {
-	if (request.type == k_screen_reload_type)
+	if (request.open_flags == k_screen_reload_type)
 	{
 		s_screen_request new_request;
-		request.type = k_screen_no_flags;
+		request.open_flags = k_screen_no_flags;
 		// build copies the new request's uninitialized focus into the old request, as in the original.
 		new_request.build(k_screen_no_flags, request.id, request.user_flags, request.channel, request.window_slot,
 			(long)request.load);
@@ -558,7 +558,7 @@ void window_channel_load_menu_background(c_window_channel *channel)
 {
 	s_screen_request request;
 
-	request.type = k_screen_no_flags;
+	request.open_flags = k_screen_no_flags;
 	request.user_flags = k_screen_no_users;
 	request.channel = _window_channel_background;
 	request.window_slot = k_window_channel_shared_window;
@@ -650,7 +650,7 @@ void c_screen_history_channel::dispose()
 // @retail 0x2354aa
 void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_request)
 {
-	if (current && !(new_request->type & (k_screen_skips_history_flag | k_screen_clears_history_flag)))
+	if (current && !(new_request->open_flags & (k_screen_skips_history_flag | k_screen_clears_history_flag)))
 	{
 		c_ui_screen *active = current;
 		{
@@ -665,7 +665,7 @@ void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters
 			window_channel_push_request(this, &previous_request, active->screen_id);
 		}
 	}
-	if (new_request->type & k_screen_clears_history_flag)
+	if (new_request->open_flags & k_screen_clears_history_flag)
 		window_channel_clear_history(this);
 	c_window_channel::set_next(screen, new_request);
 }
@@ -698,7 +698,7 @@ void c_screen_history_channel::go_back_by(short count)
 	if (queue)
 	{
 		window_channel_pop_request(this, &request);
-		request.type |= k_screen_is_return_flag | k_screen_skips_history_flag;
+		request.open_flags |= k_screen_is_return_flag | k_screen_skips_history_flag;
 		request.load(&request);
 	}
 	else if (closes_when_history_empty && current)
@@ -876,7 +876,7 @@ void window_channel_show_notification(c_online_notification_channel *channel, lo
 	{
 		s_screen_request request;
 
-		request.type = k_screen_no_flags;
+		request.open_flags = k_screen_no_flags;
 		request.user_flags = k_screen_no_users;
 		request.channel = _window_channel_online_menu;
 		request.window_slot = k_window_channel_shared_window;

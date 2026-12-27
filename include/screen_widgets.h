@@ -264,10 +264,11 @@ struct s_screen_focus
 /* Window channels queue these requests. The load procedure builds the screen for the selected controllers. */
 struct s_screen_parameters
 {
-	/* e_screen_open_flags */
+	/* e_screen_open_flags during normal use. An unloaded screen awaiting reload has
+	   k_screen_reload_type from window_channels.h here instead. */
 	union
 	{
-		word type;
+		word open_flags;
 		struct
 		{
 			word is_return : 1;
@@ -749,7 +750,7 @@ public:
 	/* Start this transition down the tree. A row shares its own keyframes with all its children. */
 	void start_animation(long type);
 
-	/* Direct children only. get_child returns NULL for an out-of-range index. */
+	/* Counts direct children or returns the child at a zero-based index. get_child returns NULL out of range. */
 	long child_count();
 	c_ui_widget *get_child(long index);
 
@@ -1000,7 +1001,7 @@ class c_ui_item_list;
 
 /* A container holds the child screens when several panes are built together.
    Each entry supplies buttons or a list for one pane. A count of NONE rebuilds the controls
-   using the counts in the pane definitions. */
+   using the counts in the pane definitions. A rebuild can attach both buttons and a list. */
 struct s_screen_layout
 {
 	c_ui_widget *container;
@@ -1008,10 +1009,10 @@ struct s_screen_layout
 	struct
 	{
 		long button_count;
-		c_ui_widget **widget;
+		c_ui_widget **buttons;
 		c_ui_item_list *list;
 		long unknownc;
-	} lists[k_screen_layout_pane_limit];
+	} panes[k_screen_layout_pane_limit];
 };
 
 /* A menu list (_ui_widget_list) reuses its row widgets as the player scrolls through the records.
@@ -1090,7 +1091,7 @@ public:
 	long count_filled_items();
 
 	/* The record with this index in the list's pool. Only the low half of the index is used, without checking
-	   the salt. NONE or no pool gives NULL. */
+	   the salt that distinguishes successive records in the same slot. NONE or no pool gives NULL. */
 	void *list_widget_get_datum(long datum);
 
 	s_record_pool *data;

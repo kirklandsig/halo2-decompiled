@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The scenario's interpolators, called ramps here. Each moves a named value from a start to a target over time.
 // A ramp can feed its value into another ramp or scale another's output.
+// A tag function is the curve that maps this input to the ramp's output.
 // Scripts start ramps with interpolator_start. The game advances them in interpolators_update
 // on frames with positive elapsed game time.
 // Successful lookups, even reads, select the next ramp to toggle.
@@ -28,14 +29,15 @@ real __stdcall interpolator_evaluate(long index, real input)
 	real result = 0.0f;
 	if (state)
 	{
+		// The scenario view supplies the array pointer that follows interpolator_count.
 		s_scenario_interpolator *definition = &((s_scenario_interpolators_view *)g_scenario)->interpolators[index];
 		input += state->accumulated_input;
 
 		short scale_index = definition->scale_index;
 		// An invalid index leaves the output unscaled. A second level of scaling gives zero.
 		long clamped = scale_index < 0 ? 0 :
-			(scale_index > ((s_scenario_interpolators_view *)g_scenario)->interpolator_count - 1 ?
-				((s_scenario_interpolators_view *)g_scenario)->interpolator_count - 1 : scale_index);
+			(scale_index > g_scenario->interpolator_count - 1 ?
+				g_scenario->interpolator_count - 1 : scale_index);
 		if (clamped == scale_index)
 		{
 			if (((s_scenario_interpolators_view *)g_scenario)->interpolators[scale_index].scale_index == NONE)

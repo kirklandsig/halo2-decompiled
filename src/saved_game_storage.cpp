@@ -432,7 +432,7 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 	{
 		char path[k_saved_game_path_capacity];
 		path[0] = 0;
-		strncpy(path, location->name, sizeof(path));
+		strncpy(path, location->directory, sizeof(path));
 		path[sizeof(path) - 1] = 0;
 		string_append_suffix(path, "SaveImage.xbx");
 		s_file_location file;

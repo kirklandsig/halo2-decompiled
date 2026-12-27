@@ -4,6 +4,8 @@
    from packet loss and delay. The bandwidth estimate limits how many machines receive
    voice directly, and congestion can force voice through a relay.
    Start at network_observer_update, near the end. It runs once per frame.
+   The clock functions at the start supply network time and elapsed session time.
+   A session or simulation that shares a channel is one of its owners.
    A channel has three limits: its budget in bits per second, its burst in bytes awaiting acknowledgement and
    its packet rate. A probe or trial raises a limit that holds traffic back. A faster packet rate can
    require a larger budget, and a larger budget can require a larger burst. A trial passes if delivery
@@ -45,6 +47,9 @@ enum
 	k_connection_name_length = 256,
 	k_round_trip_deviations_per_burst = 2,
 	k_newest_packet_lost_flag = 1,
+	k_ipv4_octet_mask = 255,
+	k_ipv4_second_octet_mask = 0xff00,  /* counted from the low byte */
+	k_ipv4_third_octet_mask = 0xff0000,
 	k_initial_budget_ceiling = 1024,        /* kilobits per second */
 	k_kilobit_shift = 10,
 	k_bits_per_kilobit = 1 << k_kilobit_shift,
@@ -152,6 +157,7 @@ void network_observer_set_owner_key(s_network_observer *observer, long owner, lo
 		s_network_observer_owner *record = &observer->owners[owner];
 		record->local = uses_local_addresses;
 		record->id = *id;
+		// Each owner stores a full XNKEY in its byte array.
 		*(XNKEY *)record->key = *(const XNKEY *)key;
 	}
 	else
@@ -189,6 +195,7 @@ long network_observer_find_channel_by_machine(s_network_observer *observer, long
 		if (observer->channels[i].state && (observer->channels[i].owner_mask & (1 << owner)))
 		{
 			s_network_observer_channel *channel = &observer->channels[i];
+			// remote_id stores the console address (XNADDR) as words.
 			s_machine_address machine = *(s_machine_address *)(((const XNADDR *)channel->remote_id)->abEnet);
 			if (memcmp(address, &machine, sizeof(machine)) == 0)
 			{
@@ -557,6 +564,7 @@ void network_observer_channel_dispose(s_network_observer *observer, long channel
 		qos_release(channel->qos_handle);
 		channel->qos_handle = NONE;
 	}
+	// Clearing the slot also clears the two NONE values, so both are set again below.
 	memset(channel, 0, sizeof(*channel));
 	channel->connection_index = NONE;
 	channel->qos_handle = NONE;
@@ -940,16 +948,19 @@ static inline void observer_statistics_initialize(s_network_statistics *statisti
 	observer_statistics_reset(statistics);
 }
 
-/* Writes a machine's address as text, for the name of its connection. New channels append the hardware address
-   to the dotted IP address. Recreated connections use just the IP address. The byte swap matches the
+/* Writes a machine's address as the connection name and returns the string.
+   New channels append the hardware address to the dotted IP address. Recreated connections use just the IP address. The byte swap matches the
    original's code. */
 static __forceinline char *format_title_address(const XNADDR *address, char *string, long length, bool include_hardware)
 {
 	XNADDR remote = *address;
 	byte const *hardware = remote.abEnet;
+	// The address arrives in network byte order. The middle octets move one byte each.
 	dword ip = remote.ina.s_addr;
-	ip = (((ip & 0xff0000) | (ip >> 16)) >> 8) | (((ip << 16) | (ip & 0xff00)) << 8);
-	string_format_bounded(string, length, "%hd.%hd.%hd.%hd", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
+	ip = (((ip & k_ipv4_third_octet_mask) | (ip >> 16)) >> 8) |
+		(((ip << 16) | (ip & k_ipv4_second_octet_mask)) << 8);
+	string_format_bounded(string, length, "%hd.%hd.%hd.%hd", ip >> 24,
+		(ip >> 16) & k_ipv4_octet_mask, (ip >> 8) & k_ipv4_octet_mask, ip & k_ipv4_octet_mask);
 	if (include_hardware)
 		string_append_formatted(string, length, "!MAC=%02X:%02X:%02X:%02X:%02X:%02X",
 			hardware[0], hardware[1], hardware[2], hardware[3], hardware[4], hardware[5]);

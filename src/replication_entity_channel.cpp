@@ -547,7 +547,8 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 
 	// Rate all three channels for the same observers before sorting them together.
 	// The casts to c_replication_entity_channel below use the common virtual methods of c_view_replicator.
-	// A child can carry events, entities or controls.
+	// A child can carry events, entities or controls. The entity signatures let write_item take
+	// a slot index or an event address as a long and write_terminator take the full bitstream.
 	long observers = (long)source->collect_observers();
 	for (long i = 0; i < k_packet_channel_count; i++)
 	{

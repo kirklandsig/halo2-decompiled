@@ -92,7 +92,7 @@ enum
    The scan strips a recognized type prefix and records its language separately. */
 struct s_saved_game_file_location
 {
-	char name[k_saved_game_directory_capacity];  /* directory path from the drive */
+	char directory[k_saved_game_directory_capacity];  /* directory path from the drive */
 	wchar_t display_name[k_saved_game_display_name_capacity];
 	long type;  /* e_saved_game_type */
 	byte unknown3c;
@@ -100,6 +100,7 @@ struct s_saved_game_file_location
 	byte unknown3e[2];
 };
 CHECK_SIZE(s_saved_game_file_location, 0x40);
+CHECK_OFFSET(s_saved_game_file_location, directory, 0);
 CHECK_OFFSET(s_saved_game_file_location, type, 0x38);
 
 /* A built-in file, which exists only in the save cache: the default profile or a variant. The data has room for

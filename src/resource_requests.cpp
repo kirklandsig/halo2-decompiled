@@ -2,7 +2,7 @@
 // Local cameras blend between commands and use their positions to predict which resources to load.
 // Cluster visibility and tag references guide requests for geometry, lighting and textures and checks for cached
 // sounds. A cluster is a part of the level, such as a room, and portals lead from one to the next.
-// Start at camera_observer_update_all, at the end.
+// camera_observer_update_all updates the views. predicted_resources_request handles a tag's list.
 
 #include "base_definitions.h"
 #include "bitmap_sequences.h"
@@ -207,6 +207,7 @@ void camera_observer_cameras_enter_level_part(void)
 		{
 			// The inline depth is set here to match the original's code.
 #pragma inline_depth(0)
+			// The shared view stores s_location as bytes. Using the typed view changes the generated code.
 			location_find_for_position((s_location *)g_camera_observer_cameras[user_index].view.location,
 				&g_camera_observer_cameras[user_index].view.position);
 #pragma inline_depth()
@@ -511,7 +512,7 @@ bool lightmap_request_cluster_bitmap(long cluster_index)
 			if (bitmap_index != NONE)
 			{
 				s_bitmap_tag *group =
-					(s_bitmap_tag *)g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bytes;
+					g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bitmap;
 
 				result = texture_cache_bitmap_request(bitmap_group_bitmap(group, bitmap_index));
 			}
@@ -540,7 +541,7 @@ bool lightmap_request_instance_bitmap(long instance_index)
 			if (bitmap_index != NONE)
 			{
 				s_bitmap_tag *group =
-					(s_bitmap_tag *)g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bytes;
+					g_tag_instances[lightmap->bitmap_tag_index & k_tag_index_mask].bitmap;
 
 				result = texture_cache_bitmap_request(bitmap_group_bitmap(group, bitmap_index));
 			}
@@ -721,14 +722,14 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 				if (mode == _predicted_resources_textures_only_predicted)
 				{
 					s_bitmap_tag *group =
-						(s_bitmap_tag *)g_tag_instances[resource->tag_index & k_tag_index_mask].bytes;
+						g_tag_instances[resource->tag_index & k_tag_index_mask].bitmap;
 
 					bitmap_predict_texture((s_bitmap_data *)&group->bitmaps[resource->index]);
 				}
 				else
 				{
 					s_bitmap_tag *group =
-						(s_bitmap_tag *)g_tag_instances[resource->tag_index & k_tag_index_mask].bytes;
+						g_tag_instances[resource->tag_index & k_tag_index_mask].bitmap;
 
 					texture_cache_bitmap_request((s_bitmap_data *)&group->bitmaps[resource->index]);
 				}
@@ -870,7 +871,7 @@ void render_model_request_resources(long tag_index, long section_index)
 						if (reference->bitmap_tag_index != NONE)
 						{
 							s_bitmap_tag *group =
-								(s_bitmap_tag *)g_tag_instances[reference->bitmap_tag_index & k_tag_index_mask].bytes;
+								g_tag_instances[reference->bitmap_tag_index & k_tag_index_mask].bitmap;
 							long bitmap_index;
 
 							for (bitmap_index = 0; bitmap_index < group->bitmap_count; bitmap_index++)
@@ -1015,7 +1016,7 @@ void camera_observer_fit_curves(long user_index)
 	s_camera_observer_curves *state = (s_camera_observer_curves *)g_camera_observer_cameras + user_index;
 	real *acceleration = state->second_derivative;
 	real *delta = state->delta;
-	real *velocity = state->first_derivative;
+	real *slope = state->first_derivative;
 	real *fifth = state->fifth;
 	real *fourth = state->fourth;
 	real *third = state->third;
@@ -1025,7 +1026,7 @@ void camera_observer_fit_curves(long user_index)
 	real *time = state->times;
 
 	// Each channel has one timer for all its components.
-	camera_command_make_valid((s_observer_command *)((byte *)state + offsetof(s_camera_observer, target)));
+	camera_command_make_valid(&((s_camera_observer *)state)->target);
 	for (short group = 0; group < k_camera_channel_count; ++time, ++group)
 	{
 		if ((state->flags & k_camera_command_sets_view_flag) && *time > g_camera_observer_time_step)
@@ -1039,9 +1040,9 @@ void camera_observer_fit_curves(long user_index)
 			for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
 			{
 				fifth[i] = acceleration[i] * inverse3 * 0.5f -
-					((real)(delta[i] * inverse5 * 6.0f) + (real)(velocity[i] * inverse4 * 3.0f));
-				fourth[i] = delta[i] * inverse4 * 15.0f + velocity[i] * inverse3 * 7.0f - acceleration[i] * inverse2;
-				third[i] = acceleration[i] * inverse * 0.5f - (delta[i] * inverse3 * 10.0f + velocity[i] * inverse2 * 4.0f);
+					((real)(delta[i] * inverse5 * 6.0f) + (real)(slope[i] * inverse4 * 3.0f));
+				fourth[i] = delta[i] * inverse4 * 15.0f + slope[i] * inverse3 * 7.0f - acceleration[i] * inverse2;
+				third[i] = acceleration[i] * inverse * 0.5f - (delta[i] * inverse3 * 10.0f + slope[i] * inverse2 * 4.0f);
 				second[i] = 0.0f;
 				first[i] = 0.0f;
 				constant[i] = delta[i];
@@ -1068,7 +1069,7 @@ void camera_observer_fit_curves(long user_index)
 		real *next_constant = constant + count;
 		acceleration += count;
 		delta += count;
-		velocity += count;
+		slope += count;
 		constant = next_constant;
 	}
 }

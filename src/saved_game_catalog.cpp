@@ -30,7 +30,7 @@
 // @retail 0x215b40
 c_location_record::c_location_record()
 {
-	name[0] = 0;
+	directory[0] = 0;
 	display_name[0] = 0;
 }
 
@@ -40,7 +40,7 @@ bool saved_game_has_name_change(long file_index, word const *name)
 {
 	bool result = false;
 	s_saved_game_file_location location;
-	location.name[0] = 0;
+	location.directory[0] = 0;
 	location.display_name[0] = 0;
 	if (saved_game_file_get_location(file_index, &location) && name && name[0])
 	{
@@ -172,7 +172,7 @@ word *saved_game_copy_file_title(long file_index, word *name)
 	else
 	{
 		s_saved_game_file_location location;
-		location.name[0] = 0;
+		location.directory[0] = 0;
 		location.display_name[0] = 0;
 		if (saved_game_file_get_location(file_index, &location))
 		{
@@ -382,6 +382,7 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 		{
 			word candidate[k_saved_game_title_capacity];
 			long indices[k_saved_game_location_count];
+			// The list reads and updates only the low word of capacity.
 			long capacity = k_saved_game_location_count;
 			saved_game_list_by_type(k_saved_game_no_controller, type, (word *)&capacity, indices, true);
 			for (long index = 0; index < (word)capacity; index++)
@@ -674,12 +675,12 @@ bool saved_game_get_directory(long file_index, char *path)
 	if (!SAVED_GAME_INDEX_IS_BUILTIN(file_index))
 	{
 		s_saved_game_file_location location;
-		location.name[0] = 0;
+		location.directory[0] = 0;
 		location.display_name[0] = 0;
 		async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 		if (saved_game_file_get_location(file_index, &location))
 		{
-			strncpy(path, location.name, k_saved_game_path_capacity);
+			strncpy(path, location.directory, k_saved_game_path_capacity);
 			path[k_saved_game_path_capacity - 1] = 0;
 			result = true;
 		}
@@ -704,7 +705,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 			s_saved_game_name name;
 		} save_record;
 		s_saved_game_file_location &location = save_record.location;
-		location.name[0] = 0;
+		location.directory[0] = 0;
 		location.display_name[0] = 0;
 		if (saved_game_file_get_location(file_index, &location))
 		{
@@ -768,9 +769,9 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 					location.display_name[k_saved_game_name_length] = 0;
 					location.type = type;
 					location.language = (char)index;
-					strncpy(location.name, directory, sizeof(location.name));
-					location.name[sizeof(location.name) - 1] = 0;
-					saved_game_compose_file_path(location.name, path, type);
+					strncpy(location.directory, directory, sizeof(location.directory));
+					location.directory[sizeof(location.directory) - 1] = 0;
+					saved_game_compose_file_path(location.directory, path, type);
 					// An s_file_location whose handle and position are joined in state, to match the original's code.
 					struct
 					{

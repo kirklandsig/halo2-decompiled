@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Scenario flocks manage groups of creatures in the current BSP. Members steer away from volume
+/* Scenario flocks manage groups of creatures in the current section of the level (BSP). Members steer away from volume
    boundaries and disturbances, and scripts can find a flock by name.
    Start at flock_create_for_current_bsp for creation and flock_update_activity for the update.
    flock_update.cpp calls the update for each flock. ai_update_wander_direction also serves swarms,
@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "object_datum.h"
 #include "real_math_types.h"
 #include "player_datum.h"
 #include "object_lifecycle.h"
@@ -68,7 +69,7 @@ bool flock_add_member(long flock_index, long object_index)
 {
 	bool result = false;
 	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask];
-	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member)
 	{
@@ -91,7 +92,7 @@ bool flock_remove_member(long flock_index, long object_index)
 	while (*link != NONE)
 	{
 		long current_index = *link;
-		s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[current_index & k_record_pool_index_mask].object;
+		s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[current_index & k_object_pool_index_mask].object;
 		s_flock_member *member = flock_object_get_member(object);
 		if (current_index == object_index)
 		{
@@ -110,7 +111,7 @@ bool flock_remove_member(long flock_index, long object_index)
 // @retail 0x295210
 void flock_on_member_death(long object_index)
 {
-	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member && member->flock_index != NONE)
 	{
@@ -135,7 +136,7 @@ void flock_on_member_death(long object_index)
 // @retail 0x2952e0
 void flock_on_object_deleted(long object_index)
 {
-	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member && member->flock_index != NONE)
 		flock_remove_member(member->flock_index, object_index);
@@ -151,7 +152,7 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 	iterator->object_index = object_index;
 	if (object_index != NONE)
 	{
-		result = ((s_flock_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+		result = ((s_flock_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 		s_flock_member *member = flock_object_get_member(result);
 		if (member)
 			iterator->next_object_index = member->next_object_index;
@@ -258,6 +259,7 @@ inline real flock_boundary_clip(real distance, real maximum)
 	return distance < 0.0f ? 0.0f : distance > maximum ? maximum : distance;
 }
 
+// Adds the push from one face to the steering direction.
 inline void flock_add_direction(vector3f const *axis, real scale, vector3f *direction)
 {
 	direction->i += axis->i * scale;
@@ -265,6 +267,7 @@ inline void flock_add_direction(vector3f const *axis, real scale, vector3f *dire
 	direction->k += axis->k * scale;
 }
 
+// Moves a point along one axis of the volume.
 inline void flock_move_point(point3f *point, vector3f const *axis, real distance)
 {
 	point->x += axis->i * distance;
@@ -546,7 +549,7 @@ bool flock_update_activity(long flock_index)
 	s_flock_object *object;
 	while ((object = flock_member_iterator_next_inlined(&iterator)) != NULL)
 	{
-		s_flock_object_header *header = &((s_flock_object_header *)g_object_headers->data)[iterator.object_index & k_record_pool_index_mask];
+		s_flock_object_header *header = &((s_flock_object_header *)g_object_headers->data)[iterator.object_index & k_object_pool_index_mask];
 		s_flock_member *member = flock_object_get_member(object);
 		bool member_active = (header->flags & k_object_header_active) != 0;
 		active |= member_active;

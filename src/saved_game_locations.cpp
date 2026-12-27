@@ -74,7 +74,7 @@ long saved_game_refresh_profile_index(long file_index)
 				iterator.table = &saved_game_storage_get_cache()->locations;
 				iterator.index = 0;
 				s_saved_game_file_location location;
-				location.name[0] = 0;
+				location.directory[0] = 0;
 				location.display_name[0] = 0;
 				while (saved_game_location_iterator_get(&iterator, &location))
 				{
@@ -82,7 +82,7 @@ long saved_game_refresh_profile_index(long file_index)
 
 					if (location.type != type)
 						continue;
-					if (strncmp(cached->location.name, location.name, sizeof(location.name)))
+					if (strncmp(cached->location.directory, location.directory, sizeof(location.directory)))
 						continue;
 					result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)slot,
 						false, type);

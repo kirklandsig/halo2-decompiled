@@ -24,6 +24,7 @@
 #include "screen_ids.h"
 #include "network_session_records.h"
 
+// Starts with the team selector closed and no team chosen.
 // @retail 0x24fa12
 c_session_lobby_local_team::c_session_lobby_local_team()
 {
@@ -74,6 +75,7 @@ long session_lobby_screen_any_team_valid(c_session_lobby_screen const *screen)
 		screen->teams[2].valid || screen->teams[3].valid;
 }
 
+// Returns the procedure that reopens the lobby from window history.
 // @retail 0x24fa1d
 screen_load_proc c_session_lobby_screen::get_load_proc()
 {
@@ -91,6 +93,7 @@ c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters
 	return screen;
 }
 
+// Sets up the leader buttons for the custom game pane with no countdown running.
 // @retail 0x24fa88
 c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_lobby, channel, window_slot, user_flags),
@@ -102,7 +105,7 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 	closed_settings_screens(false),
 	countdown_stage(NONE),
 	countdown_time(0),
-	mode(_lobby_pane_custom_game),
+	lobby_pane_index(_lobby_pane_custom_game),
 	settings_invalid(false),
 	start_handler(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
 	settings_handler(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
@@ -151,41 +154,42 @@ void session_lobby_screen_enter(c_session_lobby_screen *screen)
 // @retail 0x24ff0a
 void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 {
-	short mode = _lobby_pane_custom_game;
+	short pane_index = _lobby_pane_custom_game;
 
 	switch (session_lobby_get_mode())
 	{
 	case _lobby_mode_local_campaign:
-		mode = _lobby_pane_campaign;
+		pane_index = _lobby_pane_campaign;
 		break;
 	case _lobby_mode_local_custom_game:
-		mode = _lobby_pane_custom_game;
+		pane_index = _lobby_pane_custom_game;
 		break;
 	case _lobby_mode_system_link_campaign:
-		mode = _lobby_pane_campaign;
+		pane_index = _lobby_pane_campaign;
 		break;
 	case _lobby_mode_system_link_custom_game:
-		mode = _lobby_pane_custom_game;
+		pane_index = _lobby_pane_custom_game;
 		break;
 	case _lobby_mode_online_campaign:
-		mode = _lobby_pane_campaign;
+		pane_index = _lobby_pane_campaign;
 		break;
 	case _lobby_mode_online_custom_game:
-		mode = _lobby_pane_custom_game;
+		pane_index = _lobby_pane_custom_game;
 		break;
 	case _lobby_mode_matchmaking:
-		mode = _lobby_pane_matchmaking;
+		pane_index = _lobby_pane_matchmaking;
 		break;
 	default:
-		mode = screen->mode;
+		pane_index = screen->lobby_pane_index;
 		break;
 	}
-	if (mode != screen->mode)
+	if (pane_index != screen->lobby_pane_index)
 	{
-		long pane = mode;
+		// select_pane reads the low short of this stack copy.
+		long pane = pane_index;
 
 		screen->select_pane((short *)&pane);
-		screen->mode = mode;
+		screen->lobby_pane_index = pane_index;
 	}
 }
 
@@ -228,13 +232,13 @@ void c_session_lobby_screen::load(void *parameters)
 {
 	/* The lookup records a missing screen definition even when its result is ignored. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
-	c_ui_widget *buttons[2] = { &start_button, &settings_button };
+	c_ui_widget *buttons[] = { &start_button, &settings_button };
 	s_screen_layout layout =
 	{
 		0,
 		1,
 		{
-			{ 2, buttons, 0, 0 }
+			{ (long)NUMBEROF(buttons), buttons, 0, 0 }
 		}
 	};
 
@@ -247,7 +251,7 @@ void c_session_lobby_screen::load(void *parameters)
 	unused1460 = false;
 	c_ui_widget::initialize();
 	focus_first_child(&start_button);
-	if (!(((s_screen_parameters const *)parameters)->type & k_screen_is_return_flag))
+	if (!(((s_screen_parameters const *)parameters)->open_flags & k_screen_is_return_flag))
 	{
 		session_lobby_screen_enter(this);
 	}
@@ -295,7 +299,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 	c_session_lobby_screen *const *screen_reference = &screen;
 	short text_index;
 
-	switch ((*screen_reference)->mode)
+	switch ((*screen_reference)->lobby_pane_index)
 	{
 	case _lobby_pane_custom_game:
 		text_index = _lobby_label_status;
