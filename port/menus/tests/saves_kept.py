@@ -248,3 +248,41 @@ def saves_are_copied_and_damaged_for_a_test():
             assert "no saves to damage" in str(e), e
         else:
             raise AssertionError("no saves were damaged")
+
+
+@check
+def damage_an_empty_save_without_flipping_a_bit():
+    """Cutting, emptying or zeroing an empty file needs no middle byte."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        source = os.path.join(d, "source")
+        os.makedirs(os.path.join(source, "1"))
+        written(os.path.join(source, "1", NAME_FILE), "a")
+        written(os.path.join(source, "1", "profile"), "")
+        for kind in ("cut", "empty", "zero"):
+            target = os.path.join(d, kind)
+            harm(source, target, kind)
+            assert os.path.getsize(os.path.join(target, "1", "profile")) == 0
+
+
+@check
+def save_reports_split_only_after_the_action_gap():
+    """Each report must catch a lost save at the gap limit and start a new action one millisecond beyond it."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        log = os.path.join(d, "steps.log")
+        seen, lines = [], []
+        for number, ms in enumerate((0, ACTION_MS + 1, 2 * ACTION_MS + 1, 3 * ACTION_MS + 1), 1):
+            folder = os.path.join(d, "%04d" % number)
+            os.makedirs(os.path.join(folder, "1"))
+            written(os.path.join(folder, "1", NAME_FILE), "a")
+            if number != 3:
+                with open(os.path.join(folder, "1", "profile"), "wb") as f:
+                    f.write(sign(b"old" + bytes(20)))
+            seen.append((ms, saves_in(folder)))
+            lines.append("%d\twrite\t1/profile\t1\t0\t%d\n" % (number, ms))
+        written(log, "".join(lines))
+        for report, lost in (steps_table(d, log), watched_table(seen)):
+            assert "in 2 actions" in report[-1], report
+            assert lost == 1 and "LOST: 1 other save lost" in report[-3], report
+        written(log, "")
+        for report, lost in (steps_table(d, log), watched_table([])):
+            assert "in 0 actions" in report[-1] and not lost, report

@@ -296,4 +296,6 @@ def the_checks_are_forked_by_one_thread():
     p = subprocess.run([sys.executable, "-W", "always::DeprecationWarning", os.path.join(MENUS, "test.py"), "-k", "scripts_start",
                         "-j", "1"], capture_output=True, text=True, timeout=120)
     assert p.returncode == 0 and p.stdout.endswith("2 passed, 0 failed, 0 skipped\n"), p.stdout + p.stderr
+    assert [line.split()[-1] for line in p.stdout.splitlines() if line.startswith("ok ")] == [
+        "scripts_start_a_lobby_game_only_when_allowed", "scripts_start_with_the_presses_to_the_main_menu"], p.stdout
     assert "multi-threaded" not in p.stderr, p.stderr

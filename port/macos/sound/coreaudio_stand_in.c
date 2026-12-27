@@ -16,7 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { most = 16 };
+enum { most = 16, reset_after_ns = 20000000 };
 struct OpaqueAudioQueue {
     AudioQueueOutputCallback done;
     void *context;
@@ -49,7 +49,7 @@ static void *player(void *argument)
         AudioQueueBufferRef b = q->queued[q->first];
         pthread_mutex_unlock(&q->lock);
         uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-        if (due + 20000000 < now) /* the first buffer, or after a time with none */
+        if (due + reset_after_ns < now) /* the first buffer, or after a time with none */
             due = now;
         due += 1000000000ull * (b->mAudioDataByteSize / q->form.mBytesPerFrame) / (unsigned)q->form.mSampleRate;
         if (due > now)
@@ -114,7 +114,7 @@ OSStatus AudioQueueSetProperty(AudioQueueRef q, AudioQueuePropertyID id, const v
     return 0;
 }
 
-static OSStatus run_it(AudioQueueRef q, int running)
+static OSStatus set_running(AudioQueueRef q, int running)
 {
     pthread_mutex_lock(&q->lock);
     q->running = running;
@@ -122,14 +122,14 @@ static OSStatus run_it(AudioQueueRef q, int running)
     return 0;
 }
 
-OSStatus AudioQueueStart(AudioQueueRef q, const AudioTimeStamp *when) { return run_it(q, 1); }
+OSStatus AudioQueueStart(AudioQueueRef q, const AudioTimeStamp *when) { return set_running(q, 1); }
 OSStatus AudioQueuePause(AudioQueueRef q)
 {
     fprintf(stderr, "stand-in: paused after %u buffers\n", q->played);
-    return run_it(q, 0);
+    return set_running(q, 0);
 }
 OSStatus AudioQueueFlush(AudioQueueRef q) { return 0; }
-OSStatus AudioQueueStop(AudioQueueRef q, Boolean now) { return run_it(q, 0); }
+OSStatus AudioQueueStop(AudioQueueRef q, Boolean now) { return set_running(q, 0); }
 
 OSStatus AudioQueueDispose(AudioQueueRef q, Boolean now)
 {

@@ -217,3 +217,22 @@ def the_devices_count_of_frames_is_found_in_both_programs():
         row = " 0003:00000000       _port_graphics      00500000     device.obj\n"
         at, kind = windows_counter(written(os.path.join(d, "device.map"), row), d)
         assert 0 <= at - 0x500000 < 0x10000 and kind in ("<I", "<Q"), (at, kind)
+
+
+@check
+def bitmap_rows_keep_their_order_and_colours():
+    """Both row orders give the same brightness and half-size RGB, including the last of three rows."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        path = os.path.join(d, "rows.bmp")
+        rows = [bytes((b, g, r, 255)) + bytes(4) for b, g, r in ((3, 2, 1), (4, 6, 5), (7, 8, 9))]
+        for height, order in ((-3, rows), (3, reversed(rows))):
+            header = bytearray(54)
+            header[:2] = b"BM"
+            struct.pack_into("<IIiiHH", header, 10, len(header), 40, 2, height, 1, 32)
+            with open(path, "wb") as f:
+                f.write(header + b"".join(order))
+            assert pictures.read_grey(path) == (2, 3, [[3, 0], [6, 0], [9, 0]])
+            assert pictures.read_rows(path) == [bytes((1, 2, 3)), bytes((9, 8, 7))]
+    assert pictures.tall([]) == []
+    assert pictures.tall([1, 2, 1]) == [1, 2, 1]
+    assert pictures.tall([1, 2, 4]) == [0, 2, 0]

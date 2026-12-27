@@ -121,6 +121,7 @@ CALLS = r"""
 #include "mach/mach_vm.h"
 #include "mach/mach_time.h"
 #include "sys/event.h"
+#include "sys/syscall.h"
 static struct mach_header_64 no_segments;
 static char *no_words[1], **words = no_words;
 char ***_NSGetArgv(void) { return &words; }
@@ -158,7 +159,7 @@ int pthread_cond_timedwait_relative_np(pthread_cond_t *cond, pthread_mutex_t *mu
 }
 /* Return the thread ID for the Mac's SYS_thread_selfid.
    The Mac's SYS_gettid concerns user identities. It returns an error for a thread that assumes no other identity. */
-int mac_syscall(int number) { return number == 372 ? gettid() : -1; }
+int mac_syscall(int number) { return number == SYS_thread_selfid ? gettid() : -1; }
 const void *const kCFRunLoopDefaultMode;
 int CFRunLoopRunInMode(const void *mode, double seconds, _Bool once) { return 1; }
 void port_mac_metal_inline(void) {}
@@ -708,12 +709,13 @@ def sound_lists():
     device = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "DEVICE")
     lists = {"the device": {name + ".c" for name in device}, "the device with Linux's outputs": {name + ".c" for name in device} | {
         "alsa.c", "pulse.c"}}
-    for f in tree.body:
-        if isinstance(f, ast.FunctionDef) and f.name in ("outputs", "coreaudio"):
-            lists[f.name] = {n.value for n in ast.walk(f) if isinstance(n, ast.Constant) and str(n.value).endswith(".c")}
+    functions = {f.name: f for f in tree.body if isinstance(f, ast.FunctionDef)}
+    for title, builders in (("outputs", ("outputs", "build_output_stand_in")), ("coreaudio", ("build_coreaudio_driver",))):
+        lists[title] = {n.value for builder in builders for n in ast.walk(functions[builder])
+                        if isinstance(n, ast.Constant) and str(n.value).endswith(".c")}
     sound, objects = ROOT / "port" / "sound", OUT / "sound"
     objects.mkdir()
-    own = "\n".join(path.read_text() for path in sorted((MAC / "sound").glob("*.c")))
+    mac_source_text = "\n".join(path.read_text() for path in sorted((MAC / "sound").glob("*.c")))
 
     def names(path):
         """The port's names that an object has, and those that it asks for."""
@@ -726,11 +728,13 @@ def sound_lists():
         return {w[-1] for w in listed if w[-2] in "TDBRCVW"}, {w[-1] for w in listed if w[-2] == "U" and w[-1].startswith("sound_")}
     files = {name: sound / name for name in set().union(*lists.values()) if (sound / name).exists()}
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        of = dict(zip(files, pool.map(names, files.values())))
+        symbols_by_file = dict(zip(files, pool.map(names, files.values())))
     bad = 0
     for title, listed in lists.items():
-        has = set().union(*(of[name][0] for name in listed if name in of))
-        lacks = sorted({(ask, name) for name in listed if name in of for ask in of[name][1] if ask not in has and ask not in own})
+        compiled = listed & symbols_by_file.keys()
+        defined_symbols = set().union(*(symbols_by_file[name][0] for name in compiled))
+        lacks = sorted({(ask, name) for name in compiled for ask in symbols_by_file[name][1]
+                        if ask not in defined_symbols and ask not in mac_source_text})
         bad += check(not lacks, "sound, %s: %d files, and all that they ask of each other" % (title, len(listed)),
                      ", ".join("%s of %s" % one for one in lacks))
     return bad

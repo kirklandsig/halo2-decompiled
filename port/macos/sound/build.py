@@ -93,6 +93,13 @@ class Finished:
         return self.run
 
 
+def build_output_stand_in(folder, kind, runner):
+    """Build the ALSA or PulseAudio stand-in and return its library path."""
+    library = folder / f"stand_in_{kind}.dylib"
+    runner(STAND_IN + ["-o", library, SOUND / f"outputs_test_{kind}.c"])
+    return library
+
+
 class MacBench(Bench):
     """The sound test's bench on a Mac: one program at a time, each checked (silent_program) before it can run.
     program ignores FILES and WRAP. start waits for completion."""
@@ -101,12 +108,8 @@ class MacBench(Bench):
 
     @functools.cached_property
     def stand_ins(self):
-        made = {}
-        for kind in self.outputs:
-            library = self.folder / f"stand_in_{kind}.dylib"
-            self.run(STAND_IN + ["-o", library, SOUND / f"outputs_test_{kind}.c"])
-            made[LIBRARY_SETTING[kind]] = str(library)
-        return made
+        return {LIBRARY_SETTING[kind]: str(build_output_stand_in(self.folder, kind, self.run))
+                for kind in self.outputs}
 
     def program(self, name, files=None, wrap=()):
         if name not in self.programs:
@@ -127,7 +130,6 @@ def compile_device(folder, extra=(), per_file=None, linux_outputs=False):
     if linux_outputs:  # the fixtures' stand-ins are ALSA and PulseAudio
         sources.update(alsa=SOUND / "alsa.c", pulse=SOUND / "pulse.c")
     else:
-        sources["output"] = SOUND / "output.c"
         sources["coreaudio"] = HERE / "coreaudio.c"
     sources["host_faults_darwin"] = HERE / "host_faults_darwin.c"
 
@@ -160,6 +162,26 @@ def build():
           f"{len(entries)} game entry points, e.g. {entries[0]}")
 
 
+def read_samples(record):
+    """Read signed 16-bit samples, or return an empty tuple if the stand-in recorded nothing."""
+    data = record.read_bytes() if record.exists() else b""
+    return struct.unpack(f"<{len(data) // 2}h", data)
+
+
+def frame_numbers(samples):
+    """Recover the frame numbers outputs_test.c split across the left (low 15 bits) and right channels."""
+    return [(samples[i] & 0x7fff) | (samples[i + 1] << 15) for i in range(0, len(samples), 2)]
+
+
+def run_recording(program, arguments, env, record_setting, timeout):
+    """Run one case with a fresh recording and return the process result and samples."""
+    record = program.parent / "record.pcm"
+    record.unlink(missing_ok=True)
+    settings = {**env, record_setting: str(record)}
+    result = subprocess.run([program, *arguments], env=settings, capture_output=True, text=True, timeout=timeout)
+    return result, read_samples(record)
+
+
 def outputs():
     """The queue (host_output.c) with the Linux outputs and their stand-ins, and follow_test.c's own clock."""
     out = OUT / "queue"
@@ -177,18 +199,12 @@ def outputs():
     clean = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_SOUND", "SOUND_STAND"))}
     failed = 0
     for kind in ("alsa", "pulse"):
-        library = out / f"stand_in_{kind}.dylib"
-        run(STAND_IN + ["-o", library, SOUND / f"outputs_test_{kind}.c"])
+        library = build_output_stand_in(out, kind, run)
+        env = dict(clean, HALO2_PORT_SOUND_OUTPUT=kind)
+        env[LIBRARY_SETTING[kind]] = str(library)
         for label, arguments in (("burst 9600", ["burst", "9600"]), ("gap", ["gap"])):
-            record = out / "record.pcm"
-            record.unlink(missing_ok=True)
-            env = dict(clean, HALO2_PORT_SOUND_OUTPUT=kind, SOUND_STAND_IN_RECORD=str(record))
-            env[f"HALO2_PORT_SOUND_{kind.upper()}_LIBRARY"] = str(library)
-            p = subprocess.run([driver, *arguments], env=env, capture_output=True, text=True, timeout=30)
-            data = record.read_bytes() if record.exists() else b""
-            samples = struct.unpack(f"<{len(data) // 2}h", data)
-            # outputs_test.c stores each frame number's low 15 bits on the left and the rest on the right.
-            got = [(samples[i] & 0x7fff) | (samples[i + 1] << 15) for i in range(0, len(samples), 2)]
+            p, samples = run_recording(driver, arguments, env, "SOUND_STAND_IN_RECORD", 30)
+            got = frame_numbers(samples)
             good = not p.returncode and got == list(range(9600))
             failed += not good
             print(f"  {'PASS' if good else 'FAIL'} {kind} stand-in, {label}: {len(got)} of 9600 frames in order")
@@ -204,9 +220,8 @@ def outputs():
     print(f"outputs: {failed} failed")
 
 
-def coreaudio():
-    """The CoreAudio output against a stand-in (order, stall, loss). Never the real device."""
-    out = OUT / "coreaudio"
+def build_coreaudio_driver(out):
+    """Build the driver and verify that it can load only the stand-in by default."""
     out.mkdir(parents=True, exist_ok=True)
     stand_in = out / "stand_in.dylib"
     run(BASE + ["-std=gnu11", "-O1", "-Wall", "-dynamiclib", HERE / "coreaudio_stand_in.c", "-o", stand_in,
@@ -223,80 +238,89 @@ def coreaudio():
     program = out / "outputs_test"
     run(BASE + ["-o", program] + objects)
     silent_program(program, stand_in)
+    return program, stand_in
+
+
+def check_stereo(p, samples):
+    """Check that every numbered frame played once, in order."""
+    got = frame_numbers(samples)
+    if p.returncode or "DONE" not in p.stdout:
+        return f"exit {p.returncode}"
+    if got != list(range(9600)):
+        return f"{len(got)} frames of 9600, or out of order"
+
+
+def check_six(p, samples):
+    """Check the length and the first four channels at selected frames of outputs_test.c's six-channel pattern."""
+    if p.returncode or len(samples) != 6 * 9600:
+        return f"exit {p.returncode}, {len(samples)} samples"
+    for i in (0, 1, 101, 9599):
+        want = (i % 7000 if i % 100 else 20000, -(i % 5000), 3 * i % 4000, 12345)
+        if samples[6 * i:6 * i + 4] != want:
+            return f"frame {i}: {samples[6 * i:6 * i + 6]}"
+
+
+def check_auto_channels(p, samples):
+    """Check the announced channel count and recording length on a 5.1 device."""
+    if "using 6 channels" not in p.stderr or len(samples) != 6 * 9600:
+        return f"{len(samples)} samples"
+
+
+def check_resumed(p, samples):
+    """Allow gaps during device loss but require increasing frame numbers through the last frame."""
+    got = frame_numbers(samples)
+    if p.returncode or "DONE" not in p.stdout:
+        return f"exit {p.returncode}"
+    if "no sound device now" not in p.stderr or "a sound device opened" not in p.stderr:
+        return "the loss or the return was not said"
+    if not got or got != sorted(set(got)) or got[-1] != 288000 - 1:
+        return f"{len(got)} frames, last {got[-1:]}"
+
+
+def check_late_device(p, samples):
+    """Check that a device appearing after startup was announced and played sound."""
+    if p.returncode or "DONE" not in p.stdout or "a sound device opened" not in p.stderr or not samples:
+        return f"exit {p.returncode}, {len(samples)} samples"
+
+
+def check_silence(p, samples):
+    """Check that the driver reported the missing library and continued in silence."""
+    if p.returncode or "unavailable, using silence" not in p.stderr:
+        return f"exit {p.returncode}"
+
+
+def coreaudio():
+    """The CoreAudio output against a stand-in (order, stall, loss). Never the real device."""
+    out = OUT / "coreaudio"
+    program, stand_in = build_coreaudio_driver(out)
     clean = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_SOUND", "CA_STAND"))}
     base = dict(clean, HALO2_PORT_SOUND_OUTPUT="coreaudio", HALO2_PORT_SOUND_COREAUDIO_LIBRARY=str(stand_in))
-    failed = []
+    failed = 0
 
-    def attempt(label, args, expect, **env):
-        """Run one case. EXPECT gets the process result and recorded samples and returns an error message or None."""
-        record = out / "record.pcm"
-        record.unlink(missing_ok=True)
-        p = subprocess.run([program, *args], env=dict(base, CA_STAND_IN_RECORD=str(record), **env),
-                           capture_output=True, text=True, timeout=60)
-        data = record.read_bytes() if record.exists() else b""
-        samples = struct.unpack(f"<{len(data) // 2}h", data)
-        problem = expect(p, samples)
+    def attempt(label, args, check, **env):
+        """Report one case and count any error the check returns."""
+        nonlocal failed
+        p, samples = run_recording(program, args, dict(base, **env), "CA_STAND_IN_RECORD", 60)
+        problem = check(p, samples)
         print(f"  {'FAIL' if problem else 'PASS'} {label}" + (f": {problem}\n{p.stdout}{p.stderr}" if problem else ""))
         for line in p.stderr.splitlines():
             print("        |", line)
-        failed.extend([label] if problem else [])
-
-    def numbers(samples):
-        return [(samples[i] & 0x7fff) | (samples[i + 1] << 15) for i in range(0, len(samples), 2)]
-
-    def whole(total):
-        def check(p, samples):
-            got = numbers(samples)
-            if p.returncode or "DONE" not in p.stdout:
-                return f"exit {p.returncode}"
-            if got != list(range(total)):
-                return f"{len(got)} frames of {total}, or out of order"
-        return check
+        failed += bool(problem)
 
     print("coreaudio, stand-in:")
-    attempt("9,600 frames at once, each once and in order (stereo)", ["burst", "9600"], whole(9600))
-    attempt("a 300 ms pause of the mixer: nothing lost", ["gap"], whole(9600))
-
-    def six(p, samples):
-        if p.returncode or len(samples) != 6 * 9600:
-            return f"exit {p.returncode}, {len(samples)} samples"
-        for i in (0, 1, 101, 9599):
-            want = (i % 7000 if i % 100 else 20000, -(i % 5000), 3 * i % 4000, 12345)
-            if samples[6 * i:6 * i + 4] != want:
-                return f"frame {i}: {samples[6 * i:6 * i + 6]}"
-    attempt("six channels, in order, layout tag asked for", ["six", "9600"], six, HALO2_PORT_SOUND_CHANNELS="6",
-            CA_STAND_IN_NEED_LAYOUT="1")
-
-    def asked_six(p, samples):
-        if "using 6 channels" not in p.stderr or len(samples) != 6 * 9600:
-            return f"{len(samples)} samples"
-    attempt("a 5.1 default device is asked and gets six", ["six", "9600"], asked_six, CA_STAND_IN_SPEAKERS="6",
-            HALO2_PORT_SOUND_CHANNELS="auto")
-
-    def resumed(p, samples):
-        got = numbers(samples)
-        if p.returncode or "DONE" not in p.stdout:
-            return f"exit {p.returncode}"
-        if "no sound device now" not in p.stderr or "a sound device opened" not in p.stderr:
-            return "the loss or the return was not said"
-        if not got or got != sorted(set(got)) or got[-1] != 288000 - 1:
-            return f"{len(got)} frames, last {got[-1:]}"
+    attempt("9,600 frames at once, each once and in order (stereo)", ["burst", "9600"], check_stereo)
+    attempt("a 300 ms pause of the mixer: nothing lost", ["gap"], check_stereo)
+    attempt("six channels, in order, layout tag asked for", ["six", "9600"], check_six,
+            HALO2_PORT_SOUND_CHANNELS="6", CA_STAND_IN_NEED_LAYOUT="1")
+    attempt("a 5.1 default device is asked and gets six", ["six", "9600"], check_auto_channels,
+            CA_STAND_IN_SPEAKERS="6", HALO2_PORT_SOUND_CHANNELS="auto")
     attempt("the device stops answering after 0.5 s: reopened, plays on", ["steps", "open", "write:6000", "close"],
-            resumed, CA_STAND_IN_DIE_AFTER="50")
-
-    def no_device(p, samples):
-        if p.returncode or "DONE" not in p.stdout or "a sound device opened" not in p.stderr or not samples:
-            return f"exit {p.returncode}, {len(samples)} samples"
-    attempt("no device at the start, one a second later", ["steps", "open", "write:3000", "close"], no_device,
-            CA_STAND_IN_ABSENT="2")
-
-    def silent(p, samples):
-        if p.returncode or "unavailable, using silence" not in p.stderr:
-            return f"exit {p.returncode}"
-    attempt("no library: said once, silence", ["burst", "480"], silent,
+            check_resumed, CA_STAND_IN_DIE_AFTER="50")
+    attempt("no device at the start, one a second later", ["steps", "open", "write:3000", "close"],
+            check_late_device, CA_STAND_IN_ABSENT="2")
+    attempt("no library: said once, silence", ["burst", "480"], check_silence,
             HALO2_PORT_SOUND_COREAUDIO_LIBRARY=str(out / "none.dylib"))
-
-    print(f"coreaudio: {len(failed)} failed")
+    print(f"coreaudio: {failed} failed")
 
 
 HOSTWIDTH = ["-DPORT_GAME_ADDRESS_H", "-include", str(HERE / "hostwidth.h"), "-Wno-int-conversion"]
@@ -326,6 +350,12 @@ def device():
             print(f"device {check.title}: {'FAIL' if check.failed else 'PASS'} ({len(check.passed)} passed)")
             for line in check.failed[:8]:
                 print("    ", line[:700])
+
+
+# Compare individual samples across both channels of the two-second tone.
+MIN_SAMPLES = 160_000
+MAX_SAMPLE_ERROR = 1
+MIN_PEAK = 1000
 
 
 def music():
@@ -386,7 +416,7 @@ _Static_assert(format_s16 == AV_SAMPLE_FMT_S16 && format_float == AV_SAMPLE_FMT_
         count = min(len(got), len(reference)) // 2
         a, b = struct.unpack(f"<{count}h", got[:2 * count]), struct.unpack(f"<{count}h", reference[:2 * count])
         worst = max(abs(x - y) for x, y in zip(a, b))
-        good = count > 4 * 80000 / 2 and worst <= 1 and max(a) > 1000
+        good = count > MIN_SAMPLES and worst <= MAX_SAMPLE_ERROR and max(a) > MIN_PEAK
         print(f"  {'PASS' if good else 'FAIL'} {title}: {len(got)} bytes (ffmpeg's: {len(reference)}), "
               f"largest difference {worst}, peak {max(a)}; {p.stdout.strip()} {p.stderr.strip()}")
 

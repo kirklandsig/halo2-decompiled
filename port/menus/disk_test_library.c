@@ -121,19 +121,20 @@ static void copy_folder(const char *from, const char *to)
 	real_mkdir(to, 0777);
 	while (folder && (entry = readdir64(folder)) != NULL)
 	{
-		char a[PLACE * 2], b[PLACE * 2], bytes[4096];
+		char source_path[PLACE * 2], destination_path[PLACE * 2], bytes[4096];
 		struct stat64 status;
 		if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
 			continue;
-		snprintf(a, sizeof(a), "%s/%s", from, entry->d_name);
-		snprintf(b, sizeof(b), "%s/%s", to, entry->d_name);
-		if (lstat64(a, &status) != 0)
+		snprintf(source_path, sizeof(source_path), "%s/%s", from, entry->d_name);
+		snprintf(destination_path, sizeof(destination_path), "%s/%s", to, entry->d_name);
+		if (lstat64(source_path, &status) != 0)
 			continue;
 		if (S_ISDIR(status.st_mode))
-			copy_folder(a, b);
+			copy_folder(source_path, destination_path);
 		else if (S_ISREG(status.st_mode))
 		{
-			int in = real_open(a, O_RDONLY | O_CLOEXEC), out = real_open(b, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+			int in = real_open(source_path, O_RDONLY | O_CLOEXEC);
+			int out = real_open(destination_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
 			ssize_t n;
 			while (in >= 0 && out >= 0 && (n = read(in, bytes, sizeof(bytes))) > 0)
 				if (real_write(out, bytes, (size_t)n) != n)
@@ -238,7 +239,7 @@ static ssize_t room_for(int file, size_t size, off64_t at)
 	off64_t room;
 	if (fstat64(file, &status) != 0)
 		return -1;
-	room = (off64_t)status.st_blocks * 512 - at;
+	room = (off64_t)status.st_blocks * S_BLKSIZE - at;
 	if (room <= 0)
 	{
 		errno = ENOSPC;
@@ -247,6 +248,8 @@ static ssize_t room_for(int file, size_t size, off64_t at)
 	return room < (off64_t)size ? (ssize_t)room : (ssize_t)size;
 }
 
+/* Only write needs the current offset, and only on a full disk. pwrite64
+   uses its supplied offset without moving the file position. */
 ssize_t write(int file, const void *bytes, size_t size)
 {
 	const char *place = written_place(file);

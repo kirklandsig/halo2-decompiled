@@ -20,7 +20,7 @@
 /* Ten blocks of 10 ms: host_output.h's reserve. */
 enum { block_count = sound_host_reserve / sound_host_period };
 /* A block that does not come back this long means the device is lost. */
-enum { patience_ms = 1000 };
+enum { patience_ms = 1000, wait_interval_ms = 10 };
 
 static struct {
     __typeof__(&AudioQueueNewOutput) make;
@@ -199,8 +199,8 @@ static unsigned in_flight(unsigned *many)
 static int take_back(unsigned index)
 {
     pthread_mutex_lock(&lock);
-    for (unsigned waited = 0; frames_in[index] && waited < patience_ms; waited += 10) {
-        const struct timespec pause = {0, 10000000}; /* relative: the wall clock can be set */
+    for (unsigned waited = 0; frames_in[index] && waited < patience_ms; waited += wait_interval_ms) {
+        const struct timespec pause = {0, wait_interval_ms * 1000000L}; /* relative: the wall clock can be set */
         pthread_cond_timedwait_relative_np(&returned, &lock, &pause);
     }
     int ours = !frames_in[index];
