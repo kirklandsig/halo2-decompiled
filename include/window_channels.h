@@ -79,9 +79,9 @@ struct s_screen_request : s_screen_parameters
 
 	/* Sets the destination, controller mask and loader. When supplied, saved_focus_out receives
 	   the request's existing focus. Without it the request's saved focus is cleared to NONE. */
-	void build(word type, dword *saved_focus_out, short user_flags, long channel, long window_slot, long load)
+	void build(word open_flags, dword *saved_focus_out, short user_flags, long channel, long window_slot, long load)
 	{
-		screen_parameters_initialize(this, type, saved_focus_out, user_flags,
+		screen_parameters_initialize(this, open_flags, saved_focus_out, user_flags,
 			channel, window_slot, load);
 	}
 };

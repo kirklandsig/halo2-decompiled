@@ -99,6 +99,8 @@ bool __fastcall campaign_all_players_ride();
 
 #else
 
+#include "network_player_limits.h"
+
 #define MAXIMUM_CAMPAIGN_PLAYERS 2
 #define CAMPAIGN_PLAYER_LIMIT k_console_campaign_player_limit
 
