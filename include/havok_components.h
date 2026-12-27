@@ -213,10 +213,11 @@ public:
 	virtual void slot1b(void) {}
 	virtual void add_torque(hkVector4 const &added_torque) {}
 
-	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero. */
+	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero.
+	   The fourth lane is read through a pointer to match the original's code. */
 	real getMass(void) const
 	{
-		real mass_inverse = m_local_centre_inverse_mass.m_quad.m128_f32[3];
+		real mass_inverse = ((real const *)&m_local_centre_inverse_mass)[3];
 
 		if (mass_inverse == 0.0f)
 		{

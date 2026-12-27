@@ -1,6 +1,8 @@
 /* A rigid body step advances the centre of mass and orientation from the current velocities.
    The fourth component of the previous centre stores the distance swept at the motion's radius.
-   The current centre stores the fraction of the step completed in that same lane. */
+   The current centre stores the fraction of the step completed in that same lane.
+   Both are written through the vector class, not as angular_sweep_distance and sweep_fraction,
+   to match the original's code. */
 
 #ifndef HAVOK_MOTION_INTEGRATION_H
 #define HAVOK_MOTION_INTEGRATION_H

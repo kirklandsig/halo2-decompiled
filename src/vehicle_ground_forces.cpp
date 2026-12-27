@@ -111,7 +111,8 @@ static __inline vector3f *contact_scale(vector3f const *vector, real scale, vect
 	return result;
 }
 
-/* Writes the vector from start to end to out. */
+/* Writes the vector from start to end to out. The callers cast whole vectors instead of naming their xyz
+   to match the original's code. */
 static inline void contact_offset(point3f const *start, point3f const *end, vector3f *out)
 {
 	real i = end->x - start->x;
