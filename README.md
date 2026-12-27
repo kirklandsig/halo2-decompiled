@@ -193,15 +193,15 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 matched 12797 of 17654 functions in scope (3081202 of 3904218 bytes, 78.92%)
 ```
 
-**The library code matches too.** The rest of the executable is code that
-came with the console's development kit and with other makers' libraries: the C
-runtime, graphics, sound and network libraries and the Bink movie player.
-[@andrewnakas](https://github.com/andrewnakas) decompiled all 5,687 functions of
-it (929,424 bytes) in **[halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs)**,
-with the same byte-for-byte check. It is a repository of its own on purpose:
-this one is about the game, and the native port puts code of its own in the
-place of those libraries. That is why the third line, which counts everything in
-the executable, is not meant to reach 100% here.
+**The missing 21% of the third line are library code, and they match too,** in a
+project of its own: [@andrewnakas](https://github.com/andrewnakas) decompiled all
+5,687 library functions of the program (929,424 bytes) in
+**[halo2-xbox-libs](https://github.com/andrewnakas/halo2-xbox-libs)**, with the
+same byte-for-byte check. They are the C runtime, the console's graphics, sound
+and network libraries and the Bink movie player. They have a repository of their
+own on purpose: this one is about the game, and the native port puts code of its
+own in their place. So the third line, which counts everything in the
+executable, stays below 100% here.
 
 The matched code is the whole game: the script engine, AI and actor behaviours,
 objects, vehicles, weapons and damage, the network sessions and their messages,
