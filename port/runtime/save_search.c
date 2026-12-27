@@ -69,11 +69,10 @@ static int port_save_order(const void *a, const void *b)
 	return strcmp(((const XGAME_FIND_DATA *)a)->wfd.cFileName, ((const XGAME_FIND_DATA *)b)->wfd.cFileName);
 }
 
-/* Collects the saves matching pattern under root, sorts them by folder name and gives the second of two with one
-   name another (save_names.c). HOST_ROOT is the root on the PC.
+/* Collects the saves matching pattern under root and sorts them by folder name.
    Returns 1 for a nonempty list, 0 for no results or a failed search open, and -1 if the array cannot grow.
    Reports a failed open here because the game shows an unreadable folder as one with no saves. */
-static int port_save_list(struct port_save_search *search, const char *root, const char *host_root, const char *pattern)
+static int port_save_list(struct port_save_search *search, const char *root, const char *pattern)
 {
 	XGAME_FIND_DATA entry;
 	size_t room = 0;
@@ -107,11 +106,17 @@ static int port_save_list(struct port_save_search *search, const char *root, con
 	} while (port_find_continue(find, &entry.wfd));
 	port_find_free(find);
 	if (search->count > 1)
-	{
 		qsort(search->saves, search->count, sizeof(*search->saves), port_save_order);
-		port_save_names_apart(search->saves, search->count, host_root);
-	}
 	return search->count > 0;
+}
+
+/* Has the names of all saves looked at, at the game's start (save_names.c). host_root is the folder of u: on the PC. */
+void port_save_search_start(const char *host_root)
+{
+	struct port_save_search search = {NULL, 0, 0};
+	if (port_save_list(&search, "u:\\", "u:\\*") > 0)
+		port_save_names_start(search.saves, search.count, host_root);
+	free(search.saves);
 }
 
 /* Puts the first save in data and returns a handle for finding the rest.
@@ -137,7 +142,7 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	snprintf(pattern, sizeof(pattern), "%s%s*", root, root[strlen(root) - 1] == '\\' ? "" : "\\");
 	memset(data, 0, sizeof(*data));
 	port_save_begin(root);
-	listed = port_save_list(search, root, host_root, pattern);
+	listed = port_save_list(search, root, pattern);
 	port_save_end();
 	if (listed <= 0)
 	{

@@ -124,12 +124,20 @@ static void port_signature_start(struct port_sha1 *sha, unsigned char flag)
 	port_sha1_add(sha, &flag, 1);
 }
 
-void port_save_sign(unsigned char *bytes, size_t size)
+int port_save_sign_change(const unsigned char *before, unsigned char *after, size_t size)
 {
+	const size_t body = size - PORT_SAVE_SIGNATURE;
+	unsigned char digest[PORT_SAVE_SIGNATURE];
 	struct port_sha1 sha;
 	port_signature_start(&sha, 0);
-	port_sha1_add(&sha, bytes, size);
-	port_sha1_end(&sha, bytes + size);
+	port_sha1_add(&sha, before, body);
+	port_sha1_end(&sha, digest);
+	if (memcmp(before + body, digest, sizeof(digest)) != 0)
+		return 0;
+	port_signature_start(&sha, 0);
+	port_sha1_add(&sha, after, body);
+	port_sha1_end(&sha, after + body);
+	return 1;
 }
 
 int port_save_file_signed(const char *host_path)

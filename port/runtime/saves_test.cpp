@@ -8,8 +8,8 @@
      saves_test_game.h     the game's steps for a save
      saves_test_steps.h    the mode steps
      saves_test_scanner.h  the mode scanner
-     saves_test_names.h    two saves of one name: a part of the mode broken, and the mode names
      saves_test_folder.h   the mode broken
+     saves_test_names.h    the modes names and names ended
 
    The test makes the campaign's save and the player's profile with the
    game's own steps (signed_file_write_work and saved_game_file_write,
@@ -45,10 +45,12 @@
      one gets no second name either;
    - after: starts on a disk that power_cut.py made of such a record, says
      what it finds, and makes the next save;
-   - names: looks at two saves that had one name when the program ended in the
-     search that gives the second another, then makes the two again and ends
-     at the host call HALO2_PORT_TEST_STEP of that search; with "power" the
-     PC's power goes with the program;
+   - names: saves of one name, and saves whose two names differ;
+   - names ended: looks at two saves that had one name when the program ended
+     in the start that gives the second another, then makes the two again and
+     ends at the host call HALO2_PORT_TEST_STEP of that start; with "power" and
+     "power names" the PC's power goes with the program; with "filled" the disk
+     is full from that call on instead, and the program goes on;
    - broken: what an end, a disk or a player's own copying can leave in the
      folder of the saves, and that a new profile can still be made there;
    - scanner: a new file that another program holds against reads and renames,
@@ -77,8 +79,8 @@ enum { PAST_MAKING_MS = 250 };
 #include "saves_test_game.h"
 #include "saves_test_steps.h"
 #include "saves_test_scanner.h"
-#include "saves_test_names.h"
 #include "saves_test_folder.h"
+#include "saves_test_names.h"
 
 /* ---- a new name, ended at a call ---- */
 
@@ -372,7 +374,12 @@ int main()
 		return done(!test_failures);
 	}
 	if (test_same(mode, "names"))
-		return names_mode(host, number);
+	{
+		names();
+		return done(!test_failures);
+	}
+	if (test_same(mode, "names ended"))
+		return names_ended(host, number);
 	if (test_same(mode, "steps"))
 		return over_a_save(steps);
 	if (test_same(mode, "scanner"))

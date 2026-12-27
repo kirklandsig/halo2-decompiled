@@ -39,13 +39,19 @@ int port_save_directory(const char *root, const char *folder_name, char *path, s
 
 int port_save_same_name(const WCHAR *a, const WCHAR *b);
 size_t port_save_name_length(const WCHAR *name);
-/* A name into the file FILE_NAME of a save's folder, on the disk now, as the
-   game has its own files: else a power cut could leave the save's data without
-   its name. 0, or -1 with errno set and no such file */
-int port_save_name_write(const char *folder, const char *file_name, const WCHAR *name);
-/* Each of these saves that has the name of one before it gets another, on the
-   disk, in its own file and in the list; under the lock. */
-void port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, const char *host_root);
+/* The file FILE_NAME of a save's folder with these bytes, on the disk now, as
+   the game has its own files: else a power cut could leave the save's data
+   without its name. 0, or -1 with errno set and no such file */
+int port_save_file_make(const char *folder, const char *file_name, const void *bytes, size_t size);
+/* Each of these saves gets a name of its own, the same beside its file and
+   inside, on the disk and in the list; under the lock. Only at the start,
+   before the game knows any of the names. */
+void port_save_names_start(XGAME_FIND_DATA *saves, size_t count, const char *host_root);
+
+/* ---- save_search.c ---- */
+
+/* Has port_save_names_start look at all saves of u:, whose folder on the PC is HOST_ROOT. */
+void port_save_search_start(const char *host_root);
 
 /* ---- save_contents.c; all under the lock ---- */
 
@@ -64,9 +70,6 @@ int port_save_is_bare(const char *folder);
    Return 2 for a valid signature, 1 for a nonempty file of zeros awaiting
    a rename's final write, and 0 otherwise. */
 int port_save_state(const char *folder);
-/* The path of the save's own file, which is no campaign and no picture: 1. 0 where none is whole, and -1 where a newer one
-   still waits for its place, or one cannot be read just now. */
-int port_save_own_file(const char *folder, char *path, size_t size);
 /* how far a folder's last change is from now, in milliseconds */
 int64_t port_save_change_apart(const struct stat *status);
 /* the folder names this program remembers making and has not forgotten */

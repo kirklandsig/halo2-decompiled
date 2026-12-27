@@ -7,6 +7,7 @@ enum { HEADER = 0x1288, BODY = 0x3fcd78, MARK = 20, CAMPAIGN = HEADER + BODY, PR
 static BYTE g_data[CAMPAIGN], g_back[CAMPAIGN + MARK + 1];
 static DWORD g_body = BODY; /* (a small one where hundreds of disks are made of it) */
 static const wchar_t g_name[] = L"Player", g_other_name[] = L"Second";
+static const wchar_t *g_open_name = g_name; /* of the save that open_save opened last */
 static char g_campaign[300], g_profile[300], g_campaign_host[1100], g_profile_host[1100];
 
 static void sign(const void *bytes, DWORD size, void *mark)
@@ -52,11 +53,21 @@ static bool save_campaign(DWORD number)
 	return good;
 }
 
+/* Puts a save's name where its own file has it, in 32 letters. */
+static void name_inside(BYTE *at, const wchar_t *name)
+{
+	memset(at, 0, 32 * sizeof(wchar_t));
+	for (int i = 0; name[i] && i < 31; i++)
+		((wchar_t *)at)[i] = name[i];
+}
+
+/* Writes a numbered profile in the game's order, under the name of the save (s_player_profile::name). */
 static bool save_profile(DWORD number)
 {
 	BYTE mark[MARK];
 	HANDLE file;
 	fill(number, PROFILE);
+	name_inside(g_data + 8, g_open_name);
 	file = CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
@@ -151,6 +162,7 @@ static bool open_save(DWORD disposition, const wchar_t *name = g_name)
 	char folder[256];
 	if (XCreateSaveGame("u:\\", name, disposition, 0, folder, sizeof(folder)) != ERROR_SUCCESS)
 		return false;
+	g_open_name = name;
 	test_copy(g_campaign, folder);
 	test_copy(g_campaign + test_length(g_campaign), "auxilary.bin");
 	test_copy(g_profile, folder);

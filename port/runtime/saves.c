@@ -127,10 +127,9 @@ static void port_name_flush(const char *host_path)
 	}
 }
 
-/* a rename, tried again until a time while another program may be in its way:
-   0, or errno's number. (EPERM is what a folder on a server gives that puts
-   no file in another's place at all: waiting does not help there) */
-static int port_rename_until(const char *from, const char *to, int64_t until)
+/* Renames a file, and tries again until the given time while another program may be in the way.
+   EPERM is not waited for: a folder on a server gives it that never puts one file in another's place. */
+int port_rename_until(const char *from, const char *to, int64_t until)
 {
 	while (rename(from, to) != 0)
 	{
@@ -462,51 +461,6 @@ static int port_side_commit(const char *side, const char *host_path)
 		named = port_rename_until(side, whole, until) == 0;
 		e = port_whole_in_place(named ? whole : side, host_path, until);
 	} while (e && !named && ++turn < PORT_SAVE_TURNS);
-	return e;
-}
-
-/* Writes a small new file and flushes it: 0, or errno's number and no such file. A full disk may show only at the flush,
-   and then not again at the close, or only at the close. */
-int port_save_small_write(const char *host_path, const void *bytes, size_t size)
-{
-	const int file = open(host_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-	ssize_t written;
-	int e;
-	if (file < 0)
-		return errno;
-	written = write(file, bytes, size);
-	if (written != (ssize_t)size)
-		e = written < 0 ? errno : ENOSPC; /* room for a part of it alone */
-	else
-		e = port_file_flush(file);
-	if (close(file) != 0 && !e)
-		e = errno;
-	if (e)
-		unlink(host_path);
-	return e;
-}
-
-/* Writes the new bytes beside the save's file and then puts them in its place. What cannot be put there goes again: a
-   whole file left waiting would replace the old one later, when nobody expects it any more. */
-int port_save_file_replace(const char *host_path, const void *bytes, size_t size)
-{
-	struct port_file claim = {0};
-	char side[PORT_SAVE_PATH_SIZE], whole[PORT_SAVE_PATH_SIZE];
-	int e;
-	if (!port_side_enter(&claim, host_path))
-		return EBUSY; /* the game writes it just now */
-	port_make_writable(host_path);
-	port_side_name(host_path, side, sizeof(side));
-	snprintf(whole, sizeof(whole), "%s" PORT_SAVE_WHOLE, host_path);
-	e = port_save_small_write(side, bytes, size);
-	if (!e)
-		e = port_side_commit(side, host_path);
-	if (e)
-	{
-		unlink(side);
-		unlink(whole);
-	}
-	port_side_forget(&claim);
 	return e;
 }
 

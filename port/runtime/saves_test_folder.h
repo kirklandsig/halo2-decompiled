@@ -236,9 +236,6 @@ static void broken()
 	strange_neighbours();
 	lost_names();
 	half_made_saves();
-	saves_of_two_players();
-	names_that_cannot_change();
-	saves_with_the_longest_name();
 #ifdef __ELF__
 	strange_dates();
 #endif

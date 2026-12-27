@@ -114,13 +114,13 @@ int port_save_file_whole(const char *host_path);
 /* the same, for a caller that must not take a file that another program holds for a damaged one: 1, 0, or -1 where it
    cannot be read just now */
 int port_save_file_signed(const char *host_path);
-/* Signs a file of a save that the player may take to another PC: the signature of SIZE bytes goes behind them. */
-void port_save_sign(unsigned char *bytes, size_t size);
-/* A small file that the runtime writes for a save, on the disk now: 0, or errno's number and no such file (saves.c). */
-int port_save_small_write(const char *host_path, const void *bytes, size_t size);
-/* Puts these bytes in the place of a save's file, whole or not at all, for a change that is the runtime's own (saves.c).
-   0, or errno's number, and then the old file is there as it was. */
-int port_save_file_replace(const char *host_path, const void *bytes, size_t size);
+/* AFTER, a changed copy of the bytes BEFORE of a profile's or a game type's file, gets a signature of its own: 1, or 0
+   where BEFORE was not whole. SIZE counts the signature too (save_signatures.c) */
+#define PORT_SAVE_SIGNATURE 20
+int port_save_sign_change(const unsigned char *before, unsigned char *after, size_t size);
+/* a rename, tried again until a time while another program may be in its way:
+   0, or errno's number (saves.c) */
+int port_rename_until(const char *from, const char *to, int64_t until);
 /* a file of a save is on the disk: the old save goes once the main file
    is whole. Takes port_save_lock itself (save_renames.c) */
 void port_save_file_done(const char *host_path);

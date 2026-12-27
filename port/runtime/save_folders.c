@@ -99,7 +99,7 @@ void port_save_end(void)
 
    A copied or unfinished save can leave two folders with the same display
    name. Choose the first by folder name, regardless of the host's order.
-   The next search tries to rename the second save (save_names.c). */
+   The next start of the game tries to rename the second save (save_names.c). */
 static int port_save_find(const char *host_root, const WCHAR *name, char *folder_name, size_t size)
 {
 	DIR *directory = opendir(host_root);
@@ -157,7 +157,7 @@ static DWORD port_save_make(const char *host_root, const WCHAR *name, char *fold
 			return port_error_from_errno(errno, 1);
 	}
 	port_save_made_note(folder_name);
-	if (port_save_name_write(folder, PORT_SAVE_NAME_FILE, name) != 0)
+	if (port_save_file_make(folder, PORT_SAVE_NAME_FILE, name, port_save_name_length(name) * sizeof(WCHAR)) != 0)
 	{
 		/* a save without its name is none: nothing of it stays */
 		const int fault = errno;
@@ -265,7 +265,8 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 
 /* ---- all saves of a root ---- */
 
-/* At startup, sets aside room for a campaign when possible and removes bare save folders after a day.
+/* At startup, sets aside room for a campaign when possible, removes bare save folders after a day and gives each save a
+   name of its own.
    An interrupted save can leave a named folder that the game never lists, so the player cannot delete it.
    Only folders named with eight uppercase hex digits and without player data qualify (port_save_is_bare). */
 void port_saves_start(void)
@@ -288,6 +289,7 @@ void port_saves_start(void)
 				port_save_remove(folder, PORT_SAVE_NAME_FILE);
 		}
 		closedir(directory);
+		port_save_search_start(host_root);
 	}
 	port_save_end();
 }
