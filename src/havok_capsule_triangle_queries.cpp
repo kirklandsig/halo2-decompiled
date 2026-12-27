@@ -133,6 +133,7 @@ inline __m128 havok_capsule_triangle_splat(float value)
 }
 
 // Scales all four components using the length of the first three.
+// One Newton step refines the processor's estimate of the reciprocal length.
 inline __m128 havok_capsule_triangle_normalized(__m128 const &vector)
 {
 	__m128 const sum = havok_capsule_triangle_sum_xyz(_mm_mul_ps(vector, vector));
@@ -312,14 +313,15 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				}
 			}
 			// Check whether exiting past an edge is shallower than exiting through a face.
+			// Each lane measures how far the capsule axis extends along one plane normal.
 			__m128 change = _mm_sub_ps(heights[1], heights[0]);
 			float const rise_squared = change.m128_f32[k_triangle_height_lane] * change.m128_f32[k_triangle_height_lane];
 			float const height = heights[0].m128_f32[k_triangle_height_lane];
 			for (int edge = 0; edge < k_havok_triangle_edge_count; edge++)
 			{
-				float scale = change.m128_f32[k_triangle_height_lane];
-				float slope = change.m128_f32[edge];
-				float const inverse = 1.0f / (slope * slope + rise_squared);
+				float height_change = change.m128_f32[k_triangle_height_lane];
+				float edge_distance_change = change.m128_f32[edge];
+				float const inverse = 1.0f / (edge_distance_change * edge_distance_change + rise_squared);
 				// Find the squared distance to the edge's line using the height and signed edge distance.
 				// If this gives a shallower escape, at gives the fraction along the capsule axis where
 				// the two lines are closest. Accept it only near or between the capsule ends.
@@ -327,29 +329,32 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				// to both the capsule axis and the edge. Choose its sign to point out past the edge.
 				// The distance calculation is written this way to match the original's code.
 				float const volatile &height_for_offset = heights[0].m128_f32[k_triangle_height_lane];
-				float const offset = height_for_offset * slope - change.m128_f32[k_triangle_height_lane] * heights[0].m128_f32[edge];
+				float const offset = height_for_offset * edge_distance_change -
+					change.m128_f32[k_triangle_height_lane] * heights[0].m128_f32[edge];
 				float const distance_squared = offset * offset * inverse;
 				if (distance_squared < (contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) + radius) *
 					(contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) + radius))
 				{
-					float const at = -((slope * heights[0].m128_f32[edge]) + change.m128_f32[k_triangle_height_lane] * height) * inverse;
+					float const at = -((edge_distance_change * heights[0].m128_f32[edge]) +
+						change.m128_f32[k_triangle_height_lane] * height) * inverse;
 					if (at > k_capsule_axis_fraction_min && at < k_capsule_axis_fraction_max)
 					{
-						__m128 plane;
-						havok_capsule_triangle_set_vector(plane,
+						__m128 edge_normal;
+						havok_capsule_triangle_set_vector(edge_normal,
 							planes.columns[0].value.m128_f32[edge],
 							planes.columns[1].value.m128_f32[edge],
 							planes.columns[2].value.m128_f32[edge]);
 						if (change.m128_f32[k_triangle_height_lane] < 0.0f)
 						{
-							scale = -change.m128_f32[k_triangle_height_lane];
-							slope = -slope;
+							height_change = -change.m128_f32[k_triangle_height_lane];
+							edge_distance_change = -edge_distance_change;
 						}
-						__m128 const scale4 = havok_capsule_triangle_splat(scale);
+						__m128 const edge_normal_factor = havok_capsule_triangle_splat(height_change);
 						float const distance = (float)sqrt(distance_squared);
-						plane = _mm_mul_ps(scale4, plane);
-						__m128 const slope4 = havok_capsule_triangle_splat(-slope);
-						contact->normal = havok_capsule_triangle_normalized(_mm_add_ps(plane, _mm_mul_ps(slope4, normal)));
+						edge_normal = _mm_mul_ps(edge_normal_factor, edge_normal);
+						__m128 const face_normal_factor = havok_capsule_triangle_splat(-edge_distance_change);
+						contact->normal = havok_capsule_triangle_normalized(
+							_mm_add_ps(edge_normal, _mm_mul_ps(face_normal_factor, normal)));
 						__m128 const at4 = havok_capsule_triangle_splat(at);
 						float const depth = -distance;
 						contact->point = _mm_add_ps(

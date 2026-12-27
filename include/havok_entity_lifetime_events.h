@@ -48,7 +48,8 @@ struct s_havok_entity_attachment_array
 class c_havok_entity_listener_view
 {
 public:
-	char unknown0[0x60];
+	// c_havok_rigid_body names these fields through contact_report_delay.
+	char entity_fields_before_contact_listeners[0x60];
 	s_havok_event_listener_array contact_listeners;
 	c_havok_world_event_listener *contact_listener_storage;
 	s_havok_growable_array activation_listeners;

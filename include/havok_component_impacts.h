@@ -19,12 +19,13 @@ long __fastcall havok_component_impact_find(
 
 /* Tries to make room for an impact and returns true if both the component list and global pool
    have room after any deletion. Returns false if the body cannot record impacts. NONE skips that test.
-   A full list loses the last entry in list order whose priority exceeds maximum_camera_distance_squared.
+   A full list loses the last entry in list order whose priority exceeds replacement_priority_threshold.
    If only the pool is full, the same test applies to its last sorted slot.
+   Some callers raise the threshold by 10% above the new impact's squared camera distance.
    Priority starts as the squared distance to the nearest local camera, capped at 25000000.
    With no local camera it starts at that limit. The impact update multiplies it by 1.5 for
    an impact with sounds or effects. */
 bool __fastcall havok_component_impact_make_room(
-	long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared);
+	long rigid_body_index, s_havok_component *component, real replacement_priority_threshold);
 
 #endif

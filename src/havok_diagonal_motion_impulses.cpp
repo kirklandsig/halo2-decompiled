@@ -2,6 +2,7 @@
 // Point impulses and angular impulses change a body's velocity immediately. The other two operations
 // apply accumulated force, gravity, torque and damping, either alone or while writing a solver record.
 // The body stores angular velocity in world coordinates. Its inverse moments act along the body axes.
+// Each inverse moment tells how much a unit angular impulse changes the spin about that axis.
 // havok_diagonal_motion_write_solver_record shows how the solver gets the updated velocities.
 #include "havok_matrix_transpose.h"
 #include "havok_diagonal_motion.h"
@@ -45,7 +46,11 @@ struct s_havok_diagonal_solver_state
 	__m128 angular_velocity;
 	__m128 inverse_inertia;
 	__m128 centre;
-	c_havok_transposed_matrix axes;
+	union
+	{
+		c_havok_transposed_matrix axes;
+		s_havok_solver_axes solver_axes;
+	};
 };
 CHECK_SIZE(s_havok_diagonal_solver_state, sizeof(s_havok_motion_output));
 CHECK_OFFSET(s_havok_diagonal_solver_state, axes, offsetof(s_havok_motion_output, axes));
@@ -196,18 +201,19 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 	angular_velocity.scale(havok_diagonal_motion_splat(angular_scale));
 
 	// The solver uses the same body axes as the three stored inverse moments.
+	// The transpose takes the three axis vectors as one matrix.
 	out->axes.set_transpose(*(c_havok_transposed_matrix const *)axes);
 	out->kind = k_havok_solver_body_kind;
 	out->inverse_inertia = inverse_inertia;
 	out->linear_velocity = linear_velocity.value;
 	out->centre = centre;
 	__m128 const world_angular_velocity = angular_velocity.value;
-	// Each transposed column occupies one four-lane vector.
-	__m128 const *columns = (__m128 const *)out->axes.columns;
+	// Each solver row holds a column of the world-to-body matrix.
+	__m128 const *world_to_body_axes = out->solver_axes.rows;
 	out->angular_velocity = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(columns[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_x)),
-		_mm_mul_ps(columns[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_y))),
-		_mm_mul_ps(columns[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_z)));
+		_mm_mul_ps(world_to_body_axes[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_x)),
+		_mm_mul_ps(world_to_body_axes[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_y))),
+		_mm_mul_ps(world_to_body_axes[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_z)));
 	out->axes_already_local = 0;
 	return out + 1;
 }

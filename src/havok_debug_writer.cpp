@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // The debug stream sends physics messages to both the debugger and standard output.
+// havok_stream_free_block also releases storage if another physics stream fails during construction.
 #include <stdio.h>
 #include "havok_reference_base.h"
 #include "havok_buffered_writer.h"

@@ -8,12 +8,10 @@
 #include "havok_contact_manifold_refresh.h"
 #include "havok_contact_manifold.h"
 
-enum
-{
-	k_shuffle_broadcast_x = 0x00,
-	k_shuffle_broadcast_y = 0x55,
-	k_shuffle_broadcast_z = 0xaa
-};
+#include "havok_shuffle_orders.h"
+#include "havok_closest_hit_collector.h"
+
+enum { k_havok_manifold_weight_lane = 3 };
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
@@ -24,9 +22,9 @@ struct s_havok_contact_transform
 
 	__m128 apply(__m128 const &point) const
 	{
-		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, k_shuffle_broadcast_z)), position);
-		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(point, point, k_shuffle_broadcast_y));
-		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(point, point, k_shuffle_broadcast_x));
+		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, k_shuffle_splat_z)), position);
+		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(point, point, k_shuffle_splat_y));
+		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(point, point, k_shuffle_splat_x));
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
@@ -73,18 +71,20 @@ struct s_havok_world_contact
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_world_contact_list, s_havok_world_contact);
 
+// Sums the three spatial terms, leaving out the fourth lane.
 inline float havok_manifold_sum_xyz(__m128 const &vector)
 {
 	float sum;
-	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_broadcast_z),
-		_mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_broadcast_y), vector)));
+	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_y), vector)));
 	return sum;
 }
 
+// Copies the distance into all four lanes.
 inline __m128 havok_manifold_broadcast_distance(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, k_shuffle_broadcast_x);
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
 // Appends the weighted world point for each contact strictly inside the separation and slide limits.
@@ -117,13 +117,13 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a,
 		float const slide_distance_squared = havok_manifold_sum_xyz(_mm_mul_ps(tangential_offset, tangential_offset));
 		if (distance < input->contact_margin && distance > minimum_distance && slide_distance_squared < slide_squared)
 		{
-			__m128 const weight = _mm_set_ps1(contact->local_point_a.m128_f32[3]);
+			__m128 const weight = _mm_set_ps1(contact->local_point_a.m128_f32[k_havok_manifold_weight_lane]);
 			world_contact->point = _mm_add_ps(
 				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, weight), world_point_b),
 				_mm_mul_ps(weight, world_point_a));
 			world_contact->normal = contact->normal_and_distance;
 			// Store the new separation in the fourth lane of the weighted world point.
-			world_contact->point.m128_f32[3] = distance;
+			world_contact->point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = distance;
 			world_contact->id = contact->id;
 			contact_index++;
 			contact++;
@@ -135,6 +135,7 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a,
 			(*count)--;
 			s_havok_contact_manifold_point const &last_contact = contacts[*count];
 			contact->local_point_a = last_contact.local_point_a;
+			// The fourth lane of B carries the replacement contact's ID.
 			contact->local_point_b = last_contact.local_point_b;
 			contact->normal_and_distance = last_contact.normal_and_distance;
 			(*out_list)->size--;

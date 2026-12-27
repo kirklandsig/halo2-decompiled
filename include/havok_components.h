@@ -2,7 +2,8 @@
    Start at s_havok_component for one object's arrays and its searches for a clear position.
    The preceding records show how the game reaches each body's motion and its island, the group
    of bodies that wakes and sleeps together. The functions after the record build and move bodies,
-   copy their poses to model nodes and maintain joints, contacts and phantom overlaps. */
+   copy their poses to model nodes and maintain joints, contacts and overlaps with phantoms
+   (volumes that can push bodies). */
 
 #ifndef HAVOK_COMPONENTS_H
 #define HAVOK_COMPONENTS_H
@@ -214,7 +215,7 @@ public:
 	virtual void add_torque(hkVector4 const &added_torque) {}
 
 	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero.
-	   The fourth lane is read through a pointer to match the original's code. */
+	   The pointer reads past the three coordinates of the local center to the inverse mass. */
 	real getMass(void) const
 	{
 		real mass_inverse = ((real const *)&m_local_centre_inverse_mass)[3];
@@ -414,6 +415,8 @@ inline s_havok_object *havok_object_get(long object_index)
 /* Counts the object in g_havok_object_count only once. */
 void havok_object_count(long object_index);
 
+#define k_havok_rigid_body_records_impacts_flag 1
+
 /* havok_component_rigid_body_state_update copies the body's position and velocities here.
    Bit 0 of flags allows contacts to create impacts. */
 struct s_havok_component_rigid_body
@@ -451,11 +454,21 @@ struct s_havok_constraint_entities
 	hkEntity *entity_b;
 };
 
+enum e_physics_joint_kind
+{
+	_physics_joint_hinge = 0,
+	_physics_joint_limited_hinge = 1,
+	_physics_joint_ragdoll = 2,
+	_physics_joint_spring = 3,
+	_physics_joint_ball_and_socket = 4,
+	_physics_joint_slider = 5
+};
+
 /* The component links a Havok constraint to a joint in its physics model. Types 0 through 5 select
    hinge, limited hinge, ragdoll, spring, ball and socket, and slider respectively. */
 struct s_havok_component_constraint
 {
-	short constraint_type;
+	short constraint_type; // e_physics_joint_kind
 	short definition_index; // Index among the model joints of this type
 	long impact_index; // NONE until an impact is linked
 	s_havok_constraint_entities *constraint;
@@ -707,6 +720,7 @@ struct s_havok_component
 	void havok_component_rebuild_node_subtree(long node_index, dword *updated, dword const *restore,
 		rigid_transform_scaled *orientations, long orientation_count);
 
+	/* Returns true for a body driven by prescribed motion. */
 	bool rigid_body_keyframed(long rigid_body_index);
 	/* Writes the inertia tensor in body axes through motion slot 9. */
 	void rigid_body_inertia_get(long rigid_body_index, struct matrix3x3 *inertia);
@@ -808,7 +822,45 @@ struct s_component_frame_owner;
 struct s_list_rigid_bodies;
 struct s_component_frame_pair;
 class c_havok_contact_manager_view;
-struct s_havok_contact_update_event;
+class c_havok_impact_shape_view;
+class c_material_shape;
+struct s_havok_query_placement;
+
+// One side of a contact. A child points to its parent. Only the root supplies the fields
+// from sweep_box_index through entity.
+struct s_havok_contact_body_link
+{
+	union
+	{
+		c_havok_impact_shape_view *shape;
+		c_material_shape *material_shape; // The material query follows a swept shape to its child.
+	};
+	long key;
+	s_havok_query_placement *placement;
+	s_havok_contact_body_link *parent;
+	long sweep_box_index;
+	long object_id;
+	long collidable_kind;
+	long collision_filter;
+	hkEntity *entity;
+};
+CHECK_OFFSET(s_havok_contact_body_link, parent, 0xc);
+CHECK_OFFSET(s_havok_contact_body_link, entity, 0x20);
+
+struct s_havok_contact_point_list;
+
+// The contact manager sends both bodies the updated points. Each receives its own
+// address in receiving_entity.
+struct s_havok_contact_update_event
+{
+	c_havok_contact_manager_view *contact_manager;
+	s_havok_contact_body_link *body_a;
+	s_havok_contact_body_link *body_b;
+	s_havok_contact_point_list **contact_points;
+	hkEntity *receiving_entity;
+};
+CHECK_OFFSET(s_havok_contact_update_event, contact_points, 0xc);
+CHECK_OFFSET(s_havok_contact_update_event, receiving_entity, 0x10);
 
 /* Appends a joint with no linked impact. */
 void __fastcall havok_component_add_constraint(
@@ -927,11 +979,12 @@ void __fastcall havok_component_keyframe_body(
    An exponent above 0.001 scales acceleration by a power of the absolute distance or angle.
    This uses the full distance or angle before subtracting the desired value.
    scale_by_mass divides acceleration by mass when mass exceeds 0.001.
-   force_acceleration bypasses the stopping test. When allow_reverse is false,
+   force_acceleration bypasses the stopping test. When allow_change_against_step is false,
    the current velocity is the lower bound for a step above 0.001 and the upper bound otherwise.
+   A step can still carry the velocity through zero.
    Writes the magnitude of velocity / limit to ratio, or zero when the magnitude of limit is at most 0.001. */
 real __fastcall havok_phantom_compute_velocity_change(
-	bool allow_reverse, bool scale_by_mass, real mass, real current_distance_or_angle, real acceleration,
+	bool allow_change_against_step, bool scale_by_mass, real mass, real current_distance_or_angle, real acceleration,
 	real velocity, real limit, real desired_distance_or_angle, real exponent, bool force_acceleration, real *ratio);
 
 /* Removes the overlap on the last contact for this pair of bodies and phantom material. */

@@ -33,6 +33,7 @@
 #include <new>
 #include <float.h>
 #include "havok_reference.h"
+#include "boundary_overlap_listener.h"
 #include "havok_swept_shape.h"
 #include "physics_model_body_assembly.h"
 #include "havok_closest_hit_collector.h"
@@ -95,15 +96,6 @@ enum
 	k_maximum_component_contacts = 28,
 	k_conveyor_material_limit = 3,
 
-	_havok_constraint_hinge = 0,
-	_havok_constraint_limited_hinge = 1,
-	_havok_constraint_ragdoll = 2,
-	_havok_constraint_spring = 3,
-	_havok_constraint_ball_and_socket = 4,
-	_havok_constraint_slider = 5,
-
-	_havok_collidable_rigid_body = 1,
-
 	_phantom_function_active = 0xa000693,
 	_phantom_function_speed_ratio = 0xd000691,
 	_phantom_function_activity = 0xd000692,
@@ -124,8 +116,6 @@ enum
 #define k_havok_component_built_active_flag 0x20000
 #define k_havok_component_has_replacement_body_flag 0x80000
 #define k_havok_component_using_replacement_body_flag 0x100000
-
-#define k_havok_rigid_body_records_impacts_flag 1
 
 #define k_phantom_rule_exclude_players_flag 8
 #define k_phantom_rule_exclude_non_players_flag 16
@@ -372,6 +362,7 @@ long havok_component_memory_usage_get(s_havok_component const *component, long *
 	*contact_bytes = component->contacts.size * sizeof(s_havok_component_contact);
 	*constraint_bytes = (component->constraints.capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_component_constraint);
 	s_havok_component_phantom_overlap_array *overlaps = component->phantom_overlaps;
+	// A missing overlap array contributes zero bytes.
 	long phantom_capacity = (long)overlaps;
 	if (overlaps)
 		phantom_capacity = overlaps->capacity_and_flags & k_havok_array_capacity_mask;
@@ -740,6 +731,7 @@ void havok_component_build_for_object(long component_index)
 	}
 }
 
+// Sets the three coordinates of a game vector.
 static inline void make_vector3f(vector3f *vector, real i, real j, real k)
 {
 	vector->i = i;
@@ -754,6 +746,7 @@ static inline void vector3d_from_havok(vector3f *vector, hkVector4 const *havok)
 	make_vector3f(vector, (*havok)(0), (*havok)(1), (*havok)(2));
 }
 
+// Copies the game vector and clears the fourth component.
 static inline void havok_from_vector3d(hkVector4 *havok, vector3f const *vector)
 {
 	havok->set(vector->i, vector->j, vector->k);
@@ -835,6 +828,7 @@ static inline void rigid_body_angular_velocity_get(s_havok_component *component,
 	}
 }
 
+// Writes both velocities, or two zero vectors for a fixed body.
 static __forceinline void rigid_body_velocities_get(hkRigidBody *rigid_body, vector3f *linear_velocity, vector3f *angular_velocity)
 {
 	if (!rigid_body->m_fixed)
@@ -1235,25 +1229,16 @@ void havok_component_refresh_phantom_bodies(s_havok_component *component)
 	}
 }
 
-struct s_component_contact_body
-{
-	c_material_shape *shape;
-	long key;
-	long unknown08;
-	s_component_contact_body *parent;
-	byte unknown10[8];
-	long type;
-	long unknown1c;
-	hkEntity *entity;
-};
-
+// In s_havok_constraint_contact_event the contact ID and manager precede the two bodies.
+// The speed limiter passes that event here through havok_contact_try_record_impact.
 struct s_component_contact_pair
 {
 	byte unknown00[8];
-	s_component_contact_body *bodies[2];
+	s_havok_contact_body_link *bodies[2];
 };
 
 // Notes an impact of the component, scaling impact_speed by the geometric mean of the two restitutions.
+// The speed limiter supplies the speed above its target before slowing the body.
 // While impacts follow each other within 0.35 seconds the largest speed is kept; the time of the last impact
 // is always updated.
 // @retail 0x1cfd10
@@ -1264,12 +1249,12 @@ void havok_component_record_impact_speed(s_component_contact_pair const *contact
 	real friction;
 	for (long i = 0; i < 2; ++i)
 	{
-		s_component_contact_body *body = i == 0 ? contact->bodies[0] : contact->bodies[1];
-		s_component_contact_body *root = body;
+		s_havok_contact_body_link *body = i == 0 ? contact->bodies[0] : contact->bodies[1];
+		s_havok_contact_body_link *root = body;
 		while (root->parent)
 			root = root->parent;
-		hkEntity *entity = root->type == _havok_collidable_rigid_body ? root->entity : NULL;
-		havok_get_contact_material(body->shape, entity, &friction, &restitution[i], &material);
+		hkEntity *entity = root->collidable_kind == _havok_collidable_kind_rigid_body ? root->entity : NULL;
+		havok_get_contact_material(body->material_shape, entity, &friction, &restitution[i], &material);
 	}
 	impact_speed *= (real)sqrt(restitution[1] * restitution[0]);
 	s_game_time_globals *time = g_game_time_globals;
@@ -1473,6 +1458,7 @@ void havok_component_keyframe_body(long rigid_body_index, s_havok_component *com
 		havok_component_rigid_body_get(rigid_body_index, component));
 }
 
+// Returns the magnitude of a distance, angle or velocity.
 PRIVATE __forceinline real component_scalar_magnitude(real value)
 {
 	return value >= 0.0f ? value : 0.0f - value;
@@ -1493,10 +1479,11 @@ PRIVATE __forceinline real component_acceleration_scale(real current_distance_or
 
 /* Returns one tick's change in linear or angular velocity, limited to the magnitude of the step.
    Also writes the absolute speed ratio, or zero for a near-zero limit. A power of the distance
-   or angle scales acceleration, with optional division by mass. When allow_reverse is false,
-   the current velocity is the lower bound for a step above 0.001 and the upper bound otherwise. */
+   or angle scales acceleration, with optional division by mass. When allow_change_against_step is false,
+   the current velocity is the lower bound for a step above 0.001 and the upper bound otherwise.
+   A step can still carry the velocity through zero. */
 // @retail 0x1d2280
-real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mass, real mass, real current_distance_or_angle,
+real havok_phantom_compute_velocity_change(bool allow_change_against_step, bool scale_by_mass, real mass, real current_distance_or_angle,
 	real acceleration, real velocity, real limit, real desired_distance_or_angle, real exponent, bool force_acceleration, real *ratio)
 {
 	// The exponent applies to the full distance or angle. The stopping test uses the remainder.
@@ -1527,10 +1514,10 @@ real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mas
 			else
 				next_velocity = (real)sqrt(2.0f * (step * current_distance_or_angle));
 		}
-		next_velocity = COMPONENT_SCALAR_PIN(next_velocity, allow_reverse ? -FLT_MAX : velocity, limit);
+		next_velocity = COMPONENT_SCALAR_PIN(next_velocity, allow_change_against_step ? -FLT_MAX : velocity, limit);
 	}
 	else
-		next_velocity = COMPONENT_SCALAR_PIN(velocity + step, 0.0f - limit, allow_reverse ? FLT_MAX : velocity);
+		next_velocity = COMPONENT_SCALAR_PIN(velocity + step, 0.0f - limit, allow_change_against_step ? FLT_MAX : velocity);
 	// The ratio is the absolute value of velocity / limit, or zero if the limit has magnitude at most 0.001.
 	real fraction = component_scalar_magnitude(limit) > k_phantom_zero_threshold ?
 		component_scalar_magnitude(velocity / limit) : 0.0f;
@@ -1837,6 +1824,7 @@ void s_havok_component::havok_component_rebuild_node_subtree(long node_index, dw
 			transform4x3f *matrices = component_node_matrices(component->object_index);
 			transform4x3f *matrix = object_node_matrix(object_get(component->object_index), (short)node_index);
 			matrix3x3_from_quaternion(&matrix->rotation, &initial->rotation);
+			// The original clears the position before copying the default position.
 			matrix->position.x = 0.0f;
 			matrix->position.y = 0.0f;
 			matrix->position.z = 0.0f;
@@ -1913,7 +1901,7 @@ void havok_component_scale_joint_limits(s_havok_component *component, long const
 	}
 	switch (component_joint->constraint_type)
 	{
-	case _havok_constraint_ragdoll:
+	case _physics_joint_ragdoll:
 		{
 			s_component_joint_angles *angles = &physics->angles[component_joint->definition_index];
 			c_havok_ragdoll *joint = (c_havok_ragdoll *)component_joint->constraint;
@@ -1926,7 +1914,7 @@ void havok_component_scale_joint_limits(s_havok_component *component, long const
 			joint->set_friction((override_strength != 0.0f ? override_strength : angles->strength) * scale);
 		}
 		break;
-	case _havok_constraint_limited_hinge:
+	case _physics_joint_limited_hinge:
 		{
 			s_component_joint_hinge *hinge = &physics->hinges[component_joint->definition_index];
 			c_havok_limited_hinge *joint = (c_havok_limited_hinge *)component_joint->constraint;
@@ -1952,7 +1940,7 @@ void havok_constraint_pivots_get(s_havok_component_constraint const *component_j
 {
 	switch (component_joint->constraint_type)
 	{
-	case _havok_constraint_ragdoll:
+	case _physics_joint_ragdoll:
 		{
 			c_havok_ragdoll *joint = (c_havok_ragdoll *)component_joint->constraint;
 			s_havok_ragdoll_defaults snapshot;
@@ -1968,7 +1956,7 @@ void havok_constraint_pivots_get(s_havok_component_constraint const *component_j
 			pivot_b->z = z;
 		}
 		break;
-	case _havok_constraint_limited_hinge:
+	case _physics_joint_limited_hinge:
 		{
 			c_havok_limited_hinge *joint = (c_havok_limited_hinge *)component_joint->constraint;
 			s_havok_limited_hinge_defaults snapshot;
@@ -1984,7 +1972,7 @@ void havok_constraint_pivots_get(s_havok_component_constraint const *component_j
 			pivot_b->z = z;
 		}
 		break;
-	case _havok_constraint_hinge:
+	case _physics_joint_hinge:
 		{
 			c_havok_hinge *joint = (c_havok_hinge *)component_joint->constraint;
 			s_havok_hinge_defaults snapshot;
@@ -2000,7 +1988,7 @@ void havok_constraint_pivots_get(s_havok_component_constraint const *component_j
 			pivot_b->z = z;
 		}
 		break;
-	case _havok_constraint_ball_and_socket:
+	case _physics_joint_ball_and_socket:
 		{
 			c_havok_ball_socket *joint = (c_havok_ball_socket *)component_joint->constraint;
 			s_havok_ball_socket_description snapshot;
@@ -2161,6 +2149,7 @@ struct s_component_surface_mesh
 	s_component_surface *surfaces;
 };
 
+// Returns the length before rounding to a single-precision float.
 PRIVATE __forceinline unrounded_real component_surface_length(vector3f const *vector)
 {
 	return (unrounded_real)sqrt(PORT_UNROUNDED(vector->i) * vector->i + PORT_UNROUNDED(vector->j) * vector->j +
@@ -2189,10 +2178,11 @@ PRIVATE __forceinline void component_surface_vector_clear(hkVector4 *vector)
 void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *body, long body_index, s_havok_component *component)
 {
 	long material_count = 0;
-	long other_contacts = 0;
+	long supporting_contact_count = 0;
 	vector3f normal = *g_real_math_zero_vector3d;
 	long materials[k_conveyor_material_limit];
 	long contact_count = component->contacts.size;
+	// Only the first contact with each moving material contributes its normal.
 	for (long i = 0; i < contact_count; ++i)
 	{
 		s_havok_component_contact *contact = &component->contacts.data[i];
@@ -2238,7 +2228,7 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
 		if (contact->rigid_body_index_a == body_index &&
 			!(contact->surface_flags & k_havok_contact_moving_surface_flag) &&
 			dot3f(&contact->normal, &normal) > k_conveyor_support_dot)
-			++other_contacts;
+			++supporting_contact_count;
 	}
 
 	// Each distinct material contributes its speed once, even when several contacts touch it.
@@ -2262,7 +2252,7 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
 
 	// Without support, mode 1 supplies the velocity through property 0x2003 unless pushes are disabled.
 	// With support, mode 2 leaves the push to havok_component_update_contact.
-	if (other_contacts == 0)
+	if (supporting_contact_count == 0)
 	{
 		body->surface_velocity_mode = _surface_velocity_direct;
 		if (TEST_FIELD_BIT(component->ignores_surface_velocity))
@@ -2911,6 +2901,7 @@ void havok_component_update_contact(s_havok_component_contact *contact, c_havok_
 				push_impulse.m_quad = push_velocity.m_quad;
 				pushed_body->m_motion->getPointVelocity(geometry->position, point_velocity);
 				__m128 length_squared = havok_vector_sum_xyz(velocity_squares);
+				// One Newton step refines the reciprocal length before the push direction is formed.
 				__m128 inverse_length_estimate = _mm_rsqrt_ss(length_squared);
 				__m128 inverse_length = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(length_squared, inverse_length_estimate), inverse_length_estimate));
 				inverse_length = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_length_estimate), inverse_length);
@@ -2949,24 +2940,6 @@ struct s_havok_contact_point_list
 	long point_count;
 };
 
-struct s_havok_contact_body_view
-{
-	void *collision_shape;
-	byte key_placement_parent_and_ids[0x14];
-	long collidable_kind;
-	long filter_key;
-	void *entity;
-};
-
-struct s_havok_contact_update_event
-{
-	c_havok_contact_manager_view *contact_manager;
-	s_havok_contact_body_view *body_a;
-	s_havok_contact_body_view *body_b;
-	s_havok_contact_point_list **contact_points;
-	void *receiving_entity;
-};
-
 // Refreshes the stored contacts between two bodies, one of them of this component, when the physics library
 // has updated its contact points. The points are found by their ids.
 // @retail 0x1d0770
@@ -2981,7 +2954,7 @@ void havok_component_refresh_pair_contacts(s_havok_contact_update_event *event, 
 			s_havok_component_contact *contact = &component->contacts.data[contact_index];
 			if (contact->contact_id == point->contact_id && contact->component_b == other_component_index &&
 				rigid_body_index == contact->rigid_body_index_a && other_rigid_body_index == contact->signed_rigid_body_index_b &&
-				event->body_a->collidable_kind == _havok_collidable_rigid_body && event->body_a->entity)
+				event->body_a->collidable_kind == _havok_collidable_kind_rigid_body && event->body_a->entity)
 			{
 				// other_shape is never read. It is written this way to match the original's code.
 				struct
@@ -2991,9 +2964,9 @@ void havok_component_refresh_pair_contacts(s_havok_contact_update_event *event, 
 				} side;
 				side.is_second_body = event->body_a->entity != event->receiving_entity;
 				if (side.is_second_body)
-					side.other_shape = event->body_a->collision_shape;
+					side.other_shape = event->body_a->shape;
 				else
-					side.other_shape = event->body_b->collision_shape;
+					side.other_shape = event->body_b->shape;
 				havok_component_update_contact(contact, event->contact_manager,
 					false, side.is_second_body, component_index, rigid_body_index);
 			}
