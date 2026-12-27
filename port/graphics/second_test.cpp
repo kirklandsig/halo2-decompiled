@@ -81,19 +81,19 @@ static void given_rectangle(int cell, int row, DWORD color)
 }
 
 /* the vertices' layout and the stream, as the game's cache keeps them: at one place for every draw */
-static struct { int stream, offset, format; unsigned char flags[2]; short unused; } layout[16];
+static port_attribute_entry layout[16];
 static DWORD streams[1][3];
 static D3DResource header;
-enum { COLOR_AT = 32, OTHER_AT = 36 };
+enum { COLOR_AT = offsetof(corner_words, color), OTHER_AT = offsetof(corner_words, other) };
 
 static void use_buffer(corner_words const *vertices, int color_at)
 {
 	memset(layout, 0, sizeof(layout));
 	for (int i = 0; i < 16; i++)
-		layout[i].format = 2;
-	layout[0].format = layout[2].format = 0x42;
-	layout[2].offset = 16;
-	layout[9].format = 0x40;
+		layout[i].format = ATTRIBUTE_EMPTY;
+	layout[0].format = layout[2].format = ATTRIBUTE_FLOAT4;
+	layout[2].offset = offsetof(corner_words, set);
+	layout[9].format = ATTRIBUTE_PACKED_COLOR;
 	layout[9].offset = color_at;
 	header.Common = 1;
 	header.Data = (DWORD)port_video_physical(vertices);
@@ -192,8 +192,7 @@ static void vertex_program_row(int row)
 	{
 		int const from = 9 + (cell & 1);
 		program[0] = 4u << 16;
-		own_program_tail(program + 1);
-		program[2] = (1u << 21) | ((DWORD)from << 9) | 0x1bu;
+		own_program_tail(program + 1, from);
 		D3DDevice_LoadVertexShaderProgram(program, 0);
 		D3DDevice_SelectVertexShaderDirect(NULL, 0);
 		spoil(program, sizeof(program));
@@ -300,7 +299,7 @@ static void push_words_row(int row)
 {
 	/* begin; the corners in one array (their registers in order), end: written by the game itself. The
 	   first block ends within a corner, which is dropped: the next room begins one anew */
-	enum { CORNER = 9, WORDS = 1 + 4 * CORNER + 2, STRAY = 4 };
+	enum { CORNER = OTHER_AT / sizeof(DWORD), WORDS = 1 + 4 * CORNER + 2, STRAY = 4 };
 	use_buffer(buffer, COLOR_AT);
 	D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)layout, 0);
 	for (int cell = 0; cell < CELLS; cell++)
@@ -444,7 +443,7 @@ static void begin_picture(void)
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	load_own_program(texture_program, 1);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	stage_states(1, 1);
+	stage_states(D3DTEXF_POINT, D3DTADDRESS_WRAP);
 	corner_colors();
 }
 
@@ -471,19 +470,19 @@ static void states_picture(void)
 	D3DVIEWPORT8 viewport;
 	DWORD value[4];
 	begin_picture();
-	D3DDevice_SetTextureStageState(2, D3DTSS_MAGFILTER, 1);
+	D3DDevice_SetTextureStageState(2, D3DTSS_MAGFILTER, D3DTEXF_POINT);
 	given_rectangle(0, 0, WHITE);
-	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &value[0]);
 	D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 1);
 	D3DDevice_GetRenderState(D3DRS_ALPHATESTENABLE, &value[1]);
-	D3DDevice_SetTextureStageState(2, D3DTSS_MAGFILTER, 2);
+	D3DDevice_SetTextureStageState(2, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	D3DDevice_GetTextureStageState(2, D3DTSS_MAGFILTER, &value[2]);
 	D3DDevice_GetTextureStageState(0, D3DTSS_ADDRESSU, &value[3]);
 	set_viewport(16, 24, 100, 50);
 	D3DDevice_GetViewport(&viewport);
-	check("render states read back", value[0] == 0x901 && value[1] == 1);
-	check("texture stage states read back", value[2] == 2 && value[3] == 1);
+	check("render states read back", value[0] == D3DCULL_CCW && value[1] == 1);
+	check("texture stage states read back", value[2] == D3DTEXF_LINEAR && value[3] == D3DTADDRESS_WRAP);
 	check("the viewport read back", viewport.X == 16 && viewport.Y == 24 && viewport.Width == 100 && viewport.Height == 50);
 	D3DDevice_Swap(0);
 }
@@ -501,8 +500,7 @@ static UINT count_of(DWORD index)
 static void test_cells(DWORD index, int cells)
 {
 	DWORD *const push = D3DDevice_BeginPush(3);
-	push[0] = D3DPUSH_ENCODE(0x17c8, 2);
-	push[1] = push[2] = 1;
+	write_visibility_commands(push);
 	D3DDevice_EndPush(push + 3);
 	for (int cell = 0; cell < cells; cell++)
 		given_rectangle(cell, 3, WHITE);
@@ -551,13 +549,13 @@ static void asking_picture(void)
 		{ "D3DSurface_LockRect", [] { D3DSurface_LockRect(back, &locked, NULL, 0); } },
 		{ "D3DSurface_UnlockRect", [] { D3DSurface_UnlockRect(back); } },
 		{ "D3DTexture_UnlockRect", [] { D3DTexture_UnlockRect(texture, 0); } },
-		{ "D3DDevice_CreateTexture2, a cube", [] { cube = (D3DCubeTexture *)D3DDevice_CreateTexture2(8, 8, 1, 1, 0, (D3DFORMAT)0x06,
+		{ "D3DDevice_CreateTexture2, a cube", [] { cube = (D3DCubeTexture *)D3DDevice_CreateTexture2(8, 8, 1, 1, 0, D3DFMT_A8R8G8B8,
 			D3DRTYPE_CUBETEXTURE); } },
 		{ "D3DCubeTexture_LockRect", [] { D3DCubeTexture_LockRect(cube, (D3DCUBEMAP_FACES)0, 0, &locked, NULL, 0); } },
 		{ "D3DCubeTexture_UnlockRect", [] { D3DCubeTexture_UnlockRect(cube, (D3DCUBEMAP_FACES)0, 0); } },
 		{ "D3DResource_Release", [] { D3DResource_Release(cube); } },
 		{ "D3DDevice_CreateTexture2, a volume", [] { volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(8, 8, 4, 1, 0,
-			(D3DFORMAT)0x06, D3DRTYPE_VOLUMETEXTURE); } },
+			D3DFMT_A8R8G8B8, D3DRTYPE_VOLUMETEXTURE); } },
 		{ "D3DVolumeTexture_LockBox", [] { D3DVolumeTexture_LockBox(volume, 0, &box, NULL, 0); } },
 		{ "D3DVolumeTexture_UnlockBox", [] { D3DVolumeTexture_UnlockBox(volume, 0); } },
 		{ "D3DResource_Release, a volume", [] { D3DResource_Release(volume); } },
@@ -636,7 +634,7 @@ static void release_picture(void)
 	begin_picture();
 	texture_colors();
 	port_video_usage(&before, &free_bytes);
-	D3DTexture *const own = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+	D3DTexture *const own = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DTexture_LockRect(own, 0, &locked, NULL, 0);
 	fill((BYTE *)locked.pBits, color_of(4));
 	D3DTexture_UnlockRect(own, 0);
@@ -706,7 +704,7 @@ int main(int argc, char **argv)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_GetDepthStencilSurface(&depth);
 	buffer = (corner_words *)port_video_alloc(8 * CELLS * 4 * sizeof(corner_words), 4096);
-	texture = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+	texture = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	numbered = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x0b, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
 	D3DTexture_LockRect(numbered, 0, &locked, NULL, 0);
@@ -716,7 +714,7 @@ int main(int argc, char **argv)
 	{
 		texels[i] = (BYTE *)port_video_alloc(SIDE * SIDE * 4, 4096);
 		palettes[i] = (D3DCOLOR *)port_video_alloc(256 * sizeof(D3DCOLOR), 4096);
-		drawn[i] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		drawn[i] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 		drawn_on[i] = D3DTexture_GetSurfaceLevel2(drawn[i], 0);
 	}
 	if (argc > 1 && !strcmp(argv[1], "broken"))

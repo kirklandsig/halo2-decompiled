@@ -44,6 +44,7 @@ enum
 
 #define PORT_V_EXPONENT 8
 #define PORT_V_MOST 12000
+#define PORT_V_NO_NEXT_USE 0x7fffffff   /* farther away than any use, so its register goes first */
 #define PORT_V_REGISTERS 30
 #define PORT_V_NAN 30                   /* the two running maxima */
 #define PORT_V_STORES 64
@@ -53,7 +54,7 @@ struct port_value
 	unsigned char op, live, check, home;    /* check: taken into the maxima; home: its spill slot holds it */
 	int a, b, c, d, imm;
 	int slot, reg;                          /* -1: none */
-	int use_first, use_at;                  /* its uses' places in order: the next one's number */
+	int use_at;                             /* index of the next use in port_values.uses */
 };
 
 struct port_values
@@ -142,7 +143,7 @@ static int port_v_mul(int a, int b)
    row as yet unused */
 struct port_state
 {
-	int row[2 * 64];
+	int row[PORT_ROW_INPUT];
 	int address;
 };
 
@@ -338,7 +339,7 @@ static void port_values_from_plan(struct port_state *s, int count)
 {
 	int const zero = port_v0(PORT_V_ZERO, 0), one = port_v0(PORT_V_ONE, 0);
 	int k, i;
-	for (i = 0; i < 2 * 64; i++)
+	for (i = 0; i < PORT_ROW_INPUT; i++)
 		s->row[i] = -1;
 	s->address = zero;
 	for (i = 0; i < port_row_shape.zero_count; i++)
@@ -365,61 +366,69 @@ static void port_values_from_plan(struct port_state *s, int count)
 	}
 }
 
-/* The output rows a vertex reads, including their initial values. */
-static void port_values_stores(struct port_state const *s)
+/* Record a store if the plan supplies a value for this output row. */
+static inline void port_value_store_row(struct port_state const *s, int row)
 {
 	struct port_values *p = &port_values;
-	static unsigned char const whole[9] = { 0, 3, 4, 7, 8, 9, 10, 11, 12 };
-	int i, row;
-	p->stores = 0;
-	for (i = 0; i < 38; i++)
-	{
-		row = i < 36 ? PORT_ROW_OUTPUT + 4 * whole[i / 4] + i % 4 : PORT_ROW_OUTPUT + 4 * (i == 36 ? 5 : 6);
-		if (s->row[row] < 0)
-			continue;
-		p->store_row[p->stores] = row;
-		p->store_value[p->stores++] = s->row[row];
-	}
+	if (s->row[row] < 0)
+		return;
+	p->store_row[p->stores] = row;
+	p->store_value[p->stores++] = s->row[row];
 }
 
-/* which values are read at all, which must be taken into the maxima, and the places of each one's uses */
+/* Store all four parts of the whole outputs in register order, then fog and point size.
+   This order determines the order of stores for outputs that share a value. */
+static void port_values_stores(struct port_state const *s)
+{
+	static unsigned char const whole[] = { 0, 3, 4, 7, 8, 9, 10, 11, 12 };
+	int i, part;
+	port_values.stores = 0;
+	for (i = 0; i < (int)(sizeof(whole) / sizeof(whole[0])); i++)
+		for (part = 0; part < 4; part++)
+			port_value_store_row(s, PORT_ROW_OUTPUT + 4 * whole[i] + part);
+	port_value_store_row(s, PORT_ROW_OUTPUT + 4 * PORT_OUTPUT_FOG);
+	port_value_store_row(s, PORT_ROW_OUTPUT + 4 * PORT_OUTPUT_POINT_SIZE);
+}
+
+/* Mark live values and record their uses in order. A product or sum needs a NaN check only
+   where it leaves a chain of products, sums and negations. Negation passes that need back
+   to its operand. A store or any other operation ends the chain. */
 static void port_values_uses(void)
 {
 	struct port_values *p = &port_values;
-	static unsigned char plain[PORT_V_MOST];  /* used beyond products, sums and negations */
+	static unsigned char used_outside_arithmetic[PORT_V_MOST];
 	static int number[PORT_V_MOST];
 	int operands[4], i, k, n, total = 0;
-	memset(plain, 0, (size_t)p->count);
+	memset(used_outside_arithmetic, 0, (size_t)p->count);
 	memset(number, 0, sizeof(number[0]) * (size_t)p->count);
 	for (i = 0; i < p->stores; i++)
 	{
 		p->v[p->store_value[i]].live = 1;
-		plain[p->store_value[i]] = 1;
+		used_outside_arithmetic[p->store_value[i]] = 1;
 		number[p->store_value[i]]++;
 	}
 	for (k = p->count - 1; k >= 0; k--)
 	{
 		struct port_value *v = &p->v[k];
+		int const product_or_sum = v->op == PORT_V_MUL || v->op == PORT_V_MUL_LANE || v->op == PORT_V_ADD;
 		if (!v->live)
 			continue;
-		if (v->op == PORT_V_MUL || v->op == PORT_V_MUL_LANE || v->op == PORT_V_ADD)
-			v->check = plain[k];
+		if (product_or_sum)
+			v->check = used_outside_arithmetic[k];
 		n = port_value_operands(v, operands);
 		for (i = 0; i < n; i++)
 		{
 			p->v[operands[i]].live = 1;
 			number[operands[i]]++;
-			if (!(v->op == PORT_V_MUL || v->op == PORT_V_MUL_LANE || v->op == PORT_V_ADD ||
-				(v->op == PORT_V_NEG && !plain[k])))
-				plain[operands[i]] = 1;
+			if (!product_or_sum && (v->op != PORT_V_NEG || used_outside_arithmetic[k]))
+				used_outside_arithmetic[operands[i]] = 1;
 		}
 	}
 	for (k = 0; k < p->count; k++)
 	{
-		p->v[k].use_first = p->v[k].use_at = total;
+		p->v[k].use_at = p->use_end[k] = total;
 		p->v[k].reg = p->v[k].slot = -1;
 		total += number[k];
-		p->use_end[k] = p->v[k].use_first;
 	}
 	for (k = 0; k < p->count; k++)
 	{
@@ -527,7 +536,7 @@ static void port_row_code_exponent(float *group, unsigned step)
 static int port_value_next_use(int k)
 {
 	struct port_value const *v = &port_values.v[k];
-	return v->use_at < port_values.use_end[k] ? port_values.uses[v->use_at] : 0x7fffffff;
+	return v->use_at < port_values.use_end[k] ? port_values.uses[v->use_at] : PORT_V_NO_NEXT_USE;
 }
 
 /* a value that can be made again without another value or a spill slot */
@@ -547,7 +556,7 @@ static void port_register_give_up(int reg)
 	if (k < 0)
 		return;
 	v = &p->v[k];
-	if (port_value_next_use(k) != 0x7fffffff && !port_value_again(v) && !v->home)
+	if (port_value_next_use(k) != PORT_V_NO_NEXT_USE && !port_value_again(v) && !v->home)
 	{
 		v->slot = p->slots++;
 		v->home = 1;

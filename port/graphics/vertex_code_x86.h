@@ -605,13 +605,15 @@ static void port_rc_step(struct port_row_writer *c)
    run independently. */
 static void port_rc_look(struct port_row_writer *c)
 {
-	static unsigned char const results[11] = { 0, 3, 4, 9, 10, 11, 12, 7, 8, 5, 6 };
+	/* Match port_row_results in graphics_program_rows.c, followed by the two single parts. */
+	static unsigned char const results[] = { 0, 3, 4, 9, 10, 11, 12, 7, 8, PORT_OUTPUT_FOG, PORT_OUTPUT_POINT_SIZE };
+	enum { RESULTS = sizeof(results) / sizeof(results[0]), WHOLE = RESULTS - 2 };
 	int k, i, n = 0;
-	for (k = 0; k < 11; k++)
+	for (k = 0; k < RESULTS; k++)
 	{
 		if (results[k] && !(port_row_shape.outputs & (1u << results[k])))
 			continue;
-		for (i = 0; i < (k < 9 ? 4 : 1); i++, n++)
+		for (i = 0; i < (k < WHOLE ? 4 : 1); i++, n++)
 			port_rc_row(c, n & 1 ? PORT_RC_MIN : PORT_RC_LOAD, (unsigned)(n >> 1) & 7,
 				PORT_ROW_OUTPUT + 4 * results[k] + i);
 	}

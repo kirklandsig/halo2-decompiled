@@ -279,6 +279,19 @@ def run_stops_tests(objs, log, report):
     return 1 if wrong else 0
 
 
+def set_vulkan_environment(env):
+    """Select the requested Vulkan device and keep any thread limit set by the caller."""
+    env["HALO2_PORT_GRAPHICS"] = "vulkan"
+    env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+    env.setdefault("LP_NUM_THREADS", "4")
+
+
+def counted(checks):
+    """(how many pass, how many fail)"""
+    good = sum(1 for state, _ in checks if state == "PASS")
+    return good, len(checks) - good
+
+
 def run_faults_test(objs, log, report):
     """faults_test.cpp, a run for each of FAULTS_PARTS; returns 0 when every check of every part passes"""
     exe = build_test(FAULTS_TEST, objs, log)
@@ -291,9 +304,7 @@ def run_faults_test(objs, log, report):
         env = test_settings.fresh()
         env["HALO2_PORT_RASTER_THREADS"] = "8"
         if mode == "vulkan":
-            env["HALO2_PORT_GRAPHICS"] = "vulkan"
-            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-            env.setdefault("LP_NUM_THREADS", "4")
+            set_vulkan_environment(env)
         output, errors, status = run_test_program([exe, part], env)
         output += "".join("stderr: " + line + "\n" for line in errors.splitlines())
         (OUT / ("%s-%s-%s.out" % (exe.name, mode, part))).write_text(output)
@@ -304,7 +315,8 @@ def run_faults_test(objs, log, report):
         got = dict(zip(jobs, pool.map(one, jobs)))
     failed = 0
     for mode in FAULTS_PARTS:
-        lines, counts, bad = [], [0, 0], []
+        lines, bad = [], []
+        passed = failed_checks = 0
         backends = [next((line[len("backend "):] for line in got[mode, part][0].splitlines()
                           if line.startswith("backend ")), "none") for part in FAULTS_PARTS[mode]]
         if mode == "vulkan" and not any(b.startswith("vulkan") for b in backends):
@@ -313,16 +325,16 @@ def run_faults_test(objs, log, report):
         for part in FAULTS_PARTS[mode]:
             output, status = got[mode, part]
             checks = re.findall(r"^(PASS|FAIL) (.*)$", output, re.M)
-            good = sum(1 for state, _ in checks if state == "PASS")
-            counts[0] += good
-            counts[1] += len(checks) - good
+            good, wrong = counted(checks)
+            passed += good
+            failed_checks += wrong
             lines += ["  FAIL %s" % what for state, what in checks if state != "PASS"]
-            if status != 0 or "\ndone 0" not in output or not checks or good != len(checks):
+            if status != 0 or "\ndone 0" not in output or not checks or wrong:
                 bad.append(part)
                 if status == "timeout" or "\ndone " not in output:
                     lines.append("  %s: stopped early or failed (exit %s)" % (part, status))
         report.append("single places in the drawing (%s, %s): %d parts, %d checks pass, %d fail%s" % (
-            FAULTS_TEST, mode, len(FAULTS_PARTS[mode]), counts[0], counts[1],
+            FAULTS_TEST, mode, len(FAULTS_PARTS[mode]), passed, failed_checks,
             "; parts failing: " + ", ".join(bad) if bad else ""))
         report += lines
         failed += len(bad)
@@ -335,6 +347,9 @@ def run_faults_test(objs, log, report):
 # the port stops is: the list is in its file when it is written as the run goes, and (the control) not there when it is
 # written at the end alone. And the rules the count goes by, held against the other files: a state a rule calls read is
 # read from the tables by its name there, one it calls not read is not
+# Guard against an incomplete table or report even if the remaining entries agree.
+MIN_PASSED_RULES = 40
+MIN_PASSED_ROWS = 10
 PASSED_TEST = "passed_test.cpp"
 PASSED_FILE = "graphics_passed.c"
 PASSED_SETTING = "HALO2_PORT_PASSED_OVER"
@@ -371,16 +386,14 @@ def check_passed_rules_match_reads(report):
     rules, differ = passed_rules()
     report.append("what the device passes over, its rules against the files that read the states (%s): %d rules, "
                   "differing: %s" % (PASSED_FILE, rules, ", ".join(differ) or "none"))
-    return 1 if differ or rules < 40 else 0
+    return 1 if differ or rules < MIN_PASSED_RULES else 0
 
 
 # Set up the count and its files, including the previous list for the full disk test.
 def prepare_passed_run(mode, word, setting, every):
     env = test_settings.fresh()
     if mode == "vulkan":
-        env["HALO2_PORT_GRAPHICS"] = "vulkan"
-        env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-        env.setdefault("LP_NUM_THREADS", "4")
+        set_vulkan_environment(env)
     if setting is not None:
         env[PASSED_SETTING] = setting
     if every is not None:
@@ -418,8 +431,9 @@ def count_passed_checks(runs, lines):
     good, bad = 0, 0
     for name, (out, _, status) in runs.items():
         checks = re.findall(r"^(PASS|FAIL) (.*)$", out, re.M)
-        good += sum(1 for state, _ in checks if state == "PASS")
-        bad += sum(1 for state, _ in checks if state != "PASS")
+        passed, failed = counted(checks)
+        good += passed
+        bad += failed
         lines += ["  FAIL (%s) %s" % (name, what) for state, what in checks if state != "PASS"]
         if status != 0 or "\ndone 0" not in out or not checks:
             lines.append("  %s: stopped early or failed (exit %s)" % (name, status))
@@ -469,7 +483,7 @@ def check_passed_lists(mode, runs, lines):
     check_stop_skips_exit_write(at_end, lines)
     check_stop_leaves_no_partial_list(going, lines)
     for where, rows in (("the file", in_file), ("the standard error", on_error), ("a stopped program's file", stopped)):
-        if len(rows) < 10 or not passed_list_is_whole(rows):
+        if len(rows) < MIN_PASSED_ROWS or not passed_list_is_whole(rows):
             lines.append("  the list in %s is not whole (%d lines)" % (where, len(rows)))
         check_passed_rows_match_scene(where, rows, lines)
     check_passed_file_matches_stderr(in_file, on_error, lines)
@@ -555,12 +569,6 @@ def judged(test, result, checks, report):
     if not whole:
         report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
     return whole and bool(checks) and all(state == "PASS" for state, _ in checks)
-
-
-def counted(checks):
-    """(how many pass, how many fail)"""
-    good = sum(1 for state, _ in checks if state == "PASS")
-    return good, len(checks) - good
 
 
 def failures(name, checks):
@@ -658,27 +666,35 @@ def run_game_tests(objs, log, report):
     return status
 
 
+# A truncated settings table can still agree with a partial scan of the source.
+MIN_GRAPHICS_SETTINGS = 51
+
+
 def run_settings_screen(_objs, _log, report):
     """Check the device's setting names against port/docs/settings.md.
 
-    Return 0 if the source names at least one setting, the graphics groups document more than 50,
+    Return 0 if the source names at least one setting, the graphics groups document at least MIN_GRAPHICS_SETTINGS,
     every source setting appears in the documentation and every setting in those groups appears
     in the source. Count groups for graphics alone or for graphics and speed together.
     """
     code = "".join(path.read_text() for path in sorted(GRAPHICS.glob("*.[ch]")) + sorted(GRAPHICS.glob("vulkan/*.h")))
     read = set(re.findall(r'"(HALO2_PORT_[A-Z0-9_]+)"', re.sub(r"/\*.*?\*/", "", code, flags=re.S)))
-    told, ours, own = set(), set(), False
+    documented, graphics_settings = set(), set()
+    in_graphics_group = False
     for line in (GRAPHICS.parent / "docs" / "settings.md").read_text().splitlines():
         group = re.match(r"\| \*\*.*\((`.*`)\)\*\* \|", line)
         if group or not line.startswith("|"):
             folders = set(re.findall(r"`(\w+)/`", group.group(1))) if group else set()
-            own = "graphics" in folders and folders <= {"graphics", "speed"}
+            in_graphics_group = "graphics" in folders and folders <= {"graphics", "speed"}
         names = set(re.findall(r"HALO2_PORT_[A-Z0-9_]+", line.split("|")[1])) if line.startswith("|") else set()
-        told |= names
-        ours |= names if own else set()
+        documented.update(names)
+        if in_graphics_group:
+            graphics_settings.update(names)
     report.append("settings: %d read; not in port/docs/settings.md: %s; there as this folder's and read by no file here: %s" % (
-        len(read), ", ".join(sorted(read - told)) or "none", ", ".join(sorted(ours - read)) or "none"))
-    return 0 if read and len(ours) > 50 and read <= told and ours <= read else 1
+        len(read), ", ".join(sorted(read - documented)) or "none", ", ".join(sorted(graphics_settings - read)) or "none"))
+    enough_settings = bool(read) and len(graphics_settings) >= MIN_GRAPHICS_SETTINGS
+    agree = read <= documented and graphics_settings <= read
+    return 0 if enough_settings and agree else 1
 
 
 # every part, in the report's order: a function of the objects to link, the log and the report that returns 0 when all of

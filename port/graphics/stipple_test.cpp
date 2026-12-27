@@ -38,43 +38,25 @@ static void vertex(float x, float y, float z, float w, DWORD color)
 	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, z * w, w);
 }
 
-/* a visibility test's start as visibility_slots_draw writes it: the count cleared
-   and turned on by the game's own push words (frames_test.cpp) */
-static void visibility_start(void)
-{
-	DWORD **device = (DWORD **)D3D__pDevice;
-	DWORD volatile *push = device[0];
-	if (push >= device[1])
-	{
-		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
-		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
-	}
-	push[0] = D3DPUSH_ENCODE(0x17c8, 2);
-	push[1] = 1;
-	push[2] = 1;
-	device[0] = (DWORD *)(push + 3);
-}
-
 /* the scene: one draw, the same for the same number. What the visibility
    test counted, all bits set where it gave no answer */
 static UINT scene(DWORD number)
 {
-	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, part = { LEFT, TOP, ACROSS, DOWN, 0.0f, 1.0f };
 	bool const plain = number >= PLAIN;
 	DWORD const index = number % 60 * 3;                /* the visibility test's: every third, as a slot has three */
 	UINT pixels = 0xffffffffu;
 	ULONGLONG timestamp = 0;
 	seed = 0x9e3779b9u + number * 7919u;
-	D3DDevice_SetViewport(&whole);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 	D3DDevice_Clear(0, NULL, 0xf3, 0x20304050, 1.0f, CLEAR_STENCIL);
-	D3DDevice_SetViewport(&part);
+	set_viewport(LEFT, TOP, ACROSS, DOWN);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, plain ? 0 : number % 3);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, !plain && number % 4 < 2);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, !plain && number % 5 == 1);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, !plain);
 	load_own_program(NULL, 0);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	visibility_start();
+	begin_pixel_count(PORT_LOAD(void *, D3D__pDevice));
 	D3DDevice_Begin(D3DPT_TRIANGLELIST);
 	for (int i = 0; i < TRIANGLES; i++)
 		for (int c = 0; c < 3; c++)
@@ -126,18 +108,18 @@ static char const *pattern_of(DWORD number, DWORD rows[32])
 
 static DWORD colors[2][HEIGHT][WIDTH], depths[2][HEIGHT][WIDTH];
 
-/* Draws the scene, saves color and depth in slot `way`, presents the scene and returns the visibility count
+/* Draws the scene, saves color and depth in slot `slot`, presents the scene and returns the visibility count
    or 0xffffffff if the visibility test fails.
    The first slot holds the scene without stipple and the second holds it with stipple. */
-static UINT drawn(DWORD number, int way, D3DSurface *depth)
+static UINT drawn(DWORD number, int slot, D3DSurface *depth)
 {
 	D3DSurface *back = NULL;
 	UINT pixels;
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	pixels = scene(number);
-	keep(back, colors[way][0], WIDTH, HEIGHT);
-	keep(depth, depths[way][0], WIDTH, HEIGHT);
+	keep(back, colors[slot][0], WIDTH, HEIGHT);
+	keep(depth, depths[slot][0], WIDTH, HEIGHT);
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
 	return pixels;
@@ -155,7 +137,7 @@ struct result
 static result scene_checked(DWORD number, DWORD const rows[32], D3DSurface *depth)
 {
 	result r = { 0, 0, 0, 0, true };
-	UINT whole, through, expected = 0;
+	UINT whole, through, all = 0, expected = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	D3DDevice_SetStipple((DWORD *)rows);
 	whole = drawn(number, 0, depth);
@@ -174,17 +156,15 @@ static result scene_checked(DWORD number, DWORD const rows[32], D3DSurface *dept
 			r.depths += depths[1][y][x] != word;
 			r.kept += touched && kept;
 			r.holes += touched && !kept;
+			UINT const increments = (depths[0][y][x] & 255) - CLEAR_STENCIL;
+			all += increments;
 			if (kept)
-				expected += (depths[0][y][x] & 255) - CLEAR_STENCIL;
+				expected += increments;
 		}
 	/* the stencil went up by one for each triangle drawn at a pixel, which
 	   is what the visibility test counts (a plain scene has no stencil) */
 	if (number < PLAIN)
 	{
-		UINT all = 0;
-		for (int y = 0; y < HEIGHT; y++)
-			for (int x = 0; x < WIDTH; x++)
-				all += (depths[0][y][x] & 255) - CLEAR_STENCIL;
 		r.counted = whole == all && through == expected;
 		if (!r.counted)
 			printf("scene %lu: %lu pixels counted of %lu, through the pattern %lu of %lu\n", (unsigned long)number,
