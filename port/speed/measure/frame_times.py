@@ -75,13 +75,20 @@ def every_seconds(first, last, seconds):
     return out
 
 
+def other_processors(first, last, seconds):
+    """Return the average number of processors used by other programs between two readings."""
+    busy = last["busy"] - first["busy"]
+    ran = last["ran"] - first["ran"]
+    return (busy - ran) / seconds
+
+
 def quiet_frames(rows, looks, most):
     """Keep frames ending in intervals where other programs use at most MOST processors on average.
     Each pair of consecutive readings defines one interval."""
     out, i = [], 0
     for a, b in zip(looks, looks[1:]):
         seconds = b["seconds"] - a["seconds"]
-        quiet = seconds > 0 and (b["busy"] - a["busy"] - (b["ran"] - a["ran"])) / seconds <= most
+        quiet = seconds > 0 and other_processors(a, b, seconds) <= most
         while i < len(rows) and rows[i]["at"] < b["seconds"]:
             if quiet and rows[i]["at"] >= a["seconds"]:
                 out.append(rows[i])
@@ -101,12 +108,12 @@ def processors_in(looks, a, b):
     seconds, frames = last["seconds"] - first["seconds"], last["frames"] - first["frames"]
     ran = last["ran"] - first["ran"]
     return {"from": first["seconds"], "to": last["seconds"], "ours": ran / seconds,
-            "others": max(0.0, (last["busy"] - first["busy"] - ran) / seconds), "ms": 1000 * ran / max(1.0, frames),
+            "others": max(0.0, other_processors(first, last, seconds)), "ms": 1000 * ran / max(1.0, frames),
             "main ms": 1000 * (last["main"] - first["main"]) / max(1.0, frames), "fps": frames / seconds,
             "load": sum(look["load"] for look in inside) / len(inside)}
 
 
-def below(values, part):
+def quantile(values, part):
     """The value at fraction PART (0 to 1) of the sorted list."""
     return sorted(values)[min(len(values) - 1, int(part * len(values)))]
 
@@ -121,7 +128,7 @@ def summary(name, parts, rows, looks):
     means = sorted(((sum(r[part] for r in rows) / count, part) for part in parts if part not in WAITS), reverse=True)
     return {"name": name, "frames": len(rows), "fps": 1000.0 * count / sum(r["ms"] for r in rows),
             "late": sum(1 for r in rows if r["ms"] > LATE_MS) / count, "work": sum(work) / count,
-            "work95": below(work, 0.95), "work99": below(work, 0.99), "parts": means,
+            "work95": quantile(work, 0.95), "work99": quantile(work, 0.99), "parts": means,
             "draws": sum(r["draws"] for r in rows) / count, "from": rows[0]["at"], "to": rows[-1]["at"],
             PROCESSOR_USAGE: processors_in(looks, rows[0]["at"], rows[-1]["at"])}
 

@@ -65,6 +65,7 @@ enum speed_header_word {
 	SPEED_HEADER_THOUSANDTHS,
 	SPEED_HEADER_WORDS = 16
 };
+#define SPEED_MIN_INTERVAL_US 100
 #define SPEED_DRAIN_NS 20000000 /* between two looks at the ring */
 #define SPEED_LOOK_ROUNDS 100   /* the maps and the threads are written at every 100th: 2 s */
 
@@ -397,8 +398,8 @@ __attribute__((constructor)) static void speed_begin(void)
 		if (strcmp(base, exe && *exe ? exe : "image-run.elf") != 0)
 			return;
 	}
-	if (interval < 100)
-		interval = 100;
+	if (interval < SPEED_MIN_INTERVAL_US)
+		interval = SPEED_MIN_INTERVAL_US;
 	strcpy(speed_path, path);
 	speed_file = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	if (speed_file < 0)

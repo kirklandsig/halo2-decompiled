@@ -263,14 +263,14 @@ static void test_change(struct test_common *c, enum test_event what, DWORD numbe
    the test enables joining where the queue permits it. A random bit selects
    which draws use vertex indices. Both runs consume the same sequence of
    random numbers. */
-static void test_scene(int shorter, struct test_memory *m, unsigned long long state)
+static void test_scene(int join_and_index, struct test_memory *m, unsigned long long state)
 {
 	static struct port_triangle list[TEST_LARGE];
 	struct test_common c = { .box = { 0, 0, TEST_SIDE, TEST_SIDE }, .mask = 0xffffffffu, .rounding = FE_TONEAREST };
 	unsigned n, k, i;
 	test_state = state;
 	port_raster_finish();
-	port_raster_join_value = shorter;
+	port_raster_join_value = join_and_index;
 	memset(test_stipple, 0x5a, sizeof(test_stipple));
 	*m = test_before;
 	test_begin(&c.pixel);
@@ -309,7 +309,7 @@ static void test_scene(int shorter, struct test_memory *m, unsigned long long st
 		test_depth_in(&drawn, m->depth, TEST_SIDE, TEST_SIDE);
 		target = test_target_of(m->targets[c.at], TEST_SIDE, TEST_SIDE);
 		fesetround(c.rounding);
-		if (shorter && number >> 4 & 1)
+		if (join_and_index && number >> 4 & 1)
 		{
 			struct port_triangle_list const by_corners = test_by_corners(list, count);
 			port_raster_list(&target, &by_corners, c.box[0], c.box[1], c.box[2], c.box[3], c.mask, &drawn);

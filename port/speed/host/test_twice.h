@@ -88,10 +88,12 @@ static int test_depth_differs(void)
    no texel alpha. Way 2 returns the first texel's color with alpha 1.
    Way 3 uses the second color and the texels' alphas.
 
-   Each input word holds A, B, C and D from the high byte to the low
-   byte. Registers 1 and 2 are constants, 4 and 5 are the two colors,
+   Each stage's RGB and alpha input words hold A, B, C and D from the
+   high byte to the low byte. The final step's second word holds E, F,
+   G and flags in that order. G gives the final alpha.
+   Register 0 supplies zero, 1 and 2 are constants, 4 and 5 are the two colors,
    8 through 11 are texels, and 12 and 13 are R0 and R1. Bit 0x10
-   selects alpha. Input 0x20 supplies 1.
+   selects alpha. Input 0x20 supplies 1, as does 0x30 for alpha.
    The output word names the destinations of C times D in bits 0 to 3,
    A times B in bits 4 to 7 and their sum in bits 8 to 11. */
 static void test_weighing_program(unsigned way)

@@ -19,6 +19,8 @@
    lanes compared, <wrong> wrong". A second number adds to where the random ones
    begin. */
 
+#include <math.h>
+
 #include "test_random_draws.h"
 #include "../../graphics/graphics_combiners_eight.c"
 
@@ -38,7 +40,7 @@ static float test_texel_part(int is_signed)
 /* the signed parts of what stage reads: a texel's, for the coordinates themselves have none */
 static int test_signs_of(struct port_pixel_plan const *plan, unsigned stage)
 {
-	return test_pixel.texture_modes[stage] == 1 ? plan->textures[stage].signs : 0;
+	return test_pixel.texture_modes[stage] == TEST_MODE_FLAT ? plan->textures[stage].signs : 0;
 }
 
 /* the registers as a span's textures and colours fill them: what the plan
@@ -153,7 +155,10 @@ static int test_program_of_draw(struct port_pixel_plan *plan)
 	port_wideh_combine(plan, 0, (port_wideh_vec (*)[4])(void *)s, (port_wideh_vec *)(void *)right);
 	for (part = 0; part < 4; part++)
 		for (lane = 0; lane < 8; lane++)
-			wrong += !(got[part][lane] == right[part][lane] || (got[part][lane] != got[part][lane] && right[part][lane] != right[part][lane]));
+		{
+			float const a = got[part][lane], b = right[part][lane];
+			wrong += !(a == b || (isnan(a) && isnan(b)));
+		}
 	return wrong;
 }
 

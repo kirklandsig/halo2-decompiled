@@ -68,6 +68,12 @@ static void test_fill(unsigned which, unsigned way)
 			test_bytes[which][i] ^= 0x10;
 }
 
+/* The first half get random bytes. The rest cycle through the three repeating patterns. */
+static inline __attribute__((always_inline)) unsigned test_fill_pattern(unsigned which)
+{
+	return which < TEST_TEXTURES / 2 ? 0 : 1 + which % 3;
+}
+
 static void test_texture(unsigned which)
 {
 	static int const kinds[] = { PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888, PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888,
@@ -86,7 +92,7 @@ static void test_texture(unsigned which)
 	s->depth = 1;
 	s->mip_levels = s->linear ? 1 : 1 + test_next(3);
 	test_levels_in_memory(s, blocks ? s->kind == PORT_TEXEL_DXT1 ? 8 : 16 : s->bytes);
-	test_fill(which, which < 14 ? 0 : 1 + which % 3);
+	test_fill(which, test_fill_pattern(which));
 }
 
 /* the draw just made with a moved read: stage 1 of mode 17 and stage 2 of
@@ -287,68 +293,121 @@ static void test_draw(void)
 		test_go_far(stages);
 }
 
+/* Return true when reusing the last draw, shifting its reads or changing the texture it reads. */
+static inline __attribute__((always_inline)) int test_repeat_draw(unsigned d)
+{
+	unsigned k, i;
+	if (!d || test_glow || !test_pixel.samplers[0].linear || (d % 16 >= 6 && test_next(2)))
+		return 0;
+	if (test_next(4) == 0)
+	{
+		for (k = 0; k < test_count; k++)
+			for (i = 0; i < 3; i++)
+				test_triangles[k].texture[i][0][0] += 1.5f;
+	}
+	else
+	{
+		for (k = 0; k < TEST_TEXTURES; k++)
+			if (test_textures[k].bits == test_pixel.samplers[0].bits)
+				test_fill(k, test_fill_pattern(k));
+	}
+	return 1;
+}
+
+/* Set the initial colors and alternating blocks of near and far depth for both runs. */
+static inline __attribute__((always_inline)) void test_prepare_buffers(unsigned d)
+{
+	unsigned k;
+	for (k = 0; k < TEST_WORDS; k++)
+	{
+		test_before[k] = (DWORD)(k * 2654435761u + d * 40503u);
+		/* (the triangles' z is 1000, but the depth test goes by w) */
+		test_depth_before[k] = (DWORD)((k % TEST_WIDTH / 24 + k / TEST_WIDTH / 8 + d) % 3 ? 1200 : 900) << 8 | (k & 255);
+	}
+}
+
+/* Return the most recent pooled plan, or the immediate plan if the pool has seen no draws. */
+static inline __attribute__((always_inline)) struct port_pixel_plan const *test_latest_plan(void)
+{
+	struct port_pixel_plan const *plan = &port_plan;
+	unsigned long last = 0;
+	unsigned k;
+	for (k = 0; k < PORT_PLAN_POOL; k++)
+		if (port_plan_pool[k].draws > last)
+		{
+			plan = &port_plan_pool[k];
+			last = plan->draws;
+		}
+	return plan;
+}
+
+struct test_row_counts
+{
+	unsigned long passes, scaled, given, moved;
+};
+
+/* Count each kind of row read once per draw and return whether any band read by rows. */
+static inline __attribute__((always_inline)) int test_count_row_reads(struct test_row_counts *counts)
+{
+	int rows = 0, scaled_on_grid = 0, off_grid = 0, moved = 0;
+#if PORT_WIDE_EIGHT
+	unsigned k;
+	for (k = 0; k < PORT_PLAN_BANDS; k++)
+	{
+		struct port_wide_even const *band = &port_wide_evens[k];
+		if (band->row < 0)
+			continue;
+		rows = 1;
+		scaled_on_grid |= band->scaled && !band->given;
+		off_grid |= band->given != 0;
+		moved |= band->moved != 0;
+	}
+#endif
+	counts->passes += rows;
+	counts->scaled += scaled_on_grid;
+	counts->given += off_grid;
+	counts->moved += moved;
+	return rows;
+}
+
 int main(int argc, char **argv)
 {
-	unsigned draws = test_count_of(argc, argv, 2000), d, k, exact = (unsigned)port_wide_exact;
-	unsigned long passes = 0, scaled = 0, given = 0, moved = 0, alike = 0, far = 0, wrong = 0, written = 0;
+	unsigned draws = test_count_of(argc, argv, 2000), d, k;
+	int const exact = port_wide_exact;
+	struct test_row_counts counts = { 0 };
+	unsigned long alike = 0, far = 0, wrong = 0, written = 0;
 	test_other_row(argc, argv);
 	for (k = 0; k < TEST_TEXTURES; k++)
 		test_texture(k);
 	for (d = 0; d < draws; d++)
 	{
-		unsigned long last = 0, bad = 0;
-		struct port_pixel_plan const *plan = &port_plan;
-		int rows = 0, other = 0, move = 0, off = 0, repeat;
+		unsigned long bad = 0;
+		struct port_pixel_plan const *plan;
+		int rows, repeat;
 		if (test_next(20) == 0)
 			test_fill(test_next(TEST_TEXTURES), test_next(4));
 		test_glow = d % 16 == 0;
-		repeat = d && !test_glow && test_pixel.samplers[0].linear && (d % 16 < 6 || test_next(2) == 0);
-		if (repeat)
-		{
-			unsigned aside = test_next(4) == 0, i;   /* (or the same bytes, a little to the side) */
-			for (k = 0; k < test_count && aside; k++)
-				for (i = 0; i < 3; i++)
-					test_triangles[k].texture[i][0][0] += 1.5f;
-			for (k = 0; k < TEST_TEXTURES; k++)
-				if (!aside && test_textures[k].bits == test_pixel.samplers[0].bits)
-					test_fill(k, k < 14 ? 0 : 1 + k % 3);
-		}
+		repeat = test_repeat_draw(d);
 		port_pixel_kept_moved();
 		if (!repeat)
 			test_draw();
-		for (k = 0; k < TEST_WORDS; k++)
-		{
-			test_before[k] = (DWORD)(k * 2654435761u + d * 40503u);
-			/* (the triangles' z is 1000, but the depth test goes by w) */
-			test_depth_before[k] = (DWORD)((k % TEST_WIDTH / 24 + k / TEST_WIDTH / 8 + d) % 3 ? 1200 : 900) << 8 | (k & 255);
-		}
+		test_prepare_buffers(d);
+
 		port_wide_exact = 0;   /* (no texture reads side by side) */
 		test_make();
 		test_keep_first();
-		port_wide_exact = (int)exact;
+		port_wide_exact = exact;
 #if PORT_WIDE_EIGHT
 		for (k = 0; k < PORT_PLAN_BANDS; k++)
 			port_wide_evens[k].row = -1;
 #endif
 		test_make();
-#if PORT_WIDE_EIGHT
-		for (k = 0; k < PORT_PLAN_BANDS; k++)
-		{
-			rows |= port_wide_evens[k].row >= 0;
-			other |= port_wide_evens[k].row >= 0 && port_wide_evens[k].scaled && !port_wide_evens[k].given;
-			off |= port_wide_evens[k].row >= 0 && port_wide_evens[k].given;
-			move |= port_wide_evens[k].row >= 0 && port_wide_evens[k].moved;
-		}
-#endif
-		for (k = 0; k < PORT_PLAN_POOL; k++)
-			if (port_plan_pool[k].draws > last)
-				last = (plan = &port_plan_pool[k])->draws;
-		passes += rows;
-		scaled += other;
-		given += off;
-		moved += move;
+
+		rows = test_count_row_reads(&counts);
+		plan = test_latest_plan();
 		alike += plan->alike != 0;
 		far += test_far;
+		/* The diagnostic calls these words. Count a pixel once even if both words differ. */
 		for (k = 0; k < TEST_WORDS; k++)
 		{
 			bad += test_target[k] != test_first[k] || test_depth[k] != test_depth_first[k];
@@ -359,7 +418,7 @@ int main(int argc, char **argv)
 				d, bad, TEST_WORDS, rows, test_moved, plan->alike, test_far, test_count);
 	}
 	printf("row_reads: %u draws, %lu passes read by rows, %lu of them larger or smaller, %lu of them off the grid, %lu with a moved read, "
-		"%lu with a stage of one colour, %lu with places past 2^23, %lu pixels written, %lu wrong\n", d, passes, scaled, given,
-		moved, alike, far, written, wrong);
+		"%lu with a stage of one colour, %lu with places past 2^23, %lu pixels written, %lu wrong\n", d, counts.passes,
+		counts.scaled, counts.given, counts.moved, alike, far, written, wrong);
 	return wrong != 0;
 }

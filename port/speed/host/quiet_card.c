@@ -472,13 +472,20 @@ void vkDestroyBuffer(VkDevice d, VkBuffer b, const void *a)
 	COUNT(vkDestroyBuffer);
 	free((void *)(uintptr_t)b);
 }
+
+/* Round the requested size up to the power-of-two alignment and list the allowed memory types. */
+static void set_memory_requirements(VkMemoryRequirements *out, VkDeviceSize size, VkDeviceSize alignment, uint32_t types)
+{
+	out->alignment = alignment;
+	out->size = (size + alignment - 1) & ~(alignment - 1);
+	out->memoryTypeBits = types;
+}
+
 void vkGetBufferMemoryRequirements(VkDevice d, VkBuffer b, VkMemoryRequirements *out)
 {
 	(void)d;
 	COUNT(vkGetBufferMemoryRequirements);
-	out->alignment = 256;
-	out->size = (((struct buffer *)(uintptr_t)b)->size + out->alignment - 1) & ~(out->alignment - 1);
-	out->memoryTypeBits = ALL_MEMORY_TYPES;
+	set_memory_requirements(out, ((struct buffer *)(uintptr_t)b)->size, 256, ALL_MEMORY_TYPES);
 }
 VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize offset)
 {
@@ -518,9 +525,7 @@ void vkGetImageMemoryRequirements(VkDevice d, VkImage i, VkMemoryRequirements *o
 {
 	(void)d;
 	COUNT(vkGetImageMemoryRequirements);
-	out->alignment = 65536;
-	out->size = (((struct image *)(uintptr_t)i)->size + out->alignment - 1) & ~(out->alignment - 1);
-	out->memoryTypeBits = DEVICE_ONLY_MASK;
+	set_memory_requirements(out, ((struct image *)(uintptr_t)i)->size, 65536, DEVICE_ONLY_MASK);
 }
 VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize offset)
 {
@@ -577,9 +582,9 @@ void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags from, VkFlags to, VkFlags f
 	(void)c; (void)from; (void)to; (void)f; (void)n; (void)m; (void)bn; (void)b; (void)in; (void)i;
 	COUNT(vkCmdPipelineBarrier);
 }
-void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo *info, uint32_t what)
+void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo *info, uint32_t subpass_contents)
 {
-	(void)c; (void)info; (void)what;
+	(void)c; (void)info; (void)subpass_contents;
 	COUNT(vkCmdBeginRenderPass);
 }
 void vkCmdEndRenderPass(VkCommandBuffer c) { (void)c; COUNT(vkCmdEndRenderPass); }
@@ -673,20 +678,15 @@ void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool p, uint32_t q) { (void)c; (voi
 /* Writes the same pixel count for each visibility test, marking each result available if asked. */
 static void answer(unsigned char *to, uint32_t n, VkDeviceSize step, VkFlags f)
 {
+	uint64_t const wide[] = { pixels_seen, 1 };
+	uint32_t const narrow[] = { (uint32_t)pixels_seen, 1 };
+	int const use_wide = (f & VK_QUERY_RESULT_64_BIT) != 0;
+	void const *record = use_wide ? (void const *)wide : (void const *)narrow;
+	size_t const width = use_wide ? sizeof(wide[0]) : sizeof(narrow[0]);
+	size_t const bytes = f & VK_QUERY_RESULT_WITH_AVAILABILITY_BIT ? 2 * width : width;
 	uint32_t i;
 	for (i = 0; i < n; i++, to += step)
-	{
-		uint64_t wide[2];
-		uint32_t narrow[2];
-		wide[0] = pixels_seen;
-		wide[1] = 1;
-		narrow[0] = (uint32_t)pixels_seen;
-		narrow[1] = 1;
-		if (f & VK_QUERY_RESULT_64_BIT)
-			memcpy(to, wide, f & VK_QUERY_RESULT_WITH_AVAILABILITY_BIT ? sizeof(wide) : sizeof(wide[0]));
-		else
-			memcpy(to, narrow, f & VK_QUERY_RESULT_WITH_AVAILABILITY_BIT ? sizeof(narrow) : sizeof(narrow[0]));
-	}
+		memcpy(to, record, bytes);
 }
 VkResult vkGetQueryPoolResults(VkDevice d, VkQueryPool p, uint32_t first, uint32_t n, size_t size, void *out, VkDeviceSize step,
 	VkFlags f)

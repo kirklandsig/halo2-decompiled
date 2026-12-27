@@ -100,7 +100,7 @@ def by_time():
     # 0 to 20 s: 100 samples of the main thread; 20 to 40: 100 of another, at half the frames
     frames = [(s, s * 2 if s <= 20 else 40 + (s - 20)) for s in range(41)]
     # a thread that no sample met, with 2 processor-seconds by second 20 and 10 by second 40
-    counted = "".join("%d\t%d\t%d\t0\tcounted\n" % (ms, OTHER + 1, seconds * threads.TICKS)
+    counted = "".join("%d\t%d\t%d\t0\tcounted\n" % (ms, OTHER + 1, seconds * threads.TICKS_PER_SECOND)
                       for ms, seconds in ((0, 0), (20000, 2), (40000, 10)))
     folder = made_run("by-time", [(i * 200, MAIN, 0x10) for i in range(100)] + [(20000 + i * 200, OTHER, 0x20) for i in range(100)],
                       threads="milliseconds\tthread\tuser ticks\tsystem ticks\tname\n" + counted,

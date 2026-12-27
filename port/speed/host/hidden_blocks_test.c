@@ -29,6 +29,9 @@
 #define TEST_DRAWS 12
 #define TEST_TRIANGLES 48
 
+enum test_coarse_mode { TEST_COARSE_OFF, TEST_COARSE_ON, TEST_COARSE_CHECK, TEST_COARSE_MODES };
+enum { TEST_TRIMMED_BOXES, TEST_SKIPPED_PIXELS, TEST_WRONG_PIXELS };
+
 struct test_draw
 {
 	struct port_triangle triangles[TEST_TRIANGLES];
@@ -38,7 +41,7 @@ struct test_draw
 	DWORD word;
 };
 static struct test_draw test_draws[TEST_DRAWS];
-static DWORD test_before[2][TEST_WORDS], test_after[3][2][TEST_WORDS];
+static DWORD test_before[2][TEST_WORDS], test_after[TEST_COARSE_MODES][2][TEST_WORDS];
 static struct port_pixel_counts test_counts;
 
 /* a distance from the eye between 10^LEAST and 10^MOST */
@@ -107,12 +110,13 @@ static void test_make_draw(struct test_draw *d)
 	}
 }
 
-static void test_scene(int value, DWORD words[2][TEST_WORDS])
+static void test_scene(enum test_coarse_mode mode)
 {
+	DWORD (*words)[TEST_WORDS] = test_after[mode];
 	struct port_target target = test_target_of(words[0], TEST_WIDTH, TEST_HEIGHT);
 	unsigned k;
 	port_raster_finish();
-	port_raster_coarse_value = value;
+	port_raster_coarse_value = mode;
 	memcpy(words, test_before, sizeof(test_before));
 	for (k = 0; k < TEST_DRAWS; k++)
 	{
@@ -134,7 +138,8 @@ static void test_scene(int value, DWORD words[2][TEST_WORDS])
 
 int main(int argc, char **argv)
 {
-	unsigned scenes = test_count_of(argc, argv, 300), s, k, v;
+	unsigned scenes = test_count_of(argc, argv, 300), s, k;
+	enum test_coarse_mode mode;
 	unsigned long long wrong = 0;
 	for (s = 0; s < scenes; s++)
 	{
@@ -146,14 +151,15 @@ int main(int argc, char **argv)
 		}
 		for (k = 0; k < TEST_DRAWS; k++)
 			test_make_draw(&test_draws[k]);
-		for (v = 0; v < 3; v++)
-			test_scene((int)v, test_after[v]);
-		for (v = 1; v < 3; v++)
-			if (memcmp(test_after[v], test_after[0], sizeof(test_after[0])) != 0 && wrong++ < 5)
-				fprintf(stderr, "hidden_blocks: scene %u differs with the short way at %u\n", s, v);
+		for (mode = TEST_COARSE_OFF; mode < TEST_COARSE_MODES; mode++)
+			test_scene(mode);
+		for (mode = TEST_COARSE_ON; mode < TEST_COARSE_MODES; mode++)
+			if (memcmp(test_after[mode], test_after[TEST_COARSE_OFF], sizeof(test_before)) != 0 && wrong++ < 5)
+				fprintf(stderr, "hidden_blocks: scene %u differs with the short way at %u\n", s, (unsigned)mode);
 	}
-	wrong += port_raster_coarse_counts[2];
+	wrong += port_raster_coarse_counts[TEST_WRONG_PIXELS];
 	printf("hidden_blocks: %u scenes, %u draws, %lu triangles made smaller or left out, %lu pixels of theirs, %llu wrong\n", scenes,
-		scenes * TEST_DRAWS, port_raster_coarse_counts[0], port_raster_coarse_counts[1], wrong);
+		scenes * TEST_DRAWS, port_raster_coarse_counts[TEST_TRIMMED_BOXES],
+		port_raster_coarse_counts[TEST_SKIPPED_PIXELS], wrong);
 	return wrong != 0;
 }

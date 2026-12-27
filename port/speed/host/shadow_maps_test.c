@@ -244,9 +244,15 @@ static size_t test_own_depth(struct port_pixel_state *pixel, struct test_map con
 	return (size_t)map->pitch * map->high;
 }
 
-/* the maps' places at the triangles' corners; some of them wild when ODD is
-   3 to 5 */
-static void test_corners(struct port_triangle t[2], struct test_map const maps[3], unsigned odd)
+/* Two of the eight choices try the first map as the draw's own depth buffer. */
+enum test_map_case
+{
+	TEST_ORDINARY, TEST_ZERO_DIVISOR, TEST_DIVISOR_CROSSES_ZERO, TEST_HUGE_COORDINATES,
+	TEST_NAN, TEST_INFINITY, TEST_OWN_DEPTH, TEST_OWN_DEPTH_AGAIN, TEST_MAP_CASES
+};
+
+/* Set the corner coordinates, including any extreme values selected for this draw. */
+static void test_corners(struct port_triangle t[2], struct test_map const maps[3], enum test_map_case variant)
 {
 	unsigned k, stage, c;
 	test_whole_target(t, TEST_WIDTH, TEST_HEIGHT);
@@ -262,11 +268,11 @@ static void test_corners(struct port_triangle t[2], struct test_map const maps[3
 			for (c = 0; c < 4; c++)
 				to[c] = (float)(test_plane_at(&map->place[c], own->x[i], own->y[i]) /
 					(map->swizzled && c < 2 ? c ? map->high : map->wide : 1u));
-			if (odd == 3 && i == 1)
+			if (variant == TEST_HUGE_COORDINATES && i == 1)
 				to[stage & 1] = 1e30f;
-			if (odd == 4 && k / 3)
+			if (variant == TEST_NAN && k / 3)
 				to[stage] = __builtin_nanf("");
-			if (odd == 5 && i == 2)
+			if (variant == TEST_INFINITY && i == 2)
 				to[stage] = stage & 1 ? -__builtin_inff() : __builtin_inff();
 		}
 	}
@@ -308,7 +314,8 @@ static void test_one(struct test_draw *d)
 	static struct D3DPixelContainer textures[3];
 	struct test_map maps[3];
 	struct port_target target = test_target_of(d->target, TEST_WIDTH, TEST_HEIGHT);
-	unsigned stage, k, modes = 0, colour = test_next(3), alpha = test_next(3), odd = d->wild ? test_next(8) : 0;
+	unsigned stage, k, modes = 0, colour = test_next(3), alpha = test_next(3);
+	enum test_map_case const variant = d->wild ? (enum test_map_case)test_next(TEST_MAP_CASES) : TEST_ORDINARY;
 	int const beside = test_next(3) != 0;
 	DWORD function = test_next(8) ? TEST_CMP_LESS + test_next(6) : test_next(2) ? TEST_CMP_NEVER : D3DCMP_ALWAYS;
 	struct test_map const *of[2] = { &maps[colour], &maps[alpha] };
@@ -326,13 +333,13 @@ static void test_one(struct test_draw *d)
 		modes |= (test_next(4) ? 2u : 1u) << (5 * stage);
 		test_random_places(map, steps);
 	}
-	if (odd == 1)
+	if (variant == TEST_ZERO_DIVISOR)
 		memset(&maps[0].place[3], 0, sizeof(maps[0].place[3]));
-	else if (odd == 2)
+	else if (variant == TEST_DIVISOR_CROSSES_ZERO)
 		maps[1].place[3] = (struct test_plane){ -0.5, 1.0 / TEST_WIDTH, 0.0 };
 	test_program(&pixel, modes, colour, alpha);
-	d->depth = odd >= 6 && !maps[0].swizzled ? test_own_depth(&pixel, &maps[0], textures[0].Data) : 0;
-	test_corners(triangles, maps, odd);
+	d->depth = variant >= TEST_OWN_DEPTH && !maps[0].swizzled ? test_own_depth(&pixel, &maps[0], textures[0].Data) : 0;
+	test_corners(triangles, maps, variant);
 	for (k = 0; k < TEST_WIDTH * TEST_HEIGHT; k++)
 	{
 		d->expected[k] = 0;

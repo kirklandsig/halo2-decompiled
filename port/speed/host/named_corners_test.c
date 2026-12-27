@@ -43,6 +43,10 @@
 #include "test_random.h"
 #include "test_target.h"
 
+enum { TEST_DEPTH_OFF = 0, TEST_DEPTH_Z = 1, TEST_DEPTH_MODES = D3DZB_USEW + 1 };
+/* port_depth_culled clips window Z for both 0 and 1. Only 0x10 requests clamping here. */
+enum { TEST_CLIP_DEFAULT = 0, TEST_CLIP_ENABLED = 1, TEST_CLAMP_DEPTH = 0x10 };
+
 /* the pixel stage's counts: this test links without it */
 struct port_pixel_counts port_pixel_counts;
 static float test_near;      /* the depth test's near plane; 0 takes the default of 1 */
@@ -139,17 +143,17 @@ static unsigned test_device(D3DPRIMITIVETYPE kind, struct port_vertex_out const 
 	static struct port_triangle between[2048];
 	unsigned made = port_assemble(kind, list, count, a, 512, 1.0f, 0);
 	*at = a;
-	if (pixel->depth == 2)
+	if (pixel->depth == D3DZB_USEW)
 	{
 		made = port_clip_near(a, made, b, near);
 		*at = b;
 	}
-	else if (pixel->depth == 1 && port_depth_culled())
+	else if (pixel->depth == TEST_DEPTH_Z && port_depth_culled())
 	{
 		made = port_clip_depth_range(a, made, b, between, (float)PORT_DEPTH_MAX);
 		*at = b;
 	}
-	else if (pixel->depth == 0 && port_eye_cut_needed(a, made))
+	else if (pixel->depth == TEST_DEPTH_OFF && port_eye_cut_needed(a, made))
 	{
 		made = port_clip_eye(a, made, b);
 		*at = b;
@@ -219,7 +223,7 @@ static void test_random_draw(struct test_draw *d)
 		d->kind = (D3DPRIMITIVETYPE)(1 + test_next(3));   /* points, lines, primitive 3 */
 	else if (d->no_triangle)
 		d->count = test_next(3);
-	d->depth = (int)test_next(3);
+	d->depth = (int)test_next(TEST_DEPTH_MODES);
 	spread = test_next(2) ? 600.0f : 2600.0f;
 	d->near = test_new_near();
 	test_random_corners(d, odd, behind, spread);
@@ -230,9 +234,10 @@ static void test_random_draw(struct test_draw *d)
 	}
 	D3D__RenderState[D3DRS_CULLMODE] = test_next(3) == 0 ? 0 : test_next(2) ? D3DCULL_CW : D3DCULL_CCW;
 	D3D__RenderState[D3DRS_ZENABLE] = (DWORD)d->depth;
-	D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] = test_next(2) ? 0x10 : test_next(2);
+	D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] = test_next(2) ? TEST_CLAMP_DEPTH :
+		test_next(2) ? TEST_CLIP_ENABLED : TEST_CLIP_DEFAULT;
 	memset(&d->pixel, 0, sizeof(d->pixel));
-	d->pixel.depth = d->depth && test_next(16) == 0 ? 0 : d->depth;
+	d->pixel.depth = d->depth != TEST_DEPTH_OFF && test_next(16) == 0 ? TEST_DEPTH_OFF : d->depth;
 	d->pixel.depth_near = test_near;
 	for (i = 0; i < 4; i++)
 		d->pixel.samplers[i].on = test_next(2);

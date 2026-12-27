@@ -84,7 +84,7 @@ static void test_compare(struct test_memory const *m, int queued)
 
 int main(int argc, char **argv)
 {
-	unsigned draws = test_count_of(argc, argv, 2000), once = draws / 4, k, d, part;
+	unsigned draws = test_count_of(argc, argv, 2000), once = draws / 4, k, d;
 	static DWORD patterns[2 * TEST_WAITING][32];
 	for (d = 0; d < draws; d++)
 	{
@@ -102,11 +102,8 @@ int main(int argc, char **argv)
 			test_next(2);
 			m->before[1][k] = ((DWORD)(k * 2654435761u) & 0xffffff00u) | (k & 0xff);
 		}
-		for (part = 0; part < 2; part++)
-		{
-			memcpy(m->whole[part], m->before[part], sizeof(m->whole[part]));
-			memcpy(m->holed[part], m->before[part], sizeof(m->holed[part]));
-		}
+		memcpy(m->whole, m->before, sizeof(m->before));
+		memcpy(m->holed, m->before, sizeof(m->before));
 		/* off: a pattern that is there must do nothing */
 		D3D__RenderState[D3DRS_STIPPLEENABLE] = 0;
 		port_graphics.stipple = pattern;
@@ -124,8 +121,7 @@ int main(int argc, char **argv)
 				unsigned long rest;
 				for (k = 0; k < 32; k++)
 					turned[k] = ~pattern[k];
-				for (part = 0; part < 2; part++)
-					memcpy(test_memories[1].whole[part], m->before[part], sizeof(m->whole[part]));
+				memcpy(test_memories[1].whole, m->before, sizeof(m->before));
 				port_graphics.stipple = turned;
 				rest = test_make(test_memories[1].whole);
 				if (m->kept + rest != m->pixels && test_wrong++ < 5)

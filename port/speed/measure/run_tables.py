@@ -8,7 +8,7 @@ import re
 from measure import drawing_log, folders, run_files
 from measure.symbols import NAME_MOST
 from measure.text_table import share, table
-from measure.threads import TICKS, busy_groups, device_processors, group_of, threads_busy
+from measure.threads import TICKS_PER_SECOND, busy_groups, device_processors, group_of, threads_busy
 
 FRAME_NOTES = "frame.bmp.txt"           # the graphics device's counts at the last frame it wrote
 FRAME_NOTE = re.compile(r"software path|drawing backend|backend's pixel stage|draws|frame")
@@ -51,9 +51,6 @@ class MainTable:
 
     def stage(self, sample):
         return self.named[sample[2]][0]
-
-    def function(self, sample):
-        return self.named[sample[2]][1]
 
     def group(self, sample):
         name = self.run.threads[sample[1]]["name"] if sample[1] in self.run.threads else "?"
@@ -118,7 +115,7 @@ class MainTable:
         threads, main = self.run.threads, self.run.main_thread
         if not threads:
             return []
-        most = sorted(((t["rows"][-1][1] / TICKS, thread, t["name"]) for thread, t in threads.items() if t["rows"]),
+        most = sorted(((t["rows"][-1][1] / TICKS_PER_SECOND, thread, t["name"]) for thread, t in threads.items() if t["rows"]),
                       reverse=True)
         lines = ["## Threads' processor time in the whole run (the host's counts)", ""] + table(
             ["Thread", "Name", "Processor-seconds"],
@@ -180,9 +177,13 @@ class MainTable:
             lines += ["The tables below are of %g to %g s of the run alone (%d samples). The host's count for each thread, "
                       "the drawing's checks and the draws by shape are of the whole run." % (span + (len(samples),)), ""]
 
-        groups = collections.Counter(self.group(s) for s in samples)
-        stages = collections.Counter((self.group(s), self.stage(s)) for s in samples)
-        functions = collections.Counter((self.group(s), self.function(s), self.stage(s)) for s in samples)
+        groups, stages, functions = collections.Counter(), collections.Counter(), collections.Counter()
+        for sample in samples:
+            group = self.group(sample)
+            stage, function, _ = self.named[sample[2]]
+            groups[group] += 1
+            stages[group, stage] += 1
+            functions[group, function, stage] += 1
         checks, census = drawing_log.read_checks(run.folder), drawing_log.read_census(run.folder)
         lines += self.by_thread(samples, groups) + self.by_stage(samples, groups, stages)
         lines += self.by_function(samples, groups, functions, top) + self.host_counts(*(span or (0.0, self.end)))

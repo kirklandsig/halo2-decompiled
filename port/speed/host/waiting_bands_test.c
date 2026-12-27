@@ -47,6 +47,7 @@
 #define TEST_DRAWS 240
 #define TEST_COPIES 6
 #define TEST_MESH 24
+#define TEST_POLL_NANOSECONDS 200000
 
 struct test_memory
 {
@@ -299,7 +300,7 @@ static void *test_waits(void *argument)
 	(void)argument;
 	while (!__atomic_load_n(&test_ends, __ATOMIC_ACQUIRE))
 	{
-		struct timespec nap = { 0, 200000 };
+		struct timespec nap = { 0, TEST_POLL_NANOSECONDS };
 		unsigned long queued = __atomic_load_n(&port_raster_queued_count, __ATOMIC_ACQUIRE);
 		if ((long)(queued - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE)) > 0)
 		{
