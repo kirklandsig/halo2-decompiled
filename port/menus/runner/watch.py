@@ -23,7 +23,8 @@ from runner.pictures_drawn import BLACK_PART, FrameReader
 from runner.press_times import JOBS, FrameWatcher
 from runner.processes import STOPPING, TAKES_INTERRUPT, alive, end_run
 from runner.saves_folders import count_saves
-from runner.screens import GUARD_SCREENS, MANAGER, WINDOWS, read_focus, read_page, read_screens, top_screen
+from runner.screens import (
+    GUARD_SCREENS, LOST_FOCUS, MANAGER, WINDOWS, focus_on_screen, read_focus, read_page, read_screens, top_screen)
 from runner.session import (
     MANAGER_SESSION, PLAYER_SLOTS, SESSION_MANAGER, read_members, read_session, read_slots, session_start)
 
@@ -79,7 +80,7 @@ class Watch:
             Changes() for _ in range(7))
         self.reads, self.down = [], {}      # each press the game read; those that are still down, by gamepad and button
         self.counts_known, self.counts_at = False, 0.0
-        self.screens, self.sighted, self.row_at = None, 0.0, 0.0
+        self.screens, self.last_screens_at, self.row_at = None, 0.0, 0.0
         self.closer_until = self.screens_read = self.saves_read = self.builtins_read = 0.0
 
     def run(self, command):
@@ -173,8 +174,8 @@ class Watch:
         elif menus and now < self.closer_until:
             self.screens = self.look_at_screens() or self.screens
         if self.screens is not None:
-            self.sighted = now
-        elif self.guard and now - max(self.sighted, self.start) > BLIND_AFTER and alive(self.game):
+            self.last_screens_at = now
+        elif self.guard and now - max(self.last_screens_at, self.start) > BLIND_AFTER and alive(self.game):
             self.stop = {"second": self.second(), "screen": None, "what": "blind",
                          "text": "it could not read the game's screens for %g s" % BLIND_AFTER}
         if not self.stop:
@@ -190,7 +191,7 @@ class Watch:
         if row is not None:
             self.row_at = self.second()
         elif self.second() - self.row_at > ROW_LOST_AFTER:
-            row = [None] * 4
+            row = LOST_FOCUS
         if row is not None:
             self.focus.see(self.second(), row)
         return got
@@ -246,7 +247,7 @@ class Watch:
             return
         now, top = time.time(), top_screen(self.screens[0])
         row = self.focus.rows[-1] if self.focus.rows else None
-        driver.see(now, top, row[3:5] if row and row[2] == top and top is not None else None, self.running_tick())
+        driver.see(now, top, focus_on_screen(row, top), self.running_tick())
         if self.pictures is not None:
             self.pictures.poll(self.second())
         newest = self.pictures.frames[-1] if self.pictures is not None and self.pictures.frames else None

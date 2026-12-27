@@ -20,7 +20,7 @@ from runner.groups import game_groups
 from runner.port_bases import SHIFTS, bases_of, free_shift, moved
 from runner.ready import ready_times
 from runner.run_report import PLAY_PREFERENCES, play_preferences
-from runner.script_copies import PACE_ROOM, pace_copy
+from runner.script_copies import PACE_ROOM, pace_copy, pace_line
 from runner.scripts import PREFERENCES, check_script, level_offsets, read_steps, script_settings
 from runner.table_text import table_text
 from runner.windows_program import (
@@ -82,6 +82,19 @@ level mark                    # [any]: this copy's first level (at 412 s)
         assert game_groups([pair[0], alone, pair[1]]) == [pair, [alone]]
         times = ready_times(PLAY, pair)
         assert [list(t.values()) for t in times] == [[60, 88, 100, 150, 200, 400, 488], [60, 300, 412, 542]], times
+        # Joining while the first game is still running starts the guest's level 12 seconds after joining.
+        written(pair[1], guest.replace("300   tap", "120   tap"))
+        assert list(ready_times(PLAY, pair)[1].values()) == [60, 120, 132, 262]
+        # If there is no later game, a join after the results uses the same delay.
+        written(pair[1], guest.replace("300   tap", "500   tap"))
+        assert list(ready_times(PLAY, pair)[1].values()) == [60, 500, 512, 642]
+
+
+@check
+def only_the_last_loopback_setting_supplies_port_bases():
+    """An absent or empty list supplies no ports. Keep the script's own base first."""
+    assert bases_of({}) == bases_of({"--online-loopback": []}) == []
+    assert bases_of({"--online-loopback": ["50000", "50200,50100"]}) == [50200, 50100]
 
 
 @check
@@ -92,6 +105,8 @@ def pace_shortens_every_wait_alike():
     for the game's own waits. A script that walks in the game keeps its full time limit only when
     the runner makes the readings. Every copy must pass the format check and keep the original
     steps, comments, rows and level mark."""
+    assert pace_line("8  pad\t2   press   a-button  6 # A\n", 0.5) == "4     pad 2 press a-button 3  # A\n"
+    assert pace_line("+0   release\n", 0.5) == "+0    release\n"
     text = textwrap.dedent("""\
         # a script with waits in seconds and reads
         # menus: --seconds 900 --game-start --cache c

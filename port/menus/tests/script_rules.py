@@ -256,6 +256,7 @@ def script_settings_line():
         assert len(problems) == 2, problems
         steps, problems = check_script(PLAY, p)
         assert any("screen id" in why for _, why in problems), problems
+        assert problems[-2:] == script_settings(p)[1]
 
 
 @check
@@ -321,6 +322,9 @@ def pad_steps_for_a_second_player():
         (4, 0, "a-button", "a-button down"), (5, 1, "a-button", "pad 2: a-button down"),
         (7, 1, "dpad-up", "pad 2: dpad-up tap")], ps
     assert tap_releases(report) == {(7, "dpad-up"): [103.2]}, tap_releases(report)
+    for lines in ({4: None, 7: 2}, {"4": None, "7": 2}):
+        assert [p["line"] for p in pad_presses(report, lines)] == [None, 5, 2]
+        assert tap_releases(report, lines) == {(2, "dpad-up"): [103.2]}
     reads = [{"button": "a-button", "gamepad": 1, "second": 101.2}, {"button": "a-button", "gamepad": 0,
                                                                      "second": 101.3},
              {"button": "dpad-up", "gamepad": 0, "second": 103.1}]

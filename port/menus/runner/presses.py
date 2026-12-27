@@ -4,11 +4,14 @@ from runner.gamepads import DPAD, dpad_moves
 from runner.pictures_drawn import BLACK_PART, frame_at
 from runner.run_report import pad_presses, press_button, reads_of_presses, tap_releases
 from runner.saves_folders import saves_at
-from runner.screens import describe, state_at, top_screen
+from runner.screens import describe, focus_on_screen, state_at, top_screen
 from runner.scripts import expected_row, expected_screen
 
 # the presses of a run that set its clock (own_times)
 OWN_LEAST = 3
+# A change can appear in the screen readings just before the runner sees the button count.
+READ_LOOKBACK_SECONDS = 0.015
+CUTOFF_MARGIN_SECONDS = 0.01
 
 # what a press's row keeps of the picture beside it
 FRAME_KEYS = ("number", "second", "lit", "pixels", "colours", "crc")
@@ -29,9 +32,10 @@ def own_times(report, rows, made):
              if r["line"] in made and r.get("script second") is not None]
     if len(apart) < OWN_LEAST:
         return False
+    offset = max(apart)
     for p in report.get("summary", {}).get("gamepad") or []:
         if "line" in p and p.get("script second") is not None:
-            p["run second"] = round(p["script second"] + max(apart), 3)
+            p["run second"] = round(p["script second"] + offset, 3)
     return True
 
 
@@ -62,7 +66,8 @@ def released_read(press, releases, made):
     # (what was on top is held to the reading before the tap. The tap's own second is known to half a second at worst,
     # and the row it led to can be read before it; but no tap comes before the runner made it)
     earliest = max(made[press["line"]], at - 0.5) if press["line"] in made else at
-    return {"second": up, "most": 1, "top": None, "before": min(earliest, at - 0.015), "up": up, "by": "runtime"}
+    return {"second": up, "most": 1, "top": None, "before": min(earliest, at - READ_LOOKBACK_SECONDS),
+            "up": up, "by": "runtime"}
 
 
 def screen_verdict(expected, screen):
@@ -109,7 +114,11 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
         at, note = press.get("run second"), notes.get(press["line"], press.get("note", ""))
         later = next((p.get("run second") for p in presses[i + 1:] if p.get("run second") is not None), None)
         until = end if later is None else later
-        before, after = state_at(watch, at) if at is not None else None, state_at(watch, until - 0.01)
+        before = state_at(watch, at) if at is not None else None
+        cutoff = until - CUTOFF_MARGIN_SECONDS
+        after = state_at(watch, cutoff)
+        # Include the final save count even when it was recorded at the end of the run.
+        saves_after = saves_at(saves, cutoff if later is not None else end)
         read, top = claimed[i] or released_read(press, releases, made), top_screen(before[1]) if before else None
         read_on, screen, row = where_it_acted(watch, focus, at, read, top)
         expected, wanted, unread = expected_screen(note), expected_row(note), known and read is None
@@ -120,7 +129,7 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
                      "screen before": describe(before[1], before[2], names) if before else "not read yet",
                      "top after": top_screen(after[1]) if after else None,
                      "screen after": describe(after[1], after[2], names) if after else "not read yet",
-                     "saves after": saves_at(saves, until - (0.01 if later is not None else 0.0)) if saves else None,
+                     "saves after": saves_after,
                      "frame": frame and {key: frame[key] for key in FRAME_KEYS if key in frame},
                      "read": read and press_read(press, read, read_on, progress), "expected row": wanted,
                      "row": row, "row as expected": "-" if unread else row_verdict(wanted, row)})
@@ -137,9 +146,7 @@ def where_it_acted(watch, focus, at, read, top):
         read_on = top_screen(acted_on[1]) if acted_on else read.get("top")
     screen = read_on if read_on is not None else top
     focused = state_at(focus, moment) if moment is not None else None
-    # (a reading of the row says which screen it was on: one from before the screen on top opened says nothing about it)
-    row = list(focused[3:5]) if focused and screen is not None and focused[2] == screen else None
-    return read_on, screen, row
+    return read_on, screen, focus_on_screen(focused, screen)
 
 
 def press_read(press, read, read_on, progress):
@@ -150,25 +157,28 @@ def press_read(press, read, read_on, progress):
     return dict(out, by=read["by"]) if read.get("by") else out
 
 
-def answers(rows, focus, watch, pictures):
-    """Puts into each press's row what the game answered it with: [the second the game read it, the second the screens
-    or the row in focus were seen changed, the second the first picture made after that was there]. PICTURES gives
-    [(second, number)] of every picture the runner saw. A press with no change before the next read has none."""
-    turns = sorted([f[0] for f in focus] + [w[0] for w in watch])
-    reads = [r["read"]["second"] if r.get("read") else None for r in rows]
+def press_read_times(rows):
+    """Return each press's read time in run seconds, keeping None for a missing read."""
+    return [r["read"]["second"] if r.get("read") else None for r in rows]
+
+
+def answers(rows, turns, pictures):
+    """Record when the game read each press, when the screen or focus changed and when its picture appeared.
+    TURNS lists screen and focus changes in time order. PICTURES holds (second, frame number) pairs.
+    A press with no change before the next read has no answer."""
+    reads = press_read_times(rows)
     for i, r in enumerate(rows):
         r["answer"] = None
         if reads[i] is None:
             continue
         until = next((x for x in reads[i + 1:] if x is not None), float("inf"))
-        turn = next((t for t in turns if reads[i] - 0.015 < t < until), None)
+        turn = next((t for t in turns if reads[i] - READ_LOOKBACK_SECONDS < t < until), None)
         if turn is not None:
-            shown = [p for p in pictures if p[0] > turn]
             # (the next picture was already begun when the change was seen: the one after it is the first made after)
-            newest = max([p[1] for p in pictures if p[0] <= turn] or [0])
-            first = next((p for p in shown if p[1] > newest + 1), None)
+            newest = max((number for at, number in pictures if at <= turn), default=0)
+            first = next((at for at, number in pictures if at > turn and number > newest + 1), None)
             if first is not None:
-                r["answer"] = [round(reads[i], 3), round(turn, 3), round(first[0], 3)]
+                r["answer"] = [round(reads[i], 3), round(turn, 3), round(first, 3)]
 
 
 def answer_lines(rows):
@@ -188,8 +198,8 @@ def answer_lines(rows):
 
 def own_pictures(rows):
     """Counts presses with a picture of their own and presses with any picture, in that order.
-    A press has its own picture if one was kept at or after the game's read (or the press if unread) and before
-    the next press. Otherwise the only picture available may be from before the press."""
+    A press has its own picture if one was kept at or after the game's read (or the press if no read was seen)
+    and before the next press or the end of the run. Otherwise the picture may predate the press."""
     seen = [r for r in rows if r.get("frame") and (r.get("read") or r["run second"] is not None)]
     return [sum(r["frame"]["second"] >= (r["read"]["second"] if r.get("read") else r["run second"]) for r in seen),
             len(seen)]

@@ -81,7 +81,7 @@ class HeldCache:
     MODE selects whether to reset, freeze or keep the preferences. close() releases the lock."""
 
     def __init__(self, play, folder, mode):
-        self.play, self.folder, self.lock = play, folder, None
+        self.play = play
         self.lock = play.cache_lock(folder)
         for letter in play.CACHE_DRIVES:
             os.makedirs(os.path.join(folder, letter), exist_ok=True)

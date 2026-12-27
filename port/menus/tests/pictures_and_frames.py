@@ -11,8 +11,8 @@ import pictures
 from runner import MENUS, ROOT
 from runner.linux_program import image_symbols
 from runner.press_times import (
-    FrameWatcher, frame_lines, linux_counter, press_frames, read_parts, read_samples, timed_presses,
-    windows_counter, write_samples)
+    FrameSample, FrameWatcher, frame_counter, frame_lines, linux_counter, press_frames, read_parts, read_samples,
+    sample_key, timed_presses, windows_counter, write_samples)
 from runner.screens import WINDOWS
 from tests.common import check, not_built, scratch_root, wait_for, written
 
@@ -80,8 +80,33 @@ def made_up_frames(places, frame=0.05, cpu=0.2):
     """Make FrameWatcher samples starting at second 0 and frame 100.
     Each entry in PLACES is (topmost screen, opening ms, closing ms). A positive duration marks a moving frame.
     FRAME and CPU give elapsed and processor seconds per frame."""
-    return [(round(i * frame, 4), 100 + i, int(1000 * i * frame), i * cpu, i * 0.01, i * 0.002, i * 4096, 0,
-             top, int(opens + goes > 0), opens, goes) for i, (top, opens, goes) in enumerate(places)]
+    return [FrameSample(round(i * frame, 4), 100 + i, int(1000 * i * frame), i * cpu, i * 0.01, i * 0.002,
+                        i * 4096, 0, top, int(opens + goes > 0), opens, goes)
+            for i, (top, opens, goes) in enumerate(places)]
+
+
+@check
+def the_frame_counter_and_sample_fields_keep_their_meaning():
+    """Use the first counter with the right name and keep only changes a frame sample records."""
+    fields = [("clears", 4, "<I"), ("frames presented", 8, "<Q"), ("frames presented", 16, "<I")]
+    assert frame_counter(fields) == (8, "<Q") and frame_counter(fields[:1]) is None
+    sample = made_up_frames([(None, 0, 0)])[0]
+    assert sample_key(sample) == sample_key(sample._replace(second=1, cpu=2, run=3, queue=4, read=5, clock=6))
+    for field in ("frame", "jobs", "top", "moving", "opens", "goes"):
+        assert sample_key(sample) != sample_key(sample._replace(**{field: 1})), field
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "frames.tsv")
+        write_samples(path, [sample])
+        with open(path) as f:
+            assert f.readline().split() == "second frame clock cpu run queue read jobs top moving opens goes".split()
+        saved = read_samples(path)
+        assert saved == [sample] and saved[0].top is None
+        with open(path, "a") as f:
+            f.write("1\t101\t1000\t1\t0\t0\t1\t0\t6\t0\t0\t0\t9\n2\t102")
+        first, extended, short = read_samples(path)
+        assert first == sample and extended.top == 6 and extended[-1] == 9 and short == (2, 102)
+        written(path, "second\tframe\n1\t101\n2\tbad\n3\t103\n")
+        assert read_samples(path) == []
 
 
 @check

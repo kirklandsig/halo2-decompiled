@@ -20,7 +20,8 @@ from runner.facts import (
     TAG_SIZE, TIME_ACTIVE, TIME_GLOBALS, TIME_TICK, VARIANT_BITS, VARIANT_BIT_MASK, VARIANT_ENGINE, VARIANT_FLAGS,
     builtins_words, facts_key, facts_words, finish_lines, read_builtins, read_facts)
 from runner.gamepads import (
-    ANALOG_FRAMES, BUTTON_FRAMES, INPUT, INPUT_STATES, INPUT_STATE_SIZE, READ_BUTTONS, dpad_moves)
+    ANALOG_FRAMES, BUTTON_FRAMES, INPUT, INPUT_PADS, INPUT_STATES, INPUT_STATE_SIZE, READ_BUTTONS, dpad_moves,
+    read_counts)
 from runner.linux_program import symbol_address
 from runner.screen_names import screen_names
 from runner.screens import (
@@ -33,7 +34,7 @@ from runner.session import (
     PROPERTIES_HANDICAP, PROPERTIES_TEAM, SESSION_COUNTDOWN, SESSION_HOST_MEMBER, SESSION_LEADER_MEMBER,
     SESSION_MANAGER, SESSION_MEMBERS, SESSION_OWN_MEMBER, SESSION_PLAYERS, SESSION_PLAYER_MASK,
     SESSION_PLAYER_RECORDS, SESSION_STATE, SLOT_FLAGS, SLOT_OWNER, SLOT_PROFILE, SLOT_SESSION_USER, SLOT_SIGNED_IN,
-    SLOT_SIZE, guard_words, session_players_words, session_start)
+    SLOT_SIZE, guard_words, read_session, session_players_words, session_start)
 from runner.source_numbers import named_numbers, source_in_numbers
 from tests.common import (
     PLAY, Skip, check, hold_places, not_built, place_read, read_file, scratch_root, scripts, variant_setting_fields,
@@ -608,6 +609,29 @@ def the_finish_countdown_has_its_lines():
 
 
 @check
+def button_counts_need_a_complete_read_of_all_pads():
+    """The first and last pads have separate counts. A short read loses the whole reading."""
+    base = 16
+    mem = FakeMemory(base + INPUT_STATES + INPUT_PADS * INPUT_STATE_SIZE)
+    mem.put(base + INPUT_STATES + ANALOG_FRAMES, 255, 1)
+    mem.put(base + INPUT_STATES + 3 * INPUT_STATE_SIZE + BUTTON_FRAMES, 7, 1)
+    counts = read_counts(mem, base)
+    assert len(counts) == 64 and counts[0, "a-button"] == 255 and counts[3, "dpad-up"] == 7
+    assert counts[0, "dpad-up"] == counts[3, "a-button"] == 0
+    mem.data.pop()
+    assert read_counts(mem, base) is None
+
+
+@check
+def the_session_state_has_a_sign():
+    """The session's state includes the signed value for no state."""
+    mem, addrs, _ = session_in_memory()
+    for value, expected in ((0, 0), (0x7fffffff, 2147483647), (0x80000000, -2147483648), (0xffffffff, -1)):
+        mem.put(SESSION + SESSION_STATE, value)
+        assert read_session(mem, addrs[SESSION_MANAGER])[1] == expected
+
+
+@check
 def the_built_in_variants_are_read():
     """The built-in variants in the saved games' cache, with the profiles there (file type 0) left out; a count that
     cannot be is no reading."""
@@ -626,4 +650,9 @@ def the_built_in_variants_are_read():
         "3 built-in variants; engine 1: 2 (teams 1,2; no-team entry none; team changes 1); engine 2: 1 (teams none; "
         "no-team entry none; team changes none)"), builtins_words(got)
     mem.put(0xa0000 + BUILTIN_COUNT, BUILTIN_MAX + 1)
+    assert read_builtins(mem, addrs) is None
+    # A profile is skipped only after its whole entry has been read.
+    mem.put(0xa0000 + BUILTIN_COUNT, 1)
+    assert read_builtins(mem, addrs) == []
+    del mem.data[0xa0000 + BUILTIN_FILES + BUILTIN_DATA + VARIANT_FLAGS:]
     assert read_builtins(mem, addrs) is None

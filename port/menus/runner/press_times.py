@@ -8,9 +8,11 @@ import re
 import struct
 import threading
 import time
+from collections import namedtuple
 
 from linker import commands, progress, windows_objects, windows_samples
 from runner.memory import read_block, read_word, signed
+from runner.presses import READ_LOOKBACK_SECONDS, press_read_times
 from runner.screens import SCREEN_ID
 
 # the graphics device's count of the frames presented, as port/link.py names it
@@ -33,25 +35,36 @@ JOBS = 0x259c
 # how often the program is read, in seconds: a frame of the menus takes 17 ms at the least
 SAMPLE_EVERY = 0.004
 COLUMNS = ("second", "frame", "clock", "cpu", "run", "queue", "read", "jobs", "top", "moving", "opens", "goes")
+FrameSample = namedtuple("FrameSample", COLUMNS)
+
+
+def frame_counter(fields):
+    """Return the address and struct format of the first frame counter, or None if the program has none."""
+    return next(((at, kind) for name, at, kind in fields if name == FRAMES_COUNT_NAME), None)
 
 
 def linux_counter(image, folder):
     """(address, struct format) of the frames' count in the Linux IMAGE, or None; FOLDER takes link.py's small program
     that prints the offsets."""
     fields = progress.progress_fields(image, pathlib.Path(folder))[0]
-    return next(((at, kind) for name, at, kind in fields if name == FRAMES_COUNT_NAME), None)
+    return frame_counter(fields)
 
 
 def windows_counter(map_file, folder):
     """The same for the Windows program with the map MAP_FILE: the address its link gave it."""
     rows = windows_objects.windows_map(pathlib.Path(map_file))[0]
     fields = windows_samples.windows_progress_fields(commands.load_probe(), pathlib.Path(folder), rows)[0]
-    return next(((at, kind) for name, at, kind in fields if name == FRAMES_COUNT_NAME), None)
+    return frame_counter(fields)
 
 
 def process_clock(pid):
     """The kernel's clock of the processor time of all of PID's threads (clock_getcpuclockid's own number for it)."""
     return (~pid << 3) | 2
+
+
+def sample_key(sample):
+    """Return the fields whose changes warrant a new sample, even within one frame."""
+    return sample.frame, sample.jobs, sample.top, sample.moving, sample.opens, sample.goes
 
 
 class FrameWatcher(threading.Thread):
@@ -103,9 +116,10 @@ class FrameWatcher(threading.Thread):
         frame, jobs = struct.unpack(kind, count)[0], signed(read_word(mem, self.addresses.get("jobs"))) or 0
         ran, queued = os.pread(thread.fileno(), 80, 0).split()[:2]
         read = re.search(rb"rchar: (\d+)", os.pread(files.fileno(), 200, 0))
-        return (round(time.time() - self.t0, 4), frame, screens[0],
-                round(time.clock_gettime(process_clock(self.pid)), 6), int(ran) / 1e9, int(queued) / 1e9,
-                int(read.group(1)) if read else 0, jobs, screens[1]) + tuple(int(x) for x in screens[2:])
+        clock, top, moving, opens, goes = screens
+        return FrameSample(round(time.time() - self.t0, 4), frame, clock,
+                           round(time.clock_gettime(process_clock(self.pid)), 6), int(ran) / 1e9, int(queued) / 1e9,
+                           int(read.group(1)) if read else 0, jobs, top, int(moving), opens, goes)
 
     def run(self):
         self.addresses = self.find()
@@ -123,8 +137,7 @@ class FrameWatcher(threading.Thread):
                     if got is None:
                         if not os.path.exists(folder):
                             break
-                    # Keep the first sample of each frame and any change in file jobs or screen state within it.
-                    elif not self.samples or got[1] != self.samples[-1][1] or got[7:] != self.samples[-1][7:]:
+                    elif not self.samples or sample_key(got) != sample_key(self.samples[-1]):
                         self.samples.append(got)
         except OSError:
             pass
@@ -137,12 +150,22 @@ def write_samples(path, samples):
             f.write("\t".join("" if x is None else str(x) for x in s) + "\n")
 
 
+def parse_sample(row):
+    """Read a row in file order, retaining the available fields even if the last line was cut short."""
+    values = [None if x == "" else float(x) if "." in x else int(x) for x in row]
+    if len(values) == len(COLUMNS):
+        return FrameSample(*values)
+    # A different row length must not discard the other samples or shift the columns we know.
+    fields = COLUMNS[:len(values)] + tuple("extra%d" % i for i in range(len(COLUMNS), len(values)))
+    return namedtuple("FrameSample", fields)(*values)
+
+
 def read_samples(path):
     """The samples write_samples kept, or none."""
     try:
         with open(path) as f:
             rows = [line.rstrip("\n").split("\t") for line in f][1:]
-        return [tuple(None if x == "" else float(x) if "." in x else int(x) for x in r) for r in rows]
+        return [parse_sample(row) for row in rows]
     except (OSError, ValueError):
         return []
 
@@ -178,13 +201,14 @@ def frame_rows(samples, first, last, parts):
     i = first
     while i < last:
         j = i + 1
-        while j < last and samples[j][1] == samples[i][1]:
+        while j < last and samples[j].frame == samples[i].frame:
             j += 1
         a, b = samples[i], samples[j]
-        frames = max(1, b[1] - a[1])
-        row = {"frame": a[1] + 1, "frames": frames, "seconds": b[0] - a[0], "cpu": b[3] - a[3], "run": b[4] - a[4],
-               "queue": b[5] - a[5], "read": b[6] - a[6], "moves": any(s[9] for s in samples[i:j]), "parts": {}}
-        for n in range(a[1] + 1, a[1] + frames + 1):
+        frames = max(1, b.frame - a.frame)
+        row = {"frame": a.frame + 1, "frames": frames, "seconds": b.second - a.second, "cpu": b.cpu - a.cpu,
+               "run": b.run - a.run, "queue": b.queue - a.queue, "read": b.read - a.read,
+               "moves": any(s.moving for s in samples[i:j]), "parts": {}}
+        for n in range(a.frame + 1, a.frame + frames + 1):
             for name, x in (parts.get(n) or {}).items():
                 if name not in NON_PART_COLUMNS:
                     row["parts"][name] = row["parts"].get(name, 0.0) + x
@@ -197,7 +221,7 @@ def press_frames(samples, parts, press, read, turn, target, until):
     """Return frame counts and timings from a press to its finished screen, or None if samples are missing.
     PRESS, READ and TURN are run seconds when the button goes down, the game reads it and the watch sees a change.
     TARGET must be on top with no screen moving before UNTIL. Count through the next frame presentation."""
-    seconds = [s[0] for s in samples]
+    seconds = [s.second for s in samples]
     first = bisect.bisect_right(seconds, press) - 1
     begun = bisect.bisect_right(seconds, read) - 1
     if first < 0 or begun < first:
@@ -205,33 +229,33 @@ def press_frames(samples, parts, press, read, turn, target, until):
 
     # The frame watcher samples more often. Look for motion or a new top screen near the watch's first change.
     # Fall back to TURN if the frame samples miss it, as when only the focus moves.
-    change = next((i for i in range(begun, len(samples)) if samples[i][0] < until and
-                   (samples[i][9] or samples[i][8] != samples[begun][8])), None)
+    change = next((i for i in range(begun, len(samples)) if samples[i].second < until and
+                   (samples[i].moving or samples[i].top != samples[begun].top)), None)
     late = bisect.bisect_right(seconds, turn) - 1
     if change is None or change > late + 1:
         change = max(begun, late)
-    rest = next((i for i in range(change, len(samples)) if samples[i][0] < until and not samples[i][9] and
-                 samples[i][8] == target), None)
+    rest = next((i for i in range(change, len(samples)) if samples[i].second < until and not samples[i].moving and
+                 samples[i].top == target), None)
     if rest is None:
         return None
-    shown = next((i for i in range(rest, len(samples)) if samples[i][1] > samples[rest][1]), None)
+    shown = next((i for i in range(rest, len(samples)) if samples[i].frame > samples[rest].frame), None)
     if shown is None:
         return None
     frames = frame_rows(samples, first, shown, parts)
     whole = samples[shown]
-    lengths = [s for s in samples[change:rest + 1] if s[9]]
+    moving = [s for s in samples[change:rest + 1] if s.moving]
     total = {}
     for f in frames:
         for name, x in f["parts"].items():
             total[name] = total.get(name, 0.0) + x
 
-    elapsed = whole[0] - press
+    elapsed = whole.second - press
     drawing = dict((n, round(x, 4)) for n, x in total.items() if n not in (GAME, PACE))
-    return {"seconds": round(elapsed, 3), "frames": whole[1] - samples[first][1],
-            "to read": samples[begun][1] - samples[first][1],
+    return {"seconds": round(elapsed, 3), "frames": whole.frame - samples[first].frame,
+            "to read": samples[begun].frame - samples[first].frame,
             "moves": sum(f["frames"] for f in frames if f["moves"]),
-            "opens": max([s[10] for s in lengths] or [0]), "goes": max([s[11] for s in lengths] or [0]),
-            "clock": samples[rest][2] - samples[change][2], "bytes": whole[6] - samples[first][6],
+            "opens": max((s.opens for s in moving), default=0), "goes": max((s.goes for s in moving), default=0),
+            "clock": samples[rest].clock - samples[change].clock, "bytes": whole.read - samples[first].read,
             "cpu": round(sum(f["cpu"] for f in frames), 4), "run": round(sum(f["run"] for f in frames), 4),
             "queue": round(sum(f["queue"] for f in frames), 4),
             "game": round(total.get(GAME, 0.0), 4), "pace": round(total.get(PACE, 0.0), 4), "drawing": drawing,
@@ -243,7 +267,7 @@ def timed_presses(rows, turns, samples, parts):
     """Adds timings through the finished screen to each press's row. TURNS gives the run second of each change
     the runner sees. Look for a change before the next press with a recorded read. Use that press's read time
     if its press time is missing. Leave the timings empty if there is no change in that interval."""
-    reads = [r["read"]["second"] if r.get("read") else None for r in rows]
+    reads = press_read_times(rows)
     for i, r in enumerate(rows):
         r["frames"] = None
         if reads[i] is None or r.get("run second") is None:
@@ -251,7 +275,7 @@ def timed_presses(rows, turns, samples, parts):
         after = next((k for k in range(i + 1, len(rows)) if reads[k] is not None), None)
         until = rows[after].get("run second") or reads[after] if after is not None else float("inf")
         target = rows[after]["read"].get("on") if after is not None else r.get("top after")
-        since = r["read"].get("before", reads[i] - 0.015)
+        since = r["read"].get("before", reads[i] - READ_LOOKBACK_SECONDS)
         turn = next((t for t in turns if since < t < until), None)
         if turn is not None:
             r["frames"] = press_frames(samples, parts, r["run second"], reads[i], turn, target, until)

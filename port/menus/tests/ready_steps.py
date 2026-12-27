@@ -63,6 +63,13 @@ def ready_pair(texts, most=20.0, ends=6):
 
 
 @check
+def ready_reports_waits_from_fifty_milliseconds():
+    """Shorter waits contribute to neither the count nor the total."""
+    made = [[1, 1, 0.04], [2, 2, 0.05], [3, 3, 0.02]]
+    assert "of which 1 waited, 0.1 s in all" in ready_words({"made": made, "failed": []})
+
+
+@check
 def ready_presses_wait_for_their_screen_and_row():
     """--ready: a press is made once the screen and the row its comment names are up, not at its time alone, and as a
     tap; the other copy's later steps wait with it, and its earlier ones do not. A game that stands still after a press

@@ -14,13 +14,15 @@ import suite
 from runner import ROOT, SCRIPTS
 from runner.commands import FOLLOW_ENV
 from runner.pictures_drawn import FrameReader, frame_at, frame_counts, frame_intervals, frames_presented
-from runner.presses import answer_lines, answers, black_presses, own_pictures, own_times, press_rows
+from runner.presses import answer_lines, black_presses, own_pictures, own_times, press_rows
 from runner.run_report import (
     RUNTIME_LEVEL_COUNT, RUNTIME_LEVEL_RESTORED, dashboard_ask, level_mark_words, mark_made, reads_of_presses,
     runtime_levels)
+from runner.saves_folders import saves_at
+from runner.screens import state_at
 from runner.scripts import read_steps
 from runner.table_text import table_text
-from runner.tables import write_table
+from runner.tables import summary_text, timed_rows, write_table
 from tests.common import PLAY, check, dry_run, read_file, read_json, read_table, run_py, scratch_root, written
 from tests.stand_ins import FRAME_WRITER, GAME_C, SCRIPT, STAND_IN, TAP_PLAY, TAP_SCRIPT, build_game
 
@@ -37,8 +39,39 @@ def a_press_with_no_picture_of_its_own_is_counted():
                                                        "colours": 1, "crc": "0"}}
     rows = [row(10, 10.4, 12.0), row(20, 20.4, 20.2), row(30, None, 31.0), row(40, None, 39.0), row(50, 50.1, None)]
     assert own_pictures(rows) == [2, 4], own_pictures(rows)
-    assert "pictures: 2 of 4 presses" in table_text({"name": "p", "settings": {}, "presses": rows}, {})
+    text = table_text({"name": "p", "settings": {}, "presses": rows}, {})
+    assert "pictures: 2 of 4 presses" in text
+    assert "at or after the game's read (or the press if no read was seen)" in text
+    assert "before the next press or the end of the run" in text
     assert own_pictures([]) == [0, 0] and "pictures:" not in table_text({"name": "p", "settings": {}}, {})
+
+
+@check
+def readings_at_a_cutoff_include_the_last_row_at_that_second():
+    """Equal timestamps keep their order. Only the last save count includes the end of the run."""
+    counts = [(1, 3), (2, 4), (2, 0), (3, 5)]
+    assert saves_at(None, 1) is None and state_at([], 1) is None
+    for second, count in ((0, None), (1.5, 3), (2, 0), (4, 5)):
+        assert frame_at(counts, second) == saves_at(counts, second) == count
+    assert state_at(counts, 2) is counts[2]
+    pad = [{"line": n, "run second": n, "what": "a-button down"} for n in (1, 2)]
+    report = {"summary": {"gamepad": pad, "reached": {"seconds": 3}}}
+    saves = [(1.99, 1), (1.995, 2), (2.99, 3), (3, 4)]
+    watch = [(at, {"5.4": number}, {}) for at, number in saves]
+    rows = press_rows(report, watch, {}, [], saves=saves)
+    assert [(r["top after"], r["saves after"]) for r in rows] == [(1, 1), (3, 4)]
+
+
+@check
+def the_summary_counts_paths_independently_of_the_number_of_faults():
+    """One good path and one with two faults give one pass and both explanations in order."""
+    good = {"name": "good", "settings": {}, "presses": [], "screens": [], "stop": "still going at the time limit"}
+    bad = dict(good, name="bad", settings={"ends": 6}, stop="early")
+    assert summary_text([good, bad]).splitlines()[-3:] == [
+        "    WRONG: the run did not last to its time limit: early",
+        "    WRONG: the run ended on another screen than 0x6: no screen read",
+        "1 of 2 paths went as their scripts are written"]
+    assert summary_text([]).endswith("0 of 0 paths went as their scripts are written\n")
 
 
 @check
@@ -59,6 +92,8 @@ def the_menus_frame_time_is_in_the_table():
         assert frame_at(rows, 95.0) == 5, frame_at(rows, 95.0)
         gaps = frame_intervals([(100.0, 1), (101.0, 2), (110.0, 3), (111.0, 4)])
         assert [round(gap, 2) for gap in gaps] == [9.0, 1.0], gaps
+        jumps = [(0, 0), (1, 2), (2, 6), (2, 8), (3, 8), (4, 1), (6, 5)]
+        assert frame_intervals(jumps, after=2) == [4]
         data, text = write_table("x", d, os.path.join(d, "menus"), [], {}, {})
         time_ = data["frame time"]
         assert all(abs(time_[k] - 1.2) < 0.01 for k in ("median", "p90", "slowest")) and time_["frames"] > 100, time_
@@ -401,7 +436,7 @@ def a_press_is_timed_to_its_first_changed_picture():
     pictures = [(10.0 + i / 30.0, 100 + i) for i in range(30 * 8)]          # up to 18.0 s
     focus = [(9.0, "5.4", 6, 1, 5), (10.06, "5.4", 6, 2, 5), (18.2, "5.4", 6, 3, 5)]
     watch = [(1.0, {}), (16.55, {})]
-    answers(rows, focus, watch, pictures)
+    timed_rows(rows, "x", "", {}, {"focus": focus, "seen": watch, "pictures": pictures})
     assert [r["answer"] and r["answer"][:2] for r in rows] == [[10.04, 10.06], None, None, [16.05, 16.55], None], rows
     # (the change at 10.06 is seen beside picture 101, so the first one made after it is 103)
     assert abs(rows[0]["answer"][2] - 10.1) < 0.01 and abs(rows[3]["answer"][2] - 16.6) < 0.01, rows

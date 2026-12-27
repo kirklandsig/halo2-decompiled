@@ -12,7 +12,8 @@ SHIFTS = range(0, 100, 10)
 
 def bases_of(own):
     """The port bases a script's settings OWN name."""
-    return [int(base) for text in own.get(LOOPBACK, [])[-1:] for base in text.split(",")]
+    values = own.get(LOOPBACK)
+    return [int(base) for base in values[-1].split(",")] if values else []
 
 
 def moved(own, shift):
