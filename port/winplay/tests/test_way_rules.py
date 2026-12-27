@@ -12,13 +12,13 @@ import struct
 
 from winplay import carriers, geometry, image
 from winplay.player import aim, doors, level, progress, way_files
-from winplay.player.common import LEVEL_SLEEP_UNTIL
+from winplay.player.common import LEVEL_SLEEP_UNTIL, VOLUME_NONE
 from winplay.player.scripts_read import LEVEL_BLOCK
 from winplay.tests.support import check, put_back, scratch_folder
 from winplay.tests.test_goals import way_text
 from winplay.tests.worlds import (
-    DEFAULT_BOXES, PLAYER_UNITS, TICKS_PER_SECOND, VOLUME_HAS_ANY, DeviceWorld, VolumeWorld,
-    level_report_text, script_volume_test, stand_in_ways)
+    BOX_BEYOND_DOOR, DEFAULT_BOXES, PLAYER_UNITS, TICKS_PER_SECOND, VOLUME_HAS_ANY, DeviceWorld, VolumeWorld,
+    last_rows, level_report_text, script_volume_test, stand_in_ways, way_to_door)
 from winplay.tests.level_worlds import LevelWatcher, LevelWorld, SaveWorld, StandWorld, WallWorld, level_world_run
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, FireWorld, UnitWatcher, fire_world_run
 
@@ -28,38 +28,40 @@ def level_way_first():
     """A wait the way file has a way for, with a place of the way near the unit, goes before another script's nearer wait
     that has none, and the answer says so once. The nearer wait goes first when only a way linked before the wait's own
     way is near the unit. Of two waits with ways, the one whose way leads to the other's goes first."""
-    boxes = {9: ((2.5, -1.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
-             12: ((-3.0, 4.0, 0.8), 0.0, (1.2, 1.2, 2.0), 0xffff)}
+    boxes = {9: ((2.5, -1.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),
+             12: ((-3.0, 4.0, 0.8), 0.0, (1.2, 1.2, 2.0), VOLUME_NONE)}
     places = [[0.5, 0.5, 0.0], [-1.0, 2.0, 0.0], [-2.5, 3.5, 0.0]]
     ways = stand_in_ways({12: places}, start=(0.0, 0.0, 1.0, 0.0), file="first.txt", stands={})
     w, a = level_world_run(200.0, boxes=boxes, waits=(12,), also=(42, 9), ways=ways)
     lv = a.level
     hops = [h["index"] for h in lv.hops]
     assert hops[:1] == [12] and [p[0] for p in w.passed] == [12], (hops, w.passed)
-    assert lv.summary()["way first"] == [[40, 12]], lv.summary()["way first"]
+    summary = lv.summary()
+    assert summary["way first"] == [[40, 12]], summary["way first"]
     assert sum(1 for r in lv.rows if "goes first: the way file has a way to it near the unit" in r["what"]) == 1
-    text = level_report_text(lv.summary(), lv.rows)
+    text = level_report_text(summary, lv.rows)
     assert "script 40's wait for volume 12 went first" in text, text
     # only the wait's own way counts: way 5 leads into way 12, whose own places are all beyond WAY_JOIN
     linked = dict(ways, ways={5: [[0.5, 0.5, 0.0], [-1.5, 2.5, 0.0], [-2.2, 3.0, 0.0]],
                               12: [[-2.8, 3.6, 0.0], [-3.0, 4.0, 0.0]]})
     assert level.LevelAnswer.linked_way(12, linked)[1] == [12, 5]
-    w3, a3 = level_world_run(60.0, boxes=boxes, waits=(12,), also=(42, 9), ways=linked)
-    assert [h["index"] for h in a3.level.hops][:1] == [9] and a3.level.summary()["way first"] == [], (
-        [h["index"] for h in a3.level.hops], a3.level.summary()["way first"])
+    _, a3 = level_world_run(60.0, boxes=boxes, waits=(12,), also=(42, 9), ways=linked)
+    hops = [h["index"] for h in a3.level.hops]
+    first = a3.level.summary()["way first"]
+    assert hops[:1] == [9] and first == [], (hops, first)
     # Both waits with a way near, 12's leading to 9's: 12 first, though 9 is nearer
     led = dict(ways, ways={12: places,
                            9: [[-2.5, 3.5, 0.0], [0.0, 1.5, 0.0], [2.5, -1.0, 0.0]]})
     assert level.LevelAnswer.linked_way(9, led)[1] == [9, 12]
     w4, a4 = level_world_run(200.0, boxes=boxes, waits=(12,), also=(42, 9), ways=led)
-    assert [h["index"] for h in a4.level.hops][:2] == [12, 9] and [p[0] for p in w4.passed][:1] == [12], (
-        [h["index"] for h in a4.level.hops], w4.passed)
+    hops = [h["index"] for h in a4.level.hops]
+    assert hops[:2] == [12, 9] and [p[0] for p in w4.passed][:1] == [12], (hops, w4.passed)
 
     # The wait with a way near shows only once the other is gone for: that one is dropped
     class SlowScripts(LevelWorld):
         def threads(self):
             return [t for t in LevelWorld.threads(self) if t[1] != 42 or self.t >= 26.0]
-    far = {9: ((14.0, -9.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: boxes[12]}
+    far = {9: ((14.0, -9.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE), 12: boxes[12]}
     go = lambda: level_world_run(90.0, boxes=far, waits=(9,), also=(42, 12), ways=ways, kind=SlowScripts)[1].level
     lv5 = go()
     assert [h["index"] for h in lv5.hops][:2] == [9, 12] and lv5.hops[0]["dropped"] <= 32.0 and \
@@ -75,7 +77,7 @@ def level_way_first():
 def level_reread():
     """A way file that changes during the run is read again before the next wait is gone for, and its new way walked; one
     that is no way file any more leaves the ways as they were."""
-    boxes = {9: DEFAULT_BOXES[9], 12: ((0.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+    boxes = {9: DEFAULT_BOXES[9], 12: ((0.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE)}
     with scratch_folder(prefix="winplay-ways-") as folder:
         path = os.path.join(folder, "ways.txt")
         first, second = "start 0 0 0.9 0\nway 9  1.0 0.6 0.0  2.0 1.4 0.0\n", "way 12  2.4 2.6 0.0  1.2 3.8 0.0\n"
@@ -110,7 +112,8 @@ def level_reread():
 
 
 class DoorWorld(StandWorld):
-    """A StandWorld whose script may wait for a machine that moves only for a unit at the end of the way to volume 25."""
+    """A StandWorld whose script may wait for a machine that moves only for a unit at the end of the way to volume 25.
+    Arrival passes the wait immediately so the onward checks can time the walk to the door."""
 
     def read(self):
         if self.waits and self.waits[0] == "machine":
@@ -121,8 +124,8 @@ class DoorWorld(StandWorld):
         StandWorld.read(self)
 
 
-ONWARD_BOXES = {9: ((1.0, 0.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 15: ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
-ONWARD_WAY = [[1.0, 0.0, 0.0], [2.0, -0.5, 0.0], [3.0, -0.5, 0.0], [4.0, 0.0, 0.0], [5.0, 0.0, 0.0]]
+ONWARD_BOXES = {9: ((1.0, 0.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE), 15: BOX_BEYOND_DOOR}
+ONWARD_WAY = way_to_door()
 AT_ONCE = {9: (25, 0.0)}
 
 
@@ -136,9 +139,9 @@ def onward_run(onwards, waits=(9, "machine", 15), limit=120.0, kind=DoorWorld, b
     return w, a.level, [(n["volume"], n["ended"]) for n in a.level.summary()["way file"]["walked"]]
 
 
-def last_rows(lv, most=12):
-    """What the level answer said last, for a check that fails."""
-    return [r["what"] for r in lv.rows][-most:]
+def way_start_times(summary, volume):
+    """Return the run seconds when the player began the way to this volume."""
+    return [n["run second"] for n in summary["way file"]["walked"] if n["volume"] == volume]
 
 
 @check
@@ -148,7 +151,7 @@ def level_onward():
     line the unit stands."""
     w, lv, ways = onward_run({9: (25, 40.0)}, limit=260.0)
     s = lv.summary()
-    begun = [n["run second"] for n in s["way file"]["walked"] if n["volume"] == 25]
+    begun = way_start_times(s, 25)
     assert [p[0] for p in w.passed] == [9, "machine", 15] and len(begun) == 1 and begun[0] >= w.passed[0][1] + 38.0 and \
         s["stands"][0].get("onward") == 25, (w.passed, ways, s["stands"], last_rows(lv))
     assert any("the way file's way to volume 25 is walked meanwhile" in r["what"] for r in lv.rows)
@@ -164,7 +167,7 @@ def level_onward_at_once():
     the script ends with that wait. If not begun in the box, it is begun when the wait is seen gone, once."""
     w, lv, _ = onward_run(AT_ONCE, limit=260.0)
     s = lv.summary()
-    begun = [n["run second"] for n in s["way file"]["walked"] if n["volume"] == 25]
+    begun = way_start_times(s, 25)
     assert [p[0] for p in w.passed] == [9, "machine", 15] and len(begun) == 1 and \
         begun[0] <= w.passed[0][1] + 3.0 < s["hops"][0]["passed at"] and s["hops"][0]["through"] == 25, (
             w.passed, begun, s["hops"][:2], last_rows(lv))
@@ -266,7 +269,7 @@ def level_onward_moving_floor():
             self.eye[2] = 1.6 - down
             if down > 0.5:
                 self.eye[0] = min(x, 4.3)
-    high = {**ONWARD_BOXES, 9: ((1.0, 0.0, -0.4), 0.0, (1.0, 1.0, 5.0), 0xffff)}
+    high = {**ONWARD_BOXES, 9: ((1.0, 0.0, -0.4), 0.0, (1.0, 1.0, 5.0), VOLUME_NONE)}
     w, lv, _ = onward_run(AT_ONCE, limit=200.0, boxes=high, kind=ArmWorld)
     assert [p[0] for p in w.passed] == [9, "machine", 15] and \
         any("a floor that moves, joined by its flat distance" in r["what"] for r in lv.rows), (
@@ -339,7 +342,7 @@ def level_dash():
     and no size of a step is learned from a push that keeps the stick over."""
     places = run_places() + [[-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0], [-10.4, 8.8, 0.0],
                              [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]
-    boxes = {9: DEFAULT_BOXES[9], 12: ((-12.6, 11.8, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    boxes = {9: DEFAULT_BOXES[9], 12: ((-12.6, 11.8, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
 
     def go(dashes):
         """Follow the run to volume 12, keeping the stick held on marked dashes."""
@@ -419,7 +422,8 @@ def level_look_walk():
     """A walk steered by the look's own record. Where a picture comes only each 0.8 s, a push is judged soon after it ends,
     with the camera still behind, and a view turned since the last picture does not send the unit the wrong way.
     Without the record the walk goes by the camera."""
-    boxes = {9: ((9.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    boxes = {9: ((9.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),
+             12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
 
     def go(record=True):
         world = type("Late", (LateWorld,), {"record": record, "watcher_class": with_look_record(LevelWatcher)})
@@ -465,7 +469,7 @@ def level_look_far():
 def level_other_way():
     """A way file's "or" line lets the unit take another way to the volume when the first way's door stays shut.
     Without the line the unit does not get there."""
-    boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
+    boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), VOLUME_NONE)}
     places = [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [5.2, 0.0, 0.0], [7.0, 0.0, 0.0]]
     worlds, flags = [], {}
     other = [[2.2, 0.0, 0.0], [2.4, -3.0, 0.0], [5.5, -3.0, 0.0], [6.0, -1.0, 0.0], [7.0, 0.0, 0.0]]
@@ -478,7 +482,7 @@ def level_other_way():
         if flags:
             self.door_states[6] = "shut"
             self.door_places = {5: [4.0, 0.0, u[2] + 0.3], 6: [4.0, -3.0, u[2] + 0.3]}
-            self.door_held = dict((idx, bool(f & doors.DOOR_NOT_ITSELF)) for idx, f in flags.items())
+            self.door_held = {idx: bool(f & doors.DOOR_NOT_ITSELF) for idx, f in flags.items()}
         return self.doors_near
 
     class World(WallWorld):
@@ -497,7 +501,8 @@ def level_other_way():
         w, a = run_with_doors(ors={9: [list(other)]})
         x, _ = run_with_doors()
     s = a.level.summary()
-    assert [q[0] for q in w.passed] == [9] and s["other ways"] == {"9": 1}, (w.passed, s["other ways"], [q["what"] for q in a.level.rows][-12:])
+    assert [q[0] for q in w.passed] == [9] and s["other ways"] == {"9": 1}, (
+        w.passed, s["other ways"], last_rows(a.level))
     text = level_report_text(s, a.level.rows)
     assert "The way to volume 9 was changed for another of the file's at a shut door, 1 time" in text, text
     assert not x.passed, x.passed
@@ -512,7 +517,7 @@ def level_other_way():
         _, d = run_with_doors(ors={9: [list(alternate)]})
     assert [q[0] for q in y.passed] == [9] and y.passed[0][1] < w.passed[0][1] - 20.0 and not c.level.other_ways and any(
         "does not open by itself: another of the file's ways" in q["what"] for q in c.level.rows), (
-            y.passed, w.passed, [q["what"] for q in c.level.rows][-12:])
+            y.passed, w.passed, last_rows(c.level))
     assert not any("does not open by itself" in q["what"] for q in d.level.rows)
     return "passed at %.0f s by the other way, at %.0f s where the first way's door opens for nobody; without the line not in " \
         "240 s" % (w.passed[0][1], y.passed[0][1])
