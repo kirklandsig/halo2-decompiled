@@ -54,7 +54,10 @@ Each command has `--help`.
 | `time_limit.c` | the end from outside: a time limit, Ctrl+C, a termination request or a hang-up ends the program through `exit`, which ends the graphics backend first where there is one |
 | `thread_start.c` | gives Linux threads, including those started by host libraries, a separate stack for reporting faults |
 | `standstill.c` | writes into the log where the game's threads are when no new picture has come for 10 seconds |
-| `first_start.c` | finds the player's copy of the game, remembers the choice and arranges the copy from a disc image |
+| `first_start.c` | finds the player's copy of the game, a folder or a disc image, and remembers the choice |
+| `ask_player.c` | what the first start asks the player, in windows or a terminal, and shows while files are copied |
+| `disc_copy.c` | the look at a disc image before the game plays from it, and the copy of its files for a player who wants one |
+| `map_file.c` | what the head of a map file says: its kind, its build and the sum of its contents |
 | `version_resource.py` | makes the build and program details shown in the Windows file's properties |
 | `data_folder.c` | the look at the game's data at the start, and at each map the game gives up |
 | `game_runtime.c` | the C library calls of the game's code |

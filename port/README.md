@@ -38,12 +38,11 @@ how it went on yours.
 
 ## Run it
 
-You need **your own copy of the game**. The Windows and Mac downloads take a disc image or a folder. Android and
-the Linux build below need a folder. It must contain `default.xbe`, the whole `maps` folder including `fonts`, and
-optionally `bink` for the films.
+You need **your own copy of the game**: the image of your disc, or a folder with `default.xbe`, the whole `maps`
+folder including `fonts`, and optionally `bink` for the films. On Windows, Linux and Android the game plays straight
+from the image, which then has to stay where it is. The Mac app copies the files out of it once, 4 to 5 GB.
 
-The port only reads your copy. Allow about 2 GB for working copies of the maps and your saves, and another 4 to 5 GB
-to unpack a disc image.
+The port only reads your copy. Allow about 2 GB for working copies of the maps and your saves.
 
 ### A ready build
 
@@ -67,11 +66,9 @@ These commands are for 64-bit Ubuntu 24.04 on x86. For another release or an NVI
     sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 libavcodec60:i386
     git clone https://github.com/kirklandsig/halo2-decompiled.git
     cd halo2-decompiled
-    python3 tools/xiso_extract.py "/path/to/Halo 2.iso" copy
-    python3 port/window/demo.py --data copy
+    python3 port/window/demo.py --data "/path/to/Halo 2.iso"
 
-`xiso_extract.py` takes the path of your disc image and lists the files as it unpacks them into `copy`. If you already
-have a folder, leave that command out and give the path of your folder in the place of `copy` behind `--data`.
+Behind `--data` stands the path of your disc image, or of a folder with the disc's files.
 
 The last command builds the game, some minutes the first time, and starts it in a window. Press Escape at the title.
 [Building it](docs/building.md) has the tested compilers, the packages of other releases and of NVIDIA's driver, and the

@@ -9,8 +9,8 @@ the game finds its memory.
 
 ## Who does what
 
-- [Main](../app/java/Main.java) is the launcher, in a process of its own: it chooses and copies the player's files and
-  has the reports.
+- [Main](../app/java/Main.java) is the launcher, in a process of its own: it chooses the player's disc image or
+  folder, copies files and has the reports.
 - [Play](../app/java/Play.java) is the game's process, one game at a time. It owns the surface, and a thread of its own
   makes the calls that can wait, one after another.
 - [bridge.c](../app/bridge.c) hands Java's calls to the library. Build the two together, so that they agree on the
@@ -37,10 +37,15 @@ What Android itself does, and what the app makes of it:
 ## The files the game gets
 
 Link the bridge to the library, as this app does, or open the library with `RTLD_NOW | RTLD_LOCAL`. Then give
-`port_start` two folders, as absolute file names in UTF-8:
+`port_start` two places, as absolute file names in UTF-8:
 
-- `HALO2_PORT_DRIVE_D`: a folder that can be read, with the player's `maps` folder in it. The game opens files by name
-  and seeks in them, so what Android's file picker names by a document URI has to be copied first.
+- `HALO2_PORT_DRIVE_D`: a folder that can be read, with the player's `maps` folder in it, or a disc image. The game opens
+  files by name, which a document of Android's file picker does not have. For an image that the picker gave, open the
+  document, for reading, and write `descriptor:N` with the number of its descriptor. The game makes a descriptor of its
+  own for each file, so keep yours open until `port_stop` has returned. It has to be readable at any place:
+  `Bridge.image` looks at that and at what is on it before the start. The files of a folder of documents have to be
+  copied first.
+- `HALO2_PORT_CONTENT`, with an image: the folder of the player's map packs, which with a folder lie beside `maps`.
 - `HALO2_PORT_ROOT`: a private folder that can be written and stays from start to start. Allow 1.5 GB for the copies
   of the maps, and room for the saves.
 

@@ -1,12 +1,29 @@
 # Playing on a phone
 
 You need Android 11 or later on a 64-bit ARM device, a Vulkan driver and your own copy of the game.
-Install the APK from [Play it](../../../README.md#play-it). The app takes unpacked files only.
-If you have a disc image, [unpack it on a PC](../../README.md#on-linux) first.
+Install the APK from [Play it](../../../README.md#play-it). Then give it your copy of the game: the image of your
+disc, or the disc's files.
+
+## Play from a disc image
+
+1. Put the image on the phone, for example into **Download**. It is one file whose name mostly ends in `.iso`, up
+   to 8 GB.
+2. Open the app, tap **Choose disc image** and choose the file.
+3. The page says whether the image is whole and whether it has the films. Then tap **Play**.
+
+The game plays straight from the image. Nothing is copied, so leave the image on the phone where it is. Working maps
+and saves need 2 GiB beside it. If you move or delete the image, the app says so and you choose it again.
+
+An image in a cloud cannot be played from: copy it into the phone's own storage first. The app also says when a file is
+no image of this game, is packed (ZIP, 7z, CSO, CHD) or is not whole.
+
+**Copy the files out of the disc image** makes a copy instead, for example when the image is on a slow card. It takes
+about 4.5 GB and some minutes, and can be stopped and carried on like the copy of a folder. After it you can delete the
+image.
 
 ## Put the files on the phone
 
-Choose one way to put the files on the phone.
+Without an image, choose one way to put the disc's files on the phone.
 
 * **With Android's picker**, open the app and tap **Choose game folder**. Choose
   the folder containing `default.xbe`, the whole `maps` folder including
@@ -41,6 +58,7 @@ holds](../../docs/map_packs.md).
   folder containing it, or one pack's own folder. The app replaces each
   folder of the same name directly under `content`. If that folder holds
   several packs, include all the ones you want to keep.
+* **Add map packs** works the same when you play from a disc image.
 * By cable, put the folder `content` into
   `Android/data/io.github.kirklandsig.halo2port/files/game/`, beside `maps`.
 
@@ -132,7 +150,8 @@ without file names. Nothing is sent automatically.
 The app asks for no network access and collects no analytics. Its only
 declared permission is vibration for gamepads. The picker gives it read
 access to the selected folder for copying. It gives up that access when
-the copy finishes or you delete it.
+the copy finishes or you delete it. It keeps the access to a disc image
+as long as the game plays from it.
 
 The app keeps one report in its private folder. A separate thread saves
 the filtered lines at launch, then every ten seconds. A final save says

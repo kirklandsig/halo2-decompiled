@@ -35,22 +35,21 @@ to check the Windows tools and DLLs too. It builds nothing. Look for
 
 | Command, from the root of the repository | What it makes |
 | --- | --- |
-| `python3 port/window/demo.py --data copy` | the game, and starts it in a window ([its options](../window/docs/demo.md)) |
+| `python3 port/window/demo.py --data "Halo 2.iso"` | the game, and starts it in a window ([its options](../window/docs/demo.md)) |
 | `python3 port/link/player_folder.py --linux DIR --windows OTHER` | a folder and an archive for a player, for one system or both ([more](../link/docs/player_folder.md)). Needs a Git clone |
 | `python3 port/link.py --tag play --game-opt 2 --port-opt 3` | the Linux program alone, `build/port/play/image-run.elf` |
 | the same with `--windows` | also `image-msvcrt.exe` and `image-ucrtbase.exe` in `build/port/play/windows/`, one for each C library |
 | `python3 port/android/build_app.py OUT` | packages the library built in [the Android steps](../android/README.md#build) as `OUT/halo2.apk`. Choose `OUT` outside the repository |
 
-**Before running `demo.py`**, unpack a disc image with
-`python3 tools/xiso_extract.py "Halo 2.iso" copy`. It prints each file's path and SHA-256.
-If you already have the files, use their folder in place of `copy`. It should contain
-`maps` and `default.xbe` side by side, and `bink` for the films. A player's folder
-can take the disc image itself.
+`--data` takes the image of your disc, and the game plays from it. It also takes a folder with
+`maps` and `default.xbe` side by side, and `bink` for the films.
+`python3 tools/xiso_extract.py "Halo 2.iso" copy` makes such a folder. It prints each file's path
+and SHA-256.
 
 To start the Linux program made with `--tag play` by hand, give `HALO2_PORT_DRIVE_D`
-that same folder. The game should open in a window.
+the same image or folder. The game should open in a window.
 
-    HALO2_PORT_DRIVE_D=/path/to/copy HALO2_PORT_WINDOW=1 HALO2_PORT_GRAPHICS=vulkan \
+    HALO2_PORT_DRIVE_D="/path/to/Halo 2.iso" HALO2_PORT_WINDOW=1 HALO2_PORT_GRAPHICS=vulkan \
         HALO2_PORT_SOUND_OUTPUT=auto build/port/play/image-run.elf
 
 ## Time and room
@@ -63,7 +62,7 @@ that same folder. The game should open in a window.
 | the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, allow about 2 GB in play |
 | the folder for a player, for both systems | 2 to 3 minutes | 70 MB, and 7 to 9 MB in each folder |
 
-Allow about 2.5 GB beside the tools and the disc files, and another 4 to 5 GB for the files of an extracted image.
+Allow about 2.5 GB beside the tools and your disc image or folder. If you unpack the image, that takes another 4 to 5 GB.
 
 `--jobs N` compiles N files at once. Allow about 150 MB for each. A source ZIP works for
 a local build. After `git pull` in a clone, run the build command again. With `link.py`

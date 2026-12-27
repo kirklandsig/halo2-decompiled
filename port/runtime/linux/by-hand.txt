@@ -12,9 +12,12 @@ system and desktop you have, and whether you log in to Wayland or X11.
      was, and start play.sh as the page says.)
      Seen:
 
-  2. The copy of your disc. Choose the disc's image. A window shows how far
-     the copy is, and then the game starts by itself. At the next start
-     nothing is asked.
+  2. The image of your disc. Choose it. A window asks whether to play from it
+     or to copy its files. Take the first: the game starts at once. At the next
+     start nothing is asked. Then move the image into another folder and start
+     again: a window says that it is gone and asks for it. Choose it there, and
+     take the copy this time: a window shows how far it is, and then the game
+     starts by itself.
      Seen:
 
   3. What is missing. Run check-pc.sh. If it ends with a command to install

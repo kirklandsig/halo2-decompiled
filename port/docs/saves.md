@@ -16,11 +16,11 @@ file itself stays where it was. Here is what to look for in the drives' folder.
 | --- | --- |
 | `u` | your profiles and saved games: the folder to keep a copy of. `port~saves.room` in it (4 MB) keeps room for a save should the disk fill up |
 | `z`, `n` | settings and checkpoints. To free about 1.5 GB, delete only `cache000.map` and `cache001.map` in `z` and `cache002.map` through `cache005.map` in `n`. The game makes these map copies again |
-| `d` | the game's files copied from a disc image |
+| `d` | the game's files copied from a disc image, if you chose the copy. A folder `content` in it is for [map packs](map_packs.md) when you play from an image |
 | `t` and other letters | what the game works with. A folder `content` in `t` is looked through for [map packs](map_packs.md) too |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
 | `settings.txt` | what the game has to be told about your PC, for you to change ([Settings](../README.md#settings)) |
-| `data-folder.txt` | where your copy of the game is; delete it to be asked again |
+| `data-folder.txt` | where your copy of the game is, a folder or an image; delete it to be asked again |
 | `shapes.bin` | what the graphics card was asked to draw, so that the next start is ready for it |
 
 - **To keep your saves**, close the game and copy `u` somewhere else. To have them back, close the game and copy

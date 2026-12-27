@@ -7,8 +7,7 @@ If you built and started it with `demo.py` under [Run it](../README.md#run-it), 
 
 The port has no game files in it. You need your own copy, in one of two forms:
 
-- the **image of the disc**, one file. A player's program takes it and copies the game's files out of it once, 4 to 5
-  GB;
+- the **image of the disc**, one file. The game plays straight from it, so it has to stay where it is;
 - a **folder with the disc's files**: the whole `maps` folder with its map files and `fonts`; `default.xbe` beside it,
   from which the port reads some start-up values of the physics (without it the menus work and the game stops as a level
   begins); and beside both `bink`, the films' folder, without which the films are passed over.
@@ -21,8 +20,11 @@ The port has no game files in it. You need your own copy, in one of two forms:
 | 2. What the PC lacks | `check-pc.sh`, right-click, "Run as a Program" | `check-pc.exe`, a double click |
 | 3. Play | a double click on `halo2-port` | a double click on `halo2-port.exe` |
 
-Choose the disc image or `default.xbe` when the game asks. It remembers the folder for the next start.
-You can also drop the image or the folder on the program. `play.sh` and `play.cmd` start the same game.
+Choose the disc image or `default.xbe` when the game asks. It remembers your choice for the next start. With an image
+it asks once more: **play from the image**, the usual way, or **copy its files**, 4 to 5 GB. Copy when the image is on a
+slow disk or on one that you take out. After that you can delete the image. If the image is gone or moved at a later
+start, the game says so and asks for it again. You can also drop the image or the folder on the program. `play.sh` and
+`play.cmd` start the same game.
 `READ ME FIRST.txt` has the controls and says what your PC needs ([the packages of each Linux
 system](../link/docs/player_folder.md#what-the-folders-need)). On Linux run `sh play.sh --menu` in a terminal in that
 folder to put the game into the desktop's menu.

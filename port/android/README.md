@@ -42,6 +42,7 @@ See [Building the app](docs/building.md) for signing and debugging.
 | --- | --- |
 | `build_app.py` | packages, signs and checks the APK |
 | `app/java/Main.java`, `Copy.java`, `Documents.java`, `GameFiles.java` | the first page: choosing and copying the player's files |
+| `app/java/ImageChoice.java`, `DiscImage.java` | the disc image that the player chose: the right to read it, and what is on it |
 | `app/java/Play.java`, `Bridge.java`, `app/bridge.c` | the game's process: its surface, its life, the calls into the library |
 | `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java`, `Slots.java` | the touch controls and the gamepads |
 | `app/java/Tilt.java`, `host/tilt.c`, `tilt.h` | aiming by tilting the phone: the gyroscope, and the turn on its way into the game ([how](docs/app_calls.md#the-phones-turn)) |
@@ -127,7 +128,7 @@ backgrounding and sustained level play.
 
 | Page | What it has |
 | --- | --- |
-| [Playing on a phone](docs/playing.md) | the files on the phone, map packs, the controls, the report; [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play) |
+| [Playing on a phone](docs/playing.md) | playing from a disc image, the files on the phone, map packs, the controls, the report; [Play from a disc image](docs/playing.md#play-from-a-disc-image), [Put the files on the phone](docs/playing.md#put-the-files-on-the-phone), [Add map packs](docs/playing.md#add-map-packs), [Play](docs/playing.md#play) |
 | [Building the app](docs/building.md) | [Build and install the app](docs/building.md#build-and-install-the-app), [Music and films](docs/building.md#music-and-films) |
 | [The app's calls](docs/app_calls.md) | what the bridge has to keep to, call by call; the limits the report compares; [Driver checks](docs/app_calls.md#driver-checks) |
 
