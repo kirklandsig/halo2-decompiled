@@ -12,7 +12,8 @@
 #include "vertex_inputs.h"
 #include <xtl.h>
 
-/* Texture addressing, smoothing and mipmap selection. Modes 5 through 7 repeat modes 1 through 3. */
+/* Texture addressing, smoothing and mipmap selection (which size of the image to sample).
+   Modes 5 through 7 repeat modes 1 through 3. */
 enum e_texture_sampling_mode
 {
 	_texture_sampling_repeat = 0,
@@ -125,8 +126,8 @@ void __fastcall frame_apply_parameters(s_render_frame_parameters const *paramete
    read_depth_buffer selects the depth buffer for the copy. */
 void __fastcall back_buffer_swap(long bitmap_address, long read_depth_buffer);
 
-/* Counts a vertical blank. When the swap count in vblank_data changes, returns the number of
-   blanks since the last change. Otherwise returns zero. */
+/* Counts a vertical blank, the interval between screen refreshes. When the swap count in
+   vblank_data changes, returns the number of blanks since the last change. Otherwise returns zero. */
 long __fastcall render_device_count_vblanks(void const *vblank_data);
 
 /* Saves the overlay bounds, pixel address and brightness for each buffer swap.
@@ -176,8 +177,8 @@ bool __fastcall scene_restore_main_target(void);
 
 /* Bitmap storage and texture stages */
 
-/* Reuses the cached texture or asks the bitmap cache for it. Here and below, level_bias asks for a
-   smaller level of the texture, one step for each halving of width and height. The flags control
+/* Reuses the cached texture or asks the bitmap cache for it. Here and below, level_bias favors a
+   smaller level of the texture, one unit for each halving of width and height. The flags control
    loading, waiting, full size and read priority. Returns null if no texture is available. */
 D3DTexture *__fastcall fetch_bitmap_texture(s_bitmap_view *bitmap, dword flags, real level_bias);
 
@@ -302,8 +303,8 @@ void __fastcall fog_set_vertex_constants(bool enabled);
    program needs. */
 bool __fastcall geometry_part_set_vertex_shader(
 	long tag, byte const *info, word const *kind, byte const *definition,
-	s_vertex_buffer_view const *third, s_vertex_buffer_view const *second,
-	s_vertex_buffer_view const *first);
+	s_vertex_buffer_view const *light_transfer, s_vertex_buffer_view const *directions,
+	s_vertex_buffer_view const *colors);
 
 /* Shader passes */
 
@@ -348,7 +349,8 @@ bool __fastcall simple_shadow_begin(void);
 /* Disables the stencil and scissor tests and restores the main target and depth range. */
 void __fastcall light_pass_end(void);
 
-/* Visible geometry and transparent draws */
+/* Visible geometry and transparent draws. A depth group collects parts of an object and its
+   children that draw together for camouflage or an overlay. */
 
 /* Queues attachments and marked geometry for the view or, while a light is drawn, for that light. layer_mode
    is an e_depth_layer_mode. */
@@ -436,7 +438,7 @@ void __stdcall placement_draw_flat_shapes(
 
 /* Draws a rotated sprite centered on point. Width and height are half sizes in world units.
    Skips the draw if either is nonpositive or the point cannot be projected. */
-void __stdcall sprite_draw(point3f const *point, real width, real height, real cosine, real sine, dword color);
+void __stdcall sprite_draw(point3f const *point, real half_width, real half_height, real cosine, real sine, dword color);
 
 /* Draws one sprite per point or segment and returns false if the bitmap request yields no texture.
    Point sprites use the supplied cosine and sine. Segment sprites follow the projected segment

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Lists of references in a pool: each reference has a key, may have data of its own, and names the next one. The
-   scripts' object lists and the cluster partitions keep their members in such lists. */
+   scripts' object lists and the cluster partitions keep their members in such lists.
+   The low half of each index selects a pool slot. The high half distinguishes successive uses of it. */
 
 #include "cluster_reference_lists.h"
 #include "reference_lists.h"
@@ -45,7 +46,7 @@ void reference_list_update_payload(s_record_pool *pool, long *head, long key, lo
 	long index = *head;
 	while (index != NONE)
 	{
-		s_data_reference *entry = (s_data_reference *)(pool->data + (index & 0xffff) * pool->size);
+		s_data_reference *entry = (s_data_reference *)(pool->data + (index & k_record_pool_index_mask) * pool->size);
 		if (entry->data_index == key)
 		{
 			memcpy(entry + 1, payload, payload_size);
@@ -61,7 +62,7 @@ void reference_list_unlink_first_match(s_record_pool *pool, long *head, long key
 {
 	while (*head != NONE)
 	{
-		s_data_reference *entry = (s_data_reference *)(pool->data + (*head & 0xffff) * pool->size);
+		s_data_reference *entry = (s_data_reference *)(pool->data + (*head & k_record_pool_index_mask) * pool->size);
 		if (entry->data_index == key)
 		{
 			long next = entry->next_reference_index;
@@ -73,6 +74,7 @@ void reference_list_unlink_first_match(s_record_pool *pool, long *head, long key
 	}
 }
 
+// Returns true if any reference in the list has the requested key.
 // @retail 0x296370
 bool reference_list_has_key(long *head, s_record_pool *pool, long key)
 {
@@ -80,7 +82,7 @@ bool reference_list_has_key(long *head, s_record_pool *pool, long key)
 	long index = *head;
 	while (index != NONE)
 	{
-		s_data_reference *entry = (s_data_reference *)(pool->data + (index & 0xffff) * pool->size);
+		s_data_reference *entry = (s_data_reference *)(pool->data + (index & k_record_pool_index_mask) * pool->size);
 		if (entry->data_index == key)
 		{
 			result = true;
@@ -97,7 +99,7 @@ void reference_list_free(s_record_pool *pool, long index)
 {
 	while (index != NONE)
 	{
-		s_data_reference *entry = (s_data_reference *)(pool->data + (index & 0xffff) * pool->size);
+		s_data_reference *entry = (s_data_reference *)(pool->data + (index & k_record_pool_index_mask) * pool->size);
 		long next = entry->next_reference_index;
 		record_pool_release(pool, index);
 		index = next;

@@ -115,7 +115,7 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	if (actor->hazard_type <= _hazard_none)
 		return;
-	s_unit_record *object = (s_unit_record *)object_try_get(actor->hazard_object_index, NONE);
+	s_object_common_datum *object = (s_object_common_datum *)object_try_get(actor->hazard_object_index, NONE);
 	if (!object)
 	{
 		actor->hazard_type = _hazard_none;
@@ -155,6 +155,7 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 		actor->hazard_type = _hazard_none;
 		return;
 	}
+	// Only the projectile case uses this view of the shared object storage.
 	s_projectile *projectile = (s_projectile *)object;
 	bool driver_perceived = false;
 	bool attached = false;
@@ -200,9 +201,10 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 			else if (perceived)
 				goto finished;
 			// Seeing the driver also counts as seeing the vehicle.
-			else if (object->driver_index != NONE)
+			// Vehicles store their driver in the unit part of the object.
+			else if (((s_unit_record *)object)->driver_index != NONE)
 			{
-				long driver_ref_index = actor_find_known_prop(actor_index, object->driver_index);
+				long driver_ref_index = actor_find_known_prop(actor_index, ((s_unit_record *)object)->driver_index);
 				if (driver_ref_index != NONE)
 				{
 					byte *driver_reference = references->data + (driver_ref_index & k_record_pool_index_mask)
@@ -687,7 +689,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 				{
 					if (prop_ref_can_be_remembered(node))
 					{
-						s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
+						s_prop_tracking_view *view = prop_view_get_from_node(node);
 						node->state = _prop_just_lost;
 						if (view)
 							view->lost_sight_grace_ticks =
@@ -747,7 +749,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 			// A change of awareness can change the target even without a new sample.
 			if (old_state != node->state)
 			{
-				s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
+				s_prop_tracking_view *view = prop_view_get_from_node(node);
 				if (view)
 					view->target_score = actor_score_target(actor_index, iterator.index);
 			}
@@ -804,7 +806,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 				if (priority > k_prop_no_priority &&
 					g_ai_prop_types_table[reference->type].tracking_mode == _prop_track_by_priority)
 				{
-					candidates[count].index = index;
+					candidates[count].prop_ref_index = index;
 					candidates[count].priority = priority;
 					count++;
 				}
@@ -832,7 +834,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 				if (g_ai_prop_types_table[reference->type].tracking_mode == _prop_track_by_priority &&
 					count < k_clump_prop_limit)
 				{
-					candidates[count].index = iterator.index;
+					candidates[count].prop_ref_index = iterator.index;
 					candidates[count].priority = priority;
 					count++;
 				}
@@ -845,7 +847,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 		qsort(candidates, count, sizeof(s_tracking_candidate), prop_tracking_compare_priority);
 	while (active_count < k_actor_tracked_prop_limit && current < count)
 	{
-		long index = candidates[current].index;
+		long index = candidates[current].prop_ref_index;
 		s_prop_datum *reference = prop_ref_get(index);
 		if (reference->tracking_index == NONE)
 		{
@@ -887,7 +889,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 		actor->tracked_prop_ref_indices[active_count] = NONE;
 	for (; current < count; current++)
 	{
-		long index = candidates[current].index;
+		long index = candidates[current].prop_ref_index;
 		if (prop_ref_get(index)->tracking_index != NONE)
 			actor_forget_prop(index, actor_index);
 	}
@@ -941,7 +943,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		{
 			// The driver can detect a prop without tracking it.
 			s_prop_datum *driver_ref = prop_ref_get(driver_ref_index);
-			s_prop_tracking_view *driver_view = prop_view_get_from_node((s_prop_datum *)driver_ref);
+			s_prop_tracking_view *driver_view = prop_view_get_from_node(driver_ref);
 			reference->detection_level = driver_ref->detection_level;
 			reference->visual_detection_level = driver_ref->visual_detection_level;
 			if (view)
@@ -1151,9 +1153,9 @@ bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_ind
 		s_object_common_datum *own_vehicle = OBJECT_DATUM_AT(own_vehicle_index);
 		s_vehicle_tag_definition *own_definition =
 			(s_vehicle_tag_definition *)g_tag_instances[own_vehicle->definition_index & k_tag_index_mask].bytes;
-		bool lower_rank = own_definition->ai_hazard_rank < definition->ai_hazard_rank;
-		bool const *lower_rank_reference = &lower_rank;
-		if (!*lower_rank_reference)
+		bool own_vehicle_has_lower_rank = own_definition->ai_hazard_rank < definition->ai_hazard_rank;
+		bool const *own_vehicle_has_lower_rank_reference = &own_vehicle_has_lower_rank;
+		if (!*own_vehicle_has_lower_rank_reference)
 			goto done;
 	}
 	// Moving hazards inherit their driver's allegiance.

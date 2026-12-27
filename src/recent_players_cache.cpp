@@ -32,8 +32,7 @@ enum
 	k_unknown_player_level = 0xff,
 	k_unknown_player_color = 10,
 
-	k_bits_per_dword = 32,
-	k_cache_visited_words = (k_recent_player_limit + k_bit_vector_dword_mask) / k_bits_per_dword
+	k_cache_visited_words = (k_recent_player_limit + k_bit_vector_dword_mask) / k_bit_vector_dword_bits
 };
 
 #define k_statistic_text_size (k_cached_player_name_length * (long)sizeof(word))
@@ -121,7 +120,7 @@ void player_configuration_cache_build_read_requests(long record_capacity, s_cach
 		{
 			if (record_capacity <= 0 || property_capacity < k_recent_player_statistic_count || buffer_capacity <= 0)
 				break;
-			memcpy(records[record_index].identity, &entry->player, sizeof(records[record_index].identity));
+			memcpy(records[record_index].identity, &entry->player.identity, sizeof(records[record_index].identity));
 			s_cache_property *first_property = &properties[property_index];
 			records[record_index].board = k_recent_player_statistics_board;
 			records[record_index].count = k_recent_player_statistic_count;
@@ -200,7 +199,7 @@ long __stdcall player_configuration_cache_find(const void *identity, long *posit
 	{
 		last_candidate = lower == upper;
 		middle = (lower + upper) >> 1;
-		long comparison = memcmp(identity, &RECENT_PLAYER_ENTRIES[middle].player, sizeof(s_cached_player_identity));
+		long comparison = memcmp(identity, &RECENT_PLAYER_ENTRIES[middle].player.identity, sizeof(s_cached_player_identity));
 		if (comparison == 0)
 			result = middle;
 		else if (comparison < 0)
@@ -313,7 +312,7 @@ bool player_configuration_cache_is_valid(void)
 	for (long i = 0; valid && i < g_recent_players_file.entry_count; i++)
 	{
 		s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[i];
-		if (i > 0 && memcmp(&entry[-1].player, &entry->player, sizeof(s_cached_player_identity)) >= 0)
+		if (i > 0 && memcmp(&entry[-1].player.identity, &entry->player.identity, sizeof(s_cached_player_identity)) >= 0)
 			valid = false;
 		if (valid)
 		{
@@ -517,7 +516,7 @@ bool player_configuration_cache_save(void)
 	file_ref_create(&file, false, g_player_configuration_cache_path);
 	if (g_player_configuration_cache_file.handle == INVALID_HANDLE_VALUE)
 	{
-		async_create_file_blocking((s_file_location const *)&file, _async_file_access_write,
+		async_create_file_blocking(&file, _async_file_access_write,
 			_async_file_open_or_create_with_directories,
 			_async_file_flag_sequential_access,
 			_async_category_map_tags, &g_player_configuration_cache_file);
@@ -562,7 +561,7 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 			s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[i];
 			long packed_appearance_and_level[k_recent_player_number_count];
 			memcpy(packed_appearance_and_level, &entry->player.colors, sizeof(packed_appearance_and_level));
-			memcpy(records[record_index].identity, &entry->player, sizeof(records[record_index].identity));
+			memcpy(records[record_index].identity, &entry->player.identity, sizeof(records[record_index].identity));
 			records[record_index].board = k_recent_player_statistics_board;
 			records[record_index].count = k_recent_player_statistic_count;
 			s_cache_property *record_properties = &properties[property_index];
@@ -882,10 +881,12 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 // @retail 0x805d0
 void __fastcall player_configuration_cache_record_session_player(s_network_session_player *player)
 {
-	player_configuration_cache_update_player((const s_cached_player_identity *)player,
+	// The identity spans user_id and user_flags. The assigned properties follow the session layout.
+	player_configuration_cache_update_player((const s_cached_player_identity *)&player->user_id,
 		(const s_cached_player_source *)&player->assigned_properties, false, true);
 }
 
+// Moves the displayed entry to the front of the use list with the same inlining limit as for meetings.
 #pragma inline_depth(0)
 static __forceinline void player_configuration_cache_mark_shown_used(long index)
 {

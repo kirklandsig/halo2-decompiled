@@ -222,7 +222,7 @@ void quaternion_transform_invert(
 	out->position.z = out->position.z * -1.f;
 }
 
-// Computes the yaw (i) and pitch (j) of a direction, in radians.
+// Computes the yaw (i) and pitch (j) of a direction in radians and returns angles.
 // @retail 0x11df30
 vector2f *vector3f_get_yaw_and_pitch(
 	vector2f *angles,
@@ -501,14 +501,14 @@ bool point_is_on_triangle(
 		short axis = vector3f_get_dominant_axis(&normal);
 		bool positive = normal.n[axis] > 0.f;
 		vector2f to_point_2d, edge_ab_2d;
-		decal_flatten_point(edge_ab.n, axis, positive, (point2f *)&edge_ab_2d);
-		decal_flatten_point(to_point.n, axis, positive, (point2f *)&to_point_2d);
+		decal_flatten_point(edge_ab.n, axis, positive, &edge_ab_2d.xy);
+		decal_flatten_point(to_point.n, axis, positive, &to_point_2d.xy);
 		real double_area_c = cross_product2d(&edge_ab_2d, &to_point_2d);
 
 		if (double_area_c > -k_real_epsilon)
 		{
 			vector2f edge_ac_2d;
-			decal_flatten_point(edge_ac.n, axis, positive, (point2f *)&edge_ac_2d);
+			decal_flatten_point(edge_ac.n, axis, positive, &edge_ac_2d.xy);
 			real double_area_b = cross_product2d(&to_point_2d, &edge_ac_2d);
 
 			if (double_area_b > -k_real_epsilon)
