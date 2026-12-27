@@ -97,7 +97,7 @@ WATCH_SOON = (
     ("both", "2 2 1 20", {"WATCH_LOST": "9,12", "WATCH_CARDS": "software,discrete", "WATCH_CARDS_LOST": "software,integrated"},
      ("the graphics card was lost (watch integrated", "another graphics card draws (watch integrated)"), ("(watch software)",)))
 # (name, watch_test.cpp's words, the stand-in's settings) for the program's end while a lost card is asked for, at
-# three moments, and for a card that opens and cannot be used (its render passes refused, after the first one's eight)
+# three moments, and for a card that opens and cannot be used (its render passes refused, after the first one's nine)
 WATCH_ENDS = tuple(("soon-ends-%d" % ms, ["ends", ms], {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete",
                                                         "WATCH_CARDS_LOST": "software", "WATCH_SLOW": "vkCreateInstance:300"})
                    for ms in (60, 400, 900)) + (

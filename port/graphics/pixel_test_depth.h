@@ -383,9 +383,9 @@ static void test_stencils_drawn_as_colours(void)
 	TEST_CHECK("pixel", "a clear of some of the stencils between two such draws leaves each its own",
 		words && words_are(420, 50, 520, 70, CLEARED_DEPTH | 0x11) && words_are(440, 70, 500, 90, CLEARED_DEPTH | 0x22) &&
 		words_are(460, 90, 480, 110, CLEARED_DEPTH | 0x33) && words_are(480, 90, 500, 130, CLEARED_DEPTH | 0x22));
-	TEST_CHECK("pixel", g_drawing && g_computing ? "the card does all of it, with no copy back to the memory" :
-		"without the backend, or on a card with no compute shaders, the memory has the bytes",
-		!g_drawing || !g_computing || after[COPIES_BACK] == before[COPIES_BACK]);
+	TEST_CHECK("pixel", g_drawing ? "the card does all of it, with no copy back to the memory" :
+		"without the backend the memory has the bytes",
+		!g_drawing || after[COPIES_BACK] == before[COPIES_BACK]);
 }
 
 /* The views of a split screen share one depth buffer, and each clears its own part. Their sky lies past the largest

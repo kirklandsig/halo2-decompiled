@@ -1175,6 +1175,36 @@ static void rule_image_copy_past(int variant)
 	vkCmdCopyImage(commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, into, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 }
 
+/* an image with a byte a pixel copied into the end of a buffer: its last pixel is the buffer's last byte, or PAST it by
+   four */
+static void rule_byte_image(int past)
+{
+	VkDeviceMemory memory = 0, other = 0, third = 0;
+	VkBuffer buffer = 0, into = 0;
+	VkImage image = 0;
+	VkBufferImageCopy region;
+	buffer = whole_buffer(USE_FROM, SEEN | COHERENT, 0, &memory);
+	into = whole_buffer(USE_INTO, SEEN | COHERENT, 0, &other);
+	image = whole_image(VK_FORMAT_R8_UNORM, USE_FROM | USE_INTO, &third);
+	begin();
+	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
+	copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	region_of(&region, VK_IMAGE_ASPECT_COLOR_BIT);
+	region.bufferOffset = BYTES - SIDE * SIDE + (past ? 4 : 0);
+	vkCmdCopyImageToBuffer(commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, into, 1, &region);
+	if (past)
+		return;
+	to_processor(into);
+	run();
+	vkDestroyImage(device, image, NULL);
+	vkDestroyBuffer(device, into, NULL);
+	vkDestroyBuffer(device, buffer, NULL);
+	vkFreeMemory(device, third, NULL);
+	vkFreeMemory(device, other, NULL);
+	vkFreeMemory(device, memory, NULL);
+}
+
 /* The unsigned copy size is 2^64 - 16. Adding either offset to it
    wraps to 48, which looks like an end inside the buffer. */
 static void rule_buffer_copy_below(int variant)
@@ -1785,11 +1815,14 @@ static struct
 	{ "both_parts", rule_parts, 1, GIVEN_BACK },
 	{ "part_of_levels", rule_part_of_levels, 0, GIVEN_BACK },
 	{ "access_of_no_stage", rule_access_of_no_stage, 0, GIVEN_BACK },
+	{ "stage_of_no_queue", rule_stage_of_no_queue, 0, GIVEN_BACK },
 	{ "layout_not_made_for", rule_layout_not_made_for, 0, GIVEN_BACK },
 	{ "layout_of_its_own", rule_layout_of_its_own, 0, GIVEN_BACK },
 	{ "copy_not_made_for", rule_copy_not_made_for, 0, GIVEN_BACK },
 	{ "copy_wrong_layout", rule_copy_wrong_layout, 0, GIVEN_BACK },
 	{ "image_copy_past", rule_image_copy_past, 0, GIVEN_BACK },
+	{ "byte_image", rule_byte_image, 0, GIVEN_BACK },
+	{ "byte_image_past", rule_byte_image, 1, GIVEN_BACK },
 	{ "buffer_copy_below", rule_buffer_copy_below, 0, GIVEN_BACK },
 	{ "format_missing", rule_format_missing, 0, GIVEN_BACK },
 	{ "format_use", rule_format_use, 0, GIVEN_BACK },
@@ -1815,7 +1848,6 @@ static struct
 	{ "empty_place", rule_empty_place, 0, GIVEN_BACK },
 	{ "set_past", rule_set_past, 0, GIVEN_BACK },
 	{ "set_below", rule_set_past, 1, GIVEN_BACK },
-	{ "stage_of_no_queue", rule_stage_of_no_queue, 0, GIVEN_BACK },
 	{ "unbound", rule_unbound, 0, GIVEN_BACK },
 	{ "pass_keeps_nothing", rule_pass, 0, GIVEN_BACK },
 	{ "pass_access", rule_pass, 1, GIVEN_BACK },
