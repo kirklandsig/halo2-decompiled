@@ -972,6 +972,7 @@ static bool cover(D3DSurface *picture, D3DSurface *buffer, char const *refused)
 	if (refused)
 		test_fail(refused, 100000, -2);
 	window_quad(40, 40, 200, 200, 0xff000080);
+	port_calls_finish();
 	if (refused)
 		test_fail(refused, 0, -2);
 	port_vulkan_pixel_counts(after);
@@ -1005,6 +1006,7 @@ static void coverage_part(void)
 		D3DDevice_SetViewport(&v);
 		D3DDevice_Clear(0, NULL, 2, 0, 1.0f, 0x22);
 	}
+	port_calls_finish();
 	test_fail("vkAllocateMemory", 0, -2);
 	D3DDevice_SetRenderTarget(back, depth);
 	for (int i = 0; i < BUFFERS; i++)
