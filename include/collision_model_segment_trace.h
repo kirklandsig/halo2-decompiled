@@ -9,7 +9,8 @@ struct s_collision_model_lookup;
 union point3f;
 union vector3f;
 
-/* The hit keeps the node and region separately as well as in the packed BSP key. */
+/* Each BSP divides space with planes. Its leaves lead to surfaces of the model.
+   The hit keeps the node and region separately as well as in the packed BSP key. */
 struct s_lookup_ray_result
 {
 	dword bsp_key;
@@ -23,7 +24,7 @@ struct s_lookup_ray_result
    the BSP key, node and region, and a plane in node space. A miss returns false with fraction FLT_MAX.
    The leaf list belongs to the last BSP tested, even if another supplied the hit. */
 bool __fastcall collision_model_trace_segment(
-	s_collision_model_lookup *lookup, long flags, const point3f *point, const vector3f *direction,
+	s_collision_model_lookup *lookup, long flags, const point3f *point, const vector3f *segment_offset,
 	s_lookup_ray_result *result);
 
 #endif

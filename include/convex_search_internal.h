@@ -357,6 +357,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 		}
 		case _search_triangle_point:
 		{
+			// Both 1 and -1 enable orientation. For an inside point the sign bit of the normal's
+			// dot product with b[0] - a[0] decides whether the normal flips.
 			int inside = helper->havok_convex_test_triangle_edges(
 				features.b, (s_havok_oriented_triangle *)features.a, -1);
 			if (inside == k_triangle_all_edges_mask)

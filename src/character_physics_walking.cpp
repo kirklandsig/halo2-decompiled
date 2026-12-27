@@ -61,7 +61,7 @@ enum
 /* A contact gives no direct support if the walker's horizontal motion takes it away from the surface faster than
    this, in world units per second. Surface followers are exempt. */
 #define k_direct_support_max_leaving_speed 0.5f
-#define k_direct_support_minimum_approach -0.001f
+#define k_direct_support_minimum_forward_control -0.001f
 #define k_direct_support_minimum_impulse 0.0001f
 #define k_ground_minimum_normal_z 0.001f
 #define k_contact_minimum_overhang_z -0.999f
@@ -178,7 +178,7 @@ bool character_physics_sample_platform_motion(s_walker_state *state, s_biped_mov
 		{
 			if (objects->object_indices[i] == object_index)
 			{
-				s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+				s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 				result = havok_component_sample_point_motion(object->havok_component_index, (vector3f *)&state->platform_velocity,
 					&input->position, &input->matrix, &state->matrix, velocity, delta_velocity, rotation);
 				break;
@@ -281,7 +281,7 @@ bool character_physics_track_support_body(s_biped_movement_input const *input, s
 				long object_index = entry->object_index_b;
 				s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 				if (object_index == NONE ||
-					!((1 << headers[object_index & k_record_pool_index_mask].type) & k_object_vehicle_flag) ||
+					!((1 << headers[object_index & k_object_pool_index_mask].type) & k_object_vehicle_flag) ||
 					vehicle_get_parking_brake_strength(object_index) != 1.0f)
 				{
 					transform4x3f inverse;
@@ -625,6 +625,7 @@ void character_physics_compute_walking_velocity(s_walker_state *history, vector3
 					(input->definition->ground_physics.sine_uphill_cutoff_angle -
 					 input->definition->ground_physics.sine_uphill_falloff_angle);
 		}
+		// Acceleration limits the change from the current velocity to the requested velocity.
 		magnitude = input->scale * magnitude;
 		vector3f delta;
 		vector3f_scale(&desired, magnitude, &delta);
@@ -1003,7 +1004,7 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
 		}
 		long object = contact->object_index_b;
 		if (object != NONE && (*touching_object_index == NONE ||
-			((1 << ((s_object_header_datum *)g_object_headers->data)[object & k_record_pool_index_mask].type) & k_object_biped_flag)))
+			((1 << ((s_object_header_datum *)g_object_headers->data)[object & k_object_pool_index_mask].type) & k_object_biped_flag)))
 			*touching_object_index = object;
 	}
 	return count && out->k > ((s_biped_physics_input const *)request)->settings->ground_physics.cosine_maximum_slope_angle;
@@ -1053,23 +1054,23 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
 		bool best_supported = false;
 		bool best_has_surface_priority = false;
 		real selected_normal_z = -k_real_max;
-		real best_speed = -k_real_max;
+		real best_approach_speed = -k_real_max;
 		real highest_normal_z = -k_real_max;
 		long i = 0;
 		while (i < component->contacts.size)
 		{
 			s_havok_component_contact *contact = &component->contacts.data[i];
 			vector3f *normal = &contact->normal;
-			real speed = normal->k;
-			speed *= velocity->k;
+			real approach_speed_along_normal = normal->k;
+			approach_speed_along_normal *= velocity->k;
 			real speed_j = normal->j * velocity->j;
-			speed += speed_j;
-			speed += velocity->i * normal->i;
-			speed = 0.0f - speed;
-			real approach = normal->k * test->facing.k;
-			approach += normal->j * test->facing.j;
-			approach += test->facing.i * normal->i;
-			approach = 0.0f - approach * test->control.i;
+			approach_speed_along_normal += speed_j;
+			approach_speed_along_normal += velocity->i * normal->i;
+			approach_speed_along_normal = 0.0f - approach_speed_along_normal;
+			real forward_control_into_surface = normal->k * test->facing.k;
+			forward_control_into_surface += normal->j * test->facing.j;
+			forward_control_into_surface += test->facing.i * normal->i;
+			forward_control_into_surface = 0.0f - forward_control_into_surface * test->control.i;
 			/* Select one contact. For a surface follower, or on a surface with the direct support flag, it can
 			   support the walker by itself if the forward control does not pull away. Such a contact later gives the
 			   ground its normal and its material. Prefer faster approaches among those that pass the impulse and
@@ -1079,18 +1080,18 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
 			   here, if any. */
 			bool has_surface_priority = ((contact->surface_flags >> k_contact_surface_priority_bit) & 1) != 0;
 			bool supported = (can_follow_surfaces || (contact->surface_flags & k_contact_surface_direct_support_flag)) ?
-				approach >= k_direct_support_minimum_approach : false;
+				forward_control_into_surface >= k_direct_support_minimum_forward_control : false;
 			if (normal->k > highest_normal_z)
 			{
 				most_upright_contact_index = i;
 				highest_normal_z = normal->k;
 			}
-			if (contact->component_b != NONE || speed > 0.0f)
+			if (contact->component_b != NONE || approach_speed_along_normal > 0.0f)
 			{
 				if ((supported
 						? (can_follow_surfaces ||
 							!(normal->j * velocity->j + normal->i * velocity->i > k_direct_support_max_leaving_speed))
-							&& (!best_supported || speed > best_speed)
+							&& (!best_supported || approach_speed_along_normal > best_approach_speed)
 						: has_surface_priority
 							? (best_has_surface_priority ? normal->k > selected_normal_z : true)
 							: !best_supported && !best_has_surface_priority && normal->k > selected_normal_z)
@@ -1099,12 +1100,13 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
 					selected = i;
 					selected_normal_z = normal->k;
 					best_supported = supported;
-					best_speed = speed;
+					best_approach_speed = approach_speed_along_normal;
 					best_has_surface_priority = has_surface_priority;
 				}
 			}
 			++i;
 		}
+		// Direct support supplies both the normal and material. Otherwise the search combines contacts.
 		if ((short)selected != NONE && best_supported)
 		{
 			s_havok_component_contact *contact = &component->contacts.data[(short)selected];
@@ -1116,9 +1118,10 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
 		{
 			vector3f normal;
 			long support_contact_index;
-			// The search takes the address of the platform velocity at the start of the walker state.
-			if (character_physics_find_walkable_support(request, (vector3f *)history, velocity, platform_moving,
-				&normal, &support_contact_index, &history->landing_speed, &result->touching_object_index))
+			// The search reads this first member as a vector and the normal from the same walker state.
+			if (character_physics_find_walkable_support(request, (vector3f *)&history->platform_velocity,
+				velocity, platform_moving, &normal, &support_contact_index, &history->landing_speed,
+				&result->touching_object_index))
 			{
 				/* Use the combined normal but take the material from the most upward-facing contact. */
 				character_physics_set_ground_surface(history, test->havok_component_index, most_upright_contact_index, &normal);

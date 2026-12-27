@@ -499,8 +499,9 @@ enum
 	k_portal_maximum_point_count = 64
 };
 
-/* The windows of each cluster as a list: a bit for each list that is in use, the first window of each list and the
-   window that follows each window. */
+/* A window is the part of the screen through which a cluster can be seen.
+   Each cluster has a list of windows. A bit in valid marks the list as in use.
+   heads holds the first window index for each list and next links the windows together. */
 struct s_visibility_window_lists
 {
 	dword valid[k_visibility_cluster_limit / k_bit_vector_dword_bits];
@@ -1026,7 +1027,7 @@ enum { k_portal_test_point_limit = 128 };
 struct s_portal_view_context
 {
 	s_structure_bsp_tag const *structure;
-	s_bsp3d const *bsp;
+	s_bsp3d const *bsp; /* The level's partition tree stores portal planes as normal and distance. */
 	s_planar_camera const *camera;
 };
 
@@ -1612,17 +1613,17 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			lower_fraction = hit ? found_fraction : 1.0f;
 		}
 		// The blend uses signed lower offsets but absolute upper offsets.
-		real use_signed_offset;
+		real keep_offset_sign;
 		if (upper_fraction > lower_fraction)
 		{
-			use_signed_offset = lower;
+			keep_offset_sign = lower;
 		}
 		else
 		{
-			use_signed_offset = (real)(upper >= 0.0f);
+			keep_offset_sign = (real)(upper >= 0.0f);
 		}
 		real blend;
-		if (use_signed_offset != 0.0f)
+		if (keep_offset_sign != 0.0f)
 		{
 			blend = upper_fraction > lower_fraction ? lower : upper;
 		}
@@ -1639,6 +1640,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 	*distance *= fraction;
 }
 
+#define k_camera_height_adjustment_threshold 0.05f
 /* the lowest float, and nothing changes it */
 double g_camera_height_adjustment_guard = -3.4028234663852886e+38;
 
@@ -1805,6 +1807,6 @@ void __stdcall camera_observer_build_view(long user_index)
 			cluster_predict_adjacent_resources(cluster_index);
 	}
 	/* The guard never comes near zero, so this never runs. */
-	if ((real)fabs(g_camera_height_adjustment_guard) < 0.05f)
+	if ((real)fabs(g_camera_height_adjustment_guard) < k_camera_height_adjustment_threshold)
 		observer->state.position.z -= k_real_max;
 }

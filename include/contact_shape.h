@@ -1,4 +1,5 @@
-/* How collision callbacks find a body, a level surface and its material from a contact shape. */
+/* How collision callbacks find a body, a level surface and its material from a contact shape.
+   The level's fixed body represents the surfaces in its collision tree (BSP). */
 
 #ifndef CONTACT_SHAPE_H
 #define CONTACT_SHAPE_H

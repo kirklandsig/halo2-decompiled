@@ -1650,7 +1650,8 @@ void command_script_apply_controls(long actor_index)
 			if (!(length_sq3f(&origin_to_target) > range_squared) && actor->can_update_path)
 			{
 				long target_sector_index;
-				s_path_node_position ground_point; /* only the point is filled in */
+				// The lookup writes only the first member of s_location_view here. The sector goes to target_sector_index.
+				s_path_node_position ground_point;
 				path_find_root_ground_point(cs->follow_target_index, &target_sector_index, (s_location_view *)&ground_point);
 				if (actor_set_point_goal(actor_index, &ground_point, target_sector_index, cs->follow_target_index, false) &&
 					follow->stop_distance_squared > 0.f)
@@ -2039,7 +2040,8 @@ void actor_behavior_tick_requests(long actor_index)
 	{
 		/* request_timer points to s_slot_entry::remaining_ticks at byte 8. In units of short,
 		   type is four places before it, group_type two before it, reference_behavior_type
-		   one before it and priority one after it. The indexed accesses match the original's code. */
+		   one before it and priority one after it. Expiry leaves insertion_mode at [-3] alone.
+		   The indexed accesses match the original's code. */
 		if (request_timer[-4] != NONE) // type
 		{
 			(*request_timer)--;
@@ -2366,6 +2368,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	case _script_order_wait_for_dialogue:
 		if (actor->unit_index == object_index)
 		{
+			// The unit stores its dialogue state in a block at dialogue_offset.
 			s_unit_record *unit = (s_unit_record *)object_get(object_index);
 
 			done = ((s_unit_dialogue_state *)((byte *)unit + unit->dialogue_offset))->request.priority != k_dialogue_adopted_priority;
@@ -2384,6 +2387,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			slot->near_radius = k_vehicle_enter_script_radius;
 			slot->far_radius = k_vehicle_enter_script_radius;
 			slot->flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag | (long)k_entry_has_vehicle_flag;
+			// The original reads the global slot pointer again for the second write to flags.
 			((s_cs_vehicle_entry_slot *)g_command_script_behavior_parameters)->flags |= (long)k_entry_may_switch_flag | (long)k_entry_scripted_flag;
 			state->action_flags |= k_cs_action_behavior_started;
 			*g_command_script_behavior_result = _behavior_vehicle_enter;

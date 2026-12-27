@@ -328,6 +328,7 @@ void camera_start_fall_observer(long unit_index)
 	long owner = unit ? unit->controlling_player : NONE;
 	if (owner != NONE)
 	{
+		// The original looks up the unit again to get the player slot.
 		unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
 		long player_index = NONE;
 		if (unit)
@@ -478,6 +479,7 @@ void camera_modes_reset(void)
 			entry->initialized[0] = 1;
 		}
 	}
+	// The original takes both field addresses before clearing the scripted view.
 	short *mode = (short *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_storage, mode));
 	long *object =
 		(long *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_storage, object_index));
@@ -563,6 +565,7 @@ void camera_modes_update(real elapsed)
 						goto command_ready;
 					}
 				}
+				// The update routines share this calling convention but use different members of entry->state.
 				((void (__stdcall *)(void *, void *, s_observer_command *))entry->proc)(
 					&entry->state, &input, &command);
 			}

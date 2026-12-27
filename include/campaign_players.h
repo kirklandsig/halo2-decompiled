@@ -1,4 +1,5 @@
-/* Split-screen campaign on the PC. With three or four players, two stand in for the group in level scripts. */
+/* Split-screen campaign on the PC. With three or four players, two stand in for the group in level scripts.
+   The AI tracks all four slots. Extra players can start beside teammates or wait for a ride to end. */
 
 #ifndef CAMPAIGN_PLAYERS_H
 #define CAMPAIGN_PLAYERS_H
@@ -102,10 +103,11 @@ void __fastcall campaign_release_kept_unit(long player_index);
 void __fastcall campaign_retry_placement();
 
 /* Reserves the units outside the script pair when either script player's unit heads the list
-   and at least one request to enter a vehicle succeeds. Pass the number of accepted entry requests.
-   The respawn countdown then brings nobody back until a teammate is on foot, including players
-   who had no unit before. An initial spawn can still go ahead. */
-void __fastcall campaign_players_wait_for_riders(long rider_count, long list_index);
+   and at least one request to enter a vehicle succeeds. Entry animations may still be running.
+   Players who already lacked a unit wait too. Once a teammate has an unattached unit,
+   the countdown uses the last grounded teammate it finds, who may be riding in a vehicle.
+   Initial spawns can still go ahead. */
+void __fastcall campaign_players_wait_for_riders(long accepted_entry_count, long list_index);
 
 /* True when no player has an unattached unit, even if nobody has a unit. */
 bool __fastcall campaign_all_players_ride();

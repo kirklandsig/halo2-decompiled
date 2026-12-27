@@ -92,7 +92,7 @@ struct s_bsp_trace_context
 	short breakable_surface_count;
 	dword const *breakable_surface_mask;
 	point3f const *origin;
-	vector3f const *direction;
+	vector3f const *segment_offset; /* From origin to the endpoint at fraction 1. */
 	s_bsp_trace_result *hit_output;
 	long previous_leaf_index; /* NONE initially or in solid space */
 	byte previous_leaf_state;

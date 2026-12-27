@@ -161,7 +161,8 @@ PRIVATE inline bool plane3f_axis_positive(plane3f const *plane, short axis)
 // requires the crossing to lie within the outline and checks the intact bits covered by a supplied mask.
 // @retail 0x1dea00
 long collision_bsp_find_leaf_surface(s_bsp3d const *bsp, long leaf_index, point3f const *origin,
-	vector3f const *direction, short breakable_surface_count, dword const *intact_surface_mask, long crossed_plane_index, real fraction, bool must_be_inside)
+	vector3f const *segment_offset, short breakable_surface_count, dword const *intact_surface_mask,
+	long crossed_plane_index, real fraction, bool must_be_inside)
 {
 	s_bsp_leaf_planes const *geometry = (s_bsp_leaf_planes const *)bsp;
 	s_bsp_collision_leaf const *leaf = &geometry->leaf_cells[leaf_index];
@@ -178,9 +179,9 @@ long collision_bsp_find_leaf_surface(s_bsp3d const *bsp, long leaf_index, point3
 			bool is_positive_side = plane3f_axis_positive(plane, projection_axis) !=
 				((packed_plane_index & k_bsp3d_plane_is_reversed_flag) != 0);
 			point3f crossing_point;
-			crossing_point.x = direction->i * fraction + origin->x;
-			crossing_point.y = direction->j * fraction + origin->y;
-			crossing_point.z = direction->k * fraction + origin->z;
+			crossing_point.x = segment_offset->i * fraction + origin->x;
+			crossing_point.y = segment_offset->j * fraction + origin->y;
+			crossing_point.z = segment_offset->k * fraction + origin->z;
 			point2f projected_point = {
 				crossing_point.n[g_projection_axis_order_table[projection_axis * (long)k_prism_projection_side_count + is_positive_side][0]],
 				crossing_point.n[g_projection_axis_order_table[projection_axis * (long)k_prism_projection_side_count + is_positive_side][1]]
@@ -252,7 +253,7 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 		s_bsp_collision_node const *node = &context->geometry->nodes[node_index & k_bsp3d_leaf_index_mask];
 		plane3f const *split_plane = &context->geometry->planes[node->plane_index];
 		real origin_distance = split_plane->k * context->origin->z + split_plane->j * context->origin->y + split_plane->i * context->origin->x - split_plane->d;
-		real distance_change = vector3f_dot_product(&split_plane->n, context->direction);
+		real distance_change = vector3f_dot_product(&split_plane->n, context->segment_offset);
 		real start_distance = distance_change * start_fraction + origin_distance;
 		real end_distance = distance_change * end_fraction + origin_distance;
 		bool starts_in_front = start_distance >= 0.0f;
@@ -309,7 +310,7 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 	if (tested_leaf_index != NONE)
 	{
 		long hit_surface_index = collision_bsp_find_leaf_surface((s_bsp3d const *)context->geometry,
-			tested_leaf_index, context->origin, context->direction,
+			tested_leaf_index, context->origin, context->segment_offset,
 			context->breakable_surface_count, context->breakable_surface_mask,
 			context->crossing_plane_index, start_fraction, must_be_inside);
 		if (hit_surface_index != NONE)
@@ -555,7 +556,7 @@ bool collision_bsp_trace_segment(dword test_flags, s_collision_surface_list *bsp
 	// The mask arrives as bytes. The surface test indexes it in 32-bit words.
 	context.breakable_surface_mask = (dword const *)intact_surface_mask;
 	context.origin = segment_start;
-	context.direction = segment_offset;
+	context.segment_offset = segment_offset;
 	context.hit_output = result;
 	result->fraction = maximum_fraction < 0.0f ? 0.0f : maximum_fraction;
 	result->leaf_count = 0;

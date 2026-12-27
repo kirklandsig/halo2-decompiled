@@ -50,6 +50,7 @@ long campaign_ai_player_count()
 
 s_ai_player *g_extra_ai_player_records;
 
+// Sets aside the last two AI player records at the end of saved memory so the original blocks stay in place.
 void campaign_reserve_extra_ai_players()
 {
 	s_ai_player *end = (s_ai_player *)(g_game_state_globals.base_address + k_game_state_cpu_bytes);
@@ -85,6 +86,7 @@ long campaign_find_unit_to_start_beside(long player_index)
 	return iterator.datum_index == player_index ? next_player_unit(&iterator) : unit_index;
 }
 
+// Returns true if the player has a unit reserved for the first spawn and a teammate to start beside.
 bool campaign_first_unit_was_kept(long player_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -113,6 +115,8 @@ bool campaign_finish_spawn(long player_index, bool starts_beside_teammate)
 	return !starts_beside_teammate || campaign_start_beside_teammate(player_index);
 }
 
+// Returns the riding and placement retry flags as they stand before anyone respawns.
+// The local assignments are the start of s_players_globals, which also holds the respawn flags.
 s_campaign_respawn campaign_respawn_begin()
 {
 	s_campaign_respawn respawn;
@@ -146,6 +150,8 @@ bool campaign_respawn_must_wait(s_campaign_respawn const *respawn, long player_i
 	return false;
 }
 
+// Reserves the unit and returns true in a campaign with extra players.
+// After the first spawn, a missing target triggers another placement attempt.
 bool campaign_keep_unit(long player_index, long unit_index, long target_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -314,13 +320,14 @@ void campaign_retry_placement()
 	state->respawn_delay_ticks = 0;
 }
 
-/* Reserve the units outside the script pair when a script requests seats for a list headed by either
-   member of the pair. Everybody without a unit waits for a teammate on foot before the countdown
-   can bring them back. An initial spawn can still go ahead.
+/* Reserves the units outside the script pair if either member heads the list and at least one
+   vehicle entry request was accepted. The rider may still be climbing in.
+   The countdown waits until at least one player has an unattached unit. Another player
+   in a grounded vehicle can still supply the respawn position. An initial spawn can go ahead.
    The wait ends when the player has a unit again (player_spawn_unit). */
-void campaign_players_wait_for_riders(long rider_count, long list_index)
+void campaign_players_wait_for_riders(long accepted_entry_count, long list_index)
 {
-	if (rider_count <= 0 || !campaign_has_extra_players())
+	if (accepted_entry_count <= 0 || !campaign_has_extra_players())
 		return;
 
 	long reference_index;
