@@ -66,8 +66,9 @@ at odd addresses](odd_addresses.md)) and `summary.txt`. `known.tsv` lists the pl
 its reason: `console` (the console does the same), `harmless` (harmless on a PC), `port` (the port's own code) or `open`
 (the port answers differently from the console and nothing is mended; every summary names these first). A row holds for
 one kind of finding in one function; there is no row for a kind or a file. A float that fits 32 bits needs no row: both
-compilers make the same of it. Anything else is new, and the command fails. Most rows are of two kinds: a table of rows
-walked as one row, and a record reached through a field declared shorter than it is.
+compilers make the same of it. Anything else is new, and the command fails. Most rows for the game are a table of rows
+walked as one row. When the source declares such a place whole, or a limit is put in front of it, take its row out: it
+would hide the next fault of that kind in the function.
 
 A bool that holds neither 0 nor 1 always needs its row, written from the code. The console tests the whole byte
 and copies it whole. The port's unoptimised build tests the lowest bit, and where it copies the bool it keeps that

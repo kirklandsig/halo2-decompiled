@@ -62,7 +62,7 @@ otherwise:
 | the player's Linux program and the player's Windows program under Wine | all 13 levels, 39,000 ticks | the same |
 | the same two programs with one player | all 15 levels, 29,156 ticks | the same |
 | the same two programs, on the hardest difficulty | all 13 levels, 11,700 ticks | the same |
-| the same two programs, the campaign for four | all 13 levels, 11,700 ticks | the same, every whole object and the cameras too |
+| the same two programs, the campaign for four | all 13 levels, 11,700 ticks | the same, and the cameras too |
 | the same two programs, four players on one screen | one game of each of the seven types, each on another map, 22,260 ticks | the same, and so is every table but those of what is only seen and heard |
 | the unoptimised build and `-O2`, as in the first row, four players on one screen | the same games, 7,560 ticks | the same, and so is every table but those |
 | `-O1` and `-O2`, both with the console's roundings | the third to the fifth level | apart within 64 to 315 ticks |
@@ -78,6 +78,12 @@ settle on each other lay elsewhere in each build. The console's stack holds 0 th
 with the console's roundings, the Windows one under Wine, in the prefix that `port/winplay` keeps. The program is
 `port/link.py`'s own Windows link made once more with `host/states.cpp` in it. The linker for Windows has nothing that
 puts a function in front of a C++ one, so the game's ones get another name in copies of their objects.
+
+**Two versions of the source.** `--compare` also answers whether a rewriting of the game's source changed the play. Keep
+`first.tsv` of the older source, give the same play to the newer one, and compare the two. Name a second run of the
+newer one behind them, so that what differs from run to run is left out. Where the play went another way, take back one
+change at a time and play again. The rounding step (`port/compat/float_unit.py`) is part of each build: a new rule there
+moves objects with no change in the source.
 
 The last but one command compares the usual build with one in which every variable that a function makes and does not
 set is cleared: what differs then was made from whatever the stack held.
