@@ -28,6 +28,7 @@
 #define port_passed_totals(...) (port_calls_finish(), port_passed_totals(__VA_ARGS__))
 #define port_passed_unset_of(...) (port_calls_finish(), port_passed_unset_of(__VA_ARGS__))
 #define port_pixel_kind_counts(...) (port_calls_finish(), port_pixel_kind_counts(__VA_ARGS__))
+#define port_pixel_past_level0_count() (port_calls_finish(), port_pixel_past_level0_count())
 #define port_program_code_counts(...) (port_calls_finish(), port_program_code_counts(__VA_ARGS__))
 #define port_program_four_counts(...) (port_calls_finish(), port_program_four_counts(__VA_ARGS__))
 #define port_program_wide_counts(...) (port_calls_finish(), port_program_wide_counts(__VA_ARGS__))

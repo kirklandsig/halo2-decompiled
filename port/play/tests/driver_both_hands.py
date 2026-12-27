@@ -1,0 +1,110 @@
+"""A weapon in each hand: when the unit takes a second one, and what the hands do with both."""
+from driver import watches
+from driver.enemies import Actor
+from driver.objects import Make
+from tests.common import AHEAD, ORIGIN, check, fighter
+from tests.driver_weapons import CALM, LyingAbout
+
+HOLDS, PULLS = Make(True, False, None, True), Make(True, False, 11, True)       # fires on, and once a pull
+TWO_HANDED = Make(True, False, None, False)
+FITS = (1.5, 0.0, 0.0), 0, 40, 0.0, 0                       # a weapon that lies about, as LyingAbout takes it
+ENEMY = Actor(3, 60, 3, (1.0, 0.0, 0.0), 2, 2.0)
+
+
+def with_hands(*weapons, **state):
+    """A driver, unhurt and with rounds, among these weapons, after its look at them; what it sends, and its log."""
+    d, sent, log = fighter([])
+    there = LyingAbout(*weapons)
+    d.memory = there.memory
+    d.s.update(dict(CALM, hit_at=700, rounds=(60, 40), in_hand=HOLDS), **state)
+    d.look_for_weapons(1000, there.reads)
+    return d, sent, log
+
+
+@check
+def second_weapon_taken():
+    """Unhurt, with rounds and the left hand free: to one that lies within 3 and fits, and the button held there."""
+    d, sent, log = with_hands(FITS)
+    assert d.take(1000, ORIGIN, AHEAD) and d.s["pending"]["target"] == (1.5, 0.0), d.s["pending"]
+    assert "into the left hand" in "".join(log), log
+    at = 1.4, 0.0, 0.0
+    assert d.take(1100, at, AHEAD) and sent[-1] == "+0 press y-button 25t", sent[-2:]
+    assert not any("x-button" in line for line in sent), sent
+    d.s["left"] = HOLDS
+    assert not d.take(1141, at, AHEAD) and "a weapon taken" in log[-1] and not d.s.get("take"), log[-1]
+
+
+@check
+def second_weapon_left_lying():
+    """None that is too far, needs both hands or fires in another way; and none for a unit that is hurt, has nothing in
+    its hand to fire, carries one that needs both hands, holds two, or wants its grenades."""
+    far, both_hands, by_pulls = ((3.5, 0.0, 0.0),) + FITS[1:], FITS[:4] + (1,), FITS[:4] + (3,)
+    for weapon, state in ((far, {}), (both_hands, {}), (by_pulls, {}), (FITS, {"in_hand": PULLS}),
+                          (FITS, {"hit_at": 900}), (FITS, {"vitality": watches.Vitality(30.0, 70.0, 1.0, 0.4)}),
+                          (FITS, {"rounds": (0, 40)}), (FITS, {"in_hand": TWO_HANDED}), (FITS, {"in_hand": None}),
+                          (FITS, {"left": HOLDS}), (FITS, {"on_deck": 500, "bursting": -1}), (FITS, {"later": 112})):
+        d, sent, _ = with_hands(weapon, **state)
+        assert not d.take(1000, ORIGIN, AHEAD) and "+0 press y-button 25t" not in sent, (weapon, state, sent)
+    assert with_hands(by_pulls, in_hand=PULLS)[0].take(1000, ORIGIN, AHEAD), "two that are pulled"
+
+
+@check
+def second_weapon_tried_once():
+    """The button changes weapons where it takes none, so it is pressed once, and that weapon is left awhile."""
+    d, sent, log = with_hands(FITS)
+    at = 1.4, 0.0, 0.0
+    for tick in (1000, 1050, 1100, 1150):
+        d.take(tick, at, AHEAD)
+    assert sum("y-button" in line for line in sent) == 1 and "no weapon taken" in log[-1], (sent, log)
+    d.look_for_weapons(1200, LyingAbout(FITS).reads)
+    assert not d.s["beside"] and not d.take(1200, at, AHEAD), d.s["beside"]
+
+
+@check
+def left_hand_is_read():
+    """What the left hand holds, by the weapon's own definition, and a line in the log at each change."""
+    d, _, log = fighter([])
+    there = LyingAbout()
+    d.memory = there.memory
+    for held, left, said in ((0xff00, None, None), (0x0100, HOLDS, "in the left hand too"), (0x0100, HOLDS, None),
+                             (0xff00, None, "is empty again")):
+        reads = dict(there.reads, **{watches.HELD: held})
+        for i in range(2):
+            reads.update(zip(watches.weapon_specs(i), (0xe1000003 + i, 40, 0.0)))
+            reads.update(zip(watches.magazine_specs(i), (0xab0000, 1, 36)))
+        del log[:]
+        d.weapon_in_hand(1000, reads)
+        assert d.s["left"] == left and d.s["rounds"] == ((80, None) if left else (40, 40)), (hex(held), d.s)
+        told = [line for line in log if "left hand" in line]
+        assert (not told if said is None else said in "".join(told)), (held, log)
+
+
+@check
+def both_triggers():
+    """The left trigger does what the right one does while that hand holds a weapon, and is let go of with it, also
+    where the lines that let go are taken back or the weapon has left the hand."""
+    for make, first in ((HOLDS, [(0, "down right-trigger"), (15, "up right-trigger")]), (PULLS, None)):
+        d, sent, _ = fighter([])
+        d.s.update(in_hand=make, left=make, rounds=(60, 0))
+        lines = d.trigger({}, 1000, 0)
+        right, left = ([(at, line.split()[0]) for at, line in lines if side in line] for side in ("right-", "left-"))
+        assert right == left and right and (not first or lines[:2] == first), lines
+        d.s["left"] = None
+        d.send(["+0 drop", "+0 stick left 0 0"])
+        assert sent == ["+0 drop", "+0 up right-trigger", "+0 up left-trigger", "+0 stick left 0 0"], sent
+        assert not d.let_go() and not any("left-" in line for _, line in d.trigger({}, 1100, 0)), "one weapon again"
+
+
+@check
+def hands_that_are_full():
+    """With two weapons the unit throws no grenade and strikes no blow while they have rounds: near by, it fires. Nor
+    does it change them after many bursts. With both empty it strikes."""
+    for left, rounds, presses in ((None, 60, "b-button"), (HOLDS, 60, "left-trigger"), (HOLDS, 0, "b-button")):
+        d, _, _ = fighter([ENEMY])
+        d.s.update(in_hand=HOLDS, left=left, rounds=(rounds, 0), grenades=(2, 0))
+        lines = d.hands({"at_it": 0, "blows": 0, "bursts": 0}, 1000, ORIGIN, 1.0, ENEMY, True, True, 0)
+        assert any(presses in line for _, line in lines), (left, rounds, lines)
+        d.s.update(rounds=(60, 40))
+        d.s["actors"] = [ENEMY._replace(record=n, place=(5.0, 0.0, 0.0)) for n in (3, 4)]
+        assert bool(d.throw({}, 2000, ORIGIN, 5.0, d.s["actors"][0])) == (not left), left
+        assert bool(d.other_weapon({"at_it": 12}, 2000)) == (not left), left

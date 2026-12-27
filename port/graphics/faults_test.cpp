@@ -19,6 +19,9 @@
    busy     textures and targets written again behind queued draws
    tint     four of the five vectors sent from register 81 place the tint over the whole view
    strips   a strip of quads is its quads, however its corners are given
+   larger   blue drawn into a depth buffer's memory while a larger one there does the depth test
+   border   the lighter way's draws into the stencil bytes have a texture's border color
+   counted  with the check such a draw's reads past level 0 are counted once
 
    Each check prints a line of test.h's; a line "note ..." has the counts. */
 
@@ -1156,6 +1159,134 @@ static void strips_part(void)
 	strips_cover_enough_pixels(&results);
 }
 
+/* ---- larger, border, counted: a depth buffer drawn into as a color target ---- */
+
+/* a rectangle of pixels, up to its right and bottom edge and without them */
+struct pixel_rectangle { long left, top, right, bottom; };
+
+/* the rectangle drawn in one color, both coordinates of its texture from FROM to TO */
+static void sheet_over(pixel_rectangle const &r, DWORD color, float from, float to)
+{
+	sheet((float)r.left, (float)r.top, (float)r.right, (float)r.bottom, 0.5f, color, from, from, to, to);
+}
+
+/* what the game sets for its fog's coverage: blue alone is written, which is the stencil byte there, and no depth */
+static void coverage_states(void)
+{
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1);
+	depth_states(1, D3DCMP_ALWAYS, 0, 1);
+}
+
+/* how many of a target's pixels have another word than INSIDE within the rectangle and OUTSIDE round it */
+static long words_unlike(D3DSurface *surface, DWORD wide, DWORD high, pixel_rectangle const &within, DWORD inside,
+	DWORD outside)
+{
+	D3DLOCKED_RECT r;
+	long wrong = 0;
+	D3DSurface_LockRect(surface, &r, NULL, 0);
+	for (long y = 0; y < (long)high; y++)
+		for (long x = 0; x < (long)wide; x++)
+		{
+			bool const in = x >= within.left && x < within.right && y >= within.top && y < within.bottom;
+			wrong += ((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] != (in ? inside : outside);
+		}
+	D3DSurface_UnlockRect(surface);
+	return wrong;
+}
+
+/* The target has the size of the depth buffer that was there, but the draw's own depth buffer is larger and has longer
+   rows: the pixels go where the target has them */
+static void larger_part(void)
+{
+	enum { WIDE = 320, HIGH = 240 };
+	static pixel_rectangle const drawn = { 40, 60, 120, 100 };
+	DWORD const memory = port_video_physical(port_video_alloc(WIDTH * HEIGHT * 4, 4096));
+	D3DSurface picture, small_depth, target, large_depth;
+	surface_at(&picture, port_video_physical(port_video_alloc(WIDE * HIGH * 4, 4096)), COLOR_SURFACE, WIDE, HIGH);
+	surface_at(&small_depth, memory, DEPTH_SURFACE, WIDE, HIGH);
+	surface_at(&target, memory, COLOR_SURFACE, WIDE, HIGH);
+	surface_at(&large_depth, memory, DEPTH_SURFACE, WIDTH, HEIGHT);
+	D3DDevice_SetRenderTarget(&picture, &small_depth);
+	set_viewport(0, 0, WIDE, HIGH);
+	D3DDevice_Clear(0, NULL, 3, 0, 1.0f, 7);
+	D3DDevice_SetRenderTarget(&target, &large_depth);
+	set_viewport(0, 0, WIDE, HIGH);
+	show_register(&g_program, 0, 4);
+	coverage_states();
+	sheet_over(drawn, 0xff0000c8, 0, 1);
+	D3DDevice_SetRenderTarget(back, depth);
+	long const wrong = words_unlike(&target, WIDE, HIGH, drawn, 0xffffffc8, 0xffffff07);
+	printf("note %ld pixels unlike\n", wrong);
+	TEST_CHECK("larger", "blue goes to the target's own pixels where the depth buffer over them is larger", wrong == 0);
+}
+
+/* a draw into the stencil bytes of the picture's depth buffer with texture T, its coordinates from FROM to TO, and
+   whether they have this byte then within the rectangle and 7 round it */
+static bool coverage_is(D3DTexture *t, float from, float to, DWORD byte)
+{
+	static pixel_rectangle const drawn = { 100, 120, 116, 136 };
+	D3DSurface target;
+	clear_all(0xff000000);
+	D3DDevice_Clear(0, NULL, 3, 0, 1.0f, 7);
+	surface_at(&target, depth->Data, COLOR_SURFACE, WIDTH, HEIGHT);
+	D3DDevice_SetRenderTarget(&target, depth);
+	set_viewport(0, 0, WIDTH, HEIGHT);
+	show_register(&g_program, 1, 8);
+	D3DDevice_SetTexture(0, t);
+	coverage_states();
+	sheet_over(drawn, 0xffffffff, from, to);
+	D3DDevice_SetTexture(0, NULL);
+	D3DDevice_SetRenderTarget(back, depth);
+	return words_unlike(depth, WIDTH, HEIGHT, drawn, 0xffffff00 | byte, 0xffffff07) == 0;
+}
+
+/* A texture of pairs in rows, which the card holds as floats, read beside its edge */
+static void border_part(void)
+{
+	D3DTexture *t = D3DDevice_CreateTexture2(8, 8, 1, 1, 0, (D3DFORMAT)0x17, D3DRTYPE_TEXTURE);
+	D3DLOCKED_RECT r;
+	D3DTexture_LockRect(t, 0, &r, NULL, 0);
+	memset(r.pBits, 0, r.Pitch * 8);
+	D3DTexture_UnlockRect(t, 0);
+	stage_states(D3DTEXF_POINT, D3DTADDRESS_BORDER);
+	D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0xff2060a0);
+	bool const same = coverage_is(t, -40, -20, 0xa0);
+	TEST_CHECK("border", "a texture read beside its edge gives the stencil bytes its border's blue", same);
+}
+
+static void counted_part(void)
+{
+	enum { LEVELS = 6 };
+	D3DTexture *t = D3DDevice_CreateTexture2(32, 32, 1, LEVELS, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+	for (int level = 0; level < LEVELS; level++)
+	{
+		D3DLOCKED_RECT r;
+		D3DTexture_LockRect(t, level, &r, NULL, 0);
+		memset(r.pBits, 0x33, (32 >> level) * (32 >> level) * 4);
+		D3DTexture_UnlockRect(t, level);
+	}
+	stage_states(D3DTEXF_POINT, D3DTADDRESS_CLAMP);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
+	unsigned long const before = port_pixel_past_level0_count();
+	bool const drawn = coverage_is(t, 0, 1, 0x33);
+	unsigned long const more = port_pixel_past_level0_count() - before;
+	printf("note %lu triangles counted past level 0\n", more);
+	TEST_CHECK("counted", "a texture half as large on the screen covers its square", drawn);
+	TEST_CHECK("counted", "and its two triangles are counted once each", more == 2);
+}
+
+/* the settings that a part needs, before the device is there */
+static void set_for(char const *part)
+{
+	if (!strcmp(part, "border"))
+		setenv("HALO2_PORT_VULKAN_LIGHT", "1", 1);
+	if (!strcmp(part, "counted"))
+	{
+		setenv("HALO2_PORT_GRAPHICS_CHECK", "1", 1);
+		setenv("HALO2_PORT_RASTER_COUNTS", "1", 1);
+	}
+}
+
 int main(int count, char **words)
 {
 	char const *part = count > 1 ? words[1] : "";
@@ -1176,8 +1307,12 @@ int main(int count, char **words)
 		{ "nowhere", nowhere_part },
 		{ "busy", busy_part },
 		{ "tint", tint_part },
-		{ "strips", strips_part }
+		{ "strips", strips_part },
+		{ "larger", larger_part },
+		{ "border", border_part },
+		{ "counted", counted_part }
 	};
+	set_for(part);
 	/* (before the device: the queue takes no new starting number once its threads start) */
 	if (!strcmp(part, "wrap") || !strcmp(part, "half"))
 		port_raster_number_from((part[0] == 'w' ? 0ul : 0x80000000ul) - 400);

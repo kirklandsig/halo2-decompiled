@@ -64,11 +64,43 @@ const struct port_net_card *port_net_card_of(const struct port_net_card_list *li
 	return NULL;
 }
 
+/* port_net_hardware_sum's; 0: not known yet. Written once, before the game takes the first list with a card in it */
+static unsigned long long port_net_hardware;
+
+/* the sum of a hash of each card's hardware address, so that their order does
+   not count, or a random number where the host tells of none; never 0 */
+static unsigned long long port_net_sum_hardware(void)
+{
+	unsigned long long sum = 0;
+	unsigned char addresses[PORT_NET_CARDS_MAX * 6];
+	const int count = port_net_host_hardware(addresses, PORT_NET_CARDS_MAX);
+	int i, k;
+	for (i = 0; i < count; i++)
+	{
+		unsigned long long hash = 0xcbf29ce484222325ull;
+		for (k = 0; k < 6; k++)
+			hash = (hash ^ addresses[i * 6 + k]) * 0x100000001b3ull;
+		sum += hash;
+	}
+	if (!sum && port_net_random(&sum, sizeof(sum)))
+		sum = (unsigned long long)port_net_host_process() << 32 | port_net_milliseconds();
+	return sum ? sum : 1;
+}
+
 void port_net_ask_for_cards(struct port_net_card_list *list)
 {
 	list->count = port_net_host_cards(list->cards, PORT_NET_CARDS_MAX);
 	if (list->count <= 0 || port_net_host_way_out(list->way_out))
 		memset(list->way_out, 0, 4);
+	/* (the same system answers this, and can take as long) */
+	if (list->count > 0 && !port_net_hardware)
+		port_net_hardware = port_net_sum_hardware();
+}
+
+/* the sum that came with the first list with a card in it */
+unsigned long long port_net_hardware_sum(void)
+{
+	return port_net_hardware;
 }
 
 /* ---- the thread that asks ---- */

@@ -69,8 +69,12 @@ The exit status says whether a finding is new. The test's own answer counts with
 checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that
 a test may look for. Three kinds are left out: `float` and `bool`, for which `port/compat/msvc_runtime.c` has functions
 of its own, and the `promises`. The test of `graphics/` runs out of addresses with the address checker; with the other
-it takes 24 minutes and has no finding. A test's parts for Windows do not link and count as failed, and
-`port/compat/two_forms_test.py` has a finding on purpose, in the form without the port's part.
+it takes 24 minutes and has no finding. A test's parts for Windows do not link and count as failed.
+
+`port/compat/two_forms_test.py` and the three tests of limits beside it (`network_limits_test.py`,
+`file_limits_test.py`, `level_limits_test.py`) have findings on purpose, in the forms without the port's part. The logs
+in `build/checks/NAME/` name the program of each report. For the tests of limits its name ends in `00` for such a form
+and in `10` for the port's.
 
 ## Tests
 
@@ -103,14 +107,16 @@ fields that `host/states.cpp` reads must all be in the game's source.
   table), and the heap a packed state is unpacked with. A read past a global of the game's is not found either.
 - A heap's block that the heap moved to close its gaps, or that a pass over the whole state went through, is open to
   the end of its last 16 bytes.
-- The voices' two heaps were made in no run, so their marks, the menus' under other names, are untried in play.
+- The voices' two heaps had a block in no run, so their marks, the menus' under other names, are untried in play: the
+  port's voice engine has memory of its own (`port/online/voice_engine.cpp`), and the menus' one needs the online
+  service.
 - The values at odd addresses are counted and sorted and nothing is changed for them.
 - The address checker ends the program at a run's 26th place: list or mend what it found, and run again.
 - The Windows program under the address checker. Under the other it has played the campaign for two and for four and the
   games of four, by the tick, and 15 menu paths, and nothing was found that Linux had not found.
 - The menus draw 5 to 8 frames a second in a run: a script for these runs makes each move a tap.
 - Never played: the parts of the levels between the stretches in [the list of what was played](docs/played.md), but for
-  the places a test's hand put the unit; `port/menus`' paths of two and three copies, most that start a game, and half of
-  the variants' options.
+  the places a test's hand put the unit; most of `port/menus`' paths of one copy that start a game, some of those of two
+  and three copies, and half of the variants' options.
 - On a loaded machine one check of the online part's test, that a client has the players where the host has them, fails
   in some checked runs and passes in the next. The checkers found nothing in either.

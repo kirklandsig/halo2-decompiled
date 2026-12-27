@@ -388,10 +388,21 @@ static volatile unsigned char port_no_code[16] = {0xc3, 0xc3, 0xc3, 0xc3};
 
 /* ---- a crash deep in calls with large frames ---- */
 
+static void *volatile port_deep_frame;
+
+/* a call to a library that uses the register of the frame pointer for something else, as a graphics driver does: FILL is
+   the C library's memset, which writes to an address nobody has */
+__attribute__((noinline)) static void port_call_driver(void *(__cdecl *fill)(void *, int, unsigned int))
+{
+	port_deep_frame = __builtin_frame_address(0);
+	__asm__ volatile("pushl $64\n\tpushl $1\n\tpushl $16\n\tmovl $16, %%ebp\n\tcall *%0" : : "a"(fill) : "memory");
+}
+
 /* each level keeps 20 KB of zeroed variables below its caller's return
    address, and uses its callee's result (no tail call). Asking for the frame's
-   address gives it a frame pointer, as every function of the game has */
-static void *volatile port_deep_frame;
+   address gives it a frame pointer, as every function of the game has. The
+   last one crashes, or in a library where it is given one's function */
+static void *(__cdecl *port_deep_fill)(void *, int, unsigned int);
 __attribute__((noinline)) static int port_deep(int level)
 {
 	volatile char room[20000];
@@ -399,6 +410,8 @@ __attribute__((noinline)) static int port_deep(int level)
 	memset((void *)room, 0, sizeof(room));
 	if (level == 0)
 	{
+		if (port_deep_fill)
+			port_call_driver(port_deep_fill);
 		*(volatile int *)16 = 1;
 		return room[0];
 	}
@@ -559,17 +572,21 @@ static int mode_timed_crash(void)
 	return 1;
 }
 
-/* in the C library DLL's own memset, not one of the compiler's */
-static int mode_crash_library(void)
+/* the C library DLL's own memset, not one of the compiler's */
+static void *(__cdecl *port_library_memset(void))(void *, int, unsigned int)
 {
 	char name[40] = "";
 	const char *library = getenv("HALO2_PORT_TEST_LIBRARY");
-	void *(__cdecl *volatile fill)(void *, int, unsigned int);
 	int i;
 	for (i = 0; library && library[i] && i < 30; i++)
 		name[i] = library[i];
 	memcpy(name + i, ".dll", 5);
-	fill = (void *(__cdecl *)(void *, int, unsigned int))GetProcAddress(LoadLibraryA(name), "memset");
+	return (void *(__cdecl *)(void *, int, unsigned int))GetProcAddress(LoadLibraryA(name), "memset");
+}
+
+static int mode_crash_library(void)
+{
+	void *(__cdecl *volatile fill)(void *, int, unsigned int) = port_library_memset();
 	_flushall();
 	fill((void *)16, 1, 64);
 	return 1;
@@ -599,6 +616,13 @@ static int mode_crash_deep(void)
 	_flushall();
 	/* the result used here, so this call is no tail call */
 	return port_deep(3) + 1;
+}
+
+static int mode_crash_driver(void)
+{
+	port_deep_fill = port_library_memset();
+	printf("called in 0x%08lx\n", (unsigned long)port_call_driver);
+	return mode_crash_deep();
 }
 
 static int mode_overflow(void)
@@ -996,6 +1020,7 @@ static const struct { const char *name; int (*run)(void); } port_modes[] = {
 	{"crash-timed", mode_crash_locked},
 	{"timed-crash", mode_timed_crash},
 	{"crash-library", mode_crash_library},
+	{"crash-driver", mode_crash_driver},
 	{"crash-divide", mode_crash_divide},
 	{"crash-data", mode_crash_data},
 	{"crash-deep", mode_crash_deep},

@@ -514,6 +514,8 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	}
 	if (key->blend)
 		port_shader_blend(f, out);
+	if (key->stencils)
+		out[0] = out[2];
 	/* Round colours halfway between two bytes towards the lower byte, as the software rasteriser does. */
 	{
 		uint32_t vector = port_new_id(s), nudge = port_const_f(s, PORT_RASTER_NUDGE);

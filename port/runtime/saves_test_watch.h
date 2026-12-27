@@ -11,6 +11,7 @@ static bool g_end_in_the_save;            /* it ends in the first write into the
 static int g_renames, g_flushes, g_writes_not_flushed, g_renamed_not_flushed;
 static int g_refuse_name, g_refuse_whole; /* refusals left for the final name and .port-whole, or -1 for all */
 static bool g_refused, g_refuse_open;     /* a rename has been refused, and whether to block writes to the old file */
+static bool g_hold_profile;               /* another program holds each profile against every open */
 static double g_scanned_until;            /* block read-only opens and renames of .port-new files until this time */
 static bool g_fail_flush, g_server;       /* report a disk error or an unsupported flush, respectively */
 static long g_room;                       /* bytes the disk still has for second files, -1 for enough */
@@ -41,7 +42,7 @@ static void unwatch()
 	g_last_call = 0;
 	g_end_in_the_save = false;
 	g_refuse_name = g_refuse_whole = 0;
-	g_refused = g_refuse_open = g_fail_flush = g_empty_write = g_server = g_filled = false;
+	g_refused = g_refuse_open = g_hold_profile = g_fail_flush = g_empty_write = g_server = g_filled = false;
 	g_room = -1;
 	g_fill_at = g_fail_write = 0;
 	g_filled_room = 0;
@@ -327,7 +328,7 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 {
 	const bool save = in_save(path), second = save && strstr(path, ".port-new") != NULL;
 	int file;
-	if ((flags & 3) == HOST_READ_ONLY && is_scanned(path))
+	if (((flags & 3) == HOST_READ_ONLY && is_scanned(path)) || (g_hold_profile && ends_so(path, "/profile")))
 	{
 		host_error(HOST_REFUSED);
 		return -1;

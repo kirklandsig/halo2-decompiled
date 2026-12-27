@@ -12,6 +12,7 @@ from driver import levels, state, watches  # noqa: E402
 from driver.aim import Aim  # noqa: E402
 from driver.beside import Beside, split_words  # noqa: E402
 from driver.boarding import Boarding  # noqa: E402
+from driver.both_hands import BothHands  # noqa: E402
 from driver.conditions import Conditions  # noqa: E402
 from driver.driving import Driving  # noqa: E402
 from driver.enemies import Enemies  # noqa: E402
@@ -37,6 +38,7 @@ from driver.set_backs import SetBacks  # noqa: E402
 from driver.shared_campaign import SharedCampaign  # noqa: E402
 from driver.shooting import Shooting  # noqa: E402
 from driver.steps import Steps  # noqa: E402
+from driver.swarms import Swarms  # noqa: E402
 from driver.view import View  # noqa: E402
 from driver.walk import Walk  # noqa: E402
 from driver.watches import VOLUMES, WATCHES, rounds, triple  # noqa: E402, F401 (WATCHES: run.py asks link.py for them)
@@ -52,9 +54,9 @@ from driver.levels.level7_top import Top  # noqa: E402
 
 
 class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
-             Walk, Search, View, Enemies, Fight, Steps, Aim, Shooting, Weapons, Retreat, Runs, Objects, Boarding,
-             Driving, Flying, SharedCampaign, Level2, Level3, Level4, Level5, Platform, Level6, Level7, Top, LaterPlay,
-             Conditions, LaterSteps, PlannedWalk, LaterRides):
+             Walk, Search, View, Enemies, Swarms, Fight, Steps, Aim, Shooting, Weapons, BothHands, Retreat, Runs,
+             Objects, Boarding, Driving, Flying, SharedCampaign, Level2, Level3, Level4, Level5, Platform, Level6,
+             Level7, Top, LaterPlay, Conditions, LaterSteps, PlannedWalk, LaterRides):
     """One run's driver. What it knows of the run is in the dict s, whose keys driver/state.py lists, and its options are
     in the dict o (options.py)."""
 
@@ -104,7 +106,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         if self.s.get("trigger") and "+0 drop" in lines and not any("right-trigger" in l for l in lines):
             # (the drop takes the release of a held trigger with it)
             i = lines.index("+0 drop") + 1
-            lines, self.s["trigger"] = list(lines[:i]) + ["+0 up right-trigger"] + list(lines[i:]), False
+            lines = list(lines[:i]) + ["+0 " + line for _, line in self.let_go()] + list(lines[i:])
         last = self.send_lines(self.from_now(lines) if self.pid is not None else lines)
         self.sent += len(lines)
         return last if isinstance(last, int) else None

@@ -48,7 +48,8 @@ campaign goes on.
 
 | Case | What is done | What must come of it |
 | --- | --- | --- |
-| `folder-closed` | the saves' folder and its files made read-only | the player is told; the save from before is whole and the campaign goes on with it; then saving works again |
+| `folder-closed` | the saves' folder made read-only for the program alone, as a disk the system closed after an error | the player is told; the save from before is whole and the campaign goes on with it; then saving works again |
+| `folder-marked` | the folder and its files marked against writing, as those that came back from a backup | the runtime takes the marks off: the save and the setting are written, and the campaign goes on with the new save |
 | `folder-no-new` | the folder alone: no new file, but those there can be written | the save gets its place all the same, in the file that is there, and the campaign goes on with it |
 | `folder-full` | a small disk that is filled | the save from before is not lost; where a write failed, the player is told |
 | `killed-saving` | the program gone at once as a level's save is written, as the list of tasks ends it: 0, 5 and 40 ms after the save's new file is there, in three starts | each next start goes on with the save from before or with the new one, whole, and no file of the saves is gone; the last start, left as usual, clears away what the ended ones left |
@@ -75,6 +76,8 @@ what can still be lost if the program ends during that write.
   `host/stand_in_pads.c`, loaded before the C library, answers for them as a gamepad's driver does. The Windows program
   gets another gamepad library than the system's (`HALO2_PORT_GAMEPAD_LIBRARY`): `host/stand_in_pads_windows.c`, which
   reads the gamepads' states from a file.
+- The small disk of `folder-full` and the read-only folder of `folder-closed` are mounts that the program alone sees
+  (`unshare`, `nsenter`). They need a system that lets a user make such mounts.
 - A press stays down until the game has read it, or for five seconds past its time. The game reads a gamepad once a frame
   and can miss a shorter press on a busy machine.
 - `host/stand_in_card.c` is the sound test's stand-in for the sound server's library, or for Windows's wave

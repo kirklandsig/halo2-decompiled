@@ -67,7 +67,31 @@ a uniform slot of 1,024 bytes.
 `0` selects the exact shaders. The lighter way lets the card interpolate colours
 and coordinates, blend pixels and usually filter textures. Both ways use the same
 code for the game's colour program. The card's rounding can change the picture
-([what the tests allow](tests.md)).
+([what the tests allow](tests.md)). A draw into the depth buffer's stencil bytes
+([why there is one](vulkan.md#targets-that-share-memory)) filters its targets by hand as
+the exact way does, so the fog behind a camouflaged figure keeps its edge.
+
+A value halfway between two steps of a color goes down, as in the exact way: the shader
+takes a small part of a step away from its result (`PORT_RASTER_NUDGE`).
+
+A phone's chip may work out colors in half precision (16-bit floats), all of them or
+some. That is off by up to a sixteenth of a step, 64 times what is taken away. Most
+programs can bear it. Two kinds are worked out in full (`graphics_shader_light.c`):
+
+- **A program that takes the mean of two numbers** (`port_light_averages`). The game's
+  blurs do, and they go over the same picture again and again. A mean often lies halfway
+  between two steps. In half precision about every second one would go up, and the glow
+  would grow brighter with each pass.
+- **A program that chooses between two results by comparing its numbers**
+  (`port_light_chooses`). The game's fog ramps compare a byte of the depth with the byte
+  where the fog starts, and where the two are equal the last bit decides. With one of them
+  rounded to half precision, a thin bright line would stand at the fog's start, always at
+  the same distance from the eye.
+
+A single value halfway between two steps may go either way in the other programs. Nothing
+adds up there. A PC's driver works out every program in full, so its pictures cannot show
+such a fault. `host/half_test.c` reads the shaders' marks, and the stand-in for the loader
+plays a chip that rounds what is marked ([`WATCH_HALF`](../host/README.md#its-settings)).
 
 When the shader writes the depth, the card must wait for it to finish before
 testing the pixel. For depth on w, the lighter way can store the reciprocal in

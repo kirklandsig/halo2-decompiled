@@ -313,7 +313,7 @@ static unsigned long names_left(const char *folder, int depth)
 		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
 			continue;
 		if (strcmp(entry->d_name, "port~saves.room") == 0)
-			continue; /* room kept for one more save (saves.c) when the disk allows */
+			continue; /* room kept for one more save (save_full_disk.c) when the disk allows */
 		if (strncmp(entry->d_name, "port~", 5) == 0)
 			count++;
 		else if (snprintf(path, sizeof(path), "%s\\%s", folder, entry->d_name) < (int)sizeof(path) && is_folder(path))

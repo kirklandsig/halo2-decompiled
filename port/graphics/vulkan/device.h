@@ -280,11 +280,12 @@ static int port_vk_submits_make(void)
 }
 
 /* Creates a render pass with each color or depth attachment absent, loaded or cleared at the start (state.h).
+   format is the color image's.
    Attachments the shader reads use the general layout during the subpass. External dependencies make the pass
    wait for earlier writes and layout changes and make its writes visible to later accesses.
    The incoming dependency covers the stages where port_vk_layout ends its barriers. Without it, the pass's
    own layout transition can race an earlier draw or barrier, leaving a tile missing or testing stale depth. */
-static int port_vk_pass_make(int colour, int depth)
+static int port_vk_pass_make(uint32_t format, int colour, int depth, VkRenderPass *pass)
 {
 	VkFlags const stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
 		VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
@@ -301,7 +302,7 @@ static int port_vk_pass_make(int colour, int depth)
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
 	if (colour)
 	{
-		parts[count].format = VK_FORMAT_B8G8R8A8_UNORM;
+		parts[count].format = format;
 		parts[count].loadOp = colour == PORT_VK_CLEARED ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
 		parts[count].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 		parts[count].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -358,9 +359,9 @@ static int port_vk_pass_make(int colour, int depth)
 	info.pSubpasses = &subpass;
 	info.dependencyCount = 2;
 	info.pDependencies = order;
-	if (vkCreateRenderPass(port_vk_device, &info, NULL, &port_vk_passes[colour][depth]) == VK_SUCCESS)
+	if (vkCreateRenderPass(port_vk_device, &info, NULL, pass) == VK_SUCCESS)
 		return 1;
-	port_vk_passes[colour][depth] = VK_NULL_HANDLE;
+	*pass = VK_NULL_HANDLE;
 	return 0;
 }
 
@@ -371,9 +372,10 @@ static int port_vk_passes_make(void)
 	int colour, depth;
 	for (colour = PORT_VK_ABSENT; colour < PORT_VK_STARTS; colour++)
 		for (depth = PORT_VK_ABSENT; depth < (port_vk_depth_format ? PORT_VK_STARTS : PORT_VK_KEPT); depth++)
-			if ((colour || depth) && !port_vk_pass_make(colour, depth))
+			if ((colour || depth) &&
+				!port_vk_pass_make(VK_FORMAT_B8G8R8A8_UNORM, colour, depth, &port_vk_passes[colour][depth]))
 				return 0;
-	return 1;
+	return !port_vk_depth_format || port_vk_pass_make(VK_FORMAT_R8_UNORM, PORT_VK_KEPT, PORT_VK_KEPT, &port_vk_stencil_pass);
 }
 
 /* The backend's start on one card: the loader, an instance, the card, the device on it

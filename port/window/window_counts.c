@@ -282,23 +282,27 @@ static double port_window_each(double now, double last, unsigned long count, dou
 	return count ? (now - last) * parts / count : 0.0;
 }
 
+/* The line of the frames and of the window's own time. PORT: the gamepad port that the keyboard and mouse stand for, from
+   0, or -1 where they have none. */
 static void port_window_line_frames(double since, int port)
 {
 	const struct port_window_sums *now = &port_window_counted.now, *last = &port_window_counted.last;
 	const unsigned long frames = now->frames - last->frames, reads = now->reads - last->reads;
 	double part[PORT_WINDOW_PARTS];
-	char waiting[120] = "";
+	char waiting[120] = "", read[60] = "no gamepad port to read";
 	int i;
 	for (i = 0; i < PORT_WINDOW_PARTS; i++)
 		part[i] = port_window_each(now->show_part[i], last->show_part[i], frames, 1e3);
+	if (port >= 0)
+		snprintf(read, sizeof(read), "%lu reads of port %d", now->reads, port + 1);
 	if (port_window_refresh_wanted())
 		snprintf(waiting, sizeof(waiting), "; of the showing, the hand-over that waits for the display's refresh "
 			"%.3f ms a frame", port_window_each(now->wait_time, last->wait_time, frames, 1e3));
-	fprintf(stderr, "port window: %lu frames shown (%.2f a second over the last %lu), %lu events, %lu reads of "
-		"port %d; the window's own time: "
+	fprintf(stderr, "port window: %lu frames shown (%.2f a second over the last %lu), %lu events, %s; "
+		"the window's own time: "
 		"showing %.3f ms a frame (the frame's copy %.3f, drawing %.3f, hand-over %.3f), events %.3f ms a frame, "
 		"before reads %.1f us a read (%lu reads), longest frame %.3f ms; %.3f s in all%s\n",
-		now->frames, since > 0 ? frames / since : 0.0, frames, now->events, now->reads, port,
+		now->frames, since > 0 ? frames / since : 0.0, frames, now->events, read,
 		port_window_each(now->show_time, last->show_time, frames, 1e3), part[PORT_WINDOW_PART_COPY],
 		part[PORT_WINDOW_PART_DRAW], part[PORT_WINDOW_PART_HANDOVER],
 		port_window_each(now->events_time, last->events_time, frames, 1e3),

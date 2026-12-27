@@ -50,17 +50,17 @@ static int port_vk_mode_reads(DWORD mode)
 }
 
 /* the pipeline's states of a draw, but for its shader. pass: 0 the colour
-   image's, 1 with the depth buffer, 2 the depth buffer's alone; write: the
-   colour channels written; over_w: the depth buffer holds one over the word
-   (the lighter way), so the nearer is the larger there, and each compare of less
-   becomes one of greater */
+   image's, 1 with the depth buffer, 2 the depth buffer's alone, 3 the depth
+   buffer's stencil bytes with it; write: the colour channels written; over_w:
+   the depth buffer holds one over the word (the lighter way), so the nearer is
+   the larger there, and each compare of less becomes one of greater */
 static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, VkFlags write, int over_w,
 	struct port_vulkan_pipeline_key *key)
 {
 	static uint32_t const reversed_compare[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
 	memset(key, 0, sizeof(*key));
 	key->pass = pass;
-	key->write = write;
+	key->write = pass == 3 ? 1 : write;  /* (the bytes are the only channel, the first) */
 	/* the blend as the pipeline's state, where the shader does not do it
 	   itself (port_vk_blend_reads) */
 	if (pixel->blend && !port_vk_blend_reads)

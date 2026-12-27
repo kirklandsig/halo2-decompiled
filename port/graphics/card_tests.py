@@ -69,11 +69,14 @@ MADE_DEVICE = "watch"                        # prefix of every simulated card's 
 # Simulate division by reciprocal and keep exact shading on for the picture comparisons.
 MADE_CARD = {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_LIGHT": "0"}
 
-# LIGHT_RUNS requests lighter shading on the software driver and three simulated phones.
+# LIGHT_RUNS requests lighter shading on the software driver and three simulated phones. HALF_RUNS draws HALF_TEST on two
+# chips that keep in 16-bit floats what a shader marks for half precision: all of it, and the texture reads alone.
 # pixel_test.h gives the allowed differences. LIGHT_CHOICES checks which devices use it by default.
 LIGHT_TESTS = ("pixel_test.cpp", "draw_test.cpp", "twosided_test.cpp", "frame_test.cpp")
 LIGHT_RUNS = {"asked": {}, "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"},
               "mali": {"WATCH_CARD": "mali"}}
+HALF_TEST = "pixel_test.cpp"
+HALF_RUNS = {"half": {"WATCH_HALF": "1"}, "half texels": {"WATCH_HALF": "texels"}}
 SMALL_CHIP = {"WATCH_CARD": "adreno", "WATCH_LANES": "8"}
 LIGHT_CHOICES = (("a phone's small chip, no 64-bit integers and 8 pixels at once", SMALL_CHIP, True),
                  ("the same with the setting at 0", dict(SMALL_CHIP, HALO2_PORT_VULKAN_LIGHT="0"), False),
@@ -151,11 +154,15 @@ RULES = (
      ("both_parts", {}, "a copy of both parts of a depth and stencil image at once"),
      ("part_of_levels", {}, "a barrier of a part of an image"),
      ("access_of_no_stage", {}, "a barrier's source names an access its stages never make"),
+     ("stage_of_no_queue", {"WATCH_FAMILIES": "draws"},
+      "a barrier's source names the compute shaders' stage on a queue that runs none"),
+     ("stage_of_no_queue", {"WATCH_FAMILIES": "both"}, None),
      ("layout_not_made_for", {}, "a barrier to layout 5 of an image that was not made for it"),
      ("layout_of_its_own", {}, "a new image in a layout of its own"),
      ("copy_not_made_for", {}, "a copy from a buffer or into an image that was not made for it"),
      ("copy_wrong_layout", {}, "a copy into an image in a layout that is not for it"),
-     ("image_copy_past", {}, "a copy past its image's edge"), ("buffer_copy_below", {}, "a buffer copy past an end"),
+     ("image_copy_past", {}, "a copy past its image's edge"), ("byte_image", {}, None),
+     ("byte_image_past", {}, "a copy past its buffer's end"), ("buffer_copy_below", {}, "a buffer copy past an end"),
      ("format_missing", {"WATCH_CARD": "red"}, "an image of a format this card has not (129)"),
      ("format_missing", {"WATCH_CARD": "red"}, -11),
      ("format_use", {}, "an image for a use its format has not on this card"),
@@ -500,18 +507,20 @@ def run_with_light(exe, test, name, settings, folder, log):
     env = test_settings.fresh()
     env.setdefault("LP_NUM_THREADS", "2")
     env.update(settings, HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_LEVEL_SHAPES="0", HALO2_PORT_GRAPHICS="vulkan",
-               HALO2_PORT_VULKAN_WAIT="120", WATCH_LOG=str(kept),
+               HALO2_PORT_VULKAN_WAIT="120", WATCH_LOG=str(kept), WATCH_JOINS="1",
                HALO2_PORT_VULKAN_DEVICE=MADE_DEVICE if "WATCH_CARD" in settings else SOFTWARE_VULKAN_DEVICE,
                LD_LIBRARY_PATH=str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""))
     result = run_built(exe, log, env, "light-" + name)
     found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
-    return dict(result, faults=sorted(set(line for line in found if line.startswith("REPORT "))),
-                light=LIGHT_NOTE in result["output"])
+    faults = sorted(set(line for line in found if line.startswith("REPORT ")))
+    if "WATCH_HALF" in settings and not any(re.match(r"HALF rounded [1-9]", line) for line in found):
+        faults.append("nothing was rounded to half precision")
+    return dict(result, faults=faults, light=LIGHT_NOTE in result["output"])
 
 
 def run_light_test(objs, log, report):
-    """LIGHT_TESTS in each of LIGHT_RUNS, and who takes the lighter way unasked (LIGHT_CHOICES); returns 0 when the
-    requested runs pass without watch reports and the choices hold. Skip with 0 without Vulkan."""
+    """LIGHT_TESTS in each of LIGHT_RUNS, HALF_TEST in HALF_RUNS, and who takes the lighter way unasked (LIGHT_CHOICES);
+    returns 0 when the requested runs pass without watch reports and the choices hold. Skip with 0 without Vulkan."""
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
     built = {test: build_test(test, objs, log) for test in LIGHT_TESTS}
@@ -520,6 +529,7 @@ def run_light_test(objs, log, report):
         return 1
     runs = [(test, name, dict(settings, HALO2_PORT_VULKAN_LIGHT="1")) for test in LIGHT_TESTS
             for name, settings in LIGHT_RUNS.items()]
+    runs += [(HALF_TEST, name, dict(settings, HALO2_PORT_VULKAN_LIGHT="1")) for name, settings in HALF_RUNS.items()]
     choices = [("twosided_test.cpp", name, settings) for name, settings, _ in LIGHT_CHOICES]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = list(pool.map(lambda job: run_with_light(built[job[0]], *job, folder, log), runs + choices))

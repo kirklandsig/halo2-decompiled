@@ -18,9 +18,11 @@ Linux knows it by its number and socket, then by its number alone, and two pads 
 places. Windows tells only which of four places a pad has. One that went alone comes back into its own; of several, the
 first one back may get the lowest free one. If players have changed places, plug all pads in again in the right order.
 
-**Who is player one.** The game remembers the last profile of each of its ports, and the keyboard and a pad come in
-either order. So whoever first presses start or A at the title gets the game's first place, and the one that was there
-takes the other (`input.c`). A press that ends a film does not count, and a gamepad script has an order of its own.
+**Who is player one.** The game remembers the last profile of each of its ports. The keyboard has the first one, since
+the window opens before the game looks for its pads, and a pad comes behind it. So whoever first presses start or A at
+the title gets the game's first place, and the one that was there takes the other (`input.c`). The keyboard keeps a
+place with nobody at it too: of two gamepads the second is then the game's third. A press that ends a film does not
+count, and a gamepad script has an order of its own.
 
 **A gamepad in two halves.** The kernel shows each half of a pair of Nintendo's Joy-Con as a device of its own. A left
 and a right half play as one gamepad: new ones in the order they come, and two that have played together find each
@@ -52,11 +54,21 @@ answer for its player with the next key. When three pads have the other ports, a
 `HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y. `0` leaves them alone. On Linux a map supplied by the player or
 a launcher takes precedence over this setting.
 
-**What the game gets.** The game sets the stick's dead zone (9000 of 32767, about 27 % of the travel), shapes
-the stick's response and handles aim and recoil. The runtime treats a trigger reading of 30 out of 255 or less
-as zero (`input_presses.h`). Some pads rest a little above zero, which the game can take for a pull when play begins.
+**What the game gets.** The game takes a dead zone off each axis of a stick (9000 of 32767, about 27 % of the
+travel), shapes the stick's response and handles aim and recoil. No other part of the port has a dead zone for sticks.
+The runtime treats a trigger reading of 30 out of 255 or less as zero (`input_presses.h`). Some pads rest a little
+above zero, which the game can take for a pull when play begins.
 
-The table shows how the runtime scales the controls before that trigger cutoff.
+**The sticks' reach.** The game was made for a stick whose axes come to their ends before the stick comes to its edge.
+It stretches a push that is not straight, and the view turns faster once an axis is near its end. A stick that is
+exactly round stays short of that end between straight and diagonal, so the view would turn more slowly there. On every
+system `stick_reach.h` lengthens a real gamepad's push past four fifths of the travel, by a tenth at the edge. Up to
+there, where a player aims, the numbers are the pad's own. The keyboard, the mouse, gamepad scripts and a phone's touch
+controls are left alone. The tenth is the port's own choice, since nobody has measured the console's pad for it. The
+least with which a round stick at its edge is a full push in every direction is 6 hundredths; `gamepad_range_test.cpp`
+tries each degree.
+
+The table shows how the runtime scales the controls before that reach and that trigger cutoff.
 
 | On the pad | The number the game gets, against the console's pad at the same place |
 | --- | --- |

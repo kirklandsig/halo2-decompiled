@@ -76,7 +76,7 @@ static void port_frame_notes_copies(struct port_notes *file, struct port_target 
 	}
 }
 
-/* what stayed on the card: pixels carried, targets read as textures, memory compared, textures kept */
+/* what stayed on the card: pixels carried, targets read as textures */
 static void port_frame_notes_carried(struct port_notes *file)
 {
 	{
@@ -108,6 +108,11 @@ static void port_frame_notes_carried(struct port_notes *file)
 			"at an earlier draw (the map unchanged), reads of depth buffer words made at an earlier draw\t%lu, "
 			"%lu, %lu, %lu\n", raw[0], raw[1], raw[2], raw[3]);
 	}
+}
+
+/* what was held against the memory, looked up or found busy */
+static void port_frame_notes_compared(struct port_notes *file)
+{
 	{
 		unsigned long compared[4] = {0, 0, 0, 0};
 		if (port_vulkan_on())
@@ -141,6 +146,11 @@ static void port_frame_notes_carried(struct port_notes *file)
 			"textures the marks marked, busy tests of the geometry's vertex words (type 0) and of any other kind that "
 			"moved the whole memory's epoch\t%llu, %llu, %llu, %llu\n", busy[0], busy[1], busy[2], busy[3]);
 	}
+}
+
+/* the textures' images, and the room for them */
+static void port_frame_notes_textures(struct port_notes *file)
+{
 	{
 		/* the textures' images of bytes */
 		unsigned long long bytes[4] = {0, 0, 0, 0}, fours[2] = {0, 0};
@@ -634,6 +644,8 @@ void port_frame_notes(struct port_notes *file, struct port_target const *target)
 	file->used = 0;
 	port_frame_notes_copies(file, target);
 	port_frame_notes_carried(file);
+	port_frame_notes_compared(file);
+	port_frame_notes_textures(file);
 	port_frame_notes_stops(file);
 	port_frame_notes_back_kinds(file);
 	port_frame_notes_waits(file);

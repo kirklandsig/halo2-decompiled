@@ -484,6 +484,7 @@ def host_library_names():
                     names.add(parts[-1].split("@")[0])
     return names
 
+
 # the groups of the names; the last has the functions of a game file that did not compile, the C++ names of the platform
 # layer and the libraries, and inline functions no object has a copy of (port/link.py makes units that keep those)
 RUNTIME_GROUP = "port runtime"

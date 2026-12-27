@@ -42,7 +42,7 @@
 693   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
 705   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
 730   press b-button 8        # the score and rounds [0xdd 1/?]: B back to the variant editing
-755   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts 5c-0 61-0 3d-5a 3f-a 3b-0 3c-0 11-5 12-0 0-0 a-708 13-0 9-5}
+755   press b-button 8        # variant editing [0xb2 1/?]: B saves the variant, back to the variant list {variant puts 5c-0 61-0 3d-b4 3f-a 3b-0 3c-0 11-5 12-0 0-0 a-708 13-0 9-5}
 780   press b-button 8        # the game type's variants [0xf ?/?]: B back to the game types
 805   press b-button 8        # game variants, the game types [0x3c 6/7]: B back to the settings
 830   press b-button 8        # settings [0x13 2/2]: B back to the main menu

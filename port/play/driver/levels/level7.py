@@ -135,6 +135,8 @@ WORLD_WAYS = {
            (122.3, 0.3, 38.92)],
     4083: [(119.7, -2.7, 38.5), (120.3, -0.5, 38.5), (122.3, 0.3, 38.92), (124.7, 0.3, 40.0), (126.1, 0.1, 40.0)],
 }
+# (to the corner at the foot of that ramp, along the ways to the two volumes before it: a fight can end back there)
+WORLD_WAYS["lee7"] = WORLD_WAYS[4063][2:] + WORLD_WAYS[4068][1:9] + [RAMP_LEE]
 WAYS = dict((goal, lowered(way)) for goal, way in WORLD_WAYS.items())
 # other ways onto a known way, as the third level's: from the core's lower floor east of the ramp; and to its north door
 # from the floor 5.5 above it, down the ramp and off its inner side at its upper end
@@ -221,6 +223,9 @@ class Level7:
         if now != goal and isinstance(now, int):
             return True                     # (a volume again: the next sample walks there)
         goal = now
+        if goal == 4053 and self.s.get("seat"):
+            self.passed(seconds, tick, pos, "the scene behind the volume has put the unit into the flying vehicle")
+            return True
         if goal == 4067:
             return self.behind_ramp(seconds, tick, pos, fw)
         if goal in (4050, 4051):
@@ -409,16 +414,17 @@ class Level7:
             self.in_scene(seconds, tick, pos, fw)
 
     def behind_ramp(self, seconds, tick, pos, fw):
-        """Returns True while the unit waits behind the ramp's corner, where the game makes a checkpoint.
-        Two squads go up the ramp to fight others above. After a short wait the unit can leave early
-        if both squads are gone and its shield has recovered."""
+        """Returns True while the unit waits behind the ramp's corner, where the game makes a checkpoint, or walks back
+        there from where a fight has taken it: the way up begins at that corner. Two squads go up the ramp to fight
+        others above. After a short wait the unit can leave early if both squads are gone and its shield has
+        recovered."""
         s = self.s
         if self.frame(pos)[2] + START[2] >= 28.8:
             return False
         if not 0 <= tick - s.get("lee7", tick + 1) < 3000:
             s["lee7"] = tick
         there, stood = [a for a in s.get("actors") or () if a.squad in RAMP_SQUADS], tick - s["lee7"]
-        if stood >= 1200 or stood >= 120 and not there and self.healed():
+        if flat(self.frame(pos), RAMP_LEE) <= 3.0 and (stood >= 1200 or stood >= 120 and not there and self.healed()):
             return False
         self.stand_in_tower("lee7", RAMP_LEE, seconds, tick, pos, fw, 0.6)
         return True

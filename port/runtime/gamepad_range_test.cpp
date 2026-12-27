@@ -10,13 +10,20 @@
    and right positive, and a trigger's as 0 to 255. A PC's pads have 256, 65536
    or 65535 steps to an axis, y down, and 256 or 1024 to a trigger. A NOTE line
    for each kind says how far the push is from the console's at the worst
-   place. */
+   place.
+
+   The console's axes come to their ends before the stick comes to its edge.
+   The runtime gives today's round sticks that reach (stick_reach.h), so past
+   four fifths of the way a number may be up to a tenth further on. Last, each
+   kind's sticks go round at their edge: a full push in every direction. */
 
 #include "test.h"
 #include "test_root.h"
 #include "host_input.h"
 #include "globals.h"
 #include "input_gamepads.h"
+#include "stick_reach.h"
+#include <math.h>
 
 extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
 extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
@@ -184,12 +191,18 @@ static double absolute(double value)
 	return value < 0 ? -value : value;
 }
 
-/* what the console's game makes of a stick's place, -1 to 1, on one axis
-   with the other at rest: the pad's number, then input_read_gamepads's dead
-   zone, then input_apply_layouts's step to 1 */
-static double console_push(double place)
+/* the console's pad's number at a place, -1 to 1, cut as the device's */
+static long console_number(double place)
 {
-	long number = (long)(place * 32767.5 + 32768.0) - 32768;
+	const long number = (long)(place * 32767.5 + 32768.0) - 32768;
+	return number < -32768 ? -32768 : number > 32767 ? 32767 : number;
+}
+
+/* what the console's game makes of a stick's number on one axis with the
+   other at rest: input_read_gamepads's dead zone, then input_apply_layouts's
+   step to 1 */
+static double console_push(long number)
+{
 	if (number > 9000)
 		number = (number - 9000) * 32767 / 23767;
 	else if (number < -9000)
@@ -200,15 +213,22 @@ static double console_push(double place)
 	return push < -1 ? -1 : push > 1 ? 1 : push;
 }
 
+/* how far VALUE lies outside of the two others, which come in either order */
+static double outside(double value, double one, double other)
+{
+	const double least = one < other ? one : other, most = one < other ? other : one;
+	return value < least ? least - value : value > most ? value - most : 0;
+}
+
 /* one axis from end to end. sign: 1 when the device's highest number is the
    game's positive end; offset: where input_apply_layouts leaves the push, and
    its own sign */
 struct sweep
 {
 	bool came, ends, rest, even;
-	double worst;    /* the push's distance from the console's, the worst place */
-	long number_off; /* the same of the number the game reads, before its dead zone */
-	double first;    /* the nearest place tried that pushes right or up, as a part of the way */
+	double worst;      /* the push's distance from the console's, the worst place */
+	double number_off; /* the same of the number the game reads, before its dead zone */
+	double first;      /* the nearest place tried that pushes right or up, as a part of the way */
 };
 
 static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push_sign)
@@ -217,7 +237,7 @@ static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push
 	const long steps = k->maximum - k->minimum, middle = (k->minimum + k->maximum + 1) / 2;
 	const long by = steps > 4096 ? 7 : 1; /* (every seventh of 65536 is every kind of rounding) */
 	const double step = 2.0 / steps;
-	sweep result = { true, true, true, true, 0.0, 0, 2.0 };
+	sweep result = { true, true, true, true, 0.0, 0.0, 2.0 };
 	XINPUT_STATE state;
 	double last = sign > 0 ? -2.0 : 2.0;
 	for (long value = k->minimum;; value = value + by < k->maximum ? value + by : k->maximum)
@@ -227,10 +247,11 @@ static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push
 		input_apply_layouts();
 		const short number = (&state.Gamepad.sThumbLX)[axis_index];
 		const double place = sign * ((value - k->minimum) * step - 1.0), push = push_sign * pushed(offset);
-		/* the console's pad at this place, its number cut as the device's */
-		const long console = (long)(place * 32767.5 + 32768.0) - 32768;
-		const long off = number > console ? number - console : console - number;
-		const double wrong = absolute(push - console_push(place));
+		/* the console's pad at this place, and with all the reach that the runtime may give there */
+		const long console = console_number(place);
+		const long furthest = console_number(absolute(place) > PORT_STICK_PLAIN ? place * PORT_STICK_REACH : place);
+		const double off = outside(number, console, furthest);
+		const double wrong = outside(push, console_push(console), console_push(furthest));
 		if (off > result.number_off)
 			result.number_off = off;
 		if (wrong > result.worst)
@@ -251,6 +272,58 @@ static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push
 	input_apply_layouts();
 	result.rest = pushed(offset) == 0;
 	return result;
+}
+
+/* sends a stick's place on one axis, -1 to 1 and up or right positive, unless the device is there already */
+static void push_axis(int code, int sign, double place)
+{
+	const double middle = (g_kind->minimum + g_kind->maximum) / 2.0, half = (g_kind->maximum - g_kind->minimum) / 2.0;
+	const double exact = middle + sign * place * half;
+	const long value = (long)(exact < 0 ? exact - 0.5 : exact + 0.5);
+	XINPUT_STATE state;
+	if (value != g_said[code])
+		give(EV_ABS, code, value, &state);
+}
+
+/* how fast the view turns on its quicker axis, 1 at most:
+   player_control_read_gamepad stretches a push once more where both axes are past a tenth */
+static double quicker_turn(double side, double up)
+{
+	const double x = absolute(side), y = absolute(up), longer = x > y ? x : y;
+	const double shorter = x > y ? y : x, slope = shorter > 0.1 ? shorter / longer : 0;
+	const double turn = longer * sqrt(1 + slope * slope);
+	return turn < 1 ? turn : 1;
+}
+
+/* A round stick at its edge, a direction for each degree: the game has to
+   make a full push of every one, as it does of the console's pad's */
+static void check_round_sticks(const kind *k)
+{
+	double least_step = 2, least_turn = 2;
+	int step_at = 0, turn_at = 0;
+	for (int degree = 0; degree < 360; degree++)
+	{
+		const double across = cos(degree * 3.14159265358979 / 180), up = sin(degree * 3.14159265358979 / 180);
+		push_axis(ABS_X, 1, across);
+		push_axis(ABS_Y, -1, up);
+		push_axis(k->right_x, 1, across);
+		push_axis(k->right_y, -1, up);
+		input_update_all();
+		input_apply_layouts();
+		const double front = pushed(STEP_FRONT), left = pushed(STEP_LEFT);
+		const double step = sqrt(front * front + left * left), turn = quicker_turn(pushed(TURN_LEFT), pushed(TURN_UP));
+		if (step < least_step)
+			least_step = step, step_at = degree;
+		if (turn < least_turn)
+			least_turn = turn, turn_at = degree;
+	}
+	TEST_CHECK("input_apply_layouts", "a round stick at its edge walks at full speed in every direction", least_step > 0.999);
+	TEST_CHECK("input_apply_layouts", "and turns the view at full speed in every direction", least_turn > 0.999);
+	printf("NOTE  a round stick at its edge: the least step %.3f at %d degrees, the least turn %.3f at %d\n", least_step, step_at,
+		least_turn, turn_at);
+	const int sticks[4] = { ABS_X, ABS_Y, k->right_x, k->right_y };
+	for (int i = 0; i < 4; i++)
+		push_axis(sticks[i], 1, 0);
 }
 
 /* Returns the trigger value the game should see, with the rest range in input.c counted as zero. */
@@ -296,8 +369,7 @@ static void check_sticks(const kind *k)
 	const sweep turn = sweep_axis(k->right_x, 2, 1, TURN_LEFT, -1), up = sweep_axis(k->right_y, 3, -1, TURN_UP, 1);
 	const sweep *all[4] = { &right, &front, &turn, &up };
 	bool came = true, ends = true, rest = true, even = true, near_console = true, same_number = true;
-	double worst = 0;
-	long number_off = 0;
+	double worst = 0, number_off = 0;
 	/* the game's dead zone leaves 23767 of 32767 for the push, so a step of
 	   the device is that much more of it */
 	const double step = 2.0 / (k->maximum - k->minimum) * 32767 / 23767, one = 2.5 / 32767; /* (one count of the number is one or two of the push) */
@@ -318,11 +390,11 @@ static void check_sticks(const kind *k)
 	TEST_CHECK("input_apply_layouts", "a stick at an end is a full push, all four ways of both sticks", ends);
 	TEST_CHECK("input_apply_layouts", "a stick at rest is none", rest);
 	TEST_CHECK("input_apply_layouts", "a stick pushed further is never a smaller push", even);
-	TEST_CHECK("XInputGetState", "at every place the number is the console's pad's, to one count", same_number);
+	TEST_CHECK("XInputGetState", "at every place the number is the console's pad's, to one count, or near the edge within its reach", same_number);
 	TEST_CHECK("input_apply_layouts", "and so is the push the player moves and turns by", near_console);
 	TEST_CHECK("input_apply_layouts", "both sticks begin to push at the same place, right and up", absolute(right.first - front.first) <= step &&
 		absolute(turn.first - up.first) <= step && absolute(right.first - turn.first) <= step);
-	printf("NOTE  sticks: the number at most %ld off, the push at most %.6f; it begins at %.4f of the way to the right, %.4f up; "
+	printf("NOTE  sticks: the number at most %.0f off, the push at most %.6f; it begins at %.4f of the way to the right, %.4f up; "
 		"one step of the pad is %.4f of it\n", number_off, worst, right.first, front.first, step);
 }
 
@@ -386,6 +458,7 @@ static void check_kind(const kind *k)
 	printf("NOTE %s: %ld steps to an axis, %ld to a trigger\n", k->name, k->maximum - k->minimum + 1, k->trigger ? k->trigger + 1 : 2);
 	plug_in();
 	check_sticks(k);
+	check_round_sticks(k);
 	check_triggers(k);
 	check_black_and_white(k);
 	pull_out();

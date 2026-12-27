@@ -51,10 +51,12 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 	DWORD mask = D3D__RenderState[D3DRS_COLORWRITEENABLE];
 	VkFlags write = ((mask & 0x00010000u) ? 1u : 0) | ((mask & 0x00000100u) ? 2u : 0) | ((mask & 0x00000001u) ? 4u : 0) |
 		((mask & 0x01000000u) ? 8u : 0);
-	int depth_only, stage;
+	int depth_only, stage, stencils;
 	if (!port_pixel_begin_ahead(&pixel))
 		return 0;
 	depth_only = write == 0 && (pixel.depth || pixel.stencil);
+	/* (blue alone is only ever written into the depth buffer) */
+	stencils = port_vk_writes_stencils(&pixel, write);
 	if (depth_only)
 	{
 		port_vk_reduce(&pixel, &reduced);
@@ -63,6 +65,7 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 	memset(&record, 0, sizeof(record));
 	port_vk_key_of(&pixel, !depth_only, &record.shape);
 	record.shape.stipple = pass->stipple != 0;
+	record.shape.stencils = stencils;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		struct port_sampler const *s = &pixel.samplers[stage];
@@ -75,7 +78,7 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 			return 0;                    /* the software path's */
 		if (s->format != PORT_SHADOW_FORMAT)
 			bytes = pass->surfaces & 1u << stage ? 4 : port_vk_texture_divisors(s, divisors);
-		by_hand = port_vk_light && port_vk_light_by_hand(s, (pass->surfaces & 1u << stage) != 0);
+		by_hand = port_vk_light && port_vk_light_by_hand(s, (pass->surfaces & 1u << stage) != 0, stencils);
 		record.shape.fixed[stage] = port_vk_fixed_of(s, mode, record.shape.shadow_functions[stage] != 0, bytes == 4,
 			bytes == PORT_VK_FOURS ? divisors : NULL, by_hand);
 		if (bytes == 4 && (!port_vk_light || (pass->surfaces & 1u << stage)))
@@ -83,7 +86,7 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 	}
 	if (!pass->one_level)
 		port_vk_open_shape(&record.shape);
-	port_vk_states_of(&pixel, depth_only ? 2 : pixel.depth || pixel.stencil, write,
+	port_vk_states_of(&pixel, stencils ? 3 : depth_only ? 2 : pixel.depth || pixel.stencil, write,
 		port_vk_light && port_vk_depth_float && pixel.depth == 2, &record.pipeline);
 	*out = record;
 	return 1;

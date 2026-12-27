@@ -16,6 +16,10 @@ layouts put both programs on one PC. Each program chooses its own ports.
 Some layouts set PORT_ONLINE_BROADCAST to name the other PC. All traffic
 stays on this machine.
 
+Run one of these at a time. Making or removing a network holds up every program
+on the machine that asks for its cards, for seconds if several do it at once,
+and the game drops a session whose host is silent for two.
+
 LAYOUTS describes each network. Four layouts expect the client's search
 to find nothing ("tunnel-unnamed", "no-broadcasts", "firewall-client"
 and "firewall-host"). The rest expect a successful join.
@@ -39,6 +43,7 @@ import re
 import select
 import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -52,6 +57,7 @@ import test_witness                                # noqa: E402  (port/test_witn
 import whole_game                                  # noqa: E402
 
 SECONDS = 100                                     # time to wait for both copies once started
+TUNNEL_SECONDS = 20                               # time to wait for a VPN's interface to run
 # Two whole games answer each other in real time, and the game's own limits are short: a list forgets a game that says
 # nothing for two seconds. A layout whose copies did not meet while the PC held programs up for HELD_UP seconds is made
 # again, RUNS times in all at most
@@ -154,11 +160,26 @@ def make_network(layout):
     return holders
 
 
+def wait_until_running(interface):
+    """Wait until the interface of this network is up and running:
+    the port counts it only then."""
+    limit = time.monotonic() + TUNNEL_SECONDS
+    request = struct.pack("16s24x", interface)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        while True:
+            flags, = struct.unpack("16xH22x", fcntl.ioctl(s, 0x8913, request))      # SIOCGIFFLAGS
+            if flags & 0x41 == 0x41:                                                # IFF_UP and IFF_RUNNING
+                return
+            if time.monotonic() > limit:
+                sys.exit("home network test: the VPN's interface does not come up")
+            time.sleep(0.01)
+
+
 def tunnel(holders):
     """Return the PID of a child that creates a VPN interface in each
     network and forwards packets between them until play() stops it. Both
-    interfaces are there on return: a copy that gets one after its start
-    begins its network anew."""
+    interfaces run on return: a copy that gets one after its start begins
+    its network anew."""
     there, made = os.pipe()
     pid = os.fork()
     if pid:
@@ -175,6 +196,7 @@ def tunnel(holders):
         fcntl.ioctl(end, 0x400454ca, struct.pack("16sH22x", b"vpn0", 0x1001))      # TUNSETIFF: IFF_TUN and IFF_NO_PI
         private_network.sh("ip addr add %s/32 dev vpn0; ip link set vpn0 mtu %d up; ip route add %s/32 dev vpn0" % (
             TUNNEL[name], TUNNEL_MTU, TUNNEL[other]))
+        wait_until_running(b"vpn0")
         ends.append(end)
     os.write(made, b"+")
     os.close(made)

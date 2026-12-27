@@ -57,7 +57,7 @@ header can therefore be called from another included later. Follow the
 | the open card | `state.h` (what all share), `device.h` (features, queues, passes), `memory.h`, `lost_card.h` |
 | commands | `commands.h` (the buffer being recorded, waits), `submissions.h`, `corner_pieces.h`, `queries.h` |
 | targets | `target_images.h`, `clears.h`, `channel_clear.h`, `reads.h`, `window_frames.h`, `check.h` |
-| targets over one memory | `carried_ranges.h`, `shared_memory.h`, `memory_access.h`, `handed_on.h` |
+| targets over one memory | `carried_ranges.h`, `shared_memory.h`, `memory_access.h`, `handed_on.h`; the depth buffer drawn into as a color target: `stencil_bytes.h` |
 | textures | `texture_memory.h`, `texel_formats.h`, `compared_pages.h`, `textures.h`; from targets: `card_words.h`, `target_copies.h`, `pixel_order.h`, `target_textures.h` |
 | shaders and pipelines | `flat_shaders.h`, `shaders.h`, `make_pipeline.h`, `driver_code.h`, `pipelines.h` |
 | made ahead | `shapes_ahead.h`, `level_shapes.h` |
@@ -181,6 +181,14 @@ the real memory only when the game or the software path is about to touch it.
 - The depth buffer read as a colour texture, and a shadow map read through the
   shadow compare, are made on the card by another and kept while the depth
   image does not change.
+- **The depth buffer as a color target.** While something see-through is in view, such as
+  a camouflaged figure, the game saves its drifting fog's coverage in the stencil byte: it
+  draws blue alone into the depth buffer's own memory, with that buffer's depth test. A card
+  cannot use one image as both. So the stencils move to an image of their own with a byte a
+  pixel, and back when a stencil test, a clear of some of them or the memory needs them
+  (`stencil_bytes.h`). The depth buffer read as colors takes them from where they are. Other
+  colors, a draw that writes depths too or tests another depth buffer over that memory, and
+  every such draw while the card has no memory for that image are the software path's.
 - A clear of some channels alone is drawn, since a card's clear writes all.
 - **Memory the game hands on.** The game lends its texture cache's memory to
   render surfaces and takes it back, with a call of its page protection each

@@ -159,6 +159,10 @@ def check_windows_frames(folder, program):
     got = ask(folder, program, crash_line(INSIDE, stack) + frames.replace(place("made_by_pointer", 2), place("made_outer", 5)))
     check("Windows: and below them those that keep none", functions(got[1][-3:]) == [
         "called from made_middle", "called from made_outer", "called from made_leftover"], got)
+    left_over = [place("made_calls_library", 5), place("made_by_pointer", 2)]
+    got = ask(folder, program, crash_line("0x7a57a327", left_over + [place("made_by_pointer", 2), place("made_leftover", 5)]) + frames)
+    check("Windows: nothing further in than the function that called the library", functions(got[1][-3:]) == [
+        "in 0x7a57a327, outside the program", "called from made_by_pointer", "called from made_leftover"], got)
     got = ask(folder, program, crash_line(INSIDE, [OLD]) + crash_line(INSIDE, []) + frames)
     check("Windows: frames of the crash before them alone", sum("made_leftover" in line for line in got[1]) == 1, got)
 
@@ -198,7 +202,8 @@ def check_linux(folder, program):
             ("a call to no code", bad + "a call to 0x00000000, where there is no code, called from " + by_pointer, "in made_by_pointer"),
             ("a full stack", "stack overflow on thread 7 (not the main thread): at %s, address 0xe0000000, stack pointer 0xe0000010"
              % inside, "in made_crashes"),
-            ("the program's own end", "the game crashed: the program stopped itself (signal 6)", "called from made_middle")):
+            ("a library's own end", "the game crashed: it stopped itself (signal 6), called from " + by_pointer, "in made_by_pointer"),
+            ("the program's own end", "the game crashed: it stopped itself (signal 6)", "called from made_middle")):
         got = ask(folder, program, "port runtime: " + line + callers)
         lines = functions(line for line in got[1] if line.startswith(("in ", "called from ")))
         check("Linux: %s" % what, got[0] == 0 and lines[0] == first and

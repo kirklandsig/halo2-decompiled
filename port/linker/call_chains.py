@@ -174,9 +174,13 @@ class ImageCode:
 
     def callers_by_frames(self, words, frames, pc):
         """The callers of the place pc as callers_among gives them, with the return addresses along the frame pointers known. From
-        the first of these on they are the callers. Below it lie those of functions that keep no frame pointer."""
+        the first of these on they are the callers. Below it lie those of functions that keep no frame pointer, but none after
+        a crash in a library that was called from there."""
         if not frames:
             return self.callers_among(words, pc)
+        call = self.call_before(frames[0])
+        if self.function(pc) is None and call and (call[1] is None or self.leads_outside(call[1])):
+            return [(frame, True) for frame in frames]
         below = words[:words.index(frames[0])] if frames[0] in words else words
         inner = itertools.takewhile(lambda caller: caller[0] not in frames, self.callers_among(below + frames, pc))
         return list(inner) + [(frame, True) for frame in frames]

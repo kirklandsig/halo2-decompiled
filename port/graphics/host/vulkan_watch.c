@@ -27,6 +27,7 @@ int no_loader;
 int option_lazy, option_one_lock, option_kinds, option_fill, option_float_depth, option_no_order, option_hollow;
 int option_least;
 int option_no_draw;
+int option_joins;
 unsigned long driver_pipelines;
 double driver_time, driver_longest;
 int family_computes[16], family_open;
@@ -80,6 +81,8 @@ void write_log(void)
 	if (getenv("WATCH_CODE"))
 		fprintf(f, "CODE compiled %lu, found %lu, bytes given %lu, asked for %lu times\n", codes_compiled, codes_found,
 			code_bytes_given, code_requests);
+	if (getenv("WATCH_HALF"))
+		fprintf(f, "HALF rounded %lu results\n", halves_rounded);
 	if (option_no_draw)
 		fprintf(f, "DRIVER made %lu pipelines, %.1f ms each, %.1f the longest\n", driver_pipelines,
 			driver_pipelines ? driver_time / (double)driver_pipelines : 0.0, driver_longest);
@@ -313,6 +316,7 @@ __attribute__((constructor)) static void watch_start(void)
 	option_least = getenv("WATCH_LEAST") != NULL;
 	option_layers = getenv("WATCH_LAYERS") ? (uint32_t)atol(getenv("WATCH_LAYERS")) : 0;
 	option_lanes = getenv("WATCH_LANES") ? (uint32_t)atol(getenv("WATCH_LANES")) : 0;
+	option_joins = getenv("WATCH_JOINS") != NULL;
 	option_no_draw = getenv("WATCH_NODRAW") != NULL;
 	if (option_no_draw)
 	{

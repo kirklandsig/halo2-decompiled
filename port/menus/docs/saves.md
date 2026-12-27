@@ -44,8 +44,9 @@ the final saves and gives status 1 for an incomplete save.
 For `watch`, give the saves folder and the Linux process id of the Windows game under Wine.
 For `many` and `harm`, give the source folder and a new destination. `many` copies the first
 whole save. `harm` damages the save whose folder sorts last by name. The kinds are `cut`,
-`empty`, `zero`, `bit`, `gone` and `unnamed`. A script can use `--saves-harm KIND` with
-`--saves NAME` to play on a damaged copy.
+`empty`, `zero`, `bit`, `gone` and `unnamed`. A seventh, `twin`, damages nothing: it puts a copy
+of that save beside it. A script can use `--saves-harm KIND` with `--saves NAME` to play on such a
+folder.
 
 During a rename or edit the runtime keeps the old save until the new one is whole.
 See [Saved games](../../runtime/docs/saves.md#saved-games) for how it recovers after a stop.
@@ -62,3 +63,4 @@ The checks above cover a program that ends during a write. They do not simulate 
 | the disk fills up during a rename | nothing: the save keeps its old name; asked again, dialog 0x4e (no room) opens instead of the keyboard; an edit is still kept | whole |
 | a file cut in half, emptied, all zeros or with one wrong bit | listed; picking it opens dialog 0x77 (a profile) or 0x79 (a variant), whose first choice deletes it | the others whole |
 | the file gone, the name left | not in the sign-in list | the others whole |
+| two saves of one name, as a copied folder makes them | the second has a number behind its name; each signs in, is changed and deleted by itself | whole |

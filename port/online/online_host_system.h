@@ -180,6 +180,10 @@ struct port_net_card_list
    of a list but its look. */
 const struct port_net_card_list *port_net_newest_cards(void);
 void port_net_ask_for_cards(struct port_net_card_list *list);
+/* the PC's own part of the machine's name, the same for the whole run: made of
+   the hardware addresses of its cards. The first list with a card in it brings
+   it, so that the game does not wait for these either; 0 before that */
+unsigned long long port_net_hardware_sum(void);
 /* the address of the best card, 0 with it (4 bytes, network order), -1 with
    none; and the card that holds an address, or NULL */
 int port_net_best_address(const struct port_net_card_list *list, unsigned char *address);

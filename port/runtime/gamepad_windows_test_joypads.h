@@ -65,7 +65,8 @@ static bool joypad_sticks(HANDLE pad, int id, const int axes[4])
 		for (long raw = 0; raw <= 65535; raw += 257)
 		{
 			/* Raw 0 means left on X and up on Y. The game's Y increases upwards. */
-			const long want = i & 1 ? 32767 - raw : raw - 32768;
+			short want = (short)(i & 1 ? 32767 - raw : raw - 32768), rest = 0;
+			port_stick_reach(&want, &rest);
 			g_joypads[id].axis[axes[i]] = raw;
 			bool good = sample_and_read(pad) && *read[i] == want;
 			for (int k = 0; k < 4; k++)

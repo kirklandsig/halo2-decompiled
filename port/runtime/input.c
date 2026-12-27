@@ -34,6 +34,7 @@
 #include "runtime.h"
 #include "monotonic.h"
 #include "input_presses.h"
+#include "stick_reach.h"
 
 #ifdef __APPLE__
 /* port/macos/host/gamepad_mac.c: looks at the gamepads, once a frame, with
@@ -58,6 +59,7 @@ struct port_gamepad
 {
 	int connected;
 	int device; /* a real gamepad's (port_gamepad_device) */
+	int touch; /* a phone's touch controls play here (port_gamepad_touch) */
 	XINPUT_STATE state;
 	WORD rumble_left;
 	WORD rumble_right;
@@ -210,6 +212,15 @@ void PORT_HOST_CALL port_gamepad_device(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
+void PORT_HOST_CALL port_gamepad_touch(int port, int touch)
+{
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	port_gamepads[port].touch = touch;
+	pthread_mutex_unlock(&port_input_lock);
+}
+
 /* the presses that are over and that the game has not had: none from now on
    (port_gamepad_film); a button still down stays so. Lock held */
 static void port_input_forget(void)
@@ -302,9 +313,14 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE an
 	port_gamepad_set_state_at(port, 0, buttons, analog, left_x, left_y, right_x, right_y);
 }
 
-/* a gamepad's new state; lock held */
+/* a gamepad's new state, a real one's sticks with the console's reach; lock held */
 static void port_gamepad_change(int port, uint64_t when, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
 {
+	if (port_gamepads[port].device && !port_gamepads[port].touch)
+	{
+		port_stick_reach(&left_x, &left_y);
+		port_stick_reach(&right_x, &right_y);
+	}
 	port_input_change(&port_gamepads[port].presses, port_gamepads[port].device, when ? when : port_monotonic_ns(),
 		&port_gamepads[port].state.Gamepad, buttons, analog, left_x, left_y, right_x, right_y);
 	/* the first word counts the changes (the port's choice; the game does
@@ -556,10 +572,9 @@ static void port_input_register_exit(void)
 /* ---- who is player one ----
 
    The game remembers for each of its ports which profile was played there
-   last, and offers that one first. The keyboard and a gamepad have ports by the
-   order in which they came: a gamepad that was plugged in before the start is
-   first and the keyboard second, and one that is switched on later the other
-   way round. So a player alone would be offered no profile, now and then. On a
+   last, and offers that one first. The window opens before the game looks for its
+   gamepads, so the keyboard has the first port and a gamepad one behind it: a
+   player alone who took up the other of the two would be offered no profile. On a
    console the player chooses the port; here the first press at the title does,
    of start or A, which open it: whoever makes it, the keyboard or a gamepad, is
    the game's first gamepad from then on, and the one that was first takes that

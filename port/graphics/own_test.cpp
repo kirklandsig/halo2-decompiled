@@ -43,7 +43,7 @@ s_loaded_scenario *g_scenario;
 
 static void *g_device;
 static D3DSurface *back, *depth;
-static DWORD g_pixels[WIDTH * HEIGHT];
+static DWORD g_pixels[WIDTH * HEIGHT], g_depth_words[WIDTH * HEIGHT];
 
 /* ---- the passes, as the table sets them ---- */
 
@@ -242,6 +242,22 @@ static void pictures(void)
 	set_viewport(0, 0, WIDTH, HEIGHT);
 }
 
+/* whether a pass saves the fog's coverage: it writes blue alone, and the game draws it into the depth buffer's memory */
+static bool saves_coverage(kept const &k)
+{
+	return k.render[0] == 1;
+}
+
+/* the depth buffer as the color target over its own memory, for such a pass, or the back buffer again */
+static void set_coverage_target(bool on)
+{
+	static D3DSurface covered;
+	memcpy(&covered, depth, sizeof(covered));
+	covered.Format = 0x11229;   /* one level of 32-bit colors in rows */
+	D3DDevice_SetRenderTarget(on ? &covered : back, depth);
+	set_viewport(0, 0, WIDTH, HEIGHT);
+}
+
 /* a rectangle with a pass's states, its stages reading the pictures it wants */
 static void pass_draw(kept const &k, float x, float y)
 {
@@ -277,7 +293,11 @@ static void pass_draw(kept const &k, float x, float y)
 	program.PSFinalCombinerConstant0 = 0x80405060;
 	program.PSFinalCombinerConstant1 = 0x6090c0f0;
 	D3DDevice_SetPixelShaderProgram(&program);
+	if (saves_coverage(k))
+		set_coverage_target(true);
 	rectangle(x, y, 60.0f, 56.0f, sides, colors);
+	if (saves_coverage(k))
+		set_coverage_target(false);
 }
 
 /* Return the number of attempts to make pipelines at draws so far. */
@@ -290,7 +310,8 @@ static unsigned long made_at_draws(void)
 
 /* Draws every pass in a cell of its own and returns the total number of
    attempts to make pipelines at these draws. For each pass it records the cell's
-   checksum in sums and the number of attempts at its draw in made. */
+   checksum in sums (of the depth buffer's words for a pass that saves coverage
+   there) and the number of attempts at its draw in made. */
 static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 {
 	enum { ACROSS = 10, DOWN = 8, CELLS = ACROSS * DOWN };
@@ -303,18 +324,27 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 		for (int i = first; i < last; i++)
 		{
 			unsigned long const before = made_at_draws();
-			pass_draw(passes[i], (float)((i - first) % ACROSS * 64), (float)((i - first) / ACROSS * 60));
+			int const x = (i - first) % ACROSS * 64, y = (i - first) / ACROSS * 60;
+			if (saves_coverage(passes[i]))
+			{
+				/* (each cell starts with stencils of its own, as each has other colors behind it) */
+				set_viewport(x, y, 64, 60);
+				D3DDevice_Clear(0, NULL, 2, 0, 1.0f, (DWORD)(i - first + 1));
+			}
+			pass_draw(passes[i], (float)x, (float)y);
 			made[i] = made_at_draws() - before;
 			at_draws += made[i];
 		}
 		port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
+		port_backend_read_depth_buffer((unsigned char *)g_depth_words, sizeof(g_depth_words));
 		D3DDevice_Swap(0);
 		for (int i = first; i < last; i++)
 		{
+			DWORD const *drawn = saves_coverage(passes[i]) ? g_depth_words : g_pixels;
 			DWORD hash = 2166136261u;
 			for (int y = 0; y < 60; y++)
 				for (int x = 0; x < 64; x++)
-					hash = (hash ^ g_pixels[((i - first) / ACROSS * 60 + y) * WIDTH + (i - first) % ACROSS * 64 + x]) * 16777619u;
+					hash = (hash ^ drawn[((i - first) / ACROSS * 60 + y) * WIDTH + (i - first) % ACROSS * 64 + x]) * 16777619u;
 			sums[i] = hash;
 		}
 	}

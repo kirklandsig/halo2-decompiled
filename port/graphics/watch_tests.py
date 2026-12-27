@@ -97,12 +97,12 @@ WATCH_SOON = (
     ("both", "2 2 1 20", {"WATCH_LOST": "9,12", "WATCH_CARDS": "software,discrete", "WATCH_CARDS_LOST": "software,integrated"},
      ("the graphics card was lost (watch integrated", "another graphics card draws (watch integrated)"), ("(watch software)",)))
 # (name, watch_test.cpp's words, the stand-in's settings) for the program's end while a lost card is asked for, at
-# three moments, and for a card that opens and cannot be used (its render passes refused, after the first one's eight)
+# three moments, and for a card that opens and cannot be used (its render passes refused, after the first one's nine)
 WATCH_ENDS = tuple(("soon-ends-%d" % ms, ["ends", ms], {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete",
                                                         "WATCH_CARDS_LOST": "software", "WATCH_SLOW": "vkCreateInstance:300"})
                    for ms in (60, 400, 900)) + (
     ("soon-unusable", ["unusable", 6000, 8], {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete",
-                                              "WATCH_FAIL": "vkCreateRenderPass:9:100000:-3"}),)
+                                              "WATCH_FAIL": "vkCreateRenderPass:10:100000:-3"}),)
 # the program's end in the frame the driver first compiles a shader of a kind (a kept shader hides it, so none is
 # kept): without the backend's end before the exit-time functions, about three runs of four crash or never end
 WATCH_QUITS = 6
@@ -196,6 +196,8 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              # (it hangs at a submission that a framebuffer or a texture let go is waited for)
              ("goes-framebuffer", "goes 0", ROOM_GOES),
              ("goes-texture", "goes 1", dict(ROOM_GOES, HALO2_PORT_VULKAN_TEXTURE_ROOM="8")),
+             ("coverage", "coverage", ROOM_CARD),
+             ("coverage-light", "coverage", dict(ROOM_CARD, HALO2_PORT_VULKAN_LIGHT="1", WATCH_JOINS="1")),
              ("refused", "refused", {}), ("showing", "showing", {}), ("beside", "beside", {}))
 # the runs that have room for all but WATCH_SHORT of the megabytes another took, and must draw that one's picture
 ROOM_SMALL = (("small", "small-enough"), ("hollow", "hollow-enough"), ("blocks-short", "blocks-enough"),

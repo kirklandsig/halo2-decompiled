@@ -182,6 +182,9 @@ static void device_order(void)
    device that takes six channels and no fewer has them (a surround device);
    otherwise a device that takes up to six channels or more has them when
    it offers a channel map of the six speakers. The rest have the pair.
+   A device that takes a single channel too is no card but the way to a sound
+   server (PipeWire's): it takes any number, with a map for each, and cannot
+   say how many speakers there are.
    A device that gives no answer leaves the question open. */
 enum { alsa_own_channels = 0x20000 };
 struct alsa_shape;
@@ -226,7 +229,7 @@ unsigned sound_alsa_speakers(void)
         unsigned fewest = 0, largest = 0;
         if (shape_new(&shape) >= 0 && shape) {
             if (shape_all(device, shape) >= 0 && least(shape, &fewest) >= 0 && most(shape, &largest) >= 0)
-                answer = fewest == 6 || (largest >= 6 && offers_six(lib, device)) ? 6 : 2;
+                answer = fewest == 6 || (fewest > 1 && largest >= 6 && offers_six(lib, device)) ? 6 : 2;
             shape_free(shape);
         }
         close_device(device);
@@ -266,9 +269,8 @@ int sound_alsa_open(void)
     /* Opened without waiting, so a busy device fails at once, then
        switched to writes that wait for room. */
     int usable = open_stream && set_nonblocking && set_shape && write_frames && recover && drain && close_stream;
-    if (usable &&
-        open_stream(&stream, device ? device : "default", alsa_playback, alsa_no_wait) >= 0 &&
-        stream) {
+    int error = usable ? open_stream(&stream, device ? device : "default", alsa_playback, alsa_no_wait) : 0;
+    if (error >= 0 && stream) {
         int opened = set_nonblocking(stream, 0) >= 0;
         device_channels = sound_output_channels();
         if (opened && !take_shape(device_channels)) {
@@ -286,7 +288,9 @@ int sound_alsa_open(void)
         stream = NULL;
     }
     release();
-    return usable ? 0 : -1;
+    /* ENXIO: the library lacks a part of its own that the device needs, such
+       as the 32-bit way to the desktop's sound server. No wait brings that. */
+    return usable && error != -ENXIO ? 0 : -1;
 }
 
 #endif

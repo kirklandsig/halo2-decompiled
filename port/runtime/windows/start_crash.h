@@ -173,31 +173,32 @@ static char *port_text_whose(char *at, unsigned long address)
    the report of a crash asks the system for as little as it can */
 static int port_report_there;
 
-/* the return addresses along the frame pointers of the thread that crashed, on
-   a line of their own. Every function of the game keeps a frame pointer, so
-   these are its callers and nothing older, however deep the stack. Most of the
-   port's own functions keep none: one that uses the register for something else
-   breaks the way, and without any frame there is no line. FRAME is that thread's
-   frame pointer, STACK_LIMIT and STACK_UPPER as for port_crash_line */
+/* writes the callers of the thread that crashed along its frames
+   (crash_frames.h), however deep the stack, on a line of their own. After a
+   crash in a library the first is the function that called it. Without any
+   caller there is no line. REGISTERS are that thread's, STACK_LIMIT and
+   STACK_UPPER as for port_crash_line */
 #define PORT_REPORT_FRAMES 32
-static void port_crash_frames(unsigned long frame, unsigned long stack_limit, unsigned long stack_upper)
+static void port_crash_frames(const struct port_registers *registers, unsigned long stack_limit,
+	unsigned long stack_upper)
 {
-	unsigned long code_start, code_end;
+	const struct port_program_code *program = port_program();
+	const uint32_t stack = registers->esp, frame = registers->ebp;
 	char text[64 + PORT_REPORT_FRAMES * 11], *at = port_text(text, "port windows: the frames at the crash:");
-	int found = 0;
-	port_code_span(&code_start, &code_end);
-	while (found < PORT_REPORT_FRAMES && !(frame & 3) && frame >= stack_limit && frame <= stack_upper - 8)
+	uint32_t callers[PORT_REPORT_FRAMES];
+	int found = 0, i;
+	port_walked_low = stack_limit;
+	port_walked_high = stack_upper;
+	if (registers->eip < program->start || registers->eip >= program->end)
 	{
-		const unsigned long above = ((const unsigned long *)frame)[0], caller = ((const unsigned long *)frame)[1];
-		if (port_follows_call(caller, code_start, code_end))
-		{
-			*at++ = ' ';
-			at = port_hex(at, caller);
-			found++;
-		}
-		if (above <= frame)
-			break;
-		frame = above;
+		callers[0] = port_library_caller(program, stack, frame);
+		found = callers[0] != 0;
+	}
+	found += port_crash_callers(program, stack, frame, callers + found, PORT_REPORT_FRAMES - found);
+	for (i = 0; i < found; i++)
+	{
+		*at++ = ' ';
+		at = port_hex(at, callers[i]);
 	}
 	at = port_text(at, "\n");
 	*at = 0;
@@ -222,7 +223,7 @@ static void port_crash_in_words(const struct port_crash *crash, unsigned long st
 	size_t i;
 	if (__atomic_exchange_n(&said, 1, __ATOMIC_SEQ_CST) != 0)
 		return;
-	port_crash_frames(crash->registers->ebp, stack_limit, stack_upper);
+	port_crash_frames(crash->registers, stack_limit, stack_upper);
 	for (i = 0; i < sizeof(port_crash_words) / sizeof(port_crash_words[0]); i++)
 		if (port_crash_words[i].code == exception->code)
 			words = port_crash_words[i].words;

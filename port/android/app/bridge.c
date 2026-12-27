@@ -119,12 +119,12 @@ METHOD(void, pad)(CLASS, jint slot, jintArray state)
 		port_pad(slot, NULL);
 		return;
 	}
-	jint words[13];
-	(*env)->GetIntArrayRegion(env, state, 0, 13, words);
+	jint words[14];
+	(*env)->GetIntArrayRegion(env, state, 0, 14, words);
 	if ((*env)->ExceptionCheck(env))
 		return;
 	struct port_pad_state pad = {.buttons = words[0], .left_x = words[9], .left_y = words[10],
-		.right_x = words[11], .right_y = words[12]};
+		.right_x = words[11], .right_y = words[12], .touch = words[13]};
 	for (int i = 0; i < 8; i++)
 		pad.analog[i] = words[i + 1];
 	port_pad(slot, &pad);

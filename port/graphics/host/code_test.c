@@ -74,15 +74,12 @@ static void put(void const *bytes, long size)
 	fclose(file);
 }
 
-static void file_checks(void)
+/* the driver's bytes that the checks below write: SMALL is this card's */
+static unsigned char small[1000], other[1000];
+
+/* no file yet, one that is written, and a newer one in its place */
+static void written_and_read(void)
 {
-	static unsigned char small[1000], other[1000], kept[2000], turned[2000];
-	unsigned char *large;
-	struct port_code_card second;
-	char inside[760];
-	struct stat full;
-	long whole, i, wrong;
-	FILE *file;
 	test_check("no file: nothing, and none is made", reads(&card, NULL, 0) && size_of(path) < 0);
 	bytes_of(small, sizeof(small), &card, 1);
 	bytes_of(other, sizeof(other), &card, 77);
@@ -90,8 +87,15 @@ static void file_checks(void)
 		port_code_write(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) &&
 		reads(&card, small, sizeof(small)) && size_of(beside) < 0);
 	test_check("a new one takes the old one's place", port_code_write(&card, other, 900) && reads(&card, other, 900));
-	whole = size_of(path);
-	file = fopen(path, "rb");
+}
+
+/* a file with a byte changed, cut off or a byte too long: it gives nothing and is deleted */
+static void damaged_file(void)
+{
+	static unsigned char kept[2000], turned[2000];
+	long const whole = size_of(path);
+	long i, wrong;
+	FILE *file = fopen(path, "rb");
 	fread(kept, 1, sizeof(kept), file);
 	fclose(file);
 	for (i = wrong = 0; i < whole; i++)
@@ -110,7 +114,14 @@ static void file_checks(void)
 	test_check("cut off at any length it gives nothing and is gone", !wrong);
 	put(kept, whole + 1);
 	test_check("nor does one with a byte too many", reads(&card, NULL, 0) && size_of(path) < 0);
-	for (i = wrong = 0; i < 4; i++)
+}
+
+/* the code of a card that differs in one of its marks is neither read nor written */
+static void another_card(void)
+{
+	struct port_code_card second;
+	int i, wrong = 0;
+	for (i = 0; i < 4; i++)
 	{
 		second = card;
 		if (i == 0)
@@ -131,7 +142,15 @@ static void file_checks(void)
 		port_code_write(&card, small, 7) || port_code_write(&card, small, 0);
 	test_check("another card's bytes, a head alone and less are not written",
 		!wrong && reads(&card, small, sizeof(small)));
-	large = malloc(PORT_CODE_BYTES + 1);
+}
+
+/* one too large, a full disk, and a place that is taken: the old file stays */
+static void not_written(void)
+{
+	static unsigned char newer[1000];
+	unsigned char *large = malloc(PORT_CODE_BYTES + 1);
+	struct stat full;
+	int wrong;
 	bytes_of(large, PORT_CODE_BYTES + 1, &card, 9);
 	test_check("the most is written, one more is not",
 		!port_code_write(&card, large, PORT_CODE_BYTES + 1) && reads(&card, small, sizeof(small)) &&
@@ -139,22 +158,29 @@ static void file_checks(void)
 	free(large);
 	/* a disk that is full: each write beside the old one fails there */
 	port_code_write(&card, small, sizeof(small));
-	bytes_of(kept, 1000, &card, 11);
+	bytes_of(newer, sizeof(newer), &card, 11);
 	wrong = symlink("/dev/full", beside);
-	test_check("on a full disk the old one stays, and nothing beside it",
-		!wrong && !port_code_write(&card, kept, 1000) && reads(&card, small, sizeof(small)) && lstat(beside, &full) != 0);
+	test_check("on a full disk the old one stays, and nothing beside it", !wrong &&
+		!port_code_write(&card, newer, sizeof(newer)) && reads(&card, small, sizeof(small)) && lstat(beside, &full) != 0);
 	/* the new file's place is taken by a folder */
 	mkdir(beside, 0700);
-	test_check("the old one stays when a new one cannot be written",
-		!port_code_write(&card, NULL, 0) && !port_code_write(&card, kept, 1000) && reads(&card, small, sizeof(small)));
+	test_check("the old one stays when a new one cannot be written", !port_code_write(&card, NULL, 0) &&
+		!port_code_write(&card, newer, sizeof(newer)) && reads(&card, small, sizeof(small)));
 	rmdir(beside);
+}
+
+/* the setting that leaves the file alone, and the file that is deleted on purpose */
+static void setting_and_forgetting(void)
+{
+	char inside[760];
+	int nothing;
 	setenv("HALO2_PORT_DRIVER_CODE", "0", 1);
 	bytes_of(other, sizeof(other), &card, 5);
-	i = reads(&card, NULL, 0) && !port_code_write(&card, other, sizeof(other));
+	nothing = reads(&card, NULL, 0) && !port_code_write(&card, other, sizeof(other));
 	port_code_forget();
 	unsetenv("HALO2_PORT_DRIVER_CODE");
 	test_check("with the setting at 0 nothing is read, written or deleted",
-		i && reads(&card, small, sizeof(small)));
+		nothing && reads(&card, small, sizeof(small)));
 	port_code_forget();
 	test_check("one that is forgotten is gone", size_of(path) < 0);
 	/* (a folder with something in it, which no deleting takes) */
@@ -166,6 +192,16 @@ static void file_checks(void)
 		size_of(beside) < 0);
 	rmdir(inside);
 	rmdir(path);
+}
+
+/* the file the driver's code is kept in; each step goes on from what the one before it left there */
+static void file_checks(void)
+{
+	written_and_read();
+	damaged_file();
+	another_card();
+	not_written();
+	setting_and_forgetting();
 }
 
 /* While port_code_folder updates the environment, count any read that

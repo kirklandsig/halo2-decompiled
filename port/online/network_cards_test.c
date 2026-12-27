@@ -8,8 +8,8 @@
    opened and nothing is sent. PORT_ONLINE_PORT_BASE has to be set, so that no
    port of the PC's is taken.
 
-   With the word "alone" no thread starts (a wrap of pthread_attr_init), and the
-   game asks for itself. */
+   With the word "late" the PC has no card at the start. With the word "alone" no
+   thread starts (a wrap of pthread_attr_init), and the game asks for itself. */
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -43,6 +43,7 @@ static unsigned long game;                /* the test's own thread, which stands
 static int cards_there = 1;               /* how many of made_up the PC has */
 static int held;                          /* 1: an answer to another thread waits until it is 0 again */
 static int asked_by_game, asked_by_thread;
+static int hardware_by_game, hardware_by_thread; /* the times each asked for the cards' hardware addresses */
 static int waiting;                       /* 1: the thread that asks is kept so now */
 static int no_threads;
 #define CLOCK_START 5000
@@ -81,6 +82,18 @@ int __wrap_port_net_host_cards(struct port_net_card *cards, int room)
 	count = seen(&cards_there);
 	memcpy(cards, made_up, (size_t)count * sizeof(*cards));
 	return count;
+}
+
+/* gives no hardware address, and counts who asks */
+int __wrap_port_net_host_hardware(unsigned char *addresses, int room)
+{
+	(void)addresses;
+	(void)room;
+	if (this_thread() == game)
+		hardware_by_game++;
+	else
+		__atomic_add_fetch(&hardware_by_thread, 1, __ATOMIC_ACQ_REL);
+	return 0;
 }
 
 unsigned int PORT_NET_CALL __wrap_port_net_milliseconds(void) { return clock_now; }
@@ -189,6 +202,21 @@ static void no_answer(void)
 	check((unsigned int)before <= (clock_now - CLOCK_START) / 1000, "the system was asked once a second at most");
 }
 
+/* the PC has no card at the start. The game's own thread asked for that list and asks no more: the thread brings the first
+   card, and its hardware address with it, which the game names itself by */
+static void card_comes_late(void)
+{
+	int i, without = 0;
+	put(&cards_there, 0);
+	check(!frame_has(0) && asked_by_game == 1 && !hardware_by_game, "a PC without a card has no address, and is asked for no hardware address");
+	put(&cards_there, 1);
+	for (i = 0; i < 60000 && !frame_has(1); i++, without++)
+		port_net_host_pause();
+	check(i < 60000 && without > 0, "the first card comes later: the game has its address");
+	check(asked_by_game == 1 && !hardware_by_game && seen(&hardware_by_thread) == 1,
+		"the thread has asked for its hardware address, once, and the game for nothing");
+}
+
 /* no thread starts, so the game asks for itself, as often as it did before there was one */
 static void without_a_thread(void)
 {
@@ -203,11 +231,16 @@ int main(int argc, char **argv)
 {
 	game = this_thread();
 	no_threads = argc > 1 && !strcmp(argv[1], "alone");
-	first_list();
-	if (no_threads)
+	if (argc > 1 && !strcmp(argv[1], "late"))
+		card_comes_late();
+	else if (no_threads)
+	{
+		first_list();
 		without_a_thread();
+	}
 	else
 	{
+		first_list();
 		slow_answer();
 		card_in_the_menus();
 		no_answer();

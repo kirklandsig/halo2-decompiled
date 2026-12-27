@@ -206,7 +206,7 @@ enum
 /* its marks, and what a stage reads and writes */
 enum
 {
-	MARK_HALF = 0, MARK_BUFFER_BLOCK = 3, MARK_READ_ONLY = 24, MARK_LOCATION = 30, MARK_BINDING = 33, MARK_OWN_STEP = 42,
+	MARK_BUFFER_BLOCK = 3, MARK_READ_ONLY = 24, MARK_LOCATION = 30, MARK_BINDING = 33, MARK_OWN_STEP = 42,
 	STORAGE_IN = 1, STORAGE_OUT = 3, STAGE_VERTEX = 0, STAGE_FRAGMENT = 4, MODE_GROUP = 17
 };
 #define WORDS_HEAD 5                      /* the words before the first instruction; the fourth: the most names */
@@ -219,7 +219,6 @@ struct shader_read
 	uint32_t blocks[8], block_count;      /* the blocks a buffer holds, */
 	uint32_t read_only[32][2], read_only_count;   /* and their members marked read-only (block, member) */
 	uint32_t names, *own;                 /* the results marked as steps of their own, a bit each */
-	int half;                             /* it has marks of half precision: its steps are the driver's to join */
 };
 
 /* a mark on a result (the marks come before the first step) */
@@ -230,8 +229,6 @@ static void shader_mark(struct shader_read *s, uint32_t const *word)
 		s->bindings |= 1u << word[3];
 	else if (mark == MARK_OWN_STEP && s->own && name < s->names)
 		s->own[name / 32] |= 1u << name % 32;
-	else if (mark == MARK_HALF)
-		s->half = 1;
 	else if (mark == MARK_BUFFER_BLOCK && s->block_count < 8)
 		s->blocks[s->block_count++] = name;
 	else if (mark == MARK_LOCATION && option_least && word[3] >= 16)
@@ -244,7 +241,7 @@ static void shader_step(struct shader_read const *s, uint32_t op, uint32_t const
 	switch (op)
 	{
 	case OP_ADD: case OP_SUBTRACT: case OP_MULTIPLY: case OP_DIVIDE: case OP_VECTOR_SCALE: case OP_DOT:
-		if (s->own && !s->half && word[2] < s->names && !(s->own[word[2] / 32] >> word[2] % 32 & 1))
+		if (s->own && !option_joins && word[2] < s->names && !(s->own[word[2] / 32] >> word[2] % 32 & 1))
 			report("a shader's sum, product or quotient that a card may join with another (instruction %u, stage %u)",
 				op, s->stage);
 		break;
@@ -366,6 +363,9 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 {
 	uint32_t const *words = i->pCode;
 	size_t const count = i->codeSize / 4;
+	size_t half_count = count;
+	uint32_t *half;
+	VkShaderModuleCreateInfo given = *i;
 	struct shader_read read = { .stage = 99 };
 	struct object *o;
 	size_t k;
@@ -373,7 +373,14 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 	VkResult r;
 	FAIL_IF_ASKED(vkCreateShaderModule);
 	shader_keep(i);
-	r = real_vkCreateShaderModule(d, i, a, m);
+	half = half_shader(words, &half_count);
+	if (half)
+	{
+		given.pCode = half;
+		given.codeSize = half_count * 4;
+	}
+	r = real_vkCreateShaderModule(d, &given, a, m);
+	free(half);
 	if (r)
 		return r;
 	read.names = count >= WORDS_HEAD && words[3] < 0x400000 ? words[3] : 0;

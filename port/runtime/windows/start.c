@@ -17,6 +17,7 @@
 
 #ifdef _WIN32
 
+#include "../crash_frames.h"
 #include "../host_settings.h"
 #include "../launch_windows.h"
 #include "start_calls.h"

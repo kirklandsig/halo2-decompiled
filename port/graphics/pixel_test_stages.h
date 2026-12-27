@@ -1226,6 +1226,7 @@ static void draw_stage_frame(void)
 	test_shadow_map();
 	test_light_pass_depth();
 	test_fans_into_a_swizzled_target();
+	test_picture_averaged_often();
 	test_swizzled_target_read();
 	test_targets_that_share_memory();
 	test_levels_of_dot_products(faces);

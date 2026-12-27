@@ -30,6 +30,11 @@ fault or an abort. On ARM `arm_faults.c` handles these signals. An x86 report lo
 
     port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at 0xe83541c5 in liblate.so + 0x000011c5, called from 0x084d1f36; callers 0x084ea980
 
+The callers are read from the stack along the frame pointers (`crash_frames.h`, for Windows's report too). A graphics
+driver mostly uses that register for something else. Then the first frames that follow one another on the stack count.
+Calls that are over leave frames there too, so the first few callers can, rarely, be theirs. A crash on a thread that
+the library started itself has no callers in the program.
+
 For a crash in a library `called from` is the place in the program that called it, left out where the stack does not
 show it. For a call to where there is no code the line names the address and what called it. The fault then goes on to the
 handler that was there, or to the system's own end. A signal that another program sent is no crash.
@@ -50,8 +55,8 @@ player.
     port windows: the program crashed: WHAT; in WHERE, exception 0x... at 0x... (the line "port windows: crash:" further up has its callers)
 
 The possible callers are the first return addresses on the stack, and some are of calls that are over. The line
-`port windows: the frames at the crash:` has the callers along the game's frame pointers. Most of the port's own
-functions keep none on Windows, so that line can lack the innermost callers, or be missing.
+`port windows: the frames at the crash:` has the callers along the frame pointers, after a crash in a library beginning
+with the function that called it. The port's C files are built with `-fno-omit-frame-pointer` for this.
 [`name_report.py`](../../link/docs/running.md#reading-a-players-report) puts both together.
 
 For a call to an address that holds no code WHAT names the address, what called it and the library that lies in; the

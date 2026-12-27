@@ -113,14 +113,38 @@ def folders(folder):
     if os.geteuid() == 0:
         print("not tried: a folder closed to writing (the administrator writes everywhere)")
         return 0
-    run = a_start(folder, "folder-closed")
+    run = a_start(folder, "folder-marked")
     shut = blocked(run)
     bad = check(shut == [False, False, False, True] and writes(run.drives / "u" / "a" / "save") and writes(run.drives / "u" / "new"),
-                "the saves' folder closed to writing and open again, the cache's never closed", shut)
+                "the saves' folder and files marked against writing and free again, the cache's never marked", shut)
     run = a_start(folder, "folder-no-new")
     shut = blocked(run)
     return bad + check(shut == [True, False, False, True] and writes(run.drives / "u" / "a" / "new"),
                        "the saves' folder taking no new file, the ones there written, and open again", shut)
+
+
+def closed_folder(folder):
+    """The saves' folder read-only for one program alone, whatever that program does to the marks on it, and open again."""
+    run = a_start(folder, "folder-closed")
+    tries = 'while read x; do for f in u/new u/a/save z/new; do chmod 777 "$1/${f%/*}"; (echo x > "$1/$f") && echo 1 || echo 0; done; done'
+    p = run.process = subprocess.Popen(["unshare", "-rm", "sh", "-c", tries, "sh", str(run.drives)], stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+    def written():
+        p.stdin.write("\n")
+        p.stdin.flush()
+        return [p.stdout.readline().strip() for _ in range(3)]
+    if written() != ["1"] * 3:
+        print("not tried: a folder closed to writing (this machine lets no user mount one)")
+        p.communicate()
+        return 0
+    run.block(True)
+    shut, outside = written(), writes(run.drives / "u" / "a" / "save")
+    run.block(False)
+    again = written()
+    p.communicate()
+    return check((shut, outside, again) == (["0", "0", "1"], True, ["1"] * 3),
+                 "the saves' folder closed for the program alone and open again, the cache's never closed", "%s %s %s" % (shut, outside, again))
 
 
 def small_disk(folder):
@@ -261,7 +285,7 @@ def program_starts(folder):
     if not shutil.which("clang"):
         return check(False, "clang builds the stand-ins")
     stand_ins.build(folder)
-    bad = clock(folder) + card(folder) + folders(folder) + small_disk(folder) + linux_names() + windows_names(folder) + windows_process(folder)
+    bad = clock(folder) + card(folder) + folders(folder) + closed_folder(folder) + small_disk(folder) + linux_names() + windows_names(folder) + windows_process(folder)
     (folder / "wine" / "drive_c").mkdir(parents=True)
     for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
         (folder / "wine" / name).write_text(name)

@@ -3,6 +3,7 @@ game's own rule (look.py)."""
 import collections
 import math
 
+from driver.enemies import SWARM
 from driver.geometry import bearing, flat, half_turn
 
 # Initial delay in seconds from a sample to a stick movement. Runtime timestamps refine the estimate.
@@ -11,7 +12,8 @@ LAG = 0.15
 FRAMES = 1.0
 LEAST = 3.0                 # the ticks a push lasts at the least
 CONE = 8.0                  # degrees from a target within which the driver expects aim help to slow the view
-MIDDLE = 0.25               # how far below eye level to aim when both units stand at the same height
+# how far below eye level to aim at a unit that stands at the same height, and at a small creature
+MIDDLE, SMALL_MIDDLE = 0.25, 0.55
 
 # what a sample shows: the actor aimed at by its record and its place, and the unit's own
 Seen = collections.namedtuple("Seen", "second record place pos")
@@ -29,11 +31,11 @@ class Aim:
     def aim(self, f, a, pos, yaw, pitch):
         """Aim at actor a using the previous samples in f.
         Return (stick x, stick y, seconds, (current yaw error, current pitch error)) in degrees for both errors."""
-        now, pace = self.now, self.running_pace()
+        now, pace, middle = self.now, self.running_pace(), SMALL_MIDDLE if a.squad == SWARM else MIDDLE
 
         def off(target, eye):
             return (half_turn(bearing(eye, target) - yaw),
-                    math.degrees(math.atan2(target[2] - eye[2] - MIDDLE, max(flat(target, eye), 0.3))) - pitch)
+                    math.degrees(math.atan2(target[2] - eye[2] - middle, max(flat(target, eye), 0.3))) - pitch)
         err, speed = off(a.place, pos), self.smoothed_velocities(f, now, a, pos)
         lag, more, held, slow = self.push_before(f, now, yaw, pitch, err, pace)
         v, long, near = (0.0, 0.0), LEAST / pace, False

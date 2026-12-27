@@ -658,6 +658,7 @@ char const *port_vulkan_device_name(void)
 #include "vulkan/pipelines.h"
 #include "vulkan/light_reads.h"
 #include "vulkan/draw_sets.h"
+#include "vulkan/stencil_bytes.h"
 #include "vulkan/corners.h"
 #include "vulkan/corners_wide.h"
 #include "vulkan/light_corners.h"

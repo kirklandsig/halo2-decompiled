@@ -14,6 +14,7 @@ this machine and the host's network settings stay unchanged.
   comes first or a VPN carries the default route.
 - cable and late bring up a preferred card during a session or in the menus.
   tunnel-later starts a VPN after the game. moved changes the card's address.
+  In slow-list the system takes three seconds to list its cards.
   none starts without a card, then adds IPv6 and finally IPv4.
 - gap cuts the network twice for 1.5 seconds. long-gap cuts it for 8 seconds.
   gap-after-a-wait cuts it for 1.5 seconds after 12 seconds without a network
@@ -44,7 +45,7 @@ sys.path.append(os.path.join(ROOT, "port"))
 import build_test  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
 
-WAITING = ["cards", "tunnel", "tunnel-later", "cable", "late", "moved",
+WAITING = ["cards", "tunnel", "tunnel-later", "cable", "late", "slow-list", "moved",
            "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles",
            "others", "nobody", "taken", "robbed"]
 MEASURING = ["flood", "drown", "probes"]

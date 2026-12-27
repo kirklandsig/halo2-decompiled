@@ -482,7 +482,7 @@ static void check_copy_region(struct object *b, struct object *i, VkBufferImageC
 	uint64_t *end)
 {
 	uint32_t texel = i->format == VK_FORMAT_R32G32B32A32_SFLOAT || i->format == VK_FORMAT_R32G32B32A32_SINT ? 16 :
-		r->imageSubresource.aspectMask == VK_IMAGE_ASPECT_STENCIL_BIT ? 1 : 4;
+		r->imageSubresource.aspectMask == VK_IMAGE_ASPECT_STENCIL_BIT || i->format == VK_FORMAT_R8_UNORM ? 1 : 4;
 	uint32_t row = r->bufferRowLength ? r->bufferRowLength : r->imageExtent.width;
 	uint32_t rows = r->bufferImageHeight ? r->bufferImageHeight : r->imageExtent.height;
 	uint32_t layers = r->imageSubresource.layerCount;

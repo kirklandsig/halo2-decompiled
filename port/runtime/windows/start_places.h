@@ -12,52 +12,47 @@
    up to twelve) */
 #define PORT_REPORT_CALLERS 12
 
+/* the stack whose frames are followed: that of the thread that crashed (start_crash.h) */
+static uint32_t port_walked_low, port_walked_high;
+
+static int port_program_read(uint32_t address, void *bytes, size_t length);
+
 /* the image's code: the span of its executable sections, from the section
    table behind the PE header */
-static void port_code_span(unsigned long *start, unsigned long *end)
+static const struct port_program_code *port_program(void)
 {
-	unsigned char *pe = (unsigned char *)__ImageBase + *(unsigned long *)(__ImageBase + 0x3c);
-	unsigned int sections = *(unsigned short *)(pe + 6), i;
-	unsigned char *section = pe + 24 + *(unsigned short *)(pe + 20);
-	*start = *end = 0;
+	static struct port_program_code program = {0, 0, port_program_read};
+	const unsigned char *pe = (const unsigned char *)__ImageBase + *(const unsigned long *)(__ImageBase + 0x3c);
+	const unsigned int sections = *(const unsigned short *)(pe + 6);
+	const unsigned char *section = pe + 24 + *(const unsigned short *)(pe + 20);
+	unsigned int i;
 	for (i = 0; i < sections; i++, section += 40)
 	{
 		/* IMAGE_SCN_MEM_EXECUTE; the section's place and size in memory */
-		unsigned long first = (unsigned long)__ImageBase + *(unsigned long *)(section + 12);
-		unsigned long last = first + *(unsigned long *)(section + 8);
-		if (!(*(unsigned long *)(section + 36) & 0x20000000ul))
+		const uint32_t first = (uint32_t)(unsigned long)__ImageBase + *(const uint32_t *)(section + 12);
+		const uint32_t last = first + *(const uint32_t *)(section + 8);
+		if (!(*(const unsigned long *)(section + 36) & 0x20000000ul))
 			continue;
-		if (!*start || first < *start)
-			*start = first;
-		if (last > *end)
-			*end = last;
+		if (!program.start || first < program.start)
+			program.start = first;
+		if (last > program.end)
+			program.end = last;
 	}
+	return &program;
 }
 
-/* 1 when an address looks like a return address: e8 and a 32-bit
-   offset, or ff /2 with a register or one of the memory operands
-   below (a base register with no, an 8-bit or a 32-bit displacement;
-   an index byte; a 32-bit address). The 7 bytes before it are in
-   the code span */
-static int port_follows_call(unsigned long word, unsigned long code_start, unsigned long code_end)
+/* bytes of the code or of the stack followed; 0 for any others */
+static int port_program_read(uint32_t address, void *bytes, size_t length)
 {
-	const unsigned char *at = (const unsigned char *)word;
-	if (word < code_start + 7 || word > code_end)
+	const struct port_program_code *program = port_program();
+	const int code = address >= program->start && address < program->end;
+	const uint32_t end = code ? program->end : port_walked_high;
+	size_t i;
+	if ((!code && address < port_walked_low) || address >= end || length > end - address)
 		return 0;
-	if (at[-5] == 0xe8)
-		return 1; /* call rel32 */
-	if (at[-2] == 0xff && ((at[-1] & 0xf8) == 0xd0 || ((at[-1] & 0xf8) == 0x10 && (at[-1] & 7) != 4 &&
-		(at[-1] & 7) != 5)))
-		return 1; /* call reg, call [reg] */
-	if (at[-3] == 0xff && (((at[-2] & 0xf8) == 0x50 && (at[-2] & 7) != 4) || at[-2] == 0x14))
-		return 1; /* call [reg+disp8], call [index] */
-	if (at[-4] == 0xff && at[-3] == 0x54)
-		return 1; /* call [index+disp8] */
-	if (at[-6] == 0xff && (at[-5] == 0x15 || ((at[-5] & 0xf8) == 0x90 && (at[-5] & 7) != 4)))
-		return 1; /* call [disp32], call [reg+disp32] */
-	if (at[-7] == 0xff && at[-6] == 0x94)
-		return 1; /* call [index+disp32] */
-	return 0;
+	for (i = 0; i < length; i++)
+		((unsigned char *)bytes)[i] = ((const unsigned char *)(unsigned long)address)[i];
+	return 1;
 }
 
 /* "; stack: " and the possible return addresses found on a stack from
@@ -66,14 +61,13 @@ static int port_follows_call(unsigned long word, unsigned long code_start, unsig
    nothing when none is found */
 static char *port_callers(char *at, const unsigned long *stack, unsigned long stack_low, unsigned long stack_high)
 {
-	unsigned long code_start, code_end;
+	uint32_t target;
 	int found = 0;
-	port_code_span(&code_start, &code_end);
 	if ((unsigned long)stack < stack_low || (unsigned long)stack >= stack_high)
 		return at;
 	for (; found < PORT_REPORT_CALLERS && (unsigned long)(stack + 1) <= stack_high; stack++)
 	{
-		if (!port_follows_call(*stack, code_start, code_end))
+		if (!port_call_before(port_program(), *stack, &target))
 			continue;
 		at = port_text(at, found ? " " : "; stack: ");
 		at = port_hex(at, *stack);

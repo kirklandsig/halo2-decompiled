@@ -185,6 +185,14 @@ int main(void)
 	assert(got.Gamepad.sThumbLX == -1234 && got.Gamepad.wButtons == 16);
 	assert(!got.Gamepad.bAnalogButtons[2] && got.Gamepad.bAnalogButtons[3] == 255);
 	assert(!got.Gamepad.bAnalogButtons[6] && got.Gamepad.bAnalogButtons[7] == 201);
+	/* A round stick at its edge reaches a tenth further. A drag on the touch controls does not. */
+	struct port_pad_state edge = {.right_x = 29697, .right_y = 13848};
+	port_pad(3, &edge);
+	assert(!XInputGetState(device, &got) && got.Gamepad.sThumbRX == 32667 && got.Gamepad.sThumbRY == 15233);
+	edge.touch = 1;
+	port_pad(3, &edge);
+	assert(!XInputGetState(device, &got) && got.Gamepad.sThumbRX == 29697 && got.Gamepad.sThumbRY == 13848);
+	port_pad(3, &state);
 	XINPUT_FEEDBACK send = {.Rumble = {321, 65535}};
 	XInputSetState(device, &send);
 	assert(port_rumble(3).left == 321 && port_rumble(3).right == 65535 && !port_rumble(4).left);

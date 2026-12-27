@@ -375,9 +375,10 @@ struct port_fragment
 	uint32_t point[PORT_TEXTURE_STAGES][3][4];
 	uint32_t regs[16][4];
 	/* the lighter way's: the types of its cube and volume images (0: not
-	   made), and whether its texels are colours alone, in half precision */
+	   made), and whether its colors and its texels are good enough in half
+	   precision */
 	uint32_t light_types[3];
-	int texels_relaxed;
+	int colours_relaxed, texels_relaxed;
 	/* and the place a flat read's level is taken from, where that is not its own (0) */
 	uint32_t level_place[2];
 	/* the variables of the interface: the vertex shader's outputs (0: read

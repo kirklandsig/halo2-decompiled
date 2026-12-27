@@ -296,14 +296,16 @@ static int crash_in_written_code()
 /* the highest address the system gives the program (host_windows.c) */
 extern "C" unsigned int __cdecl port_host_highest_address(void);
 
-/* Tests that XPhysicalAlloc ends the program when the system cannot provide the game's fixed address,
-   even though ordinary virtual memory is available. */
+/* Tests the way without addresses above 2 GB: neither the graphics memory nor the game's own can be had, asked for in
+   the game's order. One line says why (output_checks.py), and the program ends. */
 static int below_two_gigabytes()
 {
 	TEST_CHECK("XPhysicalAlloc", "the program has no address above 2 GB in this run", port_host_highest_address() < 0x80000000);
 	TEST_CHECK("port_host_places_again", "makes no new start, which would not help", port_host_places_again(NULL) == 0);
 	BYTE *block = (BYTE *)VirtualAlloc(NULL, 0x4000000, MEM_COMMIT, PAGE_READWRITE);
 	TEST_CHECK("VirtualAlloc", "still gives memory there", block != NULL && VirtualFree(block, 0, MEM_RELEASE));
+	TEST_CHECK("port_host_map_twin", "finds no place for the graphics memory",
+		port_host_map_twin((void *)0x83145000, (void *)0xf3145000, 0x4000000 - 0x3145000) == PORT_HOST_TWIN_TAKEN);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	fflush(NULL);
 	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);

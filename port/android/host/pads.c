@@ -43,6 +43,7 @@ static void update_pad(int port, int reading)
 			pad.analog[2] = pad.analog[3];
 			pad.analog[3] = x;
 		}
+		port_gamepad_touch(port, pad.touch);
 		port_gamepad_set_state(port, pad.buttons, pad.analog,
 			pad.left_x, pad.left_y, pad.right_x, pad.right_y);
 	}

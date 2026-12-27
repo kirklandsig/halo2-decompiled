@@ -180,6 +180,19 @@ static inline void keep(D3DSurface *surface, DWORD *to, int width, int height)
 	D3DSurface_UnlockRect(surface);
 }
 
+/* the formats of a color target and of a depth buffer of 32 bits a pixel in rows */
+enum { COLOR_SURFACE = 0x11229, DEPTH_SURFACE = 0x12e29 };
+
+/* Makes the header of such a surface, WIDE by HIGH pixels, over this place in the device's memory. */
+static inline void surface_at(D3DSurface *surface, DWORD data, DWORD format, DWORD wide, DWORD high)
+{
+	memset(surface, 0, sizeof(*surface));
+	surface->Common = 0x50001;
+	surface->Data = data;
+	surface->Format = format;
+	surface->Size = (wide * 4 / 64 - 1) << 24 | (high - 1) << 12 | (wide - 1);
+}
+
 static inline void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
 {
 	D3DVIEWPORT8 viewport = { x, y, width, height, 0.0f, 1.0f };
