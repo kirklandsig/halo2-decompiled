@@ -342,7 +342,7 @@ def arm_object(cmd, obj, env):
     step is arm64.py's. Returns the compiler's exit code and messages, the
     first step's or the second's."""
     floats = port_module("not_x86_console_floats", "port/compat/not_x86/console_floats.py").Floats(cmd)
-    text = subprocess.run(cmd + floats.words + ["-emit-llvm", "-S", "-Xclang", "-disable-llvm-passes", "-o", "-"], cwd=ROOT, env=env,
+    text = subprocess.run(cmd + floats.clang_flags + ["-emit-llvm", "-S", "-Xclang", "-disable-llvm-passes", "-o", "-"], cwd=ROOT, env=env,
                           capture_output=True, text=True, errors="surrogateescape")
     if text.returncode != 0:
         return text

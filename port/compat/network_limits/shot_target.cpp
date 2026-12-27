@@ -4,7 +4,7 @@
 #include "../../../src/projectiles.cpp"
 #include "limits.h"
 
-enum { TARGET = 0x10000, TARGETS = 2, FIRST_NAME = 100 };
+enum { TARGET_OBJECT_INDEX = 0x10000, MODEL_TARGET_COUNT = 2, FIRST_NAME = 100 };
 
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
@@ -22,7 +22,7 @@ static long name_for(short index)
 	s_projectile_target target;
 	point3f point;
 
-	target.object_index = TARGET;
+	target.object_index = TARGET_OBJECT_INDEX;
 	target.marker_index = index;
 	asked = 0;
 	projectile_get_target_point(&target, &point);
@@ -35,7 +35,7 @@ static void port_test(void)
 	static s_object_header_datum header;
 	static s_tag_instance tags[2];
 	static byte model[4096];
-	s_model_target *targets = (s_model_target *)memory_before_a_wall(TARGETS * sizeof(s_model_target));
+	s_model_target *targets = (s_model_target *)memory_before_a_wall(MODEL_TARGET_COUNT * sizeof(s_model_target));
 
 	/* One object, its definition (tag 0) and the definition's model (tag 1). */
 	header.object = (s_object_common_datum *)memory_before_a_wall(4096);
@@ -45,13 +45,13 @@ static void port_test(void)
 	((s_object_definition *)tags[0].bytes)->model_tag_index = 1;
 	tags[1].bytes = model;
 	g_tag_instances = tags;
-	((s_model_tag_view *)model)->target_count = TARGETS;
+	((s_model_tag_view *)model)->target_count = MODEL_TARGET_COUNT;
 	*(void **)&((s_model_tag_view *)model)->targets = targets;
-	for (long i = 0; i < TARGETS; i++)
+	for (long i = 0; i < MODEL_TARGET_COUNT; i++)
 		targets[i].marker_name = FIRST_NAME + i;
 
 	limit_check(name_for(0) == FIRST_NAME && name_for(1) == FIRST_NAME + 1, "a shot flies to the part that it names");
 	limit_check(name_for(NONE) == (long)_marker_unit_body, "one that names none flies to the body");
-	limit_check(name_for(TARGETS) == (long)_marker_unit_body, "so does one that names a part past the last");
+	limit_check(name_for(MODEL_TARGET_COUNT) == (long)_marker_unit_body, "so does one that names a part past the last");
 	limit_check(name_for(31) == (long)_marker_unit_body, "and one that names the last the bits can say");
 }

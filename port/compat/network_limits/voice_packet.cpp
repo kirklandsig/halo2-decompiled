@@ -9,6 +9,7 @@ static void port_test(void)
 	byte *packet = memory_before_a_wall(size);
 	static s_voice_channels channels;
 
+	/* A return proves the reader did not cross the guard page. It does not tell us how many bytes it read. */
 	channels.initialized = true;
 	((s_voice_wire_header *)packet)->channel_count = 1;
 	packet[k_voice_header_size + offsetof(s_voice_channel_header, entry_count)] = 1;

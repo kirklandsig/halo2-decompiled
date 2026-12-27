@@ -50,12 +50,18 @@ static void pack_code(unsigned long code, long count)
 		pack_bits(code >> count & 1, 1);
 }
 
+/* Writes the four bytes of a size or checksum, most significant byte first. */
+static void pack_big_endian_32(unsigned long value)
+{
+	for (long i = 3; i >= 0; i--)
+		pack_bits(value >> (8 * i), 8);
+}
+
 static long pack_zeros(long size)
 {
 	memset(packed, 0, k_join_buffer_size);
 	packed_bits = 0;
-	for (long i = 3; i >= 0; i--)
-		pack_bits(size >> 8 * i, 8);
+	pack_big_endian_32(size);
 	pack_bits(0x0178, 16);              /* the header of the format */
 	pack_bits(1 | 1 << 1, 3);           /* the last block, with the codes that are fixed */
 	long left = size;
@@ -68,9 +74,9 @@ static long pack_zeros(long size)
 	}
 	pack_code(0, 7);                    /* the end */
 	packed_bits = (packed_bits + 7) / 8 * 8;
-	unsigned long sum = (unsigned long)(size % 65521) << 16 | 1;
-	for (long i = 3; i >= 0; i--)
-		pack_bits(sum >> 8 * i, 8);
+	/* For zero bytes the low Adler-32 sum stays at 1. The high sum adds that 1 for each byte. */
+	enum { ADLER32_MODULUS = 65521 };
+	pack_big_endian_32(((unsigned long)(size % ADLER32_MODULUS) << 16) | 1);
 	return packed_bits / 8;
 }
 

@@ -6,7 +6,6 @@
    the file let sleeping workers check for shutdown. */
 #define _GNU_SOURCE
 #include "app_internal.h"
-#include "app_calls.h"
 #include <errno.h>
 #include <fenv.h>
 #include <setjmp.h>
@@ -197,7 +196,7 @@ int port_run(void *(*start)(void *))
 {
 	pthread_t root;
 	if (port_app_pthread_create(&root, NULL, start, NULL))
-		return 125;
+		return PORT_APP_FAILURE;
 	port_app_pthread_detach(root);
 	pthread_mutex_lock(&session->lock);
 	while (workers || callback_stacks)
@@ -254,7 +253,7 @@ void port_app_callback(void (*call)(void *), void *argument)
 	if (!stack)
 	{
 		port_app_no_room("a low callback stack");
-		port_request_end(125);
+		port_request_end(PORT_APP_FAILURE);
 		return;
 	}
 	jmp_buf here, *saved = exit_point;

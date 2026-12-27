@@ -22,6 +22,10 @@
 #define PORT_GAME_PLACE 0x80060000ul
 #define PORT_GAME_PLACE_END 0x84000000ul
 
+/* The second view of graphics memory, rounded out to 16 KB pages. */
+#define PORT_GRAPHICS_SECOND_VIEW 0xf3144000ul
+#define PORT_GRAPHICS_SECOND_VIEW_END 0xf4000000ul
+
 /* Rounds the usable stack size up to a whole step or returns the default for requests
    outside the limits. Callers allow a separate guard step. */
 static inline size_t port_stack_size(size_t requested)
@@ -38,7 +42,8 @@ typedef int port_reserve_at(uintptr_t, size_t);
 static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
 {
 	static const uintptr_t ranges[][2] = {
-		{PORT_GAME_PLACE_END, 0xf3144000}, {0xf4000000, 0x100000000},
+		{PORT_GAME_PLACE_END, PORT_GRAPHICS_SECOND_VIEW},
+		{PORT_GRAPHICS_SECOND_VIEW_END, 0x100000000},
 		{0x10000, PORT_GAME_PLACE}
 	};
 	/* Try at 1 MB intervals first, then look in the gaps at each

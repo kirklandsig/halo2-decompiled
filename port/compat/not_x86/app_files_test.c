@@ -25,7 +25,7 @@ int port_host_path(const char *path, char *out, size_t size)
 	return snprintf(out, size, "./1234ABCD/%s", path) >= size;
 }
 
-static int replace(const char *name, int held)
+static int begin_unfinished_save(const char *name, int keep_reference_after_close)
 {
 	char path[128];
 	CHECK(!port_host_path(name, path, sizeof(path)));
@@ -36,7 +36,7 @@ static int replace(const char *name, int held)
 	CHECK(file && file->side_target);
 	int fd = file->descriptor;
 	CHECK(write(fd, "part", 4) == 4);
-	if (held)
+	if (keep_reference_after_close)
 		CHECK(CloseHandle(handle));
 	else
 		port_handle_drop(handle);
@@ -57,8 +57,8 @@ int main(void)
 {
 	CHECK(!mkdir("1234ABCD", 0700));
 	CHECK(!close(creat("1234ABCD/savename.port", 0600)));
-	int first = replace("first", 0);
-	int second = replace("second", 1);
+	int first = begin_unfinished_save("first", 0);
+	int second = begin_unfinished_save("second", 1);
 	port_app_files_close();
 	check_old("first", first);
 	check_old("second", second);

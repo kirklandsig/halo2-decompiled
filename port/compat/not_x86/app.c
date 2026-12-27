@@ -48,7 +48,7 @@ void port_surface_error(const char *what, int code)
 	if (length > keep)
 		memmove(app.last, app.last + length - keep, keep + 1);
 	strcat(app.last, line);
-	app.progress.result = 126;
+	app.progress.result = PORT_APP_DISPLAY_FAILURE;
 	app.stop = 1;
 	pthread_cond_broadcast(&app.changed);
 	pthread_mutex_unlock(&app.lock);
@@ -69,7 +69,7 @@ static int launch(void)
 	port_init *starts;
 	size_t count;
 	if (setjmp(failed))
-		return 125;
+		return PORT_APP_FAILURE;
 	port_entry run = port_load(&starts, &count);
 	return run(&app, starts, count);
 }
@@ -134,7 +134,7 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 	{
 		clear_settings();
 		snprintf(app.last, sizeof(app.last), "port app: invalid settings or no room for a start");
-		app.progress = (struct port_progress){.state = PORT_ENDED, .result = 125};
+		app.progress = (struct port_progress){.state = PORT_ENDED, .result = PORT_APP_FAILURE};
 	}
 #ifdef __ANDROID__
 	if (result)
@@ -222,12 +222,14 @@ void port_last(char *text, size_t size)
 	{
 		size_t skip = strlen(app.kept) + strlen(app.last);
 		skip = skip < size ? 0 : skip - size + 1;
-		for (int i = 0; i < 2; i++)
+		for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
 		{
-			size_t length = strlen(parts[i]), out = skip < length ? skip : length;
-			memcpy(text, parts[i] + out, length - out);
-			text += length - out;
-			skip -= out;
+			size_t length = strlen(parts[i]);
+			size_t bytes_to_skip_in_part = skip < length ? skip : length;
+			size_t copied = length - bytes_to_skip_in_part;
+			memcpy(text, parts[i] + bytes_to_skip_in_part, copied);
+			text += copied;
+			skip -= bytes_to_skip_in_part;
 		}
 		*text = 0;
 	}

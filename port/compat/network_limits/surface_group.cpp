@@ -22,7 +22,7 @@ static bool takes(long group)
 
 static void port_test(void)
 {
-	limit_check(takes(0) && takes(7), "the first group and the last are taken");
-	limit_check(!takes(8) && !takes(0x7fff), "one after the last is refused");
+	limit_check(takes(0) && takes(k_surface_group_count - 1), "the first group and the last are taken");
+	limit_check(!takes(k_surface_group_count) && !takes(0x7fff), "one after the last is refused");
 	limit_check(!takes(-2) && !takes(-0x8000), "one below zero is refused");
 }

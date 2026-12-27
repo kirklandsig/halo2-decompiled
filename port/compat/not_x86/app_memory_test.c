@@ -141,8 +141,12 @@ static void check_words(int argc, const uint32_t *argv)
 	CHECK(!port_stream_fclose(s));
 	puts("PASS low settings and stream handle");
 	int both = PROT_READ | PROT_WRITE | PROT_EXEC;
+	errno = 0;
 	CHECK(port_app_mmap(NULL, 16384, both, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0) == MAP_FAILED);
+	CHECK(errno == EACCES);
+	errno = 0;
 	CHECK(port_app_mprotect((void *)port_app_heap, 16384, both) == -1);
+	CHECK(errno == EACCES);
 	puts("PASS writable executable pages refused");
 }
 

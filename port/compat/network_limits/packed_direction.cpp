@@ -46,7 +46,7 @@ static bool reads(dword index, vector3f *direction, vector3f *velocity)
 
 static void port_test(void)
 {
-	long const first_wrong = k_direction_face_count << 12;
+	long const first_wrong = k_direction_face_count << k_direction_face_shift;
 	vector3f direction, velocity, last;
 	bool right = true, same = true;
 

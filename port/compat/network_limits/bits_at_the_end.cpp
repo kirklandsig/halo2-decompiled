@@ -34,12 +34,14 @@ static bool packet_ends(long position, long read_to)
 
 static void port_test(void)
 {
-	enum { END = BYTES * k_stream_bits_per_byte };
+	enum { END = BYTES * k_stream_bits_per_byte, FRAGMENT_PREFIX_BITS = 2, FINAL_FRAGMENT_FLAG_BITS = 1 };
 
 	limit_check(bitstream_read_flag(message_read_to(END - 1, _bitstream_mode_reading)), "the last bit of a message is read");
 	limit_check(stream_read_bit(message_read_to(END - 1, _bitstream_mode_reading)), "by the short form too");
 	limit_check(!bitstream_read_flag(message_read_to(END, _bitstream_mode_reading)), "the first one behind it is 0");
 	limit_check(!stream_read_bit(message_read_to(END, _bitstream_mode_reading)), "by the short form too");
-	limit_check(packet_ends(END, END + 2), "a packet without the end of its list ends the list");
-	limit_check(packet_ends(END - 2, END + 1 + k_stream_fragment_bits + 2), "and one that ends before a piece of a message");
+	limit_check(packet_ends(END, END + k_fragment_end_bits), "a packet without the end of its list ends the list");
+	/* The last two ones start a fragment. The missing final flag reads as zero, so the reader skips a full block. */
+	limit_check(packet_ends(END - FRAGMENT_PREFIX_BITS, END + FINAL_FRAGMENT_FLAG_BITS + k_stream_fragment_bits + k_fragment_end_bits),
+		"and one that ends before a piece of a message");
 }
