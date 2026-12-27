@@ -218,6 +218,7 @@ void camera_observer_step_velocity(long user_index)
 	}
 }
 
+// Computes the left axis from up and forward. The output must be separate from both.
 PRIVATE inline void camera_basis_cross_product(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->j * b->k - a->k * b->j;
@@ -225,6 +226,7 @@ PRIVATE inline void camera_basis_cross_product(vector3f const *a, vector3f const
 	result->k = a->i * b->j - a->j * b->i;
 }
 
+// Sets the origin of the camera frame.
 PRIVATE inline void camera_basis_set_position(point3f *point, real x, real y, real z)
 {
 	point->x = x;
@@ -305,6 +307,7 @@ static inline bool real_is_finite(real value)
 	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;
 }
 
+// Tests a single coordinate against the finite world bounds.
 static inline bool real_in_world_range(real value)
 {
 	return real_is_finite(value) && value >= -k_world_limit && value <= k_world_limit;
@@ -312,6 +315,7 @@ static inline bool real_in_world_range(real value)
 
 #define k_camera_axis_error_limit 0.001f
 
+// Tests whether a length or perpendicularity error is small enough to leave the axes alone.
 PRIVATE inline bool camera_axis_error_is_small(real value)
 {
 	return real_is_finite(value) && fabs(value) < k_camera_axis_error_limit;
@@ -330,7 +334,7 @@ void camera_observer_step_state(long user_index)
 	real values[k_camera_curve_value_count];
 	real *value = values;
 	real *target = state->target;
-	real *velocity = state->first_derivative;
+	real *negative_velocity = state->first_derivative;
 	vector3f *up = (vector3f *)((real *)&state->current + _camera_state_up);
 	real *fifth = state->fifth;
 	real *fourth = state->fourth;
@@ -365,7 +369,7 @@ void camera_observer_step_state(long user_index)
 			{
 				// Without a new view, the camera coasts at its last velocity.
 				for (short i = 0; i < g_camera_observer_curve_stride_table[channel]; ++i)
-					value[i] = -(velocity[i] * g_camera_observer_time_step);
+					value[i] = -(negative_velocity[i] * g_camera_observer_time_step);
 			}
 			// A single rotation turns the camera's forward and up vectors.
 			if (channel < _camera_channel_orientation)
@@ -381,7 +385,7 @@ void camera_observer_step_state(long user_index)
 		target += g_camera_observer_state_stride_table[channel];
 		long count = g_camera_observer_curve_stride_table[channel];
 		value += count;
-		velocity += count;
+		negative_velocity += count;
 		fifth += count;
 		fourth += count;
 		third += count;
@@ -509,11 +513,13 @@ struct s_visibility_window_lists
 	short next[k_visibility_window_limit];
 };
 
+// Returns true if this cluster has a window list.
 PRIVATE __forceinline bool visibility_list_is_used(dword const *valid, long index)
 {
 	return (valid[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask))) != 0;
 }
 
+// Marks the cluster as having a window list.
 PRIVATE __forceinline void visibility_list_mark_used(dword *valid, long index)
 {
 	valid[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
@@ -721,6 +727,7 @@ short visibility_window_find_portal(s_visibility_window_pool *pool, short index,
 
 /* ---- the clusters of the windows ---- */
 
+// Returns the first window index for the cluster, or NONE for an unused list.
 static inline short list_head(s_visibility_window_lists const *lists, short list)
 {
 	return (lists->valid[list >> k_bit_vector_dword_shift] & (1 << (list & k_bit_vector_dword_mask))) ?
@@ -816,7 +823,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 			cluster = &collection->clusters[cluster_slot];
 			cluster->index = (short)cluster_index;
 			memset(cluster->counts, 0, sizeof(cluster->counts));
-			memset(cluster->heads, 0xff, sizeof(cluster->heads));
+			memset(cluster->heads, NONE, sizeof(cluster->heads));
 		}
 		else
 			result = false;
@@ -908,6 +915,7 @@ static inline void box2f_union(box2f *rect, box2f const *other)
 	rect->y1 = value;
 }
 
+// Returns the area of a window on the screen.
 static inline real box2f_area(box2f const *rect)
 {
 	return (rect->y1 - rect->y0) * (rect->x1 - rect->x0);
@@ -1404,7 +1412,7 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 	if (cluster_index != NONE)
 	{
 		// Share the cluster map but project portals separately for each camera.
-		memset(cluster_map, 0xff, sizeof(cluster_map));
+		memset(cluster_map, NONE, sizeof(cluster_map));
 		s_structure_bsp_tag const *structure = g_loaded_level_section;
 		for (long camera_index = 0; camera_index < camera_count; ++camera_index)
 		{

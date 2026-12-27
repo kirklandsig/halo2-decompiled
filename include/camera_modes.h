@@ -18,7 +18,7 @@
 enum e_camera_control_mode
 {
 	_camera_control_player = 0,
-	_camera_control_player_1,    /* Same updates as player, but camera_reset_player_view ignores this mode. */
+	_camera_control_player_without_view_reset,    /* Same updates as player, but camera_reset_player_view ignores this mode. */
 	_camera_control_director,
 	_camera_control_unchanged,    /* the present update routines go on */
 	_camera_control_first_person  /* first person view, on a reset only */

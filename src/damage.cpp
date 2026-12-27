@@ -454,7 +454,7 @@ void object_find_surface_point(long object_index, point3f const *origin, point3f
 bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_event const *event);
 long unit_get_player_index(long unit_index);
 void __stdcall camera_effects_on_damage(long user_index, long definition_index, void *owner, void *direction, long unused,
-	real scale, real feedback_scale, bool directional);
+	real flash_scale, real feedback_scale, bool directional);
 bool havok_component_has_fixed_body(s_havok_component const *component);
 
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *event);

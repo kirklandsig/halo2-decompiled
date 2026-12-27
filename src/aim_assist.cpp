@@ -311,6 +311,7 @@ CHECK_OFFSET(s_surface_unit_view, body_index, 0x40c);
 CHECK_OFFSET(s_surface_unit_view, support_index, 0x448);
 CHECK_OFFSET(s_surface_unit_view, normal, 0x450);
 
+// Writes the vector scaled along all three axes.
 PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *vector, real scalar, vector3f *result)
 {
 	result->i = vector->i * scalar;
@@ -1256,6 +1257,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 
 #include "vector_magnitudes.h"
 
+// Blends the shot toward the target by the weapon score.
 static inline void vector3f_interpolate(vector3f const *start, vector3f const *end, real fraction, vector3f *result)
 {
 	real remaining = 1.0f - fraction;
@@ -1275,10 +1277,10 @@ static inline void vector3f_interpolate(vector3f const *start, vector3f const *e
 // a valid stored point sets the direction directly and returns true immediately.
 // A false result can still change the direction.
 // @retail 0x1a4c00
-bool player_adjust_shot_direction(long player_index, s_unit_aim_target const *marker_target, bool primary, point3f *point, vector3f *direction)
+bool player_adjust_shot_direction(long player_index, s_unit_aim_target const *stored_target, bool primary, point3f *point, vector3f *direction)
 {
 	bool result = false;
-	s_unit_aim_target const *target = marker_target;
+	s_unit_aim_target const *target = stored_target;
 	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask];
 	long unit_index = unit_get_aiming_object(player->unit_index);
 	long mode = g_current_game->simulation_mode;

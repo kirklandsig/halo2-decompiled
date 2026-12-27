@@ -76,7 +76,7 @@ long g_animation_cache_update_count;
 	(((s_animation_cache_load *)g_animation_cache_loads->data)[(index) & k_record_pool_index_mask])
 
 void animation_cache_process_requests(void);
-long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool flush);
+long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool retry_with_busy_blocks);
 void animation_cache_load_begin(s_animation_cache_load *load, long name, long priority);
 bool animation_cache_load_wait(s_animation_cache_load *load);
 void __stdcall animation_cache_block_delete(long block_index);
@@ -251,6 +251,7 @@ void animation_cache_initialize(void)
 	}
 }
 
+// Releases the load and request records and the cache allocator.
 // @retail 0x123310
 void animation_cache_dispose(void)
 {
@@ -336,15 +337,16 @@ void animation_cache_update(void)
 	}
 }
 
-/* Returns a block index or NONE. If flush is set and space runs out, each of up to three retries
-   advances the clock so blocks used this tick can be freed. Blocks still loading are eligible too,
-   but animation_cache_block_delete waits for their reads before releasing them. */
+/* Returns a block index or NONE. When retry_with_busy_blocks is set and space runs out,
+   each of up to three retries advances the clock so blocks used this tick can be freed.
+   Blocks still loading are eligible too, but animation_cache_block_delete waits for their reads
+   before releasing them. */
 // @retail 0x1234a0
-long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool flush)
+long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool retry_with_busy_blocks)
 {
 	long block_index = physical_memory_allocator_reserve(g_animation_cache_physical_memory, resource->size, allocation_limit);
 
-	if (block_index == NONE && flush)
+	if (block_index == NONE && retry_with_busy_blocks)
 	{
 		long attempts;
 
@@ -487,6 +489,7 @@ void __stdcall animation_cache_block_delete(long block_index)
 	record_pool_release(g_animation_cache_loads, block_index);
 }
 
+// Returns the number of reads that have yet to finish.
 // @retail 0x123970
 long animation_cache_count_pending_loads(void)
 {

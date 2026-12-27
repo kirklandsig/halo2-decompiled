@@ -4,11 +4,13 @@
    Start at ai_allocate_game_state and ai_reset_map_state for map setup and cleanup.
    Nearby teammates form a clump and share records of known objects called props.
    The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint
-   or respawn and which actors and squads to discard. Effects can request a swarm.
+   or respawn and which actors and squads to discard.
+   Effects can request a swarm, a group of creatures controlled by one actor.
    The AI also scales outgoing damage and handles seat changes, projectile impacts and changes of allegiance.
    See ai_scratch_buffer_get for how the AI borrows temporary memory from visibility and physics. */
 
 #include "ai.h"
+#include "visible_clusters.h"
 #include "damage.h"
 #include "damage_event.h"
 #include "ai_projectile_clearance.h"
@@ -586,7 +588,7 @@ struct s_ai_scratch_buffer
 CHECK_SIZE(s_ai_scratch_buffer, 0xc);
 
 #define AI_SCRATCH_BUFFER_COUNT 2
-#define AI_SCRATCH_BUFFER_SIZE 0x22974
+#define AI_SCRATCH_BUFFER_SIZE ((long)sizeof(s_visible_cluster_collection))
 
 s_ai_scratch_buffer g_ai_temporary_memory_blocks[AI_SCRATCH_BUFFER_COUNT];
 bool g_ai_scratch_buffers_active;
@@ -1281,20 +1283,20 @@ long __stdcall actor_create(long definition_index)
 			// No child is on cooldown and no requests or invitations are pending.
 			for (long i = 0; i < (long)NUMBEROF(actor->times); ++i)
 				actor->times[i] = NONE;
-			long memory_index = 0;
+			long request_index = 0;
 			do
 			{
-				actor->behavior_requests[memory_index].type = NONE;
-				++memory_index;
+				actor->behavior_requests[request_index].type = NONE;
+				++request_index;
 			}
-			while (memory_index < (long)NUMBEROF(actor->behavior_requests));
-			memory_index = 0;
+			while (request_index < (long)NUMBEROF(actor->behavior_requests));
+			long invitation_index = 0;
 			do
 			{
-				actor->joint_invitations[memory_index].type = NONE;
-				++memory_index;
+				actor->joint_invitations[invitation_index].type = NONE;
+				++invitation_index;
 			}
-			while (memory_index < (long)NUMBEROF(actor->joint_invitations));
+			while (invitation_index < (long)NUMBEROF(actor->joint_invitations));
 
 			// Start on foot with no script, vehicle or planned route.
 			actor->first_command_script_index = NONE;

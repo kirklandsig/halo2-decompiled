@@ -452,6 +452,7 @@ short __stdcall clump_idle_update(long clump_index, real *at_level, real *at_or_
 }
 
 // Returns to idle after 30 seconds and clears the clump's first enemy flag.
+// Until then, NONE leaves the clump in postcombat.
 // Each prop keeps its own record of whether it has been seen as an enemy.
 // The next hostile prop without a recorded sighting counts as the clump's first enemy.
 // @retail 0x26b660
@@ -468,6 +469,7 @@ short __stdcall clump_postcombat_update(long clump_index, real *at_level, real *
 }
 
 // Falls back to postcombat when no member is at the search-complete threat level or higher.
+// Otherwise NONE keeps the clump alert.
 // The clump can stay alert below the level that first put it on alert.
 // @retail 0x26b6b0
 short __stdcall clump_alert_update(long clump_index, real *at_level, real *at_or_above)
@@ -940,6 +942,7 @@ struct s_prop_candidate_view
 short clump_score_prop_candidate(long object_index, s_clump const *clump, long prop_index,
 	s_prop_candidate_view *candidate, bool force)
 {
+	// The pointers to parameters preserve the original argument loads.
 	long const *object_reference = &object_index;
 	s_clump const *const *clump_reference = &clump;
 	long const *prop_reference = &prop_index;
@@ -1092,6 +1095,7 @@ done:
 // @retail 0x269de0
 void __stdcall clump_collect_prop_candidates(long object_index, s_clump const *clump, s_prop_candidate_view *candidates, short *count)
 {
+	// The pointers to parameters preserve the original argument loads.
 	long const *object_reference = &object_index;
 	s_clump const *const *clump_reference = &clump;
 	s_prop_candidate_view *const *candidates_reference = &candidates;
@@ -1142,6 +1146,7 @@ done:
 
 // Falls back to alert when no member is at the recently-seen threat level or higher.
 // If all members are below the search-complete level, the clump goes straight to postcombat.
+// NONE keeps the clump in combat.
 // @retail 0x26b700
 short __stdcall clump_combat_update(long clump_index, real *at_level, real *at_or_above)
 {
@@ -1426,7 +1431,7 @@ void clump_link_actor_reference(long actor_index, long node_index)
 }
 
 // Returns the actor index from a swarm creature's AI data, or NONE for any other object.
-PRIVATE __forceinline long clump_object_actor_index(long object_index)
+PRIVATE __forceinline long clump_swarm_creature_actor_index(long object_index)
 {
 	s_creature_datum *object = (s_creature_datum *)OBJECT_DATUM_AT(object_index);
 	long result = NONE;
@@ -1459,7 +1464,7 @@ PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 long clump_find_prop_including_swarm(long clump_index, long object_index)
 {
 	long result = NONE;
-	long actor_index = clump_object_actor_index(object_index);
+	long actor_index = clump_swarm_creature_actor_index(object_index);
 	s_iterator iterator;
 	iterator.next = ((s_clump *)(g_clumps->data +
 		(clump_index & k_record_pool_index_mask) * sizeof(s_clump)))->first_prop;

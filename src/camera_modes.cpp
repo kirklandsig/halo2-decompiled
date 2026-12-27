@@ -33,7 +33,7 @@ byte g_camera_director_scripting_enabled;
 void camera_update_player_mode(long local_index, bool reset);
 
 // Puts a local player back into first person view and forgets the seat phase. Does so only in the mode
-// _camera_control_player. _camera_control_player_1, which runs the same updates each frame, is left alone.
+// _camera_control_player. _camera_control_player_without_view_reset, which runs the same updates each frame, is left alone.
 // @retail 0x155710
 void camera_reset_player_view(long local_index)
 {
@@ -438,7 +438,7 @@ void camera_modes_reset(void)
 			switch (g_camera_modes.mode)
 			{
 			case _camera_control_player:
-			case _camera_control_player_1:
+			case _camera_control_player_without_view_reset:
 				{
 					real *second_state_word = &entry->state.first_person.second_state_word;
 					*second_state_word = 0.0f;
@@ -523,7 +523,7 @@ void camera_modes_update(real elapsed)
 			switch (g_camera_modes.mode)
 			{
 			case _camera_control_player:
-			case _camera_control_player_1:
+			case _camera_control_player_without_view_reset:
 				camera_update_player_mode(index, g_camera_modes.reset_pending);
 				break;
 			case _camera_control_director:

@@ -438,7 +438,7 @@ struct s_object_space_parent_node
 	word rotation_flag : 1;
 	word translation_flag : 1;
 	word scale_flag : 1;
-	word unknown02 : 13;
+	word unknown_parent_flag_bits : 13;
 	s_quantized_transform transform;
 };
 

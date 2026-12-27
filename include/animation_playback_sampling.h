@@ -15,15 +15,15 @@ enum e_animation_event_category
 };
 
 /* The playback flags in c_animation_channel.flags. s_animation_state::channel_start uses the flags
-   from k_channel_starts_at_zero_flag to k_channel_picks_variant_flag when it starts an animation.
-   set always starts at frame zero and rate 1. With k_channel_starts_at_zero_flag, channel_start
+   from k_channel_refresh_frame_on_start_flag to k_channel_picks_variant_flag when it starts an animation.
+   set always starts at frame zero and rate 1. With k_channel_refresh_frame_on_start_flag, channel_start
    also calls set_frame_position at zero to refresh the upcoming events and check whether the next
    playback step reaches the end. */
 enum
 {
 	k_channel_plays_flag = 1,
 	k_channel_loops_flag = 2,
-	k_channel_starts_at_zero_flag = 4,
+	k_channel_refresh_frame_on_start_flag = 4,
 	k_channel_resets_rate_flag = 8,  /* to 1, also when a loop picks another variant */
 	k_channel_picks_variant_flag = 0x10,
 	k_channel_picks_variant_on_loop_flag = 0x20,  /* if the loop goes back to frame 0 */
@@ -44,7 +44,7 @@ enum
 	k_channel_without_events_mask = k_channel_without_frame_events_flag |
 		k_channel_without_sounds_flag | k_channel_without_effects_flag,
 	/* how the animations of the base channel usually start */
-	k_channel_usual_flags = k_channel_plays_flag | k_channel_loops_flag | k_channel_starts_at_zero_flag |
+	k_channel_usual_flags = k_channel_plays_flag | k_channel_loops_flag | k_channel_refresh_frame_on_start_flag |
 		k_channel_resets_rate_flag | k_channel_picks_variant_flag | k_channel_picks_variant_on_loop_flag,
 };
 

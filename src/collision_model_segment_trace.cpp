@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Tests a line segment against an object's collision model in its current pose.
    The object selects a version of each model region, called a permutation.
-   Each permutation determines which collision trees the trace visits. */
+   Each permutation determines which collision trees the trace visits.
+   Each tree (BSP) divides space with planes. Its leaves lead to the surfaces tested for a hit. */
 
 #include <string.h>
 #include <float.h>
@@ -75,8 +76,8 @@ bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags,
 		matrix4x3_invert((const transform4x3f *)lookup->matrices_by_node + node, &inverse);
 		point3f local_point;
 		transform4x3f_apply_point(&inverse, point, &local_point);
-		vector3f local_direction;
-		transform4x3f_apply_vector(&inverse, segment_offset, &local_direction);
+		vector3f local_segment_offset;
+		transform4x3f_apply_vector(&inverse, segment_offset, &local_segment_offset);
 
 		// The same fraction along the segment applies in every node's local coordinates.
 		s_bsp_trace_context query;
@@ -85,7 +86,7 @@ bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags,
 		query.breakable_surface_count = 0;
 		query.breakable_surface_mask = NULL;
 		query.origin = &local_point;
-		query.segment_offset = &local_direction;
+		query.segment_offset = &local_segment_offset;
 		query.hit_output = hit;
 		real fraction = hit->fraction;
 		hit->fraction = fraction < 0.0f ? 0.0f : fraction;

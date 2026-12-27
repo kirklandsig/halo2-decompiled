@@ -1596,6 +1596,7 @@ short ai_get_spawn_count(long ai_index)
 
 // Scripts block seats even when the actor can ignore temporary reservations.
 // The all-seats assignment uses a signed long for the seat mask to match the original's code.
+// Single-seat changes use the same signed mask. The slot view declares blocked_seats unsigned.
 struct s_ai_script_seat_unit
 {
 	byte unknown000[0x3b0];

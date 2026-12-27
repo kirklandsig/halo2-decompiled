@@ -169,13 +169,16 @@ struct s_animation_state
 	long node_find(long name);
 	/* Return a sound entry, or NULL for NONE. */
 	s_graph_entry *entry_get(long index);
+	/* Returns the skeleton node count, or zero if the graph pointer is null. */
 	long node_count();
+	/* Returns the graph for the state. Requires a valid graph tag index. */
 	s_graph_tag *graph_get();
 
 	/* Choose which stride sends events. The base stride sends them below 0.45 movement_blend,
 	   the slow stride above 0.55. In between, the same stride keeps sending events.
 	   Without a movement blend the base stride sends them. */
 	void update_blend_flags();
+	/* Clears all three channels and keeps the saved lookup names. */
 	void channels_clear();
 	/* Clears all channels except the base channel. */
 	void secondary_channels_clear();
@@ -204,7 +207,7 @@ struct s_animation_state
 	bool channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long set_id,
 		char item_index, char animation_index, char source_kind, dword channel_flags);
 	/* Apply the transition offset to the root in proportion to playback progress and scale. */
-	void translation_apply(s_animation_node_orientation *orientation, real scale);
+	void translation_apply(real_quaternion_transform *root_transform, real scale);
 	/* Request either or both priority groups for the resolved names, including fallbacks and inherited clips. */
 	void resources_request(long mode, long weapon_class, long weapon_type, bool urgent, bool nonurgent);
 	/* Drop the transition and pose blend and stop the other clips on their last frame. */

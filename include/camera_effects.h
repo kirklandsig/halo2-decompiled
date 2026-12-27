@@ -55,10 +55,10 @@ void __fastcall camera_effects_request_flash(
    The first response of the damage tag that suits the unit's shields supplies rumble and a sound track. It
    requests a flash only if both duration in seconds and amount exceed 0.05. The kick, the shake and the tag's own
    sound need no such response.
-   scale controls the flash, and feedback_scale weights rumble, kick and shake. direction points to a vector3f
+   flash_scale controls the flash, and feedback_scale weights rumble, kick and shake. direction points to a vector3f
    for the kick. A directional hit uses the object in the s_damage_owner at owner for the indicators. */
 void __stdcall camera_effects_on_damage(
-	long user_index, long tag_index, void *owner, void *direction, long unused, real scale, real feedback_scale,
+	long user_index, long tag_index, void *owner, void *direction, long unused, real flash_scale, real feedback_scale,
 	bool directional);
 
 /* Applies scripted shake to the view matrix, or the player's kick and shake if no script is shaking
