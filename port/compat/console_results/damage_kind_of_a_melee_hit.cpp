@@ -33,7 +33,7 @@ static void port_test(void)
 	hit.object_index = NONE;
 	for (int kind = 0; kind < 256; kind++)
 	{
-		*(byte *)&hit.damage_reporting_type = (byte)kind;
+		hit.damage_reporting_type = (byte)kind;
 		port_captured_kind = -1;
 		unit_apply_melee_damage(0, 0, &hit);
 		port_arrived(kind, port_captured_kind);

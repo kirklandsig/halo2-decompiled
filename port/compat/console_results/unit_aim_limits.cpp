@@ -92,8 +92,8 @@ static void port_test(void)
 		memcpy(actor.animation.aim_angle_limits, test.given.limits, sizeof(test.given.limits));
 		memcpy(&direction, test.given.direction, sizeof(direction));
 		wrong += !unit_clamp_aim_direction(0, &direction, false) ||
-			!port_same(direction.n, (real const *)test.after, allowed[i], 3);
+			!port_same(direction.n, (real const *)test.after, allowed[i], NUMBEROF(test.after));
 	}
-	printf("%d of 6 directions otherwise than the console's\n", wrong);
+	printf("%d of %d directions otherwise than the console's\n", wrong, (int)NUMBEROF(clamps));
 	port_check(!wrong, "a unit's aim held to the limits of its seat");
 }

@@ -3,6 +3,7 @@
    inside those blocks get blocks of their own (learn.h).
    Part of test.c. */
 
+enum { SMALL_INTEGER_LIMIT = 6 };
 enum { BLOCKS = 60, NUMBERS = 256 };
 enum { PAGE_BYTES = 4096, PAGE_OFFSET_MASK = PAGE_BYTES - 1 };
 enum { BOOL_BYTE_MASK = 0x01010101 };  /* low bit of each byte */
@@ -99,7 +100,7 @@ static void make_numbers(unsigned *block, float scale, int directions)
    so making one word small leaves the others as they were. */
 static unsigned small(unsigned word)
 {
-	return (word * 2654435761u >> 16) % 6;
+	return (word * 2654435761u >> 16) % SMALL_INTEGER_LIMIT;
 }
 
 /* Fill t with the numbered input. Its pointers refer to the working copy that run
@@ -128,7 +129,7 @@ static void make_input(struct function const *f, unsigned number, struct trial *
 		else if (kind == 'f')
 			memcpy(&t->arguments[i], &one, 4);
 		else
-			t->arguments[i] = next() % (kind == 'b' ? 2 : 6);
+			t->arguments[i] = next() % (kind == 'b' ? 2 : SMALL_INTEGER_LIMIT);
 	}
 	for (i = 0; i < shape.blocks; i++)
 		make_numbers(&t->words[i * NUMBERS], scale, directions);

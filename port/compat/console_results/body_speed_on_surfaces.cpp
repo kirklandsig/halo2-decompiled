@@ -14,13 +14,12 @@ static s_component_surface_mesh port_mesh;
 s_collision_surface_list *g_structure_collision_bsp = (s_collision_surface_list *)&port_mesh;
 /* Material zero has no velocity. The other slots hold materials 1 through 3. */
 static vector3f port_speed[4];
-static bool port_has_velocity[NUMBEROF(port_speed)];
 static long port_property_nonzero, port_property_writes, port_property_erases;
 
 bool structure_get_surface_velocity(long index, vector3f *result)
 {
 	long const material = index & (NUMBEROF(port_speed) - 1);
-	if (!port_has_velocity[material])
+	if (!material)
 		return false;
 	*result = port_speed[material];
 	return true;
@@ -99,24 +98,21 @@ static void port_set_contacts(s_havok_component *component, float const *in, uns
 	component->contacts.size = NUMBEROF(contacts);
 }
 
-/* Read the three material velocities from the same inputs as the normals.
-   Bit m of the mask says whether material m supplies a velocity. A missing velocity counts as zero. */
-static void port_set_velocities(float const *in, unsigned mask)
+/* Read the three material velocities from the same inputs as the normals. */
+static void port_set_velocities(float const *in)
 {
 	static const unsigned char velocity_indices[][3] = { { 9, 14, 3 }, { 12, 1, 6 }, { 15, 4, 9 } };
 
 	for (unsigned i = 0; i < NUMBEROF(velocity_indices); i++)
 	{
 		unsigned const material = i + 1;
-		port_has_velocity[material] = (mask & (1u << material)) != 0;
 		for (int j = 0; j < k_real_axis_count; j++)
 			port_speed[material].n[j] = in[velocity_indices[i][j]];
 	}
 }
 
 /* Run one case and write the body's velocity and packed property changes to out. */
-static void port_run_surface_case(float const *in, float *out, unsigned moving_count, bool disable_pushes,
-	unsigned velocity_mask)
+static void port_run_surface_case(float const *in, float *out, unsigned moving_count, bool disable_pushes)
 {
 	/* The component's destructor would try to free the test's contacts. */
 	alignas(s_havok_component) static byte room[sizeof(s_havok_component)];
@@ -128,7 +124,7 @@ static void port_run_surface_case(float const *in, float *out, unsigned moving_c
 	memset(&body, 0x55, sizeof(body));
 	memset(&entity, 0, sizeof(entity));
 	port_set_contacts(component, in, moving_count);
-	port_set_velocities(in, velocity_mask);
+	port_set_velocities(in);
 	component->ignores_surface_velocity = disable_pushes;
 	body.rigid_body = (hkRigidBody *)&entity;
 	port_property_nonzero = port_property_writes = port_property_erases = 0;
@@ -176,8 +172,6 @@ static unsigned long const port_limit_bodies[][32] =
 /* Run all four cases of the first rows and report how many of these rows differ from the console. */
 static void port_check_surface_rows(unsigned long const (*bodies)[32], int rows, char const *description, char const *what)
 {
-	unsigned const material_one = 1u << 1;
-	unsigned const all_materials = material_one | (1u << 2) | (1u << 3);
 	int wrong = 0;
 
 	for (int n = 0; n < rows; n++)
@@ -186,12 +180,11 @@ static void port_check_surface_rows(unsigned long const (*bodies)[32], int rows,
 		memcpy(in, bodies[n], sizeof(in));
 		/* The first case uses bits from the last input to choose how many materials move
 		   and whether to disable pushes. All three materials supply a velocity. */
-		unsigned long const bits = bodies[n][15] >> 3;
-		unsigned const mask = ((bits >> 5) & 7) == 7 ? all_materials & ~material_one : all_materials;
-		port_run_surface_case(in, out, 1 + bits % 3, (bits >> 4) & 1, mask);
-		port_run_surface_case(in, out + 4, 3, false, all_materials);
-		port_run_surface_case(in, out + 8, 2, true, all_materials);
-		port_run_surface_case(in, out + 12, 1, false, all_materials);
+		unsigned long const case_settings = bodies[n][15] >> 3;
+		port_run_surface_case(in, out, 1 + case_settings % 3, (case_settings >> 4) & 1);
+		port_run_surface_case(in, out + 4, 3, false);
+		port_run_surface_case(in, out + 8, 2, true);
+		port_run_surface_case(in, out + 12, 1, false);
 		wrong += memcmp(out, &bodies[n][16], sizeof(out)) != 0;
 	}
 	printf("%d of %d rows %s otherwise than the console's\n", wrong, rows, description);

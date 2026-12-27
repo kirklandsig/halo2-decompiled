@@ -67,7 +67,7 @@ static int learn_pointer(struct function const *f, unsigned number)
 }
 
 /* Count a successful call, a fault near address 0 or a fault with a possible pointer as progress. */
-static int gets_on(struct function const *f, unsigned number)
+static int retry_makes_progress(struct function const *f, unsigned number)
 {
 	int at = 0;
 	return port_runs(f, number) || fault_at < NEAR_ZERO || (fault_at != CALL_TIMED_OUT && next_pointer(f, &at));
@@ -95,7 +95,7 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 	int size, at, found = 0;
 	memset(held, WHOLE, sizeof(held));
 	swap_non_pointer_kinds(0, count, held);
-	if (!gets_on(f, number))
+	if (!retry_makes_progress(f, number))
 	{
 		swap_non_pointer_kinds(0, count, held);
 		return 0;
@@ -107,7 +107,7 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 			if (!memchr(&shape.kind[at], WHOLE, (size_t)(end - at)))
 				continue;
 			swap_non_pointer_kinds(at, end, held);
-			if (!gets_on(f, number))
+			if (!retry_makes_progress(f, number))
 				swap_non_pointer_kinds(at, end, held);
 		}
 	for (at = 0; at < count; at++)

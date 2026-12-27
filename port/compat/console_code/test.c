@@ -58,6 +58,7 @@ static void tell_shape(struct function const *f)
 /* Report each non-pointer block word whose replacement makes the two results agree. */
 static void tell_causes(struct function const *f, struct trial *input)
 {
+	const unsigned sign_and_two_fraction_bits = 0x80400040u;
 	int i;
 	show = 0;
 	for (i = 0; i < shape.blocks * NUMBERS; i++)
@@ -65,7 +66,7 @@ static void tell_causes(struct function const *f, struct trial *input)
 		const unsigned word = input->words[i];
 		if (shape.kind[i] == POINTER)
 			continue;
-		input->words[i] = shape.kind[i] == WHOLE ? !word : word ^ 0x80400040;
+		input->words[i] = shape.kind[i] == WHOLE ? !word : word ^ sign_and_two_fraction_bits;
 		if (compare_with_best_way(f, input) == SAME)
 			printf("#     by block %d, +0x%x: %08x (%.9g)\n",
 				i / NUMBERS + 1, i % NUMBERS * 4, word, *(float const *)&word);

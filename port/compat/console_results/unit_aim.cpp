@@ -38,8 +38,8 @@ static void port_test(void)
 		{ 0, 0, 0, 0, 0, 0 },
 		{ 0, 0, 0, 0, 0, 0 }
 	};
-	static real const limits[4] = { -3.1415927f, 3.1415927f, -1.4f, 1.4f };
-	int const count = sizeof(turns) / sizeof(turns[0]);
+	static real const limits[k_aim_limit_count] = { -k_unit_half_turn, k_unit_half_turn, -1.4f, 1.4f };
+	int const count = NUMBEROF(turns);
 	int wrong = 0;
 
 	for (int i = 0; i < count; i++)
@@ -49,7 +49,7 @@ static void port_test(void)
 		memcpy(&after[1], &turns[i].given[6], sizeof(after[1]));
 		unit_turn_direction_within_limits(NULL, &after[0], (vector3f const *)&turns[i].given[3],
 			1.0f / 30.0f, &after[1], limits, 3.0f, 20.0f);
-		wrong += !port_same(after[0].n, (real const *)turns[i].after, allowed[i], 6);
+		wrong += !port_same(after[0].n, (real const *)turns[i].after, allowed[i], NUMBEROF(turns[i].after));
 	}
 	printf("%d of %d turns otherwise than the console's\n", wrong, count);
 	port_check(!wrong, "a unit's aim turned toward the direction it wants");

@@ -24,7 +24,7 @@ static void port_test(void)
 	hit.object_index = NONE; /* A surface hit skips the lookup of a replicated target object. */
 	for (int kind = 0; kind < 256; kind++)
 	{
-		*(byte *)&hit.damage_reporting_type = (byte)kind;
+		hit.damage_reporting_type = (byte)kind;
 		port_captured_kind = -1;
 		simulation_event_request_melee_damage(0, &hit, 0);
 		port_arrived(kind, port_captured_kind);

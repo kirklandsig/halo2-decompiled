@@ -29,18 +29,9 @@ script_value *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, 
 	return port_values;
 }
 
-/* leaves a pattern where the next call's locals will lie */
-__attribute__((noinline)) static void port_soil_stack(void)
-{
-	byte volatile soil[512];
-
-	for (int i = 0; i < NUMBEROF(soil); i++)
-		soil[i] = 0xa5;
-}
-
 /* Builds and returns a function or script call frame above a caller waiting for one word.
    The expression nodes describe the call, its name and the first argument. */
-static s_hs_frame *port_call(short which, short wanted, byte flags, short argument)
+static s_hs_frame *port_call(short function_or_script_index, short wanted_type, byte flags, short argument_type)
 {
 	long const caller_reserved_bytes = 0x40; /* Includes room for locals after the frame. */
 	s_hs_frame *caller = &port_thread.stack;
@@ -48,12 +39,12 @@ static s_hs_frame *port_call(short which, short wanted, byte flags, short argume
 
 	memset(&port_thread, 0, sizeof(port_thread));
 	memset(port_node_memory, 0, sizeof(port_node_memory));
-	port_node_memory[0].function_index = which;
-	port_node_memory[0].type = wanted;
+	port_node_memory[0].function_index = function_or_script_index;
+	port_node_memory[0].type = wanted_type;
 	port_node_memory[0].flags = flags;
 	port_node_memory[0].value = 1;
 	port_node_memory[1].next_node_index = 2;
-	port_node_memory[2].type = argument;
+	port_node_memory[2].type = argument_type;
 	caller->result = &port_stored;
 	frame->next = caller;
 	frame->expression_node_index = 0;
@@ -74,14 +65,14 @@ static void port_check_truth_values(void)
 		/* (> 1 0.5) and (> 1 2) */
 		port_call(_hs_function_greater, _hs_type_boolean, 0, _hs_type_real);
 		memcpy(port_values, numbers, sizeof(numbers));
-		port_soil_stack();
+		port_fill_stack<byte, 512>(0xa5);
 		hs_evaluate_numeric_comparison(_hs_function_greater, 0, false);
 		wrong += port_stored != truth;
 		/* (= 7 7) and (= 7 8), as shorts: the words' upper halves differ */
 		port_call(k_equal, _hs_type_boolean, 0, _hs_type_short_integer);
 		port_values[0].bits = 0x11110007;
 		port_values[1].bits = 0x22220008 - truth;
-		port_soil_stack();
+		port_fill_stack<byte, 512>(0xa5);
 		hs_evaluate_compare_typed_values(k_equal, 0, false);
 		wrong += port_stored != truth;
 		/* Resume (and true TRUTH) after the last operand. Slot 0 says no expression remains.
@@ -92,7 +83,7 @@ static void port_check_truth_values(void)
 		slots[0] = NONE;
 		slots[1] = truth;
 		*(bool *)&slots[2] = true;
-		port_soil_stack();
+		port_fill_stack<byte, 512>(0xa5);
 		hs_evaluate_and_or(_hs_function_and, 0, false);
 		wrong += port_stored != truth;
 		calls += 3;

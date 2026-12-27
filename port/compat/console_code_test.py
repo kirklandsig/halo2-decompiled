@@ -163,10 +163,10 @@ def choose(console, port, every, only):
         variables = variables_of(console, port, start) if kinds else None
         if variables is None:
             continue
-        _, _, steps, stack_words_popped = console.facts[start]
+        _, _, float_operations, stack_words_popped = console.facts[start]
         short = re.match(r"\?(\?[01]|\w+)@(?:(\w+)@@(?!Y))?", name)
         short = "::".join(filter(None, (short.group(2), short.group(1))))
-        if stack_words_popped is not None and (short in only if only else steps > 1 or every):
+        if stack_words_popped is not None and (short in only if only else float_operations > 1 or every):
             chosen.append(Function(short, start, port[name][0], kinds, variables, stack_words_popped,
                                    console.registers.taken_by(start)))
     return chosen

@@ -12,7 +12,8 @@
 s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
 s_simulation_world *g_simulation_shared_game;
-bool port_mouse_aims(long player_index) { return player_index == 0; }
+enum { mouse_player = 0, gamepad_player = 1 };
+bool port_mouse_aims(long player_index) { return player_index == mouse_player; }
 s_object *object_try_get(long index, dword) { return (s_object *)control_unit_get(index); }
 
 /* Keep the simulated entity indices distinct from the object indices. */
@@ -53,6 +54,7 @@ static void port_test(void)
 	g_object_headers = &objects;
 	objects.data = (byte *)headers;
 	headers[0].object = units;
+	units[0].controlling_player = mouse_player;
 	trigger.replication_mode = _replicate_fire_request;
 	for (long hand = 0; hand < k_unit_hand_count; ++hand)
 	{
@@ -79,17 +81,20 @@ static void port_test(void)
 		barrels[hand].flags_low = k_barrel_track_aim;
 		simulation_control_read_weapon_triggers(0, &aim, &packet);
 		s_object_aim_target target = port_send_aim(&packet.aim_target);
-		port_check(target.target_object_index == 2 && target.target_marker_index == 3 && target.primary_aim_strength > 0.0f,
+		port_check(target.target_object_index == aim.target_object_index &&
+			target.target_marker_index == aim.target_marker_index && target.primary_aim_strength > 0.0f,
 			"either hand can track the same marker");
 		port_check(target.aim_flags & k_aim_tracking_only, "the other hand gets no help");
 		barrels[hand].flags_low = 0;
 	}
-	units[0].controlling_player = 1;
+	units[0].controlling_player = gamepad_player;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
 	s_object_aim_target target = port_send_aim(&packet.aim_target);
 	port_check(!target.aim_flags && target.primary_aim_strength == 1.0f && target.secondary_aim_strength == 1.0f,
 		"a gamepad keeps both scores");
-	aim.primary_aim_strength = aim.secondary_aim_strength = 0.01f;
+	/* At k_aim_strength_scale, 0.01 becomes 0.15, below the half step in aim_target_is_sent. */
+	real const strength_below_half_step = 0.01f;
+	aim.primary_aim_strength = aim.secondary_aim_strength = strength_below_half_step;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
 	port_check(port_send_aim(&packet.aim_target).target_object_index == NONE, "a score that rounds to zero gives no lock");
 }

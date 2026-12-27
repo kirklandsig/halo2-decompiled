@@ -52,6 +52,18 @@ static float port_draw(void)
 	return (float)(port_seed >> 16) * (1.0f / 65535.0f);
 }
 
+/* Fill a stack array with value and return its last element. The next call can read the pattern
+   if it leaves a local variable unset. Keep the frame under 4 KB to avoid the console's stack check.
+   Leave the template externally visible so the rounding pass keeps noinline and the array has its own frame. */
+template <class T, int count>
+__declspec(noinline) T port_fill_stack(T value)
+{
+	T volatile words[count];
+	for (int i = 0; i < count; i++)
+		words[i] = value;
+	return words[count - 1];
+}
+
 static void port_test(void);
 
 extern "C" int __cdecl main(void)

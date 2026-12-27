@@ -3,7 +3,7 @@
 
     python3 port/compat/tools_test.py
 
-The host math test needs clang and the native C library.
+The host tests need clang and the native C and C++ libraries. The stack fill check also uses objdump.
 """
 
 import contextlib
@@ -149,12 +149,15 @@ class DriverTests(unittest.TestCase):
     def test_console_table(self):
         # Check the generated row for an int function with one int argument.
         # Its console address is 1 and its port address is 2.
-        # The console record gives two instructions and one stack word popped.
+        # The default search needs at least two floating-point arithmetic instructions.
         # The row uses "i" for int and "A" for the calling convention in the name.
         name = "?twice@@YAHH@Z"
-        console = SimpleNamespace(starts=[1], name={1: name}, facts={1: (set(), {}, 2, 1)},
+        console = SimpleNamespace(starts=[1], name={1: name}, facts={1: (set(), {}, 1, 1)},
+                                  registers=SimpleNamespace(taken_by=lambda start: 0),
                                   works_on=lambda start: {}, registers=SimpleNamespace(taken_by=lambda start: 0),
                                   parts=[], base=0, size=0)
+        self.assertEqual(console_code.choose(console, {name: (2, 4)}, False, []), [])
+        console.facts[1] = (set(), {}, 2, 1)
         chosen = console_code.choose(console, {name: (2, 4)}, False, [])
         self.assertIn('{"twice", (void *)0x2, 0x1, "i", \'i\', \'A\', 1, 0x0, NULL, 0}', console_code.table(console, chosen))
 
@@ -162,6 +165,24 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(console_code.Signature("?get@Thing@@QAEHXZ").arguments, "P")
         self.assertEqual(console_code.Signature("?make@Thing@@QAE?AU*@@H@Z").arguments, "PPi")
         self.assertEqual(console_code.Signature("?set@Thing@@SAXH@Z").arguments, "i")
+
+    def test_console_result_helpers(self):
+        source = Path(__file__).with_name("console_results_helpers_test.cpp")
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder, "helpers")
+            subprocess.run(["clang++", "-std=c++11", "-fms-extensions", "-iquote", game_tests.ROOT / "include",
+                            source, "-o", program], check=True)
+            subprocess.run([program], check=True)
+
+    def test_stack_fill_is_a_call(self):
+        # An inlined fill leaves the pattern in the caller's frame, out of reach of the next call.
+        compiler = game_tests.Compiler()
+        with tempfile.TemporaryDirectory() as folder:
+            obj = Path(folder, "fog.o")
+            command = compiler.command("port/compat/console_results/menu_model_fog.cpp", folder)
+            subprocess.run(command + compiler.levels["-O2"] + ["-c", "-o", obj], check=True)
+            code = subprocess.check_output(["objdump", "-dr", obj], text=True)
+            self.assertRegex(code, r"\bcall\b.*\n.*port_fill_stack")
 
     def test_pattern_arguments(self):
         types = ["float *", "double", "v3 *", "float", "s_fields *", "float const *", "float"]
