@@ -475,14 +475,14 @@ def gamepad_line_checks(output, errors, mode):
             r"the (?:left|right) half of a gamepad is there \(057e:20\w\w\)\. It plays once the (?:left|right) one is there too",
             r"the two halves of a gamepad \(057e:20\w\w and 057e:20\w\w\) play in port \d",
             r"a side of a charging grip \(057e:200e\) does not answer",
-            r"a Joy-Con \(057e:2007\) is plugged in and does not answer\. Switch it off",
+            r"a Joy-Con \(057e:200[67]\) is plugged in and does not answer\. Switch it off",
             r"a Joy-Con \(057e:2006\) is there beside an Xbox pad",
             r"the Joy-Con \(057e:2006\) in port 2 is shown to Windows as an Xbox pad too",
             r"nothing comes from the Joy-Con \(057e:20\w\w\) any more", ""))
         wanted = {
             "halves": HalvesCounts(waiting=14, paired=11, disconnected=3, total=28),
             "halves-together": HalvesCounts(waiting=0, paired=2, total=2),
-            "halves-mute": HalvesCounts(waiting=0, paired=1, total=2),
+            "halves-mute": HalvesCounts(waiting=2, paired=3, silent_grip=1, silent_half=1, total=7),
             "halves-grip": HalvesCounts(waiting=2, paired=2, silent_grip=1, silent_half=1, total=6),
             "halves-beside": HalvesCounts(waiting=0, paired=1, beside_xbox=1, also_xbox=1, total=3),
         }[mode]

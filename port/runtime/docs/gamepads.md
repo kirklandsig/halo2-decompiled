@@ -178,7 +178,8 @@ again.
   second. One to four of its lamps show its port, as on a Linux PC; left alone, a wireless one's blink on.
 - **Joy-Con.** New halves that come together are paired in the order of the system's list, once each has said which
   one it is or five seconds are over. Windows remembers pairs by device path for this run. A spare half can step in
-  when one goes. The left half has the strong motor. Each side of the charging grip is asked which half sits there.
+  when one goes, but not one that came with a partner of its own. The left half has the strong motor. Each side of the
+  charging grip is asked which half sits there.
 - **Shown twice.** If an Xbox pad already plays, such a pad waits for a press of its own, unless it had a port before
   and the Xbox pad stayed while it was away. If the Xbox pad comes later, press times and sticks are compared: after
   twelve matching presses at nearly the same delay, at least four with a stick pushed, the Xbox copy takes the port.

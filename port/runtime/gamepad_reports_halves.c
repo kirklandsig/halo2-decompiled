@@ -49,26 +49,36 @@ static int port_report_half_begins(void)
 	return 0;
 }
 
-/* how many new halves of its side wait before this one, in the order of the
-   system's list. Table locked */
-static int port_report_halves_before(const struct port_report_pad *pad)
+/* how many new halves of one side wait in the places before END, which are in
+   the order of the system's list. Table locked */
+static int port_report_new_halves(enum port_report_half side, const struct port_report_pad *end)
 {
 	const struct port_report_pad *other;
 	int count = 0;
-	for (other = port_report_pads; other < pad; other++)
-		count += other->half == pad->half && !other->other_half && !other->last_half;
+	for (other = port_report_pads; other < end; other++)
+		count += other->half == side && !other->other_half && !other->last_half;
 	return count;
 }
 
+/* how well a half goes with a new one, or 0. New halves of the two sides go
+   together one by one in their order, and one that has played before gets
+   only a new one that is left over then. Table locked */
+static int port_report_fit_new(const struct port_report_pad *pad, const struct port_report_pad *fresh)
+{
+	const int place = port_report_new_halves(fresh->half, fresh);
+	if (pad->last_half)
+		return place >= port_report_new_halves(pad->half, port_report_pads + PORT_REPORT_PADS) ? 2 : 0;
+	return place == port_report_new_halves(pad->half, pad) ? 2 : 0;
+}
+
 /* how well two halves that wait go together, or 0: each has another one that
-   it played with and that is away, or both are new and others come before
-   them. Table locked */
+   it played with and that is away, or a new one is another's. Table locked */
 static int port_report_fit(const struct port_report_pad *pad, const struct port_report_pad *other)
 {
 	if (other == pad->last_half)
 		return 3;
 	if (!other->last_half)
-		return pad->last_half || port_report_halves_before(pad) == port_report_halves_before(other) ? 2 : 0;
+		return port_report_fit_new(pad, other);
 	return !pad->last_half || (port_report_bumper(pad) && port_report_bumper(other));
 }
 

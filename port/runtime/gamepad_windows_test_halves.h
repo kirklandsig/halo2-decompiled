@@ -5,7 +5,7 @@
 
    Start at run_halves for pairing, controls and replacement halves.
    run_halves_together tests two pairs that are there at the start, and
-   run_halves_mute a pair beside a half that never answers.
+   run_halves_mute pairs beside a half that never answers.
    run_halves_grip tests the charging grip and retries when a half fails
    to answer. run_halves_beside tests a pair that also appears as an Xbox
    gamepad. */
@@ -325,6 +325,37 @@ static int run_halves_together(const char *, void *library)
 	return test_done();
 }
 
+/* One half of the pair goes, and a new pair comes, beside something that never
+   answers. As the wait for that ends, only the half that is left speaks, so it is
+   the first to look for a partner: the new two are still each other's. */
+static void check_new_pair_beside_half()
+{
+	fake_switch_pad &left = g_switch_pads[FAKE_HALF_LEFT_2], &right = g_switch_pads[FAKE_HALF_RIGHT_2];
+	fake_switch_pad &silent = g_switch_pads[FAKE_GRIP_SIDE];
+	switch_pad_out(FAKE_HALF_RIGHT);
+	bool gone = changes_are(0, 1);
+	left.mute = 0;
+	switch_count_reaches(left.full, 1);
+	gone = nothing_changes(300) && gone;
+	silent.mute = 1;
+	silent.writes = 0;
+	half_in(FAKE_GRIP_SIDE, 0);
+	half_in(FAKE_HALF_RIGHT_2, 2);
+	switch_count_reaches(silent.writes, 1);
+	const bool waits = nothing_changes(4500); /* (it is waited for five seconds long) */
+	left.quiet = right.quiet = 1;
+	Sleep(900);
+	left.quiet = right.quiet = 0;
+	const bool came = changes_are(1, 0);
+	HANDLE pad = open_port(0);
+	TEST_CHECK("XGetDeviceChanges", "a new pair plays together beside a half that waits for its own", gone && waits && came &&
+		halves_are_of(pad, FAKE_HALF_LEFT_2, FAKE_HALF_RIGHT_2));
+	if (pad)
+		XInputClose(pad);
+	half_in(FAKE_HALF_RIGHT, 2);
+	TEST_CHECK("XGetDeviceChanges", "and that one plays again once its own is back", changes_are(2, 0));
+}
+
 /* "halves-mute": a third half that never answers does not keep a pair waiting */
 static int run_halves_mute(const char *, void *library)
 {
@@ -340,6 +371,7 @@ static int run_halves_mute(const char *, void *library)
 	TEST_CHECK("XInputGetState", "with its own keys", halves_are_of(pad, FAKE_HALF_LEFT, FAKE_HALF_RIGHT));
 	if (pad)
 		XInputClose(pad);
+	check_new_pair_beside_half();
 	return test_done();
 }
 

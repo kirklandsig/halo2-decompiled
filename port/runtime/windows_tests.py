@@ -138,7 +138,7 @@ RUNS = {
         pads("a Switch Pro Controller's motor stop at a crash", "switch-crash"),
         pads("gamepads in two halves", "halves"),
         pads("two pairs of halves, there from the start", "halves-together"),
-        pads("a pair beside a half that never answers", "halves-mute"),
+        pads("pairs beside a half that never answers", "halves-mute"),
         pads("halves in the charging grip, and one that does not do as it is told", "halves-grip"),
         pads("two halves that Windows shows as an Xbox pad too", "halves-beside"),
         pads("the crash report's motor stop", "crash"),
