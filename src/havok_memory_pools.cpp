@@ -200,7 +200,7 @@ void havok_memory_relieve_pressure(void)
 			{
 				bool active = pass == _eviction_pass_active_islands;
 				// The final pass also admits objects whose header active flag is clear.
-				bool any_object = pass > 1;
+				bool include_inactive_objects = pass > 1;
 				long tries = 0;
 
 				do
@@ -208,7 +208,7 @@ void havok_memory_relieve_pressure(void)
 					bool rebuilt_recently = last_rebuild_tick != NONE && g_game_time_globals->game_time - last_rebuild_tick < k_rebuild_cooldown_ticks;
 
 					// During the cooldown, client copies are eligible for eviction too.
-					if (!havok_evict_object(attempt, active, any_object, rebuilt_recently, NONE))
+					if (!havok_evict_object(attempt, active, include_inactive_objects, rebuilt_recently, NONE))
 					{
 						if (!attempt && !rebuilt_recently)
 						{

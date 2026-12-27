@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// A physics step finds contacts and advances the bodies in active islands. The world defers
-// removals while it visits the islands and records timing marks for both passes and their callbacks.
+// A physics step finds contacts and advances the bodies in active islands, groups of bodies
+// that wake and sleep together. The world defers removals while it visits the islands and records
+// timing marks for both passes and their callbacks.
 #include "havok_components.h"
 #include "havok_world_step.h"
 #include "havok_island_step.h"
@@ -46,7 +47,7 @@ void hkWorld::havok_world_flush_entity_removals()
 			else
 			{
 				// Slot 0 runs the deleting destructor without a null check to match the original's code.
-				((c_havok_queued_entity_disposer *)entity)->destroy(1);
+				((c_havok_queued_entity_disposer *)entity)->destroy(k_havok_island_destructor_free_flag);
 			}
 		}
 	}
@@ -61,12 +62,6 @@ public:
 
 	unsigned short size_and_flags;
 	unsigned short reference_count;
-};
-
-struct s_havok_island_integration_state
-{
-	char unknown0[0x30];
-	bool can_add_pairs_directly;
 };
 
 // Finds the contacts in each active island, after filling in the step input that integration uses too.
@@ -96,6 +91,8 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
 	}
 	collision_pass_running = true;
+
+	// Listeners receive each island before the next island runs.
 	for (int i = 0; i < island_count; i++)
 	{
 		active_islands[i]->havok_island_detect_collisions(broadphase, &input);
@@ -109,6 +106,8 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 			havok_timer_try_append("Et");
 		}
 	}
+
+	// Unlocking lets the queued removals run immediately.
 	collision_pass_running = false;
 	stepping = false;
 	if (pending_merge_count > 0)
@@ -162,7 +161,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 		{
 			((c_havok_island_integrator *)island)->havok_island_integrate((s_havok_island_step_input *)&input);
 			// Until this island's next sweep, other islands queue new pairs for it.
-			((s_havok_island_integration_state *)island)->can_add_pairs_directly = false;
+			((c_havok_body_group *)island)->can_add_pairs_directly = false;
 		}
 		else
 		{
@@ -204,7 +203,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 			}
 			else
 			{
-				object->destroy(1);
+				object->destroy(k_havok_island_destructor_free_flag);
 			}
 		}
 	}

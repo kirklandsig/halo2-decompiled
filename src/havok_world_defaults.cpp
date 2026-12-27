@@ -23,7 +23,7 @@ s_havok_world_settings::s_havok_world_settings()
 	uses_threshold_listener = false;
 	penetration_limit = -0.03f;
 	penetration_step_ratio = 0.3f;
-	minimum_search_step_time = 0.001f; // A fraction of the simulation step, not seconds.
+	minimum_time_fraction = 0.001f; // A fraction of the simulation step, not seconds.
 	contact_margin = 0.1f;
 	can_cache_separation = true;
 	contact_merge_distance = 0.05f;

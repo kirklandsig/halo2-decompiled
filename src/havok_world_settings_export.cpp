@@ -47,7 +47,7 @@ struct s_havok_world_settings_snapshot
 	char unknown52[2];
 	float penetration_limit;
 	float penetration_step_ratio;
-	long minimum_search_step_time;
+	long minimum_time_fraction;
 	long contact_margin;
 	char can_cache_separation;
 	char unknown65[3];
@@ -97,7 +97,7 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->penetration_limit = penetration_limit;
 	out->penetration_step_ratio = penetration_increment / penetration_limit;
 	// The contact search measures time in fractions of a step. The sleep intervals are in seconds.
-	out->minimum_search_step_time = minimum_search_step;
+	out->minimum_time_fraction = minimum_search_step;
 	out->allows_island_sleep = can_deactivate_islands;
 	out->strict_sleep_test_time = strict_sleep_test_time;
 	out->relaxed_sleep_test_time = relaxed_sleep_test_time;

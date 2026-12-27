@@ -17,7 +17,8 @@ enum
 {
 	k_havok_world_query_tag = 0x1a,
 	k_havok_world_allocation_tag = 0x2a,
-	k_havok_substep_time_bytes = 8
+	k_havok_substep_time_bytes = 8,
+	k_havok_collision_step_settings_bytes = 0x20
 };
 
 enum s_havok_world_step_flag
@@ -46,7 +47,8 @@ struct s_havok_world_settings;
 struct s_havok_collision_step_settings;
 struct s_havok_collision_query_settings;
 
-/* The world releases owned resources through the deleting destructor in slot 0. */
+/* The world releases owned resources through the deleting destructor in slot 0.
+   A flag of 1 also frees the storage. */
 class c_havok_world_resource_destructor
 {
 public:
@@ -148,7 +150,7 @@ class c_havok_world : public c_havok_object_base
 public:
 	s_havok_groups active_islands;
 	s_havok_groups inactive_islands;
-	s_havok_merges pending;
+	s_havok_merges pending_island_merges;
 
 	/* The fixed island belongs to neither list and has index -1. */
 	union
@@ -209,7 +211,7 @@ public:
 	__m128 gravity;
 
 	/* These queues defer body removal, constraint removal, island deactivation and list cleanup. */
-	s_havok_references waiting;
+	s_havok_references pending_entity_removals;
 	s_havok_pointers pending_constraint_removals;
 	s_havok_pointers pending_deactivations;
 	s_havok_references pending_compactions;

@@ -1,8 +1,8 @@
 /* King of the Hill uses the same 32 vertices to draw the ring and test players for scoring.
    The polygon is the first part of the state at g_hill_game_state. */
 
-#ifndef HILL_AND_TERRITORIES_H
-#define HILL_AND_TERRITORIES_H
+#ifndef HILL_POLYGON_AND_SCORING_H
+#define HILL_POLYGON_AND_SCORING_H
 
 #include "real_math_types.h"
 
@@ -17,7 +17,7 @@ enum
 #define k_hill_first_marker_type 11
 #define k_hill_polygon_vertex_count 32
 
-/* Pairs of scenario markers define a closed spline. The enclosing circle and height range
+/* Pairs of scenario markers define a closed spline, a loop of joined curves. The enclosing circle and height range
    let the game reject distant players before it tests the edges of the polygon. */
 struct s_hill_polygon
 {
@@ -54,9 +54,9 @@ extern s_hill_state *g_hill_game_state;
 void __fastcall hill_reset_colors();
 
 /* Draw the hill's center marker on the HUD. Skip invalid outlines.
-   local_player is a local assignment slot or NONE. The marker fades in with horizontal distance,
+   local_user is a local assignment slot or NONE. The marker fades in with horizontal distance,
    from invisible at one hill radius to fully visible at two. A view without a unit gets full opacity. */
-void __fastcall hill_marker(long local_player, s_hill_polygon *hill);
+void __fastcall hill_marker(long local_user, s_hill_polygon *hill);
 
 /* Return true if the player's unit is inside the hill's scoring boundary.
    Return false without a player unit or a valid outline. Within the height range and strictly inside

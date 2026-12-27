@@ -34,7 +34,7 @@ class c_havok_typed_object;
 class c_havok_type_check : public c_havok_type_chain_entry
 {
 public:
-	s_havok_type_check_result is_in(c_havok_typed_object *owner) const;
+	s_havok_type_check_result is_in(c_havok_typed_object *object) const;
 };
 
 struct s_havok_volume_class;
@@ -43,7 +43,7 @@ struct s_havok_filter_class;
 extern s_havok_volume_class g_havok_query_volume_type;
 extern s_havok_filter_class g_havok_filter_type;
 
-/* The world keeps a reference to each query volume while it tracks overlaps. */
+/* A query volume tracks overlapping bodies in a box or shape. The world holds a reference until removal. */
 class c_contact_query_world
 {
 public:

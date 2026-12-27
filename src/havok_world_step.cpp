@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The game advances the physics world for one tick, then requests late updates for objects
-   whose bodies may have moved. Cleanup can request deletion of objects in crowded islands. */
+   whose bodies may have moved. Cleanup can request deletion of objects in crowded islands, groups of bodies
+   that wake and sleep together. */
 #include "havok_floating_point.h"
 #include "base_definitions.h"
 #include "havok_tree_agent_reuse.h"
@@ -22,12 +23,12 @@
 // This view of c_havok_component_listener has its queue of bodies that fell asleep.
 struct s_havok_step_body_queue
 {
- byte listener_interfaces[8]; // One for bodies that wake or fall asleep and one for contacts.
- c_havok_reference_counted **retained_entities;
- long retained_entity_count;
- long retained_entity_capacity;
- long last_released_index;
- byte is_collecting_deactivations;
+	byte listener_interfaces[8]; // One for bodies that wake or fall asleep and one for contacts.
+	c_havok_reference_counted **retained_entities;
+	long retained_entity_count;
+	long retained_entity_capacity;
+	long last_released_index;
+	byte is_collecting_deactivations;
 };
 c_havok_timing_recorder *g_havok_timing_recorder;
 
@@ -37,71 +38,72 @@ c_havok_timing_recorder *g_havok_timing_recorder;
 // @retail 0x1c3d30
 void havok_world_step()
 {
- if (g_physics_simulation_world)
- {
-  real seconds_per_tick = g_game_time_globals->seconds_per_tick;
-  havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
-  ((s_havok_step_body_queue *)g_havok_component_listener)->is_collecting_deactivations = true;
-  /* The indirect read follows the write to the collection flag to match the original's code. */
-  if (*(c_havok_timing_recorder *const *)&g_havok_timing_recorder)
-  {
-   /* The size is in bytes. An unchanged size leaves the previous marks in the buffer. */
-   havok_timing_buffer_set_size(k_havok_timing_buffer_bytes);
-   havok_timing_buffer_clear();
-  }
-  s_havok_step_timing timing;
-  timing.delta_time = seconds_per_tick;
-  timing.inverse_delta_time = 1.0f / seconds_per_tick;
-  havok_memory_relieve_pressure();
-  /* The simulation masks floating-point exceptions and clears their flags after the step. */
-  _control87(k_fpu_default_control, k_fpu_exception_mask);
-  _mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
-  ((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&timing);
-  _mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
-  _clearfp();
-  _control87(k_fpu_default_control, k_fpu_all_control_mask);
+	if (g_physics_simulation_world)
+	{
+		real seconds_per_tick = g_game_time_globals->seconds_per_tick;
+		havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
+		((s_havok_step_body_queue *)g_havok_component_listener)->is_collecting_deactivations = true;
+		/* The indirect read follows the write to the collection flag to match the original's code. */
+		if (*(c_havok_timing_recorder *const *)&g_havok_timing_recorder)
+		{
+			/* The size is in bytes. An unchanged size leaves the previous marks in the buffer. */
+			havok_timing_buffer_set_size(k_havok_timing_buffer_bytes);
+			havok_timing_buffer_clear();
+		}
+		s_havok_step_timing timing;
+		timing.delta_time = seconds_per_tick;
+		timing.inverse_delta_time = 1.0f / seconds_per_tick;
+		havok_memory_relieve_pressure();
+		/* The simulation masks floating-point exceptions and clears their flags after the step. */
+		_control87(k_fpu_default_control, k_fpu_exception_mask);
+		_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
+		((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&timing);
+		_mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
+		_clearfp();
+		_control87(k_fpu_default_control, k_fpu_all_control_mask);
 
-  /* Collision detection and island merges flag islands for recovery when overflow memory use changes. */
-  havok_recover_pending_islands();
-  havok_trim_crowded_islands();
-  havok_memory_relieve_pressure();
-  if (g_havok_timing_recorder)
-   g_havok_timing_recorder->havok_timing_save_marks();
+		/* Collision detection and island merges flag islands for recovery when overflow memory use changes. */
+		havok_recover_pending_islands();
+		havok_trim_crowded_islands();
+		havok_memory_relieve_pressure();
+		if (g_havok_timing_recorder)
+			g_havok_timing_recorder->havok_timing_save_marks();
 
-  s_havok_step_body_queue *queue = (s_havok_step_body_queue *)g_havok_component_listener;
-  queue->is_collecting_deactivations = false;
-  s_havok_island_entity_iterator walk;
-  walk.groups = (s_havok_world_islands *)g_physics_simulation_world;
-  walk.mode = _havok_island_walk_active;
-  walk.visiting_inactive_islands = false;
-  walk.group = NONE;
-  walk.index = NONE;
-  walk.unknown00 = true;
-  ++g_havok_entity_iteration_depth;
-  while (havok_island_entity_iterator_next(&walk))
-  {
-   havok_entity_request_late_update(!walk.visiting_inactive_islands
-    ? walk.groups->active_islands[walk.group]->entities[walk.index]
-    : walk.groups->inactive_islands[walk.group]->entities[walk.index]);
-  }
-  --g_havok_entity_iteration_depth;
+		/* The walk covers bodies still active before the queue supplies those that fell asleep. */
+		s_havok_step_body_queue *queue = (s_havok_step_body_queue *)g_havok_component_listener;
+		queue->is_collecting_deactivations = false;
+		s_havok_island_entity_iterator walk;
+		walk.groups = (s_havok_world_islands *)g_physics_simulation_world;
+		walk.mode = _havok_island_walk_active;
+		walk.visiting_inactive_islands = false;
+		walk.group = NONE;
+		walk.index = NONE;
+		walk.unused_walk_flag = true;
+		++g_havok_entity_iteration_depth;
+		while (havok_island_entity_iterator_next(&walk))
+		{
+			havok_entity_request_late_update(!walk.visiting_inactive_islands
+				? walk.groups->active_islands[walk.group]->entities[walk.index]
+				: walk.groups->inactive_islands[walk.group]->entities[walk.index]);
+		}
+		--g_havok_entity_iteration_depth;
 
-  /* A queued body that woke again was covered by the active walk. A body with no island counts as asleep. */
-  while (queue->last_released_index + 1 < queue->retained_entity_count)
-  {
-   ++queue->last_released_index;
-   c_havok_reference_counted *body = queue->retained_entities[queue->last_released_index];
+		/* A queued body that woke again was covered by the active walk. A body with no island counts as asleep. */
+		while (queue->last_released_index + 1 < queue->retained_entity_count)
+		{
+			++queue->last_released_index;
+			c_havok_reference_counted *body = queue->retained_entities[queue->last_released_index];
 #if GAME_BUILD /* On the console the hold goes first. If it was the last one, the body that is asked is gone. */
-   if (!((hkRigidBody *)body)->body_is_simulating().m_bool)
-    havok_entity_request_late_update((hkEntity *)body);
-   havok_reference_remove(body);
+			if (!((hkRigidBody *)body)->body_is_simulating().m_bool)
+				havok_entity_request_late_update((hkEntity *)body);
+			havok_reference_remove(body);
 #else
-   havok_reference_remove(body);
-   if (!((hkRigidBody *)body)->body_is_simulating().m_bool)
-    havok_entity_request_late_update((hkEntity *)body);
+			havok_reference_remove(body);
+			if (!((hkRigidBody *)body)->body_is_simulating().m_bool)
+				havok_entity_request_late_update((hkEntity *)body);
 #endif
-   queue = (s_havok_step_body_queue *)g_havok_component_listener;
-  }
-  havok_release_queued_entities((s_havok_entity_release_queue *)queue);
- }
+			queue = (s_havok_step_body_queue *)g_havok_component_listener;
+		}
+		havok_release_queued_entities((s_havok_entity_release_queue *)queue);
+	}
 }

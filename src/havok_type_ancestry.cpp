@@ -16,9 +16,9 @@ public:
 // Returns true if this descriptor describes the object's own type or any of its parent types.
 // The search compares descriptor addresses.
 // @retail 0x2d9710
-s_havok_type_check_result c_havok_type_check::is_in(c_havok_typed_object *owner) const
+s_havok_type_check_result c_havok_type_check::is_in(c_havok_typed_object *object) const
 {
-	for (c_havok_type_chain_entry *link = owner->get_type_descriptor(); link; link = link->parent)
+	for (c_havok_type_chain_entry *link = object->get_type_descriptor(); link; link = link->parent)
 	{
 		if (link == this)
 		{

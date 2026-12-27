@@ -191,7 +191,7 @@ public:
 	virtual bool prepare_round();
 	virtual void on_player_ready(long player_index);
 	virtual void draw_objective_markers(long player_index);
-	virtual void draw_player_hud(long local_player);
+	virtual void draw_player_hud(long local_user);
 
 	/* The host scores control and moves the hill. Clients use the occupant mask from the host. */
 	virtual void update();

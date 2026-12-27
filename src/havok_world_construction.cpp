@@ -70,6 +70,12 @@ public:
 
 typedef c_havok_volume_pair_notifier c_havok_world_volume_listener;
 
+// The description replaces these initial values before the first query.
+#define k_havok_initial_contact_merge_distance 0.1f
+#define k_havok_initial_contact_slide_limit 0.1f
+#define k_havok_initial_cast_tolerance 0.01f
+enum { k_havok_initial_cast_iterations = 20 };
+
 // Collision queries and simulation steps use the same tolerances for contacts and casts.
 struct s_havok_collision_step_settings
 {
@@ -87,14 +93,15 @@ struct s_havok_collision_step_settings
 	s_havok_collision_step_settings()
 	{
 		can_cache_separation = true;
-		contact_merge_distance = 0.1f;
-		contact_slide_limit = 0.1f;
+		contact_merge_distance = k_havok_initial_contact_merge_distance;
+		contact_slide_limit = k_havok_initial_contact_slide_limit;
 		weld_plane_tolerance = 0;
 		collision_step_flag = true;
-		cast_tolerance = 0.01f;
-		cast_iteration_count = 20;
+		cast_tolerance = k_havok_initial_cast_tolerance;
+		cast_iteration_count = k_havok_initial_cast_iterations;
 	}
 };
+CHECK_SIZE(s_havok_collision_step_settings, k_havok_collision_step_settings_bytes);
 
 // This view of s_havok_world_settings copies contact distances and sleep times as words to match the original's code.
 // Their defaults are in havok_world_defaults.cpp.
@@ -117,7 +124,7 @@ struct s_havok_world_construction_settings_view
 	char unknown52[2];
 	float penetration_limit;
 	float penetration_step_ratio;
-	long minimum_search_step_time;
+	long minimum_time_fraction;
 	long contact_margin;
 	bool can_cache_separation;
 	char unknown65[3];
@@ -138,6 +145,8 @@ struct s_havok_world_construction_settings_view
 
 enum
 {
+	k_havok_version_message_bytes = 0x200,
+	k_havok_version_error_line = 0xa74,
 	k_havok_world_version_error = 0x53c94b42,
 	k_havok_first_fixed_id = 0xfffffff,
 	k_havok_body_volume_slot =
@@ -158,14 +167,14 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 {
 	if (version != k_havok_world_version)
 	{
-		char buffer[0x200];
+		char buffer[k_havok_version_message_bytes];
 		c_havok_text_stream stream(buffer, sizeof(buffer), s_havok_boolean_flag(true));
 		stream.havok_text_stream_write_string("** Havok libs built with version [")
 			->havok_text_stream_write_integer(k_havok_world_version)
 			->havok_text_stream_write_string("], used with code built with [")
 			->havok_text_stream_write_unsigned(version)
 			->havok_text_stream_write_string("]. **");
-		g_havok_error_handler->report("Error", k_havok_world_version_error, buffer, ".\\world\\hkWorld.cpp", 0xa74);
+		g_havok_error_handler->report("Error", k_havok_world_version_error, buffer, ".\\world\\hkWorld.cpp", k_havok_version_error_line);
 	}
 
 	// Fixed body IDs count down. Other bodies and query volumes share the counter that counts up.
@@ -223,7 +232,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 		fixed.dynamics_kind = _havok_motion_kind_fixed;
 		fixed.inertial_mass = 0.0f;
 		fixed_body = new c_havok_rigid_body(&fixed);
-		((hkWorld *)this)->entity_world_insert((hkEntity *)fixed_body);
+		((hkWorld *)this)->entity_world_insert(fixed_body);
 	}
 
 	// The simulation step takes a copy of the query input and shares its contact and cast settings.
@@ -253,7 +262,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 		havok_world_enable_contact_threshold(description.uses_threshold_listener);
 	}
 	penetration_increment = (penetration_limit = description.penetration_limit) * description.penetration_step_ratio;
-	minimum_time_fraction = description.minimum_search_step_time;
+	minimum_time_fraction = description.minimum_time_fraction;
 	pair_filter = new c_havok_immovable_body_filter();
 	final_post_simulation_listener = 0;
 	is_locked = havok_world_step_flag_clear;

@@ -1,10 +1,11 @@
 // @flags /O2 /GL- /GX
-// When a query volume enters or leaves the world, the broad phase finds the overlaps
-// that begin or end. The world sorts and dispatches those pairs before it tells its
-// listeners about the volume.
+// A query volume tracks bodies overlapping a box or shape. When it enters or leaves
+// the world, the broad phase compares bounding boxes to find overlaps that begin or end.
+// The world sorts and dispatches those pairs before it tells its listeners about the volume.
 #include "placed_query_shape.h"
 #include "havok_event_listeners.h"
 #include "havok_reference.h"
+#include "havok_island_membership.h"
 #include "havok_world_membership_events.h"
 
 class c_havok_volume_disposer
@@ -49,10 +50,10 @@ public:
 };
 #undef c_contact_query_world_volumes_view
 
-// Adds a query volume to the world and reports its initial overlaps. The world assigns the volume
-// an ID before ordering pairs and takes a reference after overlap callbacks, before insertion listeners run.
-// Here and in remove, the conversion to the second base of s_havok_volume_collidable
-// reaches object->handle just after the shape header.
+// Adds a query volume to the world, reports its initial overlaps and returns the volume.
+// The world assigns an ID before ordering pairs and takes a reference after overlap callbacks,
+// before insertion listeners run.
+// The broad phase uses the handle immediately after the shape header.
 // @retail 0x30e4b0
 void *c_contact_query_world::add(void *volume)
 {
@@ -61,6 +62,7 @@ void *c_contact_query_world::add(void *volume)
 	s_havok_stack_pair_array added(broadphase_pair_capacity);
 	s_havok_query_volume_bounds bounds;
 	object->get_bounds(&bounds);
+	// This form stands to match the original's code.
 	s_havok_volume_collidable *collidable = (s_havok_volume_collidable *)&object->body.shape;
 	s_havok_volume_broadphase_entry *handle = collidable;
 	pair_finder->havok_sweep_add_box(handle, &bounds, &added);
@@ -85,6 +87,7 @@ void c_contact_query_world::remove(void *volume)
 {
 	c_havok_world_query_volume *object = (c_havok_world_query_volume *)volume;
 	s_havok_stack_pair_array removed(broadphase_pair_capacity);
+	// This form stands to match the original's code.
 	s_havok_volume_collidable *collidable = (s_havok_volume_collidable *)&object->body.shape;
 	s_havok_volume_broadphase_entry *handle = collidable;
 	pair_finder->havok_sweep_remove_box(handle, &removed);
@@ -105,7 +108,7 @@ void c_contact_query_world::remove(void *volume)
 		else
 		{
 			// Slot 0 runs the deleting destructor without a null check to match the original's code.
-			((c_havok_volume_disposer *)object)->destroy(1);
+			((c_havok_volume_disposer *)object)->destroy(k_havok_island_destructor_free_flag);
 		}
 	}
 	int index = havok_world_find_volume(objects, object);

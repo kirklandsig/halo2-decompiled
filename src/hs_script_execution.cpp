@@ -3299,7 +3299,7 @@ struct s_hs_three_parameter_function
 	short return_type;
 	word flags;
 	hs_evaluate_proc evaluate;
-	void const *parse;
+	void const *usage_string;
 	short parameter_count;
 	short parameter_types[3];
 };
