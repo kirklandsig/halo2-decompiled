@@ -73,7 +73,7 @@ static bool game_state_profile_read_back(long profile_index, s_arena_header *hea
 }
 
 /* Reads a core file. If it ends early, the game goes back to the main menu. */
-static bool game_state_core_read_back(char const *name)
+static bool port_read_core_file(char const *name)
 {
 	if (game_state_core_read(name, g_state_read_back, k_game_state_size))
 		return true;
