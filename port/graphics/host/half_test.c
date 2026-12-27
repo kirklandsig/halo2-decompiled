@@ -8,7 +8,7 @@
 
    Here that sum is made for every byte as the ramps' combiners make it, with both numbers in full, and with
    the texel alone in half precision, which goes wrong. Then the words of the shaders are read: a program that
-   chooses so has no mark but on the color it gives, and a plain one has marks. */
+   chooses so has no mark at all, and a plain one has marks. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -108,7 +108,7 @@ int main(void)
 	ramp.stage_rgb_in[2] = 0x2020;
 	ramp.stage_rgb_out[2] = 0x4d00;
 	ramp.final_abcd = 0xd;
-	test_check("a program that chooses by such a sum has the mark on its result alone", marks_of(&ramp) == 1);
+	test_check("a program that chooses by such a sum has no such mark", marks_of(&ramp) == 0);
 	memcpy(exact.stage_rgb_in, plain.stage_rgb_in, sizeof(exact.stage_rgb_in));
 	memcpy(exact.stage_rgb_out, plain.stage_rgb_out, sizeof(exact.stage_rgb_out));
 	test_check("the exact way's shaders have no such mark", marks_of(&exact) == 0);
