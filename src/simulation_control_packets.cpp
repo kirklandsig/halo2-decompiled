@@ -218,7 +218,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 					s_trigger_state_view *trigger_state = (s_trigger_state_view *)((byte *)weapon
 						+ (long)offsetof(s_weapon_firing_view, triggers) + trigger_index * (long)sizeof(s_trigger_state_view));
 					s_weapon_trigger_definition *trigger = &definition->triggers[trigger_index];
-					long barrel_index = trigger->barrel_index;
+					long barrel_index = trigger->first_barrel_index;
 					if (PIN(barrel_index, 0, definition->barrel_count - 1) == barrel_index)
 					{
 						// The separate weapon lookup also matches the original's code.
@@ -239,13 +239,13 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 						break;
 					case _replicate_fire_request:
 						// The receiving machine fires these projectiles locally without a shot event.
-						if ((trigger_state->flags_low & k_trigger_requesting_fire) && trigger->barrel_index != NONE &&
-							definition->barrels[trigger->barrel_index].projectile_mode == _weapon_projectile_local)
+						if ((trigger_state->flags_low & k_trigger_requesting_fire) && trigger->first_barrel_index != NONE &&
+							definition->barrels[trigger->first_barrel_index].projectile_mode == _weapon_projectile_local)
 						{
 							result->trigger_active[hand][trigger_index] = true;
 							// The barrel's address stands in bytes because indexing the array compiles to other code.
 							PORT_IF(shot_target_is_sent(unit->controlling_player, (byte *)definition->barrels
-								+ trigger->barrel_index * (long)sizeof(s_weapon_barrel_definition), source))
+								+ trigger->first_barrel_index * (long)sizeof(s_weapon_barrel_definition), source))
 							result->send_aim_target = true;
 						}
 						break;

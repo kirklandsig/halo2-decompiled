@@ -18,7 +18,7 @@ enum
 	_unit_suppress_idle_turn_bit = 11,
 	_unit_block_player_entry_bit = 12,
 	_unit_delete_drops_bit = 16,
-	_unit_suppress_function_bit = 18,
+	_unit_suppress_living_function_bit = 18,
 	_unit_motion_stopped_bit = 20,
 	_unit_require_team_one_damage_bit = 31
 };
@@ -251,7 +251,7 @@ struct s_unit_record : s_object_common_datum
 	short damage_report_delay_ticks;
 	real peak_recent_damage;
 	long pending_attacker_index;
-	long unknown2d4; /* Initialized to NONE. No code reads it. */
+	long unused2d4; /* Initialized to NONE. No code reads it. */
 	real wander_angle; /* Radians from actor movement, or from world forward without it. */
 	real wander_turn_rate; /* Radians per second. */
 	long death_time; /* NONE while alive before the first death. */

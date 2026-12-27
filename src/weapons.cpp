@@ -798,7 +798,7 @@ static inline s_weapon *weapon_get_unchecked(long weapon_index)
 	return headers[index].weapon;
 }
 
-// Requests a charged shot from primary_barrel and resets the trigger, or starts a timed release
+// Requests a charged shot from the trigger's second barrel and resets the trigger, or starts a timed release
 // if release_time is positive. weapon_tick leaves the trigger in timed release even when the timer expires.
 // @retail 0x102e10
 void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
@@ -816,7 +816,7 @@ void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 	}
 	else
 	{
-		short barrel_index = trigger_settings->primary_barrel;
+		short barrel_index = trigger_settings->second_barrel_index;
 		if (barrel_index != NONE)
 		{
 			s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
@@ -843,7 +843,7 @@ void weapon_barrel_clear_dry_fire(long weapon_index, short barrel_index)
 	}
 }
 
-// Tells whether the trigger may start to charge. The battery needs some charge left, and primary_barrel has to
+// Tells whether the trigger may start to charge. The battery needs some charge left, and the second barrel has to
 // be idle if the trigger has one.
 // @retail 0x103a90
 bool weapon_trigger_can_charge(long weapon_index, short trigger_index)
@@ -853,9 +853,9 @@ bool weapon_trigger_can_charge(long weapon_index, short trigger_index)
 	s_weapon_trigger_definition *trigger = &definition->triggers[trigger_index];
 	bool result = true;
 
-	if (trigger->primary_barrel != NONE)
+	if (trigger->second_barrel_index != NONE)
 	{
-		short barrel_index = trigger->primary_barrel;
+		short barrel_index = trigger->second_barrel_index;
 
 		if (barrel_index < definition->barrel_count && weapon->barrels[barrel_index].state)
 			result = false;
@@ -3784,31 +3784,31 @@ bool __stdcall weapon_tick(long weapon_index)
 			switch (trigger_tag->behavior)
 			{
 			case _trigger_behavior_automatic:
-				if ((down || replicated_down) && TRIGGER_SHORT(trigger_tag, barrel_index) != NONE &&
-					weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index), false))
+				if ((down || replicated_down) && TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE &&
+					weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index), false))
 				{
 					trigger->is_requesting_fire = true;
-					weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+					weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 				}
 				else
 					trigger->is_requesting_fire = false;
 				if (!down || replicated_down)
-					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 				break;
 			case _trigger_behavior_once_per_pull:
 				if (down)
 				{
-					if (trigger->is_rearmed && TRIGGER_SHORT(trigger_tag, barrel_index) != NONE &&
-						weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index), false))
+					if (trigger->is_rearmed && TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE &&
+						weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index), false))
 					{
-						weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+						weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 						trigger->is_rearmed = false;
 					}
 				}
 				else
 				{
 					trigger->is_rearmed = true;
-					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 				}
 				break;
 
@@ -3821,19 +3821,19 @@ bool __stdcall weapon_tick(long weapon_index)
 						bool zoomed = (bool)(((word)weapon->input_commands >> _weapon_control_zoom_bit) & 1);
 						if (!zoomed)
 						{
-							if (TRIGGER_SHORT(trigger_tag, barrel_index) != NONE &&
-								weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index), false))
+							if (TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE &&
+								weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index), false))
 							{
-								weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+								weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 								trigger->is_rearmed = false;
 							}
 						}
 						if (zoomed)
 						{
-							if (TRIGGER_SHORT(trigger_tag, primary_barrel) != NONE &&
-								weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel), false))
+							if (TRIGGER_SHORT(trigger_tag, second_barrel_index) != NONE &&
+								weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index), false))
 							{
-								weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel));
+								weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index));
 								trigger->is_rearmed = false;
 							}
 						}
@@ -3842,8 +3842,8 @@ bool __stdcall weapon_tick(long weapon_index)
 				else
 				{
 					trigger->is_rearmed = true;
-					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
-					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel));
+					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
+					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index));
 				}
 				break;
 
@@ -3861,18 +3861,18 @@ bool __stdcall weapon_tick(long weapon_index)
 								weapon_trigger_begin_lock_on(weapon_index, i);
 							else
 							{
-								if (TRIGGER_SHORT(trigger_tag, barrel_index) != NONE &&
-									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index), false))
+								if (TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE &&
+									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index), false))
 								{
-									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 									trigger->is_rearmed = false;
 								}
 							}
 						}
-						else if (TRIGGER_SHORT(trigger_tag, primary_barrel) != NONE &&
-							weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel), false))
+						else if (TRIGGER_SHORT(trigger_tag, second_barrel_index) != NONE &&
+							weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index), false))
 						{
-							weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel));
+							weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index));
 							trigger->is_rearmed = false;
 						}
 					}
@@ -3880,8 +3880,8 @@ bool __stdcall weapon_tick(long weapon_index)
 				else
 				{
 					trigger->is_rearmed = true;
-					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
-					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel));
+					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
+					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index));
 				}
 				break;
 
@@ -3899,14 +3899,14 @@ bool __stdcall weapon_tick(long weapon_index)
 							switch (TRIGGER_SHORT(trigger_tag, press_action))
 							{
 							case _trigger_action_fire:
-								if (TRIGGER_SHORT(trigger_tag, barrel_index) != NONE &&
-									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index), false))
-									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+								if (TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE &&
+									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index), false))
+									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 								break;
 							case _trigger_action_fire_reversed:
-								if (TRIGGER_SHORT(trigger_tag, primary_barrel) != NONE &&
-									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel), false))
-									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel));
+								if (TRIGGER_SHORT(trigger_tag, second_barrel_index) != NONE &&
+									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index), false))
+									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index));
 								break;
 							case _trigger_action_charge:
 								if (weapon_trigger_can_charge(weapon_index, i))
@@ -3924,14 +3924,14 @@ bool __stdcall weapon_tick(long weapon_index)
 							switch (TRIGGER_SHORT(trigger_tag, hold_action))
 							{
 							case _trigger_action_fire:
-								if (TRIGGER_SHORT(trigger_tag, primary_barrel) != NONE &&
-									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel), false))
-									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel));
+								if (TRIGGER_SHORT(trigger_tag, second_barrel_index) != NONE &&
+									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index), false))
+									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index));
 								break;
 							case _trigger_action_fire_reversed:
-								if (TRIGGER_SHORT(trigger_tag, barrel_index) != NONE &&
-									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index), false))
-									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+								if (TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE &&
+									weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index), false))
+									weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 								break;
 							case _trigger_action_charge:
 								if (weapon_trigger_can_charge(weapon_index, i))
@@ -3949,8 +3949,8 @@ bool __stdcall weapon_tick(long weapon_index)
 						{
 							trigger->has_detected_press = false;
 							trigger->has_detected_hold = false;
-							weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
-							weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel));
+							weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
+							weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index));
 						}
 					}
 					else
@@ -3969,8 +3969,8 @@ bool __stdcall weapon_tick(long weapon_index)
 						{
 							trigger->has_detected_press = false;
 							trigger->has_detected_hold = false;
-							weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
-							weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel));
+							weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
+							weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index));
 						}
 					}
 				}
@@ -3991,7 +3991,7 @@ bool __stdcall weapon_tick(long weapon_index)
 					weapon_trigger_begin_charging(weapon_index, i);
 				}
 				else
-					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+					weapon_barrel_clear_dry_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 				break;
 			}
 			break;
@@ -4004,8 +4004,8 @@ bool __stdcall weapon_tick(long weapon_index)
 				{
 					if (trigger->is_replicated_charge)
 						trigger->is_replicated_charge = false;
-					else if (TRIGGER_SHORT(trigger_tag, barrel_index) != NONE)
-						weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+					else if (TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE)
+						weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 					weapon_clear_trigger(weapon_index, i);
 					if (trigger->effect_index != NONE)
 					{
@@ -4047,10 +4047,10 @@ bool __stdcall weapon_tick(long weapon_index)
 			{
 				if (trigger->state != _trigger_lost_target)
 				{
-					if (TRIGGER_SHORT(trigger_tag, barrel_index) != NONE &&
-						weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index), false))
+					if (TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE &&
+						weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index), false))
 					{
-						weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+						weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 						trigger->is_rearmed = false;
 					}
 				}
@@ -4070,10 +4070,10 @@ bool __stdcall weapon_tick(long weapon_index)
 		case _trigger_locking_on:
 			if (!down && !fire_blocked)
 			{
-				if (TRIGGER_SHORT(trigger_tag, barrel_index) != NONE &&
-					weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index), false))
+				if (TRIGGER_SHORT(trigger_tag, first_barrel_index) != NONE &&
+					weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index), false))
 				{
-					weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, barrel_index));
+					weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, first_barrel_index));
 					trigger->is_rearmed = false;
 				}
 				weapon_clear_trigger(weapon_index, i);
@@ -4106,9 +4106,9 @@ bool __stdcall weapon_tick(long weapon_index)
 		case _trigger_locked_on:
 			if (!down && !fire_blocked)
 			{
-				if (TRIGGER_SHORT(trigger_tag, primary_barrel) != NONE &&
-					weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel), false))
-					weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, primary_barrel));
+				if (TRIGGER_SHORT(trigger_tag, second_barrel_index) != NONE &&
+					weapon_barrel_can_fire(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index), false))
+					weapon_trigger_barrel(weapon_index, TRIGGER_SHORT(trigger_tag, second_barrel_index));
 				weapon_clear_trigger(weapon_index, i);
 			}
 			else

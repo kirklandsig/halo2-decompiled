@@ -1380,7 +1380,7 @@ bool c_game_engine_entity_definition::create_in_game(s_entity_slot *entity, long
 	if (engine)
 		active_type = engine->get_simulation_entity_type();
 	bool result = false;
-	if (entity->definition_index == active_type)
+	if (entity->handler_index == active_type)
 	{
 		if (previous_id != NONE)
 			g_multiplayer_match_state->globals_entity_index = NONE;

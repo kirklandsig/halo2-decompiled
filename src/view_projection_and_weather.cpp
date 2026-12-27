@@ -5,6 +5,7 @@
    four textured sheets across the view. weather_particles_update and weather_particles_render
    move and draw each player's share of the particles. */
 #include "bitmap_sequences.h"
+#include "bitstream_vectors.h"
 #include "view_projection_and_weather.h"
 #include "layout_checks.h"
 #include "random_fraction.h"
@@ -79,8 +80,6 @@ enum
 	k_weather_alpha_shift = 24,
 	k_weather_rgb_mask = 0xffffff
 };
-
-#define k_real_epsilon 0.0001f
 
 #define k_default_screen_width_real 640.0f
 #define k_default_screen_height_real 480.0f
@@ -754,6 +753,7 @@ static __forceinline void layered_fog_randomize_point(point2f *point)
 #define layered_fog_randomize_point(point) point2f_set(point, weather_random_unit_real(), weather_random_unit_real())
 #endif
 
+// Returns a random value between the two bounds, including both endpoints.
 static __forceinline real weather_sample_between_bounds(real lower, real upper)
 {
 	real random = weather_random_unit_real();
@@ -1104,10 +1104,10 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 	if (geometry_cache_block_acquire(&((s_weather_particle_volume *)state)->geometry, k_geometry_block_read_and_wait))
 	{
 		s_weather_particle_block *records = ((s_weather_particle_volume *)state)->blocks;
-		short players = WEATHER_USER_COUNT();
+		short user_count = WEATHER_USER_COUNT();
 		// Each local user gets an equal share. The count of particles that live on can reach limit + 1.
 		// New particles do not count until the next update, so many can start while the count is low.
-		long count = records->count / PIN(players, 1, (long)k_local_player_limit);
+		long count = records->count / PIN(user_count, 1, (long)k_local_player_limit);
 		long start = g_frame_storage.index * count;
 		long limit = (long)(count * g_weather_fade_current);
 		s_structure_bsp_tag *structure = g_loaded_level_section;
@@ -1387,8 +1387,8 @@ bool __stdcall weather_particles_render(void *state_address)
 			D3DDevice::Begin(D3DPT_LINELIST);
 		}
 		// Draw the same slice that weather_particles_update moved.
-		short players = WEATHER_USER_COUNT();
-		long divisor = players < 1 ? 1 : players > k_local_player_limit ? (long)k_local_player_limit : players;
+		short user_count = WEATHER_USER_COUNT();
+		long divisor = user_count < 1 ? 1 : user_count > k_local_player_limit ? (long)k_local_player_limit : user_count;
 		long count = records->count / divisor;
 		long first = g_frame_storage.index * count;
 		for (long i = first; i < first + count; ++i)

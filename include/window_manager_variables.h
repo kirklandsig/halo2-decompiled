@@ -13,30 +13,19 @@
 
 #if GAME_BUILD
 
-#include "layout_checks.h"
-#include "real_math_types.h"
+#include "window_channels.h"
 
-/* The class is in window_channels.h, and few of the files that use a field need it. So the fields are found by their places
-   in it. CHECK_WINDOW_MANAGER_VARIABLES compares these with the class. */
-class c_window_manager;
-extern c_window_manager g_window_manager;
-enum
-{
-	k_window_manager_shell_mode_offset = 0x10,
-	k_window_manager_depth_range_offset = 0x14,
-	k_window_manager_time_offset = 0x20
-};
-#define WINDOW_MANAGER_FIELD(type, offset) (*(type *)((byte *)&g_window_manager + (offset)))
-#define g_window_manager_shell_mode WINDOW_MANAGER_FIELD(char, k_window_manager_shell_mode_offset)
-#define g_window_manager_near_depth WINDOW_MANAGER_FIELD(color3f, k_window_manager_depth_range_offset).red
-#define g_window_manager_reference_depth WINDOW_MANAGER_FIELD(color3f, k_window_manager_depth_range_offset).green
-#define g_window_manager_far_depth WINDOW_MANAGER_FIELD(color3f, k_window_manager_depth_range_offset).blue
-#define g_window_manager_time_ms WINDOW_MANAGER_FIELD(dword, k_window_manager_time_offset)
+#define g_window_manager_shell_mode (g_window_manager.shell_mode)
+#define g_window_manager_near_depth (g_window_manager.depth_range.red)
+#define g_window_manager_reference_depth (g_window_manager.depth_range.green)
+#define g_window_manager_far_depth (g_window_manager.depth_range.blue)
+/* The shared clock is a signed long. These callers take its address and update it as an unsigned count. */
+#define g_window_manager_time_ms ((dword &)g_window_manager.time_milliseconds)
 
 #define CHECK_WINDOW_MANAGER_VARIABLES \
-	CHECK_OFFSET(c_window_manager, shell_mode, k_window_manager_shell_mode_offset); \
-	CHECK_OFFSET(c_window_manager, depth_range, k_window_manager_depth_range_offset); \
-	CHECK_OFFSET(c_window_manager, time_milliseconds, k_window_manager_time_offset);
+	CHECK_OFFSET(c_window_manager, shell_mode, 0x10); \
+	CHECK_OFFSET(c_window_manager, depth_range, 0x14); \
+	CHECK_OFFSET(c_window_manager, time_milliseconds, 0x20);
 
 #else
 

@@ -159,7 +159,7 @@ enum
 	_unit_input_offhand_replicated_primary_bit = 23,
 	_unit_input_offhand_replicated_secondary_bit = 24,
 	_unit_input_offhand_switch_bit = 25,
-	_unit_input_third_bit = 29,
+	_unit_input_third_trigger_bit = 29,
 	_unit_input_main_dry_fire_bit = 30,
 	_unit_input_offhand_dry_fire_bit = 31,
 	k_driver_buttons = 0xffff,
@@ -206,7 +206,6 @@ enum
 	_unit_hit_negative_angle = 2,
 	_unit_hit_back = 3,
 	_damage_category_driver_credit = 9,
-	k_damage_kind_flags = k_damage_lethal_region | k_damage_from_behind_or_attachment,
 	_hit_override_soft_limit_bit = 2,
 	_hit_suppress_reaction_bit = 4,
 	k_hit_force_reaction = 0x4000,
@@ -363,6 +362,7 @@ enum
 	k_forced_primary_fire = 1 << _unit_input_main_primary_bit,
 	k_unit_lower_weapon = 0x8000000,
 	k_unit_weapon_version_mask = 0xf,
+	k_empty_weapon_slot_byte = 0xff,
 	k_unit_clearance_attempts = 3,
 	k_player_enemy_kill_limit = 5,
 	k_nonplayer_enemy_kill_limit = 3,
@@ -490,7 +490,7 @@ struct s_unit_damage_event_view
 	long definition_index;
 	union
 	{
-		byte flag_bytes[4];
+		byte flag_bytes[sizeof(dword)];
 		dword flags;
 	};
 	s_damage_owner owner;
@@ -696,6 +696,7 @@ void unit_revive(long unit_index)
 	object_garbage_update(unit_index, false, NONE);
 	object_restore_damage_state(unit_index);
 	// The bit setter clears holds_death_pose through the first word of s_unit_animation_control.
+	// The setter takes a word pointer, and the bit field has no address of its own.
 	word_flags_set((word *)((byte *)unit + unit->animation_control_offset), _unit_death_pose_bit, false);
 	if ((1 << unit->object_type) & k_object_biped_flag)
 	{
@@ -1292,22 +1293,26 @@ void __stdcall unit_drop_unpaired_second_weapon(long unit_index)
 		s_record_pool *objects = g_object_headers;
 		s_record_pool *other_objects = g_object_headers;
 
-		short index = ((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit->current_weapon_index;
+		short main_hand_slot =
+			((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit->current_weapon_index;
 		long weapon_index = NONE;
 
-		if (index != NONE)
+		if (main_hand_slot != NONE)
 		{
-			weapon_index = ((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit->weapon_object_indices[index];
+			weapon_index = ((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask]
+				.unit->weapon_object_indices[main_hand_slot];
 		}
-		short other_index = ((s_unit_header *)other_objects->data)[unit_index & k_object_pool_index_mask].unit->secondary_weapon_index;
-		long other_weapon_index = NONE;
+		short offhand_slot =
+			((s_unit_header *)other_objects->data)[unit_index & k_object_pool_index_mask].unit->secondary_weapon_index;
+		long offhand_weapon_index = NONE;
 
-		if (other_index != NONE)
+		if (offhand_slot != NONE)
 		{
-			other_weapon_index = ((s_unit_header *)other_objects->data)[unit_index & k_object_pool_index_mask].unit->weapon_object_indices[other_index];
+			offhand_weapon_index = ((s_unit_header *)other_objects->data)[unit_index & k_object_pool_index_mask]
+				.unit->weapon_object_indices[offhand_slot];
 		}
 
-		if (!weapon_can_dual_wield(weapon_index) || !weapon_can_dual_wield(other_weapon_index))
+		if (!weapon_can_dual_wield(weapon_index) || !weapon_can_dual_wield(offhand_weapon_index))
 		{
 			unit_request_by_type(unit_index, _unit_request_offhand_drop_weapon);
 		}
@@ -1780,7 +1785,8 @@ void unit_create_starting_weapons(long unit_index)
 	}
 }
 
-/* puts away the weapons in both hands at once, then deletes all the unit's weapons */
+/* Requests an immediate switch to an empty hand for each drawn weapon, then deletes the entire inventory
+   of weapons even if a switch failed. */
 // @retail 0xccff0
 void __stdcall unit_strip_weapons(long unit_index)
 {
@@ -1850,10 +1856,11 @@ void unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands)
 	memset(hands, 0, sizeof(*hands));
 	if (unit_inventory_weapon_index(unit_index, UNIT_GET(unit_index)->current_weapon_index) != NONE)
 	{
-		s_unit_record *next = ((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit;
-		short next_index = next->secondary_weapon_index;
+		// The offhand lookup reads the same unit again through the saved header table.
+		s_unit_record *holder = ((s_unit_header *)objects->data)[unit_index & k_object_pool_index_mask].unit;
+		short offhand_slot = holder->secondary_weapon_index;
 
-		if (next_index != NONE && next->weapon_object_indices[next_index] != NONE)
+		if (offhand_slot != NONE && holder->weapon_object_indices[offhand_slot] != NONE)
 		{
 			hands->two = true;
 		}
@@ -3013,6 +3020,7 @@ bool __stdcall object_root_is_outside_world(long object_index)
 				point.x = x;
 				point.y = y;
 				point.z = z;
+				// The solid test reads only the first field of the ray, its starting point.
 				if (collision_point_is_inside_solid(k_collision_geometry_any_hit_mask, (s_vehicle_ray const *)&point, root_index, object_index))
 				{
 					result = true;
@@ -3427,12 +3435,12 @@ bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short se
 	bool result = false;
 	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_seat_definition const *seat = &UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(vehicle_index)))[seat_index];
-	point3f center;
+	point3f eye_position;
 	vector3f direction;
 	real distance;
 
-	unit_get_eye_position(unit_index, &center);
-	vector3d_from_points3d(&center, position, &direction);
+	unit_get_eye_position(unit_index, &eye_position);
+	vector3d_from_points3d(&eye_position, position, &direction);
 	distance = vector_normalize_in_place(&direction);
 	if (seat->entry_distance > distance &&
 		seat->maximum_aim_angle >= unit_vector3f_angle_between(&unit->aim_direction, &direction) &&
@@ -3760,6 +3768,7 @@ void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event co
 		ignore = true;
 	}
 	// Flying bipeds and vehicles normally take at most a soft flinch.
+	// The second lookup fetches the header again after the possible stun.
 	header = (s_object_header_datum const *)((byte *)g_object_headers->data + (unit_index & k_object_pool_index_mask) * sizeof(s_object_header_datum));
 	dword type_bit = 1 << header->type;
 	if (((type_bit & k_object_biped_flag) && ((s_biped_record *)UNIT_GET(unit_index))->physics_mode == _biped_physics_flying) ||
@@ -3817,7 +3826,7 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
 	{
 	case _unit_function_living:
 		if (TEST_FIELD_BIT(unit->body_depleted) ||
-			TEST_FIELD_BIT((unit->state_flags >> _unit_suppress_function_bit) & 1))
+			TEST_FIELD_BIT((unit->state_flags >> _unit_suppress_living_function_bit) & 1))
 		{
 			result = 0.0f;
 		}
@@ -4496,23 +4505,24 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 	bool project, bool use_aim, bool clip)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
-	point3f center;
+	point3f eye_position;
 
 	if (project || clip)
 	{
-		unit_get_eye_position(unit_index, &center);
+		unit_get_eye_position(unit_index, &eye_position);
 	}
 	if (use_aim)
 	{
 		*aim = unit->aim_direction;
 	}
 	// Projection preserves how far forward the muzzle sits.
+	// The vector operations use the three coordinates of a point as vector components.
 	if (project)
 	{
 		vector3f offset;
 
-		vector3d_from_points3d(&center, point, &offset);
-		vector3f_add_scaled((vector3f const *)&center, aim, dot3f(aim, &offset), (vector3f *)point);
+		vector3d_from_points3d(&eye_position, point, &offset);
+		vector3f_add_scaled((vector3f const *)&eye_position, aim, dot3f(aim, &offset), (vector3f *)point);
 	}
 	// The barrel offsets turn with the shooter's aim.
 	if (offsets)
@@ -4537,7 +4547,7 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 		point3f clipped;
 		long ignore_index = object_get_controlling_parent(unit_index);
 
-		if (collision_move_point_until_blocked(&center, point, ignore_index, NONE, &clipped))
+		if (collision_move_point_until_blocked(&eye_position, point, ignore_index, NONE, &clipped))
 		{
 			*point = clipped;
 		}
@@ -5235,7 +5245,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 
 	// Start with empty hands and no pending weapon, grenade or zoom selection.
 	unit->equipment_index = NONE;
-	memset(unit->weapon_object_indices, 0xff, sizeof(unit->weapon_object_indices)); // NONE in every slot
+	memset(unit->weapon_object_indices, k_empty_weapon_slot_byte, sizeof(unit->weapon_object_indices)); // NONE in every slot
 	unit->weapon_selection_version = 0;
 	unit->weapon_set_version = 0;
 	unit->secondary_weapon_index = NONE;
@@ -5272,7 +5282,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 	unit->seat_impulse_ticks = 0;
 	unit->last_squad_index = NONE;
 	unit->death_delay_ticks = 0;
-	unit->unknown2d4 = NONE;
+	unit->unused2d4 = NONE;
 	unit->recent_enemy_kill_count = 0;
 	unit->last_enemy_kill_time = NONE;
 	unit->first_eye_node_index = NONE;
@@ -5576,6 +5586,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 	{
 		toward = *direction;
 		facing = unit->forward.xy;
+		// The angle helpers treat both pairs of coordinates as directions in the horizontal plane.
 		if (planar_normalize((vector2f *)&toward) > 0.0f && normalize2d(&facing) > 0.0f)
 		{
 			angle = vector2f_signed_angle_between((vector2f const *)&toward, (vector2f const *)&facing);
@@ -6325,7 +6336,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 				flags.bits = TEST_FIELD_BIT((control >> _unit_input_offhand_dry_fire_bit) & 1) ?
 					flags.bits | k_weapon_control_dry_fire : (word)(flags.bits & (word)~k_weapon_control_dry_fire);
 			}
-			flags.bits = TEST_FIELD_BIT((control >> _unit_input_third_bit) & 1) ?
+			flags.bits = TEST_FIELD_BIT((control >> _unit_input_third_trigger_bit) & 1) ?
 				flags.bits | k_weapon_control_third : (word)(flags.bits & (word)~k_weapon_control_third);
 			flags.bits = block_fire ? flags.bits | k_weapon_control_block_fire : (word)(flags.bits & (word)~k_weapon_control_block_fire);
 			flags.bits = unit->current_zoom_level != NONE ? flags.bits | k_weapon_control_zoom : (word)(flags.bits & (word)~k_weapon_control_zoom);
@@ -6742,6 +6753,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 				damage.position = center;
 				damage_apply_in_radius(&damage, NONE);
 			}
+			// Damage and effects share the player, object and team fields in that order.
 			effect_start_at_object_position(unit_index, (s_effect_owner const *)&owner, 0.0f,
 				((s_pickup_equipment_tag *)grenade_definition)->detonation_effect_index, 0.0f, 0,
 				0);
@@ -6822,7 +6834,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 		case 35 - k_first_driver_credit_kind:
 		case 37 - k_first_driver_credit_kind:
 		case 38 - k_first_driver_credit_kind:
-			if ((report->damage_kind & k_damage_kind_flags) == k_damage_kind_flags)
+			if ((report->damage_kind & k_damage_collision_modifier_bits) == k_damage_collision_modifier_bits)
 			{
 				damage_category = _damage_category_driver_credit;
 			}
@@ -7202,14 +7214,15 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 	{
 		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 		// The weapon's melee box is addressed by byte offset to match the original's code.
+		// This is &weapon_definition->melee.
 		s_unit_melee_box const *melee_box =
 			(s_unit_melee_box const *)((byte const *)weapon_definition + offsetof(s_weapon_definition, melee));
 		short hit_type = NONE;
 		real hit_t;
-		point3f center;
+		point3f eye_position;
 
 		damage_reporting_type = melee_box->damage_reporting_type & k_damage_reporting_mask;
-		unit_get_eye_position(unit_index, &center);
+		unit_get_eye_position(unit_index, &eye_position);
 		{
 			vector3f across;
 			vector3f up;
@@ -7228,7 +7241,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 					ray.i = unit->aim_direction.i * melee_box->depth + ((real)i * across.i + (real)j * up.i);
 					ray.j = unit->aim_direction.j * melee_box->depth + ((real)i * across.j + (real)j * up.j);
 					ray.k = unit->aim_direction.k * melee_box->depth + ((real)i * across.k + (real)j * up.k);
-					if (!collision_trace_line(k_collision_shot_mask, &center, &ray, unit_index, NONE, (s_collision_test_result *)&collision))
+					if (!collision_trace_line(k_collision_shot_mask, &eye_position, &ray, unit_index, NONE, (s_collision_test_result *)&collision))
 					{
 						continue;
 					}
@@ -7418,6 +7431,8 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 	}
 }
 
+enum { _tag_code_unit = 'unit' };
+
 // The unit type starts its hierarchy with the base object and the unit itself.
 struct s_unit_type_definition_view
 {
@@ -7443,7 +7458,7 @@ void __stdcall callback_ignore_three_arguments(long first_input, long second_inp
 s_unit_type_definition_view g_object_type_unit =
 {
 	"unit",
-	'unit',
+	_tag_code_unit,
 	sizeof(s_unit_record),
 	NONE,
 	NONE,

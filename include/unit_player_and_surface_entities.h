@@ -26,19 +26,19 @@ struct s_game_engine_player_update;
 struct s_entity_slot
 {
 	long id; /* Low 10 bits identify the entry. The top four bits distinguish successive uses. */
-	short definition_index;
+	short handler_index; /* Entity type in the simulation's registry, or NONE for a free slot. */
 	byte has_game_entity;
 	signed char pending_event_count;
 	long slot; /* Surface group 0 to 7, or NONE after removal. */
 };
-CHECK_OFFSET(s_entity_slot, definition_index, 0x4);
+CHECK_OFFSET(s_entity_slot, handler_index, 0x4);
 CHECK_OFFSET(s_entity_slot, slot, 0x8);
 
 /* Creation data sent once for a unit. Later changes travel in s_unit_entity_update. */
 struct s_unit_entity_state
 {
 	long scenario_index; /* Scenario placement, or NONE for a unit created during play without one. */
-	long definition_index;
+	long definition_index; /* Tag that defines the unit. */
 	byte map_item_index; /* Scenario equipment index, or 0xff for none. */
 	byte unknown09[3];
 	long emblem_settings;
