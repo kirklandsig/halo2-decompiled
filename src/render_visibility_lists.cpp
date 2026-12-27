@@ -3,8 +3,8 @@
 // level), requests the resources of clusters, decides which lights to draw, prepares object models and draws decals.
 // Start at render_view_build_visibility for what the camera sees, visible_geometry_collect for the lists and
 // object_render_batch_prepare near the end for the models.
-// Locals named ..._reference hold the address of a parameter, which keeps the parameter on the stack as in the
-// original's code.
+// Locals named ..._reference hold the address of a parameter or another local.
+// Taking a parameter's address keeps it on the stack as in the original's code.
 
 #include "bit_vector.h"
 #include "model_tag.h"
@@ -191,8 +191,9 @@ void placement_visible_nodes_clear(void)
 	g_placement_visible_node_count = 0;
 }
 
-// Adds the object that carries a light to those that the light shines on, and with casts_shadow to those that
-// cast a shadow in it. It is the biped, or else the topmost object, that the light's own object is attached to.
+// Adds the light's carrier to the query as a lit object. With casts_shadow set, it also marks the carrier
+// as a shadow caster. The search starts at object_index and follows parents until it reaches a biped
+// or an object without a parent. NONE adds nothing.
 // @retail 0x31c20
 void visibility_object_lists_add_light_carrier(s_visibility_query *query, bool casts_shadow, long object_index)
 {
@@ -286,9 +287,10 @@ void cluster_predict_visible_resources(long cluster_index)
 	}
 }
 
-// Requests everything except bitmaps for a cluster and for the unseen neighbors of seen clusters that can
-// potentially be seen from it. After a request, j continues in the neighbor's portal list,
-// but the test for which side of a portal to take still uses the seen cluster i, as the original does.
+// Requests resources other than bitmaps for the given cluster and for unseen clusters that may be visible
+// from it. Each search starts with the portals of a cluster seen this frame.
+// After a request, j continues in the neighbor's portal list. The test for which side of a portal to take
+// still uses the original seen cluster i, as the original does.
 // @retail 0x3f500
 void cluster_predict_adjacent_resources(long cluster_index)
 {
@@ -535,8 +537,9 @@ bool object_is_in_first_person_view(long object_index)
 
 #include "light_datum.h"
 
-// Tells whether a light may be seen, as some shine only in first person and some only in third person. A light
-// without an attachment counts as one in third person.
+// Returns true if the light passes the first-person and third-person restrictions for this view.
+// An attached light counts as first-person if its owner passes object_is_in_first_person_view.
+// A light without an attachment counts as third-person. NONE returns false.
 // @retail 0x31520
 bool light_allowed_in_view_mode(long index)
 {
@@ -555,8 +558,9 @@ bool light_allowed_in_view_mode(long index)
 	return result;
 }
 
-// Fills in the sort levels of the transparent parts of an object drawn as one model: for each region that of the
-// object's variant. Without a variant, and for several models, all are 0.
+// Sets the drawing order of transparent parts by model region.
+// For one model, each region gets its sort level from the object's variant.
+// A region missing from the variant gets zero. Without a variant or with several models, all levels are zero.
 // @retail 0x4c0d0
 void object_get_variant_sort_levels(long object_index, s_object_render_batch *batch, long model_count)
 {
@@ -1166,7 +1170,8 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 			batch->shader_inputs[slot]->node_matrices_stamp.value == view_stamp_get().value;
 		if (reuse)
 			batch->detail_level = previous;
-		// Only the first model may fall back to a different detail level.
+		// The first model can use a different detail level. Later models must use the initial level,
+		// even if the cache or the choice of loaded sections gives them another level.
 		bool fallback;
 		signed char *sections = batch->sections[slot];
 		bool built = object_choose_loaded_detail_level(&batch->region_counts[slot], object_index,

@@ -5,7 +5,8 @@
 #ifndef ONLINE_CONTENT_H
 #define ONLINE_CONTENT_H
 
-/* Cleared when a check starts and set when the service reports new content. */
+/* Cleared just before asking the service about new content, even if the request fails.
+   Set when the service reports new content. */
 extern bool g_online_offering_has_unseen_downloads;
 
 /* Starts a check for new content and returns its task index, or NONE if the check cannot start. */

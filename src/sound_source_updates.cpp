@@ -412,7 +412,8 @@ void sound_impulse_update_unit_animations(void)
 /* a bit for each cluster within earshot of a listener, 32 to a dword */
 dword g_sound_audible_clusters[k_game_cluster_mask_words];
 
-// Marks the clusters from which sound reaches an active listener.
+// Marks each cluster whose travel distance to at least one active listener is below the
+// out-of-reach distance. This test leaves blockage between clusters out of the calculation.
 // @retail 0x18cb10
 void sound_audible_clusters_update(void)
 {

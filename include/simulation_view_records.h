@@ -145,7 +145,7 @@ public:
 	long channel_index;  /* Index in the network observer, or NONE when closed. */
 	long failure_reason;            /* an e_simulation_view_failure. The first one stays */
 	long state;                     /* an e_simulation_view_state */
-	long state_id;  /* Host-assigned ID, NONE before establishment. */
+	long state_id;  /* Host-assigned ID for the local state, or NONE while inactive or in the handshake. */
 	long remote_state;  /* State and ID last announced by the other machine. */
 	long remote_id;
 	long connection_index;  /* Link connection, or NONE when closed. */
@@ -196,10 +196,12 @@ public:
 	   Fails the view if the client is still stalling after at least two seconds. */
 	void set_stalling(bool stalling);
 
-	/* True while sending is enabled and a required creation still needs acknowledgement. */
+	/* Returns true if entity sending is enabled and the other machine has yet to confirm
+	   creation of an entity required to finish joining. */
 	bool has_pending_entity(void);
 
-	/* Checks for an empty or absent join queue, or for no pending required entities in distributed play. */
+	/* Returns true when the view has finished delivering the join data. In a synchronous game
+	   the queue must be empty or absent. In a distributed game has_pending_entity must be false. */
 	bool join_data_is_delivered(void);
 
 	/* Checks distributed views for allocation failures and gaps in results before sending changes. */

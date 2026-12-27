@@ -114,7 +114,8 @@ public:
 	   An empty slot rejects the update. */
 	virtual bool apply_player_update(short player_slot, dword mask, long state_size, s_player_update *update);
 
-	/* Write a recognized event token and return the character count. The default returns zero. */
+	/* Write the replacement text for a recognized event token and return the character count.
+	   The default returns zero, which tells the caller to copy the token itself. */
 	virtual long get_event_token_text(long token, long token_length, long event, long destination, long remaining);
 };
 

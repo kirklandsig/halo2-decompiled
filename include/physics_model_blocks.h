@@ -39,9 +39,10 @@ CHECK_OFFSET(s_physics_model_material, phantom_force_index, 8);
 #define k_phantom_rule_sets_biped_carrier_flag 0x01000000
 
 /* A phantom tracks objects that overlap its volume and can push them. These settings determine which
-   objects it accepts and how it pushes them. The phantom checks the highest level among the other
-   object's rigid bodies against its allowed range. Level 0 skips that test. The exclusions in flags
-   still apply by object type, player control and depletion. */
+   objects it accepts and how it pushes them. Each rigid body has a numeric level. The game also uses
+   body levels to choose collision layers for crates and obstacle priorities for pathfinding.
+   The phantom checks the highest body level of the other object against its allowed range.
+   Level 0 skips that test. The exclusions in flags still apply by object type, player control and depletion. */
 struct s_havok_phantom_force_definition
 {
 	dword flags;

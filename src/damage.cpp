@@ -2813,7 +2813,8 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 		}
 	}
 
-	// Only the original target receives the physical impulse.
+	// Apply the impulse to the target of this hit. Its carriers get no impulse from this hit.
+	// A hit passed to a rider makes the rider a target in its own right.
 	if (object_definition->acceleration_scale > k_impulse_threshold && (report->flags & k_damage_report_direct_target))
 	{
 		vector3f direction = report->direction;

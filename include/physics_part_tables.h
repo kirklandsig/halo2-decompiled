@@ -111,7 +111,8 @@ public:
 	virtual s_havok_sphere_cast_answer cast_ray(
 		s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const;
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
-	/* get_vertices returns out with the origin and the radius in the fourth lane.
+	/* get_vertices returns out with the origin in the first three components of the vector
+	   and the radius in the fourth. Each component is called a lane.
 	   The other vertex queries write zero in all four lanes, regardless of direction or index. */
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;

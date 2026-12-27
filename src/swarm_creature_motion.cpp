@@ -274,9 +274,10 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm *swarm)
 	}
 }
 
-// Recounts the creatures of a swarm and averages their positions. Then clears what the swarm's actor caches
-// about its place and motion and samples it anew from the first creature. Does nothing without an actor.
-// A swarm with an actor must have a first creature to sample.
+// Recounts the creatures, averages their positions and takes the actor's motion from the first creature.
+// Clears the actor's cached motion, vehicle information, aim, combat strength, vitality, recent damage
+// and player weight. Only the five fields of the motion sample come from the first creature.
+// Does nothing without an actor. A swarm with an actor must have a first creature to sample.
 // @retail 0x28f8d0
 void swarm_refresh_actor_motion(long swarm_handle)
 {

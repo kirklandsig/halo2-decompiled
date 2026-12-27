@@ -114,7 +114,7 @@ void __fastcall effect_new_at_markers(
    those on a first person weapon. */
 bool __fastcall effects_any_near_player(void);
 
-/* Queues the lens flares, light beams and beams of every effect whose event is running and visible. */
+/* Queues lens flares and both kinds of beams and updates liquid opacity for running, visible events. */
 void __fastcall effects_submit_visible_parts(void);
 
 /* Updates attachments and visibility, releases finished effects and advances events by one game tick. */

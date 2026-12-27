@@ -90,7 +90,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 // Particle tags supply a shader reference. Other materials store the template index in their shader data.
 #define TAG_MATERIAL_REFERENCE(tag_index) (&TAG_GET(s_material_shader, tag_index)->data->template_index)
 
-// Fills the draw record of a particle system for a shader pass and always returns true.
+// Fills a particle system's draw record for a shader pass and always returns true so the queue keeps it.
 // The render queue calls it for particle_system_queue_tree.
 // @retail 0x173cb0
 bool __stdcall particle_fill_sort_record(long tag_index, long unused, long stage_group, long stage, long shader_pass,
@@ -710,8 +710,8 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 	return particle_system_index;
 }
 
-// Returns the definition this system was made from, in the tag of an effect, a breakable surface or the
-// particle that the system is attached to.
+// Returns the definition this system was made from, or null for an unsupported source tag.
+// The definition belongs to an effect, a breakable surface or the particle that the system is attached to.
 // @retail 0x1751d0
 s_effect_particle_system_definition *s_particle_system_datum::find_definition()
 {
@@ -919,9 +919,11 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 #define PARTICLE_SYSTEM_FLAGS(system) \
 	(*(word const *)((byte const *)(system) + offsetof(s_particle_system_datum, flags)))
 
-// Queues a system and its children for the first person pass when view_pass is true, or the world pass
-// otherwise. camera_relative asks for a camera transform and bypasses culling. For menu effects,
-// force_visible bypasses cluster and frustum checks but keeps distance fading outside the sky.
+// Queues a system and its children for drawing. When view_pass is true, only first person locations
+// can queue a draw. Otherwise only world locations can. While zoomed, the caller can select first
+// person locations in both passes. camera_relative transforms the sort position from camera space
+// to world space and bypasses culling. For menu effects, force_visible bypasses cluster and frustum
+// checks but keeps distance fading outside the sky.
 // Each visible cluster can have several frustums, the volumes visible through different openings.
 // @retail 0x174420
 void __stdcall particle_system_queue_tree(long system_index, bool view_pass, bool camera_relative, bool force_visible)

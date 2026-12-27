@@ -59,12 +59,13 @@ struct s_object_type_definition
 	void (__stdcall *place)(long object_index, long scenario_datum);
 	/* Devices release their private power and position groups here (device_release_groups). */
 	void (__stdcall *release_groups)(long object_index);
-	/* called once the new object is fully set up */
+	/* Lets the type finish setting up the new object after it enters the physics world.
+	   The base type creates the objects specified by the model variant. */
 	void (__stdcall *finish_creation)(long object_index);
 	void (__stdcall *remove_object)(long object_index);
 	/* Updates the object for this tick and returns true if it must stay awake. */
 	bool (__stdcall *update)(long object_index);
-	/* the second update of a tick, after the physics and after the node matrices are rebuilt */
+	/* Runs the second update of a tick after physics and any rebuild of the node matrices. */
 	void (__stdcall *late_update)(long object_index);
 	/* Tests cluster visibility and returns true if the machine has portals to test.
 	   Only machines are asked. clusters points to a bit vector. visible points to a bool that the
@@ -73,10 +74,11 @@ struct s_object_type_definition
 	/* Looks up the named function value and returns true if this type recognizes the name.
 	   A recognized function can be off. *enabled tells whether it is on. */
 	bool (__stdcall *query_function_value)(long object_index, long name, real *value, bool *enabled);
-	/* the object gained or lost its simulation entity */
+	/* Tell the type when the object gains or loses the simulation entity that shares its state
+	   over the network. Both callbacks run while the object still holds the entity index. */
 	void (__stdcall *attach_simulation_entity)(long object_index);
 	void (__stdcall *detach_simulation_entity)(long object_index);
-	/* An object or player is being removed. */
+	/* Tell every object which object or player is being removed so it can drop its references. */
 	void (__stdcall *on_object_removed)(long object_index, long deleted_object_index);
 	void (__stdcall *on_player_removed)(long object_index, long player_index);
 	/* Its purpose is unknown. The unit table puts a function here that ignores all three arguments. */
@@ -93,9 +95,10 @@ struct s_object_type_definition
 		long orientations);
 	void (__stdcall *adjust_root_matrix)(long object_index, long matrices);
 	void (__stdcall *adjust_node_matrices)(long object_index, long node_count, long nodes);
-	/* the object's physics was detached */
+	/* Tells the type that the object's physics has been detached. */
 	void (__stdcall *on_physics_detached)(long object_index);
-	/* a sound started playing on the object */
+	/* Tells the type which sound starts playing on the object.
+	   sound_tag_index identifies the definition and sound_index identifies the playing sound. */
 	void (__stdcall *on_sound_started)(long object_index, long sound_tag_index, long sound_index);
 	/* Its purpose is unknown. The tables that fill it put a function here that ignores its argument. */
 	void (__stdcall *callback_80)(dword);

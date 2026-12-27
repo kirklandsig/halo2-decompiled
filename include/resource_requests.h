@@ -60,7 +60,8 @@ void __fastcall cluster_get_visible_clusters(
    cluster passes. A missing scenario, structure or cluster always fails. */
 bool __fastcall cluster_contains_fog(long cluster_index, long fog_tag_index);
 
-/* Resets one local camera to the default view and waits for its first command. */
+/* Resets one local camera to the default view and marks it as awaiting its first command.
+   Leaves the command pointer and blend derivatives intact. */
 void __stdcall camera_observer_reset(void *observer_memory);
 
 /* Resets every local camera, forgets the saved structure and clusters and marks the next update

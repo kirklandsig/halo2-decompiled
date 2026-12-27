@@ -158,7 +158,7 @@ long breakable_surface_is_intact(long instance_index, long bit)
 	if (bit != NONE)
 	{
 		PORT_RETURN_IF(!breakable_surface_has_place(instance_index, bit), TRUE);
-		// The test reads a whole word even when the instance owns only one byte.
+		// The test reads 32 bits at a time even when the instance owns only one byte.
 		dword *vector = (dword *)bsp_bit_vector(instance_index);
 		if (!(vector[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_bit_vector_dword_mask))))
 		{

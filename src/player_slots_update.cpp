@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 
-// Each update checks for menu input, tracks devices and reconnect requests and checks for changes
-// to friends status and clan details for the four local player slots.
+// Updates the four local player slots. Start at player_slots_update. It handles queued menu
+// events or fresh controller input first. Then it checks each controller, tracks reconnect
+// requests, updates what friends see and collects clan lookup results.
 
 #include "base_definitions.h"
 #include "globals.h"

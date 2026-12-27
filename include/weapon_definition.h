@@ -28,8 +28,8 @@ enum
 	_trigger_behavior_lock_on = 5
 };
 
-/* What a press or a hold does on a _trigger_behavior_press_and_hold trigger. Fire uses barrel_index for a
-   press and primary_barrel for a hold. Reversed swaps the two. */
+/* What a press or a hold does on a _trigger_behavior_press_and_hold trigger. Fire uses first_barrel_index
+   for a press and second_barrel_index for a hold. Reversed swaps the two. */
 enum
 {
 	_trigger_action_fire = 0,

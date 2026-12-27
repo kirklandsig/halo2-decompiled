@@ -1,7 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Checkpoints: the sequence that waits for a safe moment and then asks for the game to be saved. Scripts
-   start and cancel it through g_checkpoint_sequence_globals. checkpoint_sequence_update, at the end, runs it each
-   tick and asks checkpoint_can_save whether the moment is safe. */
+/* Handles checkpoint requests and answers scripts that ask whether combat is clear.
+   Scripts start and cancel requests through g_checkpoint_sequence_globals.
+   Start at checkpoint_sequence_update, at the end of the file. It runs each tick.
+   Ordinary requests wait for checkpoint_can_save to report safety. Forced and cutscene requests
+   skip that test. During a cutscene only a cutscene request can proceed.
+   checkpoint_is_combat_clear checks combat alone and leaves the pending request unchanged. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"

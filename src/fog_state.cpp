@@ -283,7 +283,8 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 {
 	if (fog->plane_amount > 0.0f)
 	{
-		// Below the plane, the fog test accepts any fog for NONE and all clusters under the override.
+		// Below the plane, the fog test accepts any fog when plane_tag_index is NONE.
+		// The override accepts every cluster. A missing cluster always fails the test.
 		if (fills_cluster)
 		{
 			fog->plane_distance = 0.0f - fog->plane_full_depth;

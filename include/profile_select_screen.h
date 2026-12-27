@@ -49,7 +49,8 @@ public:
 	   in yet. The player may need to choose an online account. Otherwise, if someone is
 	   already signed in, the new profile opens for editing. */
 	bool profile_list_prompt_new_name(long controller);
-	/* Creates, edits or signs in with the selected profile. Offers to delete an unreadable file. */
+	/* Opens the keyboard to name a new profile, opens the selected profile's actions in edit mode
+	   or starts sign-in with the selected profile. Offers to delete an unreadable file. */
 	void profile_list_on_selection(s_controller_reference **controller, long *item);
 
 	byte requires_online_sign_in;

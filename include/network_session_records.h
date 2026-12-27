@@ -682,7 +682,7 @@ struct s_network_session_election_data
 	dword failed_member_mask;       /* initially the former host, then also peers that drop out */
 	union
 	{
-		long answer_times[MAXIMUM_PLAYERS_PER_SESSION]; /* last message from each member */
+		long answer_times[MAXIMUM_PLAYERS_PER_SESSION]; /* time of each member's last valid election proposal */
 		__int64 stack_alignment;    /* the original aligns a local copy of this record to eight bytes */
 	};
 };
@@ -872,7 +872,8 @@ public:
 	/* True only for a live session whose leader has requested the end of the game. */
 	byte has_end_request();
 
-	/* Returns the selected playlist or NONE, including when the session is not live. */
+	/* Returns the index of the selected matchmaking playlist, called a hopper.
+	   Returns NONE if the session is not live or no playlist is selected. */
 	long get_hopper_index();
 
 	/* Returns the host's s_session_summary or NULL if the session is inactive or the summary is missing. */

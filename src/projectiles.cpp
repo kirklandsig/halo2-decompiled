@@ -526,8 +526,9 @@ void projectile_apply_initial_drift(long projectile_index)
 }
 
 /* Advances the projectile's flight for one tick and returns true to keep the object awake.
-   A moving platform carries the projectile first. The update adds the velocity gained from
-   the platform after the flight. */
+   A moving platform carries the projectile first. The platform update subtracts the
+   platform's velocity from the projectile's velocity. Flight uses what remains.
+   The tick adds the platform's velocity back afterward. */
 // @retail 0xf8de0
 bool __stdcall projectile_on_simulation_tick(long projectile_index)
 {
@@ -1276,9 +1277,10 @@ void projectile_play_material_effects(long definition_index, point3f const *poin
 	}
 }
 
-/* Plays impact effects and sounds for the hit material. The attached flag binds the effects to an object
-   node. With use_attached_effect the projectile's attached effect, if it has one, replaces all other effects
-   and sounds. */
+/* Replays the effects and sounds of a projectile impact event. The material effects come from
+   the detonation slot, even when the shot sticks. The attached flag binds the effects to an
+   object node. With use_attached_effect the projectile's attached effect, if it has one,
+   replaces all other effects and sounds. */
 // @retail 0xfd0e0
 void projectile_play_impact_effects(long definition_index, real scale_a, real scale_b, vector3f const *direction,
 	point3f const *point, vector3f const *normal, word material_index, bool attached, long object_index,
@@ -1684,10 +1686,11 @@ CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 /* Detonations probe only downward for a surface. */
 vector3f const g_projectile_detonation_probe_table[] = { { 0.0f, 0.0f, -1.0f } };
 
-// Detonates the projectile, once only, with its damage, effects and sound. Several shots stuck to one target can go
-// off as one. The machines of a network game other than the host (distributed clients) play the effects and sound
-// but skip direct and area damage. advance_contrail ends the trail at the moment of the detonation, which lies
-// remaining_seconds before the end of the tick.
+// Detonates the projectile once, with its damage, effects and sound. Several shots stuck to one
+// target can go off as one. In distributed play, clients play the effects and sound but skip
+// direct and area damage. Synchronous clients apply damage too.
+// advance_contrail updates the trail through the instant of detonation, which lies
+// remaining_seconds before the end of the tick. This update leaves the trail attached.
 // @retail 0xfc330
 void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_contrail, real remaining_seconds)
 {
@@ -1803,7 +1806,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 		sound_position.location = projectile->location;
 		sound_play_at_position(&sound_position, 1.0f, definition->detonation_sound_index);
 	}
-	// The contrail ends at the instant of detonation.
+	// Advance the contrail by the part of the tick that precedes detonation.
 	if (advance_contrail)
 	{
 		long contrail_index = projectile_get_contrail(projectile_index);
@@ -1850,8 +1853,9 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	dword effect_flags = 0;
 
 	/* Only a missed downward probe gives an airburst. A shot with no probe length, a parent or
-	   resting physics keeps its previous material. If the impact response calls for detonation,
-	   the impact handles the material effects and the explosion skips them. */
+	   resting physics keeps its previous material. If the original impact response is detonation,
+	   the impact handles the material effects and the explosion skips them. A failed attempt
+	   to pass through a surface can also cause detonation, but it does not set that skip flag. */
 	if (probe_length == 0.0f || projectile->parent_object_index != NONE ||
 		(projectile->motion_state_flags & k_motion_at_rest))
 	{

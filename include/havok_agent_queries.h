@@ -156,7 +156,8 @@ public:
 CHECK_OFFSET(c_havok_transform_agent_view, child_agent, 0xc);
 
 /* Tests the moving body against the transformed child. With the wrapper second,
-   the cast reverses direction before querying the child. */
+   the cast reverses direction before querying the child. The argument other points
+   to the first field of the moving body, which holds its shape pointer. */
 class c_havok_transform_agent_swapped_view : public c_havok_transform_agent_view
 {
 public:

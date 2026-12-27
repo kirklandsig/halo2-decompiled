@@ -314,9 +314,10 @@ PRIVATE inline void contact_cross(vector3f const *a, vector3f const *b, vector3f
 
 // Combines the selected contacts into one normal, that of the surface that supports the walker. desired is the
 // direction in which the search looked for support.
-// One contact supplies its normal. For two, use the first normal or the normalized sum, whichever
-// opposes desired more. Three give the world up vector. A reachable overhang changes the result
-// for two or three contacts by constraining it to the overhang's plane.
+// One contact supplies its normal. With two contacts and no reachable overhang, use the first normal
+// or the normalized sum, whichever opposes desired more. With an overhang, project the other normal
+// onto the overhang's plane instead. Three contacts give world up, projected onto the overhang's
+// plane if there is a reachable overhang. The search excludes nearly flat ceilings.
 // request is cast at each use: with a typed local the original compiler makes other code.
 // TABLE_ENTRY preserves the byte stride where array indexing changes the generated code.
 // @retail 0x1f2a80
@@ -1010,9 +1011,9 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
 	return count && out->k > ((s_biped_physics_input const *)request)->settings->ground_physics.cosine_maximum_slope_angle;
 }
 
-/* Updates the ground normal and material after physics. In s_biped_physics_result, bit 0 means
-   no ground and bit 1 marks a landing. An inactive component always clears bit 0.
-   The caller must initialize contact_index to NONE.
+/* Updates the ground normal, material and landing speed after physics. In s_biped_physics_result,
+   bit 0 means no ground and bit 1 marks a landing. An inactive component always clears bit 0.
+   The caller must set all three result indices to NONE and clear any previous landing flag.
    The staged sums and named pointers match the original's code. */
 // @retail 0x1f19c0
 void character_physics_update_ground_contact(byte const *request, s_walker_state *history, byte *out)
@@ -1076,8 +1077,8 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
 			   ground its normal and its material. Prefer faster approaches among those that pass the impulse and
 			   motion tests. A contact with the priority bit can override that choice. Without direct support,
 			   a separate search tries to find a walkable normal from one to three contacts. If it succeeds,
-			   the most upward-facing contact supplies the material and the caller gets the index selected
-			   here, if any. */
+			   use its normal but ignore its last contact index. The most upward-facing contact in this loop
+			   supplies the material. The caller gets the index selected by this loop, if any. */
 			bool has_surface_priority = ((contact->surface_flags >> k_contact_surface_priority_bit) & 1) != 0;
 			bool supported = (can_follow_surfaces || (contact->surface_flags & k_contact_surface_direct_support_flag)) ?
 				forward_control_into_surface >= k_direct_support_minimum_forward_control : false;

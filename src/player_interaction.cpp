@@ -1853,8 +1853,9 @@ PRIVATE inline s_unit_record *trading_unit_get(long object_index)
 	return object;
 }
 
-// Read the primary hand's weapon as unit_get_current_weapon does. The repeated evaluation of the unit index and
-// unused local_header match the original's code.
+// Read the primary hand's weapon as unit_get_current_weapon does.
+// unit_weapon_in_slot takes a view of the same hand slots and weapon indices as s_unit_record.
+// The repeated evaluation of the unit index and unused local_header match the original's code.
 #define BIPED_INTERACTION_CURRENT_WEAPON(unit_index_expr, out_weapon) \
 	do \
 	{ \

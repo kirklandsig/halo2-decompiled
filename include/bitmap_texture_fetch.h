@@ -50,7 +50,7 @@ extern long g_texture_cache_frame_index;
    at any scale. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
-/* Asks the texture cache to fetch a bitmap that will be drawn soon, if its texture is not in the cache yet.
+/* Requests a bitmap for an upcoming draw if the lookup finds neither a loaded nor a shared texture.
    Does nothing if the bitmap has a texture that stays valid after the current frame. */
 static __forceinline void bitmap_predict_inline(s_bitmap_predict_view *bitmap, dword flags)
 {

@@ -54,8 +54,8 @@ void __fastcall actor_on_projectile_detonation(long actor_index, long projectile
 
 /* Queue the actor's reactions to an ally's death. Ignore enemy deaths.
    Losing a leader or another actor of the same class within eight units can prompt retreat.
-   At any distance, losing one of the same class also prompts a check for aggressive pursuit
-   if the actor is the last of its class in the clump. */
+   At any distance, losing one of the same class also queues a check for aggressive pursuit.
+   The check enables pursuit if the actor is the last of its class in the clump. */
 void __fastcall actor_on_ally_death(long actor_index, long dead_actor_index, long prop_ref_index);
 
 /* Creates the pools for 256 shared props, 1024 references of single actors and 100 tracking records. */

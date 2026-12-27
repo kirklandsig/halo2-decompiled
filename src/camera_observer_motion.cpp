@@ -1471,8 +1471,8 @@ bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fr
 	return result;
 }
 
-/* camera_shorten_distance_for_walls traces to the camera and to four probes around it. The probes stand this part of
-   the follow distance away from the camera, about the sine of ten degrees. */
+/* camera_shorten_distance_for_walls traces to a point just beyond the camera and to four probes around that point.
+   Each probe lies this fraction of the follow distance from the point. The fraction is about the sine of ten degrees. */
 #define k_wall_probe_fraction 0.174f
 /* The traces go this much further than the camera. */
 #define k_wall_trace_extra_length 0.02f

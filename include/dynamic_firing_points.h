@@ -78,7 +78,8 @@ void __fastcall dynamic_firing_points_attach_actor(long record_index, long actor
    15 bits of block_or_type must name a live set. The lookup checks only the entry. */
 s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_reference reference);
 
-/* Tests whether the actor can attach to the object's firing points.
+/* Returns true if the actor is within range of the object and the root object passes
+   the speed test or ignore_speed skips that test.
    The root object's bounds center must be less than 15 world units from the actor.
    Its speed must be below 0.1 world units per second unless ignore_speed is set.
    An object_index of NONE fails. */
@@ -86,8 +87,9 @@ bool __fastcall dynamic_firing_points_can_attach(long actor_index, long object_i
 
 /* Returns true if it adds a standing position or the slot is already occupied.
    Leaves an occupied slot unchanged. Poses 1 through 3 mark cover. A null direction gives
-   zero yaw and pitch. Returns false for an index outside [0, 31] or a new point with no
-   leaf or cluster. */
+   zero yaw and pitch. Returns false for an index outside [0, 31].
+   For a new point, the game checks the collision tree 0.05 units above the point.
+   It returns false if it finds no leaf or the leaf identifies no region of the level (cluster). */
 bool __fastcall dynamic_firing_points_add_marker(
 	long record_index, s_path_node_position const *point, short entry_index, short pose, long sector_index,
 	vector3f const *direction);

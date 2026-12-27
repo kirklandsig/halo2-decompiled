@@ -1366,7 +1366,8 @@ bool s_animation_state::blend_counters_update()
 }
 
 // Applies the transition or the blended movement pose to the selected nodes in transforms.
-// A null mask selects every node. Only the root receives the transition offset.
+// A null mask allows every node within each channel's arm restriction.
+// Only the root receives the transition offset.
 // @retail 0x1cd590
 void s_animation_state::sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 	long unused, long object_index, long node_count)

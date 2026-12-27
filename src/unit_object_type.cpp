@@ -603,7 +603,8 @@ bool __stdcall unit_on_update(long unit_index)
 	return keep_awake;
 }
 
-// Forces the specified buttons for the given number of ticks. Forced primary fire pulses every quarter second.
+// Forces the specified buttons for the given number of ticks.
+// The main hand's primary fire button pulses every quarter second. Other forced buttons stay set.
 // @retail 0xc6f80
 void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long buttons)
 {
@@ -1313,8 +1314,9 @@ void __stdcall unit_drop_unpaired_second_weapon(long unit_index)
 	}
 }
 
-/* Creates a starting weapon and sets the rounds in its first magazine. The cleanup bit puts a
-   player's dropped weapon on the campaign cleanup list even if it still has ammunition. */
+/* Creates a starting weapon and returns its object index, or NONE if the weapon has no tag or creation fails.
+   Sets the rounds in the first magazine if there is one. The cleanup bit puts a player's dropped weapon
+   on the campaign cleanup list even if it still has ammunition. */
 // @retail 0xccd60
 long unit_create_profile_weapon(s_unit_starting_weapon const *weapon, long unit_index, bool campaign_cleanup)
 {
@@ -1931,8 +1933,9 @@ bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool finis
 	return result;
 }
 
-// Looks for a weapon in the primary hand of this unit, then of its weapon-sharing children depth first.
-// On success, holder_index can receive the unit that holds it.
+// Returns the object index of the first primary weapon found, or NONE if there is none.
+// Searches this unit first, then its weapon-sharing children depth first.
+// On success, holder_index can receive the index of the unit that holds the weapon.
 // @retail 0xcbd80
 long __stdcall unit_find_usable_weapon(long object_index, long *holder_index)
 {
@@ -3513,7 +3516,7 @@ void unit_push_off_parent(long unit_index)
 }
 
 /* Predicts the unit's firing point for the requested mode. A living biped on foot uses
-   biped_get_aim_origin. Mode 0 uses its current position. Modes 1 and 2 use standing and crouching
+   biped_get_aim_origin. Mode 0 uses its current eye position. Modes 1 and 2 use standing and crouching
    eye height at origin. Mode 3 applies offsets at origin.
    Other units shift the eyes, head marker (modes 1 and 2) or barrel (mode 3, falling back to the head)
    by the change in position. A biped riding a vehicle uses the vehicle's ground location as the
@@ -4292,10 +4295,11 @@ void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real spee
 	motion->coast_time = coast;
 }
 
-/* Moves an object to a spot where its body fits, and returns whether it did. Searches near position or the
-   object's current location, doubling the radius for up to three tries. With allow_downward the search can
-   extend below. A root ignore_index limits a player's search to reachable spots. With physics disabled, a
-   supplied position is used directly and the result is false. */
+/* Moves an object to a spot where its body fits and returns true if the physics search succeeds.
+   Searches near position or the object's current location. Doubles the radius on failure for up to
+   three tries. With allow_downward the search can extend below. If ignore_index names a root object,
+   a player needs a clear path from that object's center of mass.
+   With physics disabled, moves directly to a supplied position and returns false. */
 // @retail 0xc5460
 bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, point3f const *position, point3f *result,
 	real minimum_radius, real radius, bool allow_downward)

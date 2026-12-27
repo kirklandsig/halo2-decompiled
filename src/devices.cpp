@@ -457,7 +457,8 @@ bool __stdcall device_group_request_value(long group_index, real value)
 	return result;
 }
 
-// Requests a position from the device group and returns whether the value changed.
+// Requests a new position and returns true if the position group accepts a new target.
+// Wakes the device even if the group refuses the request.
 // @retail 0x107140
 bool device_request_position(long device_index, real value)
 {
@@ -606,7 +607,9 @@ struct s_control
 	byte control_flags;
 };
 
-// Tells whether a control can be used by someone looking that way; some work from one side only.
+// Returns true if the control allows use from the given viewing direction.
+// Returns false only for a one-sided control whose facing marker points along
+// that direction (positive dot product).
 // @retail 0x1078f0
 bool control_is_usable_from_direction(long control_index, vector3f const *direction)
 {

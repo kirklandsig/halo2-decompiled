@@ -1,8 +1,7 @@
-/* Chooses who speaks which line of dialogue for an event, and runs the queues in which the lines of the player's
-   side and of the other side wait. An event's rules (s_vocalization_rule in vocalization_records.h) each name a
-   line, its tests and who may speak it. Every rule that passes gives a candidate, a speaker with a line.
-   The last declaration has another subject, the curve through four positions in level_wind.cpp, which the
-   camera uses too. */
+/* Chooses who speaks which line of dialogue for an event and runs the two queues of waiting lines.
+   One queue serves the player's side and the other serves the opposing side.
+   Each event rule (s_vocalization_rule in vocalization_records.h) names a line, its tests and who may speak it.
+   Each rule that passes gives one candidate, a speaker with a line. */
 
 #ifndef VOCALIZATION_SELECTION_H
 #define VOCALIZATION_SELECTION_H

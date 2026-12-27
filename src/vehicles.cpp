@@ -2116,9 +2116,10 @@ real __stdcall vehicle_get_gear_torque(long vehicle_index, short gear, real angu
 	return cruising + vehicle_evaluate_torque_curve(vehicle_index, &definition_gear->loaded, angular_velocity) * vehicle->engine_load;
 }
 
-/* Returns the gear that the vehicle should be in: its present one, another, or NONE for neutral. With zero effective
-   throttle, selects neutral below a quarter of full engine speed or after more than a second in gear without a
-   driver. Wheel drive uses throttle direction and timed shift thresholds to choose a gear under power.
+/* Returns the gear the vehicle should use, or NONE for neutral. With zero effective throttle, it selects
+   neutral below a quarter of full engine speed. It also selects neutral with zero effective throttle if
+   the vehicle has no driver and has been in gear for more than a second. Time in gear includes ticks
+   with a driver. Wheel drive uses throttle direction and timed shift thresholds to choose a gear under power.
    braking is volatile to match the original's code. */
 // @retail 0xf1740
 short __stdcall vehicle_select_gear(long vehicle_index, real throttle_input)
@@ -2336,8 +2337,8 @@ void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, sh
 	}
 }
 
-/* Takes over the torque with which the wheels load the engine, and holds the upshift timer at zero while no
-   contact touches the ground. */
+/* Saves the torque from the wheels for the next engine update. Resets the upshift timer to zero
+   when no contact touches the ground. */
 // @retail 0xf1c80
 void vehicle_update_engine_feedback(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -3302,8 +3303,9 @@ bool vehicle_is_braking(long vehicle_index)
 		g_game_time_globals->seconds_per_tick || (vehicle->control_flags & k_vehicle_brake_button));
 }
 
-/* Returns how firmly the parking brake holds, 0 to 1. It sets in after 0.45 seconds without use and holds
-   fully 0.8 seconds later, but not with a driver at 1.75 units per second or more. */
+/* Returns the requested parking brake strength from 0 to 1. It starts to rise after 0.45 seconds
+   of idle time and reaches 1 another 0.8 seconds later. With a driver at 1.75 units per second
+   or more, it returns zero. The physics step applies the brake only if the ground contacts can hold. */
 // @retail 0xf5e00
 real vehicle_get_parking_brake_strength(long vehicle_index)
 {

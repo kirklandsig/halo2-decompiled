@@ -61,11 +61,14 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	   of sphere give the center and the fourth gives the radius. */
 	virtual void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
 
-	/* Search a transformed box given by its half extents and a distance tolerance. */
+	/* Appends candidate keys for a transformed box given by its half extents and a distance tolerance.
+	   Filtering and instance expansion also apply to keys already in the list. */
 	virtual void query_box(
 		const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
 
-	/* Search an axis-aligned world box. Instance searches use a tolerance of 0.0001. */
+	/* Appends candidate keys for an axis-aligned box in world coordinates.
+	   Filtering and instance expansion also apply to keys already in the list.
+	   Instance searches use a tolerance of 0.0001. */
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 

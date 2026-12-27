@@ -47,9 +47,10 @@ bool actor_find_leap_point(point3f *point, long actor_index, long object_index);
 void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slot);
 
 // Gives the leap high priority if the actor is a biped with a target and a nearby sight blocker and
-// passes the jump test. Unrestricted jumpers pass automatically. The test starts at the actor's height,
-// one bounding radius in the negative x direction from the landing point. It does not use the actor's
-// actual horizontal position as the starting point.
+// passes the jump test. Actors in jump height classes 7 and above pass without testing the jump arc.
+// For other actors, the test starts at the actor's height, one bounding radius in the negative x
+// direction from the landing point. It does not use the actor's actual horizontal position as the
+// starting point.
 // @retail 0x1be4b0
 short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 {

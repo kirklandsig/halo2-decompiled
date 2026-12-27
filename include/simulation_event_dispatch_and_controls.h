@@ -231,7 +231,8 @@ public:
 	virtual void estimate_bits(s_simulation_event_header *event,
 		s_replication_observer_set *observers, long *estimated_bits) {}
 
-	/* Weights the priority range using the configured distance in world units, passed as real bits. */
+	/* Returns the fraction the dispatcher uses to choose a priority between the configured
+	   minimum and maximum. maximum_distance_bits holds the bits of a real value in world units. */
 	virtual real relevance(s_simulation_event_header *event, s_replication_observer_set *observers,
 		long maximum_distance_bits) { return 0.0f; }
 
@@ -611,8 +612,10 @@ long simulation_world_get_controlled_unit(void *world, long index);
 void __stdcall simulation_object_get_update_interval(long object_index,
 	struct s_relevance_observers const *observers, real *relevance, long *interval_milliseconds);
 
-/* Writes an entity creation and returns true if the message fits and the change is recorded
-   for acknowledgment. All the entity writers below take a channel slot index.
+/* Writes an entity creation and returns true if the owner writes all requested fields allowed
+   at creation and the message leaves reserved_bits free. The channel then tries to record
+   the creation for acknowledgment. Failure to allocate that record sets has_allocation_error
+   without changing the return value. All the entity writers below take a channel slot index.
    On failure they return false and rewind the whole message, preserving reserved_bits. */
 bool replication_entity_write_creation(
 	c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);

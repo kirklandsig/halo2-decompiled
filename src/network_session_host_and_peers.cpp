@@ -1319,8 +1319,8 @@ bool network_session_parameters_clear_lobby_status_code(c_network_game_session *
 	return result;
 }
 
-// Requests a new matchmaking roster and returns true for a live session's leader with a valid or null summary.
-// A null summary clears the roster summary.
+// Requests a change to the matchmaking roster summary and returns true for the leader of a live session
+// with a valid or null summary. A null summary clears it. The session's members and players stay the same.
 // @retail 0x5b650
 bool network_session_parameters_set_summary(c_network_game_session *session, const s_session_summary *summary)
 {
@@ -2726,8 +2726,8 @@ bool __stdcall network_session_handle_delegate_leader(c_network_game_session *se
 	return result;
 }
 
-// Records a peer's agreement to the proposed successor and returns true if the reply counts.
-// Both the index and identity must match the proposal.
+// Records a peer's agreement and returns true if a known remote peer confirms the current handoff proposal.
+// Both the index and identity of the successor must match the proposal.
 // @retail 0x5e340
 bool network_session_handle_host_handoff_acknowledge(c_network_game_session *session,
 	long connection_index, const byte *message_data)
@@ -3742,6 +3742,7 @@ bool __stdcall network_session_handle_host_reestablish(c_network_game_session *s
 bool transport_security_find_address(long key_index, long local,
 	word port, const XNADDR *xnaddr, s_network_address_and_port *address);
 
+// Returns the current network time in milliseconds, or the fixed value when the clock is fixed.
 // The second declaration tells the original compiler to inline the clock read from here on.
 __forceinline long network_session_time_now(void);
 
@@ -3974,8 +3975,10 @@ void __stdcall network_session_update_host_handoff(c_network_game_session *sessi
 	}
 }
 
-// Advances the election after the host is lost. Each peer circulates its choice of host. This machine can take
-// over when every remaining peer agrees. If any peers drop out, the choice must also stay stable for a time.
+// Advances the election after the host is lost. Each peer circulates its choice of host.
+// This machine can take over only if it proposes itself and every remaining peer agrees.
+// The former host starts out marked as failed. While any member counts as failed, the peer reply
+// deadline must also pass and the choice and votes must stay stable for the required time.
 // @retail 0x61ef0
 void __stdcall network_session_update_election(c_network_game_session *session)
 {

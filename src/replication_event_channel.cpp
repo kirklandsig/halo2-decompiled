@@ -507,7 +507,8 @@ void c_replication_relevance_source::get_update_interval(long control_index, lon
 		simulation_object_get_update_interval(unit_index, (s_relevance_observers const *)observer_set, relevance, update_interval);
 }
 
-// Tells whether a locally owned entity is marked for deletion.
+// Returns true if the recipient's channel holds this handle and the entity is locally owned and marked for deletion.
+// A different occupant of the same slot does not qualify.
 // @retail 0x979f0
 bool replication_entity_is_being_deleted(c_replication_relevance_source *source, long handle)
 {

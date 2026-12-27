@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scripts place the camera at a scenario point, pan between points, play an animation or look through
-   a unit's eyes. This file starts the first three modes and turns all four into camera observer commands.
+   a unit's eyes. This file starts the first three modes and turns all four into commands for the camera
+   observer. The observer moves the camera toward the commanded view over the specified blend time.
    The camera's cluster is the part of the level used to decide what it can see. This file finds it
    and requests resources for camera points and animation frames.
    camera_scripting_view.cpp supplies the first-person unit and field of view controls.

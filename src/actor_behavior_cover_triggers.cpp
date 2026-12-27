@@ -211,7 +211,9 @@ PRIVATE __forceinline long actor_cover_finished_ticks(void)
 	return remaining_ticks;
 }
 
-// Return zero when ready to regroup, otherwise the initialized cover or peek timer, or k_cover_no_timer.
+// Returns the number of ticks left in cover, or zero when the actor is ready to regroup.
+// Looks for the take-cover timer first and the peek timer only if take cover is absent.
+// Returns k_cover_no_timer if the cover group is absent or the chosen timer is missing or uninitialized.
 // The timer is read as stored, even when cover is indefinite or the countdown has passed zero.
 // @retail 0x1b6e50
 short actor_cover_get_remaining_ticks(long actor_index)
@@ -268,7 +270,8 @@ short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Selects cover when pressure reaches the character's limit and the target is marked unreachable.
+// Selects cover when the target is marked unreachable and pressure reaches the character's limit.
+// Pressure is the actor's smoothed threat level.
 // @retail 0x1b6f80
 short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slot *slot)
 {
@@ -657,7 +660,8 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 	return result;
 }
 
-// Selects cover for a friendly driver when a player aboard has less than a quarter shield left.
+// Selects cover when a player aboard has less than a quarter shield left and the driver's team
+// is not hostile to the player team.
 // @retail 0x1b73b0
 short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot)
 {

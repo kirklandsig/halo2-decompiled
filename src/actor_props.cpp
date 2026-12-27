@@ -1630,9 +1630,12 @@ PRIVATE inline void actor_projectile_scale_velocity(vector3f const *vector, real
 	out->k = vector->k * scale;
 }
 
-// Requests line 6 for a visible projectile. For a hostile shot, the projectile marks the shooter's
-// position if the shooter is unnoticed or its last detection at level 2 or higher is over three seconds
-// old. For an unattached projectile, the tracked search direction opposes its horizontal velocity.
+// Use a hostile projectile's position as a clue to the shooter's location and request line 6
+// if the actor sees the projectile and has a unit.
+// The actor needs an existing reference to the shooter. It updates the position if the shooter
+// is unnoticed or its last tracked detection at level 2 or higher is over three seconds old.
+// If the actor already tracks the shooter and the projectile is unattached, the search direction
+// points against the projectile's horizontal velocity.
 // @retail 0x25b6b0
 void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 {

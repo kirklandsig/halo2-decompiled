@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* The requests for files in online storage: they queue a message to send or receive the file
-   (pending_message_queue.cpp), check what arrived, tell the owner of the file, and try again after
-   a failure. pending_message_request_receive and pending_message_request_send start a transfer, and
-   pending_message_request_finish decides what follows it. */
+/* Handles requests to send and receive files in online storage. Requests queue a message
+   (pending_message_queue.cpp), check what arrived, tell the file's owner and retry after a failure.
+   Some downloads borrow memory from the texture cache, which can reclaim it during a transfer.
+   Start at pending_message_request_receive or pending_message_request_send.
+   pending_message_request_finish decides what follows a transfer. */
 
 #include "base_definitions.h"
 #include "pending_messages.h"
@@ -248,8 +249,9 @@ retry:
 	}
 }
 
-// Cancels any pending transfer and returns the request's block to the texture cache.
-// The cache calls this function to reclaim the memory. Cancellation can queue a retry.
+// Returns the request's block to the texture cache when the cache reclaims the memory.
+// If the request has a storage kind, it cancels any pending transfer first.
+// Cancellation can queue a retry.
 // @retail 0x812d0
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_request *request)
 {

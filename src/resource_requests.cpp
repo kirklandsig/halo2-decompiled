@@ -497,8 +497,8 @@ static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag *group, long bitma
 	return (s_bitmap_data *)&group->bitmaps[bitmap_index];
 }
 
-// Requests the lightmap bitmap of a cluster and returns true if its full-size image was already in the cache. A cluster
-// without a bitmap and a missing or mismatched lightmap count as ready.
+// Requests the cluster's lightmap bitmap and returns true if the request pool is open and the full-size read
+// has finished. A cluster without a bitmap and a missing or mismatched lightmap count as ready.
 // @retail 0x16e7b0
 bool lightmap_request_cluster_bitmap(long cluster_index)
 {
@@ -526,8 +526,8 @@ bool lightmap_request_cluster_bitmap(long cluster_index)
 	return result;
 }
 
-// Requests the lightmap bitmap of an instance and returns true if its full-size image was already in the cache. An
-// instance without a bitmap and a missing or mismatched lightmap count as ready.
+// Requests the instance's lightmap bitmap and returns true if the request pool is open and the full-size read
+// has finished. An instance without a bitmap and a missing or mismatched lightmap count as ready.
 // @retail 0x16e820
 bool lightmap_request_instance_bitmap(long instance_index)
 {

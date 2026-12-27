@@ -632,6 +632,8 @@ enum
 // Shows a hit to a local player: a screen flash, rumble, a kick and a shake of the view, a sound, and the indicators
 // that tell where it came from. The first response of the damage tag that suits the player's shields supplies the
 // rumble and a sound track. The color and timing of the flash are set here, blue for shields and red otherwise.
+// scale controls the flash. feedback_scale controls the rumble and sets the priority of the kick and shake.
+// That priority also scales the motion after the first tick.
 // The damage callback passes the owner and kick direction as untyped pointers.
 // @retail 0x153d10
 void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *owner, void *direction, long unused,

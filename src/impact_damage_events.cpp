@@ -133,9 +133,10 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	return result;
 }
 
-/* Returns true if the time since the component's last impact is less than 0.35 seconds,
-   rounded to whole ticks. While impacts follow each other within that interval, the component
-   keeps the highest impact speed. Even a weaker impact restarts the interval. */
+/* Returns true if the time since the component's recorded impact is less than 0.35 seconds,
+   rounded to whole ticks. Each new impact keeps the higher speed if the previous impact
+   is still recent. Even a weaker impact restarts the interval. Speed damage and transferred
+   damage shorten the interval so it ends after the current tick. */
 // @retail 0x1cfdf0
 bool havok_component_last_impact_is_recent(s_havok_component const *component)
 {

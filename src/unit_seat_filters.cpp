@@ -14,7 +14,8 @@
 
 // The squad_seat_type in the unit tag says what a squad may put in a seat.
 // A squad's placement mode determines which types it accepts. It can accept several types or none.
-// Modes and seat types have different numbers. See k_actor_seat and the modes after it in unit_seat_filters.h.
+// Modes 1 and 2 select seat types 1 and 2, but mode 3 selects type 5.
+// See k_actor_seat and the modes after it in unit_seat_filters.h for the full mapping.
 // Nothing here tells types 1 and 2 apart except their numbers.
 enum e_squad_seat_type
 {

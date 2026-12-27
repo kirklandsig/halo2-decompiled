@@ -1,4 +1,5 @@
-/* Compatible sounds can share one positional voice while keeping separate streaming channels. */
+/* Lets compatible sounds share a voice, which mixes them in one driver buffer and places them
+   at one position around the listener. Each sound keeps its own channel to feed samples to that buffer. */
 
 #ifndef SOUND_VOICE_SHARING_H
 #define SOUND_VOICE_SHARING_H

@@ -916,7 +916,9 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 }
 
 // Updates the saved weapon state and returns a mask of the requested fields to send.
-// Objective weapons also report their multiplayer flags and slot.
+// Objective weapons also report their multiplayer flags and slot. The slot identifies the objective
+// in the current game mode. For flags and bombs, slots 0 through 7 belong to teams and slot 8 is neutral.
+// In Oddball the slot identifies the ball.
 // Empty weapons repeat their ammunition update even when the counts and battery use are unchanged.
 // @retail 0xa1f70
 long c_weapon_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)

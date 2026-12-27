@@ -660,11 +660,11 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 		havok_scratch_pool_initialize();
 }
 
-/* The layered fog as one view sees it. The fog has four sheets at even distances from the camera, which are
-   used in turn: ring is the nearest sheet, and phase tells how far all have moved by the distance between
-   two, 0 to 1. points are the offsets of the sheets' textures, angle the turn of the camera, and the
-   directions and speeds belong to the wind, which gets new targets once duration seconds have passed since
-   changed_time. */
+/* The layered fog as one view sees it. Four evenly spaced sheets take turns passing the camera.
+   ring indexes the nearest sheet. phase measures travel as a fraction of the spacing between sheets,
+   from 0 to 1. points holds the texture offsets. angle accumulates the rotation of the textures
+   as the camera turns, scaled by heading_scale. The wind gets a new target direction and speed
+   once duration seconds have passed since changed_time. */
 struct s_layered_fog_state
 {
 	bool initialized;
@@ -905,7 +905,7 @@ void layered_fog_update(void)
 	// Wind and camera motion combine in the new view.
 	vector3f motion;
 	layered_fog_update_wind(g_frame_storage.sheets_tag_index, time, &motion);
-	// The original load order depends on reading the first component by byte address.
+	// Read definition->offset.i by byte address to preserve the original load order.
 	fog_translation.position.x = *(real *)((byte const *)definition + (long)offsetof(s_layered_fog_definition, offset.i)) + motion.i;
 	fog_translation.position.y = definition->offset.j + motion.j;
 	fog_translation.position.z = definition->offset.k + motion.k;
@@ -1055,8 +1055,9 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 	return result;
 }
 
-/* The number of local players, among whom the particles are divided. Both particle passes read it by its byte address
-   to match the original's load order. */
+/* Both particle passes divide the particles among local users. They read g_local_player_assignments->user_count,
+   which counts assigned local user slots. player_count also includes players without a local slot.
+   The byte address preserves the original's load order. */
 #define WEATHER_USER_COUNT() (*(short *)((byte *)g_local_player_assignments + (long)offsetof(s_local_player_assignments, user_count)))
 
 /* Moves a point by a transform. The original has the calculation of transform4x3f_apply_point inline here. */
@@ -1328,8 +1329,8 @@ static __forceinline dword weather_render_float_bits(real value)
 	return *(dword *)&value;
 }
 
-/* Draws the current view's weather particles and returns true if shader setup succeeds or the particle block
-   is unavailable. An unavailable block draws nothing. A failed shader setup still leaves the drawing code to run.
+/* Draws the current view's weather particles and always returns true. An unavailable block draws nothing.
+   The shader setup always returns true. Its result does not control whether drawing proceeds.
    Particles appear as textured points or, for type 2, as lines. Each line extends back along the particle's
    path and has an opacity for each end. */
 // @retail 0x391f0

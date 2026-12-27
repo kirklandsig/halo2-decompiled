@@ -31,6 +31,8 @@
 #include "simulation_world_and_updates.h"
 #include "network_session_state_queries.h"
 
+// Copies the connection's address and returns true if the slot has an address.
+// A closed connection keeps its last address. A free or newly allocated slot returns false.
 // The dispatcher calls the connection address lookup out of line to match the original's code.
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
 
@@ -177,9 +179,9 @@ void network_message_handle_join_abort(c_session_message_dispatcher *handler, lo
 	}
 }
 
-// Closes the session when its host refuses this machine's join or answers that the join is cancelled.
-// The refusal must come from the host address saved when the join began.
-// Neither path examines the refusal reason.
+// Closes the session when the host refuses this machine's join or answers its request to cancel the join.
+// The reply must come from the host address saved when the join began.
+// Neither path examines the refusal reason. Even a failed cancellation ends the local session.
 // @retail 0x94220
 void __stdcall network_message_end_refused_join(c_session_message_dispatcher *handler, const s_network_address_and_port *address,
 	const s_session_id *message)

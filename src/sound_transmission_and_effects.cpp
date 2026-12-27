@@ -196,7 +196,8 @@ struct s_effect_component_overrides
 	dword parameter_mask;
 };
 
-/* a template's settings for the components that component_mask has a bit for */
+/* An effect template names a sound effect tag and supplies overrides for its components.
+   Each set bit in component_mask selects a component. The overrides follow the order of the set bits. */
 struct s_effect_overrides
 {
 	long count;

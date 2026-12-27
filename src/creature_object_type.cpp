@@ -800,8 +800,11 @@ void __stdcall creature_late_update(long object_index)
 	}
 }
 
-// The trace takes an s_biped_ground_collision pointer. This view also names the hit location,
-// region, node and material used for damage.
+// The trace takes an s_biped_ground_collision pointer. This view names the hit location,
+// region, node and material used for damage. See s_collision_test_result in collision_result.h
+// for the full record. unknown14 holds the start location. unknown34 holds the rest of the
+// plane and the fog plane and geometry instance indices. unknown48 holds the BSP key,
+// surface references and surface flags.
 struct s_creature_path_collision
 {
 	long hit_kind;
@@ -843,8 +846,9 @@ static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-// Strikes the nearest biped in the creature's path and returns 1 for a hit or 0 for a miss.
+// Strikes the nearest biped among the hits returned by the traces. Returns 1 for a hit or 0 for a miss.
 // Traces along the creature's velocity against nearby enemy units and the objects in their collision lists.
+// Each trace gives one hit. A vehicle hit leaves no biped to consider from that trace.
 // A hit counts even without a damage effect. A shield can kill the attacker.
 // Otherwise the creature attaches to the target or bounces off.
 // @retail 0x119c10

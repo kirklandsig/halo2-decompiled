@@ -92,6 +92,7 @@ extern s_sampled_node_mask g_sampled_node_mask;
 /* The object ends in blocks of varying size, such as its node matrices, which are reached through offsets from its
    start. An offset is NONE when the object has no such block. */
 
+// The first routine builds a matrix from a position and two axes. The second places it in the world.
 // These declarations control which matrix operations the original compiler can inline.
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
 	vector3f const *forward, vector3f const *up);
@@ -1111,7 +1112,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 			}
 		}
 	}
-	else // without a model there is only the root
+	else // without a render model there is only the root
 	{
 		transform4x3f const *parent = 0;
 		bool parent_mirrored = false;

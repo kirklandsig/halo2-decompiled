@@ -267,9 +267,11 @@ done:
 	return joint_index;
 }
 
-// Ends the search if the target or settings are missing, the time limit has passed, or after the grace
-// period the target is too far from its recorded position. Each actor may announce the search
-// two to four seconds after joining.
+// Ends the search if the target or settings are missing or the time limit has passed.
+// After the grace period, it also ends the search if the target has moved too far
+// from its recorded position. Each actor starts with a callout delay of two to four
+// seconds in ticks. Each evaluation that continues the search counts down one tick.
+// When the delay expires, the actor may announce the search.
 // @retail 0x1b4bd0
 short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {

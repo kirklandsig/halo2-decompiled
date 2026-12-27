@@ -64,8 +64,9 @@ vector2f *__fastcall vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const
 real __fastcall point_to_segment_distance_squared(
 	point3f const *point, point3f const *segment_start, vector3f const *displacement);
 
-/* Returns 1 for a separation at most radius, otherwise 0. The vectors run from start to end.
-   The endpoint sphere tests require a start inside the sphere or entry before the far end.
+/* Returns 1 if the segments come within radius of each other, otherwise 0.
+   Exactly one radius counts except in the endpoint sphere tests. Those tests require
+   a start inside the sphere or entry before the far end. The vectors run from start to end.
    If the squared length of the vectors' cross product is below 0.0001, the test uses averaged
    projections that can overestimate the separation. This can happen even for short segments
    at right angles. */

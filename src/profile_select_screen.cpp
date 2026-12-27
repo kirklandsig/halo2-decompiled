@@ -505,7 +505,8 @@ void c_profile_select_screen::restore_focus(s_screen_focus *focus)
 	profile_list_focus_preferred(&profile_choices);
 }
 
-// Shows only the matching model with the profile's colors and emblem. The new profile row hides both models.
+// Shows this model with the profile's colors and emblem if it matches the profile.
+// Hides it for a different model or the new profile row. The screen calls this once per model.
 // @retail 0x24a7ec
 void profile_select_update_model(dword const *appearance, c_ui_model_view *widget, long model_index, bool is_new_entry)
 {

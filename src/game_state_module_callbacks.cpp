@@ -399,6 +399,8 @@ void __stdcall sounds_after_load(dword flags)
 
 // Matches loaded players to signed-in players and finds free controllers for unmatched local players.
 // Runs only when k_load_rebind_players_flag is set.
+// The two longs in machine_address hold one six-byte Ethernet address. The player_entries buffer
+// holds the s_session_player records for this machine.
 // @retail 0x14b660
 void __stdcall players_rebind_after_load(dword flags)
 {
@@ -644,7 +646,8 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 		}
 	}
 
-	/* Restores gains and effect tracks and clears the slots for sounds that play once. */
+	/* Restores the sound settings and effect tracks and clears the slots for sounds that play once.
+	   The four gains and the filter frequency and gain that follow them form one s_sound_driver_volumes. */
 	globals = g_object_looping_sound_globals;
 	sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 	memset(globals->slots, 0xff, (long)sizeof(globals->slots));

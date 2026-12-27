@@ -150,8 +150,9 @@ enum
 	_prop_being_reacquired = 4
 };
 
-/* The clump and individual trackers keep snapshots of the object. Motion comes from its
-   outermost parent. The sight point and torso marker belong to the object itself.
+/* The clump and individual trackers keep snapshots of the object. The position, sight
+   point and torso marker belong to the object itself. Its outermost parent supplies
+   the velocity and the location in the level.
    s_prop_state_view in slot_handler.h reads only the height of the sight point. */
 struct s_actor_object_observation
 {

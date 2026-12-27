@@ -320,8 +320,9 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
 	return result;
 }
 
-// Tells whether an actor is close enough to use an object's firing points and the object is slow enough.
-// Measures distance from the root object's bounds center. An actor already using the set can skip the speed test.
+// Returns true if the object exists, the actor is close enough and the root object passes the speed test
+// or ignore_speed skips that test. Distance is measured from the root object's bounds center.
+// An actor already using the set can skip the speed test.
 // @retail 0x26df40
 bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed)
 {
@@ -379,8 +380,9 @@ PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 }
 
 // Returns true if it adds the firing point or the slot is already in use.
-// Leaves an occupied slot unchanged. Returns false for an invalid index or if a new point
-// has no cluster 0.05 units above it.
+// Leaves an occupied slot unchanged. Returns false for an invalid index.
+// For a new point, the game looks up the region of the level (cluster) 0.05 units above it.
+// The lookup fails if it finds no leaf in the collision tree or the leaf has no cluster.
 // @retail 0x26d9c0
 bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index,
 	short pose, long sector_index, vector3f const *direction)

@@ -1267,9 +1267,11 @@ static inline void vector3f_interpolate(vector3f const *start, vector3f const *e
 
 // Adjusts the shot direction and returns true for a full weapon score without seat cone clipping
 // or for a stored target point used directly in distributed play.
-// Blends the direction from the shot origin (point) to the hit of a 128-unit view ray toward
-// the target using the primary or secondary weapon score. A tracking-only shot in the port
-// can return true without bending toward the target. In distributed simulation modes,
+// Traces a 128-unit ray along the view. The initial shot direction runs from the shot
+// origin (point) to the hit or, if the ray misses, to its endpoint. The primary or
+// secondary weapon score determines how far that direction bends toward the target.
+// A tracking-only shot in the port can return true without bending toward the target.
+// In distributed simulation modes,
 // a valid stored point sets the direction directly and returns true immediately.
 // A false result can still change the direction.
 // @retail 0x1a4c00

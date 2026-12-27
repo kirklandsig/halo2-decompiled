@@ -29,7 +29,8 @@ void __fastcall unit_dialogue_choose_definition(long unit_index, long variant_na
    Both pointers are optional. A sound tag other than NONE skips lookup. Otherwise entry_index
    NONE permits a silent line. Any other entry needs a sound, even one on cooldown.
    Even on refusal, sound_tag_index receives the sound or NONE and previous_output receives
-   the field of the same name from the dialogue state, if the pointers are supplied. */
+   the unit's stored previous_output, if the pointers are supplied. The stored value starts
+   at NONE. Both callers pass NULL for previous_output. */
 bool __fastcall unit_dialogue_can_start(
 	long unit_index, short entry_index, short priority, long *previous_output, long *sound_tag_index);
 

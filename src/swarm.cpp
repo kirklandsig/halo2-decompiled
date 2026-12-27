@@ -436,6 +436,7 @@ void swarm_reset_orientations(long swarm_handle)
 }
 
 /* Returns true if it supplies the target's object index, position and the point a creature aims for when it leaps.
+   Pass an object index, an actor's reference to a prop or an actor index, according to target_type.
    For NONE or an unrecognized target type, sets object_index to NONE, leaves both points alone and returns false.
    The aim point is the bounds center for an object, the observed sight point for a prop
    and the head position for an actor. */

@@ -206,7 +206,8 @@ void __fastcall looping_sound_feed_voice(
    definition index in place of the source identifier.
    controller_owner_key groups tracks for synchronization. state is an e_looping_sound_request,
    flags are e_looping_sound_request_flag bits and sound_flags are e_sound_flag bits.
-   A nonzero fade_duration in seconds replaces the normal ending. */
+   When the loop begins to end, a nonzero fade_duration in seconds replaces the normal ending.
+   Repeated end requests leave that choice alone. */
 bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);

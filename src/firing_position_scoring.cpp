@@ -1380,7 +1380,8 @@ void __stdcall firing_position_score_squad_spacing(
 				behind_ally_risk >= _firing_line_near ? 3.f : 6.f;
 
 			// Without a leader bonus, characters that stay near allies earn 10 within 3 horizontal
-			// units of the nearest firing line origin, falling to zero at 15.
+			// units of the nearest firing line origin. The bonus falls to zero at 15 units.
+			// A firing line with almost no horizontal direction counts as zero distance.
 			if (!scored_leader_proximity)
 			{
 				long tag_index = actor->character_index;

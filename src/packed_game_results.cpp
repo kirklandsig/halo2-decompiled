@@ -677,8 +677,10 @@ struct s_grs_mac_source
 	byte extra_machine_flag;  /* The host sends this bit after the two host flags. */
 };
 
-// Like s_match_player_rating_collection, the upload starts at g_game_results.valid.
-// The packer also needs the rules, events and machine addresses.
+// The packer reads a source record that starts at g_game_results.valid, just as
+// s_match_player_rating_collection does. The packer also needs the rules, events
+// and machine addresses. The upload itself starts with 'bgrs' and omits the
+// valid, final and is_incomplete flags.
 struct s_grs_source
 {
 	byte valid;

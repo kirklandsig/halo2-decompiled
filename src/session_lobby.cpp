@@ -481,8 +481,9 @@ bool session_network_is_xbox_live(void)
 	return network_session_interface_get_network_type() == _network_session_type_online;
 }
 
-/* Adds the session's players to the list of recent players when the session ID or membership version changes.
-   It skips local players, guests and users with a local ID. */
+/* Adds players to the recent players list when the active session ID or the roster's version changes.
+   During matchmaking the roster can come from the match while the ID still comes from the party.
+   The list skips local players, guests and users with a local ID. */
 // @retail 0x19b304
 void session_refresh_recent_players(void)
 {
@@ -1998,9 +1999,9 @@ long session_lobby_hopper_status(long eligibility);
 
 /* Returns an e_lobby_status that tells whether the party is ready, is counting down or has to wait and why.
    Matchmaking checks whether the playlist admits the party. Other games check reported map status and the
-   number of players or teams. Optional progress starts at zero and stays there in matchmaking or on a map
-   failure. Otherwise it gives the slowest reported copy from 0 to 1, or 1 when no machine reports a copy
-   in progress. Machines without a map status do not count. */
+   number of players or teams. Optional progress starts at zero. It stays there without an established party,
+   outside the lobby, in matchmaking or on a map failure. Otherwise it gives the slowest reported copy from
+   0 to 1, or 1 when no machine reports a copy in progress. Machines without a map status do not count. */
 // @retail 0x19a2ce
 long session_lobby_get_status(real *progress)
 {

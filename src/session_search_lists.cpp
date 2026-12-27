@@ -43,6 +43,7 @@ PRIVATE __forceinline long search_time(void)
 
 s_online_search_globals g_online_search_globals = { 0 };
 
+// Ends the online search and closes its task and probes.
 // session_search_end calls online_search_stop out of line to match the original's code.
 __declspec(noinline) void online_search_stop(void);
 
@@ -147,8 +148,9 @@ void system_link_search_update(void)
 }
 
 // Stores a host's reply in the list. It refreshes the slot with the same host address or takes the first free slot.
-// With no match or free slot, a public game with a nonzero manager state can replace the last
-// slot whose manager state has a higher numeric value.
+// With no match or free slot, the host's stage in the game determines which entry it can replace.
+// e_session_manager_state numbers these stages, with pre-game before in-game.
+// A public game with a nonzero state can replace the last slot with a higher state number.
 // @retail 0xb2fc0
 void __stdcall system_link_search_store_reply(s_network_message_search_reply const *message)
 {
@@ -195,6 +197,7 @@ void __stdcall system_link_search_store_reply(s_network_message_search_reply con
 	}
 }
 
+// Stops the search and frees the shared list. The number of callers stays unchanged.
 // Closing or stopping a search calls session_search_end out of line to match the original's code.
 __declspec(noinline) void session_search_end(void);
 

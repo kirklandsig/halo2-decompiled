@@ -252,6 +252,7 @@ static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 PRIVATE void machine_release_rigid_bodies(long machine_index);
 
 // Apply the scenario settings and bind moving pathfinding sectors to the machine.
+// A sector is a patch of navigable surface. The binding lets it follow a moving part of the machine.
 // @retail 0x115020
 void __stdcall machine_place(long machine_index, s_scenario_machine_placement *scenario_machine)
 {

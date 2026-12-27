@@ -92,8 +92,8 @@ void __fastcall layered_fog_update(void);
    A positive portal distance reduces their opacity further. */
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance);
 
-/* Draws particles of positive age and returns true if shader setup succeeds or the geometry is unavailable.
-   Unavailable geometry draws nothing. A failed shader setup still leaves the drawing code to run.
+/* Draws particles of positive age and always returns true. Unavailable geometry draws nothing.
+   The shader setup always returns true. Its result does not control whether drawing proceeds.
    Particles appear as textured points or, for type 2, as lines with opacity at each end. */
 bool __stdcall weather_particles_render(void *state_address);
 

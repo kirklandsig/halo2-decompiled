@@ -1,6 +1,8 @@
 /* A visibility query stores the clusters, geometry instances, objects and lights that a camera sees,
    a light reaches or an object may cast a shadow on. A cluster is a region of the level.
-   Its view volumes are the portions of a camera's view that reach it through openings between regions. */
+   A portal search records the parts of the camera view that reach each cluster through openings
+   between regions. The starting cluster gets the whole view. A search by the level's visibility
+   bits gives each cluster the whole view. A sphere search supplies no view volumes. */
 
 #ifndef VISIBILITY_QUERY_RECORD_H
 #define VISIBILITY_QUERY_RECORD_H

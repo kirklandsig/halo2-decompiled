@@ -81,7 +81,8 @@ enum
 	DEFINE_HAVOK_SHAPE_QUERIES(own_class, c_physics_sphere_shape) \
 	__m128 *own_class::get_vertices(__m128 *out) const { return as_tag_shape(this)->c_physics_sphere_shape::get_vertices(out); }
 
-/* first and second are the own class's names of the two end points. */
+/* Define the capsule queries by calling the methods of c_physics_capsule_shape.
+   first and second name the endpoint fields in the class that uses this macro. */
 #define DEFINE_HAVOK_CAPSULE_QUERIES(own_class, first, second) \
 	CHECK_LAYOUT(offsetof(own_class, radius) == offsetof(c_physics_capsule_shape, radius)); \
 	CHECK_LAYOUT(offsetof(own_class, first) == offsetof(c_physics_capsule_shape, endpoint_a)); \

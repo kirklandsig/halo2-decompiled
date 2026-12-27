@@ -37,9 +37,11 @@ struct s_joint_invitation_request
 	s_joint_invitation_message invitation;
 };
 
-/* One place in the joint. An actor has room for four invitations. A new one takes the place of an expired
-   one whatever the priorities. It displaces an unexpired one only if the old priority is below both 8 and
-   the new priority. Higher scores keep guests in an overfull joint. */
+/* One place in the joint. An actor has room for four invitations. A new invitation takes the first
+   free slot or the first slot past its expiration tick, whichever comes first. Priority does not
+   matter in either case. If neither exists, the new invitation displaces the one with the lowest
+   priority only if that priority is below both 8 and the new priority.
+   Higher scores keep guests in an overfull joint. */
 struct joint_participant
 {
 	long actor_index; /* NONE for an empty place */

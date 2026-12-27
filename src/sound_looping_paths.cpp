@@ -329,7 +329,9 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 
 		// If the first path belongs to the listener's cluster, both choices blend from their portal gains
 		// toward their inside gains. Otherwise both blend toward their outside gains.
-		// A later path with the first choice's tag can supply its portal distance and replacement gains.
+		// When the first path is local, the next path with the first choice's tag supplies its portal distance.
+		// Its inside gain can replace the first choice's portal gain or outside gain, or both.
+		// The outside gain written here has no effect because the blend uses the inside gain in this case.
 		// The original reads clusters[0] even when count is zero and the path search leaves that slot unset.
 		bool inside = cluster == clusters[0];
 		if (count > 1 && choices.count && inside)

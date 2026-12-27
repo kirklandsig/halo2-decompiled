@@ -173,8 +173,9 @@ long widget_item_get_team(s_widget_item *item)
 	return TEST_FIELD_BIT(item->has_team_index) ? item->team_index : NONE;
 }
 
-// Tells whether the item asks for the default colors. They make the first two tints white even when the player has a
-// team.
+// Returns true if the item requests default colors. When the item supplies a player's appearance,
+// these colors make the first two tints white even if the player has a team.
+// Without an appearance, the group ignores this flag and uses the team color for the first tint if available.
 // @retail 0x2b0180
 bool widget_item_uses_default_colors(s_widget_item *item)
 {
@@ -215,7 +216,8 @@ long widget_item_get_color_icon_frame(s_widget_item *item)
 	return TEST_FIELD_BIT(item->has_color_icon_frame) ? item->color_icon_frame : 0;
 }
 
-// Shows another image of the widget's bitmap tag. An invalid frame leaves the current image in place.
+// Selects a frame from the widget's bitmap tag. An invalid frame leaves the selection unchanged.
+// A bitmap supplied by the screen still takes priority over the selected frame.
 // @retail 0x2b0a14
 void bitmap_widget_set_frame(c_ui_image *widget, short frame_index)
 {
@@ -593,8 +595,8 @@ c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long mode)
 	return (c_ui_screen *)screen;
 }
 
-// This function and the next four open the squad's submenus for the controller that made the choice: maps, game types,
-// levels, difficulty and privacy.
+// Opens the squad's map submenu for the controller that made the choice.
+// The next four functions do the same for game types, levels, difficulty and privacy.
 // @retail 0x2bb8ac
 void squad_settings_open_maps(s_controller_reference **controller)
 {

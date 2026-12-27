@@ -661,9 +661,9 @@ bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
 	return result;
 }
 
-// Allows a first-contact time search for two rigid bodies if either is fixed or keyframed.
-// Otherwise both need components, and only the first object's type matters. A vehicle
-// in that position rules out the search.
+// Returns true if the listener allows a search for the time of first contact between two rigid bodies.
+// A fixed or keyframed body qualifies the pair. Otherwise both bodies need components,
+// and only the first object's type matters. A vehicle in that position rules out the search.
 // @retail 0x278200
 bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overlap_body *second)
 {

@@ -657,7 +657,8 @@ public:
 	/* Focus starts at widget and follows the first child that can take it at each level. */
 	virtual void focus_first_child(c_ui_widget *widget);
 
-	/* The next and previous steps skip siblings that cannot take focus and wrap at either end. */
+	/* Move focus to the next or previous sibling that can take it, wrapping at either end.
+	   This widget or one of its siblings must be able to take focus. Otherwise the search never ends. */
 	virtual void focus_next_sibling();
 	virtual void focus_previous_sibling();
 
@@ -708,8 +709,9 @@ public:
 	/* Returns true when this widget or one of its descendants has the window's focus. */
 	bool has_focus_in_subtree();
 
-	/* Gives this widget focus or returns it to its parent. The previous widget and
-	   any ancestors that lose focus receive a call to on_focus_lost. */
+	/* Gives this widget focus or returns focus to its parent.
+	   Calls on_focus_lost starting at the previously focused widget and working up the tree.
+	   Stops before the first widget that still has focus in its subtree. */
 	void set_focus(bool focus);
 
 	/* Returns true if the widget's type is in the range from screen through tab bar, inclusive. */
@@ -718,7 +720,9 @@ public:
 	/* The z offset of the current animation. */
 	real get_depth();
 
-	/* Both rectangles include the animation offset. Only get_bounds drops the fractional part. */
+	/* Write the widget's bounds after applying the animation offset.
+	   get_bounds drops the fractional part of the offset before adding it.
+	   get_real_bounds keeps the full offset. */
 	void get_bounds(s_widget_bounds *result);
 	void get_real_bounds(box2f *result);
 
@@ -946,9 +950,10 @@ public:
 	virtual void after_render(void *window) {}
 
 	/* save_focus records the focused widget ID and list record for screen history.
-	   restore_focus selects the saved record in the first list among the screen's
+	   restore_focus tries to select the saved record in the first list among the screen's
 	   direct children. The screen must have such a list if a record was saved.
-	   Without a saved record, restore_focus uses the widget ID. */
+	   If the record is gone, focus stays where it is. Only a request without a saved
+	   record uses the widget ID. */
 	virtual void save_focus(s_screen_focus *focus);
 	virtual void restore_focus(s_screen_focus *focus);
 
@@ -1320,8 +1325,8 @@ class c_ui_list_entry : public c_container_widget
 public:
 	c_ui_list_entry();
 
-	/* Asks the list to fill the row, then selects bitmap frame 0 for the focused row,
-	   1 for rows before it and 2 for rows after it. */
+	/* Asks the list to fill the row, then updates child images that have focus frames.
+	   Frame 0 marks the focused row, 1 marks rows before it and 2 marks rows after it. */
 	virtual void update_tree();
 
 	/* Returns the row's opening delay in milliseconds.

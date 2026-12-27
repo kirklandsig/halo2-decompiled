@@ -160,9 +160,9 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 	return count;
 }
 
-// Makes room for a new entity in the slot of an older one, and tells whether the slot is free now. A free slot always
-// qualifies. For an occupied slot the adjusted salt difference must be -7 through -4 or 0 through 3. Replacing a
-// member removes its entire chain.
+// Makes room for a received entity and returns true if its slot is now free. A free slot always qualifies.
+// For an occupied slot, subtract the old salt from the new one. Add 16 if the difference is -8 or less.
+// The result must be -7 through -4 or 0 through 3. Replacing a member removes its entire chain.
 // @retail 0x991d0
 bool replication_entity_replace_older(c_replication_entity_channel *self, long handle, long handler_index, void const *payloads)
 {

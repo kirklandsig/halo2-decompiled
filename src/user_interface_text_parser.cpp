@@ -73,9 +73,9 @@ void player_slot_get_profile(long index, s_player_profile *profile, long *profil
 
 /* What the texts showed last. Some special characters show it again when the session has no value to give. */
 wchar_t g_parse_last_map_name[k_parse_buffer_length];
-/* The name of the game type follows the name of the variant, and parse_gametype writes to it as the end of
-   the variant's name. The PC version therefore keeps both in one array. The original's code needs two
-   variables. */
+/* The game type buffer immediately follows the variant name buffer. parse_gametype writes the game type
+   starting one buffer length from the start of the variant name. The PC version therefore keeps both
+   buffers in one array. The original's code needs two variables. */
 wchar_t g_parse_last_variant_name[PORT_OR_CONSOLE(2 * k_parse_buffer_length, k_parse_buffer_length)];
 CONSOLE_ONLY(wchar_t g_parse_last_gametype_name[k_parse_buffer_length];)
 wchar_t g_parse_last_leader_name[k_parse_buffer_length];

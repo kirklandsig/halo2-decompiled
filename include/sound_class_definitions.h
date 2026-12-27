@@ -83,7 +83,10 @@ struct s_sound_class_settings
 {
 	short definition_voice_limit;
 	short source_voice_limit;
-	long preemption_time; /* minimum age in ms unless the new sound has a higher rate limit stage */
+	/* Minimum age in milliseconds before a new sound can take over a playing sound's voice.
+	   Repeated attempts to start a sound can advance it to a higher stage of its rate limit.
+	   A new sound at a higher stage than the playing sound can take over regardless of age. */
+	long preemption_time;
 	word unknown08_0 : 1;
 	word shares_object_voice : 1; /* reuse a voice on the same object */
 	word extends_ambience_timers : 1;

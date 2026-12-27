@@ -1395,7 +1395,10 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 	return result;
 }
 
-// Copies the pose from the main rigid body and velocity from the first, and notes whether the object rests.
+// Updates the object's pose, velocities and rest flag from physics. A movable main body supplies the pose.
+// While the bodies are active, the first body supplies the velocities. A rotation lock leaves the object's
+// orientation and angular velocity alone during that update. The first inactive tick keeps the last pose
+// and velocities. Later inactive ticks set both velocities to zero.
 // An object without active physics inherits its parent's rest flag or rests if it has no parent.
 // @retail 0xbc5e0
 void __stdcall object_copy_physics_motion(long object_index)
@@ -1589,8 +1592,9 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 }
 
 // Attaches an object to a parent so that their markers meet. Without a name for the child's marker,
-// the child's origin goes to the parent marker. The function deactivates the child and tries to move it
-// before checking whether it can attach. Rejection of the link does not undo these steps.
+// the child's origin goes to the parent marker. The function deactivates the child, removes its cluster
+// links and tries to move it before checking whether it can attach. Rejection of the link does not
+// undo these steps.
 // @retail 0xb8ee0
 void __stdcall object_attach_by_markers(long parent_index, long parent_marker_name, long child_index, long child_marker_name)
 {

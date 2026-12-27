@@ -69,8 +69,10 @@ struct s_event_name_buffer
 struct s_player_score_display;
 
 /* A player's markers show where the player died and a brief activity such as damage above the player's head.
-   The death marker lasts until its countdown expires or the game clears it. The next activity takes over when
-   the current one expires. The countdown uses signed ticks here. s_game_engine_player_state stores them as words. */
+   The death marker lasts until its countdown expires or the game clears it.
+   The queued activity normally starts when the current one expires. A third distinct activity can bring
+   the queued one forward unless the current one shows damage.
+   The death marker countdown uses signed ticks here. s_game_engine_player_state stores them as words. */
 struct s_game_engine_player_info
 {
 	byte has_death_marker;
@@ -239,7 +241,8 @@ bool __fastcall game_engine_hud_is_visible(long player_index);
 /* Returns 1 with the scoreboard closed, fading to 0 as the local scoreboard opens. */
 real __fastcall game_engine_get_hud_opacity(long local_index);
 
-/* Tells whether the view of a local player without a unit is all black, so that it need not be drawn. */
+/* Returns true when the multiplayer view is fully black and has no player unit, so drawing can be skipped.
+   A view with no local user counts as fully black. */
 bool __fastcall game_engine_view_is_blacked_out(void);
 
 /* Tells whether the weapon's driver and gunner seat restrictions still apply to the carrier. */
@@ -382,13 +385,17 @@ void __fastcall game_engine_on_player_rejoined(long player_index);
    It falls at once and rises by 0.15 a second. */
 void __fastcall game_engine_update_player_speeds(void);
 
-/* Sets the damaged state shown for a player and tells the engine who did the damage. */
+/* Reports a hit to the game engine and requests a damage marker for the player.
+   The host or local game can queue the marker behind another activity.
+   An invalid attacker index becomes NONE. */
 void __fastcall game_engine_player_take_hit(long attacker_index, long player_index, bool nonhostile);
 
 /* Marks the players whom the rules on living players and even teams keep from respawning. */
 void __fastcall game_engine_update_respawn_holds(void);
 
-/* Updates teams, clears statistics, announces the new player and sets starting lives. */
+/* Sets up a new player and tells the game engine who joined.
+   The host or local game updates team membership, clears the player's statistics and sets starting lives.
+   The join announcement plays only after the first second of the game. */
 void __fastcall game_engine_on_player_joined(dword player_index);
 
 /* Writes the local player's status text and returns true if a message is selected.

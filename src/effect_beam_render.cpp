@@ -74,8 +74,9 @@ void __stdcall effect_beam_on_material_draw(long tag, long context, long pass_gr
 		pass_group_index, stage, entry, beam_index);
 }
 
-// Fills the draw record and returns 1 if the pass has at least one 16-byte vertex instruction
-// in its second quad variant. Returns 0 to skip the pass otherwise.
+// Fills the draw record and returns 1 if the beam's vertex program has at least one 16-byte
+// instruction. Returns 0 to skip the pass otherwise. Beams use the first material variant.
+// Within its vertex shader, they use the second of the two programs for drawing quads.
 // @retail 0x156ed0
 long __stdcall effect_beam_fill_material_record(long tag, long context, long pass_group_index, long stage,
 	long entry, long beam_index, s_sort_record *record)

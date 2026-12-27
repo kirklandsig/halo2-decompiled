@@ -644,7 +644,8 @@ void player_slot_mark_campaign_saved(long index)
 	}
 }
 
-// Tests the profile's saved campaign flag, which can be set before the save finishes.
+// Returns true if the profile has a file index and its saved campaign flag is set.
+// The flag can be set before the save finishes.
 // @retail 0x1904cb
 bool player_slot_has_saved_campaign(long index)
 {

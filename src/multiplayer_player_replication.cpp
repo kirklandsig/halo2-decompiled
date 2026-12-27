@@ -103,7 +103,8 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 		}
 
 		// Report changes to respawning, vehicle access and connection status.
-		// On the client, apply_player_update sets the same bits in its player record.
+		// On the client, apply_player_update copies the counts, rebuilds the betrayer index
+		// and sets or clears the corresponding player flags.
 		if ((*mask & k_player_update_lives_flag) && state->remaining_life_count != lives_left)
 		{
 			state->remaining_life_count = lives_left;

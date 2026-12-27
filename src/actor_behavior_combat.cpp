@@ -342,8 +342,8 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 	return result;
 }
 
-// Runs the movement and callout timers during a ranged attack and tries at most once to request the
-// chosen cover pose after arrival if the actor is not already peeking.
+// Runs the movement and callout timers during a ranged attack and requests the chosen cover pose.
+// After arrival, the actor tries once per cover goal if it is not already peeking.
 // Attackers share a further delay between callouts for the same target.
 // @retail 0x1afb30
 void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)

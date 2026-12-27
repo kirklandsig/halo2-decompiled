@@ -64,7 +64,8 @@ CHECK_SIZE(c_session_lobby_local_team, 4);
 
 typedef void (c_ui_screen::*session_choice_method)(s_controller_reference **controller, long *item);
 
-/* Both lobby buttons send the controller and the chosen item to the same screen method. */
+/* Both lobby buttons send the controller and the button index to the same screen method.
+   The method reads the low 16 bits of item to distinguish Start from Settings. */
 class c_session_choice_handler : public c_list_item_delegate
 {
 public:

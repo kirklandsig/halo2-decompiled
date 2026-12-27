@@ -149,7 +149,8 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	angular_sweep_distance += k_havok_direct_sweep_increment;
 	rotation = *orientation;
-	// The rotation cast calls transform_rotation's matrix method through the query view.
+	// transform->rotation is this->transform_rotation. The cast restores its matrix type
+	// so it can build the rotation columns from the quaternion.
 	// This form stands to match the original's code.
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
 	transform->translation = *position;

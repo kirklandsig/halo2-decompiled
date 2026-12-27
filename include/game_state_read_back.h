@@ -1,6 +1,7 @@
-/* How the PC version reads a saved game: into memory beside the running game first, and over it only when the whole file is
-   there. On the console a read that fails can leave half of each. game_state_memory.cpp includes this header where it
-   needs it, once in the program. */
+/* The PC version reads a saved game into a separate buffer. It replaces the running game only
+   after reading the entire game state. A checkpoint file reserves more space than the state uses.
+   On the console a failed read can leave parts of both games in memory.
+   game_state_memory.cpp includes this header where it needs it, once in the program. */
 
 #ifndef GAME_STATE_READ_BACK_H
 #define GAME_STATE_READ_BACK_H

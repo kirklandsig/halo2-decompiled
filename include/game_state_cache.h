@@ -48,7 +48,8 @@ void __fastcall game_state_cache_write(short slot);
 
 /* Reads the selected checkpoint and returns true if the slot is marked valid and the byte count
    equals the full state size. Pass slot 0 or 1. Waits for any pending write first.
-   A slot marked invalid or a short read gives false. This reads into the live game state,
+   A slot marked invalid or a short read gives false. If the first seek fails, the byte count
+   stays uninitialized and the result is unreliable. This reads into the live game state,
    so the PC version does not call it (game_state_read_back.h). */
 bool __fastcall game_state_cache_read(short slot);
 

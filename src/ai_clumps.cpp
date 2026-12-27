@@ -218,10 +218,11 @@ void clump_regroup_all()
 	clump_cull_marked_actors();
 }
 
-// Checks marked actors if the clump has never recorded player contact or last did so over 10 seconds ago.
-// An actor receiving updates stays if a player is within 15 units or sees its unit. Otherwise cleanup also
-// requests deletion of its vehicle if no biped rides in it. Removed actors count as casualties.
-// Empty clumps are freed on every pass.
+// Removes marked actors and frees empty clumps. A clump can lose marked actors only if it has
+// never recorded player contact or last did so over 10 seconds ago.
+// An awake actor stays if a player is within 15 units or sees its unit. When an actor goes,
+// cleanup also requests deletion of its vehicle if no biped rides in it.
+// Removed actors count as casualties. Empty clumps are freed on every pass.
 // @retail 0x268c90
 void clump_cull_marked_actors()
 {
@@ -1376,7 +1377,8 @@ void clump_prop_copy_observations(s_prop_copy_view *destination, s_prop_copy_vie
 	destination->last_attack_callout_time = source->last_attack_callout_time;
 }
 
-// Creates a reference to the prop that belongs to no list yet. Returns NONE when the pool is full.
+// Creates a prop reference and returns its index, or NONE when the pool is full.
+// The new reference belongs to neither the actor's list nor the prop's list yet.
 // @retail 0x26a8d0
 long clump_create_prop_reference(long prop_index)
 {
@@ -1710,7 +1712,8 @@ long clump_prop_allocate(s_clump *clump, short priority)
 	return result;
 }
 
-// Creates a prop from a candidate. It is not in the list of the clump yet.
+// Creates a prop from a candidate and returns its index, or NONE if allocation fails.
+// The new prop is not in the clump's list yet.
 // @retail 0x26a780
 long clump_create_prop_from_candidate(s_clump *clump, s_prop_candidate_view const *candidate)
 {
@@ -1723,8 +1726,8 @@ long clump_create_prop_from_candidate(s_clump *clump, s_prop_candidate_view cons
 	return result;
 }
 
-// Creates a copy of a prop, with its observations, for another clump. The source is copied first, since
-// making room for the new prop may free it.
+// Copies a prop and its observations for another clump and returns the new index, or NONE if allocation fails.
+// Save the source before allocating the new prop because making room may free the source.
 // @retail 0x26a860
 long clump_prop_clone(s_clump *clump, s_prop_copy_view const *source)
 {
@@ -1897,8 +1900,8 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 
 // Assigns each active actor to the best fitting clump on its team or tries to create one if none qualifies.
 // Nonempty clumps within the outer radius all tie, and the first wins. Before the actor
-// leaves its old clump, the new clump tries to copy the props it lacks and keeps the
-// greater sight range, the later enemy sighting and the higher alert state.
+// leaves its old clump, the new clump tries to copy the props it lacks. It keeps the
+// greater distance scale for scoring props, the later enemy sighting and the higher alert state.
 // @retail 0x2689d0
 void clump_assign_active_actors(void)
 {
@@ -1958,8 +1961,9 @@ void clump_assign_active_actors(void)
 	}
 }
 
-// Adds an actor to the clump. The actor keeps references to objects it has noticed if the clump
-// has a prop for the object or its swarm. It drops other references and gets missing ones as space allows.
+// Adds an actor to the clump. The caller must first detach the actor from any previous clump.
+// The actor keeps references to objects it has noticed if the clump has a prop for the object
+// or its swarm. It drops other references and gets missing ones as space allows.
 // An awake actor wakes the clump. A cleanup mark also sets the clump flag for clump_cull_marked_actors.
 // @retail 0x269250
 void clump_enroll_member(long clump_index, long actor_index)

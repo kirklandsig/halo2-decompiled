@@ -334,9 +334,9 @@ void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph anima
 }
 
 // Samples the aiming pose for a yaw (negative is right) and a pitch (negative is down) in radians.
-// An aiming screen is an animation whose frames form a grid: a row for each pitch step, the lowest first, and
-// a column for each yaw step, the rightmost first. Interpolates between two columns and blends the two rows
-// on either side of the pitch.
+// An aiming screen is an animation whose frames form a grid. Each row is a pitch step, the lowest first.
+// Each column is a yaw step, the rightmost first. The sampler requests interpolation between columns
+// and blends the rows on either side of the pitch. Near a row it uses that row alone.
 // @retail 0x279e40
 void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph, c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,
@@ -2534,8 +2534,9 @@ void animation_rebase_restricted_pose(void)
 
 /* Returns true and writes the destination index for a local node or an inherited node
    with a mapping flag and an index in range. Otherwise it returns false and leaves the
-   output alone. This version of node_destination_get reads both maps first for inherited
-   nodes to match the original's code. */
+   output alone. For inherited nodes this version of node_destination_get fetches both
+   map pointers before testing the flag to match the original's code. It reads the
+   destination index only if the flag is set. */
 __forceinline bool node_destination_mapping_get(s_graph_inheritance const *inheritance, long node_kind, long node_index, long *destination_index)
 {
 	if (node_kind == _animation_nodes_own)

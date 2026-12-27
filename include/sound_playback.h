@@ -120,8 +120,9 @@ enum e_sound_pause_request
 	_sound_pause_request_forget	/* clear pause after a load without restarting streams */
 };
 
-// The voices that count against one voice limit of a sound: those playing the same definition, or the ones among them
-// from the same source.
+// A group counts voices against one limit. The definition group includes voices playing the same sound tag.
+// The source group includes only those with owners and the same source callbacks as the new sound.
+// Their object indices must match or the same_source callback must accept the pair.
 struct s_sound_voice_group
 {
 	short count;
@@ -215,7 +216,8 @@ struct s_sound_playback
 {
 	word identifier;	/* pool slot salt */
 	char state;	/* e_sound_playback_state */
-	char synch_count;	/* group members still waiting, including this sound, when it queues its first chunk, or NONE */
+	char synch_count;	/* For a one-shot, the number still waiting when it queues its first chunk, including
+				   itself, or NONE. Tracks save this count in loop.synch_state in s_looping_track_sound. */
 	union
 	{
 		word flags;
@@ -238,7 +240,7 @@ struct s_sound_playback
 	dword seed;	/* random variations in the channel effects */
 	char pitch_range_index;	/* within the sound */
 	char permutation_index;	/* within the pitch range */
-	short chunk_index;	/* within the permutation */
+	short chunk_index;	/* selected chunk within the permutation. The voice can still be playing an earlier chunk. */
 	char rate_limit_stage_index;	/* NONE for an unrestricted one-shot */
 	char listener_index;	/* last selected local player */
 	short requested_buffer_index;	/* NONE lets playback choose */
@@ -360,8 +362,9 @@ long __stdcall sound_playback_request_chunk(s_looping_track_sound *playing_sound
    The first call converts relative endpoints to sound clock times. */
 long __fastcall sound_playback_get_fade_gain(long sound_index);
 
-/* Fades out a sound that plays once. Calls its detach callback if present and starts a linear fade from the current
-   fade gain over k_sound_fade_out_milliseconds. Ignores missing sounds and looping states. */
+/* Fades out a sound that plays once. Calls its detach callback if present and starts a linear fade
+   from the current fade gain. The offset is k_sound_fade_out_milliseconds. The first fade update
+   puts the endpoints one millisecond farther apart. Ignores missing sounds and looping states. */
 void __fastcall sound_playback_fade_out(long sound_index);
 
 /* Fade one sound in and the other out over duration seconds using an e_sound_fade_curve.
@@ -427,9 +430,9 @@ real __fastcall sound_listener_get_doppler_pitch(long listener_index, s_sound_po
    (e_sound_pause_request). A request that leaves the flag unchanged does nothing. */
 void __fastcall sound_system_pause_or_resume(long request);
 
-/* Stops all sounds that play once, including loop details, and deletes the sound effects, if the system is
-   initialized.
-   The looping tracks continue. */
+/* Stops all sounds in the _sound_plays_once state and deletes the sound effects if the system is initialized.
+   This includes loop details and separate one-shots used for overlapping track starts and endings.
+   Sounds in the looping playback states continue. */
 void __fastcall sound_playbacks_stop_one_shots(void);
 
 /* Keeps the streams fed while the game waits, for example for a load. If a running game waits longer than one tick

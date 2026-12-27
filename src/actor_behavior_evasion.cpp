@@ -65,7 +65,7 @@ struct s_driver_evasion_slot
 
 CHECK_SIZE(s_driver_evasion_slot, 0x40);
 
-/* The length of a vector. The pragma and the copies are written this way to match the original's code. */
+/* Return the length of a vector. The pragma and the copies are written this way to match the original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline real vector3f_length(vector3f const *vector)
 {

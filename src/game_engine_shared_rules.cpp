@@ -1183,7 +1183,8 @@ real game_engine_get_hud_opacity(long local_index)
 	return result;
 }
 
-// Tells whether the view of a local player without a unit is all black, so that it need not be drawn.
+// Returns true when the multiplayer view is fully black and has no player unit, so drawing can be skipped.
+// A view with no local user counts as fully black.
 // @retail 0x159610
 bool game_engine_view_is_blacked_out(void)
 {
@@ -2649,6 +2650,7 @@ void game_engine_finish_game(void)
 	}
 }
 
+// Writes a score as a time in games that count seconds and as a number in other games.
 // This declaration keeps the call out of line in the original build.
 __declspec(noinline) void game_engine_score_to_text(long score, word *text);
 
@@ -3326,7 +3328,9 @@ void game_engine_update_player_speeds(void)
 	}
 }
 
-// Sets the damaged state shown for a player and tells the engine who did the damage.
+// Reports a hit to the game engine and requests a damage marker for the player.
+// The host or local game can queue the marker behind another activity.
+// An invalid attacker index becomes NONE.
 // @retail 0x15cbf0
 void game_engine_player_take_hit(long attacker_index, long player_index, bool nonhostile)
 {
@@ -3486,7 +3490,9 @@ real player_name_get_opacity(long player_index, long target_index)
 	return result;
 }
 
-// Sets up a new player: updates the teams, clears the statistics, announces the player and sets the lives.
+// Sets up a new player and tells the game engine who joined.
+// The host or local game updates team membership, clears the player's statistics and sets starting lives.
+// The join announcement plays only after the first second of the game.
 // @retail 0x157be0
 void game_engine_on_player_joined(dword player_index)
 {
@@ -5613,6 +5619,7 @@ void game_engine_remove_abandoned_objects(void)
 	}
 }
 
+// Records the start of play or clears the map when the round enters the waiting state.
 // This declaration keeps the call out of line in the original build.
 __declspec(noinline) void game_engine_on_round_state_changed(long round_state);
 

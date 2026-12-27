@@ -1492,8 +1492,9 @@ long effect_start_at_object_position(
 	return effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect at a named object marker or, on a miss, the object's first node.
-// The up and down markers use that position and follow node_index, which defaults to node zero.
+// Starts an effect on an object with the given marker name. The tag can use several markers of that name.
+// The up and down markers start at the first match or at the object's first node if there is no match.
+// They follow node_index, which defaults to node zero.
 // @retail 0x176870
 void effect_start_at_named_marker(
 	s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index,
@@ -1551,8 +1552,9 @@ void effect_new_on_object_node(
 	effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect in the world at given markers, with an owner, a velocity and scales. marker_name is what
-// _marker_effect_given_at_start in the effect's tag stands for.
+// Starts a world effect at the supplied markers with the given owner and scales.
+// The optional velocity adds to the launch velocity of objects and of particles that inherit it.
+// The markers stay in place. marker_name replaces _marker_effect_given_at_start in the effect's tag.
 // @retail 0x176ad0
 void effect_new_moving_at_markers(
 	s_effect_owner const *owner, vector3f const *velocity, long marker_count, s_effect_marker *markers,

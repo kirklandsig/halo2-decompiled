@@ -372,8 +372,9 @@ static __forceinline real light_distance_fade(s_light_datum *light, long index, 
 	return light_fade_by_camera_distance(&light->fade_centre, index, range, light->fade_radius, table);
 }
 
-// Works out the five fades of a light from the distance of its fade sphere to the camera. The shadow is never
-// stronger than the light, and the second color never stronger than the shadow.
+// Computes five fade factors from the distance between the camera and the light's fade sphere.
+// Limits shadow opacity to the light's distance fade and the second color's fade to shadow opacity.
+// The renderer can later restore full shadow opacity for a light that reaches more than one cluster.
 // @retail 0xc12d0
 void light_update_distance_fades(long light_index)
 {
@@ -1201,7 +1202,9 @@ void __stdcall light_connect_to_map(long light_index)
 		segment_find_first_point_in_map(&light->frame.position, &light->frame.endpoint,
 			&light->frame.map_entry_point, &light->frame.clip_distance);
 
-	// Its place: that of the marker, in first person that of the weapon in the player's hands, or relative to a node
+	// Place an attachment at its marker. Try the weapon's first-person marker first if requested.
+	// If the world marker lookup finds no match, it still writes the object's first node transform.
+	// A light created by an effect follows its node using the saved position and axes.
 	word attachment_index = light->attachment_index;
 	if (attachment_index != (word)NONE)
 	{

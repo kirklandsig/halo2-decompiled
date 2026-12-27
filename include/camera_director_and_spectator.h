@@ -1,5 +1,6 @@
-/* Describes the director and spectator cameras. The director flies freely, circles the player or follows
-   a script. The spectator watches a fatal fall or follows a target after the local player dies. */
+/* Describes the director and spectator cameras. The director flies freely or follows a script.
+   It also has an orbit mode that the game never selects. The spectator watches a fatal fall
+   or follows a target after the local player dies. */
 
 #ifndef CAMERA_DIRECTOR_AND_SPECTATOR_H
 #define CAMERA_DIRECTOR_AND_SPECTATOR_H

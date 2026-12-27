@@ -706,8 +706,9 @@ static __forceinline void watcher_player_add(s_simulation_world_owner *watcher,
 // Checks only a live in-game session whose change count differs from the watcher's player_update_number.
 // Resetting that number to NONE forces another check.
 // Records departures before applying configuration changes and adding players to the watcher.
-// Skips a new player with no controller or whose user slot or controller index is already in use
-// on the same machine.
+// Skips a new player if the session has no controller index for that player yet.
+// Also skips the player if another active player on the same machine already uses
+// that user slot or controller index.
 // @retail 0x83610
 void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owner *watcher,
 	long *count, s_simulation_player_update *updates)

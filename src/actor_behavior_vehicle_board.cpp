@@ -289,8 +289,8 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 
 // Handles the approach, entry and attack, and returns true while boarding can continue.
 // Once idle in the boarding seat, the actor requests the boarding action once.
-// Even a refused request counts as the attempt. On later returns to idle the actor
-// requests a strike if the rider is still there.
+// Even a refused request counts as the attempt. On each later call while idle,
+// the actor requests a strike if the rider is still there.
 // @retail 0x1bff80
 bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 {

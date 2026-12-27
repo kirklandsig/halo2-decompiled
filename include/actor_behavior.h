@@ -242,7 +242,7 @@ struct s_command_script_behavior_state
 	s_slot_header header;
 	byte unknown0c[5];
 	bool finished;          /* the script ended or lost its thread */
-	bool child_active;      /* the script started the behavior one level down */
+	bool child_active;      /* the script selected a child other than at-rest for the next level */
 	byte unknown13[sizeof(s_slot) - 0x13];
 };
 CHECK_SIZE(s_command_script_behavior_state, sizeof(s_slot));
@@ -264,7 +264,9 @@ CHECK_SIZE(s_retreat_group_slot, sizeof(s_slot));
 CHECK_OFFSET(s_retreat_group_slot, threat_prop_ref_index, 0x10);
 CHECK_OFFSET(s_retreat_group_slot, callout_type, 0x14);
 
-/* Entry can inherit a minimum duration and a threat from the behavior that requested retreat. */
+/* Entry can inherit a minimum duration and a threat from the behavior that requested retreat.
+   search_flag_byte and search_flag name the same byte. Retreat clears it on entry and passes
+   it to the firing position search as retreat_search_flag. */
 struct s_actor_retreat_route
 {
 	short forced_retreat_ticks;
@@ -439,7 +441,8 @@ bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_sl
 /* Returns true if it queues a request to try type as a child of group_type.
    The request lasts for duration_ticks successful behavior decisions. Its timer advances
    only when an action accepts the decision.
-   The queue needs a free entry or a queue_priority above the lowest priority in the full queue.
+   The queue compares and stores queue_priority as a signed short.
+   It needs a free entry or a converted priority above the lowest priority in the full queue.
    insertion_mode selects first (0), before (1), in place of (2), after (3) or last (4).
    Modes 1 to 3 use reference_type. When the group chooses, the child's handler supplies its priority.
    A trigger instead gives high priority to the eligible behavior it selects. */

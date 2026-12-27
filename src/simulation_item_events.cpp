@@ -545,7 +545,8 @@ const char *c_game_engine_event::get_event_name()
 	return "game-engine-event";
 }
 
-// Returns zero. The announcements of the rules then have the lowest priority of their range, whatever the recipient sees.
+// Returns zero for every game announcement, whatever the recipient sees.
+// This gives the announcement its minimum priority unless the dispatcher uses a fixed priority.
 real c_game_engine_event::relevance(long queued_event, long context, long maximum_distance_bits)
 {
 	return g_math_real_zero;

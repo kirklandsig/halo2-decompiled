@@ -18,11 +18,12 @@ bool __stdcall actor_prepare_grenade_throw(
 	s_path_node_position const *target_point, long actor_index, long prop_ref_index, long target_vehicle_index,
 	bool tracks_target);
 
-/* Return true if a member of a nonhostile clump, including the thrower, is inside the larger radius.
-   A clump is a group of nearby actors on the same team.
-   Any player unit in that radius also counts unless the actor treats the player team as hostile.
+/* Return true if a nonhostile clump member or a friendly player unit is inside the larger radius.
+   A clump is a group of nearby actors on the same team. The thrower itself can count.
+   Both friend and enemy checks skip clumps centered 6 or more units beyond the larger radius.
+   The separate player check counts any player unit in that radius unless the player team is hostile.
    If supplied, enemy_count receives the number of hostile clump members inside enemy_radius,
-   even when a friend was found. */
+   even when the check finds a friend. */
 bool __fastcall actor_has_friend_near_point(
 	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count);
 

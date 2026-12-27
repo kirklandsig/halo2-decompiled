@@ -147,8 +147,8 @@ inline void session_state_dispose(s_session_state_view *state)
 /* Register the joining state with no lookup or probe and a failed result until a join starts. */
 void session_state_joining_initialize(c_session_state_joining *joining, s_session_owner *owner);
 
-/* Returns true when player counts are available while a live match gathers players or this console
-   registers for the online round.
+/* Returns true when matchmaking is running and a live match that is not leaving makes its player counts
+   available. The match can be gathering players or already have the ID of its online round.
    Supply the addresses of three longs for the player count, maximum and minimum. Pass 0 for an unwanted count.
    Without a playlist, asking for the maximum writes the session capacity to both limits, so both addresses
    must be valid. Asking for the minimum alone then leaves it unchanged even though the result is true. */
@@ -174,7 +174,8 @@ bool __fastcall network_session_manager_has_active_party(void);
    this session. During a round the session must be in use and have a session key. */
 void __fastcall network_session_end_round_early(c_network_game_session *session);
 
-/* Advance the current state and both listings once the manager is initialized.
+/* Advance the current state and update the listings that advertise the party and the match.
+   Do this only when the manager is initialized.
    If the tracked session disappears, end the round early and keep its statistics. */
 void __fastcall network_session_manager_update(void);
 
@@ -199,7 +200,8 @@ long __fastcall network_session_manager_get_matchmaking_status(void);
 /* Return the party's e_matchmaking_status or _matchmaking_status_inactive without a live party. */
 long __fastcall network_session_manager_get_lobby_status_code(void);
 
-/* Clears the status that the party's session reports, if this machine leads the party. */
+/* Clears the lobby status if this machine hosts the party or asks the host to clear it.
+   Only the leader of a live party can do either. */
 void __fastcall network_session_manager_clear_lobby_status_code(long unused_value);
 
 /* Returns the seconds left before the match starts, or NONE when no countdown runs. */

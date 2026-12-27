@@ -47,9 +47,10 @@ enum
 
 #define CAMERA_SEATS(definition) ((s_unit_seat_definition *)(definition)->unit.seats.address)
 
-// Returns the camera settings for the unit's view.
+// Returns the camera settings for the following view used by aim assistance.
 // A vehicle seat supplies them if it hides the rider, allows steering or uses third person.
-// Otherwise the unit supplies its own settings.
+// Otherwise the unit supplies its own settings. The player's following camera uses
+// player_control_get_camera, which takes the seat's settings whenever the unit has a seat.
 // @retail 0x23c270
 s_unit_definition_camera *camera_get_active(long unit_index)
 {

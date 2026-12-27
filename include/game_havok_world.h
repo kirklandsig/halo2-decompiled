@@ -86,7 +86,7 @@ void __fastcall havok_object_on_permutation_change(char const *previous, long ob
    The eligible body with the longest constraint list wins. The first such body wins a tie.
    Searches the active islands, or the fixed island and then the inactive ones.
    Attempt 0 takes only objects on the garbage list (debris due for cleanup).
-   Attempt 1 adds crates and attempt 2 adds units without a controlling player.
+   Attempt 1 adds crates. Attempt 2 adds bipeds and vehicles without a controlling player.
    include_inactive_objects admits inactive objects too. include_client_copies admits client copies
    of objects that the host controls. excluded_component_index is spared, with NONE sparing none. */
 bool __fastcall havok_evict_object(

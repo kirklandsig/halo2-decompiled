@@ -620,8 +620,9 @@ bool __stdcall render_record_compare_group(void const *a, void const *b, void co
 typedef bool (__stdcall *t_record_compare)(void const *, void const *, void const *);
 typedef void (__stdcall *t_record_draw)(long, void *, long, long, long, void *, s_sort_record *);
 
-// Asks each source of the current batch that draws in a stage for its record, sorts the records and returns their
-// number. They are sorted by shader, in the light transfer stage by group.
+// Collects and sorts the draw records for one stage of the current batch and returns their count.
+// Most stages sort by shader first. Light transfer sorts by geometry group first. It uses the model's
+// lighting weights for each vertex and the lighting of the object's region.
 // Each callback gets the queue number in context and the source's geometry handle separately.
 // @retail 0x3bab0
 long render_queue_collect_records(s_record_sources *data, void *context, long mode, s_sort_record *out)
@@ -712,7 +713,8 @@ void material_draw_transparent_layers(void *submission, surface_render_test fill
 bool __stdcall visible_part_fill_record(long, long, long, long, long, long, void *);
 void __stdcall visible_part_draw_record(long, long, long, long, long, long, void *);
 
-// Draws the transparent layers of a visible part when its turn in the depth order comes.
+// Draws the transparent layers of a visible part when the transparent queue reaches it.
+// The queue sorts by type, then by a sort plane or by depth.
 // @retail 0x41020
 void __stdcall visible_part_draw_transparent(void *submission)
 {
@@ -1394,7 +1396,8 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			s_shader_input_context *object = VISIBLE_ENTRY_OBJECT(source);
 			if (object)
 			{
-				// A transparent pass takes precedence over full camouflage.
+				// The default material uses variant 0 below full camouflage and 1 at full camouflage.
+				// A transparent pass takes precedence and selects variant 2 in either case.
 				if (!(pass_entry->stage_mask & RENDER_MODE_FLAG(_render_mode_transparent)))
 					variant = object->camouflage >= k_visible_entry_full_camouflage;
 				else
@@ -1447,7 +1450,8 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 	if (variant != NONE)
 	{
 		// Both sorts use the vertex group. Only light transfer sorts by section and model as well.
-		// The vertices of kind 1 follow a single node of the model, those of higher kinds several.
+		// Kinds 0 and 1 sort as rigid geometry. Higher kinds sort as skinned geometry.
+		// Kind 1 follows a single model node. Only nonzero kinds get a geometry key here.
 		if (VISIBLE_ENTRY_VERTEX_KIND(source->flags))
 		{
 			if (VISIBLE_ENTRY_VERTEX_KIND(source->flags) != 1)

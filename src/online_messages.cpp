@@ -624,8 +624,9 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_online_mess
 	return result;
 }
 
-// Starts sending the message as an invitation to the user's own clan, to a user id or, without one, to a gamertag.
-// Returns the service result or E_FAIL if the request cannot start, including when the user has no clan.
+// Invites a player to the sender's clan by user ID or, without an ID, by gamertag.
+// Returns the service result, including any error. Returns E_FAIL if it never calls the service,
+// including when the sender has no clan.
 // @retail 0x8f500
 HRESULT online_message_block_send_team_recruit(s_online_message_block *block, long controller_index, const XUID *xuid,
 	const char *gamertag)

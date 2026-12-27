@@ -83,7 +83,8 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 	else if (desired_yaw > yaw_limit)
 		desired_yaw = yaw_limit;
 
-	// Limit the change from the heading command at the start of this tick.
+	// Reuse yaw_offset for the change from the yaw command at the start of this tick.
+	// Limit that change, then add the previous yaw back to get the new command.
 	yaw_offset = desired_yaw - actor->previous_yaw;
 	yaw_limit = k_radians_per_turn;
 	if (limits->maximum_yaw_change > 0.0f)

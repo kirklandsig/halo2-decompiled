@@ -1031,10 +1031,11 @@ bool collision_trace_single_instance(dword flags, s_collision_test_result *colli
 	return found;
 }
 
-/* Returns true when it writes the destination or a point 0.01 units back from a hit.
-   A miss copies the destination. A hit with no cluster in the trace's end location returns false
-   and leaves result untouched. The query skips bipeds whose body is depleted and surfaces with
-   flag bit 1 set. */
+/* Returns true when it writes the destination or a point backed away from a hit toward the start.
+   A miss copies the destination. On a hit it backs up 0.01 world units. If the hit is less than
+   0.0001 world units from the start, it backs up 0.01 times that distance instead.
+   A hit with no cluster in the trace's end location returns false and leaves result untouched.
+   The query skips bipeds whose body is depleted and surfaces with flag bit 1 set. */
 // @retail 0x16a7c0
 bool collision_move_point_until_blocked(point3f const *from, point3f const *to, long ignore_object_index,
 	long other_ignored_object_index, point3f *result)

@@ -819,9 +819,9 @@ bool __stdcall object_request_resources(long object_index, bool skip_bitmaps);
    in each affected region. */
 void __stdcall object_set_permutation_by_name(long object_index, long region_name, long permutation_name);
 
-/* Return true if the device starts the named position animation.
-   If the named animation fails to start, the device tries the default animation.
-   The call still returns false if the default starts. */
+/* Return true if the device starts the named position animation or an overlay of that name.
+   The device tries the overlay if the animation fails to start.
+   If neither starts, it tries the default animation and still returns false. */
 bool __stdcall device_change_position_animation(long device_index, long animation_name, real blend_seconds);
 
 /* Remove selected actors and their units or swarms. Spare vehicles tied to players. */

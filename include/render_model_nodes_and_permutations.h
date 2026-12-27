@@ -19,7 +19,8 @@ void __stdcall render_model_build_child_node_matrices(
 	s_render_model_tag_view const *definition, transform4x3f const *delta, long node_index,
 	long node_count, transform4x3f *node_matrices);
 
-/* Gives the default pose of a render model, one orientation for each node. */
+/* Gives each node its default rotation and position and a scale of 1. Together these form the
+   model's default pose. */
 void __fastcall render_model_get_default_orientations(
 	s_render_model_tag_view const *definition, rigid_transform_scaled *orientations);
 

@@ -141,8 +141,9 @@ void ai_actor_iterator_new(long ai_index, s_ai_actor_iterator *iterator);
 /* Return the next actor and set actor_index, or return NULL at the end. */
 s_actor_datum *ai_actor_iterator_next(s_ai_actor_iterator *iterator);
 
-/* Return the current actor handle for an actor slot or the first squad member with the starting location's
-   name. Other selections and missing actors give NONE. */
+/* Return the current handle for an actor slot or the first squad member with the starting
+   location's name. An actor reference must name an occupied slot. The lookup does not check
+   occupancy. Other selections and unmatched starting locations give NONE. */
 long ai_index_resolve_actor(long ai_index);
 
 /* Return the first squad vehicle with the starting location's name, or NONE. */

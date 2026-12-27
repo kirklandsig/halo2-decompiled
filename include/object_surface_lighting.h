@@ -1,5 +1,7 @@
-/* Samples light at a surface or around an object and builds the lights used to draw it. The level's own light is
-   baked, calculated when the level was made. It stands in the bitmaps of the lightmap or in vertex colors. */
+/* Samples light at a surface or around an object and builds the lights used to draw it.
+   It also looks up the lightmap color where a decal lands.
+   The level's own light is baked, calculated when the level was made. The lightmap bitmaps
+   or vertex colors store that light. */
 
 #ifndef OBJECT_SURFACE_LIGHTING_H
 #define OBJECT_SURFACE_LIGHTING_H
@@ -22,7 +24,9 @@ enum e_light_sample_result
 	_light_sample_taken = 0,  /* also returned for a level surface that skips lightmapping */
 	_light_sample_not_loaded = 1,  /* The lightmap, vertex colors or light transfer could not be sampled.
 	                                  Light transfer is lighting calculated for an object this frame. */
-	_light_sample_without_surface = 2,  /* mesh colors alone can fill the sample and still give this result */
+	_light_sample_without_surface = 2,  /* No usable triangle. The ray and collision searches exclude models
+	                                      without light transfer. If transfer fails but mesh colors fill
+	                                      the sample, the result is _light_sample_not_loaded. */
 	_light_sample_from_small_bitmap = 3,  /* the lightmap is not loaded in full size yet */
 };
 
@@ -52,10 +56,11 @@ long __stdcall surface_lighting_trace_rays(
    Returns _light_sample_without_surface if no triangle is found. */
 long __fastcall surface_lighting_sample_collision(void *hit, s_light_sample *sample);
 
-/* Samples the light at the center of an object's bounds. Returns one for success and zero for failure, unlike the
-   e_light_sample_result above. Without matching baked lighting it returns one and leaves the sample untouched, as
-   does a surface that skips lightmapping when hits_objects is false. After a failed five-ray test only a sky
-   sample can restore success, even if the fallback ray hits a lit surface. */
+/* Samples the light at the center of an object's bounds and returns one on success or zero on failure.
+   This differs from e_light_sample_result above. Without matching baked lighting it returns one and leaves
+   the sample untouched, as does a surface that skips lightmapping when hits_objects is false.
+   After a failed five-ray test only a sky sample can restore success, even if the fallback ray hits
+   a lit surface. */
 long __fastcall object_lighting_sample_environment(long object_index, bool hits_objects, s_light_sample *sample);
 
 /* Turns a light sample into the ambient color, the two lights and the shadow that an object is drawn with.

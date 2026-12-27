@@ -66,7 +66,8 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		VISIBLE_ENTRY_SORT_LEVEL(entry) = (VISIBLE_ENTRY_SORT_LEVEL(entry) & k_visible_entry_sort_upper_mask) |
 			(sort_level & k_visible_entry_sort_level_mask);
 
-		// Every depth group has a type. Only material overrides set its projected bounds.
+		// A depth group keeps transparent surfaces together in the draw order.
+// Every group has a type. Only material overrides set its projected bounds.
 		long group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
 		if (group_index != k_no_depth_group)
 		{

@@ -483,7 +483,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 					turn->score *= k_turn_blocked_side_multiplier;
 			}
 
-			// The arc includes the blocked step's angle, but only earlier steps count toward the score.
+			// Keep the blocked step's angle and any side penalties from this step.
+			// Multiply the score by the fraction of steps completed before the blockage.
 			if (middle_blocked || (left_blocked && right_blocked))
 			{
 				turn->arc_angle = turn->uses_left_circle ? step_angle : -step_angle;
@@ -543,6 +544,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 				else
 				{
 					// Outside the swept angle, test only the end of the turn.
+					// After the subtraction, arc_end holds the vector from the obstacle center to that end.
 					point2f end_direction;
 					if (turn->uses_left_circle)
 					{

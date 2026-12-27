@@ -25,7 +25,9 @@ public:
 };
 
 /* The type selects a block in the physics model and the index selects an entry.
-   The same pair can identify a shape such as a sphere or box, or a joint. */
+   The same pair can identify a shape such as a sphere or box, or a joint.
+   In an impact the key identifies a joint. Ordinary contacts and vehicle
+   friction points set both parts to NONE. */
 struct s_physics_model_shape_key
 {
 	short type;
@@ -190,7 +192,8 @@ void __fastcall impact_set_contact_from_component(s_impact *impact);
    or under four with a normal dot product above about 0.525. */
 bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *contact, bool check_position);
 
-/* Drops one reference. On the last one, gives a one-tick peak a chance to play before the count reaches zero. */
+/* Drops one reference. Before the count reaches zero, a run of hits gets
+   a chance to play its strongest impulse even if it lasts only one tick. */
 void __fastcall impact_release(long impact_index, s_impact *impact);
 
 /* Stops sounds and effects, unlinks the impact from its contacts and component, and frees its record. */

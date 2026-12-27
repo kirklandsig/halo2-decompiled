@@ -142,7 +142,8 @@ c_ui_widget::c_ui_widget(long type, word user_flags)
 	set_animation(&animation);
 }
 
-// Detaches the children and destroys those that were allocated on the heap.
+// Clears the child list and destroys the children allocated on the heap.
+// Embedded children keep their parent and sibling pointers.
 // @retail 0x2bac9a deleting
 c_ui_widget::~c_ui_widget()
 {
@@ -1324,7 +1325,7 @@ bool c_ui_list_entry::can_render()
 	return false;
 }
 
-// Tells whether the item shows a record.
+// Returns true if the item has a record assigned, even when the item is hidden.
 // @retail 0x24ac76
 bool c_ui_list_entry::has_record()
 {
@@ -1338,6 +1339,7 @@ public:
 	virtual void invoke() = 0;
 };
 
+// Returns true if the widget is opening or closing.
 // Both focus handlers below pass the list entry as a c_widget to the same function as screens use.
 // It reads only animation, at the same offset in both widget classes.
 bool widget_is_transitioning(c_widget *widget);

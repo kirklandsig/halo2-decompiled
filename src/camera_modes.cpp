@@ -491,6 +491,7 @@ void camera_modes_reset(void)
 #define k_first_person_cut_seconds 0.2f
 
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
+// Gives the director control of a local player's camera.
 // camera_modes_update calls camera_activate_director in the original, so it must not be expanded there.
 __declspec(noinline) void camera_activate_director(long local_index, bool force);
 

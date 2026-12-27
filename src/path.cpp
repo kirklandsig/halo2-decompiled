@@ -1190,10 +1190,11 @@ PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short 
 	}
 }
 
-/* Collects the links that lead out of a node's sector and returns how many there are. First come the allowed surface
-   links (jumps, climbs and the like), then the edges around a walkable sector or a start sector with no other exits.
-   The vertex words are unsigned, so comparisons with long NONE cannot reject them. Destination sectors also get a
-   word-sized check. */
+/* Collects links out of a node's sector and returns the number collected.
+   First come the allowed surface links (jumps, climbs and the like), then the edges around a walkable
+   sector or a start sector with no other exits. The surface scan stops at 64 links.
+   The vertex words are unsigned, so comparisons with long NONE cannot reject them. Destination sectors
+   also get a word-sized check. */
 // @retail 0x272020
 PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	s_path_node_key_view const *node, s_path_link_view *links, s_path_search_state const *state)

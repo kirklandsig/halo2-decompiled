@@ -90,7 +90,7 @@ struct s_block_state
 		   (port/library/blocks.c). */
 		struct
 		{
-			dword table; /* One word of tree data, separate from the tables allocation below. */
+			dword table; /* Holds the three code counts packed into 14 bits. The decoding tables use the separate allocation below. */
 			dword index;
 			dword *lengths; /* Temporary code lengths freed on reset in either tree mode. */
 			dword depth;

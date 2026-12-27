@@ -1,11 +1,14 @@
 // @flags /O2 /GL-
-// The convex welder reserves an entry for each convex part it tests, even when the
-// part's agent finds no contact.
+// Reserves an entry for each convex part whose contacts the welder checks.
+// The welder discards contacts hidden by neighboring parts. Even when a part's agent
+// finds no new contact, the welder needs the entry to refresh that part's old contacts.
 #include "welded_contact_entries.h"
 #include "port_differences.h"
 #include <string.h>
 
 // The new entry starts with both flags clear. The PC version also clears the rest of the entry.
+// The seven vectors cover the contact and surface fields of s_havok_weld_candidate.
+// The contact occupies five vectors, including its two scalars and padding. The surface occupies two.
 struct s_havok_blank_weld_entry
 {
 	__m128 contact_and_surface[7];

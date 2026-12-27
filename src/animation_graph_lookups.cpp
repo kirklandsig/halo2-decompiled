@@ -904,12 +904,11 @@ bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_gr
 	return result;
 }
 
-// Each sorted list below starts with a count followed by a pointer to its entries.
-// The address of the count serves as the s_sorted_array for the search.
-
 // Returns true if the iterator advances to another marker pair for its mode or for "any".
 // A missing mode resets the pair index. An exhausted list carries the index into the fallback list,
 // skipping its earlier pairs.
+// Each sorted list starts with a count followed by a pointer to its entries.
+// The address of the count serves as the s_sorted_array for the search.
 // @retail 0x1dcf20
 bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 {
@@ -962,12 +961,11 @@ bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *i
 	return is_found;
 }
 
-// Each sorted list below starts with a count followed by a pointer to its entries.
-// The address of the count serves as the s_sorted_array for the search.
-
 // Returns true if the iterator advances to another marker pair for its mode and weapon class.
 // The search tries both names first, then "any" for the class, the mode, and finally both.
 // Only a missing entry resets the index.
+// Each sorted list starts with a count followed by a pointer to its entries.
+// The address of the count serves as the s_sorted_array for the search.
 // @retail 0x1dcfa0
 bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator)
 {

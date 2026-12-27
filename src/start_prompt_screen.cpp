@@ -239,7 +239,7 @@ bool __stdcall press_start_sign_in(long controller_index)
 	return true;
 }
 
-// Handles a press of Start by offering to join a game from a recently accepted invitation.
+// Handles A or Start by offering to join a game from a recently accepted invitation.
 // Otherwise, if nobody is signed in, it offers profile selection, warns that a network is required
 // or offers a chance to free space on the drive.
 // @retail 0x22f3b5

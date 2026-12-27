@@ -138,7 +138,8 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			&((s_player_gamepad_storage *)g_input_gamepad_globals)->mapped[controller_index];
 		mapped_input = *state;
 
-		/* Full stick deflection gives these rates in radians per second unless a seat overrides them. */
+		/* The player's preferences give the base turn rates in radians per second.
+		   A seat can override either rate before the response curve and hold ramp apply. */
 		s_player_control_angle_pair base_rates_or_carrier_angles;
 		base_rates_or_carrier_angles.turn_rates[_turn_yaw] =
 			((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[controller_index].look_sensitivity_horizontal *

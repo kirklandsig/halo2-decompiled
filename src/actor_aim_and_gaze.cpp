@@ -245,8 +245,9 @@ bool actor_is_aiming_at_target(long actor_index)
 	return result;
 }
 
-// Tells whether the actor counts as looking at its target. Default gaze uses the aim test from
-// k_alert_fast_notice onward. An explicit look checks its own request.
+// Returns true if an explicit gaze request names the target or matches its prop reference.
+// Default gaze uses the aim test at k_alert_fast_notice or above. Neither test requires
+// the actor to have a current target.
 // @retail 0x298bc0
 bool actor_is_looking_at_target(long actor_index)
 {
@@ -1100,9 +1101,10 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 }
 
 // Writes the requested idle aim or gaze and always returns true. If the request cannot be resolved,
-// it writes the actor's forward vector. When the aim expires or exceeds its limits, the actor
-// renews it and resets both timers and directions. Only a gaze request can then renew the glance
-// alone if it expires or exceeds its limits.
+// it writes the actor's forward vector. With use_character_bounds set, it checks the aiming limits
+// and uses the alternate time range. Otherwise it checks the gaze limits and uses the usual range.
+// When the aim expires or exceeds its limits, the actor renews it and resets both timers and
+// directions. Only a gaze request can then renew the glance alone if it expires or exceeds its limits.
 // @retail 0x2980d0
 PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool use_character_bounds, vector3f *direction)
 {

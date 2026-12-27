@@ -876,7 +876,8 @@ void first_person_users_detach_all(void)
 	}
 }
 
-// Rebuilds the first person weapon slots that show a weapon object that is being deleted.
+// Rebuilds every first person weapon slot that holds the object being deleted.
+// Inactive slots count too.
 // @retail 0x16651c
 void __stdcall first_person_weapons_on_object_deleted(long weapon_index)
 {
@@ -897,7 +898,8 @@ void __stdcall first_person_weapons_on_object_deleted(long weapon_index)
 	}
 }
 
-// Keep the weapon's predicted resources in the cache while it is equipped.
+// Requests all resources on the equipped weapon's preload list.
+// Resets the countdown to the next request even if the slot is empty.
 // @retail 0x16840e
 void first_person_weapon_request_resources(long user_index, long equipped_slot_index)
 {
@@ -1702,7 +1704,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 	}
 }
 
-/* Puts the nodes of a render model that the graph has into their default pose. */
+/* Copies each mapped model node's default pose into the corresponding animation graph entry
+   in orientations. Leaves entries without a match unchanged. */
 static __forceinline void first_person_orientations_set_default(s_render_model_tag_view const *render_model, long const *node_map,
 	rigid_transform_scaled *orientations)
 {

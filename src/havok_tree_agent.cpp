@@ -55,7 +55,8 @@ void c_havok_reversed_bounded_agent::update_filter(
 // This flag selects in-place updates. With the flag clear, the agent builds a temporary list.
 bool g_havok_tree_update_in_place;
 
-// The agent stores unsigned child keys. Direct queries use signed keys in s_havok_key_array_with_buffer.
+// The tree search returns unsigned child keys here. The agent stores each key in a signed long
+// and compares it as an unsigned long. Direct queries use signed keys in s_havok_key_array_with_buffer.
 // An ordinary overlap update sorts the keys only for a merge. A cast sorts them for either update.
 struct s_havok_overlapping_child_keys
 {

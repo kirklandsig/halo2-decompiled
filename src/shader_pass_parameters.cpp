@@ -71,9 +71,14 @@ struct s_shader_input_dependency
 
 enum { k_shader_input_dependency_count = 0x5e };
 
-// Each row starts with the input type and its key within that type. The numbers after the
-// first braces are the flags in the order of the record: shader, object, light, object lighting, view, then padding
-// and extra. Nothing reads the bytes in braces. The first row has key -1 and sets no bits.
+// Each row starts with the input type and its key within that type.
+// Look up scalar keys in shader_input_get_scalar in render_lights_shadows_sky.cpp,
+// vector keys in e_shader_external_vector in shader_external_vector.cpp,
+// and switch keys in shader_external_index_get in render_visibility_lists.cpp.
+// The table includes keys that the input readers do not handle.
+// The numbers after the first braces give the flags for shader, object, light,
+// object lighting and view, followed by padding and extra.
+// Nothing reads the bytes in braces. The first row has key -1 and sets no bits.
 s_shader_input_dependency g_shader_input_dependency_table[k_shader_input_dependency_count] =
 {
 	{ _shader_input_scalar, -1, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x01 } },
@@ -1153,9 +1158,12 @@ static inline void shader_clamp_color_channel(real &value)
 		value = 1.0f;
 }
 
-// Evaluates animation curves and writes them to the selected channels of the pixel constants.
-// Each channel is clamped to the range 0 to 1 before packing. A switch can exclude
-// the resulting color from the current combiner program.
+// Writes animated colors to the selected channels of the pixel constants.
+// The first curve in each target's range supplies one channel or all three color channels.
+// Each channel is clamped to the range 0 to 1 before packing.
+// In a program built from parts, a switch can exclude the target.
+// For a regular stage, add the part's starting stage to the stage within the part.
+// The final stage has its own constants and needs no adjustment.
 // @retail 0x176a0
 void shader_load_animated_pixel_colors(s_render_reset_state *shader, s_packed_shader_range const *range)
 {
@@ -1660,8 +1668,9 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 	}
 }
 
-/* Each of the eight regular stages has two pixel constants. The first eight render states
-   hold constant 0 for all stages. The next eight hold constant 1. */
+/* Each of the eight regular stages has two pixel constants.
+   Render states 10 through 17 hold constant 0 for stages 0 through 7.
+   Render states 18 through 25 hold constant 1 for the same stages. */
 enum
 {
 	k_render_state_pixel_constant0 = 10,

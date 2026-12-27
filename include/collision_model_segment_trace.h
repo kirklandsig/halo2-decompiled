@@ -22,7 +22,8 @@ struct s_lookup_ray_result
 /* Returns true if the world-space segment hits the object's collision model.
    Tests the full displacement using BSP test flags. A hit gives the nearest fraction,
    the BSP key, node and region, and a plane in node space. A miss returns false with fraction FLT_MAX.
-   The leaf list belongs to the last BSP tested, even if another supplied the hit. */
+   The leaf list belongs to the last BSP tested, even if another supplied the hit.
+   If the walk selects no BSP, the leaf count and list stay untouched. */
 bool __fastcall collision_model_trace_segment(
 	s_collision_model_lookup *lookup, long flags, const point3f *point, const vector3f *segment_offset,
 	s_lookup_ray_result *result);

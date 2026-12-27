@@ -317,7 +317,8 @@ short __stdcall actor_behavior_support_ally_evaluate(long actor_index, s_slot *s
 }
 
 // Fire directly while the target is perceived or just lost. After that,
-// fire at sight height over its last seen position even without a clear view.
+// if the actor still has a tracking record for the target, fire at sight
+// height over its last seen position even without a clear view.
 // @retail 0x1bf5c0
 void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slot)
 {

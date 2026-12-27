@@ -58,11 +58,12 @@ enum
 #define k_initial_camouflage_fade_rate 0.25f
 #define k_camouflage_end_rate 1.0f
 
-// Returns true if motion, scale, vitality, aim, weapon battery use and camouflage agree at network precision.
-// After the shared object comparison, checks quantized aim and allows differences below one step for
-// weapon battery use (1/126 in 7 bits) and camouflage strength and fade rate (1/62 in 6 bits).
+// Returns true if motion, scale, vitality, aim, weapon battery use, camouflage strength and fade rate
+// agree at network precision. After the shared object comparison, checks quantized aim and allows
+// differences below one step for weapon battery use (1/126 in 7 bits) and camouflage strength
+// and fade rate (1/62 in 6 bits).
 // Clears the compared fields and the smoothing data in both states even on a mismatch.
-// Other unit fields stay intact and do not affect the result.
+// Other unit fields, including whether camouflage is active, stay intact and do not affect the result.
 // @retail 0x9eac0
 bool c_unit_type::compare_states(long first_state, long second_state, long unused)
 {

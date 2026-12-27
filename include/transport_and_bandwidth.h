@@ -72,8 +72,8 @@ struct s_transport_and_bandwidth_globals
 	byte hardware_address[sizeof(s_machine_address)];
 	byte padding_before_key_registry[2];
 	byte key_registry[k_session_key_registry_bytes];
-	/* A quality of service (QoS) lookup measures the connection to another console.
-	   This flag says whether the allocated pool is ready for lookups. */
+	/* A quality of service (QoS) lookup measures connections to other consoles or to the online service.
+	   This flag says whether the allocated pool is ready for either kind of lookup. */
 	bool are_qos_attempts_available;
 	byte padding_before_qos_attempts[3];
 	/* Holds up to 32 simultaneous QoS lookups. */

@@ -189,9 +189,10 @@ done:
 	return result;
 }
 
-// Tests whether the actor can evade in the requested direction relative to heading and writes the result
-// to mode, or NONE if blocked. When either side will do, it tries the steering side first or picks one
-// at random at rest. A moving actor with too little lateral steering tries neither side.
+// Choose an evasion direction relative to heading and return true if the actor can evade.
+// Write the chosen direction to mode on success or NONE on failure.
+// When either side will do, try the steering side first or pick one at random at rest.
+// A moving actor with too little lateral steering tries neither side.
 // @retail 0x1f5390
 bool actor_choose_evasion_direction(point2f const *heading, long actor_index, real distance,
 	short *mode, real vertical_distance, bool *vertical_out, s_path_trace_result *trace)
@@ -959,9 +960,9 @@ bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, poi
 }
 
 // Set the facing and movement for a climb and update the caller's waypoint flag.
-// Move up or down until the unit can step off or take a perch pose.
 // Pass the current waypoint flag. A true flag stops the climb.
 // A rejected exit request still counts as reaching the waypoint.
+// A perch request leaves the flag unchanged. The unit can still move up or down this tick.
 // @retail 0x1f5ab0
 void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *movement_axis_out, vector3f *movement_out, bool *has_reached_waypoint)

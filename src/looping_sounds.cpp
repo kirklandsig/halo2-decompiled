@@ -474,8 +474,9 @@ struct s_looping_track_links
 	long controller_index;
 	char track_index;
 	byte flags;
-	char synch_state;	/* A synchronized track records the group's waiting count before it queues its first chunk.
-				   The value is NONE until then. It stays NONE for a one-shot or the fallback controller. */
+	char synch_state;	/* After queuing its first chunk, a synchronized track records the group's waiting count
+				   before subtracting itself. The value is NONE until then. It stays NONE for a one-shot
+				   or the fallback controller. */
 	char unknown07;	/* Overlapping pitch ranges set this to NONE. Nothing tests it. */
 	dword permutation_generator_state;
 	dword permutations;
@@ -549,7 +550,8 @@ static inline s_looping_track_sound *track_sound_get(s_record_pool *pool, long i
 	return (s_looping_track_sound *)pool->data + (index & k_record_pool_index_mask);
 }
 
-// Reserves a loop, schedules its first detail sounds and seeds its tracks. Returns the loop index or NONE.
+// Reserves a loop and schedules its first detail sounds. Returns the loop index or NONE.
+// Seeds the tracks if the definition requests a controller.
 // @retail 0x21aeb0
 long looping_sound_create_instance(long definition_index, short sound_flags, long identifier, long controller_owner_key)
 {

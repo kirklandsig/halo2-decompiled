@@ -364,8 +364,9 @@ void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *sl
 		joint->target.partner_or_object_index = NONE;
 }
 
-// The startup mask is in view_limits.cpp. Invitations last 150 seconds, but the exchange waits
-// for outstanding replies only until its own ten-second counter expires.
+// The PC version sets the startup mask in port_startup_values.h, included by view_limits.cpp.
+// Invitations last 150 seconds. The exchange waits for outstanding replies only until
+// its own ten-second counter expires.
 s_slot_joint_action_handler g_actor_behavior_share_sightings =
 {
 	{

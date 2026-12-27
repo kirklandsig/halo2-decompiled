@@ -25,9 +25,10 @@
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
 
-/* A sound specifies gain in decibels, routing and pitch in cents. This is the start of
-   s_looping_channel_properties in looping_sounds.cpp, with the gains as s_decibels. The effect playback that
-   follows it there comes to the driver as a parameter of its own. */
+/* A sound specifies its gain in decibels and its pitch in cents. The mix bin, speaker mode and
+   routing flags tell the driver where to send it. This is the start of s_looping_channel_properties
+   in looping_sounds.cpp, with the gains as s_decibels. The effect playback that follows it there
+   comes to the driver as a parameter of its own. */
 struct s_looping_channel_properties
 {
 	dword unknown00;	/* the callers clear it and nothing reads it */
@@ -40,7 +41,7 @@ struct s_looping_channel_properties
 	s_decibels nonspatial_gain;
 	s_decibels left_gain;
 	s_decibels right_gain;
-	short buffer_index;
+	short buffer_index;	/* index in the driver's voices array, or NONE for no output voice */
 	byte unknown26[2];
 	s_decibels voice_gain;
 	long controller_index;

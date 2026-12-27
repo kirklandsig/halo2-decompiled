@@ -269,7 +269,8 @@ public:
 	virtual void havok_sweep_cast_rays(
 		s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride);
 
-	/* Maximum bytes for the three endpoint lists, including their headers and sentinels. */
+	/* Returns the maximum number of bytes needed for the three endpoint lists.
+	   This includes their headers and sentinel endpoints. Grid boxes contribute no endpoints. */
 	virtual long maximum_endpoint_bytes() const;  /* c_havok_sweep_size_view reads just the two counts. */
 
 	/* Build sorted endpoint lists for casts through matching boxes, omitting grid cells.

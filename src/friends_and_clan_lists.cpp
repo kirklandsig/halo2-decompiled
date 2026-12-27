@@ -389,7 +389,8 @@ void c_online_task_screen::set_description(long string_handle)
 		text->widget_text_set_from_screen(string_handle);
 }
 
-// Writes a string of a separate block into the title.
+// Sets the title from a string handle in the screen definition.
+// block_index selects a block of values and string_index selects the handle within it.
 // @retail 0x1a3003
 void c_online_task_screen::set_title_from_block(long block_index, long string_index)
 {
@@ -399,7 +400,8 @@ void c_online_task_screen::set_title_from_block(long block_index, long string_in
 		widget_text_show_block_string(block_index, string_index, text);
 }
 
-// Writes a string of a separate block into the description of the task.
+// Sets the task description from a string handle in the screen definition.
+// block_index selects a block of values and string_index selects the handle within it.
 // @retail 0x1a301f
 void c_online_task_screen::set_description_from_block(long block_index, long string_index)
 {
@@ -496,7 +498,8 @@ bool clan_members_list_contains(XUID const *xuid)
 	return result;
 }
 
-// Tells whether the controller's user has leader rank and the clan members list shows no other leader of this clan.
+// Returns true if the controller's user has leader rank and the clan list exists and shows
+// no other leader of this clan. The list can still be incomplete when this test runs.
 // @retail 0x1a334a
 bool clan_user_is_only_leader(long controller_index, XUID const *clan_xuid)
 {

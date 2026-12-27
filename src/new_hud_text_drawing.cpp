@@ -56,7 +56,9 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			short_rectangle2d text_bounds;
 			short_rectangle2d line_bounds;
 
-			/* The shader and the color of the text. */
+			/* Set the text color and select the widget shader.
+		   The three zero indices select the first stage group, its first pass for the widget stage
+		   and the first variant of that pass. */
 			shader_inputs_mark_light_changed();
 			shader_inputs_set_context(0);
 			shader_inputs_set_context(&g_new_hud_function_context);

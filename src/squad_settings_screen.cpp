@@ -619,7 +619,7 @@ void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_cont
 }
 
 // Passes every event to the usual list handler and returns true if that handler uses it.
-// A continue event opens the matchmaking playlists first.
+// The continue event opens the matchmaking playlists first. No controller sends this event.
 // c_widget::handle_event calls c_ui_item_list::handle_event.
 // @retail 0x2bb7dd
 bool c_squad_setting_list::handle_event(s_widget_event *event)

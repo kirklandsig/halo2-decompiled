@@ -433,7 +433,8 @@ struct s_game_engine_scoreboard
 	long player_count;
 };
 
-/* Shows the rounds won if the options have more than one round, for the players only without teams. */
+/* Enables the rounds won column for a match with more than one round.
+   Team games show it on team rows. Individual games show it on ranked player rows. */
 PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboard *panel)
 {
 	if (g_current_game->round_limit)

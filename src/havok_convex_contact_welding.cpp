@@ -1,8 +1,9 @@
 // @flags /O2 /GL- /GX
-// Contact welding combines the contacts from a container's convex parts. A closer surface can hide
-// a contact on another part, and points already in the manifolds can hide new contacts too. A manifold
-// is the set of up to four contact points that a part's agent keeps between steps.
-// havok_convex_welder_update_contacts does all of it.
+// Contact welding combines the contacts from a container's convex parts. Each part has an agent
+// that checks for contact between that part and the other body. The agent keeps up to four contact
+// points between steps. This set is its manifold.
+// A closer surface can hide a contact on another part. Points already in the manifolds can also
+// hide new contacts. Start at havok_convex_welder_update_contacts for both tests and the refresh.
 #include "havok_weld_shape_arrays.h"
 #include "welded_contact_entries.h"
 #include "havok_agent_queries.h"
@@ -250,9 +251,10 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		}
 	}
 
-	// The culling test reads the surface as a ray and the candidate array as a range.
+	// Select the smallest remaining separation first. If that entry has a contact, test which
+	// later contacts it hides. The test follows a ray from the surface point along its normal.
+	// It reads the candidate array as a range and swaps hidden entries out of the active range.
 	// Sorting and refresh read an unset distance on a miss, as in the original. The PC version supplies zero.
-	// Only a hit can hide later contacts here. Culling swaps hidden entries out of the active range.
 	long active_count = welded.size;
 	for (long i = 0; i < active_count; i++)
 	{

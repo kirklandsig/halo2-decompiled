@@ -630,7 +630,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 
 		bool can_play = true;
 		bool has_direction = true;
-		/* Wait for alignment, but discard a request whose target has gone away. */
+		/* Wait for the actor to face the requested direction. Discard the request if the aim
+		   override expires, has too little priority or gives no usable horizontal direction. */
 		if (actor->control.animation.pending.requires_facing_alignment)
 		{
 			vector3f direction;
@@ -1164,7 +1165,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				}
 			}
 
-			// A leap lands at a marker on the object.
+			// Aim the leap at the actor's projection onto the marker's span on the object.
+			// Use the marker's origin if the projection fails.
 			if (!approached && (movement->marker_flags & k_path_marker_leap_mask) && obstacle->obstacle_action == _obstacle_leap &&
 				!movement_actor_unit_busy(actor) && actor->control.movement.state.is_moving)
 			{

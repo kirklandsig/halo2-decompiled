@@ -67,9 +67,10 @@ long __fastcall sound_play_from_object(
 	long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
 	s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
 
-/* Plays a sound at a world position. For the local player's unit and what is attached above or below it, an active
-   first-person or following view makes it nonspatial unless the definition keeps it in the world. Then, if the
-   globals name a sound mix, the position along the listener's left axis selects the stereo gains. */
+/* Plays a sound at a world position or without a position. An active first-person or following view makes
+   the sound nonspatial for the local player's unit and objects attached above or below it, unless the
+   definition keeps it positioned. For nonspatial playback, if the globals name a sound mix, the position
+   along the listener's left axis selects the stereo gains. */
 long __fastcall sound_play_relative_to_camera(
 	s_sound_position const *position, long object_index, long tag_index, real scale);
 
@@ -85,8 +86,9 @@ long __fastcall sound_play_node_with_label(
 	s_sound_label_play const *play, long object_index, short node_index, point3f const *position,
 	vector3f const *direction);
 
-/* Plays a sound that follows a named marker. The object's parent or holder can supply the marker. Without such a
-   marker the sound follows the object's first node. */
+/* Plays a sound that follows a node of the requested object. A named marker supplies the node index
+   and the position and direction relative to that node. Even when a parent or holder supplies the
+   marker, the sound follows the requested object. If the marker is missing, it follows the first node. */
 long __fastcall sound_play_on_marker(long object_index, long marker_name, s_sound_label_play const *play);
 
 /* Plays a sound where a marker is now, without following it. Goes through sound_play_relative_to_camera and uses only

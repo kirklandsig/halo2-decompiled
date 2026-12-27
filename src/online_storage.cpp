@@ -427,9 +427,9 @@ long online_storage_upload_from_file(long controller, long owner_kind, struct _X
 }
 
 // Starts the task that uploads a buffer to online storage; returns an e_online_storage_status.
-// The other transfers report 0x8015c004 and 0x8015c007 as _online_storage_service_error_5. This one returns
-// _online_storage_failed for both, so its caller cannot distinguish them from other errors in that group.
-// It still reports service error groups 2, 3 and 4 separately.
+// The other transfers report 0x8015c004 and 0x8015c007 as _online_storage_service_error_5.
+// This one returns _online_storage_failed for both. The caller cannot tell these errors from failures
+// outside the numbered groups. It still gets separate results for service error groups 2, 3 and 4.
 // @retail 0xb42b0
 long online_storage_upload_from_memory(long owner_kind, long controller, struct _XUID owner, wchar_t const *filename,
 	byte *buffer, dword size_in_bytes, long *task_out)

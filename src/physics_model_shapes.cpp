@@ -278,7 +278,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *sur
 	// Kept in a volatile local as well to match the original's code.
 	s_shape_block_table *volatile definition_home = definition;
 	long result = 0;
-	// Unwrap a tree and take the first child of a collection (kinds 2, 10 and 11).
+	// Unwrap a tree and take the first child of a collection, list or triangle collection.
 	// For a phantom pair, follow the bounds shape. Finally unwrap its transform, if any.
 	if (shape->shape_kind() == _havok_shape_type_mopp)
 	{

@@ -188,7 +188,8 @@ void hud_timer_set_paused(bool is_paused)
 }
 
 // Shows or hides a local player's action prompt. Enabling it clears its old text.
-// Changes in visibility made here stay recorded until a message is added to the queue.
+// A visibility change stays recorded until the player gets a new queued message
+// or an existing message gains another count.
 // @retail 0x24c98c
 void hud_prompt_set_visible(long local_player_index, bool is_visible)
 {

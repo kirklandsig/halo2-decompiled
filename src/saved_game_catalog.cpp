@@ -1,6 +1,7 @@
-// The catalog lists built-in and stored saves, creates and deletes them, and loads, stores and builds game
-// variants (the rules of a multiplayer game), among them the presets of matchmaking. It also queues reads and
-// writes of the auxiliary file, which keeps the campaign's progress beside a profile.
+// The catalog lists built-in and stored saves. It adds built-in profiles and variants to the catalog
+// and creates and deletes saves on disk. It loads, stores and builds game variants (the rules of a
+// multiplayer game), including matchmaking presets. It also queues reads and writes of the auxiliary
+// file, which keeps the campaign's progress beside a profile.
 // Start at saved_game_list_by_type for the catalog or game_variant_find_by_name for a variant.
 // saved_game_storage.h tells how a file index is made up.
 

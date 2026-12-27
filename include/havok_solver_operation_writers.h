@@ -6,7 +6,9 @@
 
 #include <xmmintrin.h>
 
-/* The joint builder advances these two pointers independently as it writes rows and operations. */
+/* The joint builder advances these two pointers independently as it writes rows and operations.
+   term points to the next free vector. A linear row uses three vectors and an angular row uses two.
+   ops points to the first byte of the next operation. */
 struct s_havok_joint_operation_cursors
 {
 	__m128 *term;

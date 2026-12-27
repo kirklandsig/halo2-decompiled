@@ -44,7 +44,8 @@
 CHECK_OFFSET(c_dialog_screen, dialog_id, 0x610);
 
 /* Returns true if the window has a current or queued screen. A channel with only one window uses
-   k_window_channel_shared_window. An unknown channel tests the background window at that index. */
+   k_window_channel_shared_window. An unknown channel tests the background window only at that
+   shared index and returns false at every other index. */
 // @retail 0x1490ec
 bool window_manager_channel_window_in_use(long channel, long index)
 {

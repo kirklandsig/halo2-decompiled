@@ -650,6 +650,10 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *des
 	short mode)
 {
 	/* Taking their addresses keeps color and mode on the stack to match the original's code. */
+	/* Split the destination at split and the image at 1 minus split on each axis.
+	   Each piece takes its pixels from the opposite corner of the image.
+	   For example, the bottom right of the image fills the top left of the destination.
+	   Linear textures need the image coordinates converted to pixels before drawing. */
 	(void)&color;
 	(void)&mode;
 	s_float_rect bounds;

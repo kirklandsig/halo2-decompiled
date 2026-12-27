@@ -162,7 +162,8 @@ struct s_current_game
 		bool is_cooperative;
 		byte is_cooperative_byte;
 	};
-	byte unknown135[0x138 - 0x135];  /* Starts with the single-player campaign flag. */
+	byte unknown135[0x138 - 0x135];  /* Starts with is_solo_start from s_game_options.
+	   The menu sets it for a solo campaign. The next level clears it. */
 
 	long hopper_index;  /* Matchmaking playlist (hopper), or NONE. */
 	byte variant_header[k_game_variant_engine_offset];
@@ -421,7 +422,9 @@ struct s_team_designator_map
 /* The match starts the death marker with the player's respawn delay.
    Each machine counts it down and clears the marker when time runs out. Replication uses unsigned
    timers and actions. The HUD reads them through the signed fields of s_game_engine_player_info.
-   The next action starts when state_ticks reaches zero. */
+   Distributed clients receive the current action from the host. Elsewhere, the queued action
+   starts when state_ticks reaches zero. A third distinct action brings the queued action
+   forward immediately unless the marker shows a hit. */
 struct s_game_engine_player_state
 {
 	byte has_death_marker;
@@ -641,7 +644,8 @@ struct s_multiplayer_match_state
 	byte unknowne2[2];
 	real local_fades[k_local_player_limit];  /* 0 for clear, 1 for black. */
 	byte fade_flags;  /* One bit per view waiting for geometry. */
-	byte unknownf5[0xfa - 0xf5];  /* Starts with one geometry wait timer per local player. */
+	byte unknownf5[0xfa - 0xf5];  /* Starts with geometry_wait_draws from s_game_engine_globals.
+	   Each local view counts how many times it draws while waiting for geometry. */
 	short inactive_ticks;  /* Consecutive ticks outside active play. */
 
 	s_game_type_state_prefix game_type_state;

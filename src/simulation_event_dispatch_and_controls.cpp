@@ -199,7 +199,8 @@ void c_simulation_event_dispatcher::encode_event(long event_type, long data_size
 	handlers->handlers[event_type]->encode(data_size, payload, stream);
 }
 
-// Gets the priority and estimated size of sending an event to this recipient. Both are zero if the event
+// Gets the event's priority for this recipient and estimates the size of its payload in bits.
+// The event channel adds the header and entity references. Both outputs are zero if the event
 // does not apply or an entity handle is stale. A local entity must be known to the recipient unless
 // it is marked for deletion and the event permits pending deletion.
 // @retail 0x8b2a0
@@ -419,7 +420,8 @@ bool c_control_replicator::take_received_control(long index, s_simulation_contro
 	return result;
 }
 
-// Stores the motion of an index to be sent.
+// Stores the unit's motion for this control slot and marks it for sending.
+// The new motion replaces any motion still waiting in the slot.
 // @retail 0x8b830
 void c_control_replicator::set_pending_motion(long index, s_player_object_motion const *motion)
 {

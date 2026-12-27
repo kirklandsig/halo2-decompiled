@@ -121,7 +121,8 @@ struct s_havok_prismatic_frames
 		__m128 const *axis_b, __m128 const *perpendicular_a, __m128 const *perpendicular_b);
 };
 
-/* This view of s_havok_spring_description uses the rigid bodies to transform the pivots. */
+/* Initializes the spring's rest length to the distance between its anchors in world space.
+   This view of s_havok_spring_description uses the rigid bodies to transform the pivots. */
 struct s_havok_spring_anchors
 {
 	hkRigidBody *body_a;

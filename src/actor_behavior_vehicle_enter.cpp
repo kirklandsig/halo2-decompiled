@@ -747,11 +747,11 @@ bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, re
 	return result;
 }
 
-// Picks the lowest weighted distance below 10 among perceived or just-lost vehicles belonging to a
-// squad and offering a free seat. The estimated path must be shorter than 15 units. Its closest
-// recorded sample must stay beyond half the actor's distance to the target. Before the final segment,
-// only samples within one unit of the target count.
-// An overturned vehicle triggers a flip attempt instead of entry.
+// Selects a vehicle and returns the entry behavior, the flip behavior if it is overturned, or no behavior
+// if none qualifies. The vehicle must belong to a squad, offer a free seat and be perceived or just lost.
+// The lowest weighted distance below 10 wins. The estimated path must be shorter than 15 units.
+// Its closest recorded sample must stay beyond half the actor's distance to the target.
+// Before the final segment, only samples within one unit of the target count.
 // @retail 0x1b99d0
 short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *slot)
 {
@@ -1213,7 +1213,9 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 	return result;
 }
 
-// Returns the seat with the best score among those the actor can take, or the one it already sits in.
+// Returns the index of the best eligible seat on its owning object, or NONE if no seat qualifies.
+// A rider keeps its current seat if the vehicle matches. If supplied, chosen_object receives the owner
+// and out receives the approach and score on success. The index can differ from the position in seats.
 // When choosing a new seat, boarding seats do not count. With reject_single a lone eligible seat is skipped.
 // @retail 0x1bb1d0
 short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_seat const *seats,

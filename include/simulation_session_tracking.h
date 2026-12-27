@@ -61,8 +61,9 @@ bool __fastcall simulation_watcher_changed(s_simulation_world_owner *watcher);
 /* Appends player changes to updates and increments count for each.
    Runs only for a live in-game session whose membership change count differs from the watcher's
    last player check. Records departures before settings and additions.
-   Skips a new player without a gamepad or whose user slot or controller index is already
-   in use on that machine. */
+   Skips a new player if the session has no controller index for that player yet.
+   Also skips the player if another active player on the same machine already uses
+   that user slot or controller index. */
 void __stdcall simulation_watcher_collect_player_updates(
 	s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
 

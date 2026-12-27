@@ -258,8 +258,10 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			actor_hold_position(actor_index);
 			result = true;
 		}
-		// A failed path ends tracking within one unit, for flying actors, or once the path
-		// exclusion mask reaches 32 on foot or 3 in a vehicle.
+		// A failed path ends tracking within one unit of the goal or if the actor flies.
+		// Otherwise the actor can retry with different routes. Each bit in the path
+		// exclusion mask can rule out a saved link. The movement code advances the mask
+		// on retries. Tracking gives up when its value reaches 32 on foot or 3 in a vehicle.
 		if (!result)
 		{
 			point3f point;

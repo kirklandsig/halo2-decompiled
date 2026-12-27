@@ -189,7 +189,9 @@ public:
 	virtual void add_motion_state_bytes(long amount);
 	virtual void remove_motion_state_bytes(long amount);
 
-	/* Merge a new overlap in key order. If the bodies belong to different islands
+	/* Merge a new overlap into the sorted list of collision agents.
+	   The caller supplies pairs in order of the first object ID, then the second.
+	   The merge cursor only moves forward. If the bodies belong to different islands
 	   and the other island cannot accept pairs directly, queue the pair there. */
 	virtual void pair_added(void const *pair);
 

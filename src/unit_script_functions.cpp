@@ -250,7 +250,8 @@ void unit_set_alive_value_exported(long unit_index, bool exported)
 	}
 }
 
-// Fades the unit's active camouflage in or out over the given seconds, with a minimum of one tick.
+// Fades the unit's active camouflage in or out. The given seconds set the time for a full
+// change in strength, with a minimum of one tick. A partial change takes less time.
 // @retail 0x11a830
 void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds)
 {

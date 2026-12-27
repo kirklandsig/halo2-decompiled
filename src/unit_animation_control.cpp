@@ -447,7 +447,8 @@ bool unit_eyes_can_look(long unit_index)
 	return result;
 }
 
-// Moves the root of a unit into the frame of the object that its scripted animation is attached to, if any.
+// Places the unit's root relative to the object its scripted animation follows.
+// Applies that object's first node transform if the object still exists.
 // @retail 0x112dc0
 void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix)
 {
@@ -684,7 +685,8 @@ bool unit_animation_base_is_unfinished(long unit_index)
 			!unit_animation_state_finished(state);
 }
 
-// Tells whether an action overlay or the base animation of the unit has the given name.
+// Returns true if the name matches either action overlay's set or the requested base set.
+// The base channel must have a clip, but the graph can supply a different set.
 // @retail 0x114040
 bool unit_animation_is_playing_name(long unit_index, long name)
 {
@@ -1949,7 +1951,8 @@ PRIVATE __forceinline void vector_to_unit_space(transform4x3f const *matrix, vec
 
 // Adds the unit's overlays to the base pose. Both action channels come first, followed by a flinch
 // or default overlay, dual weapon poses, a fallback overlay driven by sound, ride acceleration,
-// aim, look and grips. The sound fallback applies only without a periodic animation.
+// aim, look and grips. The periodic animation supplies lip poses selected by the sound.
+// The sound fallback applies only when that animation is absent.
 // A positive seat weight scales flinches. The look angles are relative to the aim angles.
 // @retail 0x112070
 void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_mask, long node_count,
@@ -2038,8 +2041,8 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 						lowered_screen = (s_aiming_screen const *)animation_graph_get_aiming_screen(graph, lowered);
 					if (raised_screen || lowered_screen)
 					{
-						// Here and below, the unit's aim and look directions are reached by byte offset to
-						// match the original's code.
+						// These two byte offsets give &unit->aim_direction here and &unit->look_vector
+						// below. The offsets match the original's code.
 						vector_to_unit_space(&matrix, (vector3f *)((byte *)unit + (long)offsetof(s_unit_record, aim_direction)), &projected);
 						vector3f_get_yaw_and_pitch(&angles, &projected);
 						word_flags_set(&control->flags, _aim_limits_bit, true);
@@ -2152,9 +2155,10 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 	}
 }
 
-// Fades the hold of the unit's limbs on its vehicle and its weapon in over 0.267 seconds or out over a
-// quarter of that, and pulls the limbs to both. A unit with two weapons does not reach for one with its
-// other hand.
+// Pulls the unit's limbs toward its vehicle and weapon as each hold fades in or out.
+// Each hold fades in over 0.267 seconds and out over a quarter of that.
+// With two weapons, the reach toward the primary weapon fades out. The remaining weight
+// still pulls the limbs toward it during the fade.
 // @retail 0x1130f0
 void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes)
 {

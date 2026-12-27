@@ -85,7 +85,7 @@ CHECK_SIZE(s_recovery_slot, sizeof(s_slot));
 
 short g_actor_path_recovery_priority = k_actor_priority_high;
 
-// Gives the point that lies distance times vector away from point.
+// Writes the probe position to result by adding vector times distance to point.
 static inline void actor_recovery_get_probe_point(point3f const *point, vector3f const *vector, real distance, point3f *result)
 {
 	result->x = vector->i * distance + point->x;

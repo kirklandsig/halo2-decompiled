@@ -15,6 +15,8 @@ enum { k_maximum_transition_markers = 32 };
 // the single index in s_pathfinding_surface. For climbs and vertical moves, word 0 holds
 // the destination sector. The position and direction are indices into the vertex table.
 // Climbs keep them in words 2 and 3, vertical moves in words 1 and 2.
+// For jumps, bit 0 of transition_flags skips the jump feasibility test.
+// For climbs, bits 0 through 2 select the climb types the surface allows.
 struct s_path_surface_link_view
 {
 	short type;

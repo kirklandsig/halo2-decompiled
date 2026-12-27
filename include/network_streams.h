@@ -66,7 +66,7 @@ enum e_packet_read_result
 {
 	_packet_read_done,
 	_packet_read_discard_rest,      /* the packet counts, but what follows is not read */
-	_packet_read_rejected,          /* outside the window, or no room for it */
+	_packet_read_rejected,          /* outside the window, no room for it, or the stream requests closure */
 	_packet_read_malformed
 };
 
@@ -215,8 +215,9 @@ public:
 	   Return false if the next packet is absent or still waiting. */
 	bool get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time);
 
-	/* Return an e_packet_event. If the next send still waits, look for an early delivery among
-	   the packets before the newest. Return _packet_event_none if none qualify. */
+	/* Return the next packet's delivery or loss event in send order if its outcome is known.
+	   If it still waits, look for an early delivery among the packets before the newest.
+	   Return _packet_event_none if none qualify. */
 	long get_next_event(long *sequence, long *size, long *elapsed_time);
 
 	/* Open a send slot and return the new packet's sequence number. Record the send time in milliseconds.

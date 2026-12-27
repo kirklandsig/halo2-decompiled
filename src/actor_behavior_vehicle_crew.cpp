@@ -445,8 +445,9 @@ s_slot_action_handler g_actor_behavior_vehicle_halt =
 	slot_start_true, 0, slot_proc_nothing
 };
 
-// The chooser calls the pickup evaluator through evaluate_argument. It passes the address
-// of the next slot in place of the usual bool so the evaluator can write the vehicle index there.
+// The chooser passes the next slot's address through evaluate_argument.
+// The usual bool parameter exposes only the low byte of that address.
+// The pickup evaluator uses the full address to write the vehicle index into the next slot.
 s_slot_action_handler g_actor_behavior_vehicle_collect =
 {
 	{

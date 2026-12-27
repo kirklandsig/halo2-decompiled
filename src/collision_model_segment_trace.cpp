@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Tests a line against the collision model of an object, in the pose and with the permutations that the
-   object has at the moment. */
+/* Tests a line segment against an object's collision model in its current pose.
+   The object selects a version of each model region, called a permutation.
+   Each permutation determines which collision trees the trace visits. */
 
 #include <string.h>
 #include <float.h>
@@ -32,7 +33,8 @@ static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3
 	result->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-/* The segment offset takes the same scale and rotation as its start point, without translation. */
+/* Applies the matrix's scale and rotation to the vector and writes the result to result.
+   The segment offset takes the same scale and rotation as its start point, without translation. */
 static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
 	real i = vector->i;
@@ -53,6 +55,7 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
 // Records the nearest hit. The hit plane is in node space. A miss leaves the fraction at FLT_MAX.
 // Bit 4 of the flags from collision_flags_to_test_flags skips breakable surfaces. Otherwise they count
 // as intact. The leaf list describes the last BSP tested, even if an earlier BSP supplied the hit.
+// If the walk selects no BSP, the leaf count and list stay untouched.
 // @retail 0x1eff40
 bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags, const point3f *point,
 	const vector3f *segment_offset, s_lookup_ray_result *result)

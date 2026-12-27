@@ -369,8 +369,10 @@ bool __fastcall weapon_is_starting_staged_reload(long weapon_index, short magazi
    and then its loaded rounds. The first weapon keeps the battery with more charge left. */
 void __fastcall weapon_merge_ammunition(long weapon_index, long other_index);
 
-/* Makes a trigger act as held down for a script, or ends that, and wakes the weapon. NONE and triggers that the
-   weapon does not have are ignored. */
+/* Sets or clears a script's request to hold the trigger down and wakes the weapon.
+   The request applies when trigger input is allowed. It supplies no analog pull for a trigger
+   that distinguishes a press from a hold. NONE and triggers that the weapon does not have
+   are ignored. */
 void __fastcall weapon_trigger_set_forced_down(long weapon_index, long trigger_index, bool forced_down);
 
 /* Tells whether the holding player has unlimited ammunition by the rules of the multiplayer game. */
@@ -400,10 +402,10 @@ bool __fastcall weapon_barrel_get_position(long weapon_index, short barrel_index
 /* Asks for the weapon model's streamed animations and, unless unit_index is NONE, for those its holder needs. */
 void __fastcall weapon_request_animations(long weapon_index, long unit_index);
 
-/* Plays an effect or sound tag for the weapon. If effect_index still runs the same effect, that one starts
-   again. Otherwise a new one starts on the visible object. Returns the effect's index. A sound plays on the
-   holder and returns NONE. A missing or unsupported tag does nothing and returns NONE. The two scales go to
-   the effect. A sound uses only scale_a. */
+/* Plays an effect or sound tag for the weapon. If effect_index still runs the same effect, that one
+   starts again without receiving new scales. Otherwise a new effect starts on the visible object
+   with both scales. Returns the effect's index. A sound plays on the holder, uses only scale_a
+   and returns NONE. A missing or unsupported tag does nothing and returns NONE. */
 long __fastcall weapon_play_effect(
 	long object_index, long tag_index, long effect_index, real scale_a, real scale_b);
 
@@ -432,7 +434,7 @@ void __stdcall weapon_clear_triggers_and_magazines(long weapon_index);
 /* Requests a new weapon state and its animation and returns true if the current state allows the request
    or force bypasses the check. The weapon wakes even if the request fails.
    An accepted request notifies the holder even if no animation starts. The state changes only if the
-   animation state accepts the request. For idle it accepts the names alone, without a clip that plays. */
+   animation state accepts the request. For idle, the names alone suffice even if no clip starts. */
 bool __fastcall weapon_change_state_and_animation(long weapon_index, long state, bool force);
 
 /* Requests idle and returns true if the weapon is in _weapon_state_stowing.

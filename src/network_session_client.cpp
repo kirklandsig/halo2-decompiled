@@ -89,8 +89,9 @@ void __stdcall session_client_remove_party(c_session_client *client, const s_ses
 // Fills in a player's entry in the game roster. It combines the session player's machine, controller,
 // name and appearance with the level and rating from matchmaking, if a playlist (hopper) is selected.
 // The byte test reads s_game_variant::teams_enabled without loading the whole rule_flags word.
-// With teams, an assigned team is held within the eight that exist. Without them default_team, the
-// player's index, replaces it. An unassigned team stays unassigned.
+// With teams, an assigned team is limited to the eight available teams. Without teams, default_team
+// replaces it. The caller passes the player's index in the session roster. The player's local user
+// slot goes in output->index. An unassigned team stays unassigned.
 // @retail 0x6e910
 void session_player_table_build_entry(const s_network_session_player *player, const s_machine_address *machines,
 	const byte *rules, s_session_summary *summary, char default_team, s_session_player *output, long hopper_index)
@@ -166,7 +167,7 @@ bool c_session_client::session_client_add_request(long address, s_session_join_r
 	return result;
 }
 
-// Returns a request's memory to the network heap and counts the block off.
+// Frees a join request on the network heap and decreases the allocation count for a nonnull request.
 static __forceinline void join_request_release_memory(s_allocator_globals *heap, s_session_request *request)
 {
 	heap->allocator->release(request, NONE);

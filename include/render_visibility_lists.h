@@ -19,8 +19,8 @@ enum e_lightmap_kind
 
 struct s_visible_geometry_entry;
 
-/* Walks through the set bits of an array of 32-bit values. To begin, set count to the number
-   of dword elements, index to zero and remaining to a copy of the first element. */
+/* Walks through the set bits of an array of 32-bit values. To begin, point words at the array.
+   Set count to the number of dword elements, index to zero and remaining to a copy of the first element. */
 struct s_word_bit_iterator
 {
 	short count;
@@ -76,7 +76,8 @@ point3f *__fastcall placement_unpack_position(dword packed_x, dword packed_y, dw
 /* Starts a new geometry list for the view. Light and shadow passes preserve the view entries. */
 void __fastcall visible_geometry_reset(void);
 
-/* Builds the list from visible clusters, instances and objects. includes_children also submits attached objects. */
+/* Builds the list from visible clusters, instances and objects. With includes_children set,
+   the renderer also visits attached objects unless the parent uses first-person models. */
 void __stdcall visible_geometry_collect(bool includes_children);
 
 /* Returns the s_geometry_part_summary of visible geometry entry index. A model uses its own section.
@@ -104,10 +105,11 @@ void __fastcall visible_geometry_set_vertex_bounds(s_visible_geometry_entry cons
    get object lighting. Others get _lightmap_kind_none. */
 long __fastcall visible_geometry_get_lightmap_kind(long object_index, long tag, long instance);
 
-/* Returns shader input switch 0 to 7. Switches 0 and 1 count halvings of the light colors, 2 and 3
-   come from the light tag, 4 and 5 give the secondary color mode and material switch. Switch 6 tests
-   for an enabled second color in the second-color stage of stage_mask. Switch 7 tests whether the
-   light tag permits a second color. */
+/* Returns the value of the shader input switch selected by switch_index, which must be 0 through 7.
+   Switches 0 and 1 count halvings of the light colors. Switches 2 and 3 come from the light tag.
+   Switches 4 and 5 give the secondary color mode and material switch. Switch 6 tests for an enabled
+   second color in the second-color stage of stage_mask. Switch 7 tests whether the light tag
+   permits a second color. */
 long __fastcall shader_external_index_get(long switch_index, dword stage_mask);
 
 /* Empties the lists of first-person geometry and of the lights that fall on it, for a new view. */
@@ -132,15 +134,16 @@ bool __fastcall render_model_sections_are_loaded(long tag, byte const *section_i
    the levels from the object's variant. Without a variant or with several models it sets every level to zero. */
 void __fastcall object_get_variant_sort_levels(long object_index, s_object_render_batch *batch, long model_count);
 
-/* Selects sections, matrices and lighting for models that can share a detail level. Skips models without usable
-   sections or render memory. screen_size is in pixels. Sky models use transformed nodes. */
+/* Selects sections, matrices and lighting for models that can share a detail level.
+   Skips models without usable sections or render memory. screen_size is the scaled diameter
+   of the bounding sphere projected onto the screen, in pixels. Sky models use transformed nodes. */
 void __fastcall object_render_batch_prepare(
 	bool ignores_first_person, long query_mode, long object_index, real distance, real screen_size,
 	s_object_render_batch *record, point3f const *center, bool is_in_sky);
 
-/* Adds the object that carries a light to those that the light shines on, and with casts_shadow to those that
-   cast a shadow in it. It is the biped, or else the topmost object, that the light's own object is attached
-   to. */
+/* Adds the light's carrier to the query as a lit object. With casts_shadow set, it also marks the carrier
+   as a shadow caster. The search starts at object_index and follows parents until it reaches a biped
+   or an object without a parent. NONE adds nothing. */
 void __fastcall visibility_object_lists_add_light_carrier(
 	s_visibility_query *query, bool casts_shadow, long object_index);
 

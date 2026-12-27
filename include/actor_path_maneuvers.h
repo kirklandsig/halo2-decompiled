@@ -142,8 +142,8 @@ bool __fastcall actor_can_jump_to_point(long actor_index, point3f const *origin,
 
 /* Return true if a jump arc reaches target and a perched unit accepts any required leap request.
    Normal movement handles low jumps, so success need not queue a launch.
-   The lowest of six height bits in jump_mask selects the initial speed, capped by the
-   character's ability. With NULL or force, start with the character's own speed. */
+   The lowest set bit among the six height bits in jump_mask selects the initial speed.
+   The character's ability limits that speed. With NULL or force, start with the character's own speed. */
 bool __fastcall actor_try_jump_to_point(
 	long actor_index, signed char const *jump_mask, point3f const *target, bool force);
 

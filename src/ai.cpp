@@ -571,8 +571,10 @@ void ai_clear_structure_flocks(void)
 	}
 }
 
-// The AI borrows the visibility buffer for two scratch blocks. Physics gives up both overflow
-// pools if its scratch pool exists. Only the scratch pool is restored afterward.
+// The AI borrows the camera and light query records as two scratch blocks.
+// Each block is the size of one s_visible_cluster_collection (0x22974 bytes).
+// Physics gives up both overflow pools if its scratch pool exists.
+// Only the scratch pool is restored afterward.
 struct s_ai_scratch_buffer
 {
 	bool used;
@@ -1073,7 +1075,8 @@ void ai_reset_map_state(void)
 		memset(g_ai_scene_started_flags, 0, k_ai_scene_started_flags_size);
 		ai_pool_reset(g_ai_flock_pool);
 		ai_assault_reset();
-		// The projectile history is a circular list. Its tail and head both start at event zero.
+		// Reset the circular projectile history. Set projectile_history.tail_index and
+		// projectile_history.head_index to zero, then clear projectile_history.events.
 		// Byte addressing keeps the two cursor stores before the bulk clear.
 		*(short *)((byte *)g_ai_shared_state + (long)offsetof(s_ai_globals, projectile_history.tail_index)) = 0;
 		*(short *)((byte *)g_ai_shared_state + (long)offsetof(s_ai_globals, projectile_history.head_index)) = 0;
@@ -1397,7 +1400,8 @@ long __stdcall actor_create(long definition_index)
 			actor->player_attention_ticks = 0;
 			actor->player_attention_loss_ticks = 0;
 
-			// The first general settings block in the character's parent chain decides assault eligibility.
+			// Read actor->character_index again and follow the character's parent links.
+			// The first general settings block decides assault eligibility.
 			// The parent walk stays inline to match the original's code.
 			s_actor_creation_definition *assault_definition = NULL;
 			byte *lookup_actor_storage = g_actors->data;
@@ -1426,8 +1430,9 @@ long __stdcall actor_create(long definition_index)
 	return result;
 }
 
-// Tells whether a shot from origin along direction (its full length) would clear the collected friendly bipeds.
-// Skip excluded_object. If supplied, blocking_index gets the first blocker in collection order's prop reference or NONE.
+// Returns true if a shot from origin along the full length of direction clears the collected friendly bipeds.
+// Skip the object whose index is excluded_object. If supplied, blocking_index gets the prop reference
+// of the first blocker in collection order or NONE.
 // A clump member can block the shot even when blocking_index receives NONE.
 // @retail 0x1c8d20
 bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,

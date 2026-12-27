@@ -24,7 +24,9 @@ public:
 	int mark;  /* -1 if there is no mark. */
 	int mark_limit;
 
-	/* Allocates size_ bytes aligned to 64 bytes. The first read or skip can trigger a refill. */
+	/* Creates a buffered reader and takes a reference to source_.
+	   The buffer holds size_ bytes and starts on a 64-byte boundary.
+	   The first read or skip can trigger a refill. */
 	c_havok_buffered_reader(c_havok_stream_reader *source_, long size_);
 	virtual ~c_havok_buffered_reader();
 

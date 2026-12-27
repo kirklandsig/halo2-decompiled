@@ -122,7 +122,8 @@ void simulation_event_send_weapon_fire(
 		// A barrel of _weapon_projectile_local needs no event: the receivers fire it from the trigger state in the
 		// control packet. One of _weapon_projectile_local_with_event also fires locally but sends the shot.
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
-		// The byte stride preserves the stack layout to match the original's code.
+		// barrel points to definition->barrels[barrel_index]. The byte stride preserves
+		// the stack layout to match the original's code.
 		byte *barrel = (byte *)definition->barrels + barrel_index * (long)sizeof(s_weapon_barrel_definition);
 		if (((s_weapon_barrel_definition *)barrel)->projectile_mode != _weapon_projectile_local)
 		{

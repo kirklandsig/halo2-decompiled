@@ -145,8 +145,9 @@ bool geometry_cache_block_start_read(bool wait, s_geometry_block_info *block, bo
 	return false;
 }
 
-// Returns true once the block is linked. Bit 0 requests a wait (disabled by default), bit 1 starts a read if needed,
-// bit 2 makes the block optional and bit 3 raises the read priority. Higher priorities run first.
+// Returns true once the block is linked. Bit 0 requests a wait (disabled by default), bit 1 starts a read if needed
+// and bit 2 makes the block optional. Bit 3 raises the requested priority unless the read is urgent or the caller
+// waits for it. Higher priorities run first.
 // If a required load gets no space, g_geometry_cache_load_failed signals the need for recovery.
 // @retail 0x12de70
 bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
@@ -333,7 +334,8 @@ static byte __stdcall geometry_cache_block_state(long block_index)
 	return 0;
 }
 
-// Set up the tables now. The memory stage determines how many pages they will manage.
+// Creates the cache entry table, the prediction table and the page allocator.
+// geometry_cache_memory_initialize supplies the pages they manage.
 // @retail 0x12d8b0
 void geometry_cache_initialize(void)
 {

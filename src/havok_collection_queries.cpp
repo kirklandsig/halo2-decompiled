@@ -206,8 +206,9 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 	havok_timer_try_append("Et");
 }
 
-// Casts the first stored child once per stored entry. As in the original, the entry pointer
-// never advances. The optional start_collector receives closest points at the start of the path.
+// Tests whether the first stored child hits the other body as it moves along a straight path.
+// This test runs once per stored entry. As in the original, the entry pointer never advances.
+// The optional start_collector receives closest points at the start of the path.
 // @retail 0x2ebf50
 void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector)
 {

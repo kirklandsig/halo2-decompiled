@@ -486,8 +486,9 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		return;
 	}
 
-	// For a numbered hit shape, a multisphere parent supplies the one-based group number.
-	// Otherwise the sphere key selects a slot without a group offset.
+	// Use the sphere key as the result index. If the hit shape has a number from 1 through 16
+	// and the query sphere has a multisphere parent, read the group number from that parent.
+	// Each group has eight result slots. Group 1 starts at slot zero.
 	long result_index = query_body->key;
 	if (query_body->parent && contact_body_shape_get(query_body->parent) &&
 		contact_body_shape_get(query_body->parent)->type() == _havok_shape_type_multisphere &&

@@ -146,7 +146,8 @@ CHECK_SIZE(s_message_parameters_update_player, 0xe4);
 
 /* The host sends only groups marked present. For optional values such as a listing ID,
    a clear first flag leaves the old value alone. If the first flag is set, the second tells
-   the receiver to install the supplied value when set or clear the old value when clear.
+   the receiver whether to install the supplied value or mark it absent. An absent listing ID
+   can still have its old bytes in the snapshot.
    The codec reads bool flags. The session compares and copies the same flags as bytes. */
 struct s_message_parameters_update
 {

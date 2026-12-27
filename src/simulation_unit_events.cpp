@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 /* Network games keep units, players and groups of breakable surfaces in sync through entity updates
-   and events for unit actions, vehicles and damage.
+   and events for unit actions, vehicles, damage, pickups and blocked teleporters.
    Start with c_unit_type::collect_object_changes at the end, which finds what changed in a unit. For players and
    surface groups, follow collect_state_changes, write_update, read_update and apply_update. For an event, follow
    encode, decode and apply. The headers unit_player_and_surface_entities.h and event_definitions.h describe these methods.
-   simulation_unit_entity_update.cpp has the rest of the unit's methods, and simulation_damage_events_apply.cpp
-   applies the damage events. */
+   simulation_unit_entity_update.cpp has the rest of the unit's methods. simulation_damage_events_apply.cpp
+   applies the damage events and handles pickup and blocked teleporter messages. */
 
 #include "simulation_types.h"
 #include "simulation_entity_identifier.h"
@@ -741,7 +741,8 @@ struct s_vehicle_event_data
 };
 
 // The sender asks an event for its size in bits (estimate_bits) and then writes it (encode). The receiver reads it
-// (decode) and carries it out (apply). An apply finds the objects from the entities that the event names, in order.
+// (decode) and carries it out (apply). For events that name entities, apply looks up their objects in order.
+// A surface damage event names no entities. Its payload identifies the surface.
 
 // @retail 0x9f9e0
 const char *c_unit_melee_initiate_event_definition::get_event_name()

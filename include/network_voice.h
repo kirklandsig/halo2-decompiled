@@ -207,7 +207,9 @@ bool __fastcall voice_player_is_alive(long player_index);
 bool __fastcall voice_players_on_same_side(long local_player, long remote_player);
 
 /* Returns true if this machine treats the member as a direct destination for voice.
-   The relay targets every member. Other machines check the direct routes of their local talkers. */
+   A member is one machine, possibly with several players. The relay forwards speech to other
+   machines and treats every member as a target. Other machines check the direct routes of
+   their local talkers. */
 bool __fastcall voice_member_is_route_target(long member);
 
 /* True when chat is enabled and at least one channel has speech queued for the member with this index. */

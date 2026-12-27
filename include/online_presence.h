@@ -100,9 +100,11 @@ bool __stdcall clan_name_cache_find_team(
 /* Starts watching other players for this controller. Returns the task index or NONE on failure. */
 long __fastcall online_presence_task_new(DWORD controller_index);
 
-/* Add the friends and clan members under separate group IDs, then submit both lists together.
+/* Adds a group of users for the task to watch. Use separate group IDs for friends and clan members.
    Add, submit and clear do nothing without a valid task and a connection. */
 void __fastcall online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID *users);
+
+/* Sends the request for all added groups to the online service. Submit both lists together. */
 void __fastcall online_presence_submit(long task_index);
 
 /* Reads the latest presence information for a group of users. Clears count entries first, even when

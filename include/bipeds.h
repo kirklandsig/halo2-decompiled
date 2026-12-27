@@ -17,7 +17,8 @@ enum
 	_biped_align_to_surface_bit = 3
 };
 
-/* Bits of biped_flags in s_biped_record. A forced vehicle exit requests the hard landing. */
+/* Bits of biped_flags in s_biped_record. An ejection through unit_action_finish_forced_dismount
+   requests a hard landing. An immediate vehicle exit alone does not set this bit. */
 enum
 {
 	_biped_sprinting_bit = 4,

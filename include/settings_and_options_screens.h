@@ -129,8 +129,9 @@ long __fastcall widget_item_record_text_pointer(s_widget_item *item);
 long __fastcall widget_item_get_text_id(s_widget_item *item);
 long __fastcall widget_item_get_team(s_widget_item *item);
 
-/* Return true if the item requests default colors. These make the first two tints white
-   even when the player has a team. */
+/* Return true if the item requests default colors. When the item supplies a player's appearance,
+   these colors make the first two tints white even if the player has a team.
+   Without an appearance, the group ignores this flag and uses the team color for the first tint if available. */
 bool __fastcall widget_item_uses_default_colors(s_widget_item *item);
 
 /* Return true if the row shows an extra bitmap and label, as the new profile entry does. */

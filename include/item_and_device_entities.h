@@ -109,7 +109,9 @@ public:
 	/* Fills creation data from the live object. */
 	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
 
-	/* Describes creation relevance for these observers in a buffer of size bytes. */
+	/* Writes a score showing how much the item matters to the players on the receiving machine.
+	   These players are the observers. A positive fixed creation weight gives a score of -1
+	   in place of the distance test. The buffer holds size bytes. */
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
 
 	/* Writes the smallest pending update cost through bits. */

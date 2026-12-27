@@ -235,7 +235,8 @@ bool c_wma_codec::can_submit(s_sound_stream *stream, bool submitted)
 }
 
 // Gives the decoder the address of the current chunk's data at an offset and returns how many bytes it may read.
-// Drops the reference counted by sound_cache_chunk_get_data at once. The stream's lock still keeps the chunk.
+// Drops the cache reference at once. The stream's lock still keeps the chunk.
+// At 255, sound_cache_chunk_get_data stops raising the reference count. This function still lowers it.
 // The byte count is limited to the bytes left. Past the end, *chunk_bytes is null but the unsigned subtraction wraps,
 // so the count can still be nonzero.
 // @retail 0x2ae410

@@ -7,8 +7,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Where a request keeps its file. Both fixed buffer kinds follow the same transfer rules. A borrowed buffer is
-   capacity bytes from the texture cache, which can reclaim them during a transfer and so cancel it. */
+/* Describes where a request keeps its file. Both fixed buffer kinds follow the same transfer rules.
+   The reason for distinguishing them is unknown. A borrowed buffer holds capacity bytes from the
+   texture cache, which can reclaim them during a transfer and so cancel it. */
 enum e_pending_request_kind
 {
 	_pending_request_kind_none,
@@ -32,7 +33,7 @@ enum e_pending_request_flag
 	_pending_request_has_data_flag = 0x2,         /* includes defaults and can outlast a borrowed buffer */
 	_pending_request_service_error_5_flag = 0x4,  /* set on download error 5 until an accepted success */
 	_pending_request_has_defaults_flag = 0x8,     /* the owner supplied a fallback */
-	_pending_request_unread_flag = 0x10           /* a success clears it, but nothing sets it */
+	_pending_request_unread_flag = 0x10           /* a success clears it, but nothing sets it. Its meaning is unknown. */
 };
 
 /* The two decisions are independent. An incomplete transfer can already be back in the queue

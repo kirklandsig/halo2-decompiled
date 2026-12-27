@@ -51,7 +51,8 @@ struct s_inspection_state
 };
 
 // The start and evaluate callbacks use the whole slot to match the original's code.
-// The other callbacks take a pointer to the inspection state after the header.
+// The other callbacks receive the same slot and work through a pointer to the
+// inspection state after its header.
 struct s_inspection_slot
 {
 	s_slot_header header;

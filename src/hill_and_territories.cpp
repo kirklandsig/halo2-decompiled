@@ -1756,6 +1756,7 @@ void c_territories_game_engine::update()
 }
 
 // Add two spawn influences at the center of a valid hill.
+// The numbers identify entries in the spawn settings table. The game adds type 8 before type 7.
 // Each has its own radii and weight for scoring spawn points.
 // @retail 0x2bdb00
 void c_hill_game_engine::add_spawn_influences(long player_index, long list_pointer)

@@ -33,13 +33,15 @@ enum e_clump_side_losses
 	_clump_heavy_losses = 2
 };
 
-// An inactive AI has no clumps to visit.
+// A walk over the clumps in g_clumps. An inactive AI has no clumps to visit.
 struct s_clump_datum_walk
 {
 	s_data_datum_iterator iterator;
 	long clump_index;
 };
 
+/* Starts a walk over all clumps. While AI is inactive, it leaves the iterator untouched.
+   Check that AI is active before reading the iterator. */
 static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
 {
 	if (g_ai_shared_state->active)
@@ -173,8 +175,9 @@ long __fastcall clump_classify_side_losses(long clump_index);
    clump lacks the prop, tries to create and share it, using the supplied priority after allocation. */
 long __fastcall clump_ensure_actor_prop_reference(long object_index, long actor_index, short priority);
 
-/* Adds the actor to the clump. The actor keeps references to noticed objects if the clump has
-   a prop for the object or its swarm. It drops other references and gets missing ones as space allows. */
+/* Adds the actor to the clump. The caller must first detach the actor from any previous clump.
+   The actor keeps references to noticed objects if the clump has a prop for the object or its swarm.
+   It drops other references and gets missing ones as space allows. */
 void __fastcall clump_enroll_member(long clump_index, long actor_index);
 
 /* Removes props for the deleted object. If another creature in its swarm remains, that creature replaces

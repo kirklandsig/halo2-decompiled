@@ -391,8 +391,8 @@ void __stdcall scenery_unregister(long scenery_index)
 	}
 }
 
-// Advances the scenery's animation and returns true if it requests another update after physics.
-// Clips with more than one frame need that update.
+// Advances the scenery's animation and returns true to keep the object awake for a clip with more than one frame.
+// Such a clip also needs another update after physics, which this function requests.
 // @retail 0x10a2f0
 bool __stdcall scenery_advance_animation(long scenery_index)
 {

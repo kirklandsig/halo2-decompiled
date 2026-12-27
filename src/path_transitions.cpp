@@ -589,9 +589,9 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 	return result;
 }
 
-// Finds where the actor's unit has to stand to start an animation placed at position and forward. Without an
-// actor that is the position itself. The outputs are those of path_align_animation_starts. Returns false if
-// the actor's unit has neither the requested animation nor idle.
+// Returns true if it finds the unit's starting pose for the animation or uses the supplied pose when there is no actor.
+// The outputs are those of path_align_animation_starts. A missed ground probe still counts as success.
+// Returns false if the actor's unit has neither the requested animation nor idle.
 // @retail 0x270400
 bool path_get_animation_start_location(long actor_index, long mode, long set, point3f const *position,
 	vector3f const *forward, point3f *out_position, s_path_node_position *location, vector3f *out_forward, long *ground_sector_out)

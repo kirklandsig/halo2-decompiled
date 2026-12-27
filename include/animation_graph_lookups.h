@@ -670,8 +670,9 @@ void animation_graph_request_weapon_resources(
 	s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool predicted);
 
-/* Write the saved first-frame root transform and return true if it exists. Otherwise write the
-   identity and return false. The output needs 16-byte alignment. */
+/* Write the clip's saved first-frame root transform and return true if it exists.
+   The caller must supply a valid clip. If the clip has no saved transform, write the identity
+   and return false. The output needs 16-byte alignment. */
 bool animation_graph_get_initial_transform(
 	s_graph_tag *graph, c_animation_in_graph animation_id, real_quaternion_transform *transform);
 
@@ -689,8 +690,9 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
    the weapon class afterwards. */
 void __fastcall animation_marker_pair_iterator_reset(long *iterator);
 
-/* Sum one consecutive real per frame through the primary event and through the end. This can mix
-   axes and turns. Without a primary event the event sum is zero. Either output may be NULL. */
+/* Sum one consecutive real per frame through the primary event and through the end.
+   The caller must supply a valid clip. The sums can mix axes and turns.
+   Without a primary event the event sum is zero. Either output may be NULL. */
 void __fastcall animation_measure_travel_distances(
 	s_graph_tag *graph, c_animation_in_graph animation_id, real *event_distance, real *distance);
 

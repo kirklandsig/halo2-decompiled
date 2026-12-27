@@ -429,7 +429,8 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 		point2f directions[k_avoidance_side_count];
 		real tangent_length;
 
-		// Look past the tangent point by the combined radii of actor and obstacle.
+		// Use at least the actor's radius for the distance to the tangent point.
+		// Extend the first trace beyond that distance by the combined radii of actor and obstacle.
 		obstacle_tangent_directions(&node->position, search->obstacles, current, search->radius,
 			&directions[_avoidance_side_right], &directions[_avoidance_side_left], &tangent_length);
 		if (search->radius > tangent_length)
@@ -449,7 +450,7 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 				pending[pending_count++] = trace.obstacle;
 			}
 
-			// Aim halfway from the tangent point to the end of the clear stretch.
+			// Aim halfway between the adjusted tangent distance and the end of the clear stretch.
 			if (trace.distance > tangent_length && trace.group != group)
 			{
 				distance = (trace.distance + tangent_length) * 0.5f;

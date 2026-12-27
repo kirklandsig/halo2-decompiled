@@ -97,7 +97,8 @@ struct s_actor_combat_view
 	bool is_target_visible;
 	bool is_target_submerged;
 	bool uses_high_arc;
-	bool uses_scatter_fire;
+	bool uses_scatter_fire; /* Allows firing without sight and disables movement tracking.
+	                           Burst preparation decides separately whether to scatter the aim point. */
 	bool is_target_cluster_inactive;
 	byte unknown73d;
 	short visibility;

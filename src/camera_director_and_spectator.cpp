@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Two cameras: the director, which flies freely, circles the player or follows a script, and the spectator,
-   which watches a dead player or somebody else. Start at camera_director_on_update and camera_spectator_on_update. */
+/* Builds views for the director and spectator cameras. Start at camera_director_on_update and
+   camera_spectator_on_update. The director flies freely or follows a script. The game never selects
+   the orbit mode defined here. The spectator watches a dead player or another target. */
 
 #include "object_kinds.h"
 #include "player_datum.h"
@@ -226,7 +227,8 @@ void __stdcall camera_orbit_on_enter(s_camera_director_state *state)
 	view_face_direction(state, &g_camera_director_last_view.forward);
 }
 
-/* Advances index to the next occupied slot and returns false at the end of the pool. */
+/* Advances index to the next occupied slot and returns true if it finds one.
+   Returns false at the end of the pool. */
 PRIVATE __forceinline bool camera_spectator_has_next_slot(s_record_pool *players, long *index)
 {
 	++*index;
@@ -503,7 +505,8 @@ PRIVATE __forceinline void camera_spectator_set_command_flag(s_observer_command 
 	command->flags |= (1u << bit);
 }
 
-/* Gives a channel of the camera (e_camera_channel) a time of its own. */
+/* Sets the blend flags and timer for one part of the view, such as position or distance.
+   Each such part is a channel in e_camera_channel. */
 PRIVATE __forceinline void camera_spectator_set_channel(
 	s_observer_command *command, long channel, byte flags, real timer)
 {
@@ -583,9 +586,10 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 	return object_try_get(object_index, NONE);
 }
 
-// Builds the spectator's view of its target from a distance, and moves on to the next target after a while. Once a
-// falling target has fallen for long enough, the camera stays where it is and looks after it. The delay expires even
-// while the game is paused, but then only the A button can skip a target that is still there.
+// Builds the spectator's view from a distance and decides when to change targets.
+// After enough camera updates since the first sign of a fatal fall, the camera stays in place
+// and looks at the falling target. The target timer keeps running while the game is paused.
+// During a pause only the A button can skip a target that is still there.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
 {

@@ -471,8 +471,8 @@ bool simulation_object_write_update(long is_creation, long requested_flags, dwor
 bool simulation_object_states_match(long first_address, long second_address,
 	c_object_type_definition const *definition);
 
-/* Returns true if it fills the new object's s_object_placement_data and clears the pose and velocity flags it uses.
-   For a scenario placement it returns false without changing either output. */
+/* Returns true if it fills the new object's s_object_placement_data and clears the position, orientation,
+   scale and velocity flags it uses. For a scenario placement it returns false without changing either output. */
 bool simulation_object_fill_placement(void *placement, s_entity_info *info, long *flags, long state_address,
 	c_object_type_definition const *definition);
 

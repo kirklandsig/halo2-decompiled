@@ -121,7 +121,9 @@ bool __fastcall network_session_host_boot_member(c_network_game_session *session
 bool __fastcall network_session_host_become_leader(c_network_game_session *session);
 
 /* Requests a successor and returns true only in the hosting state, even if no peer can take over.
-   The host considers the named peer or, for NONE, the best of all peers. It plans to stay as a peer. */
+   The host considers the named peer or, for NONE, all peers. It plans to stay in the session.
+   It gives way only to a better host that can reach every member and has been sent the latest
+   roster and settings. */
 bool __fastcall network_session_host_seek_successor(c_network_game_session *session, long peer_index);
 
 /* Assigns s_player_properties by roster index and returns true if a live host makes the assignment.
@@ -152,8 +154,9 @@ bool __fastcall network_session_parameters_set_hopper_index(c_network_game_sessi
    The supplied value is ignored. */
 bool __fastcall network_session_parameters_clear_lobby_status_code(c_network_game_session *session, long unused_value);
 
-/* Requests a matchmaking roster change and returns true if the live session's leader supplies
-   a valid summary or passes NULL to clear it. A peer can succeed before the host sees the request. */
+/* Requests a change to the matchmaking roster summary and returns true if the live session's leader
+   supplies a valid summary or passes NULL to clear it. A peer can succeed before the host sees the request.
+   The request leaves session membership unchanged. */
 bool __fastcall network_session_parameters_set_summary(
 	c_network_game_session *session, const s_session_summary *summary);
 
@@ -399,8 +402,8 @@ bool __stdcall network_session_handle_join_request(
 	const s_network_address_and_port *address);
 
 /* Handles an election proposal and returns true if the dispatcher should skip the refusal.
-   This machine can compare the proposed host in an s_network_message_election with its own choice,
-   restore contact with the current host or ignore the proposal. An ignored proposal also gives true.
+   A peer can compare the proposed host in an s_network_message_election with its own choice.
+   A host can announce itself again to the sender. Ignoring the proposal also gives true.
    On false the dispatcher sends the returned reason and any host identity.
    The caller initializes has_host_identity to false. */
 bool __stdcall network_session_handle_election(

@@ -698,7 +698,8 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 		unit_index = actor->unit_index;
 	ai_object_get_position(unit_index, origin);
 
-	// Searches and inspections measure routes outward from the target.
+	// Measure routes from the target when looking for a lost target, following a leader,
+	// choosing a position after a search or inspecting a point.
 	parameters->needs_target_path = parameters->type == _firing_position_search_target_or_leader ||
 		parameters->type == _firing_position_search_after_search ||
 		parameters->type == _firing_position_search_inspection;

@@ -608,8 +608,9 @@ struct s_friend_text
 	word text[k_ui_text_capacity];
 };
 
-/* Fills the detail rows from the friend's presence alone: the title of the game, what the friend does in it
-   with a note on whether the friend can be joined, and for how long. */
+/* Shows the friend's game title, activity, whether the user can join and how long the activity
+   or session has lasted. The friend's record supplies the title and joinable flag.
+   The decoded presence supplies the activity, lobby privacy, multiplayer mode and time. */
 // @retail 0x2b642e
 void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const *friend_,
 	s_friend_presence_status *presence)

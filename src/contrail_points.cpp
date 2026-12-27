@@ -277,7 +277,8 @@ void contrails_advance_frame(real dt)
 		contrail->attachment_update_time = 0.0f;
 		if (contrail->object_index != NONE)
 		{
-			// New points while the object's function is on
+			// A switch on or off requests a point at scale zero. Only an active contrail adds the points due this
+			// frame.
 			bool active = object_find_named_value(contrail->object_index, contrail->scale_function_name, &contrail->scale);
 
 			if (active != contrail->is_emitting)

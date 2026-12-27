@@ -237,7 +237,9 @@ struct s_game_variant
 	long team_limit;  /* Limits how many teams the game fills in, from 1 to 8. Zero allows eight. Teams players choose stay in play. */
 	byte unknownb8[0xcc - 0xb8];
 	/* Both vehicle and weapon respawn rates use 0 for normal, 1 for never, 2 for half the
-	   usual delay and 3 for twice the delay. */
+	   usual delay and 3 for twice the delay.
+	   The map assigns each vehicle placement a kind from 1 through 7. That number selects
+	   which of the seven vehicle choices applies to the placement. */
 	char vehicle_respawn_rate;
 	char first_vehicle_choice;
 	char second_vehicle_choice;

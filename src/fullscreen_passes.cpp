@@ -2953,8 +2953,9 @@ static inline void texture_corner_rotate(real x, real y, real cosine, real sine,
 	coordinates[1] = halve_coordinate((x * sine + y * cosine) * scale + 1.0f);
 }
 
-// Draws two bitmaps of a tag over each other in the middle of the screen, each with its own angle, size and
-// opacity.
+// Draws two bitmaps from one tag at screen center, each with its own rotation and scale.
+// The shader adds their colors weighted by first_alpha and second_alpha. It sends zero alpha
+// to the blender, so the picture underneath keeps its full strength.
 // @retail 0x29b00
 void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitmap, real first_alpha,
 	real first_angle, real first_scale, long second_bitmap, real second_alpha,
@@ -3486,6 +3487,10 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		   For sprites, stages 4 through 6 multiply by powers of two. Stage 7 applies
 		   the remaining factor and the first doubling, if needed. The gain adjusts
 		   the offset for a ramp that starts below zero before the later multiplications.
+		   Stage 4 biases the whole depth difference by one half. Stage 5 tests its
+		   high bit to choose between the calculated fade and the starting offset.
+		   In the magnified range, stages 6 and 7 also test the original depth's high
+		   byte. A depth beyond that range adds one to the fade.
 		   The final stage takes alpha from the extra texture or uses 1. */
 		if (mode == _depth_ramp_sprites)
 		{
@@ -3550,6 +3555,10 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		else if (mode == _depth_ramp_layered_fog)
 		{
 			// Combine the first distance layer with the flat fog.
+			// Stage 0 saves the blue channel of the depth texture as the flat fog's weight.
+			// Stages 4 through 6 finish the depth fade. Stage 6 also scales the distance
+			// layer's color and opacity by the fraction left after the flat fog.
+			// Stage 7 adds the two contributions to opacity. The final stage adds their colors.
 			color4f first, second;
 			first.alpha = FILTER_PIN(((s_fog_state const *)configuration)->first_layer_amount);
 			first.red = FILTER_PIN(((s_fog_state const *)configuration)->first_layer_color.red * ((s_fog_state const *)configuration)->first_layer_amount);
@@ -3673,6 +3682,10 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 				device_state_write_cached(D3DRS_ZBIAS, 0);
 			}
 			// Each layer's tint carries its strength in green. The texture supplies alpha or RGB.
+			// Stages 4 and 5 find the coverage of each of the three weather layers.
+			// Multiply the uncovered fractions to find how much of the scene shows through.
+			// Stage 7 multiplies the combined coverage by the depth fade. The final stage
+			// uses that result as opacity and scales the weather color by it.
 			g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_all_four;
 			g_render_pixel_shader_definition.PSConstant0[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[0]);
 			g_render_pixel_shader_definition.PSConstant1[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[1]);
@@ -4057,7 +4070,10 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	maximum_amount.blue = FILTER_PIN(g_frame_storage.maximum_sheet_amount);
 
 	/* Compare the depth lookup with the four sheet depths and weight the sheets by the result.
-	   Combine their coverage and apply the minimum and maximum amounts.
+	   Stages 2 and 3 multiply the uncovered fractions in pairs, blue with alpha and red
+	   with green. Stage 4 multiplies the two products to get the fraction still visible.
+	   It also scales both coverage limits by the depth lookup. Stage 5 blends between
+	   those limits, using the minimum where the scene is fully visible.
 	   Save the coverage in blue or use it to blend the fog color directly onto the screen. */
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 	D3DPIXELSHADERDEF *fields = &g_render_pixel_shader_definition;
@@ -4133,8 +4149,9 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache_missing_structure_count, g_effect_beam_queue_count;
 
 // Sets the state of a view, puts its frame on the view stack and draws the world and the player's interface.
-// Both camera projections use the same clip rectangle.
-// Object camera views skip screen effects and the HUD. While a movie plays, only the movie is drawn.
+// The visibility camera and the drawing camera use the same clip rectangle.
+// Object camera views skip bloom, lens flares, depth blur and the HUD.
+// While a movie plays, only the movie is drawn.
 // @retail 0x2ba10
 void render_world_view(s_camera_storage const *view, long cluster, long view_index,
 	s_camera_storage const *camera, bool is_object_camera, long leaf, bool invalid, box2f const *clip_rectangle,

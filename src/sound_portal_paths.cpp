@@ -80,7 +80,8 @@ __forceinline s_decibels portal_path_decibels_pin(s_decibels decibels)
 	return result;
 }
 
-/* Decibels as a linear gain. */
+/* Converts a level in decibels to linear gain. Limits the level to -64 through 0 dB first,
+   so even the silence level gives a small positive gain. */
 __forceinline real portal_path_linear_gain(s_decibels decibels)
 {
 	s_decibels pinned = portal_path_decibels_pin(decibels);
@@ -153,7 +154,8 @@ __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibe
 	return result;
 }
 
-/* Interpolates from silence to a level, the second at a scale of 1. */
+/* Returns the bits of the interpolated level in decibels. The curve runs from silence at
+   scale 0 to the supplied gain at scale 1. Limits the scale to that range. */
 __forceinline long portal_path_scaled_gain(long curve, s_decibels gain, real scale)
 {
 	scale = portal_path_pin(scale);

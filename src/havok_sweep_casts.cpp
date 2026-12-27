@@ -65,7 +65,8 @@ struct s_havok_stack_byte_array : s_havok_byte_array
 	~s_havok_stack_byte_array();
 };
 
-// The ceiling of 65531 keeps cast coordinates below the upper sentinel even in a collected list, where it is 65532.
+// The ceiling of 65531 keeps the starting point of a ray and both starting corners of a box
+// below the upper sentinel, even in a collected list where the sentinel is 65532.
 #define k_havok_sweep_cast_ceiling 65531.0f
 static __declspec(align(16)) const float g_havok_sweep_cast_ceiling[k_havok_sweep_lane_count] =
 {

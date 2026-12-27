@@ -648,8 +648,8 @@ PRIVATE __forceinline color3f *ctf_get_marker_color()
 	return color;
 }
 
-// Builds the HUD marker over a goal: one fully filled icon in the viewing player's marker color. Always
-// returns true.
+// Builds the HUD marker over a goal and always returns true.
+// The marker has one fully filled icon in the viewing player's marker color.
 // @retail 0x243ed0
 bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 {
@@ -676,8 +676,9 @@ bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 
 // Tries to add a flag or bomb icon in the given color and always returns true.
 // A full list or an item without a slot leaves the list unchanged.
-// The fill shows the fraction of the return time or fuse left. A zero fuse setting gives
-// the icon 5 seconds and the planted bomb 10 seconds.
+// The fill divides the seconds left by the return time or fuse time.
+// A zero fuse setting starts the bomb at 10 seconds but uses 5 seconds for the icon.
+// The fill fraction therefore starts at 2.
 // @retail 0x2440a0
 bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, s_color_bits const *color)
 {
@@ -1010,7 +1011,7 @@ void c_game_engine_markers::on_objective_picked_up(long object_index, long unit_
 	}
 }
 
-/* The team that an event names for the item of a slot, or NONE for the neutral slot. */
+/* Returns the team named in the drop event, or NONE for the neutral slot. */
 PRIVATE __forceinline short ctf_drop_event_team(short slot)
 {
 	short team = NONE;
@@ -1480,9 +1481,10 @@ CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 
 s_location *object_get_root_location(long object_index, s_location *location);
 
-// Resets the timer and charge and returns the item if it has a spawn marker. Before the game ends,
-// a planted bomb detonates unless skips_detonation is set. If it lies at a target goal and its planter is
-// still in the game, the game tries to award the planter a point. Other bomb returns use the return effect.
+// Resets the timer and charge and returns the item if it has a spawn marker.
+// A planted bomb detonates unless skips_detonation is set or the finish countdown has started.
+// If the bomb detonates at a target goal and the planter's player record still exists,
+// the game tries to award the planter a point. Other bomb returns use the return effect.
 // The finish countdown suppresses both effects and scoring.
 // @retail 0x242660
 void ctf_return_objective_home(long object_index, bool skips_detonation)

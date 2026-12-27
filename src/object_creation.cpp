@@ -320,6 +320,7 @@ long __stdcall object_new_from_placement(void *creation)
 					}
 
 					// Add the finished pose to physics before starting widgets and effects.
+					// Widgets are antennas, cloth and liquids attached to the object.
 					object_adjust_node_matrices(result);
 					object_wake_with_parents(result);
 					word_flags_set(&object->rigid_body_flags, _was_carried_by_platform_bit,

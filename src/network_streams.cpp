@@ -2,8 +2,9 @@
 /* A connection numbers packets so the two machines can report which ones arrived.
    The acknowledgement stream records gaps and times out missing replies. The message stream
    uses those reports to resend missing fragments and rebuild messages in order.
-   A window tracks a range of sequence numbers, including gaps. Both streams start with the same
-   header. Functions that receive just the header cast it back to the stream that owns it.
+   A window tracks a range of sequence numbers, including gaps. Both streams share the fields of
+   s_network_stream_header through m_owner. The remaining fields describe the message stream only.
+   Functions that receive just the header cast it back to the stream that owns it.
    Start at message_stream_queue_message and message_stream_read_message near the end. */
 
 #include "base_definitions.h"

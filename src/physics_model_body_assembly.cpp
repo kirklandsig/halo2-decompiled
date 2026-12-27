@@ -438,8 +438,9 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 &render->nodes[first->node_index].inverse : g_real_math_identity_matrix4x3;
             c_havok_reference_counted *shapes[k_maximum_bodies_per_node];
             shapes[0] = (c_havok_reference_counted *)first->shape;
-            // If the first body is movable, use the child inside the collision tree (MOPP).
-            // The caller applies any anchor to the world after this choice.
+            // If the first body moves freely, use the child inside the collision tree (MOPP).
+            // Fixed and keyframed bodies keep the tree. The caller applies any anchor to the world
+            // after this choice.
             if (!preserve_wrapper && ((c_physics_shape_view *)shapes[0])->shape_kind() == _havok_shape_type_mopp)
                 shapes[0] = ((c_shape_reference *)shapes[0])->child;
             shapes[0]->reference_count++;

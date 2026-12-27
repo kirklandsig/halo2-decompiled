@@ -254,8 +254,12 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 		}
 		case _search_point_triangle:
 		{
-			/* Both 1 here and -1 in the reversed case ask the triangle test to save the normal.
-			   If the projected point lies inside, the test orients the normal from a toward b. */
+			/* Test which edges enclose the projected point. Both 1 here and -1 in the reversed
+			   case ask the test to save the normal. If the point lies inside all three edges,
+			   the test orients the normal from a toward b.
+			   With one bit set, search_corner gives the common corner of the two outside edges.
+			   With two bits set, add k_triangle_edge_mask_count to the negative entry to get
+			   the corner opposite the outside edge. With no bits set, drop corner 1. */
 			int inside = helper->havok_convex_test_triangle_edges(
 				features.a, (s_havok_oriented_triangle *)features.b, 1);
 			if (inside == k_triangle_all_edges_mask)
@@ -346,8 +350,11 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 		}
 		case _search_triangle_point:
 		{
+			// Use the same edge mask and corner table as in the point against triangle case.
 			// Both 1 and -1 enable orientation. For an inside point the sign bit of the normal's
 			// dot product with b[0] - a[0] decides whether the normal flips.
+			// After the triangle shrinks to an edge, opposite signs at the endpoints keep
+			// the edge. Equal signs leave the nearer endpoint for the point against point test.
 			int inside = helper->havok_convex_test_triangle_edges(
 				features.b, (s_havok_oriented_triangle *)features.a, -1);
 			if (inside == k_triangle_all_edges_mask)

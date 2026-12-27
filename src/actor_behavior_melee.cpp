@@ -436,8 +436,9 @@ static c_slot_mask_initializer actor_leap_melee_initialize_mask(g_actor_behavior
 	g_actor_behavior_leap_melee_mask);
 
 // Pursues the target and returns true while the attack can continue.
-// Requests a strike when the target's predicted position is in reach and in front of the actor,
-// or when the actor can strike a close target behind it.
+// At close range the actor can strike behind it or try a forward strike without
+// predicting the target's motion. Farther away it tests the predicted position
+// against the reach of the normal strike, then the extended strike if available.
 // Returns false once the strike is over or the actor gives up the attack.
 // @retail 0x1aa0d0
 bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
@@ -623,8 +624,9 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 // A previous recovery, abort or failed approach gives false. An abort on this call takes effect
 // on the next call. Preparing an attack requires a tracked target.
 // The actor closes on the target and uses its predicted distance to decide whether to leap
-// at its current position. Before takeoff, a nonflying target below the minimum distance
-// prompts a switch to ordinary melee.
+// at its current position. Before a strike starts or a leap is pending or requested,
+// a nonflying target already inside the minimum distance prompts a switch to ordinary melee.
+// A predicted distance inside that limit can abort the leap without requesting a switch.
 // @retail 0x1aab50
 bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 {
@@ -955,7 +957,8 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 				&duration_ticks, &total_travel))
 			{
 				short delay_ticks = event_ticks;
-				/* Without an event, predict the strike halfway through the animation, a leap at once. */
+				/* Without a hit event, use half the animation time and travel for the ordinary
+				   strike. For a leap, use zero time and travel. */
 				if (delay_ticks == NONE)
 				{
 					if (is_leap)
@@ -997,7 +1000,9 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 				if (unit_animation_get_timing(unit_index, _string_id_current, animation_set, &extended_event_ticks,
 					&extended_event_travel, &extended_duration_ticks, &extended_total_travel))
 				{
-					// The extended strike uses travel over the whole animation, but leads only to the event.
+					// The extended strike gets its reach from the whole animation.
+					// Prediction uses a fraction of the time to the hit event.
+					// With no event, the delay stays NONE. There is no halfway fallback here.
 					state->extended_strike_delay_ticks = extended_event_ticks;
 					state->extended_strike_reach = extended_total_travel;
 				}

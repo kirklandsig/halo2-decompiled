@@ -90,7 +90,8 @@ void c_party_listing::initialize_party_listing(long owner)
 	is_initialized = true;
 }
 
-// Gets the milliseconds between two updates of the listed properties.
+// Gets the minimum wait in milliseconds before sending ordinary changes to the party listing.
+// The first attempt and changes to the party size mask or either level limit bypass the wait.
 // @retail 0x73790
 long c_session_listing::get_update_interval()
 {
@@ -161,7 +162,8 @@ long c_session_listing::get_probe_bandwidth()
 	return result;
 }
 
-// Gets the milliseconds between two updates of the listed properties of a match session.
+// Gets the minimum wait in milliseconds before sending ordinary changes to the match listing.
+// The first attempt and changes to the party size mask or either level limit bypass the wait.
 // @retail 0x73350
 long c_match_listing::get_update_interval()
 {
@@ -680,8 +682,9 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 	}
 }
 
-// Sends the session's properties to its online listing. The first update goes out immediately even if
-// the properties are unchanged. Changes to the party size mask or level bounds also go out immediately.
+// Sends the session's properties to its online listing. The first attempt after initialization goes out
+// immediately even if the properties are unchanged. Creating a replacement listing keeps the time of the
+// last attempt. Changes to the party size mask or either level limit bypass the wait.
 // Other changes wait for the update interval. Even a failed start counts as an update.
 // @retail 0x73100
 void session_listing_update_properties(c_session_listing *listing)
@@ -1970,10 +1973,12 @@ void matchmaking_statistics_update(void)
 long online_round_report(XNKID const *session_id, ULONGLONG const *round_key,
 	long count, XONLINE_STAT_PROC const *procedures, bool is_local_host, bool skip_statistics);
 
-// Starts reporting this machine's results for the online round. Sends an empty report if results are missing,
-// the hopper is unknown, the game's ID differs from results_round_id or this machine is absent from the results.
-// Incomplete results can still supply statistics, but this machine never reports itself as host for them.
-// Failure to start the report ends the round. Skipping statistics still allows local rating changes.
+// Starts reporting this machine's results for the online round. The caller must first check that the round
+// is registered. Pass the results starting at g_game_results.valid, or NULL to send an empty report.
+// The report is also empty if the hopper is unknown, the game's ID differs from results_round_id or this
+// machine is absent from the results. Incomplete results can still supply statistics, but this machine
+// never reports itself as host for them. Failure to start the report ends the round.
+// Skipping statistics still allows local rating changes.
 // @retail 0x73ca0
 void online_round_report_results(s_match_player_rating_collection *results)
 {

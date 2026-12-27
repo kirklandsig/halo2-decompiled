@@ -100,8 +100,9 @@ void c_object_type_definition::fill_creation_data(long object_index, long data_s
 	}
 }
 
-// Creates the announced object and clears the flags used for placement. Scenario placement can request
-// deletion of the old object even if creation fails. Returns the object index or NONE.
+// Creates the announced object and returns its index or NONE. Ordinary placement uses the received
+// model variant and clears the flags for the state it uses. Scenario placement leaves the flags
+// alone and can request deletion of the old object even if creation fails.
 // @retail 0xa07f0
 long c_object_type_definition::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state_address)
 {

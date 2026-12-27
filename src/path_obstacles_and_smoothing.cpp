@@ -1358,7 +1358,8 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 						{
 							point2f right_corner;
 							point2f left_corner;
-							// The search stores its sector data as a void pointer.
+								// The corner search uses the search state's sector data.
+								// The clearance trace above uses the current structure's sector data.
 							bool has_right_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,
 								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, true, &right_corner);
 							bool has_left_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,

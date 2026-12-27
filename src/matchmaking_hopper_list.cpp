@@ -533,7 +533,8 @@ bool matchmaking_hopper_get_description(long index, word *description)
 	return result;
 }
 
-// Finds out whether this machine has all maps of a hopper and keeps the e_hopper_map_status.
+// Checks whether this machine has every map in the hopper. Stores and returns the map status.
+// An unavailable hopper list gives unknown. An unreadable map block counts as missing maps.
 // @retail 0x194660
 long matchmaking_hopper_check_maps(long index)
 {

@@ -388,7 +388,8 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 }
 
 /* Returns true if it queues a temporary request to try an extra child of the group.
-   A full queue admits the request only if its priority exceeds the lowest priority already there.
+   The queue compares and stores queue_priority as a signed short. A full queue admits the request
+   only if that value exceeds the lowest priority already there.
    When the group chooses, the child's handler supplies its priority. A trigger gets high priority
    when it selects an eligible behavior. */
 // @retail 0x1a8220

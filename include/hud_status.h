@@ -355,15 +355,17 @@ CHECK_OFFSET(s_interface_pulse, flash_ticks, 0x0);
 CHECK_OFFSET(s_interface_pulse, fade_ticks, 0x1);
 CHECK_OFFSET(s_interface_pulse, flashes_left, 0x2);
 
-/* The HUD's state for one local player. When the shield drops, shown_shield holds the old level for
-   half a second and shield_fade_time stays at zero. A further drop does not prolong the hold. At its
-   end shown_shield takes the current level, and shield_fade_time goes on from the length of the hold,
-   in seconds. A shield that rises above the shown level ends both at once. */
+/* The HUD's state for one local player. When the shield drops, shown_shield holds the old level.
+   The half-second hold starts at the drop if no fade has begun or the fade timer exceeds one second.
+   Otherwise it starts at the last shield update. During the hold, shield_fade_time stays at zero.
+   A further drop does not prolong the hold. When it ends, shown_shield takes the current level
+   and the fade timer advances by the elapsed time in seconds. A rise above the shown level
+   ends both the hold and the fade at once. */
 struct s_new_hud_user
 {
 	real shown_shield;
 	real shield_fade_time;
-	long shield_update_time; /* Initially NONE. Holds the tick of the drop during the hold. Otherwise records the last shield update. */
+	long shield_update_time; /* Initially NONE. Records the tick from which the hold runs, or the last shield update outside a hold. */
 	byte unknown0c[0xc];
 	s_ammunition_warning_state primary_warning;
 	s_ammunition_warning_state secondary_warning;

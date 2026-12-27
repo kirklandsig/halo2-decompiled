@@ -121,8 +121,8 @@ void animation_cache_memory_dispose(void)
 	}
 }
 
-// Returns the index of the queued request for a resource, or NONE. Once the resource has a block,
-// the search skips the request queue and returns NONE.
+// Returns the handle of the queued request for a resource, or NONE if there is no request.
+// Once the resource has a block, the search skips the request queue and returns NONE.
 // @retail 0x123680
 long animation_cache_find_request(s_cache_resource *resource)
 {
@@ -156,7 +156,7 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 {
 	if (g_animation_cache_active)
 	{
-		// Predicted requests occupy the slot after urgent requests.
+		// The predicted priority is one greater than the urgent priority.
 		long priority = (urgent ? 0 : 1) + (long)_animation_priority_urgent;
 
 		if (resource->block_index == NONE)

@@ -55,8 +55,9 @@ c_window_channel *__fastcall window_manager_get_channel_window(long channel, lon
 bool __fastcall window_manager_has_any_screen();
 
 /* Starts closing the current keyboard. If the online menu is open or queued, plays the back sound
-   and starts closing the current online menu, submenus and dialogs whose current or queued screen
-   matches a related dialog ID. Queued screens stay queued. */
+   and starts closing the current online menu and every current submenu. It also starts closing the
+   current screen in each dialog window whose current or queued screen matches a related dialog ID.
+   Queued screens stay queued. */
 void __fastcall window_manager_online_menu_close();
 
 /* Shows the dialog for a failed logon, unless it is open already, and leaves both sessions. keep_sessions
@@ -119,10 +120,12 @@ long __fastcall saved_film_size_in_blocks();
 /* Returns the blocks that a player profile, a game variant and a saved film take together, and one more. */
 long __fastcall minimal_storage_size_in_blocks();
 
-/* Deletes the edited game variant's file, or only plays a sound for a built-in one, and stops editing it. */
+/* Tries to delete the edited game variant's file. For a built-in variant it only plays an error sound.
+   Editing ends and the file index clears even if deletion fails. */
 void __fastcall game_variant_remove_custom();
 
-/* Clears the profile index after deleting a custom profile or playing a sound for a built-in one. */
+/* Tries to delete the edited profile's file. For a built-in profile it only plays an error sound.
+   The profile index clears even if deletion fails. */
 void __fastcall profile_edit_delete();
 
 /* Stores the chosen playlist index. NONE leaves the saved preference alone. */
@@ -191,9 +194,9 @@ bool __stdcall window_manager_can_accept_input(long controller_index);
    controller whose bit is set, even if all four bits are set. */
 bool __stdcall window_manager_is_controller_required(long controller);
 
-/* Tells whether the menus hold this controller's input, even while a screen opens or closes. Checks the
-   focused widget in the frontmost window with a current or queued screen in the personal slot, then in the
-   shared slot if needed. */
+/* Returns true if the menus block normal gameplay input from this controller, even while a screen opens or closes.
+   Checks whether the focused widget accepts this controller in the frontmost window with a current or queued
+   screen in the personal slot, then in the shared slot if needed. */
 bool __stdcall window_manager_is_input_captured(long controller_index);
 
 /* True if the menus accept input from the signed-in controller for this session user. */

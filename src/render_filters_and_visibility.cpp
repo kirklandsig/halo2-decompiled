@@ -1363,9 +1363,10 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Requests a new visibility test for the water plane and tells whether to draw it. The test clears stencil at
-// visible pixels. Without a slot the water is hidden. With a slot it stays visible unless the set read this
-// frame has the test bit set and the valid slot's stored visible fraction is zero.
+// Requests a visibility test for the water plane and returns true if the renderer should draw the water.
+// When the test runs, it clears stencil at visible pixels. A pending result can prevent a new test.
+// Without a slot the water is hidden. With a slot it stays visible unless the set read this frame has
+// the test bit set and the valid slot's stored visible fraction is zero.
 // @retail 0x3c270
 bool __stdcall water_test_visibility(dword water_state)
 {
@@ -1688,8 +1689,8 @@ bool g_bloom_mask_drawn;
 
 // Blurs color above the brightness threshold to make a glow at the given strength.
 // Adds the glow to the view or replaces the view with it if discard_destination is set.
-// Blending reduces bloom over bright colors. When enabled, the glow mask in the view's alpha
-// is scaled by composite_alpha. Cutscene scripts can override the settings.
+// Blending reduces bloom over bright colors. If the renderer drew a glow mask in the view's alpha,
+// composite_alpha scales its contribution to the glow. Cutscene scripts can override the settings.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,
 	real brightness_weight, bool blend, bool discard_destination)

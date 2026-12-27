@@ -25,9 +25,11 @@ enum
 	_collision_layer_vehicle_no_level = 14
 };
 
-/* The highest level among a crate's bodies chooses its collision layer. Up to the first number it is the low
-   layer and the crate is no obstacle to actors. From the second number on it is the high layer, in between
-   the middle one. Scenery needs a body above the first number to collide. */
+/* The highest body level in a nonfixed crate group selects its collision layer.
+   Levels up to the first limit select the low layer. Levels at or above the second select
+   the high layer. Levels between them select the middle layer.
+   Actors ignore a crate as an obstacle if all its bodies are at or below the first limit.
+   Scenery needs a body above the first limit to collide. */
 enum { k_maximum_low_body_level = 1, k_minimum_high_body_level = 5 };
 
 struct s_havok_component;
@@ -47,10 +49,11 @@ struct s_physics_rigid_body
 	byte unknown06[0x18 - 6];
 	union
 	{
-		/* On the first body, bit 1 forces collision layer 2. Bit 3 lets vehicles and movable
-		   machines pass through objects on the fixed collision layer, including level geometry.
-		   Bit 2 suppresses impact recording. Bit 4 marks the body to track for carrier motion.
-		   Bit 5 enables replacement. */
+		/* On the first body, bit 1 forces the group onto the override layer (2).
+		   This layer ignores collisions with bipeds, vehicles, crates, machines and creatures.
+		   Bit 3 lets vehicles and movable machines pass through objects on the fixed collision
+		   layer, including level geometry. Bit 2 suppresses impact recording.
+		   Bit 4 marks the body to track for carrier motion. Bit 5 enables replacement. */
 		byte flags;
 		word flags_word;
 	};

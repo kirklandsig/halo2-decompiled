@@ -49,8 +49,9 @@ s_saved_game_file *__fastcall saved_game_file_new_from_id(
 	const s_saved_game_file_location *location, void *buffer, bool *lock_free);
 
 /* Returns true if it queues a write of size bytes using the file in task->path.
-   For a rename the worker first copies the auxiliary file if it opens. If the copy fails, the worker
-   tries to delete the new save and stops. Otherwise it tries to delete the old save and update the
+   For a rename the worker first copies the auxiliary file if it opens. If any step of the rename
+   fails, the worker tries to delete the save under the proposed name and stops. It does this even
+   if it could not create the directory. Otherwise it tries to delete the old save and update the
    location. It ignores both results and writes the main file. */
 bool __fastcall saved_game_file_copy_begin(
 	void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);

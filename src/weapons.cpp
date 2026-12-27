@@ -909,7 +909,9 @@ void weapon_merge_ammunition(long weapon_index, long other_index)
 	}
 }
 
-// Makes a trigger act as held down, or stops it, at the request of a script.
+// Sets or clears a script's request to hold the trigger down and wakes the weapon.
+// The request sets down when trigger input is allowed. It supplies no analog pull
+// for a trigger that distinguishes a press from a hold.
 // @retail 0x102a00
 void weapon_trigger_set_forced_down(long weapon_index, long trigger_index, bool forced_down)
 {
@@ -1450,9 +1452,11 @@ bool weapon_barrel_aim(long weapon_index, short barrel_index, point3f const *ori
 	return result;
 }
 
-// Starts a phase of reloading or chambering, one of e_magazine_states, and sets its timers and first-person
-// animation. One timer counts down to the end of the phase. The other counts down to the frame that loads
-// the rounds. The first stage of a staged reload has no such frame.
+// Sets the magazine to one of e_magazine_states and sets its timers.
+// Reload phases with a first-person animation request it and use its length for the phase.
+// A separate timer counts down to the frame that loads the rounds. The first stage of a
+// staged reload has no such frame. Chambering uses the duration in the magazine definition
+// and requests no first-person animation here.
 // @retail 0x105a80
 void weapon_magazine_enter_reload_phase(short state, long weapon_index, short magazine_index)
 {
@@ -1843,7 +1847,8 @@ bool weapon_cancel_stowing(long weapon_index)
 	return result;
 }
 
-// Goes back to the idle state after the weapon's animation, unless the weapon is charged or being put away.
+// Requests idle when the weapon's animation ends, unless the weapon is charged or being put away.
+// The weapon keeps its state if the animation request fails.
 // @retail 0x105800
 void weapon_on_animation_finished(long weapon_index)
 {
@@ -2436,8 +2441,10 @@ struct s_weapon_status_bits
 
 // Tells whether a barrel may accept a fire request now. A disabled barrel cannot fire. Damage alone
 // can deflect a shot but does not block it. The check also considers heat, recovery, boosting and ammunition.
-// Unless ignore_magazine_state is set, a busy magazine blocks firing. A staged reload is interrupted
-// instead. Its magazine then waits for chambering even if the final underwater check rejects the shot.
+// Unless ignore_magazine_state is set, a busy magazine blocks firing on weapons with a
+// noninterruptible reload. On weapons with an interruptible reload, any busy magazine
+// goes back to waiting to chamber, even if it is already chambering. It stays there
+// even if the final underwater check rejects the shot.
 // @retail 0x102540
 bool weapon_barrel_can_fire(long weapon_index, short barrel_index, bool ignore_magazine_state)
 {
@@ -4216,8 +4223,9 @@ bool __stdcall weapon_tick(long weapon_index)
 		if (barrel->state || barrel->ticks > 0)
 			keep_awake = true;
 
-		// While the firing level is above a threshold, the visible model shows its firing permutation, a second
-		// look of its regions.
+		// An active barrel switches the model's regions to their firing appearance when the
+		// firing level exceeds a nonzero threshold. An inactive barrel switches them back
+		// when the level falls below the threshold. Equality leaves the appearance unchanged.
 		if (active)
 		{
 			BARREL_FIELD(real, barrel, firing_level) += BARREL_SETTING(real, barrel_tag, firing_level_rise) * g_game_time_globals->seconds_per_tick;

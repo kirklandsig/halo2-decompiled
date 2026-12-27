@@ -214,8 +214,9 @@ D3DTexture *__fastcall bitmap_get_full_texture(s_bitmap_view *bitmap);
    pixels still in use by the device. */
 void *__fastcall bitmap_lock_pixels(s_bitmap_view *bitmap, long wait, long *pitch);
 
-/* Returns true when the bitmap points to the surface's pixels and the surface remains locked.
-   An unknown format returns false before the lock. */
+/* Builds a bitmap over the surface's pixels and returns true if the format is recognized.
+   On success the surface stays locked. An unknown format returns false before the lock,
+   after the function clears the bitmap and fills in its signature, dimensions and type. */
 bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap);
 
 /* Sets the addressing and filters of a texture stage. mode is an e_texture_sampling_mode. */
@@ -388,8 +389,9 @@ struct s_merged_depth_groups
 CHECK_OFFSET(s_merged_depth_groups, indices, 1);
 CHECK_SIZE(s_merged_depth_groups, 1 + k_depth_group_limit);
 
-/* Queues attachments and marked geometry for the view or, while a light is drawn, for that light. layer_mode
-   is an e_depth_layer_mode. */
+/* Queues marked geometry and the widgets attached to visible objects for the view or the current light.
+   Only the view queues attached effects such as lens flares, sprite beams and liquids.
+   layer_mode is an e_depth_layer_mode. */
 void __fastcall render_queues_build(long layer_mode);
 
 /* Queues the visible parts of marked entries in one depth group, each with its material. depth_group_index is
@@ -415,7 +417,8 @@ void __fastcall visible_entry_set_transform(s_render_transform_record const *rec
    section has water data, also uploads the ripple matrices and water constants. */
 void __stdcall visible_entry_begin_draw(short index, long mode, bool setup);
 
-/* Sets opacity, depth scale and stencil back after a visible entry was drawn. Ignores texture_applied. */
+/* Restores opacity, depth scale and stencil after drawing a visible entry.
+   Ignores the flag that says whether the caller requested a lightmap palette. */
 void __fastcall visible_entry_end_draw(short index, long mode, bool texture_applied);
 
 /* Returns a stipple mask that selects which pixels to draw for the requested opacity.

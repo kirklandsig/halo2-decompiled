@@ -144,9 +144,10 @@ void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_in
 /* Starts the AI for a map with everything empty and the scenario's squads loaded. In multiplayer it stays off. */
 void ai_reset_map_state(void);
 
-/* Collect other bipeds on foot in the clump and perceived friends on foot up to maximum_count.
-   Allow extra space for friendly players outside the actor's vehicle. They can exceed that limit.
-   Return the number of capsules written. */
+/* Collect capsules for other bipeds on foot in the clump and for nonhostile bipeds the actor
+   perceives on foot with body vitality left. Collect up to maximum_count from these two groups.
+   Unless the player team is hostile, allow extra space for player bipeds outside the actor's
+   vehicle. They can exceed that limit. Return the number of capsules written. */
 short __stdcall ai_collect_friendly_fire_capsules(
 	long actor_index, short maximum_count, s_ai_capsule_view *capsules);
 

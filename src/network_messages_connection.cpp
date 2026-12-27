@@ -62,7 +62,7 @@ bool __stdcall message_broadcast_search_decode(s_bitstream *stream, long size, s
 	return stream_overflowed(stream) ? false : true;
 }
 
-// Write the search reply with the version, search ID and description of the game the browser found.
+// Write the host's search reply with the version, search ID and description of its session.
 // search_id echoes the query's session_id. The ID of the game itself is in description.session_id.
 // @retail 0x000ac730
 void __stdcall message_broadcast_reply_encode(s_bitstream *stream, long size, s_network_message_search_reply *message)

@@ -1155,8 +1155,9 @@ real g_screen_effect_primary_weight, g_screen_effect_secondary_weight;
 #define k_luminance_green 0.587f
 #define k_luminance_blue 0.114f
 
-// Gives the number that a shader can ask for as an input, by its place in s_render_reset_state.scalars: a
-// constant, or a value of the fog, the light on the object, the fades, the screen effects or the interface.
+// Returns a shader input by its index in s_render_reset_state.scalars.
+// The caller must use an index from 0 through 42 except 1, 5 through 9, 11, 14 and 15.
+// Inputs come from constants, fog, object lighting, fades, screen effects and the interface.
 // Several inputs give the same value.
 // Input 23 is the brightness of the ambient and the primary light, limited to 1, or 1 without a context.
 // Input 37, the camouflage of a biped, needs a context.
@@ -1361,9 +1362,9 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 
 #include "vector_angles.h"
 
-// Transforms the matrices into sky space and returns true if the view has an active sky.
+// Transforms the matrices into sky space and returns true if the view has a sky index and a sky model.
 // Adds offset to each position, then applies the sky's rotation, scale and share of camera movement.
-// Without an active sky, returns false and writes nothing.
+// If either the index or the model is missing, returns false and writes nothing.
 // While the physics library holds its scratch pool (havok_memory_pools.h), both of its overflow pools are
 // released first and only the scratch pool is set up again.
 // @retail 0x3ebd0
@@ -1409,9 +1410,9 @@ bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f cons
 	return result;
 }
 
-// Transforms the object's node matrices into sky space and returns true if the view has an active sky.
+// Transforms the object's node matrices into sky space and returns true if the view has a sky index and a sky model.
 // Subtracts the object's position from each node position before applying the sky transform.
-// Without an active sky, returns false and leaves out untouched.
+// If either the index or the model is missing, returns false and leaves out untouched.
 // @retail 0x3d480
 bool sky_object_transform_nodes(long object_index, long count, transform4x3f const *matrices, transform4x3f *out)
 {
@@ -1529,7 +1530,8 @@ void weather_fog_layers_initialize(byte *state)
 	s_weather_layer_motion *entry = &((s_weather_layers *)state)->views[0].motion;
 	for (long i = 0; i < k_local_player_limit; ++i, entry = (s_weather_layer_motion *)((byte *)entry + sizeof(s_weather_layer_view)))
 	{
-		// Clear the three layer positions, three words each, just before motion.
+		// Back up from motion to s_weather_layer_view.positions.
+		// Clear the three layer positions, three words each.
 		dword *clear = (dword *)((byte *)entry - offsetof(s_weather_layer_view, motion));
 		for (long n = 0; n < (long)k_weather_layer_position_words; ++n)
 			*clear++ = 0;
@@ -2693,7 +2695,8 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *def
 	return true;
 }
 
-/* An s_structure_portal whose two clusters are read by an index */
+/* Reads the two sides of an s_structure_portal by index.
+   clusters[0] is back_cluster_index and clusters[1] is front_cluster_index. */
 struct s_weather_portal
 {
 	short clusters[2];
@@ -3597,8 +3600,8 @@ void beam_get_facing_stretch(byte const *group_data, byte const *request, bool i
 
 s_frame_storage g_frame_storage;
 
-/* The light frame that object_shadow_render draws with, as it is at the start: it points down with y up, has
-   a radius of 1, a warm white first color, no second color and an intensity of 2. */
+/* Supplies the initial light frame for object_shadow_render. The light points down with y up.
+   Its radius scale is 1. It has a warm white first color, no second color and an intensity of 2. */
 s_shadow_light_frame_data g_shadow_light_frame_data = {{{
 	{0}, {0}, 0.0f, {0},
 	{0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, 1.0f, 0.0f, 1.0f, 1.0f,
@@ -4185,7 +4188,10 @@ bool screen_transition_render()
 		real c = g_screen_transition_drawing.state.progress * 2.0f - 1.0f;
 		real center = 1.0f - c * c;
 		g_screen_transition_drawing.state.initial_fade = 1.0f - center * center * 0.66f;
-		// The background, three pairs of turning layers and the moving rings
+		// Draw the background, three pairs of turning layers and the moving rings.
+		// The layers start turning when smoothed progress exceeds 0.15.
+		// The first pair speeds up for 1.1 times the time it takes to reach that threshold.
+		// Each successive pair takes half a second longer to reach its steady speed.
 		screen_transition_draw_bitmap(first_tag, 0, rectangle, rectangle, 0, &g_color_argb_white->rgb, 1.0f, false, false, false, false, false, false);
 		real second_alpha = fade * 0.26666668f, first_alpha = fade * 0.20392157f;
 		for (long i = 0; i < 3; ++i)

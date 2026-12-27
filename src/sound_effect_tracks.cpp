@@ -30,8 +30,9 @@ enum e_sound_effect_track
 	k_sound_effect_track_count
 };
 
-// What a track plays. Damage selects a screen response from a tag. A script selects a playback label and a fixed
-// scale.
+// A track controls the sound processor and can also play companion sounds.
+// The track stays active even if it has no companion effect. In that case effect_index is NONE.
+// Damage selects a screen response from a tag. A script selects a playback label and a fixed scale.
 struct s_sound_track
 {
 	bool active;

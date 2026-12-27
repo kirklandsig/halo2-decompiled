@@ -3161,8 +3161,9 @@ bool render_device_create_basic()
 	return result;
 }
 
-// Returns true when the bitmap points to the surface's pixels and the surface remains locked.
-// An unknown format returns false before the lock.
+// Builds a bitmap over the surface's pixels and returns true if the format is recognized.
+// On success the surface stays locked. An unknown format returns false before the lock,
+// after the function clears the bitmap and fills in its signature, dimensions and type.
 // @retail 0x1d2f0
 bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap)
 {
@@ -7384,9 +7385,9 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 		g_render_pixel_shader_definition.PSCombinerCount =
 			4 | k_combiner_constants_per_stage | k_combiner_choose_by_high_bit;
 		g_render_pixel_shader_definition.PSConstant0[0] = record->colors[0];
-		// Stage 0 uses the bitmap's blue channel and a scaled copy of the second color's
-		// opacity to set the weight for mixing the first two colors in stage 1.
-		// Only stage 0 changes the second color's opacity.
+		// Stage 0 replaces the second color's opacity with 1 / max(1, 8 * alpha_scale).
+		// It uses this value and the bitmap's blue channel to set the weight for mixing
+		// the first two colors in stage 1. Stage 1 gets the original second color.
 		// Stage 2 adds or subtracts a share of the fourth color and sets a new alpha.
 		// Its high bit selects the third color or the mixed result in stage 3.
 		real scaled = record->alpha_scale * 8.0f;
@@ -7829,9 +7830,10 @@ void font_render_cache_clear()
 		}
 }
 
-// Queues widgets and marked geometry for the view or, while a light is drawn, for that light. Only the
-// view resets the transparent queue and submits attached effects, depth groups and placements. The main menu
-// queues particles through its effects. layer_mode is an e_depth_layer_mode.
+// Queues marked geometry and the widgets attached to visible objects for the view or the current light.
+// Only the view resets the transparent queue and submits attached effects, depth groups and placements.
+// Attached effects include lens flares, sprite beams and liquids. The main menu queues particles
+// through its effects. layer_mode is an e_depth_layer_mode.
 // @retail 0x40e90
 void render_queues_build(long layer_mode)
 {
@@ -8094,7 +8096,8 @@ bool __stdcall render_mode_begin_pass(long mode)
 extern long g_render_view_stack_top;
 struct s_render_camera_viewport;
 
-// Clears alpha for split screen, leaves the current view and restores the saved view below it if there is one.
+// Removes the current view and restores the saved view below it if there is one.
+// In split screen it clears alpha before removing the view.
 // The copy starting at camera.position restores the whole s_camera_storage record.
 // The restored camera supplies the new projection matrices.
 // @retail 0x13c20
@@ -8186,6 +8189,8 @@ void render_map_begin()
 		settings->entries[i].strength_adjustment[1] = 0.5f;
 	}
 	// -1 stands for a value that no script has set.
+	// The five consecutive settings are blur_pass_count, brightness_threshold,
+	// strength, falloff and blur_scale.
 	BLOOM_OVERRIDE(byte, is_enabled) = false;
 	BLOOM_OVERRIDE(byte, reset_requested) = false;
 	real *value = &BLOOM_OVERRIDE(real, blur_pass_count);

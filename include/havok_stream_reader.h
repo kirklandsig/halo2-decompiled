@@ -20,9 +20,9 @@ public:
 class c_havok_stream_reader : public c_sized_reference_base
 {
 public:
-	/* Returns true if the reader is marked readable. A buffered reader stays readable while
-	   it has unread bytes or its source is readable. A file reader stays marked unreadable
-	   after a zero-byte read, even after a successful seek. */
+	/* Returns a status whose value field is true if the reader is marked readable.
+	   A buffered reader stays readable while it has unread bytes or its source is readable.
+	   A file reader stays marked unreadable after a zero-byte read, even after a successful seek. */
 	virtual s_havok_stream_status status() = 0;
 	/* Returns the number of bytes read into data. Zero stops a skip. */
 	virtual int read(void *data, int count) = 0;

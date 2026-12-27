@@ -8,7 +8,9 @@
 
 union vector3f;
 
-/* Check the path's validity flag. Arrival sets it, but the next path following update clears it. */
+/* Check the path's validity flag. Arrival sets it. The path following update
+   clears it if the actor is no longer following the path, even when that
+   same update records the arrival. */
 byte __fastcall actor_has_valid_route(long actor_index);
 
 /* Check the recorded arrival even if the actor has since discarded the path. */

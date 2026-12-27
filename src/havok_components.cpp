@@ -752,7 +752,8 @@ static inline void havok_from_vector3d(hkVector4 *havok, vector3f const *vector)
 	havok->set(vector->i, vector->j, vector->k);
 }
 
-// Wakes a sleeping body if it belongs to an island, a group of bodies that wake together.
+// Wakes a sleeping body in the world if its island is not fixed.
+// An island is a group of bodies that wake together.
 static inline void havok_rigid_body_activate(hkRigidBody *rigid_body)
 {
 	if (!rigid_body->body_is_simulating().m_bool && rigid_body->m_simulation_island)
@@ -1477,11 +1478,13 @@ PRIVATE __forceinline real component_acceleration_scale(real current_distance_or
 	return result;
 }
 
-/* Returns one tick's change in linear or angular velocity, limited to the magnitude of the step.
-   Also writes the absolute speed ratio, or zero for a near-zero limit. A power of the distance
-   or angle scales acceleration, with optional division by mass. When allow_change_against_step is false,
-   the current velocity is the lower bound for a step above 0.001 and the upper bound otherwise.
-   A step can still carry the velocity through zero. */
+/* Returns one tick's change in linear or angular velocity.
+   The step is the velocity change from one tick of acceleration before the stopping and speed tests.
+   A power of the distance or angle scales acceleration, with optional division by mass.
+   The returned change cannot exceed the magnitude of the step.
+   When allow_change_against_step is false, the current velocity is the lower bound for a step
+   above 0.001 and the upper bound otherwise. A step can still carry the velocity through zero.
+   Also writes the absolute speed ratio, or zero for a near-zero limit. */
 // @retail 0x1d2280
 real havok_phantom_compute_velocity_change(bool allow_change_against_step, bool scale_by_mass, real mass, real current_distance_or_angle,
 	real acceleration, real velocity, real limit, real desired_distance_or_angle, real exponent, bool force_acceleration, real *ratio)
@@ -3037,9 +3040,11 @@ const dword g_havok_component_placement_direction_table[k_placement_direction_co
 	0x3f13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a
 };
 
-/* Returns true if it finds a clear placement near target and writes the corresponding object
-   position in clear_position and a valid cluster in location. Tests downward directions only
-   with allow_downward. The shape must be clear and the offset point outside solids.
+/* Returns true if it finds a clear placement near target and writes the object's position
+   in clear_position and its cluster in location. A cluster is a region of the level.
+   Tests downward directions only with allow_downward. The shape must be clear and the offset
+   point outside solids. If root_point is supplied, the bounded ray from it to the offset point
+   must also pass the hit test without a hit.
    Failed tests can also write the outputs. */
 // @retail 0x1d48f0
 bool s_havok_component::havok_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer, point3f const *target,
@@ -3137,7 +3142,8 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
 			continue;
 		if (reach_volume)
 		{
-			// The ray test clamps both endpoints to the search box and ignores the root component.
+			// The ray test clamps both endpoints to the search box.
+			// It ignores the root component only when root_component_index is not NONE.
 			s_havok_placement_ray reach_ray;
 			reach_ray.origin = *root_point;
 			vector3d_from_points3d(&reach_ray.origin, &offset_point, &reach_ray.displacement);

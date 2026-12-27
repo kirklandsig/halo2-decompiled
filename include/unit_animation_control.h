@@ -104,8 +104,8 @@ struct real_quaternion_transform;
 short __fastcall dialogue_sound_get_duration_ticks(
 	long definition_index, s_sound_permutation_choice const *reference, short priority);
 
-/* Moves the root of a unit into the frame of the object that its scripted animation is attached to, if
-   any. */
+/* Places the unit's root relative to the object its scripted animation follows.
+   Applies that object's first node transform if the object still exists. */
 void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix);
 
 /* Empties the two channels that play the unit's action overlays. */
@@ -115,7 +115,8 @@ void __fastcall unit_animation_stop_overlays(long unit_index);
    the transition counts instead. */
 bool __fastcall unit_animation_base_is_unfinished(long unit_index);
 
-/* Tells whether an action overlay or the base animation of the unit has the given name. */
+/* Returns true if the name matches either action overlay's set or the requested base set.
+   The base channel must have a clip, but the graph can supply a different set. */
 bool __fastcall unit_animation_is_playing_name(long unit_index, long name);
 
 /* Tells whether the unit's base animation allows gunner control. An opening clip allows control
@@ -145,9 +146,9 @@ void __stdcall unit_animation_reset(long unit_index);
    Always clears the stance delay. */
 void __fastcall unit_animation_restore_model_graph(long unit_index);
 
-/* Requests a base animation and returns true if the request succeeds. A missing clip or a wait for a
-   transition normally gives false. The flags passed to s_animation_state::animation_set can let the
-   names alone succeed.
+/* Requests a base animation and returns true if a clip starts or the request accepts names alone.
+   A missing clip or a wait for a transition normally gives false. The flags passed to
+   s_animation_state::animation_set can allow the names alone to count.
    Without a transition, the same set keeps its progress and its mirror reverses it. _string_id_current for both
    mode and set succeeds without starting a clip or changing weapons. The actual names of the current mode
    and set start the clip again. force refreshes channels and overlays and requests at least blend seconds
@@ -197,12 +198,15 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index);
 
 /* Adds both action channels, a flinch or default overlay, dual weapon poses, a fallback overlay
    driven by sound, ride acceleration, aim, look and grips to the base pose, in that order.
-   The sound fallback applies only without a periodic animation. */
+   The periodic animation supplies lip poses selected by the sound. The sound fallback
+   applies only when that animation is absent. */
 void __stdcall unit_adjust_node_orientations(
 	long unit_index, dword const *node_mask, long node_count, real_quaternion_transform *transforms);
 
-/* Pulls the unit's limbs to its vehicle and its weapon. The hold on each fades in over 0.267 seconds and out
-   over a quarter of that. A unit with two weapons does not reach for one with its other hand. */
+/* Pulls the unit's limbs toward its vehicle and weapon as each hold fades in or out.
+   Each hold fades in over 0.267 seconds and out over a quarter of that.
+   With two weapons, the reach toward the primary weapon fades out. The remaining weight
+   still pulls the limbs toward it during the fade. */
 void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes);
 
 /* Requests a spoken line and returns true if the unit accepts it for playback.

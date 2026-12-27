@@ -127,9 +127,10 @@ s_campaign_respawn campaign_respawn_begin()
 }
 
 // Returns true if the countdown must skip this player on this pass.
-// An initial spawn beside a teammate takes care of itself. A placement retry skips fallen players.
-// If the player waits for a ride and everyone still rides, restart the countdown and set *failed.
-// The other cases leave *failed unchanged.
+// First skip an initial spawn beside a teammate, which happens outside the countdown.
+// On a placement retry, also skip fallen players. Neither case changes the countdown or *failed.
+// Otherwise, if the player waits for a ride and everyone still rides, restart the countdown,
+// set *failed and skip the player. All other cases leave *failed unchanged.
 bool campaign_respawn_must_wait(s_campaign_respawn const *respawn, long player_index, bool *failed)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);

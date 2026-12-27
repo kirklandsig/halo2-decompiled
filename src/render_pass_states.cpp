@@ -241,7 +241,9 @@ void material_detail_update_scales(void)
 
 // Sets how a texture stage samples its bitmap. The flags select a border instead of repeating the bitmap
 // and the nearest pixel instead of a blend. The same filter choice applies between mipmaps, the smaller
-// copies of the bitmap. Resets anisotropy, mipmap bias, maximum mipmap level and color sign.
+// copies of the bitmap. Sets four sampling controls to zero. Maximum anisotropy limits how much
+// filtering can differ between directions. Mipmap bias shifts the choice of mipmap, and the
+// maximum level limits that choice. Color sign controls which color channels use signed values.
 // Turns off alpha kill, which discards pixels whose texture has zero alpha.
 // The flags are read through a pointer to match the original's code.
 // @retail 0x47ea0

@@ -37,6 +37,9 @@ struct s_havok_world_setting_flag
 
 /* What a new physics world is built from. The constructor fills in the library's defaults.
    minimum_time_fraction is a fraction of a simulation step. The two sleep test times are in seconds.
+   Contact welding discards contacts hidden by neighboring shapes. The convex welder compares the
+   signed distance along a contact normal with weld_plane_tolerance and the dot product of two
+   contact normals with weld_alignment_limit.
    Distances and times are floats here. havok_world_creation.cpp fills in the level's bounds as game vectors
    and havok_world_construction.cpp copies several of the floats as words, each through a view of its own. */
 struct s_havok_world_settings

@@ -42,6 +42,8 @@ inline void *c_havok_bsp_collision_filter::operator new(size_t size)
 }
 
 // This view of s_havok_world_settings uses game vectors for the padded level bounds to match the original's code.
+// The full record is in havok_world_settings.h. unknown50 holds the two contact threshold flags.
+// unknown64 holds the flag that allows separation caching. weld_plane_tolerance holds the bits of a float.
 #define s_havok_world_creation_settings_view s_havok_world_settings
 struct s_havok_world_creation_settings_view
 {
@@ -139,7 +141,8 @@ PRIVATE __forceinline bool havok_entity_has_property(hkEntity const *entity, dwo
 
 // Creates the physics world for the loaded BSP and stores it in g_physics_simulation_world.
 // The world starts with zero gravity and extends 64 world units past each face of the BSP bounds.
-// The game doubles the default solver iteration count and converts the contact distances to world units.
+// The game doubles the default solver iteration count. It supplies the contact margin and penetration
+// limit in world units and converts the library's contact slide limit and merge distance from meters.
 // @retail 0x1c2d40
 void havok_world_create()
 {

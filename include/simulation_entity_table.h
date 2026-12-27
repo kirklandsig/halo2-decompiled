@@ -62,7 +62,8 @@ public:
 		s_replication_observer_set const *observers) { return false; }
 
 	/* Estimate the bits needed for creation data and for the smallest pending update.
-	   The channel budgets for them separately. describe_creation writes a description
+	   If the type allows an initial update, the database adds its estimated size and
+	   a presence bit to the creation estimate. describe_creation writes a description
 	   of the creation priority into the supplied text buffer. */
 	virtual void estimate_creation_bits(s_simulation_entity *entry,
 		s_replication_observer_set const *observers, long *bits) {}

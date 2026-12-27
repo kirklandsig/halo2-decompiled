@@ -242,10 +242,9 @@ s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap 
 	return result;
 }
 
-// Looks up the geometry of a triangle's cluster (a region of the level) or instance.
-// Returns true if it acquires the geometry block.
-// The cluster lookup can still write a null address to out. Returns false if the block is unavailable
-// or the triangle belongs to an object.
+// Returns true if it acquires the geometry block for the triangle's cluster or instance.
+// A cluster is a region of the level. The cluster lookup can still write a null address to out.
+// Returns false if the block is unavailable or the triangle belongs to an object.
 // @retail 0xd1d70
 bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s_draw_geometry **out)
 {
@@ -1348,9 +1347,11 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 				(s_render_model_tag_view *)g_tag_instances[triangle->render_model_index & k_tag_index_mask].bytes;
 			s_draw_geometry *geometry = TABLE_ENTRY(s_model_section_record, definition->sections, section_index)->geometry;
 			word const *corners = geometry->indices + triangle->first_index;
-			// Only light transfer changes the return code. Without transfer data it stays
-			// _light_sample_without_surface, and when the data cannot be sampled it is _light_sample_not_loaded.
-			// Mesh colors can fill the sample in both cases. The repeated assignments match the original's code.
+			// Only light transfer changes the return code. If sampling it fails, the result is
+			// _light_sample_not_loaded. Mesh colors can still fill the sample.
+			// A model without transfer data would leave the result at _light_sample_without_surface
+			// even with mesh colors. Both triangle searches exclude such models in object_get_lightmap_models.
+			// The repeated assignments match the original's code.
 			bool transfer_valid = false;
 			color3f transfer_color;
 			vector3f transfer_direction;

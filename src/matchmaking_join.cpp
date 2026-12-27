@@ -147,8 +147,9 @@ bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state
 
 // Returns true when the party host switches to waiting for the match to start or resumes searching.
 // The host waits for every party player to appear in the match roster. The others follow the leader.
-// If the match disappears or the transfer times out, the host marks it as seen if it is still among
-// the measured results and resumes searching.
+// If the match disappears or the transfer times out, the host resumes searching.
+// If the active search still has a result for this match with a measured round trip time,
+// the host marks it as seen so the search skips it.
 // @retail 0x712d0
 bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 {

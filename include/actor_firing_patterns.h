@@ -21,6 +21,8 @@ union vector3f;
 struct s_path_node_position;
 
 /* The firing update blends the character's patterns for its current weapon.
+   A burst can start wide of the target. The return sweep moves the aim back toward the target
+   over the course of the burst.
    Times are in seconds, angles in radians and lengths in world units. */
 struct s_combat_blend_values
 {

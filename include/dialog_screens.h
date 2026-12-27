@@ -165,12 +165,14 @@ struct s_dialog_definition
 	byte unknown1e[2];
 };
 
-/* Returns true to start the closing animation unless it has already started.
+/* Returns true to request that the dialog close. The screen starts the closing
+   animation only if it has not already started.
    The dialog calls this with the screen and its dialog ID on every update,
    even during the closing animation. */
 typedef bool (__stdcall *dialog_update_callback)(c_ui_screen *screen, long dialog_id);
 
-/* called when the player chooses, with the player's controller; true closes the dialog */
+/* Returns true to close the dialog or false to leave it open.
+   The dialog passes the controller index of the player who makes the choice. */
 typedef bool (__stdcall *dialog_choice_callback)(long controller_index);
 
 /* Both screens keep their own copies of the localized text and call an optional update callback. */

@@ -1169,7 +1169,8 @@ struct s_biped_damage_event_view
 	byte unknown14[0x7c - 0x14];
 	short material_index;
 	byte unknown7e[0x84 - 0x7e];
-	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
+	t_whole_byte attack_category; /* A kind of damage and two flags. Here true means _damage_fatal_fall
+	                                (1 in damage.h), for both fatal falls and kill volumes. See damage.cpp. */
 	byte unknown85[0x88 - 0x85];
 };
 #undef s_biped_damage_event_view
@@ -1416,9 +1417,11 @@ real biped_get_speed_scale(long biped_object_index);
 void __stdcall biped_measure_melee_target(long biped_object_index, long target_index, vector3f *aim_direction, point3f *measurement);
 void biped_get_animation_motion(long biped_object_index, point3f *position, vector3f *velocity);
 
-/* Moves a point from a biped's origin to its eye: up by the camera height for the crouch, then to the place
-   that biped_camera_apply_pitch_offset gives for its head, or to 0.05 units in front of what is in the
-   way. */
+/* Moves a point from the biped's origin to its eye and keeps the eye clear of obstructions.
+   Raise the point by the camera height for the current crouch. biped_camera_apply_pitch_offset
+   gives the desired head position. Trace backward up to 0.25 units to find a starting point
+   for the forward trace. If the backward trace hits something, stop 90 percent of the way to it.
+   Trace forward from there toward the head. Keep the eye at least 0.05 units short of a hit. */
 PRIVATE __forceinline void biped_eye_raise(long biped_object_index, s_biped *self, s_biped_definition *self_definition, real crouch,
 	point3f *eye)
 {
@@ -2980,12 +2983,15 @@ PRIVATE inline void biped_rotate(vector3f *direction, vector3f const *axis, real
 	direction->k = direction->k * cosine + cross.k * sine;
 }
 
-/* Updates the biped's facing and returns true in every mode except fallen physics, even without a turn.
-   A fallen biped does not turn. Other bipeds turn toward their facing goal or, in a lunge, the target.
-   This also steers flight. Moving bipeds use their moving turn speed. Bipeds at rest do too if the
-   definition says so (k_biped_use_moving_turn_speed). Others at rest request a turn in place through
+/* Updates facing or aim and returns true in every mode except fallen physics, even without a turn.
+   A fallen biped does not turn. A flyer steers after it recovers. Vertical animation and the
+   stance _unit_mode_ignores_facing skip the ordinary turn toward the facing goal.
+   Moving bipeds use their moving turn speed. Bipeds at rest do too if the definition says so
+   (k_biped_use_moving_turn_speed). Others at rest can request a turn in place through
    animation_request[1] when the goal passes the stationary threshold.
-   A lunge adjusts yaw toward a reachable target. A fast lunge also adjusts pitch.
+   A lunge turns the aim toward a target within reach of both the initial and current aim.
+   It copies the new aim to the facing goal and the look direction and goal. It leaves the
+   body's forward axis alone. All lunges adjust yaw. Fast lunges also adjust pitch.
    Each adjustment is limited to 1.5 turns per second. */
 // @retail 0xe01d0
 bool __stdcall biped_update_facing(long biped_object_index, long *animation_request)
@@ -4054,9 +4060,10 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *ani
 	return result;
 }
 
-/* Starts the recovery from a landing. The impact speed makes it soft or hard and sets its length. Below the
-   soft threshold there is none. A forced vehicle exit requests the maximum hard landing even below the
-   thresholds. The counter holds up to 127 ticks. */
+/* Starts landing recovery and uses the impact speed to choose its kind and duration.
+   Below the soft threshold there is no new recovery unless an ejection sets the hard landing bit.
+   unit_action_finish_forced_dismount sets that bit to request the maximum hard landing even
+   below the thresholds. The counter holds up to 127 ticks. */
 // @retail 0xe4330
 void biped_begin_landing_recovery(long biped_object_index, real impact_speed)
 {
@@ -4375,7 +4382,8 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
 
 /* Plays the pivot effect when a biped switches from a step or airborne animation to idle or a turn
    and the timer passes 0.1 seconds. The last step or airborne tick counts as the first tick.
-   The strength of the last footstep scales the sounds (footstep_scale, 127 is full).
+   The last strength saved by biped_on_footstep_event scales the sounds (footstep_scale, 127 is full).
+   Even an animation event that plays no footstep can change this value.
    A turn at frame zero or without a valid animation can also trigger the effect at full sound scale. */
 // @retail 0xe4c50
 void biped_play_pivot_effect(long biped_object_index)
@@ -4422,7 +4430,7 @@ void biped_play_pivot_effect(long biped_object_index)
 			return;
 		}
 	}
-	// Only timed pivots take the scale of their sounds from the last footstep.
+	// Only timed pivots use the sound scale saved by biped_on_footstep_event.
 	{
 		real scale = 1.0f;
 
@@ -4677,7 +4685,8 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 			}
 		}
 
-		// Spread the height correction from a forced crouch over several ticks.
+		// Set the full height offset once when a lunge forces a crouch.
+		// After the forced crouch ends, the earlier step count update reduces the offset toward zero.
 		if (!(field_bit_test(biped->biped_flags, _biped_lunge_height_started_bit)) && lunge_crouched &&
 			!(bit_vector_test(&biped->unit_flags, _unit_crouching_bit)))
 		{

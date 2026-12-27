@@ -24,8 +24,9 @@ extern real g_sound_driver_reverb_gain;	/* linear, for all reverbs */
 extern const s_sound_driver_reverb g_sound_driver_default_reverb;	/* silent, for a listener without an environment */
 
 /* Replace the driver's effect sends and apply the current mix and room settings.
-   A send routes a copy of the sound to a mix bin at a chosen level. The driver has left, right
-   and reverb sends. It disposes of the previous sends first. Passing the current effects resets them. */
+   A mix bin collects sound for a speaker or for further processing. A send routes a copy of the
+   sound to a mix bin at a chosen level. The driver has left, right and reverb sends. It disposes
+   of the previous sends first. Passing the current effects resets them. */
 void __fastcall sound_driver_set_effects(c_sound_driver_effects *effects);
 
 /* Create a stream of the given channel type and return true if the device creates it.

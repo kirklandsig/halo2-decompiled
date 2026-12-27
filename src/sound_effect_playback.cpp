@@ -65,7 +65,8 @@ struct s_sound_companion_event_entry
 	dword flags;
 };
 
-/* The companion groups of a platform playback. Only the first one is used. */
+/* The companion groups come from the templates in s_sound_platform_playback_settings
+   in sound_playback_lookup.h. Only the first template supplies companion sounds and loops. */
 struct s_sound_companion_event_block
 {
 	byte unknown00[0x2c];

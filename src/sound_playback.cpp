@@ -791,7 +791,9 @@ short sound_voice_buffer_allocate(void)
 	return result;
 }
 
-/* Returns true if the stream is stopped. Its state occupies the low three bits of its second byte.
+/* Returns true if the channel's stream is stopped. This tests
+   SOUND_DRIVER_GLOBALS->channels[channel_index].state == _sound_stream_stopped.
+   The state occupies the low three bits of the second byte.
    Written this way to match the original's code. */
 #define SOUND_CHANNEL_IS_STOPPED(channel_index) (!(*(byte *)((byte *)g_sound_driver_globals + \
 	(channel_index) * (long)sizeof(s_sound_stream) + (offsetof(s_sound_driver_globals, channels) + \
@@ -1173,7 +1175,8 @@ bool sound_playback_update_source(long sound_index, s_sound_source_callbacks con
 
 // Refreshes the sound's location and returns true if playback may continue.
 // Calls the source's update function, if present, after the sound's start time or during a pause.
-// Returns false only if the source is gone and the sound must stop.
+// Returns false only if the update fails and the sound must stop. A loop can fail the update
+// while its controller holds back playback.
 static __forceinline bool sound_playback_refresh_source(long sound_index, s_sound_playback *sound, s_sound_playback_flags *flags)
 {
 	bool result = true;
@@ -1387,8 +1390,11 @@ real sound_get_position_gain(s_sound_location_overrides const *location, vector3
 	return result;
 }
 
-// The controller of a group of sounds that start together. It counts the sounds that have yet to start. This is the
-// record of c_synchronized_sound_group in looping_sounds.h.
+// A controller holds a group's streams until the sounds can start together.
+// synch_count counts the sounds still waiting to queue their first chunk. A sound that stops
+// before then also leaves the count. At zero, looping_sound_controllers_synchronize can start
+// the streams together and set synch_playback. The shared fallback has no owner and skips this wait.
+// This is the record of c_synchronized_sound_group in looping_sounds.h.
 struct s_sound_controller_view
 {
 	short salt;
@@ -1666,7 +1672,9 @@ long sound_playback_get_fade_gain(long sound_index)
 	return result;
 }
 
-// Detaches any effect from a playing one-shot sound and fades it out over 300 ms from its present gain.
+// Detaches any effect from a playing one-shot sound and fades the sound out from its present gain.
+// The fade uses a 300 ms offset. On first use, sound_playback_get_fade_gain adds the current
+// time plus one millisecond to both endpoints, so they are 301 ms apart.
 // @retail 0x126360
 void sound_playback_fade_out(long sound_index)
 {
@@ -2069,7 +2077,8 @@ struct s_sound_location_byte_flags
 /* Tests a flag by its bit number. Written this way to match the original's code. */
 #define SOUND_FLAG(flags, bit) ((bool)(((dword)(flags) >> (bit)) & 1))
 
-/* The listener test reads an unsigned four-bit mode. s_sound_source_location uses signed char. */
+/* The listener test reads source->spatialization as an unsigned four-bit value through this view.
+   The same field in s_sound_source_location uses signed char. */
 struct s_sound_location_type_view
 {
 	byte unknown00[3];
@@ -2811,6 +2820,7 @@ void sound_playbacks_update(void)
 		if (definition->flags & _sound_definition_ambient_flag)
 			((s_sound_location_byte_flags *)&sound->location)->is_ambient = true;
 		{
+			// Read location->flags and, for an override, location->spatial_overrides.maximum_distance.
 			// The range lookup is written out with byte addresses to match the original's code.
 			real maximum;
 			s_sound_source_location *location = &sound->location;
@@ -3547,8 +3557,8 @@ PRIVATE inline void quaternion_transform_vector(quaternionf const *rotation, vec
 	result->k += vector_scale * vector->k;
 }
 
-/* Tells whether a point lies in the fog of its location's cluster. This is the test of location_point_is_submerged,
-   but it does not give the type of the material that the fog must have.
+/* Returns true if the point lies in its cluster's fog and the fog has a material.
+   This uses the test from location_point_is_submerged and leaves out the material type from the result.
    With k_fog_reference_plane_flag only the points below the plane are in the fog. The two places that set the result
    match the original's code. */
 PRIVATE __forceinline bool location_point_in_cluster_zone(s_location const *location, point3f const *point)

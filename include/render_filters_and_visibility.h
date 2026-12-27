@@ -61,8 +61,9 @@ void __fastcall shader_state_apply_samplers(s_render_reset_state const *state, w
 /* Writes the pass states selected by the packed starting index and count in *range. */
 void __stdcall shader_state_apply_render_states(s_render_reset_state const *source, word const *range);
 
-/* Puts the pixel program of a pass together from the combiner blocks that its switches select, and notes in
-   remapping the stage at which each part starts. */
+/* Builds the pixel program for a pass from the blocks selected by its switches.
+   Each block contains stages that mix colors or alpha values. The remapping array records
+   the first stage of each part of the program. */
 void __fastcall shader_state_build_combiners(s_render_reset_state *state);
 
 /* Puts back the render states that the current shader pass changed and forgets the pass and its textures. */
@@ -112,9 +113,9 @@ void __stdcall light_samples_evaluate_at_point(
 
 /* Visibility of water and lens flares */
 
-/* Marks all visibility slots as not asked for in the new frame. A slot that nobody asks for again is
-   released by visibility_slots_read_results. The unused frame modes may draw the same frame once more
-   and read no results. */
+/* Marks all visibility slots as not requested in the new frame. When visibility_slots_read_results
+   reads a view's results, it releases that view's unrequested slots. The unused frame modes may
+   draw the same frame once more and read no results. */
 void __fastcall visibility_slots_begin_frame(void);
 
 /* Selects the view for the slots. Disabled tests or a depth layer release the slots.
@@ -140,8 +141,9 @@ void __fastcall visibility_slot_set_link(long linked_index, long slot_index);
 real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link);
 
 /* Requests a visibility test and returns true if the renderer should draw this view's water.
-   water_state holds the address of the water plane. The draw callback gets a pointer to the slot's
-   copy of that address. The result is false without a slot. It is also false when the slot's bit
+   water_state holds the address of the water plane. All water requests for a view share one slot.
+   The draw callback gets a pointer to the address saved by the first request that frame.
+   The result is false without a slot. It is also false when the slot's bit
    is set in the test set used two frames ago and its stored visible fraction is zero.
    The bit stays set until the slot is released. A pending test leaves the stored fraction unchanged. */
 bool __stdcall water_test_visibility(dword water_state);

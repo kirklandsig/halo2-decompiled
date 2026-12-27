@@ -176,8 +176,9 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 }
 
 // Finds the contact direction, point and penetration distance for two convex shapes.
-// Returns 0 on success. If the first two support points are within tolerance, their distance
-// gives the depth. The collinear and nearly flat cases give zero depth.
+// Returns 0 on success. If the first pair of support points, one from each shape, lies
+// within tolerance, the distance between them gives the depth. The simplex needs only
+// that one vertex. The collinear and nearly flat cases give zero depth.
 // Returns 1 when the hull fills. The distance can be the negative of a discarded face's distance.
 // Returns 2 if the hull exhausts its retries or the simplex fails to grow. Exhausted retries still
 // produce a contact from the hull. Failure during simplex growth can leave the output untouched.
@@ -193,7 +194,9 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 		// The support search reads this query's transform, shapes and simplex through
 		// c_havok_simplex_support_search. The pair query needs only the transform and shapes.
 		// Fall through to grow the simplex. A backward jump discards a vertex and retries
-		// an earlier stage. grown_stage records the last stage that added a vertex this attempt.
+		// an earlier stage. grown_stage records the last stage from which the search tries
+		// to grow the simplex in this attempt. The tests use it to distinguish a supplied
+		// vertex from one the search just tried to add.
 		switch (simplex->count)
 		{
 		// Search from the second shape toward the first, using positive Y for a small offset.

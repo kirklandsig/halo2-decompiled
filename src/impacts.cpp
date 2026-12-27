@@ -248,7 +248,7 @@ PRIVATE inline byte *impact_component_definition_get(long component_index)
 		impact_object_header_get(havok_component_get(component_index)->object_index)->object->definition_index);
 }
 
-// Rolling and sliding can sustain an effect across ticks.
+// Returns true for rolling and sliding. Both can sustain an effect across ticks.
 PRIVATE __forceinline bool impact_type_is_continuous(char type)
 {
 	return PIN(type, _impact_rolling, _impact_sliding) == type;
@@ -1237,13 +1237,15 @@ void impact_sounds_stop(
 	}
 }
 
-// Drops one reference to the impact. Before the last one goes, a brief impact gets a chance to play its peak.
+// Drops one reference to the impact. Before the last one goes, a run of hits
+// gets a chance to play its peak even if it lasts only one tick.
 // @retail 0x2277b0
 void impact_release(
 	long impact_index,
 	s_impact *impact)
 {
-	// The equal clamp bounds keep the original one-tick peak test.
+	// The equal clamp bounds test for one, as in the original.
+	// The counter stays at one through consecutive hits until playback resets it.
 	if (impact->reference_count == 1 &&
 		PIN(impact->impulse_ticks, k_impact_peak_delay_ticks, k_impact_peak_delay_ticks) == impact->impulse_ticks)
 	{
