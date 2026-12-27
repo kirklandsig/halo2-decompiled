@@ -21,16 +21,21 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_MUTE_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_MUTE_H
 
-enum { HOUSE_MUTE_PARTS = 3 };
+enum
+{
+	HOUSE_MUTE_PARTS = 3,
+	HOUSE_MUTE_LEAD_MS = 1500,
+	HOUSE_MUTE_TIMEOUT_MS = 15000
+};
 static bool house_mutes;	/* PORT_TEST_MUTE */
 
-/* whether this copy's headset is to play a talker, */
+/* Returns true if this copy has a headset and neither player has muted the other. */
 static bool mute_headset_plays(long talker)
 {
 	return house_own_talker != NONE && !muted_pair(house_own_talker, talker);
 }
 
-/* and whether its speakers are */
+/* The speakers play a talker if a guest can hear them and nobody here has muted them. */
 static bool mute_speakers_play(long talker)
 {
 	dword here = voice_get_local_player_mask();
@@ -57,8 +62,9 @@ static void house_mute(long part, long host_player)
 	mute_list_read(1);
 }
 
-/* when the parts begin, by the shared clock: the host says so in a file; 0 when
-   no word of it came */
+/* Share the start time for the three parts, returning 0 on timeout.
+   The 15 seconds include file setup. Unlike the voice turns, muting needs
+   no readiness files, and the caller checks the time and host player together. */
 static unsigned int house_mute_from(const char *directory, bool hosting)
 {
 	char file[1024];
@@ -66,10 +72,10 @@ static unsigned int house_mute_from(const char *directory, bool hosting)
 	path(file, directory, "mute-from");
 	if (hosting)
 	{
-		begin = port_link_test_shared_milliseconds() + 1500;
+		begin = port_link_test_shared_milliseconds() + HOUSE_MUTE_LEAD_MS;
 		check(port_link_test_write(file, &begin, sizeof(begin)) == 0, "mute: the host says when");
 	}
-	while (!begin && port_link_test_milliseconds() - waited < 15000)
+	while (!begin && port_link_test_milliseconds() - waited < HOUSE_MUTE_TIMEOUT_MS)
 	{
 		frame();
 		pace();
@@ -134,7 +140,7 @@ static void house_muting_in_the_lobby(const char *directory, bool hosting)
 	if (!house_mutes)
 		return;
 	step("voice: muting with guests in the lobby");
-	bool muter = !hosting && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
+	bool muter = original_machine == 1;
 	/* which talker is the host's player */
 	house_find_talkers();
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();

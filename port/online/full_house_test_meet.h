@@ -4,6 +4,8 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_MEET_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_MEET_H
 
+#include "network_session_description.h"
+
 /* the session has so many members with so many players, 15 s at most */
 static bool house_is(long members, long players)
 {
@@ -26,6 +28,13 @@ static bool house_is(long members, long players)
 	return s && s->member_count == members && s->player_count == players;
 }
 
+/* True once the session is closed, play has ended and the main menu has loaded. */
+static bool back_at_main_menu(void)
+{
+	return session()->state == _network_session_state_none &&
+		g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded();
+}
+
 /* this copy leaves, as the quit of the menus does; true once it is out of
    the session and at its main menu */
 static bool leave_the_house(void)
@@ -39,10 +48,10 @@ static bool leave_the_house(void)
 	for (long i = 1; i < locals; i++)
 		player_slot_sign_out(i);
 	session_lobby_begin_leave(0);
-	if (g_session_lifecycle_state.state == 3)
+	if (g_session_lifecycle_state.state == _session_manager_state_in_game)
 		g_session_lobby_state.leave_was_chosen = true;
 	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < 60000 && !(session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded()))
+	while (port_link_test_milliseconds() - start < 60000 && !back_at_main_menu())
 	{
 		frame();
 		pace();
@@ -50,7 +59,7 @@ static bool leave_the_house(void)
 	session_status("after leaving");
 	status("after leaving");
 	printf("%sout of the session and at the main menu after %u ms\n", who, port_link_test_milliseconds() - start);
-	return session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded();
+	return back_at_main_menu();
 }
 
 /* With PORT_TEST_HOUSES 2 or more there are so many sessions on the
@@ -58,25 +67,23 @@ static bool leave_the_house(void)
    its clients pick that one from their list */
 static s_session_id house_id;
 static bool house_id_known;
-enum { DESCRIPTION_ID = 0x58 };	/* s_session_description's session_id (network_session_description.h) */
 
-static long find_the_house(void)
+/* Count all listed sessions and return the first matching menu index, or NONE.
+   Without a known host identifier, the first entry is enough. */
+static long find_the_house(long *listed)
 {
+	long first = NONE;
+	*listed = 0;
 	for (long i = session_search_menu_next(NONE); i != NONE; i = session_search_menu_next(i))
 	{
-		const byte *description = session_search_menu_get_description(i);
-		if (!house_id_known || (description && memcmp(description + DESCRIPTION_ID, &house_id, sizeof(house_id)) == 0))
-			return i;
+		(*listed)++;
+		if (first != NONE)
+			continue;
+		const s_session_description *description = (const s_session_description *)session_search_menu_get_description(i);
+		if (!house_id_known || (description && memcmp(&description->session_id, &house_id, sizeof(house_id)) == 0))
+			first = i;
 	}
-	return NONE;
-}
-
-static long houses_listed(void)
-{
-	long count = 0;
-	for (long i = session_search_menu_next(NONE); i != NONE; i = session_search_menu_next(i))
-		count++;
-	return count;
+	return first;
 }
 
 /* finds the session and asks to join it with every local user: how the
@@ -93,8 +100,7 @@ static long try_to_join(unsigned int *found, unsigned int *took)
 	{
 		frame();
 		pace();
-		index = find_the_house();
-		listed = houses_listed();
+		index = find_the_house(&listed);
 	}
 	if (houses > 1)
 	{
@@ -132,16 +138,22 @@ static bool join_the_house(void)
 	return end == _session_join_result_joined;
 }
 
-/* this copy is in no session: the state a join starts from */
+/* A new join needs both the session and its manager to be idle. */
+static bool session_is_closed(void)
+{
+	return session()->state == _network_session_state_none && g_session_lifecycle_state.state == _session_manager_state_none;
+}
+
+/* Wait up to limit milliseconds and return true if another join can begin. */
 static bool on_its_own(unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < limit && !(session()->state == 0 && g_session_lifecycle_state.state == 0))
+	while (port_link_test_milliseconds() - start < limit && !session_is_closed())
 	{
 		frame();
 		pace();
 	}
-	return session()->state == 0 && g_session_lifecycle_state.state == 0;
+	return session_is_closed();
 }
 
 /* scene 4, a client: joins and leaves until the time is over */

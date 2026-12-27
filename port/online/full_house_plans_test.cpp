@@ -22,6 +22,8 @@
 #include "system_link_test_host.h"
 #include "test_checks.h"
 #include "unit_record.h"
+#include "unit_object_type.h"
+#include "units.h"
 #include "vehicle_tag_definition.h"
 #include "weapons.h"
 #include <math.h>
@@ -38,6 +40,7 @@ enum
 	PLAYERS = 16,
 	MAXIMUM_VEHICLES = 16,
 	SEAT_ENTRY_MARKERS = 4,
+	RIGHT_STICK_IN = 0x80,
 	PEOPLE = 3,
 	CARS = 4,
 	/* the numbers of the objects: a unit for each player, their weapon, the vehicles */
@@ -55,6 +58,8 @@ enum
 	THINGS = 4,
 	THING_IDENTIFIER = 1
 };
+/* Stand in for the standing eye height from full_house_test_objective.h. */
+static const real EYES = 0.62f;
 static const real SEAT_UPRIGHT = 0.5f, FIRE_AIM = 0.5f;
 static const long SEAT_LINE_RAY = 0, SHOT_RAY = 0;
 
@@ -98,12 +103,16 @@ static byte *object_data(long object)
 		object >= VEHICLES && object < VEHICLES + CARS ? car_bytes[object - VEHICLES] : NULL;
 }
 
-/* an object's place (0x64), and the ball around it (0x30: its middle and radius) */
+/* Place the object and centre its bounding sphere a little above the ground. */
 static void put_object(long object, real x, real y, real radius)
 {
-	real place[3] = {x, y, 0.0f}, ball[4] = {x, y, 0.3f, radius};
-	memcpy(object_data(object) + 0x64, place, sizeof(place));
-	memcpy(object_data(object) + 0x30, ball, sizeof(ball));
+	s_object_common_datum *data = (s_object_common_datum *)object_data(object);
+	data->position.x = x;
+	data->position.y = y;
+	data->position.z = 0.0f;
+	data->bounds_center = data->position;
+	data->bounds_center.z = 0.3f;
+	data->bounds_radius = radius;
 }
 
 static s_unit_record *unit_bytes_of(long player) { return (s_unit_record *)unit_bytes[player]; }
@@ -134,7 +143,7 @@ static void lay_things_about(void)
 
 static void make_the_world(void)
 {
-	static const real forward[3] = {1.0f, 0.0f, 0.0f}, up[3] = {0.0f, 0.0f, 1.0f};
+	static const vector3f forward = {{1.0f, 0.0f, 0.0f}}, up = {{0.0f, 0.0f, 1.0f}};
 	for (long i = 0; i < PEOPLE; i++)
 	{
 		put_object(UNITS + i, 100.0f + 3.0f * (real)i, 0.0f, 0.5f);
@@ -146,9 +155,10 @@ static void make_the_world(void)
 	for (long k = 0; k < CARS; k++)
 	{
 		put_object(VEHICLES + k, 20.0f * (real)k, 50.0f, 1.0f);
-		memcpy(car_bytes[k] + 0x70, forward, sizeof(forward));
-		memcpy(car_bytes[k] + 0x7c, up, sizeof(up));
-		*(long *)(car_bytes[k] + 0xd4) = k;
+		s_unit_record *car = (s_unit_record *)car_bytes[k];
+		car->forward = forward;
+		car->up = up;
+		car->replication_entity_index = k;
 	}
 }
 
@@ -169,7 +179,7 @@ bool voice_player_is_alive(long) { return true; }
 
 static point3f *object_get_world_position(long object, point3f *place)
 {
-	memcpy(place, object_data(object) + 0x64, sizeof(*place));
+	*place = ((const s_object_common_datum *)object_data(object))->position;
 	return place;
 }
 static void object_set_position_and_axes(long object, point3f const *, vector3f const *, vector3f const *up, void const *, bool)
@@ -210,7 +220,7 @@ static bool player_unit_position(long player, real *place)
 {
 	if (player >= PEOPLE)
 		return false;
-	memcpy(place, unit_bytes[player] + 0x64, 3 * sizeof(real));
+	memcpy(place, unit_bytes_of(player)->position.n, 3 * sizeof(real));
 	return true;
 }
 /* lists all the vehicles in the made-up world and returns their count */
@@ -223,9 +233,9 @@ static long find_vehicles(long *vehicles)
 static long vehicle_seats(const byte *) { return 1; }
 static const byte *seat_definition(const byte *, long seat)
 {
-	static byte driver[0xb0];
-	*(dword *)driver = 1 << 2;
-	return seat == 0 ? driver : NULL;
+	static s_unit_seat_definition driver;
+	driver.flag_bits = 1 << _seat_steer_bit;
+	return seat == 0 ? (const byte *)&driver : NULL;
 }
 static const s_unit_definition *unit_definition(const s_unit_record *) { return NULL; }
 static bool vehicle_barrel_firing(long) { return false; }
@@ -362,6 +372,36 @@ static void every_vehicle_is_laid_on_its_roof(bool nothing_else, const char *wha
 	board_asked = this_copy_leads = false;
 }
 
+/* Only an empty vehicle on its wheels is available for driving or a roof trial. */
+static void check_free_vehicle(void)
+{
+	const byte *car = object_data(VEHICLES);
+	check(board_vehicle_is_free(VEHICLES, car), "an empty vehicle on its wheels is free");
+	rides_in[0] = VEHICLES;
+	unit_bytes_of(0)->parent_seat_index = 0;
+	check(!board_vehicle_is_free(VEHICLES, car), "a vehicle with a driver is taken");
+	rides_in[0] = NONE;
+	on_roof[0] = true;
+	check(!board_vehicle_is_free(VEHICLES, car), "an empty vehicle on its roof is unavailable");
+	on_roof[0] = false;
+}
+
+/* A vehicle keeps its slot even when another slot was used less recently. */
+static void check_drive_slots(void)
+{
+	long filled[MAXIMUM_VEHICLES] = {0};
+	unsigned int filled_at[MAXIMUM_VEHICLES] = {0};
+	check(drive_vehicle_slot(VEHICLES, filled, filled_at) == 0, "the first driver uses the first empty slot");
+	for (long i = 0; i < MAXIMUM_VEHICLES; i++)
+	{
+		filled[i] = VEHICLES + i;
+		filled_at[i] = 10;
+	}
+	filled_at[1] = filled_at[3] = 5;
+	check(drive_vehicle_slot(VEHICLES + 2, filled, filled_at) == 2, "a known vehicle keeps its slot");
+	check(drive_vehicle_slot(VEHICLES + MAXIMUM_VEHICLES, filled, filled_at) == 1, "a new vehicle takes the first of the oldest slots");
+}
+
 /* --drive: whether a driver whose vehicle does not move backs off within some seconds */
 static bool backs_off(void)
 {
@@ -422,6 +462,7 @@ static void every_copy_hears_of_a_meeting(void)
 	hits_anew();
 	this_copy_leads = true;
 	check(meetings_of_a_play() > 0, "and of those that a client plans, once it leads in the host's place");
+	check(hits_count == 1 && !hits_seen[0].plan.runs, "the first pair in a new play starts with a standing target");
 }
 
 /* --finds: who has been put at what in a minute. Things lie apart from each other
@@ -497,6 +538,8 @@ int __cdecl main(void)
 	world_time.game_time = 1000;
 	make_the_world();
 	lay_things_about();
+	check_free_vehicle();
+	check_drive_slots();
 	every_vehicle_is_laid_on_its_roof(true, "with nothing but vehicles on their roofs, every vehicle has its turn");
 	every_vehicle_is_laid_on_its_roof(false, "and with drivers in between");
 	a_driver_backs_off();

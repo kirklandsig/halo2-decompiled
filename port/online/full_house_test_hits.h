@@ -54,6 +54,7 @@ short player_control_requested_magnification_index(long user_index);	/* the zoom
 
 enum
 {
+	HITS_START_TICKS = 5 * 30,	/* wait five seconds of game time before pairing players */
 	HITS_STOP = 800,	/* who is fired at stands still for so long before the other is put there, */
 	HITS_AIM = 3000,	/* and the first shot is due so long after the plan, to give the moved player time to turn */
 	HITS_FIRE = 2500,
@@ -142,7 +143,7 @@ static bool hits_reaches(long shooter, const real *at, long victim, const real *
 	s_ray_hit what;
 	eyes.x = at[0];
 	eyes.y = at[1];
-	eyes.z = at[2] + 0.62f;
+	eyes.z = at[2] + EYES;
 	along.i = there[0] - eyes.x;
 	along.j = there[1] - eyes.y;
 	along.k = there[2] + FIRE_AIM - eyes.z;
@@ -239,9 +240,9 @@ static s_hits_seen *hits_now(s_hits_seen *after = NULL)
 /* where each looks from its own eyes: at the other's chest unless the attack calls for another aim */
 static vector3f hits_direction(const real *at, const real *there, bool attacks)
 {
-	vector3f along = {there[0] - at[0], there[1] - at[1], there[2] + FIRE_AIM - at[2] - 0.62f};
+	vector3f along = {{there[0] - at[0], there[1] - at[1], there[2] + FIRE_AIM - at[2] - EYES}};
 	if (attacks && hits_way == HITS_GRENADE)
-		along.k = 2.0f * (there[2] - at[2] - 0.62f);	/* a grenade flies on and rolls: at the ground half way */
+		along.k = 2.0f * (there[2] - at[2] - EYES);	/* a grenade flies on and rolls: at the ground half way */
 	real aside = attacks ? hits_manner().aside : 0.0f;
 	if (aside)
 	{
@@ -332,7 +333,7 @@ static void hits_pad(long local, s_pad_state *pad)
 	int since = (int)(port_link_test_shared_milliseconds() - seen->from);
 	bool zoomed = player_control_requested_magnification_index(local) != NONE;
 	if (attacks && hits_way == HITS_SCOPE && !zoomed && since > -HITS_ZOOM && (since + HITS_ZOOM) % 500 < 100)
-		pad->buttons |= 0x80;		/* the right stick pressed */
+		pad->buttons |= RIGHT_STICK_IN;		/* the right stick pressed */
 	if (attacks && since >= 0 && !seen->rounds)
 		seen->by_scope = zoomed;
 	if (attacks && since >= 0 && since < HITS_FIRE && !seen->dead)
@@ -391,7 +392,8 @@ static void hits_host_frame(void)
 	}
 	if (hits_wanted())
 		finds_host_frame(hits_wanted(), hits_busy());
-	if (now - last < HITS_AIM + HITS_FIRE + HITS_AFTER + HITS_REST || players < 2 || !g_game_time_globals || g_game_time_globals->game_time < 150)
+	if (now - last < HITS_AIM + HITS_FIRE + HITS_AFTER + HITS_REST || players < 2 ||
+		!g_game_time_globals || g_game_time_globals->game_time < HITS_START_TICKS)
 		return;
 	const s_network_session_player *who_plays = (const s_network_session_player *)voice_get_players();
 	s_hits_plan plan;
@@ -408,7 +410,8 @@ static void hits_host_frame(void)
 		busy |= 1 << shooter | 1 << victim;
 		plan.pairs[plan.count].shooter = shooter;
 		plan.pairs[plan.count].victim = victim;
-		plan.pairs[plan.count++].runs = !hits_manner().aside && (hits_plan.number + plan.count) % 2;
+		plan.pairs[plan.count].runs = !hits_manner().aside && (hits_plan.number + plan.count) % 2;
+		plan.count++;
 	}
 	turn += plan.count + 1;
 	if (!plan.count)

@@ -46,7 +46,7 @@ and any native game-side objects. With --native, native-defined.txt lists
 just the native definitions. Exit status 0 means every step and check passes.
 
 With --windows, build_test_windows.py uses clang to build the offline,
-native and Windows-specific tests under <tag>/windows/. Add --wine to run them.
+native, Windows-specific and network card tests under <tag>/windows/. Add --wine to run them.
 
     python3 port/online/build_test.py --windows           # build and link
     python3 port/online/build_test.py --windows --wine    # and run the tests under Wine
@@ -76,12 +76,13 @@ NATIVE_GAME_SIDE = ("online_native.cpp", "online_machines.cpp", "online_sockets.
                     "online_accounts.cpp", "voice_engine.cpp")
 NATIVE_SOURCES = ("online_offline.cpp",) + NATIVE_GAME_SIDE + ("online_offline_test.cpp", "online_native_test.cpp")
 # Both platforms compile the POSIX and Windows files. The other platform's files produce empty objects.
-# The tests use a stand-in for the sound device's voice source. Only the native test needs the last file.
-HOST_SOURCES = ("online_host.c", "online_host_cards.c", "online_host_lag.c", "online_host_trace.c",
-                "online_host_posix.c", "online_host_windows.c",
-                "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c",
-                "voice_speakers_test_stand_in.c", "online_native_test_host.c")
-PORT_HOST_SOURCES = HOST_SOURCES[:-1]
+# The tests use a stand-in for the sound device's voice source.
+PORT_HOST_SOURCES = ("online_host.c", "online_host_cards.c", "online_host_lag.c", "online_host_trace.c",
+                     "online_host_posix.c", "online_host_windows.c",
+                     "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c",
+                     "voice_speakers_test_stand_in.c")
+NATIVE_TEST_HOST = "online_native_test_host.c"
+HOST_SOURCES = PORT_HOST_SOURCES + (NATIVE_TEST_HOST,)
 # the sound headset's test runs with this library in front of the host's
 SERVER_SOURCE = "online_native_test_server.c"
 SERVER_LIBRARY = "libpulse.so.0"
@@ -105,6 +106,7 @@ OVERFLOW_SETTING = "PORT_TEST_SERVER_OVERFLOW"
 OVERFLOW_KINDS = (("recording", "the microphone's thread"), ("playing", "the earpiece's thread"))
 # the two sound files such a run leaves (it ends before it deletes them)
 OVERFLOW_FILES = ("voice-overflow-spoken.wav", "voice-overflow-played.raw")
+MAX_FAULT_DISTANCE_BYTES = 64 * 1024
 OVERFLOW_LINE_RE = re.compile(
     r"^port runtime: stack overflow on thread \d+ \(not the main thread\): at 0x[0-9a-f]{8}, "
     r"address 0x[0-9a-f]{8}, stack pointer 0x[0-9a-f]{8}; the thread's stack 0x[0-9a-f]{8} to 0x[0-9a-f]{8} "
@@ -283,7 +285,7 @@ def link_and_run(build, built, env):
     programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
     if build.args.native:
         programs.append(("online_native_test", ["-Wl,--wrap=" + TEST_CLOCK] + port +
-                         [built["online_native_test_host.c"], built["online_native_test.cpp"]]))
+                         [built[NATIVE_TEST_HOST], built["online_native_test.cpp"]]))
     for name, objects in programs:
         exe = os.path.join(build.out, name)
         if not (build.step("link " + name, link + objects + ["-o", exe]) and
@@ -338,7 +340,7 @@ def overflow_runs(build, env):
             if os.path.exists(os.path.join(build.out, left)):
                 os.remove(os.path.join(build.out, left))
         lines = OVERFLOW_LINE_RE.findall(p.stderr)
-        good = p.returncode == -signal.SIGSEGV and len(lines) == 1 and int(lines[0][1]) < 0x10000
+        good = p.returncode == -signal.SIGSEGV and len(lines) == 1 and int(lines[0][1]) < MAX_FAULT_DISTANCE_BYTES
         print("a stack overflow on %s: %s (exit %d, %d report line%s%s)" % (
             whose, "reported, then the process ends by the fault" if good else "FAIL", p.returncode,
             len(lines), "" if len(lines) == 1 else "s",
@@ -423,10 +425,10 @@ def options():
                     help="build the native families too (PORT_ONLINE_NATIVE) and run "
                          "online_native_test.cpp as well")
     ap.add_argument("--windows", action="store_true",
-                    help="build the native families and the three tests as Windows programs (clang, "
+                    help="build the native families and the Windows tests (clang, "
                          "the probe's msvc target) and link them with lld-link")
     ap.add_argument("--wine", action="store_true",
-                    help="with --windows: run the three tests under Wine")
+                    help="with --windows: run the Windows tests under Wine")
     ap.add_argument("--windows-library", default="msvcrt", metavar="NAME",
                     help="with --windows: the Windows C library DLL, msvcrt or ucrtbase "
                          "(default: msvcrt)")

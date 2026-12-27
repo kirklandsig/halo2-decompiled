@@ -25,6 +25,7 @@
 
 enum
 {
+	DRIVE_START_TICK = 5 * 30,	/* wait five seconds of game time before placing drivers */
 	DRIVE_TRICKS = 4000,	/* one that flies does a trick so often, */
 	DRIVE_TRICK = 500,	/* and A is held for so long */
 	DRIVE_PUTS = 700,	/* the host puts somebody beside a vehicle so often, */
@@ -61,17 +62,6 @@ static bool drive_flies(long vehicle)
 	const s_unit_record *object = unit_data(vehicle);
 	const s_unit_definition *definition = object ? unit_definition(object) : NULL;
 	return definition && static_cast<const s_vehicle_tag_definition *>(definition)->hint_type == _vehicle_hint_tricks;
-}
-
-/* whether a player on foot may drive a vehicle: it stands on its wheels, has a
-   seat for a driver, and nobody sits in it */
-static bool drive_is_free(long vehicle)
-{
-	const byte *object = object_data(vehicle);
-	bool free = object && !vehicle_is_overturned(vehicle) && board_seat_of(object, true) != NONE;
-	for (long seat = 0; free && seat < vehicle_seats(object); seat++)
-		free = board_rider(vehicle, seat) == NONE;
-	return free;
 }
 
 /* Returns a living opponent outside the driver's vehicle, or NONE if
@@ -228,10 +218,24 @@ static void drive_pad(long local, s_pad_state *pad)
 	real marker;
 	if (vehicle_is_overturned(best))
 		board_turns_over(player, asks, pad);
-	else if (drive_is_free(best))
-		board_takes_seat(local, player, unit, best, seat_definition(object, board_seat_of(object, true)), asks, pad, &marker);
+	else if (board_vehicle_is_free(best, object))
+		board_takes_seat(local, player, unit, best, board_seat_definition(object, board_seat_of(object, true)), asks, pad, &marker);
 	else
 		drive_local[local].asked = 0;
+}
+
+/* Reuse the vehicle's slot if present, otherwise take the first of the oldest slots. */
+static long drive_vehicle_slot(long vehicle, const long *filled, const unsigned int *filled_at)
+{
+	long oldest = 0;
+	for (long i = 0; i < MAXIMUM_VEHICLES; i++)
+	{
+		if (filled[i] == vehicle)
+			return i;
+		if (filled_at[i] < filled_at[oldest])
+			oldest = i;
+	}
+	return oldest;
 }
 
 /* the host: the next player on foot, beside the next vehicle that nobody drives,
@@ -242,7 +246,7 @@ static void drive_host_frame(void)
 	static unsigned int last, put_at[PLAYERS], filled_at[MAXIMUM_VEHICLES];
 	static long turn, filled[MAXIMUM_VEHICLES];
 	unsigned int now = port_link_test_milliseconds();
-	if (now - last < DRIVE_PUTS || !g_game_time_globals || g_game_time_globals->game_time < 150)
+	if (now - last < DRIVE_PUTS || !g_game_time_globals || g_game_time_globals->game_time < DRIVE_START_TICK)
 		return;
 	last = now;
 	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles);
@@ -254,15 +258,14 @@ static void drive_host_frame(void)
 			continue;
 		for (long k = 0; k < 2 * count; k++)
 		{
-			long vehicle = vehicles[(turn + k) % count], slot = 0;
+			long vehicle = vehicles[(turn + k) % count];
 			if (drive_flies(vehicle) != (k < count))
 				continue;
 			real place[3], along[2];
-			/* its place in the list of those somebody was put at, or the oldest one's */
-			for (long m = 0; m < MAXIMUM_VEHICLES; m++)
-				slot = filled[m] == vehicle ? m : filled_at[m] < filled_at[slot] && filled[slot] != vehicle ? m : slot;
-			if (!drive_is_free(vehicle) || (filled[slot] == vehicle && now - filled_at[slot] < DRIVE_SAME) || board_speed(vehicle, along) > 0.5f ||
-				!board_place(vehicle, board_seat_of(object_data(vehicle), true), place) || !objective_put(player, place))
+			long slot = drive_vehicle_slot(vehicle, filled, filled_at);
+			const byte *object = object_data(vehicle);
+			if (!board_vehicle_is_free(vehicle, object) || (filled[slot] == vehicle && now - filled_at[slot] < DRIVE_SAME) ||
+				board_speed(vehicle, along) > 0.5f || !board_place(vehicle, board_seat_of(object, true), place) || !objective_put(player, place))
 				continue;
 			filled[slot] = vehicle;
 			filled_at[slot] = now;

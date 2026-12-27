@@ -1,4 +1,4 @@
-"""Build the offline, native networking and Windows host tests for build_test.py --windows.
+"""Build the offline, native networking, Windows host and network card tests for build_test.py --windows.
 Start at windows(). It calls the methods of WindowsBuild to compile the files,
 check names, build import libraries, link the tests and optionally run them.
 
@@ -24,7 +24,8 @@ import re
 import subprocess
 
 from build_test import (
-    CARDS_TEST, CARDS_WRAPS, HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES, SERVER_SOURCE, TEST_CLOCK,
+    CARDS_TEST, CARDS_WRAPS, HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES,
+    NATIVE_TEST_HOST, PORT_HOST_SOURCES, SERVER_SOURCE, TEST_CLOCK,
     cards_runs, name_rule, without_settings)
 
 # A separate test for Windows socket, network adapter and headset behaviour that Wine misses.
@@ -96,8 +97,9 @@ class WindowsBuild:
             p, how = self.build.quiet(
                 cc + ["-I" + self.probe.WINDOWS_HOST_HEADERS] + rest), "over " + self.probe.WINDOWS_HOST_HEADERS
         print("compile %s (Windows host, %s): exit %d" % (src, how, p.returncode))
-        if (p.stdout + p.stderr).strip():
-            print((p.stdout + p.stderr).strip()[-4000:])
+        text = (p.stdout + p.stderr).strip()
+        if text:
+            print(text[-4000:])
         self.built[src] = obj
         return p.returncode == 0
 
@@ -234,12 +236,10 @@ class WindowsBuild:
         # the test's sound library: its own copy of the host layer, no entry point
         exports = ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_WAVE_EXPORTS.items())]
         good = self.link(WINDOWS_WAVE_LIBRARY, [built[SERVER_SOURCE]] + self.host_layer, ["/DLL", "/NOENTRY"] + exports)
-        # The last host object is online_native_test_host.c. Only the native test needs it, with its clock in front of the
-        # port's.
-        port = self.host_side[:-1] + self.host_layer + self.game_side
+        port = [built[src] for src in PORT_HOST_SOURCES] + self.host_layer + self.game_side
         linked = []
         for name, objects, wraps in (("online_offline_test.exe", [built["online_offline_test.cpp"]], []),
-                                     ("online_native_test.exe", [self.host_side[-1], built["online_native_test.cpp"]],
+                                     ("online_native_test.exe", [built[NATIVE_TEST_HOST], built["online_native_test.cpp"]],
                                       ["/WRAP:" + TEST_CLOCK]),
                                      ("online_windows_test.exe", [built[WINDOWS_TEST_SOURCE]], []),
                                      (CARDS_TEST + ".exe", [built[CARDS_TEST + ".c"]], ["/WRAP:" + w for w in CARDS_WRAPS])):

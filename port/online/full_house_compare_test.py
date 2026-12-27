@@ -24,7 +24,9 @@ import full_house_compare as compare               # noqa: E402
 
 END = 110000                                       # when every copy stopped looking, in milliseconds
 COPIES = ("host", "client", "client2")
-CARRIER, OTHER_SCORE = 24, 1                       # the numbers for who carries the first thing, and the second player's score
+CARRIER = compare.NOTE_CARRIER                     # who carries the first thing
+OTHER_SCORE = compare.NOTE_PLAYER_SCORE + 1
+VEHICLE_SLOT = 7
 
 
 def game():
@@ -127,14 +129,16 @@ def world(vehicle=lambda clock, place: place, wheel=lambda clock, turn: turn, ve
     rows = []
     for clock in range(1000, END, 500):
         if vehicles(clock):
-            rows.append("%d 7 1 %.3f %.3f %.3f 1" % ((clock,) + tuple(vehicle(clock, (4.0 if clock < 50000 else 6.0, 2.0, 1.0)))))
-        rows.append("%d 8 7 %.3f %.3f 0 1" % (clock, 1.0, wheel(clock, clock % 3000 / 3000)))
+            place = vehicle(clock, (4.0 if clock < 50000 else 6.0, 2.0, 1.0))
+            rows.append("%d %d %d %.3f %.3f %.3f 1" % (clock, VEHICLE_SLOT, compare.OBJECT_VEHICLE, *place))
+        rows.append("%d 8 %d %.3f %.3f 0 1" % (clock, compare.OBJECT_MACHINE, 1.0, wheel(clock, clock % 3000 / 3000)))
         for i in range(40):
-            rows.append("%d %d 2 %.3f 5.000 %.3f 1" % (clock, 100 + i, i, 0.0 - (i < fallen and clock > 25000) * (clock - 25000) / 100))
+            height = -(clock - 25000) / 100 if i < fallen and clock > 25000 else 0.0
+            rows.append("%d %d %d %.3f 5.000 %.3f 1" % (clock, 100 + i, compare.OBJECT_WEAPON, i, height))
         if grenade[0] <= clock < grenade[1]:
-            rows.append("%d 10 3 9.000 9.000 1.000 1" % clock)
+            rows.append("%d 10 %d 9.000 9.000 1.000 1" % (clock, compare.OBJECT_EQUIPMENT))
         if clock >= 60000:
-            rows.append("%d 9 11 %.3f 1.000 %.3f %d" % (clock, 1.0 + rolls(clock), 3.0 - crate(clock), not rim))
+            rows.append("%d 9 %d %.3f 1.000 %.3f %d" % (clock, compare.OBJECT_CRATE, 1.0 + rolls(clock), 3.0 - crate(clock), not rim))
     return "\n".join(rows + ["%d -1 0 0 0 0 0" % END]) + "\n"
 
 
@@ -199,14 +203,16 @@ def meetings(change=lambda name, number, row: row):
         fires, at = number % 2, 10000 * number
         for name, late in zip(COPIES, (0, 90, 90)):
             shot = at + (0 if name == ("host", "client")[fires] else 90)
-            row = [fires, 1 - fires, 0, at, shot, at + 150 + late, at + 1900 + late, 20, 12, 2.5, 1, 0, 0]
+            row = dict(shooter=fires, victim=1 - fires, runs=0, at=at, shot=shot, hurt=at + 150 + late,
+                       dead=at + 1900 + late, rounds=20, hurts=12, apart=2.5, sees=1, mouse=0, scope=0)
             row = change(name, number, row)
-            text[name] += " ".join(map(str, [number] + row)) + "\n" if row else ""
+            if row:
+                text[name] += "%d " % number + " ".join(str(row[field]) for field in compare.MEETING) + "\n"
     return text
 
 
 def nobody_hit(row):
-    return row[:5] + [0, 0, 20, 0] + row[9:]
+    return dict(row, hurt=0, dead=0, rounds=20, hurts=0)
 
 
 def without_a_hit(which):
@@ -215,7 +221,7 @@ def without_a_hit(which):
 
 def looks_on(rounds):
     """The third copy shows so many of the 20 rounds."""
-    return meetings(lambda name, number, row: row[:7] + [rounds] + row[8:] if name == "client2" else row)
+    return meetings(lambda name, number, row: dict(row, rounds=rounds) if name == "client2" else row)
 
 
 def aimed_beside(hits, scope=0):
@@ -223,9 +229,9 @@ def aimed_beside(hits, scope=0):
     with a gamepad: the game's help brings the gamepad's shots to the other. So many
     of the mouse's 20 rounds hit all the same. Both look through a scope, or not."""
     def change(name, number, row):
-        if row[0] == 0:
-            return row[:-1] + [scope]
-        return row[:5] + [row[5] if hits else 0, 0, 20, hits, 2.5, 1, int(name == "client"), scope]
+        if row["shooter"] == 0:
+            return dict(row, scope=scope)
+        return dict(row, hurt=row["hurt"] if hits else 0, dead=0, hurts=hits, mouse=int(name == "client"), scope=scope)
     return meetings(change)
 
 
@@ -233,7 +239,7 @@ MEETINGS = (
     ("both saw every hit and death", True, meetings()),
     ("a hit that the client never saw", False, meetings(without_a_hit("client"))),
     ("a hit that never counted on the host", False, meetings(without_a_hit("host"))),
-    ("a death the client never saw", False, meetings(lambda name, number, row: row[:6] + [0] + row[7:] if name == "client" and number == 2 else row)),
+    ("a death the client never saw", False, meetings(lambda name, number, row: dict(row, dead=0) if name == "client" and number == 2 else row)),
     ("a meeting the client heard of too late", True, meetings(lambda name, number, row: None if name == "client" and number == 4 else row)),
     ("nobody hit in any", False, meetings(lambda name, number, row: nobody_hit(row))),
     ("a copy that looks on and shows nine rounds of ten", True, looks_on(18)),
@@ -249,14 +255,19 @@ MEETINGS = (
 )
 
 
+def write_sample_header(exchange, name, own):
+    """Write the two words own_players reads, a zero sample count and the local player mask."""
+    with open(os.path.join(exchange, name + "-samples"), "wb") as f:
+        f.write((0).to_bytes(4, sys.byteorder) + own.to_bytes(4, sys.byteorder))
+
+
 def meetings_judged_right(good, text, way="start"):
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
         for member, name in enumerate(COPIES):
             with open(os.path.join(exchange, name + "-hits"), "w") as f:
                 f.write(text[name])
-            with open(os.path.join(exchange, name + "-samples"), "wb") as f:
-                f.write((0).to_bytes(4, sys.byteorder) + (1 << member).to_bytes(4, sys.byteorder))
+            write_sample_header(exchange, name, 1 << member)
         with contextlib.redirect_stdout(said):
             return compare.same_hits(exchange, COPIES, [], way=way) == good, said.getvalue()
 
@@ -267,8 +278,7 @@ def jumps_counted_right():
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
         for name, own, extra in (("host", 1, ""), ("client", 2, "50000 0 0 1.40 0 0 0 1.4 0 0\n")):
-            with open(os.path.join(exchange, name + "-samples"), "wb") as f:
-                f.write((0).to_bytes(4, sys.byteorder) + own.to_bytes(4, sys.byteorder))
+            write_sample_header(exchange, name, own)
             with open(os.path.join(exchange, name + "-jumps"), "w") as f:
                 f.write("%d 0 %d 9.00 0 0 0 9 0 0\n%s0 -1 3600 3600 0 0 0 0 0 0\n" % (20000 if own == 1 else 20100, own == 1, extra))
         with contextlib.redirect_stdout(said):
@@ -285,8 +295,7 @@ def hops_counted_right():
     slip = "".join("%d 0 3 %s 5 0 0 5 0 0\n" % (50000 + 33 * i, step) for i, step in enumerate(("0.30", "0.60", "0.30")))
     with tempfile.TemporaryDirectory() as exchange:
         for name, own, text in (("host", 1, bump % (20000, 4)), ("client", 2, bump % (20100, 3) + slip)):
-            with open(os.path.join(exchange, name + "-samples"), "wb") as f:
-                f.write((0).to_bytes(4, sys.byteorder) + own.to_bytes(4, sys.byteorder))
+            write_sample_header(exchange, name, own)
             with open(os.path.join(exchange, name + "-jumps"), "w") as f:
                 f.write(text + "0 -1 0 0 %d %d 0 0 0 0\n" % ((0, 3600) if own == 1 else (3600, 0)))
         with contextlib.redirect_stdout(said):
@@ -308,12 +317,13 @@ ROOFS = (
 
 
 def roofs_judged_right(good, client):
+    key = compare.BOARD_VEHICLE + VEHICLE_SLOT
     host = ((0, 0), (10000, 1), (12500, 0), (30000, 1), (32500, 0))
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
         for name, notes in (("host", host), ("client", client)):
             with open(os.path.join(exchange, name + "-rides"), "w") as f:
-                f.write("0 0 0 -1\n" + "".join("%d 0 107 %d\n" % note for note in notes) + "50000 0 -1 0\n")
+                f.write("0 0 0 -1\n" + "".join("%d 0 %d %d\n" % (clock, key, value) for clock, value in notes) + "50000 0 -1 0\n")
         with contextlib.redirect_stdout(said):
             return compare.same_objective(exchange, ["host", "client"], "", "", "-rides") == good, said.getvalue()
 
@@ -383,46 +393,30 @@ def words_judged_right(good, client):
         return right, said.getvalue()
 
 
+def report_case(name, good, result):
+    """Print the verdict and any failure diagnostics, returning the number of failures to add."""
+    right, said = result
+    print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
+    if not right:
+        print(said)
+    return int(not right)
+
+
 def main():
     random.seed(5)
     wrong = 0
-    for name, good, client, ground in [case + (1,) for case in PLACES] + [case + (0,) for case in PLACES_OVER_A_PIT]:
-        right, said = places_judged_right(good, client, ground)
-        wrong += not right
-        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
-        if not right:
-            print(said)
+    for cases, ground in ((PLACES, 1), (PLACES_OVER_A_PIT, 0)):
+        for name, good, client in cases:
+            wrong += report_case(name, good, places_judged_right(good, client, ground))
     for name, good, *lists in WORLDS:
-        right, said = world_judged_right(good, *lists)
-        wrong += not right
-        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
-        if not right:
-            print(said)
-    for name, good, text, *way in MEETINGS + (("a player who jumps on one screen alone", True, jumps_counted_right),
-                                             ("a vehicle that slips a tick on one screen alone", True, hops_counted_right)):
-        right, said = text() if callable(text) else meetings_judged_right(good, text, *way)
-        wrong += not right
-        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
-        if not right:
-            print(said)
-    for name, good, client in ROOFS:
-        right, said = roofs_judged_right(good, client)
-        wrong += not right
-        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
-        if not right:
-            print(said)
-    for name, good, client, judged in [case + (looks_judged_right,) for case in LOOKS] + [case + (words_judged_right,) for case in WORDS]:
-        right, said = judged(good, client)
-        wrong += not right
-        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
-        if not right:
-            print(said)
-    for name, good, change in CASES:
-        right, said = judged_right(good, change)
-        wrong += not right
-        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
-        if not right:
-            print(said)
+        wrong += report_case(name, good, world_judged_right(good, *lists))
+    for name, good, text, *way in MEETINGS:
+        wrong += report_case(name, good, meetings_judged_right(good, text, *way))
+    wrong += report_case("a player who jumps on one screen alone", True, jumps_counted_right())
+    wrong += report_case("a vehicle that slips a tick on one screen alone", True, hops_counted_right())
+    for cases, judge in ((ROOFS, roofs_judged_right), (LOOKS, looks_judged_right), (WORDS, words_judged_right), (CASES, judged_right)):
+        for name, good, client in cases:
+            wrong += report_case(name, good, judge(good, client))
     print("full house compare test: %s" % ("FAIL" if wrong else "pass"))
     return 1 if wrong else 0
 
