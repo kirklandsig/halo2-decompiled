@@ -110,13 +110,14 @@ class Copy:
         env.update(PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(self.base))
         if self.other:
             env["PORT_ONLINE_LINK_BASES"] = str(self.other)
-        command = [programs[self.on_windows]] + self.words
+        program = programs[self.on_windows]
         if self.on_windows:
-            # Insert Wine before the program and convert the exchange folder
-            # after the role argument to a Windows path.
-            command[:3] = [wine[0], command[0], command[1], whole_game.windows_path(command[2])]
+            role, exchange, *extra = self.words
+            command = [wine[0], program, role, whole_game.windows_path(exchange), *extra]
             env.update(HALO2_PORT_ROOT=whole_game.windows_path(env["HALO2_PORT_ROOT"]), WINEDEBUG="-all",
                        HALO2_PORT_WINDOWS_SECONDS=str(RUN_SECONDS))
+        else:
+            command = [program, *self.words]
         self.process = whole_game.start_copy(command, self.folder, env, wine[1] if self.on_windows else None)
 
     def end(self, deadline, tell_kind):

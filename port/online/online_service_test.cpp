@@ -179,10 +179,8 @@ static void accounts(void)
 	XONLINE_USER logon_users[XONLINE_MAX_LOGON_USERS];
 	memset(logon_users, 0xab, sizeof(logon_users));
 	online_get_logon_users(logon_users);
-	bool cleared = true;
-	for (unsigned i = 0; i < sizeof(logon_users); i++)
-		cleared = cleared && ((const BYTE *)logon_users)[i] == 0;
-	check(cleared, "signed-in users: online_get_logon_users 0x6ced0 leaves all four cleared (XOnlineGetLogonUsers: NULL)");
+	check(all_zero(logon_users, sizeof(logon_users)),
+		"signed-in users: online_get_logon_users 0x6ced0 leaves all four cleared (XOnlineGetLogonUsers: NULL)");
 	expected_call get_logon_users[] = { CALL(XOnlineGetLogonUsers, 1) };
 	check_record("signed-in users", get_logon_users, 1);
 
@@ -201,21 +199,22 @@ static void accounts(void)
 static void presence(void)
 {
 	/* a game's name, as the text parser shows it for a selected player or friend */
+	const DWORD test_title_id = 0x4d530064;
 	WCHAR name[32];
 	memset(name, 0x55, sizeof(name));
-	online_get_title_name(0x4d530064, name, 32);
+	online_get_title_name(test_title_id, name, 32);
 	check(name[0] == L'?' && name[1] == 0, "title name: online_get_title_name 0x6b590 shows \"?\" (XOnlineFriendsGetTitleName fails)");
 	expected_call title_name[] = { CALL(XOnlineFriendsGetTitleName, 1) };
 	check_record("title name", title_name, 1);
 
 	/* whether a friend's, a presence record's or a message's game is this
 	   one: never, offline */
-	check(!online_title_is_this_title(0x4d530064), "this game: online_title_is_this_title 0x8c540 says no");
+	check(!online_title_is_this_title(test_title_id), "this game: online_title_is_this_title 0x8c540 says no");
 	DWORD invite_state = XONLINE_PRESENCE_FLAG_ONLINE | XONLINE_PRESENCE_FLAG_RECEIVEDINVITE;
-	check(online_presence_get_flags(invite_state, 0x4d530064) == 0x81,
+	check(online_presence_get_flags(invite_state, test_title_id) == 0x81,
 		"presence flags: online_presence_get_flags 0x8c280 gives online and invited (0x81), not to this game (0x40)");
 	DWORD friend_state = XONLINE_FRIENDSTATE_FLAG_ONLINE | XONLINE_FRIENDSTATE_FLAG_RECEIVEDINVITE;
-	check(online_friend_state_get_flags(friend_state, 0x4d530064) == 0x81,
+	check(online_friend_state_get_flags(friend_state, test_title_id) == 0x81,
 		"friend flags: online_friend_state_get_flags 0x8cf00 gives online and invited (0x81), not to this game (0x40)");
 	expected_call same_title[] = { CALL(XOnlineTitleIdIsSameTitle, 3) };
 	check_record("this game", same_title, 1);

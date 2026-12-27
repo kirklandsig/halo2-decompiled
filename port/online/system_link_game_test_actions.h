@@ -157,12 +157,13 @@ static long find_vehicles(long *vehicles, bool armed = false)
 				continue;
 			if (armed && pass == 0 && (vehicle_seats((const byte *)object, &gunner_seats), gunner_seats == 0))
 				continue;
+			const long index = (long)(((dword)identifier << 16) | (dword)i);
 			bool silent = false;
 			for (long k = 0; armed && k < silent_count; k++)
-				silent = silent || silent_vehicles[k] == (long)(((dword)identifier << 16) | (dword)i);
+				silent = silent || silent_vehicles[k] == index;
 			if (silent)
 				continue;
-			vehicles[count++] = (long)(((dword)identifier << 16) | (dword)i);
+			vehicles[count++] = index;
 		}
 	return count;
 }

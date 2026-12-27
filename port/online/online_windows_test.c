@@ -99,10 +99,11 @@ static option_call real_option;
 static socket_call real_socket;
 static close_call real_close;
 
-/* the next calls that fail, and with what; the calls made; and with
-   strike set, every third datagram send or read across all threads gets a notice instead */
+/* The stand-ins count all datagram calls. During injection every third
+   call across all threads gets a notice before any queued failure. */
 static int fail_sends, fail_reads, fail_with;
-static int sends, reads, strike, struck;
+static int sends, reads;
+static int inject_notices, calls_during_injection;
 
 /* the stand-ins' last failure, each thread's own as the library's is */
 static long error_slot = -1;
@@ -124,44 +125,42 @@ static int __stdcall fake_error(void)
 static int notice(void)
 {
 	int turn;
-	if (!strike)
+	if (!inject_notices)
 		return 0;
-	turn = __atomic_add_fetch(&struck, 1, __ATOMIC_RELAXED);
+	turn = __atomic_add_fetch(&calls_during_injection, 1, __ATOMIC_RELAXED);
 	if (turn % 3)
 		return 0;
 	set_error(turn % 2 ? NOTICE_NOT_DELIVERED : NOTICE_PASSED_ON);
 	return 1;
 }
 
+/* Counts a send or read and returns true if the stand-in must fail it. */
+static int fail_datagram_call(int *calls, int *failures_left)
+{
+	__atomic_add_fetch(calls, 1, __ATOMIC_RELAXED);
+	set_error(0);
+	if (notice())
+		return 1;
+	if (!*failures_left)
+		return 0;
+	(*failures_left)--;
+	set_error(fail_with);
+	return 1;
+}
+
 static int __stdcall fake_send_to(test_socket s, struct test_piece *pieces, unsigned long count,
 	unsigned long *sent, unsigned long flags, const void *to, int to_length, void *overlapped, void *routine)
 {
-	__atomic_add_fetch(&sends, 1, __ATOMIC_RELAXED);
-	set_error(0);
-	if (notice())
+	if (fail_datagram_call(&sends, &fail_sends))
 		return -1;
-	if (fail_sends)
-	{
-		fail_sends--;
-		set_error(fail_with);
-		return -1;
-	}
 	return real_send_to(s, pieces, count, sent, flags, to, to_length, overlapped, routine);
 }
 
 static int __stdcall fake_receive_from(test_socket s, struct test_piece *pieces, unsigned long count,
 	unsigned long *received, unsigned long *flags, void *from, int *from_length, void *overlapped, void *routine)
 {
-	__atomic_add_fetch(&reads, 1, __ATOMIC_RELAXED);
-	set_error(0);
-	if (notice())
+	if (fail_datagram_call(&reads, &fail_reads))
 		return -1;
-	if (fail_reads)
-	{
-		fail_reads--;
-		set_error(fail_with);
-		return -1;
-	}
 	return real_receive_from(s, pieces, count, received, flags, from, from_length, overlapped, routine);
 }
 
@@ -575,14 +574,27 @@ static void test_sockets(void)
 	port_net_close(stream);
 }
 
+/* Tracks how many sockets the host opens and limits how many it can create. */
+static void install_socket_stand_ins(void)
+{
+	stand_in("socket", (void *)fake_socket, &real_socket);
+	stand_in("closesocket", (void *)fake_close, &real_close);
+}
+
+/* Restores both socket calls after the test closes its sockets. */
+static void restore_socket_calls(void)
+{
+	stand_in("socket", (void *)real_socket, NULL);
+	stand_in("closesocket", (void *)real_close, NULL);
+}
+
 /* Checks what happens when the host runs out of room to track which
    sockets block. It has room for 256 sockets. */
 static void test_many_sockets(void)
 {
 	static int many[400];
 	int count = 0, last, i;
-	stand_in("socket", (void *)fake_socket, &real_socket);
-	stand_in("closesocket", (void *)fake_close, &real_close);
+	install_socket_stand_ins();
 	sockets_left = 1000;
 	sockets_open = 0;
 	while (count < 400 && (many[count] = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM)) >= 0)
@@ -601,8 +613,7 @@ static void test_many_sockets(void)
 	for (i = 0; i < count; i++)
 		port_net_close(many[i]);
 	check(!sockets_open, "all of them closed");
-	stand_in("socket", (void *)real_socket, NULL);
-	stand_in("closesocket", (void *)real_close, NULL);
+	restore_socket_calls();
 	set_error(0);
 }
 
@@ -647,17 +658,18 @@ static void test_threads(void)
 {
 	pthread_t threads[THREADS];
 	int i, wrong = 0, started = 0;
-	strike = 1;
-	struck = 0;
+	inject_notices = 1;
+	calls_during_injection = 0;
 	while (started < THREADS && !pthread_create(&threads[started], NULL, talk, (void *)(intptr_t)started))
 		started++;
 	for (i = 0; i < started; i++)
 		pthread_join(threads[i], NULL);
-	strike = 0;
+	inject_notices = 0;
 	for (i = 0; i < THREADS; i++)
 		wrong += thread_wrong[i];
-	printf("note: %d calls among %d threads, %d given a notice, %d wrong\n", struck, started, struck / 3, wrong);
-	check(started == THREADS && struck > 1000 && !wrong,
+	printf("note: %d calls among %d threads, %d given a notice, %d wrong\n",
+		calls_during_injection, started, calls_during_injection / 3, wrong);
+	check(started == THREADS && calls_during_injection > 1000 && !wrong,
 		"six threads with sockets of their own, every third call given a notice: every datagram arrives, once and whole");
 }
 
@@ -813,8 +825,7 @@ static void test_scan_that_fails(void)
 {
 	unsigned char address[4];
 	give_adapters(pc, 4, player);
-	stand_in("socket", (void *)fake_socket, &real_socket);
-	stand_in("closesocket", (void *)fake_close, &real_close);
+	install_socket_stand_ins();
 	sockets_left = 1;
 	check(!best_address(address) && address[0] == 172, "no socket left to ask the way out with: the list alone");
 	sockets_left = 0;
@@ -824,8 +835,7 @@ static void test_scan_that_fails(void)
 	give_adapters(pc, -1, player);
 	check(best_address(address) == -1, "a list the system does not give: no address");
 	check(!sockets_open, "each socket those asked with is closed again");
-	stand_in("socket", (void *)real_socket, NULL);
-	stand_in("closesocket", (void *)real_close, NULL);
+	restore_socket_calls();
 }
 
 static void test_adapters(void)
@@ -929,6 +939,8 @@ static long heard_bytes(void)
 
 static void test_headset(void)
 {
+	/* With no device, 30 blocks of 20 ms should still take about 600 ms. */
+	enum { timed_blocks = 30, min_elapsed_ms = 450, max_elapsed_ms = 3000 };
 	struct port_voice_device *device;
 	unsigned int start;
 	int took;
@@ -945,8 +957,8 @@ static void test_headset(void)
 	check(device && read_until(device, 1, 1000) > 0, "a microphone gives its samples");
 	_putenv("PORT_TEST_WAVE_GONE=refuse");
 	check(device && read_until(device, 0, 1000) > 0, "pulled out, the reads go on");
-	took = device ? read_quiet(device, 30) : -1;
-	check(took >= 450 && took < 3000, "at the pace of its blocks, each as loud as a quiet room");
+	took = device ? read_quiet(device, timed_blocks) : -1;
+	check(took >= min_elapsed_ms && took < max_elapsed_ms, "at the pace of its blocks, each as loud as a quiet room");
 	_putenv("PORT_TEST_WAVE_GONE=");
 	check(device && read_until(device, 1, 5000) > 0, "put back, it gives its samples again");
 
@@ -961,6 +973,7 @@ static void test_headset(void)
 	if (device)
 		port_voice_device_close(device);
 	took = (int)(port_net_milliseconds() - start);
+	/* Once one outstanding block times out, close stops waiting for the rest. */
 	check(device && took < 4000, "a device that hangs holds up its close for one patience, not one a block");
 	_putenv("PORT_TEST_WAVE_GONE=");
 
@@ -969,8 +982,8 @@ static void test_headset(void)
 	remove(HEARD);
 	device = port_voice_device_open(0, "test");
 	check(device != NULL, "a PC with nothing to play on has a headset all the same");
-	took = device ? write_blocks(device, 30) : -1;
-	check(took >= 450 && took < 3000 && heard_bytes() == -1, "whose blocks take their time and go nowhere");
+	took = device ? write_blocks(device, timed_blocks) : -1;
+	check(took >= min_elapsed_ms && took < max_elapsed_ms && heard_bytes() == -1, "whose blocks take their time and go nowhere");
 	_putenv("PORT_TEST_WAVE_GONE=");
 	took = device ? write_blocks(device, 150) : -1;
 	check(took >= 0 && heard_bytes() > 20 * BLOCK * 2, "and are heard once something is plugged in");

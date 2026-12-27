@@ -156,7 +156,6 @@ static bool test_send_all(XHVEngine *engine, XUID talker, unsigned int base, con
 static port_voice_order test_order(DWORD talker)
 {
 	port_voice_order order;
-	memset(&order, 0xff, sizeof(order));
 	if (port_voice_order_of(talker, &order) != 0)
 		memset(&order, 0xff, sizeof(order));
 	return order;
@@ -211,6 +210,14 @@ static void voice_speakers_run_dry(XHVEngine *engine)
 	engine->SetPlaybackPriority(talker, PORT_VOICE_SPEAKERS, (XHV_PLAYBACK_PRIORITY)-1);
 }
 
+/* Checks the initial burst and one more frame per frame interval.
+   Allow one extra frame at the clock boundary. */
+static bool within_decoder_allowance(unsigned int frames, unsigned int elapsed_ms)
+{
+	const unsigned int burst = 512;
+	return frames >= burst && frames <= burst + elapsed_ms / PORT_VOICE_FRAME_MILLISECONDS + 1;
+}
+
 /* frames whose numbers leave 30 out between them: each number that is
    given up costs the decoder what a frame does */
 static void voice_flood_of_gaps(XHVEngine *engine)
@@ -225,7 +232,7 @@ static void voice_flood_of_gaps(XHVEngine *engine)
 	}
 	unsigned int took = port_net_milliseconds() - began, decoded = port_voice_speakers_fed(13) - before;
 	printf("note: 2,000 voice frames with 30 numbers left out before each: %u decoded in %u ms\n", decoded, took);
-	check(decoded >= 512 && decoded <= 512 + took / 20 + 1, "voice flood: numbers left out count as the frames they stand for");
+	check(within_decoder_allowance(decoded, took), "voice flood: numbers left out count as the frames they stand for");
 	engine->UnregisterRemoteTalker(talker);
 }
 
@@ -243,10 +250,10 @@ static void voice_flood(XHVEngine *engine)
 		BYTE frame[10] = { (BYTE)i, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 		taken = SUCCEEDED(engine->SubmitIncomingVoicePacket(talker, frame, sizeof(frame))) && taken;
 	}
-	unsigned int most = 512 + (port_net_milliseconds() - began) / 20 + 1;
+	unsigned int elapsed = port_net_milliseconds() - began;
 	port_voice_heard after = test_ear(14);
 	unsigned int played = after.frames + after.unknown - before.frames - before.unknown;
-	check(taken && played >= 512 && played <= most, "voice flood: of 5,000 frames at once, 100 seconds of talk, no more than 10 seconds' are played");
+	check(taken && within_decoder_allowance(played, elapsed), "voice flood: of 5,000 frames at once, 100 seconds of talk, no more than 10 seconds' are played");
 	port_test_sleep(100);
 	for (int i = 0; i < 3; i++)
 	{
@@ -262,6 +269,7 @@ static void voice_flood(XHVEngine *engine)
 
 static BYTE mail_message[0x499a];          /* the message's buffer, g_voice_message_data */
 static DWORD mail_size;                    /* the message recorded in it */
+static const DWORD mail_grace_ms = 250;
 static DWORD mail_recorded;                /* its frames */
 
 /* so many frames of 16 ms */
@@ -313,7 +321,7 @@ static void mail_is_recorded(XHVEngine *engine)
 	check(test_voice.mail_duration == mail_recorded * 20 && mail_size == 44 + mail_recorded * 9,
 		"voice mail: the time is 20 ms a frame, the size a 44-byte header and 9 bytes a frame");
 	check(!memcmp(mail_message, "RIFF", 4) && !memcmp(mail_message + 8, "WAVE", 4) && !memcmp(mail_message + 12, "fmt ", 4) &&
-		(DWORD)(mail_message[4] | mail_message[5] << 8 | mail_message[6] << 16 | mail_message[7] << 24) == mail_size - 8,
+		port_read_le32(mail_message + 4) == mail_size - 8,
 		"voice mail: the message is a RIFF file the game takes as one (voice_data_is_wave 0x53db0)");
 	calls = test_voice.mail;
 	check(SUCCEEDED(engine->VoiceMailStop(0)) && SUCCEEDED(engine->VoiceMailStop(1)) && SUCCEEDED(engine->VoiceMailStop(7)) &&
@@ -434,7 +442,7 @@ static void mail_ends_by_itself(XHVEngine *engine)
 	check(SUCCEEDED(engine->VoiceMailRecord(0, 100, sizeof(mail_message), mail_message)), "voice mail: a recording of at most 100 ms that nobody talks into");
 	mail_until_ready(engine, ready);
 	unsigned int lasted = port_net_milliseconds() - begun;
-	check(test_voice.ready == ready + 1 && test_voice.mail_duration == 0 && test_voice.mail_size == 44 && lasted >= 350 && lasted <= 600,
+	check(test_voice.ready == ready + 1 && test_voice.mail_duration == 0 && test_voice.mail_size == 44 && lasted >= 100 + mail_grace_ms && lasted <= 600,
 		"voice mail: ends by itself a quarter of a second after its longest time, empty");
 }
 
@@ -452,7 +460,8 @@ static void mail_time_limits(XHVEngine *engine)
 		"voice mail: a waiting 20 ms frame cannot fit in 10 ms");
 
 	ready = test_voice.ready;
-	check(SUCCEEDED(engine->VoiceMailRecord(0, 0xffffff06u, sizeof(mail_message), mail_message)), "voice mail: a long time limit");
+	const DWORD first_overflow = 0xffffffffu - mail_grace_ms + 1u;
+	check(SUCCEEDED(engine->VoiceMailRecord(0, first_overflow, sizeof(mail_message), mail_message)), "voice mail: a long time limit");
 	engine->DoWork();
 	check(test_voice.ready == ready, "voice mail: adding the grace period does not end a long recording at once");
 	engine->VoiceMailStop(0);

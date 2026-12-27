@@ -188,8 +188,7 @@ static void port_qos_answer(const port_net_frame *probe, const BYTE *body, const
 	reply[7] = 0;
 	port_write_le32(reply + 8, listener->rate);
 	DWORD size = data == port_qos_data_here ? listener->size : 0;
-	reply[12] = (BYTE)size;
-	reply[13] = (BYTE)(size >> 8);
+	port_write_le16(reply + 12, size);
 	memmove(reply + port_reply_size, listener->data, size);
 	port_net_frame frame;
 	XNADDR sender;

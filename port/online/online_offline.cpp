@@ -22,9 +22,9 @@
    (online_native.h names their files: start-up and the link, the title address,
    the socket calls, the secure layer's keys, addresses and connections, the QoS
    probes, the online service's start-up, clean-up, accounts and sign-in,
-   and the voice engine) are left out here. The byte-order calls stay, being the same
-   either way, and XNetRandom, which then asks the host for its bytes. Every
-   other call still answers offline. */
+   and the voice engine) are left out here. Both builds use the same byte-order calls
+   and port_fd_isset. XNetRandom stays here and asks the host for its bytes
+   in a native build. Every other call still answers offline. */
 
 #include "xhv.h"   /* xonline.h, xtl_net.h and xtl.h come with it */
 #include <time.h>
@@ -172,8 +172,8 @@ WORD __stdcall htons(WORD value)
 	return (WORD)(((value & 0xff) << 8) | ((value >> 8) & 0xff));
 }
 
-#ifndef PORT_ONLINE_NATIVE
-/* the console's set: a count and the sockets */
+/* Returns 1 if the socket belongs to the console's set (xtl_net.h),
+   or 0 if it does not. */
 int __stdcall port_fd_isset(long s, fd_set *set)
 {
 	for (DWORD i = 0; i < set->port_count; i++)
@@ -182,6 +182,7 @@ int __stdcall port_fd_isset(long s, fd_set *set)
 	return 0;
 }
 
+#ifndef PORT_ONLINE_NATIVE
 int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
 {
 	(void)ignored; (void)read_set; (void)write_set; (void)error_set; (void)timeout;
@@ -426,6 +427,9 @@ extern "C" int __cdecl port_online_offline_calls(const void **functions, unsigne
 	return count;
 }
 
+/* the task-starting calls: each fails and hands back no task, and the game
+   usually frees its slot (online_task_close) */
+#define PORT_NO_TASK(task) do { if (task) *(task) = NULL; return port_offline_failure; } while (0)
 
 /* start-up and sign-in. XOnlineStartup and XOnlineCleanup are
    online_native.cpp's with the switch on. */
@@ -453,9 +457,7 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
 {
 	PORT_CALLED(XOnlineLogon);
 	(void)users; (void)services; (void)service_count; (void)event;
-	if (task)
-		*task = NULL;
-	return port_offline_failure;
+	PORT_NO_TASK(task);
 }
 
 /* online_task_get_logon_status 0x6cd50, only for a sign-in task with a
@@ -490,9 +492,7 @@ HRESULT __stdcall XOnlineChangeLogonUsers(const XONLINE_USER *users, HANDLE even
 {
 	PORT_CALLED(XOnlineChangeLogonUsers);
 	(void)users; (void)event;
-	if (task)
-		*task = NULL;
-	return port_offline_failure;
+	PORT_NO_TASK(task);
 }
 
 /* online_task_get_change_logon_status 0x6c750, only for a task
@@ -543,10 +543,6 @@ HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task) { PORT_CALLED(XOn
 /* online_task_close 0x6b640, only for a task with a handle */
 HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTaskClose); (void)task; return S_OK; }
 #endif
-
-/* the task-starting calls: each fails and hands back no task, and the game
-   usually frees its slot (online_task_close) */
-#define PORT_NO_TASK(task) do { if (task) *(task) = NULL; return port_offline_failure; } while (0)
 
 /* friends and invitations */
 

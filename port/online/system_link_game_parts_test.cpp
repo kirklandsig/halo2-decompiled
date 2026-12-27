@@ -107,9 +107,17 @@ s_game_time_globals *g_game_time_globals;
 s_record_pool *g_object_headers;
 s_record_pool *g_player_records;
 
-dword voice_get_player_mask(void) { return 3; }
-dword voice_get_local_player_mask(void) { return who[1] == 'h' ? 1 : 2; }
-long voice_get_connected_members(void) { return 3; }
+enum { HOST_BIT = 1 << 0, CLIENT_BIT = 1 << 1, BOTH_PLAYERS = HOST_BIT | CLIENT_BIT };
+
+/* Recognizes the host by the initial in the output prefix "(host) ". */
+static bool playing_as_host(void)
+{
+	return who[1] == 'h';
+}
+
+dword voice_get_player_mask(void) { return BOTH_PLAYERS; }
+dword voice_get_local_player_mask(void) { return playing_as_host() ? HOST_BIT : CLIENT_BIT; }
+long voice_get_connected_members(void) { return BOTH_PLAYERS; }
 bool voice_player_is_speaking(long) { return false; }
 bool __stdcall collision_trace_line(long, point3f const *, vector3f const *, long, long, s_collision_test_result *) { return false; }
 point3f *object_get_world_position(long, point3f *place) { return place; }

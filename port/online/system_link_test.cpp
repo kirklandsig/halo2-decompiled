@@ -105,6 +105,8 @@ struct test_summary
 typedef char test_summary_size[sizeof(test_summary) == 0x718 ? 1 : -1];
 typedef char test_summary_count[offsetof(test_summary, player_count) == 0xbc ? 1 : -1];
 
+/* Builds the path to a shared file. The directory, slash, name and
+   terminating zero must fit in the caller's 1,024-byte buffer. */
 static void path(char *out, const char *directory, const char *name)
 {
 	sprintf(out, "%s/%s", directory, name);
@@ -295,6 +297,39 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	check_streams();
 }
 
+/* Checks the listed session against the host's summary and joins it
+   in join mode if its description is still available. */
+static void check_discovered_session(long index, const test_summary *hosted, const char *directory)
+{
+	byte *description = session_search_menu_get_description(index);
+	check(description != NULL, "its description is offered (session_search_menu_get_description 0x199bbf)");
+	if (description)
+	{
+		check(memcmp(description, hosted, summary_size) == 0,
+			"the description is the host's summary, all 0x714 bytes");
+		test_summary found;
+		memset(&found, 0, sizeof(found));
+		memcpy(&found, description, summary_size);
+		check(memcmp(&found.id, &hosted->id, sizeof(found.id)) == 0 && found.version == k_session_description_version &&
+			found.network_type == _network_session_type_system_link, "with the host's session id, version 2 and type 1");
+	}
+	s_session_search_result *entry = session_search_results_get(index);
+	check(entry && entry->used && entry->reply_received,
+		"the entry is in use and marked answered (system_link_search_store_reply 0xb2fc0)");
+	check(session_search_menu_next(index) == NONE, "and it is the only session in the list");
+	/* the game drops a session it has not heard from for 2 s, so the host
+	   must go on answering for this one to stay */
+	frames(3500);
+	check(session_search_menu_next(NONE) == index, "the session is still listed 3.5 s later (the host keeps answering)");
+	/* as the menu does (c_squad_browser_list::handle_item): a session is joined only while it offers its description */
+	if (!join_mode)
+		return;
+	if (session_search_menu_get_description(index))
+		join(index, hosted, directory);
+	else
+		check(false, "its description is still offered as the join begins");
+}
+
 /* the copy that searches, to its end */
 static void client(const char *directory, bool alone)
 {
@@ -339,31 +374,7 @@ static void client(const char *directory, bool alone)
 		if (index != NONE)
 		{
 			printf("client: found the session at index %ld after %u ms\n", index, took);
-			byte *description = session_search_menu_get_description(index);
-			check(description != NULL, "its description is offered (session_search_menu_get_description 0x199bbf)");
-			if (description)
-			{
-				check(memcmp(description, &hosted, summary_size) == 0,
-					"the description is the host's summary, all 0x714 bytes");
-				test_summary found;
-				memset(&found, 0, sizeof(found));
-				memcpy(&found, description, summary_size);
-				check(memcmp(&found.id, &hosted.id, sizeof(found.id)) == 0 && found.version == k_session_description_version &&
-					found.network_type == _network_session_type_system_link, "with the host's session id, version 2 and type 1");
-			}
-			s_session_search_result *entry = session_search_results_get(index);
-			check(entry && entry->used && entry->reply_received,
-				"the entry is in use and marked answered (system_link_search_store_reply 0xb2fc0)");
-			check(session_search_menu_next(index) == NONE, "and it is the only session in the list");
-			/* the game drops a session it has not heard from for 2 s, so the host
-			   must go on answering for this one to stay */
-			frames(3500);
-			check(session_search_menu_next(NONE) == index, "the session is still listed 3.5 s later (the host keeps answering)");
-			/* as the menu does (c_squad_browser_list::handle_item): a session is joined only while it offers its description */
-			if (join_mode && session_search_menu_get_description(index))
-				join(index, &hosted, directory);
-			else if (join_mode)
-				check(false, "its description is still offered as the join begins");
+			check_discovered_session(index, &hosted, directory);
 		}
 	}
 	session_search_menu_close();
