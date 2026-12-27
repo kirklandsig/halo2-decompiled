@@ -184,15 +184,16 @@ void c_item_type::estimate_creation_bits(long entity, long observers, long *bits
 }
 
 // Fills the creation data of an item from its object.
+// Items, projectiles and weapons copy the map item index as an unsigned byte, so NONE becomes 0xff.
 // @retail 0xa3d60
 void c_item_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
 	s_item_creation_data *creation = (s_item_creation_data *)creation_data;
 	item_creation_data_clear(creation);
-	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	creation->definition_index = object->definition_index;
 	creation->placement_index = object->scenario_placement_index;
-	creation->map_item_index = object->map_item_index;
+	creation->map_item_index = (byte)object->map_item_index;
 	creation->emblem_settings = object->emblem_settings;
 }
 
@@ -241,7 +242,7 @@ void c_projectile_type::on_identifier_changed(s_simulation_entity *entity)
 	s_projectile_creation_data *creation = entity->projectile_creation_data;
 	if (entity->object_index != NONE)
 	{
-		((s_projectile *)OBJECT_DATUM_AT(entity->object_index))->object.simulation_index = entity->identifier;
+		OBJECT_DATUM_AT(entity->object_index)->replication_entity_index = entity->identifier;
 	}
 	if (creation->projectile.target_entity_index != NONE)
 	{
@@ -259,10 +260,10 @@ void c_projectile_type::fill_creation_data(long object_index, long data_size, s_
 	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(object_index);
 	memset(creation, 0, sizeof(s_projectile_creation_data));
 	// The object is looked up again after the clear to match the original's code.
-	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	creation->common.definition_index = object->definition_index;
 	creation->common.placement_index = object->scenario_placement_index;
-	creation->common.map_item_index = object->map_item_index;
+	creation->common.map_item_index = (byte)object->map_item_index;
 	creation->common.emblem_settings = object->emblem_settings;
 	if (projectile->object.owner_player_index != NONE)
 		creation->projectile.firing_player_index = projectile->object.owner_player_index & k_player_slot_mask;
@@ -274,7 +275,7 @@ void c_projectile_type::fill_creation_data(long object_index, long data_size, s_
 	{
 		// The target can be any object. Its simulation index is in the common object data.
 		creation->projectile.target_entity_index =
-			((s_projectile *)OBJECT_DATUM_AT(projectile->projectile.target.object_index))->object.simulation_index;
+			OBJECT_DATUM_AT(projectile->projectile.target.object_index)->replication_entity_index;
 		creation->projectile.target_marker_index = projectile->projectile.target.marker_index;
 	}
 	creation->projectile.is_tracer = (projectile->projectile.flags >> _projectile_tracer_bit) & 1;
@@ -320,10 +321,10 @@ void c_weapon_type::fill_creation_data(long object_index, long data_size, s_obje
 	s_item_creation_data *creation = (s_item_creation_data *)creation_data;
 	item_creation_data_clear(creation);
 	item_creation_data_clear(creation);
-	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	creation->definition_index = object->definition_index;
 	creation->placement_index = object->scenario_placement_index;
-	creation->map_item_index = object->map_item_index;
+	creation->map_item_index = (byte)object->map_item_index;
 	creation->emblem_settings = object->emblem_settings;
 }
 

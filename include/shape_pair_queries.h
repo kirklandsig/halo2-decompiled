@@ -34,7 +34,7 @@ public:
 
 	/* Update the pair's contact IDs and append accepted contacts to the shared output. */
 	virtual void process_contacts(void const *first_body, void const *second_body, void const *input,
-		s_havok_collision_output *collector) = 0;
+		s_havok_collision_output *output) = 0;
 
 	/* Release the contacts and destroy the agent. The shared empty agent ignores this call. */
 	virtual void cleanup() = 0;

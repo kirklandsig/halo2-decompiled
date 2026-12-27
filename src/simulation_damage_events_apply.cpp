@@ -76,7 +76,7 @@ bool c_damage_section_response_event_definition::apply(long entity_count, long c
 				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 				if (model->damage_info_count > 0)
 				{
-					s_damage_info_region *region = &((s_damage_info_region *)model->damage_info->regions)[region_index];
+					s_damage_info_region *region = &model->damage_info->regions[region_index];
 					/* From here on event_data holds the permutation index, to match the original's code. */
 					long permutation_index = event->response_index;
 					event_data = (void const *)permutation_index;

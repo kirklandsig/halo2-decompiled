@@ -15,7 +15,7 @@
 #include "object_kinds.h"
 
 // Byte addressing keeps the pose reads separate to match the original's code.
-#define OBJECT_HEADER_BYTES(index) (g_object_headers->data + ((index) & 0xffff) * (long)sizeof(s_object_header_datum))
+#define OBJECT_HEADER_BYTES(index) (g_object_headers->data + ((index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum))
 #define OBJECT_BYTES(index) (*(byte **)(OBJECT_HEADER_BYTES(index) + (long)offsetof(s_object_header_datum, object)))
 
 #define k_linear_change_squared 0.06f
@@ -106,7 +106,7 @@ void simulation_object_move_at_once(long object_index, point3f const *position, 
 	s_object_common_datum *object = (s_object_common_datum *)OBJECT_BYTES(object_index);
 	if (position)
 	{
-		bool is_biped = g_object_headers->data[(object_index & 0xffff) * (long)sizeof(s_object_header_datum) +
+		bool is_biped = g_object_headers->data[(object_index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum) +
 			(long)offsetof(s_object_header_datum, type)] == _object_kind_biped;
 		vector3f delta;
 		vector3d_from_points3d(&object->position, position, &delta);

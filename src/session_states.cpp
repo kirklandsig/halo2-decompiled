@@ -7,6 +7,7 @@
    (e_network_session_mode), which their hosts set for all machines. c_session_state_pre_game::update shows how a mode
    selects the next state. The steps of matchmaking are called from session_state_matchmaking.cpp, and many of them
    stand here. c_session_client checks requests from other parties to join the match and queues them.
+   game_variant_get_simulation_kind at the end selects how the machines share play for each game type.
    Only start-match, in-match and post-match have skip_cleanup set so they can keep the match open. */
 
 #include "transport_and_bandwidth.h"
@@ -646,12 +647,13 @@ bool c_session_state_post_match::update()
 			s_session_join_destination current;
 			memset(&destination, 0, sizeof(destination));
 			destination.network_mode = _network_session_type_online;
+			// The join destination stores the session ID as bytes.
 			network_session_get_key(match, (s_session_id *)destination.session_id, destination.session_key, NULL,
 				&destination.uses_local_addresses);
 			memcpy(destination.host_address, match->members[host_index].words, sizeof(destination.host_address));
-			if (!network_session_get_join_destination(party, (s_session_join_destination *)&current) ||
+			if (!network_session_get_join_destination(party, &current) ||
 				memcmp(&current, &destination, sizeof(destination)) != 0)
-				network_session_host_set_join_destination(party, (const s_session_join_destination *)&destination);
+				network_session_host_set_join_destination(party, &destination);
 			result = cleanup_result;
 		}
 		else
@@ -759,7 +761,7 @@ bool c_session_state_post_game::update()
 }
 #pragma inline_depth(255)
 
-// Returns true if the XUID at user_address appears on the live match's published roster.
+// Returns true if the online user ID (XUID) at user_address appears on the live match's published roster.
 // @retail 0x6daa0
 bool c_session_client::session_client_player_may_join(long user_address)
 {
@@ -1641,7 +1643,10 @@ static __forceinline void matchmaking_summary_add_players(const s_network_sessio
 	{
 		if (player_mask & (1 << slot))
 		{
-			roster->player_users[roster->player_count] = *(const XUID *)(membership->players + slot);
+			// The XUID spans user_id and the user_flags immediately after it.
+			// Byte addressing keeps the stack layout of matchmaking_start.
+			roster->player_users[roster->player_count] = *(const XUID *)((const byte *)(membership->players + slot)
+				+ (long)offsetof(s_network_session_player, user_id));
 			roster->hopper_levels[roster->player_count] = NONE;
 			roster->hopper_ratings[roster->player_count] = NONE;
 			roster->party_indices[roster->player_count] = 0;

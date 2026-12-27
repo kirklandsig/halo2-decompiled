@@ -2,7 +2,7 @@
 /* The event queue tracks which machines still need each event in a distributed game. It starts at
    simulation_event_send_to_machines. The rest of the file is about controls. simulation_controller_set_action
    stores a player's action for the tick, and the two simulation_world_distribute functions send the controls
-   of players and actors from the host to the clients. */
+   of players and actors from the host to the clients. A view tracks what one other machine receives. */
 
 #include "simulation_control.h"
 #include "base_definitions.h"
@@ -337,6 +337,8 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 			if (datum->unit_index != NONE)
 			{
 				long index = player->player_index;
+				// This is s_simulation_controller::machine, without the two padding bytes.
+				// Reading it through the byte array preserves the original address calculation.
 				s_machine_address address = *(s_machine_address *)world->players[i].machine;
 				s_view_iterator iterator = { k_distributed_client_view_mask, 0 };
 				c_simulation_view *view;

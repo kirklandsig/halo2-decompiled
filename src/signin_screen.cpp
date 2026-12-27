@@ -30,6 +30,7 @@
 #include "network_session_screens.h"
 #include "player_profile_storage.h"
 #include "player_slots.h"
+#include "player_model_names.h"
 #include "screen_ids.h"
 
 /* What the players enter when they go on from here. */
@@ -217,12 +218,12 @@ void c_4way_signin_screen::update_tree()
 		c_ui_widget *model = find_child(_ui_widget_model, (short)model0_widget, false);
 		if (model)
 		{
-			model_widget_show_player((c_ui_model_view *)model, appearance, 0);
+			model_widget_show_player((c_ui_model_view *)model, appearance, _profile_model_first);
 		}
 		model = find_child(_ui_widget_model, (short)model1_widget, false);
 		if (model)
 		{
-			model_widget_show_player((c_ui_model_view *)model, appearance, 1);
+			model_widget_show_player((c_ui_model_view *)model, appearance, _profile_model_second);
 		}
 
 		/* An empty slot shows the gamepad in place of the signed-in player's mark. */
@@ -374,7 +375,7 @@ bool __stdcall signin_screen_back_confirmed(long controller)
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << controller),
+	screen_parameters_initialize(&parameters, 0, 0, (word)(1 << controller),
 		_window_channel_menu, k_window_channel_shared_window, (long)press_start_screen_open);
 	parameters.load(&parameters);
 	return true;
@@ -420,7 +421,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 		s_screen_parameters parameters;
 
 		parameters.unused0c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << event->controller_index),
+		screen_parameters_initialize(&parameters, 0, 0, (word)(1 << event->controller_index),
 			_window_channel_menu, k_window_channel_shared_window, 0);
 		switch (screen->mode)
 		{

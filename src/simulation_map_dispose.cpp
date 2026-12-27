@@ -22,8 +22,8 @@ void simulation_leave_map(void)
 {
 	if (!g_main_map_restart_in_progress)
 	{
-		s_simulation_world_owner *watcher = (s_simulation_world_owner *)g_simulation_session_tracker;
-		s_network_observer **monitor = &((s_simulation_world_owner *)g_simulation_session_tracker)->channel_monitor;
+		s_simulation_world_owner *watcher = g_simulation_session_tracker;
+		s_network_observer **monitor = &g_simulation_session_tracker->channel_monitor;
 		if (*monitor)
 		{
 			(*monitor)->owners[_simulation_channel_owner].active = 0;
@@ -31,6 +31,7 @@ void simulation_leave_map(void)
 		}
 		watcher->session = 0;
 		watcher->world = 0;
+		// The world methods use the class view of the shared simulation data.
 		simulation_world_dispose((c_simulation_world_state *)g_simulation_shared_game);
 		game_results_finish_incomplete();
 	}

@@ -158,7 +158,7 @@ public:
 	/* Refuse all waiting requests. */
 	virtual void session_client_session_closed();
 
-	/* True if the XUID at user_address appears on the live match's roster. */
+	/* True if the online user ID (XUID) at user_address appears on the live match's roster. */
 	virtual bool session_client_player_may_join(long user_address);
 
 	/* Return true if the match is live, its hopper exists and the requested minimum level

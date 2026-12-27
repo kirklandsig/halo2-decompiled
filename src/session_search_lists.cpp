@@ -35,6 +35,7 @@ enum
 // Entries in the shared search list are addressed by byte offset to match the original's code.
 #define SEARCH_RESULT(entries, index) TABLE_ENTRY(s_session_search_result, entries, index)
 
+// Returns the network tick in milliseconds, fixed for the duration of a network update.
 PRIVATE __forceinline long search_time(void)
 {
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
@@ -277,12 +278,12 @@ void online_search_update(void)
 		case _online_task_finished:
 		{
 			// The low word goes in as the slot limit and comes back as the number of results written.
-			long result_capacity = g_online_search_globals.capacity;
-			online_match_search_get_results(g_online_search_globals.task_index, buffer.results, (word *)&result_capacity);
+			long capacity_then_count = g_online_search_globals.capacity;
+			online_match_search_get_results(g_online_search_globals.task_index, buffer.results, (word *)&capacity_then_count);
 			memset(g_online_search_globals.entries, 0, g_online_search_globals.capacity * sizeof(s_session_search_result));
-			long count = (word)result_capacity;
+			long count = (word)capacity_then_count;
 			for (long i = 0; i < count; i++)
-				session_search_result_initialize((s_online_match_session_info const *)&buffer.results[i],
+				session_search_result_initialize(&buffer.results[i],
 					SEARCH_RESULT(g_online_search_globals.entries, i));
 
 			// Replace the previous probes with one target per new list entry.
@@ -291,7 +292,7 @@ void online_search_update(void)
 				qos_release(g_online_search_globals.qos_handle);
 				g_online_search_globals.qos_handle = NONE;
 			}
-			if ((word)result_capacity > 0)
+			if ((word)capacity_then_count > 0)
 			{
 				for (long i = 0; i < count; i++)
 				{
