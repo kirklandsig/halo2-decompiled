@@ -897,18 +897,18 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 	}
 
 	// Only distributed games add a packet client. Both kinds need the close callback.
-	dword types[k_connection_callback_handler_capacity];
+	dword client_flags[k_connection_callback_handler_capacity];
 	c_connection_client *clients[k_connection_callback_handler_capacity];
 	long count = 0;
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
 	{
 		// This form stands to match the original's code.
-		types[0] = k_view_handler_flags;
+		client_flags[0] = k_view_handler_flags;
 		clients[0] = (c_connection_client *)&VIEW_STORAGE(view)->packet_client;
 		count = 1;
 	}
 	link_connection_callback_initialize((s_connection_callback *)view->connection_callback, clients, view,
-		(void (__stdcall *)(void *))simulation_view_connection_closed, count, types,
+		(void (__stdcall *)(void *))simulation_view_connection_closed, count, client_flags,
 		controller_world_is_authority(view->world));
 	connection->callback = (s_connection_callback *)view->connection_callback;
 	view->is_synchronized = false;
@@ -966,6 +966,8 @@ bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, d
 			remaining = compressed_size;
 		}
 	}
+
+	// The client processes the compressed save in order, followed by a header with no payload.
 	while (result)
 	{
 		if (remaining > 0)

@@ -15,6 +15,7 @@
 #include "tag_function.h"
 #include "tag_function_data.h"
 #include "damage_screen_response.h"
+#include "damage.h"
 #include "sound_playback.h"
 #include "sound_transmission_and_effects.h"
 #include "sound_driver_channels.h"
@@ -83,7 +84,7 @@ struct s_tag_block_view
    camera_effects.cpp reads the rest of the tag. */
 struct s_sound_track_definition
 {
-	byte damage_fields_before_responses[0x6c];
+	byte damage_fields_before_responses[offsetof(s_damage_definition, response_count)];
 	s_tag_block_view screen_responses;
 };
 

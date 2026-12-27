@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Sound effects play companion sounds and loops on their own or along with a sound or looping sound.
    An effect attached to a sound takes the place of its source and passes requests on to the original source.
+   The sound's marker is the data passed to its callbacks. It holds the link back to the original source.
    Start at sound_play_with_effect and sound_effects_update. Both call sound_effect_play_entries, at the end. */
 
 #include "tag_groups.h"
@@ -589,14 +590,14 @@ void __stdcall sound_effect_source_on_voice_update(long object_index, long marke
 // Returns false if the original source has no such callback.
 // @retail 0x21da70
 bool __stdcall sound_effect_source_spatialize(long object_index, long tag_index,
-	s_sound_source_view const *source, s_sound_spatialization_view *spatialization)
+	s_sound_source_view const *marker, s_sound_spatialization_view *spatialization)
 {
-	s_sound_source_callbacks const *original_source = sound_effect_marker(source)->link.source;
+	s_sound_source_callbacks const *original_source = sound_effect_marker(marker)->link.source;
 	bool result = false;
 
 	if (original_source && original_source->spatialize)
 	{
-		result = original_source->spatialize(object_index, tag_index, source, spatialization);
+		result = original_source->spatialize(object_index, tag_index, marker, spatialization);
 	}
 	return result;
 }
@@ -687,7 +688,7 @@ CHECK_OFFSET(s_sound_play_state, gain, 0x94);
 /* what the effect of a looping sound reads from it */
 struct s_effect_loop_snapshot
 {
-	long repeat_state;
+	long playback_state;
 	bool alternate;
 };
 
@@ -713,7 +714,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	{
 		s_effect_looping_view *looping = &((s_effect_looping_view *)g_object_looping_sounds->data)[effect->sound_index & k_record_pool_index_mask];
 		loop_snapshot.alternate = (bool)((looping->loop_flags >> _object_looping_sound_alternate_bit) & 1);
-		loop_snapshot.repeat_state = looping->playback_state;
+		loop_snapshot.playback_state = looping->playback_state;
 	}
 
 	s_sound_companion_event_group *definition = effect->definition;
@@ -769,7 +770,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				s_looping_sound_tag *looping_sound = (s_looping_sound_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 				bool use_loop_state = (entry_flags & _sound_effect_entry_follows_loop_flag) &&
 					effect->type == _sound_effect_of_looping_sound;
-				long request = use_loop_state ? g_sound_effect_repeat_state_table[loop_snapshot.repeat_state] :
+				long request = use_loop_state ? g_sound_effect_repeat_state_table[loop_snapshot.playback_state] :
 					g_sound_effect_mode_state_table[mode];
 				bool alternate = use_loop_state ? loop_snapshot.alternate :
 					(entry_flags & _sound_effect_entry_alternate_flag) ||

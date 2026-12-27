@@ -98,6 +98,7 @@ enum
 };
 
 #define k_pi 3.1415927f
+#define k_compressed_half_turn_real 65535.f
 #define k_sound_milliseconds_per_second 1000.0f
 #define k_sound_seconds_per_millisecond 0.001f
 #define k_minimum_sound_fade_seconds 0.001f
@@ -163,7 +164,7 @@ static inline real real_decompress_angle(long encoded_angle)
 		return 0.f;
 	if (encoded_angle >= k_compressed_half_turn)
 		return k_pi;
-	return ((k_compressed_half_turn - encoded_angle) * 0.f + encoded_angle * k_pi) * (1.f / 65535.f);
+	return ((k_compressed_half_turn - encoded_angle) * 0.f + encoded_angle * k_pi) * (1.f / k_compressed_half_turn_real);
 }
 
 // Tells whether the sounds of a class must stop when their source is gone.
@@ -1299,13 +1300,14 @@ long sound_definition_get_gain(void const *definition_pointer, long gain, real i
 	return *(long *)&sum;
 }
 
-// Asks the sound cache for the chunk a playing sound is at, and locks it; true once it is loaded. track can be any
-// playing sound, because looping tracks use the storage of s_sound_playback. The address of the parameter is taken to
+// Requests the current chunk and returns 1 when the read finishes, even for a short read.
+// The sound holds a lock while the chunk is loading or loaded.
+// Looping tracks and one-shots share the storage of s_sound_playback. The address of the parameter is taken to
 // match the original's code.
 // @retail 0x125e60
-long __stdcall sound_playback_request_chunk(s_looping_track_sound *track)
+long __stdcall sound_playback_request_chunk(s_looping_track_sound *playing_sound)
 {
-	s_looping_track_sound *const *reference = &track;
+	s_looping_track_sound *const *reference = &playing_sound;
 	s_sound_playback *sound = (s_sound_playback *)*reference;
 	long pitch_range_index = sound_definition_get(sound->definition_index)->pitch_range_base + sound->pitch_range_index;
 	long permutation = g_sound_globals_definition->pitch_ranges[pitch_range_index].first_permutation + sound->permutation_index;

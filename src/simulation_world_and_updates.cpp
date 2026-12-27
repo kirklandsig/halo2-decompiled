@@ -377,7 +377,7 @@ bool simulation_world_has_authority(c_simulation_world_state *world)
 	return world->state != _world_synchronous_client && world->state != _world_distributed_client;
 }
 
-// Returns true if the normal tick loop may run. The game must have an active level section,
+// Returns true if the normal tick loop may run. The game must have an active level section (BSP),
 // the connection must be running and the simulation must be initialized and not halted.
 // A synchronous client can still run catch-up ticks while joining.
 // @retail 0x68250
@@ -1900,7 +1900,7 @@ void simulation_world_authority_update_late_joins(c_simulation_world_state *worl
 void simulation_world_authority_update_joining(c_simulation_world_state *world)
 {
 	dword machines = world->owner->machine_mask;
-	dword attempted = 0;
+	dword remote_machine_mask = 0;
 	dword completed = 0;
 	long elapsed = world_time_since(world->connection_state_time);
 	for (long i = 0; i < k_machine_mask_bits; i++)
@@ -1909,7 +1909,7 @@ void simulation_world_authority_update_joining(c_simulation_world_state *world)
 		if ((machines & bit) && i != world->local_member_index)
 		{
 			c_simulation_view *view = simulation_world_find_view_by_machine(world, i);
-			attempted |= bit;
+			remote_machine_mask |= bit;
 			if (view && !view->failure_reason)
 			{
 				if (view->established())
@@ -1922,7 +1922,7 @@ void simulation_world_authority_update_joining(c_simulation_world_state *world)
 			}
 		}
 	}
-	if (!(attempted & (world->joining_machine_mask & ~completed)) ||
+	if (!(remote_machine_mask & (world->joining_machine_mask & ~completed)) ||
 		elapsed >= g_network_configuration.simulation_join_time)
 		simulation_world_start_running(world);
 }

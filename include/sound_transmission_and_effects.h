@@ -67,9 +67,10 @@ void __fastcall sound_platform_build_effect_buffer(
 enum { k_maximum_obstruction_tests = 72 };	/* per frame */
 
 /* Records what lies between one listener and one sound. The caller supplies the listener, the sound's place
-   and the test flags. ignores_obstruction records the source setting. The test uses skips_collision_traces
-   to decide whether to trace through walls. For a fresh test, clear has_obstruction_hits and all three
-   components of result.
+   and the test flags. For a positioned sound, ignores_obstruction records the source setting.
+   A channel that needs only the loss between clusters sets both ignores_obstruction and skips_collision_traces.
+   The test uses skips_collision_traces to decide whether to trace through walls.
+   A fresh test starts with has_obstruction_hits and all three components of result clear.
    sound_listener_test_voice_obstruction leaves entries in the listener's leaf unchanged.
    In another leaf it can add to obstruction even within the same cluster. It sets portal attenuation
    and occlusion only between different known clusters.

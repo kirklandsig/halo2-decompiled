@@ -352,9 +352,9 @@ long __fastcall sound_definition_rate_limited(long definition_index, long *stage
 bool __fastcall sound_playback_update_source(
 	long sound_index, s_sound_source_callbacks const *source, s_sound_playback_flags *flags);
 
-/* Requests the current chunk and returns 1 once it is in memory, otherwise 0.
+/* Requests the current chunk and returns 1 when the read finishes, even for a short read, otherwise 0.
    Accepts a track or a one-shot. Holds a lock while the chunk is loading or loaded. */
-long __stdcall sound_playback_request_chunk(s_looping_track_sound *track);
+long __stdcall sound_playback_request_chunk(s_looping_track_sound *playing_sound);
 
 /* Return the current fade in decibels as real bits, clamped to -64 through 0. No fade gives zero.
    The first call converts relative endpoints to sound clock times. */

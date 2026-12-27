@@ -22,7 +22,7 @@ enum
 {
 	k_entity_chain_limit = 4,
 	k_entity_subtype_bytes = 0x20,
-	k_object_header_type_and_cluster_bytes = 5
+	k_object_header_type_cluster_and_size_bytes = 5
 };
 
 /* The bit of a unit's state_flags that a hit in a region of the body marked as lethal sets. */
@@ -98,7 +98,7 @@ struct s_simulation_object_header
 {
 	byte identifier[sizeof(short)]; /* salt distinguishes successive objects in this slot */
 	byte flags;
-	byte type_and_cluster[k_object_header_type_and_cluster_bytes];
+	byte type_cluster_and_size[k_object_header_type_cluster_and_size_bytes];
 	s_object_view *object;
 };
 
@@ -126,7 +126,7 @@ struct s_entity_info
 			byte emblem_foreground;
 			byte emblem_background;
 			byte emblem_flags;
-			byte unknown0f;
+			byte emblem_unsent_byte; /* copied with emblem_settings but omitted from creation packets */
 		};
 	};
 	union

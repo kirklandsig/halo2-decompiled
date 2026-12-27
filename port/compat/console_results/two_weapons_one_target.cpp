@@ -13,7 +13,7 @@ s_record_pool *g_object_headers;
 s_tag_instance *g_tag_instances;
 s_simulation_world *g_simulation_shared_game;
 bool port_mouse_aims(long player_index) { return player_index == 0; }
-s_object *object_try_get(long index, dword) { return (s_object *)control_unit_get(index); }
+s_object *object_try_get(long index, dword) { return (s_object *)control_object_as_unit(index); }
 long simulation_object_get_owned_entity(long index) { return index + 5; }
 long simulation_object_get_received_entity(long index) { return index + 5; }
 long simulation_entity_get_object(long index) { return index - 5; }

@@ -228,7 +228,7 @@ public:
 	   The host calls c_simulation_entity_definition::is_valid for every entity type.
 	   This call also records the entity's identifier for groups 0 to 7.
 	   Other group numbers have no effect. */
-	virtual bool is_valid(s_entity_slot *entity);
+	virtual bool register_surface_group(s_entity_slot *entity);
 
 	/* Write update relevance and period to the caller's buffer. */
 	virtual void describe_update(long request, dword *update, long buffer_size, char *buffer);

@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "simulation_unit_events.h"
+#include "damage_report.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "simulation_entity_object.h"
 #include "simulation_relevance.h"
@@ -210,7 +211,7 @@ c_unit_pickup_event_definition g_simulation_event_unit_pickup;
 /* The object lookup ignores the salt, the high word that distinguishes successive uses of a slot. */
 #define OBJECT_HEADER(index) (&((s_simulation_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
-#define UNIT_OBJECT(index) ((s_unit_record *)OBJECT(index))
+#define UNIT_OBJECT(index) (((s_unit_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].unit)
 
 /* Returns the entity identifier of a group of breakable surfaces, or NONE outside groups 0 to 7. */
 static long surface_group_identifier(long slot)
@@ -716,7 +717,7 @@ bool c_breakable_surface_group_entity_definition::remove_from_game(s_entity_slot
 // Registers the entity as the one for its group and always returns true. Group numbers other than 0 through 7
 // have no place in the table and are ignored.
 // @retail 0x9d1c0
-bool c_breakable_surface_group_entity_definition::is_valid(s_entity_slot *entity)
+bool c_breakable_surface_group_entity_definition::register_surface_group(s_entity_slot *entity)
 {
 	long slot = entity->slot;
 
@@ -1835,10 +1836,7 @@ enum
 {
 	_aftermath_was_shield_depleted_bit = 1,
 	_aftermath_is_area_damage_bit = 2,
-	_aftermath_has_base_damage_bit = 3,
-	_aftermath_is_friendly_fire_bit = 4,
 	_aftermath_suppresses_reactions_bit = 5,
-	_aftermath_is_instant_kill_bit = 6,
 	_aftermath_hit_lethal_region_bit = 7,
 	_aftermath_is_outside_blast_bit = 9
 };
@@ -1861,7 +1859,7 @@ void c_damage_aftermath_event_definition::encode(long data_size, void const *pay
 	stream_write_bit(stream, TEST_FIELD_BIT(event->was_shield_depleted));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->is_area_damage));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->has_base_damage));
-	stream_write_bit(stream, TEST_FIELD_BIT(event->is_friendly_fire));
+	stream_write_bit(stream, TEST_FIELD_BIT(event->is_nonhostile));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->suppresses_reactions));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->is_instant_kill));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->is_outside_blast));
@@ -1914,10 +1912,10 @@ bool c_damage_aftermath_event_definition::decode(long data_size, void *payload, 
 	event->flags = 0;
 	SET_FLAG(event->flags, _aftermath_was_shield_depleted_bit, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, _aftermath_is_area_damage_bit, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, _aftermath_has_base_damage_bit, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, _aftermath_is_friendly_fire_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _damage_report_positive_base_damage_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _damage_report_nonhostile_bit, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, _aftermath_suppresses_reactions_bit, bitstream_read_flag(stream));
-	SET_FLAG(event->flags, _aftermath_is_instant_kill_bit, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, _damage_report_killed_outright_bit, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, _aftermath_is_outside_blast_bit, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, _aftermath_hit_lethal_region_bit, bitstream_read_flag(stream));
 
@@ -2001,8 +1999,9 @@ static __forceinline long unit_get_weapon_in_slot(long unit_index, short slot_in
 long c_unit_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
 	s_unit_entity_update *record = (s_unit_entity_update *)state;
-	long header_offset = (object_index & k_object_pool_index_mask) * (long)sizeof(s_simulation_object_header);
-	s_unit_record *unit = (s_unit_record *)((s_simulation_object_header *)(header_offset + (long)g_object_headers->data))->object;
+	// The original computes the byte offset of the unit header separately.
+	long header_offset = (object_index & k_object_pool_index_mask) * (long)sizeof(s_unit_header);
+	s_unit_record *unit = ((s_unit_header *)(header_offset + (long)g_object_headers->data))->unit;
 	dword flags = (dword)requested_flags;
 	long changed_flags = simulation_object_collect_changes(object_index, flags & k_object_update_mask, state, this);
 
@@ -2063,7 +2062,7 @@ long c_unit_type::collect_object_changes(long object_index, long requested_flags
 		}
 	}
 
-	// Compare both hands and the selection revision in one word.
+	// The four bytes of requested_loadout hold the inventory version and one slot per hand.
 	if ((flags & k_unit_update_weapon_set) && memcmp(&record->requested_loadout, &unit->desired_weapon_set, sizeof(long)))
 	{
 		record->requested_loadout = unit->desired_weapon_set;
@@ -2085,7 +2084,9 @@ long c_unit_type::collect_object_changes(long object_index, long requested_flags
 			real battery_used_fraction = 0.0f;
 			if (weapon_index != NONE)
 			{
-				s_weapon_firing_view *weapon = (s_weapon_firing_view *)((s_simulation_object_header *)g_object_headers->data)[weapon_index & k_object_pool_index_mask].object;
+				// A weapon extends the common object data with ammunition and battery state.
+				s_weapon_firing_view *weapon = (s_weapon_firing_view *)((s_simulation_object_header *)g_object_headers->data)
+					[weapon_index & k_object_pool_index_mask].object;
 				definition_index = weapon->definition_index;
 				objective_index = weapon->objective_index;
 				battery_used_fraction = weapon->battery_used_fraction;

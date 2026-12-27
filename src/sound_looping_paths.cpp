@@ -1,10 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 /* The sounds of the surroundings. Fades the ambient loops of the level in and out as the camera moves between
-   its clusters, and tells the sound system which sound environments (reverbs) the listener is in or near.
+   its clusters (regions of the level), and tells the sound system which sound environments (reverbs)
+   the listener is in or near.
    Start at sound_listener_update_environments, at the end. It follows the camera of the first local player and
    calls sound_ambience_update_loops for the loops. */
 
 #include "base_definitions.h"
+#include "angles.h"
 #include "sound_playback.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -36,7 +38,6 @@ enum
 
 #define k_default_ambient_fade_seconds 2.0f
 #define k_ambient_fade_time_epsilon 0.0001f
-#define k_full_turn 6.2831855f
 #define k_decibels_per_decade 20.0f
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
@@ -65,14 +66,14 @@ struct s_loop_path_choice
 /* What a loop fades toward. step limits changes to scale and linear gain in this update.
    allow_details lets the loop play its own occasional sounds. The listener's separate detail loop
    comes from the background sound's detail_tag. use_alternate_tracks selects alternate tracks,
-   as object_looping_sound_set_alternate does. priority records the selection order and is never read. */
+   as object_looping_sound_set_alternate does. Nothing reads selection_order. The override comes last. */
 struct s_loop_path_target
 {
 	long tag;
 	real scale;
 	real step;
 	s_decibels decibels;
-	long priority;
+	long selection_order;
 	long cluster;
 	long source;
 	bool allow_details;
@@ -92,7 +93,7 @@ struct s_loop_path_datum
 	long tag_index;
 	s_decibels decibels;
 	char ambient_source_index;
-	char bsp_index;
+	char bsp_index; /* level section (structure BSP) containing the cluster */
 	short cluster_index;
 };
 CHECK_SIZE(s_loop_path_datum, 0x18);
@@ -317,7 +318,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 						else
 							choice->use_alternate_tracks = false;
 						if (portals[i] != NONE)
-							choice->distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+							choice->distance = structure_portal_distance_to_point(bsp,
 								&bsp->portals[portals[i]], point);
 						else
 							choice->distance = 0.0f;
@@ -339,7 +340,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 				long index = indices[i];
 				if (index != NONE && bsp->background_sounds[index].tag == choices.elements[0].tag)
 				{
-					choices.elements[0].distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+					choices.elements[0].distance = structure_portal_distance_to_point(bsp,
 						&bsp->portals[portals[i]], point);
 					if ((sound->flags & _background_sound_outside_like_next_flag) || (sound->flags & _background_sound_portal_like_next_flag))
 					{
@@ -374,7 +375,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 			target->allow_details = i == 0 && (!g_cutscene_globals ||
 				!g_cutscene_globals->is_playing || g_object_looping_sound_globals->allows_cutscene_loop_details);
 			target->cluster = choice->cluster;
-			target->priority = i;
+			target->selection_order = i;
 			target->source = choice->source;
 			target->step = elapsed / loop_path_fade_time(choice->source);
 			target->use_alternate_tracks = choice->use_alternate_tracks;
@@ -401,7 +402,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 			target->decibels = loop_path_logarithmic(definition->gain);
 			target->scale = 1.0f;
 			target->allow_details = true;
-			target->priority = k_maximum_heard_loops;
+			target->selection_order = k_maximum_heard_loops;
 		}
 	}
 
@@ -632,7 +633,7 @@ void __stdcall sound_listener_update_environments(real elapsed)
 							else
 							{
 								angles.lower_azimuth = 0.0f;
-								angles.upper_azimuth = k_full_turn;
+								angles.upper_azimuth = k_radians_per_turn;
 								angles.scale = 0.0f;
 								// Unreachable in the original. A missing index leaves tag at NONE.
 								if (tag != NONE)
