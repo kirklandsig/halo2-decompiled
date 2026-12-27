@@ -67,11 +67,7 @@
 
    At the program's end a pad without a cable that began with the short
    reports is told to go back to them, since other programs may know only
-   those.
-
-   The forms are the ones the open drivers for this pad use, and the numbers
-   were held against the driver of a Linux PC. No real pad was tried on
-   Windows. */
+   those. */
 
 #ifdef _WIN32
 
@@ -333,13 +329,14 @@ static void port_switch_pair(const unsigned char *from, int pair[2])
    The right stores center, negative travel and positive travel. */
 static void port_switch_measure(struct port_switch_pad *begun)
 {
+	static const int defaults[] = {500, 2000, 3500};
 	int stick, axis;
 	for (stick = 0; stick < 2; stick++)
 	{
 		const unsigned char *own = begun->measures[1] + 11 * stick; /* at the mark of two bytes */
 		const unsigned char *from = begun->measured[1] && own[0] == 0xb2 && own[1] == 0xa1 ? own + 2 :
 			begun->measured[0] ? begun->measures[0] + 9 * stick : NULL;
-		int most[2] = {1500, 1500}, middle[2] = {2000, 2000}, least[2] = {1500, 1500};
+		int most[2], middle[2], least[2];
 		if (from)
 		{
 			port_switch_pair(from + (stick ? 6 : 0), most);
@@ -349,16 +346,14 @@ static void port_switch_measure(struct port_switch_pad *begun)
 		for (axis = 0; axis < 2; axis++)
 		{
 			int *ends = begun->ends[2 * stick + axis];
-			ends[0] = middle[axis] - least[axis];
-			ends[1] = middle[axis];
-			ends[2] = middle[axis] + most[axis];
-			/* (never measured, or lost: a common pad's) */
-			if (ends[0] >= ends[1] || ends[1] >= ends[2] || ends[1] <= 0 || ends[1] == 0xfff)
+			if (from && least[axis] && most[axis] && middle[axis] > 0 && middle[axis] < 0xfff)
 			{
-				ends[0] = 500;
-				ends[1] = 2000;
-				ends[2] = 3500;
+				ends[0] = middle[axis] - least[axis];
+				ends[1] = middle[axis];
+				ends[2] = middle[axis] + most[axis];
 			}
+			else
+				memcpy(ends, defaults, sizeof(defaults));
 		}
 	}
 }

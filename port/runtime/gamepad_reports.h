@@ -92,6 +92,15 @@ struct port_report_kind
 	void (*restart)(struct port_report_pad *pad);
 };
 
+/* Windows uses five words for an OVERLAPPED record on 32-bit systems.
+   The sender polls status until the asynchronous write finishes. */
+struct port_report_overlapped
+{
+	volatile unsigned long status;
+	unsigned long transferred, offset_low, offset_high;
+	void *event;
+};
+
 struct port_report_pad
 {
 	const struct port_report_kind *kind;
@@ -145,7 +154,7 @@ struct port_report_pad
 	int waits_motors;         /* one for its motors, */
 	unsigned sent_before;     /* and before it the speeds were these */
 	long long waits_since;
-	volatile unsigned long progress[5]; /* the system's record of that report: what became of it, first */
+	struct port_report_overlapped pending_write;
 	unsigned char report[PORT_REPORT_MOST]; /* the report, which has to stay until then */
 	int refused;              /* so many reports in a row, or that many at once where it does not open */
 	unsigned char turn;       /* a PlayStation 5 pad without a cable wants its reports numbered */
@@ -261,8 +270,8 @@ struct port_report_pad *port_report_join(struct port_report_pad *pad, struct por
    partner. Call this when a table entry changes hands or a half takes
    a new partner. The caller holds the table lock. */
 void port_report_forget_half(struct port_report_pad *pad);
-/* tells the player that a half waits for the other one. NOT_ITS: one waits, but
-   for the one it played with */
-void port_report_tell_half(const struct port_report_pad *pad, int not_its);
+/* Tell the player a half is waiting. If another pair's half is waiting
+   too, explain how to pair them. */
+void port_report_tell_half(const struct port_report_pad *pad, int other_pair_waiting);
 
 #endif

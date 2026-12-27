@@ -60,7 +60,7 @@ enum { STEP_FRONT = 0x38, STEP_LEFT = 0x3c, TURN_LEFT = 0x40, TURN_UP = 0x44, LE
 
 enum
 {
-	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3,
+	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, SYN_REPORT = 0,
 	BTN_A = 0x130, BTN_B, BTN_C, BTN_X, BTN_Y, BTN_Z, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START,
 	ABS_X = 0, ABS_Y = 1, ABS_Z = 2, ABS_RX = 3, ABS_RY = 4, ABS_RZ = 5, ABS_GAS = 9, ABS_BRAKE = 10
 };
@@ -168,6 +168,8 @@ static bool give(int type, int code, long value, XINPUT_STATE *state)
 	events[0].type = (unsigned short)type;
 	events[0].code = (unsigned short)code;
 	events[0].value = value;
+	events[1].type = EV_SYN;
+	events[1].code = SYN_REPORT;
 	if (type == EV_ABS)
 		g_said[code] = value;
 	write(g_other, events, sizeof(events));

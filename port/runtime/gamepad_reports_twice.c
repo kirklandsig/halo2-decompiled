@@ -24,6 +24,8 @@
 
 #ifdef _WIN32
 
+#include <limits.h>
+
 #include "monotonic.h"
 
 #include "runtime.h"
@@ -62,14 +64,15 @@ void port_report_forget_presses(struct port_report_pad *pad)
 static void port_report_count_shared(struct port_report_pad *pad)
 {
 	long long when = 0;
-	unsigned theirs = 0;
+	unsigned theirs = 0, drift;
 	port_windows_gamepad_like(NULL, pad->like, &when, &theirs);
 	if (pad->distance < pad->least)
 		pad->least = pad->distance;
 	if (pad->distance > pad->most)
 		pad->most = pad->distance;
-	/* a copy gains as many presses as this one, give or take the one on its way */
-	if (!pad->shared || pad->like != pad->like_before || theirs - pad->presses - pad->ahead + 1 > 2 ||
+	/* Allow one press still on its way in either direction. Unsigned -1 is UINT_MAX. */
+	drift = theirs - pad->presses - pad->ahead;
+	if (!pad->shared || pad->like != pad->like_before || (drift > 1 && drift != UINT_MAX) ||
 		pad->most - pad->least > PORT_REPORT_SPREAD_MS)
 	{
 		pad->shared = pad->pushed = 0;

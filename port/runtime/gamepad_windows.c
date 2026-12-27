@@ -162,7 +162,7 @@ static pthread_mutex_t port_winpad_send_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t port_winpad_once = PTHREAD_ONCE_INIT;
 
 static void *port_winpad_library;
-static long long port_winpad_newest; /* when a gamepad of the library's last came */
+static long long port_winpad_last_arrival_ms; /* when a gamepad of the library's last came */
 static int port_winpad_named; /* the library is HALO2_PORT_GAMEPAD_LIBRARY's */
 static char port_winpad_library_name[260];
 static port_winpad_get_call port_winpad_get;
@@ -409,11 +409,11 @@ static void port_winpad_search(int lost_only)
 		}
 		pthread_mutex_lock(&port_winpad_lock);
 		port_winpad_found(number, &state);
-		port_winpad_newest = port_monotonic_ms();
+		port_winpad_last_arrival_ms = port_monotonic_ms();
 		playing = pad->port >= 0;
 		pthread_mutex_unlock(&port_winpad_lock);
 		if (playing)
-			port_report_pads_beside(1, port_winpad_newest);
+			port_report_pads_beside(1, port_winpad_last_arrival_ms);
 	}
 }
 
@@ -549,6 +549,17 @@ void port_windows_gamepad_moves(int number, int port)
 	pthread_mutex_unlock(&port_winpad_lock);
 }
 
+/* Return true if any of the first COUNT slots has a game port. */
+static int port_winpad_any_playing(int count)
+{
+	int number, playing = 0;
+	pthread_mutex_lock(&port_winpad_lock);
+	for (number = 0; number < count; number++)
+		playing |= port_winpads[number].port >= 0;
+	pthread_mutex_unlock(&port_winpad_lock);
+	return playing;
+}
+
 /* Warns the player once per unmapped model, up to eight models, after a full
    search if no library or mapped pad has a port. Skips models handled by the report reader. */
 static void port_winpad_tell_others(const unsigned long *models, int count)
@@ -556,12 +567,10 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 	static unsigned long told[8];
 	static int told_count;
 	const int most = (int)(sizeof(told) / sizeof(told[0]));
-	int number, i, k, playing = 0;
-	pthread_mutex_lock(&port_winpad_lock);
-	for (number = 0; number < PORT_WINPAD_ALL; number++)
-		playing |= port_winpads[number].port >= 0;
-	pthread_mutex_unlock(&port_winpad_lock);
-	for (i = 0; i < count && !playing; i++)
+	int i, k;
+	if (port_winpad_any_playing(PORT_WINPAD_ALL))
+		return;
+	for (i = 0; i < count; i++)
 	{
 		const unsigned long model = models[i];
 		for (k = 0; k < told_count && told[k] != model; k++)
@@ -588,7 +597,7 @@ static void port_winpad_others(void)
 	struct port_host_pad pads[PORT_HOST_PADS];
 	unsigned long models[PORT_HOST_PADS];
 	int listed = port_host_other_gamepads(library, pads, PORT_HOST_PADS);
-	int i, count = 0, playing = 0, reports = 0;
+	int i, count = 0, reports = 0;
 	for (i = 0; i < listed && i < PORT_HOST_PADS; i++)
 	{
 		if (port_host_report_pad(pads[i].model) && !port_joypad_chosen(pads[i].model))
@@ -596,11 +605,7 @@ static void port_winpad_others(void)
 		else
 			models[count++] = pads[i].model;
 	}
-	pthread_mutex_lock(&port_winpad_lock);
-	for (i = 0; i < PORT_WINPAD_COUNT; i++)
-		playing |= port_winpads[i].port >= 0;
-	pthread_mutex_unlock(&port_winpad_lock);
-	port_report_pads_beside(playing, port_winpad_newest);
+	port_report_pads_beside(port_winpad_any_playing(PORT_WINPAD_COUNT), port_winpad_last_arrival_ms);
 	if (reports)
 		port_report_pads_search(library);
 	port_winpad_search_others(models, count);
@@ -653,13 +658,13 @@ static int port_winpad_start_detached(void *(*routine)(void *))
 static void *port_winpad_thread(void *unused)
 {
 	long long searched = -PORT_WINPAD_SEARCH_MS, returned = 0;
-	int reads_apart;
+	int reader_started;
 	(void)unused;
 	__atomic_store_n(&port_winpad_set, (port_winpad_set_call)GetProcAddress(port_winpad_library,
 		"XInputSetState"), __ATOMIC_RELEASE);
 	port_gamepad_backend_calls(NULL, port_winpad_finish);
 	/* Start the optional reader only once its search thread exists. */
-	reads_apart = port_winpad_start_detached(port_winpad_read_thread);
+	reader_started = port_winpad_start_detached(port_winpad_read_thread);
 	for (;;)
 	{
 		long long now = port_monotonic_ms();
@@ -674,7 +679,7 @@ static void *port_winpad_thread(void *unused)
 				searched = now;
 			}
 		}
-		if (!reads_apart)
+		if (!reader_started)
 			port_winpad_read_all();
 		port_winpad_send_rumble();
 		port_winpad_step();

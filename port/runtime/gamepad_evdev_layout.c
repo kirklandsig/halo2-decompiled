@@ -21,10 +21,10 @@ static const struct
 	int minimum;
 	int maximum;
 } port_axes[PORT_AXIS_COUNT] = {
-	{ABS_X, -32768, 32767},
-	{ABS_Y, -32768, 32767},
-	{ABS_RX, -32768, 32767},
-	{ABS_RY, -32768, 32767},
+	{ABS_X, PORT_MAP_AXIS_MIN, PORT_MAP_AXIS_MAX},
+	{ABS_Y, PORT_MAP_AXIS_MIN, PORT_MAP_AXIS_MAX},
+	{ABS_RX, PORT_MAP_AXIS_MIN, PORT_MAP_AXIS_MAX},
+	{ABS_RY, PORT_MAP_AXIS_MIN, PORT_MAP_AXIS_MAX},
 	{ABS_Z, 0, 255},
 	{ABS_RZ, 0, 255},
 	{ABS_BRAKE, 0, 255},
@@ -44,11 +44,11 @@ static short port_stick(const struct port_evdev_pad *pad, int axis, int value, i
 	long long scaled;
 	if (range <= 0)
 		return 0;
-	scaled = ((long long)value - pad->minimum[axis]) * 65535 / range - 32768;
-	if (scaled < -32768)
-		scaled = -32768;
-	if (scaled > 32767)
-		scaled = 32767;
+	scaled = ((long long)value - pad->minimum[axis]) * (PORT_MAP_AXIS_MAX - PORT_MAP_AXIS_MIN) / range + PORT_MAP_AXIS_MIN;
+	if (scaled < PORT_MAP_AXIS_MIN)
+		scaled = PORT_MAP_AXIS_MIN;
+	if (scaled > PORT_MAP_AXIS_MAX)
+		scaled = PORT_MAP_AXIS_MAX;
 	if (invert)
 		scaled = -1 - scaled;
 	return (short)scaled;

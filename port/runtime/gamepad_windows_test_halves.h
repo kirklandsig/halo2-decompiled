@@ -469,9 +469,9 @@ static int run_halves_beside(const char *, void *library)
 	XInitDevices(3, g_device_types);
 	TEST_CHECK("XGetDeviceChanges", "with both there from the start only the library's gamepad is in a port", just_these_come(1, 3000));
 	for (int i = 0; i < 6; i++)
-		press_halves(0, i & 1 ? 2101 : 3200);
+		press_halves(0, i & 1 ? switch_ends[0][1] : 3200);
 	TEST_CHECK("XGetDeviceChanges", "two halves whose presses it shares never get a port", nothing_changes(300));
-	press_halves(-1, 2101);
+	press_halves(-1, switch_ends[0][1]);
 	TEST_CHECK("XGetDeviceChanges", "a press of their own puts them into the next one", changes_are(2, 0));
 	g_fake[0].plugged_in = 0;
 	bool changed = changes_are(0, 1);
@@ -482,7 +482,7 @@ static int run_halves_beside(const char *, void *library)
 	int presses = 0;
 	for (; presses < 40 && !seen_in; presses++)
 	{
-		press_halves(2, presses & 1 ? 1000 : 2101);
+		press_halves(2, presses & 1 ? 1000 : switch_ends[0][1]);
 		wait_for_changes(0, 0, 20, &seen_in, &seen_out);
 	}
 	TEST_CHECK("XGetDeviceChanges", "a copy of the two that comes later has their port after twelve shared presses, and its first one is empty",

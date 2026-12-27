@@ -91,6 +91,7 @@ static XDEVICE_PREALLOC_TYPE g_device_types[] =
 /* What has to happen is waited for this long, in milliseconds: a wait ends when
    it has happened, and only a test that stands still comes to the end of the time */
 enum { TEST_STANDS_STILL = 60000 };
+enum { ALL_FOUR_PORTS = (1u << 4) - 1 };
 
 /* Collects insertions and removals in *seen_in and *seen_out until all
    requested port bits appear or the time runs out. With both requested
@@ -334,7 +335,7 @@ static int run_with_system_library(const char *, void *)
 	}
 	printf("NOTE gamepads the system's library reports on this host: %d\n", found);
 	TEST_CHECK("XGetDeviceChanges", "reports the host's gamepads on the four ports only (none on a host without one)",
-		(seen_in & ~0xfu) == 0 && (seen_out & ~0xfu) == 0);
+		(seen_in & ~ALL_FOUR_PORTS) == 0 && (seen_out & ~ALL_FOUR_PORTS) == 0);
 	TEST_CHECK("XInputGetState", "reads each gamepad the system's library reports", all_read);
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "returns with the system's library", true);
@@ -474,7 +475,7 @@ static void check_game_calls_no_driver(HANDLE pad)
 	TEST_CHECK("XInputGetState", "the game reads the last sample without calling the driver",
 		read_state(pad) && !g_game_calls);
 	g_game_calls = 0;
-	port_gamepad_away(15);
+	port_gamepad_away(ALL_FOUR_PORTS);
 	const bool stopped = motors_reach(TAP_NUMBER, 0, 0);
 	port_gamepad_away(0);
 	TEST_CHECK("port_gamepad_away", "the worker stops and restarts the motors on a change of focus",
@@ -793,23 +794,23 @@ static void check_unplugged()
    (the library's number 1 is in the first port) */
 static void check_ports_kept()
 {
-	DWORD third_port = 4;
+	DWORD pad3_port = 4;
 	g_fake[3].right_x = 21000;
 	for (DWORD port = 0; port < 4; port++)
 	{
 		HANDLE pad = open_port(port);
 		if (pad && sample_and_read(pad) && g_state.Gamepad.sThumbRX == 21000)
-			third_port = port;
+			pad3_port = port;
 		if (pad)
 			XInputClose(pad);
 	}
-	DWORD third_bit = third_port < 4 ? 1u << third_port : 0;
+	const DWORD pad3_mask = pad3_port < 4 ? 1u << pad3_port : 0;
 	g_fake[1].plugged_in = 0;
 	g_fake[3].plugged_in = 0;
-	const bool both_out = third_port != 0 && third_port < 4 && changes_are(0, 1 | third_bit);
+	const bool both_out = pad3_port != 0 && pad3_port < 4 && changes_are(0, 1 | pad3_mask);
 	g_fake[3].plugged_in = 1;
 	TEST_CHECK("XGetDeviceChanges", "a gamepad that comes back while another is away gets its own port, not the other's",
-		both_out && changes_are(third_bit, 0));
+		both_out && changes_are(pad3_mask, 0));
 	g_fake[1].plugged_in = 1;
 	TEST_CHECK("XGetDeviceChanges", "and the other its own", changes_are(1, 0));
 }

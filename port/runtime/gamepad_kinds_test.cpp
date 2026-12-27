@@ -6,8 +6,7 @@
    open-source library SDL has for these pads (their "b" and "a" count the
    codes a device has) and from the kernel's rule for counted buttons: n is
    BTN_A + n - 1, or BTN_TRIGGER + n - 1 on a joystick.
-   The devices are stand-ins (test_stand_in_pads.h). No such pad
-   was at hand.
+   The devices are stand-ins (test_stand_in_pads.h).
 
    The window library's own list of pads is a stand-in too. This test's
    dl_iterate_phdr (--wrap) tells the backend where the list is in memory.
@@ -212,9 +211,10 @@ extern "C" int __cdecl __wrap_dl_iterate_phdr(int (__cdecl *tell)(library *, uns
 	const library_part parts[2] = {part_of(g_other_text, sizeof(g_other_text), PF_R | PF_W),
 		part_of(g_library_text, sizeof(g_library_text), PF_R)};
 	const library_part other = part_of(g_other_text, sizeof(g_other_text), PF_R);
-	library one = {0, (unsigned)"/usr/lib/libother.so.1", (unsigned)&other, 1};
-	library two = {0, (unsigned)"/usr/lib/libSDL3.so.0", (unsigned)parts, 2};
-	return tell(&one, sizeof(one), data) || tell(&two, sizeof(two), data);
+	library unrelated_library = {0, (unsigned)"/usr/lib/libother.so.1", (unsigned)&other, 1};
+	library sdl_library = {0, (unsigned)"/usr/lib/libSDL3.so.0", (unsigned)parts, 2};
+	return tell(&unrelated_library, sizeof(unrelated_library), data) ||
+		tell(&sdl_library, sizeof(sdl_library), data);
 }
 
 /* ---- the checks ---- */
@@ -224,7 +224,7 @@ static const char *const g_call = "port_evdev_attach";
 /* the first of the stand-ins is the one plugged in by its stream */
 static stand_in *const g_pad = &g_stand_ins[0];
 
-static HANDLE begin(const kind *k)
+static HANDLE connect_and_open_pad(const kind *k)
 {
 	DWORD in, out;
 	if (plug_in(g_pad, k) != 0)
@@ -233,7 +233,7 @@ static HANDLE begin(const kind *k)
 	return XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 }
 
-static void end(HANDLE pad)
+static void disconnect_and_wait_for_change(HANDLE pad)
 {
 	DWORD in, out;
 	XInputClose(pad);
@@ -255,9 +255,10 @@ static void first_axis_report(const kind *k, int held)
 
 static void check_kind(const kind *k)
 {
+	enum { minimum_actions_per_pad = 11 };
 	char what[200];
 	int count;
-	HANDLE pad = begin(k);
+	HANDLE pad = connect_and_open_pad(k);
 	snprintf(what, sizeof(what), "%s: nothing is pushed or pressed before the pad has said anything", k->name);
 	TEST_CHECK(g_call, what, pad && stays(pad, 0));
 	report(g_pad, EV_KEY, k->keys[0], 1);
@@ -269,8 +270,8 @@ static void check_kind(const kind *k)
 	TEST_CHECK(g_call, what, stays(pad, 0));
 	const int wrong = wrong_acts(g_pad, pad, &count);
 	snprintf(what, sizeof(what), "%s: each button, stick and trigger is the game's at the same place, and nothing else with it", k->name);
-	TEST_CHECK(g_call, what, !wrong && count > 10);
-	end(pad);
+	TEST_CHECK(g_call, what, !wrong && count >= minimum_actions_per_pad);
+	disconnect_and_wait_for_change(pad);
 
 	/* Check that the game sees a stick held all the way left in the first
 	   report. Its value is zero, the same as the kernel's initial value.
@@ -279,11 +280,11 @@ static void check_kind(const kind *k)
 	if (axis_of(k, ABS_X)->least != 0)
 		return;
 	static const act left = {LEFT_X, -1, EV_ABS, ABS_X, 0};
-	pad = begin(k);
+	pad = connect_and_open_pad(k);
 	first_axis_report(k, ABS_X);
 	snprintf(what, sizeof(what), "%s: a stick held to its first end as the pad first speaks is pushed", k->name);
 	TEST_CHECK(g_call, what, pad && has(pad, &left) && stays(pad, &left));
-	end(pad);
+	disconnect_and_wait_for_change(pad);
 }
 
 /* the last four kinds in the folder that is searched */

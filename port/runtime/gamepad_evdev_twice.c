@@ -198,7 +198,7 @@ void port_evdev_look(struct port_evdev_pad *pad)
 int port_evdev_settle(void)
 {
 	uint64_t now = port_monotonic_ns();
-	int i, real = 0, looked_at = 0;
+	int i, real = 0, waiting_for_match = 0;
 	for (i = 0; i < PORT_EVDEV_MAX; i++)
 		real |= port_evdev_pads[i].fd >= 0 && !port_evdev_pads[i].is_virtual;
 	for (i = 0; i < PORT_EVDEV_MAX; i++)
@@ -208,7 +208,7 @@ int port_evdev_settle(void)
 			continue;
 		if (now < pad->pressed + PORT_EVDEV_COPY_AFTER)
 		{
-			looked_at = 1;
+			waiting_for_match = 1;
 			continue;
 		}
 		pad->pressed = 0;
@@ -217,5 +217,5 @@ int port_evdev_settle(void)
 		if (pad->port < 0)
 			port_evdev_play(pad);
 	}
-	return looked_at;
+	return waiting_for_match;
 }

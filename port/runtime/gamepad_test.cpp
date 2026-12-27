@@ -79,21 +79,25 @@ static void made_file(char *path, const char *name, const char *text)
 	*end = 0;
 }
 
+/* Use a real permission check on ARM64, where the stat wrapper supplies
+   only the type and device number. Other hosts need a real device. */
+static void make_unreadable_device(const char *path, const char *target)
+{
+#ifdef PORT_ARM64_32
+	close(creat(path, 0));
+#else
+	symlink(target, path);
+#endif
+}
+
 /* Creates an unreadable device named EVENT and writes its KEYS and AXES
-   in the folder NAMES. On ARM64 the device is a file with mode 000.
-   On other hosts it is a symbolic link to TARGET. */
+   in the folder NAMES. */
 static void made_device(const char *root, const char *names, const char *target, const char *event, const char *keys, const char *axes)
 {
 	char path[1024];
 	made_folders(path, root, "dev/input");
 	test_copy(path + test_length(path), event);
-#ifdef PORT_ARM64_32
-	/* Use the real permission check even on hosts without either device.
-	   The test's stat wrapper supplies just the type and device number. */
-	close(creat(path, 0));
-#else
-	symlink(target, path);
-#endif
+	make_unreadable_device(path, target);
 	made_folders(path, root, names);
 	made_file(path, "/key", keys);
 	made_file(path, "/abs", axes);
@@ -111,11 +115,7 @@ static void made_other_devices(const char *input)
 	{
 		name[7] = target[8] = (char)('0' + i / 10);
 		name[8] = target[9] = (char)('0' + i % 10);
-#ifdef PORT_ARM64_32
-		close(creat(path, 0));
-#else
-		symlink(target, path);
-#endif
+		make_unreadable_device(path, target);
 	}
 }
 

@@ -288,12 +288,17 @@ static int port_script_button(const char *word)
 	return -1;
 }
 
+/* Reads a button command. Returns its step count, 0 on error or -1
+   if the command is for something else. A press adds a separate release step. */
 static int port_script_parse_button(char **action, int extra, struct port_script_step *steps,
 	struct port_script_time *hold, const char **problem, const char **word_at)
 {
 	struct port_script_step *step = &steps[0];
-	int press = action[0][0] == 'p', down = action[0][0] == 'd', tap = action[0][0] == 't';
-	double value = 1.0;
+	const int press = strcmp(action[0], "press") == 0;
+	const int down = strcmp(action[0], "down") == 0;
+	const int tap = strcmp(action[0], "tap") == 0;
+	if (!press && !down && !tap && strcmp(action[0], "up") != 0)
+		return -1;
 	if (press || down)
 	{
 		if (extra < 1 || extra > 2)
@@ -320,22 +325,28 @@ static int port_script_parse_button(char **action, int extra, struct port_script
 		step->x = tap ? 1.0 : 0.0;
 		return 1;
 	}
+	step->action = PORT_SCRIPT_DOWN;
+	step->x = 1.0;
+	if (down)
+	{
+		if (extra == 2 && (!port_script_number(action[2], &step->x) || step->x < 0 || step->x > 1))
+		{
+			*problem = "the amount is not a number from 0 to 1";
+			*word_at = action[2];
+			return 0;
+		}
+		return 1;
+	}
 	memset(hold, 0, sizeof(*hold));
 	hold->from = PORT_SCRIPT_FROM_LINE;
 	hold->clock = PORT_SCRIPT_SECONDS;
 	hold->value = PORT_SCRIPT_DEFAULT_HOLD;
-	if (extra == 2 && (press ? !port_script_amount(action[2], hold) || hold->value <= 0 :
-		!port_script_number(action[2], &value) || value < 0 || value > 1))
+	if (extra == 2 && (!port_script_amount(action[2], hold) || hold->value <= 0))
 	{
-		*problem = press ? "the hold time is not a number above 0 (seconds, or reads or ticks with an r or a t)" :
-			"the amount is not a number from 0 to 1";
+		*problem = "the hold time is not a number above 0 (seconds, or reads or ticks with an r or a t)";
 		*word_at = action[2];
 		return 0;
 	}
-	step->action = PORT_SCRIPT_DOWN;
-	step->x = press ? 1.0 : value;
-	if (!press)
-		return 1;
 	steps[1] = *step;
 	steps[1].action = PORT_SCRIPT_UP;
 	return 2;
@@ -434,13 +445,14 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 	struct port_script_time *hold, const char **problem, const char **word_at)
 {
 	char *words[8], **action;
-	int count = 0, pad_words, extra, pad = PORT_SCRIPT_PORT;
+	int count = 0, pad_words, extra, button_steps, pad = PORT_SCRIPT_PORT;
 	char *save = NULL, *word;
 	struct port_script_step *step = &steps[0];
 	char *comment = strchr(text, '#');
 	if (comment)
 		*comment = 0;
-	for (word = strtok_r(text, " \t\r\n", &save); word && count < 8; word = strtok_r(NULL, " \t\r\n", &save))
+	for (word = strtok_r(text, " \t\r\n", &save); word && count < (int)(sizeof(words) / sizeof(words[0]));
+		word = strtok_r(NULL, " \t\r\n", &save))
 		words[count++] = word;
 	*problem = NULL;
 	*word_at = NULL;
@@ -470,9 +482,9 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 	}
 	memset(step, 0, sizeof(*step));
 	step->pad = pad;
-	if (strcmp(action[0], "press") == 0 || strcmp(action[0], "down") == 0 ||
-		strcmp(action[0], "tap") == 0 || strcmp(action[0], "up") == 0)
-		return port_script_parse_button(action, extra, steps, hold, problem, word_at);
+	button_steps = port_script_parse_button(action, extra, steps, hold, problem, word_at);
+	if (button_steps >= 0)
+		return button_steps;
 	if (strcmp(action[0], "stick") == 0)
 		return port_script_parse_stick(action, extra, step, problem);
 	return port_script_parse_control(action, extra, step, words[0], when->clock, problem, word_at);
@@ -526,32 +538,25 @@ static int port_script_take_line(struct port_script *script, const char *path, c
 	struct port_script_step steps[2];
 	struct port_script_time when, hold;
 	const char *problem, *word;
-	int n, first, i;
-	n = port_script_parse_line(text, steps, &when, &hold, &problem, &word);
-	if (n < 0)
+	const int first = script->count;
+	int i;
+	const int step_count = port_script_parse_line(text, steps, &when, &hold, &problem, &word);
+	if (step_count < 0)
 		return 0;
-	if (n == 0)
+	if (step_count == 0)
 	{
 		port_script_report(script, path, line, problem, word);
 		return 0;
 	}
-	steps[0].line = line;
-	port_script_place(script, &steps[0], &when, script->previous);
-	if (port_script_add(script, &steps[0]) != 0)
+	for (i = 0; i < step_count; i++)
 	{
-		port_script_report(script, path, line, "no memory for it", NULL);
-		return 0;
-	}
-	first = script->count - 1;
-	if (n == 2)
-	{
-		/* the press's release, its hold after the press */
-		steps[1].line = line;
-		port_script_place(script, &steps[1], &hold, first);
-		if (port_script_add(script, &steps[1]) != 0)
+		/* A press's release counts its hold from the press itself. */
+		steps[i].line = line;
+		port_script_place(script, &steps[i], i == 0 ? &when : &hold, i == 0 ? script->previous : first);
+		if (port_script_add(script, &steps[i]) != 0)
 		{
+			script->count = first;
 			port_script_report(script, path, line, "no memory for it", NULL);
-			script->count--;
 			return 0;
 		}
 	}

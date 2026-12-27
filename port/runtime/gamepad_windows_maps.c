@@ -76,6 +76,9 @@ typedef char port_joy_caps_check[sizeof(struct port_joy_caps) == 404 ? 1 : -1];
 #define PORT_JOY_HAS_V 8
 #define PORT_JOY_HAS_DIRECTION 16
 
+/* Windows orders the six readings differently from an SDL map. */
+enum { PORT_JOY_STATE_X, PORT_JOY_STATE_Y, PORT_JOY_STATE_Z, PORT_JOY_STATE_R, PORT_JOY_STATE_U, PORT_JOY_STATE_V };
+
 struct port_joy_state
 {
 	unsigned long size, asked;
@@ -390,11 +393,12 @@ void port_joypads_changed(void *library)
 static void port_joy_axes(struct port_joypad *pad, const struct port_joy_caps *caps)
 {
 	const struct { int there; unsigned char place; unsigned int least, most; } axes[PORT_JOYPAD_AXES] = {
-		{1, 0, caps->x_least, caps->x_most}, {1, 1, caps->y_least, caps->y_most},
-		{(caps->has & PORT_JOY_HAS_Z) != 0, 2, caps->z_least, caps->z_most},
-		{(caps->has & PORT_JOY_HAS_U) != 0, 4, caps->u_least, caps->u_most},
-		{(caps->has & PORT_JOY_HAS_V) != 0, 5, caps->v_least, caps->v_most},
-		{(caps->has & PORT_JOY_HAS_R) != 0, 3, caps->r_least, caps->r_most}};
+		{1, PORT_JOY_STATE_X, caps->x_least, caps->x_most},
+		{1, PORT_JOY_STATE_Y, caps->y_least, caps->y_most},
+		{(caps->has & PORT_JOY_HAS_Z) != 0, PORT_JOY_STATE_Z, caps->z_least, caps->z_most},
+		{(caps->has & PORT_JOY_HAS_U) != 0, PORT_JOY_STATE_U, caps->u_least, caps->u_most},
+		{(caps->has & PORT_JOY_HAS_V) != 0, PORT_JOY_STATE_V, caps->v_least, caps->v_most},
+		{(caps->has & PORT_JOY_HAS_R) != 0, PORT_JOY_STATE_R, caps->r_least, caps->r_most}};
 	int i;
 	for (i = 0; i < PORT_JOYPAD_AXES; i++)
 	{
@@ -422,20 +426,33 @@ static int port_joy_playstation_form(const struct port_joy_caps *caps)
 	return (caps->buttons == 13 || caps->buttons == 14) && (caps->has & PORT_JOY_HAS_DIRECTION);
 }
 
+enum port_joy_rest { PORT_JOY_LOW, PORT_JOY_CENTERED, PORT_JOY_OTHER };
+
+/* Classify a map axis at rest. A trigger rests below half the first
+   quarter and a stick strictly inside the middle two quarters. */
+static enum port_joy_rest port_joy_axis_rest(const struct port_joypad *pad, const struct port_joy_state *now, int i)
+{
+	const unsigned long quarter = (pad->most[i] - pad->least[i]) / 4;
+	const unsigned long raw = now->axis[pad->axis[i]] - pad->least[i];
+	if (raw < quarter / 2)
+		return PORT_JOY_LOW;
+	if (raw > quarter && raw < 3 * quarter)
+		return PORT_JOY_CENTERED;
+	return PORT_JOY_OTHER;
+}
+
 /* whether a pad has the two sticks alone, X and Y, and Z and the turn about
    it, and both rest in the middle (a throttle or a pedal does not) */
 static int port_joy_two_sticks(const struct port_joypad *pad)
 {
 	struct port_joy_state now;
 	int i;
-	if (pad->axes != 4 || pad->axis[2] != 2 || pad->axis[3] != 3 || port_joy_look(pad->id, &now) != 0)
+	if (pad->axes != 4 || pad->axis[2] != PORT_JOY_STATE_Z || pad->axis[3] != PORT_JOY_STATE_R ||
+		port_joy_look(pad->id, &now) != 0)
 		return 0;
 	for (i = 0; i < 4; i++)
-	{
-		const unsigned long quarter = (pad->most[i] - pad->least[i]) / 4, raw = now.axis[pad->axis[i]] - pad->least[i];
-		if (raw <= quarter || raw >= 3 * quarter)
+		if (port_joy_axis_rest(pad, &now, i) != PORT_JOY_CENTERED)
 			return 0;
-	}
 	return 1;
 }
 
@@ -444,42 +461,40 @@ static int port_joy_two_sticks(const struct port_joypad *pad)
    Returns 1 on success or 0 with the order unchanged if it cannot tell them apart. */
 static int port_joy_look_at_rest(struct port_joypad *pad)
 {
-	struct { int order; unsigned char axis; unsigned long least, most; } last[3], one;
+	struct { unsigned char axis; unsigned long least, most; } ordered[3], swap;
 	struct port_joy_state now;
-	int i, k, middle = 0, low = 0;
+	int i, triggers = 0, centered = 0;
 	if (port_joy_look(pad->id, &now) != 0)
 		return 0;
-	for (i = 0; i < 3; i++)
+	for (i = 3; i < PORT_JOYPAD_AXES; i++)
 	{
-		unsigned long quarter, raw;
-		last[i].axis = pad->axis[3 + i];
-		last[i].least = pad->least[3 + i];
-		last[i].most = pad->most[3 + i];
-		last[i].order = last[i].axis;
-		quarter = (last[i].most - last[i].least) / 4;
-		raw = now.axis[last[i].axis] - last[i].least;
-		if (raw < quarter / 2)
-			low++;
-		else if (raw > quarter && raw < 3 * quarter)
+		const enum port_joy_rest rest = port_joy_axis_rest(pad, &now, i);
+		int slot;
+		if (rest == PORT_JOY_LOW && triggers < 2)
+			slot = triggers++;
+		else if (rest == PORT_JOY_CENTERED && !centered)
 		{
-			middle++;
-			last[i].order = PORT_JOYPAD_AXES; /* the stick: to the end, where the map has it */
+			centered = 1;
+			slot = 2;
 		}
+		else
+			return 0;
+		ordered[slot].axis = pad->axis[i];
+		ordered[slot].least = pad->least[i];
+		ordered[slot].most = pad->most[i];
 	}
-	if (low != 2 || middle != 1)
-		return 0;
-	for (i = 1; i < 3; i++)
-		for (k = i; k > 0 && last[k].order < last[k - 1].order; k--)
-		{
-			one = last[k];
-			last[k] = last[k - 1];
-			last[k - 1] = one;
-		}
+	/* The lower Windows index is the left trigger. */
+	if (ordered[0].axis > ordered[1].axis)
+	{
+		swap = ordered[0];
+		ordered[0] = ordered[1];
+		ordered[1] = swap;
+	}
 	for (i = 0; i < 3; i++)
 	{
-		pad->axis[3 + i] = last[i].axis;
-		pad->least[3 + i] = last[i].least;
-		pad->most[3 + i] = last[i].most;
+		pad->axis[3 + i] = ordered[i].axis;
+		pad->least[3 + i] = ordered[i].least;
+		pad->most[3 + i] = ordered[i].most;
 	}
 	return 1;
 }
@@ -589,6 +604,16 @@ static int port_joy_axis(const struct port_joypad *pad, const struct port_joypad
 	return 1;
 }
 
+/* Convert a button, half axis or full axis to the library's trigger byte. */
+static inline unsigned char port_joy_trigger(const struct port_joypad_bind *bind, long value, int down)
+{
+	if (bind->from != 'a')
+		return down ? 255 : 0;
+	if (bind->half)
+		return (unsigned char)(value * 255 / 32767);
+	return (unsigned char)((value + 32768) * 255 / 65535);
+}
+
 int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *state)
 {
 	struct port_joy_state now;
@@ -601,10 +626,10 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 	{
 		const struct port_joypad_bind *bind = &pad->bind[i];
 		const unsigned short bit = port_joy_elements[bind->target].bit;
-		const int axis = port_joy_elements[bind->target].axis, slides = bind->from == 'a';
+		const int axis = port_joy_elements[bind->target].axis, from_axis = bind->from == 'a';
 		long value = 0; /* -32768 to 32767, or 0 to 32767 for half an axis */
 		int down;
-		if (slides)
+		if (from_axis)
 		{
 			if (!port_joy_axis(pad, bind, &now, &value))
 				continue;
@@ -616,14 +641,13 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 			state->buttons = (unsigned short)(state->buttons | (down ? bit : 0));
 		else if (axis <= PORT_JOY_RIGHT_TRIGGER)
 		{
-			const unsigned char pull = (unsigned char)(!slides ? (down ? 255 : 0) :
-				bind->half ? value * 255 / 32767 : (value + 32768) * 255 / 65535);
+			const unsigned char pull = port_joy_trigger(bind, value, down);
 			if (axis == PORT_JOY_LEFT_TRIGGER)
 				state->left_trigger = pull;
 			else
 				state->right_trigger = pull;
 		}
-		else if (slides)
+		else if (from_axis)
 			/* (the map's sticks have down positive, the library's up) */
 			*sticks[axis - PORT_JOY_LEFT_X] = (short)(axis == PORT_JOY_LEFT_Y || axis == PORT_JOY_RIGHT_Y ? ~value : value);
 	}

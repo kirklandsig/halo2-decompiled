@@ -96,7 +96,7 @@ static int port_report_load(void *library)
 
 struct port_report_pad port_report_pads[PORT_REPORT_PADS];
 int port_report_beside;
-static long long port_report_newest; /* when the last gamepad of the library came */
+static long long port_report_last_arrival_ms; /* when the last gamepad of the library came */
 pthread_mutex_t port_report_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t port_report_send_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t port_report_turn_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -204,29 +204,29 @@ static int port_report_claim(struct port_report_pad *pad)
    check allows it. Send nothing if it still has no port. */
 static void port_report_publish(struct port_report_pad *pad, const struct port_report_state *state)
 {
-	int came = 0, out = 0, may_play;
+	int claimed_port = 0, warn_possible_duplicate = 0, may_play;
 	pthread_mutex_lock(&port_report_lock);
 	may_play = !port_report_beside || __atomic_load_n(&pad->apart, __ATOMIC_RELAXED) ||
-		(pad->last_port >= 0 && port_report_newest <= pad->gone);
+		(pad->last_port >= 0 && port_report_last_arrival_ms <= pad->gone);
 	if (pad->port < 0 && !may_play && !pad->told_out)
-		out = pad->told_out = 1;
+		warn_possible_duplicate = pad->told_out = 1;
 	pad->in_line = 0;
 	if (pad->port < 0 && may_play)
-		came = port_report_claim(pad);
-	if (pad->port >= 0 && (came || memcmp(state, &pad->last, sizeof(*state)) != 0))
+		claimed_port = port_report_claim(pad);
+	if (pad->port >= 0 && (claimed_port || memcmp(state, &pad->last, sizeof(*state)) != 0))
 	{
 		pad->last = *state;
 		port_gamepad_set_state(pad->port, state->buttons, state->analog, state->stick[0], state->stick[1], state->stick[2],
 			state->stick[3]);
 	}
-	if (came && pad->other_half)
+	if (claimed_port && pad->other_half)
 		fprintf(stderr, "port runtime: gamepads: the two halves of a gamepad (%04lx:%04lx and %04lx:%04lx) play in port %d\n",
 			pad->model >> 16, pad->model & 0xffff, pad->other_half->model >> 16, pad->other_half->model & 0xffff, pad->port + 1);
-	else if (came)
+	else if (claimed_port)
 		fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) plays in port %d\n", pad->kind->name, pad->model >> 16,
 			pad->model & 0xffff, pad->port + 1);
 	pthread_mutex_unlock(&port_report_lock);
-	if (out)
+	if (warn_possible_duplicate)
 		fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) is there beside an Xbox pad. It may be the same "
 			"one, shown to Windows twice. If it is another, press a button on it, and it plays.\n", pad->kind->name,
 			pad->model >> 16, pad->model & 0xffff);
@@ -518,7 +518,7 @@ void port_report_pads_beside(int others_play, long long newest)
 {
 	pthread_mutex_lock(&port_report_lock);
 	__atomic_store_n(&port_report_beside, others_play, __ATOMIC_RELAXED);
-	port_report_newest = newest;
+	port_report_last_arrival_ms = newest;
 	pthread_mutex_unlock(&port_report_lock);
 }
 

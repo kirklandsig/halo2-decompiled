@@ -56,8 +56,8 @@ static unsigned long port_report_make(struct port_report_pad *pad, int speeds)
 static int port_report_send(struct port_report_pad *pad, unsigned long length)
 {
 	unsigned long put = 0;
-	memset((void *)pad->progress, 0, sizeof(pad->progress));
-	if (port_report_calls.write(pad->out, pad->report, length, &put, (void *)pad->progress))
+	memset(&pad->pending_write, 0, sizeof(pad->pending_write));
+	if (port_report_calls.write(pad->out, pad->report, length, &put, &pad->pending_write))
 		return 1;
 	pad->waits = port_host_last_error() == PORT_REPORT_PENDING;
 	pad->waits_since = port_monotonic_ms();
@@ -68,7 +68,7 @@ static int port_report_send(struct port_report_pad *pad, unsigned long length)
    whether it took it */
 static int port_report_busy(struct port_report_pad *pad, int *taken)
 {
-	const unsigned long became = pad->progress[0];
+	const unsigned long became = pad->pending_write.status;
 	*taken = 1;
 	if (!pad->waits)
 		return 0;
@@ -164,7 +164,7 @@ static int port_report_settled(struct port_report_pad *pad, int silent, long lon
 	if (port_report_busy(pad, &taken))
 	{
 		if ((silent || now - pad->waits_since > PORT_REPORT_LONGEST_MS) && port_report_calls.cancel)
-			port_report_calls.cancel(pad->out, (void *)pad->progress);
+			port_report_calls.cancel(pad->out, &pad->pending_write);
 		return 0;
 	}
 	if (pad->waits_motors && !taken)
@@ -273,7 +273,7 @@ void port_report_send_no_more(struct port_report_pad *pad)
 	{
 		/* (give a report it still had a second to finish before its room is used again) */
 		if (pad->waits && port_report_calls.cancel)
-			port_report_calls.cancel(pad->out, (void *)pad->progress);
+			port_report_calls.cancel(pad->out, &pad->pending_write);
 		port_report_busy_for(pad, 10 * PORT_REPORT_LAST_MS);
 		port_report_calls.close(pad->out);
 	}

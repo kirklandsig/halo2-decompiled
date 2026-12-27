@@ -43,10 +43,7 @@
    cable the report is longer and ends in a checksum, without which the pad
    does nothing. A pad gets none before the game first asks for a rumble.
    Speeds that are held are sent again every two seconds, since some pads
-   stop by themselves.
-
-   The forms are the ones open drivers for these pads use. No real pad was
-   tried on Windows. */
+   stop by themselves. */
 
 #ifdef _WIN32
 
@@ -58,11 +55,14 @@
 #define PORT_PSPAD_CABLE 64         /* maximum wired input report length in bytes */
 #define PORT_PSPAD_WIRED_MOTOR_MIN 32 /* minimum wired motor report length in bytes */
 #define PORT_PSPAD_WIRELESS 78      /* wireless motor report bytes including the checksum, before padding */
+#define PORT_PSPAD_PS5_WIRELESS_TAG 0x10
+#define PORT_PSPAD_PS5 0x054c0ce6ul
+#define PORT_PSPAD_PS5_EDGE 0x054c0df2ul
 #define PORT_PSPAD_ADAPTER 0x054c0ba0ul
 
 static int port_pspad_is_five(const struct port_report_pad *pad)
 {
-	return pad->model == 0x054c0ce6ul || pad->model == 0x054c0df2ul;
+	return pad->model == PORT_PSPAD_PS5 || pad->model == PORT_PSPAD_PS5_EDGE;
 }
 
 /* ---- a report in the game's terms ---- */
@@ -171,7 +171,7 @@ static unsigned long port_pspad_motors(struct port_report_pad *pad, unsigned spe
 		if (wireless)
 		{
 			report[1] = (unsigned char)(pad->turn++ << 4);
-			report[2] = 0x10;
+			report[2] = PORT_PSPAD_PS5_WIRELESS_TAG;
 		}
 		at = report + (wireless ? 3 : 1);
 		at[0] = 3; /* the motors as such, and not as part of the sound */

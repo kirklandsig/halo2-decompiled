@@ -39,6 +39,7 @@
 #include "host_input.h"
 
 /* the host's own calls */
+extern "C" int __cdecl snprintf(char *buffer, unsigned long size, const char *format, ...);
 extern "C" int __cdecl close(int fd);
 extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" char *__cdecl getenv(const char *name);
@@ -113,22 +114,19 @@ static stand_in *new_pad(const char *file, unsigned short vendor, unsigned short
 	return pad;
 }
 
-static void set_bit(unsigned char *bits, int n, bool on)
+static void set_bit(unsigned char *bits, int bit)
 {
-	if (on)
-		bits[n / 8] = (unsigned char)(bits[n / 8] | 1 << (n % 8));
-	else
-		bits[n / 8] = (unsigned char)(bits[n / 8] & ~(1 << (n % 8)));
+	bits[bit / 8] |= (unsigned char)(1u << (bit % 8));
 }
 
 static void add_key(stand_in *pad, int code)
 {
-	set_bit(pad->keys, code, true);
+	set_bit(pad->keys, code);
 }
 
 static void add_axis(stand_in *pad, int code, long minimum, long maximum, long value)
 {
-	set_bit(pad->axes, code, true);
+	set_bit(pad->axes, code);
 	pad->abs[code].minimum = minimum;
 	pad->abs[code].maximum = maximum;
 	pad->abs[code].value = value;
@@ -137,15 +135,8 @@ static void add_axis(stand_in *pad, int code, long minimum, long maximum, long v
 /* the file a descriptor names, in target (64 letters); false when none */
 static bool file_of(int fd, char *target)
 {
-	char path[32] = "/proc/self/fd/";
-	char digits[12];
-	int n = 0, i = 14;
-	do
-		digits[n++] = (char)('0' + fd % 10);
-	while ((fd /= 10) != 0);
-	while (n)
-		path[i++] = digits[--n];
-	path[i] = 0;
+	char path[32];
+	snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
 	long length = readlink(path, target, 63);
 	target[length > 0 ? length : 0] = 0;
 	return length > 0;
@@ -293,7 +284,7 @@ static bool a_from(stand_in *pad, int held)
 	int other;
 	for (int code = BTN_TRIGGER; code <= BTN_TOP; code++)
 		add_key(pad, code);
-	set_bit(pad->held, BTN_TRIGGER + held, true);
+	set_bit(pad->held, BTN_TRIGGER + held);
 	bool plugged = attach(pad, &other) == 3;
 	device_change(&insertions, &removals);
 	HANDLE handle = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
@@ -443,7 +434,7 @@ static int run_lines(const char *mode)
 		add_key(pad, code);
 	add_axis(pad, ABS_X, 0, 255, 0);
 	add_axis(pad, ABS_Y, 0, 255, 0);
-	set_bit(pad->held, BTN_THUMB, true);
+	set_bit(pad->held, BTN_THUMB);
 	add_key(mouse, 0x110);
 	add_axis(mouse, ABS_X, 0, 255, 0);
 	add_axis(mouse, ABS_Y, 0, 255, 0);
@@ -546,7 +537,7 @@ static void test_search(const char *input)
 	stand_in *searched = new_pad("/dev/ptmx", 0x0079, 0x0006, 0x0110, "Search pad");
 	for (int code = BTN_TRIGGER; code <= BTN_TOP; code++)
 		add_key(searched, code);
-	set_bit(searched->held, BTN_THUMB2, true);
+	set_bit(searched->held, BTN_THUMB2);
 	stand_in *ignored = new_pad("/dev/null", 0x1234, 0x0001, 0, "Ignored pad");
 	add_key(ignored, BTN_A);
 	stand_in *unlisted = new_pad("/dev/fuse", 0x7778, 0x0001, 0, "Unlisted pad");
@@ -649,7 +640,7 @@ static void plain_sticks(int plain_end, HANDLE pad, DWORD *counter)
    read again */
 static void plain_dropped(stand_in *plain, int plain_end, HANDLE pad, DWORD *counter)
 {
-	set_bit(plain->held, BTN_THUMB2, true);
+	set_bit(plain->held, BTN_THUMB2);
 	plain->abs[ABS_X].value = 0;
 	plain->abs[ABS_Z].value = 255; /* (as the last event said) */
 	int asked = plain->asked_keys;
@@ -828,23 +819,14 @@ static void test_which_line()
 
 static void test_no_line()
 {
-	DWORD insertions, removals;
 	stand_in *none = new_pad(0, 0x555c, 0x0001, 0, "No line pad");
 	add_key(none, BTN_A);
 	add_key(none, BTN_TRIGGER);
-	int other;
-	bool plugged = attach(none, &other) == 3;
-	device_change(&insertions, &removals);
-	HANDLE handle = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
-	send_event(other, EV_KEY, BTN_A, 1);
-	DWORD none_counter = 0;
-	XInputGetState(handle, &g_state);
-	none_counter = g_state.port_change_count;
-	bool seen_a = report(other, handle, &none_counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff;
-	TEST_CHECK("port_evdev_attach", "a pad with no line keeps the kernel's layout: its BTN_A event is the game's A", plugged && seen_a);
-	XInputClose(handle);
-	close(other);
-	device_change(&insertions, &removals);
+	visit v = visit_begin(none);
+	send_event(v.other, EV_KEY, BTN_A, 1);
+	const bool seen_a = report(v.other, v.handle, &v.counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff;
+	TEST_CHECK("port_evdev_attach", "a pad with no line keeps the kernel's layout: its BTN_A event is the game's A", v.plugged && seen_a);
+	visit_end(none, &v);
 }
 
 /* Checks how the backend reads a pad with no mapping line and the layout
@@ -910,7 +892,7 @@ static void test_both_pad()
 		v.plugged && triggers(40, 0));
 	/* events dropped with the trigger held: the device is read again */
 	both->abs[ABS_Z].value = 200;
-	set_bit(both->held, BTN_TL2, true);
+	set_bit(both->held, BTN_TL2);
 	send_event(v.other, EV_SYN, SYN_DROPPED, 0);
 	report(v.other, v.handle, &v.counter);
 	TEST_CHECK("port_evdev_attach", "after SYN_DROPPED a held trigger stays where its axis is (200), though the kernel "
@@ -926,7 +908,7 @@ static void test_digital_pad()
 	add_key(digital, BTN_TR2);
 	add_axis(digital, ABS_RX, -32768, 32767, 0);
 	add_axis(digital, ABS_RY, -32768, 32767, 0);
-	set_bit(digital->held, BTN_TR2, true);
+	set_bit(digital->held, BTN_TR2);
 	visit v = visit_begin(digital);
 	TEST_CHECK("port_evdev_attach", "a trigger key held at the plug-in, on a pad with no trigger axis, is pressed",
 		v.plugged && triggers(0, 0xff));
@@ -1000,7 +982,6 @@ static void test_buttons_by_position()
 		{0x054c, 0x0ce6, "0", false, "HALO2_PORT_GAMEPAD_SWAP_XY=0 leaves a PlayStation pad as its driver names it"},
 		{0x045e, 0x02ea, "1", true, "HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps an Xbox pad's"},
 	};
-	setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "", 1);
 	for (unsigned k = 0; k < sizeof(kinds) / sizeof(kinds[0]); k++)
 	{
 		stand_in *kind = new_pad(0, kinds[k].vendor, kinds[k].product, 1, "Position pad");
