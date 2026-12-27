@@ -1,8 +1,8 @@
 """port/winplay/tests/test_sight.py: enemies that the unit cannot see: behind a wall, round a corner, on another floor."""
 
-from winplay import player_report
 from winplay.player import level, stands
 from winplay.tests.support import change, check, put_back
+from winplay.tests.worlds import level_report_text
 from winplay.tests.fight_worlds import FightWatcher, SquadWorld, fire_world_run
 
 
@@ -114,19 +114,20 @@ def level_sight():
     """Checks that the unit asks for a way to a hidden enemy and fires its first burst more than 20 seconds later
     than it does without the planner. Once the enemy is gone the wait for the squad's end passes."""
     def first(lv):
-        return min([r["run second"] for r in lv.rows if "a burst" in r["what"]] or [1e9])
+        return min((r["run second"] for r in lv.rows if "a burst" in r["what"]), default=1e9)
     planner = SightPlanner(160)
     (w, lv), (blind, lv2) = sight_run(planner), sight_run(None)
-    got = lv.summary()["sights"]
+    summary = lv.summary()
+    requests, seen, hidden = summary["sights"]
     assert w.foe_gone is not None and blind.foe_gone is not None and [p[0] for p in w.passed] == [9, 12], (w.foe_gone, w.passed)
-    assert first(lv) > first(lv2) + 20.0 and got[0] == planner.looks and got[2] >= 159 and got[1] > 0, (
-        first(lv), first(lv2), got)
+    assert first(lv) > first(lv2) + 20.0 and requests == planner.looks and hidden >= 159 and seen > 0, (
+        first(lv), first(lv2), summary["sights"])
     hunts = [q for q in planner.ways if "box" not in q]
     assert hunts and hunts[0]["to"][:2] == [3.0, 6.5], planner.ways
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(summary, lv.rows)
     assert "which enemies the unit can see" in text, text
     return "hidden for %d reads: the first burst at %.0f s (%.0f s with no such answers), a planned way to it asked for %d " \
-        "times" % (got[2], first(lv), first(lv2), len(hunts))
+        "times" % (hidden, first(lv), first(lv2), len(hunts))
 
 
 @check

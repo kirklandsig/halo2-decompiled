@@ -8,10 +8,11 @@ import math
 import os
 import re
 
-from winplay import geometry, memory, player_report
+from winplay import geometry, memory
 from winplay.player import choosing, common, level, scripts_read, stands, way_files, way_search
-from winplay.tests.support import HERE, change, check, put_back, scratch_folder
-from winplay.tests.worlds import VolumeWorld, volume_box
+from winplay.tests.support import HERE, change, check, put_back
+from winplay.tests.test_goals import way_text
+from winplay.tests.worlds import DEFAULT_BOXES, VolumeWorld, level_report_text, stand_in_ways, volume_box
 from winplay.tests.level_worlds import LevelWorld, StairWorld, StandWorld, WallWorld, level_world_run, stair_level
 
 
@@ -48,14 +49,9 @@ def strip_level():
             "start": [27.25, 0.3, 1.6], "way": way}
 
 
-def stand_in_ways(places, **more):
-    """A way file as it is read, with the ways PLACES {volume: places} and MORE of its lines."""
-    return dict({"level": None, "start": None, "file": "stand-in", "ways": places, "holds": {}, "avoid": {}}, **more)
-
-
 def near_box():
     """The boxes of a level with one volume near the start."""
-    return {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+    return {9: DEFAULT_BOXES[9]}
 
 
 def first_walk(answer):
@@ -65,7 +61,7 @@ def first_walk(answer):
 
 def whole_text(answer):
     """The report's lines for a run's level answer."""
-    return "\n".join(player_report.level_text(dict(answer.level.summary(), rows=answer.level.rows)))
+    return level_report_text(answer.level.summary(), answer.level.rows)
 
 
 @check
@@ -73,26 +69,20 @@ def way_lines():
     """Check the parsed way, hold, avoid, stand and run lines. Errors must identify the file and line number."""
     text = ("# a comment\nlevel 30\nstart 1.5 -2.0 1.0 90\nway 7  1 2 0  3 4 0.5\nway 7: 5 6 1\n"
             "hold 9  global 3 not 0  global 5 is 0  most 120\navoid 7  4.0 -1.0 1.5\nstand 9: 2.5 1.5 0\nrun 7\n")
-    with scratch_folder() as d:
-        path = os.path.join(d, "way.txt")
-        with open(path, "w") as f:
-            f.write(text)
-        got = way_files.read_ways(path)
-        assert got["level"] == 30 and got["start"] == (1.5, -2.0, 1.0, 90.0) and \
-            got["ways"] == {7: [[1.0, 2.0, 0.0], [3.0, 4.0, 0.5], [5.0, 6.0, 1.0]]} and \
-            got["holds"] == {9: {"tests": [(3, "not", 0), (5, "is", 0)], "most": 120.0}} and \
-            got["avoid"] == {7: [(4.0, -1.0, 1.5)]} and got["stands"] == {9: [2.5, 1.5, 0.0]} and \
-            got["runs"] == {7} and \
-            got["file"] == "way.txt", got
-        for bad in ("way 7 1 2\n", "hold 9 global 3 above 0\n", "walk 7 1 2 3\n", "level\n", "hold 9 most 5 6 7 8\n"):
-            with open(path, "w") as f:
-                f.write("level 30\n" + bad)
-            try:
-                way_files.read_ways(path)
-            except ValueError as e:
-                assert "line 2 of way.txt" in str(e), e
-            else:
-                raise AssertionError("read: %r" % bad)
+    got = way_text(text, "way.txt")
+    assert got["level"] == 30 and got["start"] == (1.5, -2.0, 1.0, 90.0) and \
+        got["ways"] == {7: [[1.0, 2.0, 0.0], [3.0, 4.0, 0.5], [5.0, 6.0, 1.0]]} and \
+        got["holds"] == {9: {"tests": [(3, "not", 0), (5, "is", 0)], "most": 120.0}} and \
+        got["avoid"] == {7: [(4.0, -1.0, 1.5)]} and got["stands"] == {9: [2.5, 1.5, 0.0]} and \
+        got["runs"] == {7} and \
+        got["file"] == "way.txt", got
+    for bad in ("way 7 1 2\n", "hold 9 global 3 above 0\n", "walk 7 1 2 3\n", "level\n", "hold 9 most 5 6 7 8\n"):
+        try:
+            way_text("level 30\n" + bad, "way.txt")
+        except ValueError as e:
+            assert "line 2 of way.txt" in str(e), e
+        else:
+            raise AssertionError("read: %r" % bad)
 
 
 @check
@@ -372,9 +362,6 @@ class PlaceWorld(StandWorld):
     """StandWorld whose machine moves only while the unit is within 0.5 of a place just outside the box."""
     spot = (3.6, 2.6)
 
-    def __init__(self, start, boxes, waits_for, scene_end=20.0, also=None, **world):
-        StandWorld.__init__(self, start, boxes, waits_for, scene_end=scene_end, also=also, **world)
-
     def read(self):
         if not self.waits or self.waits[0] != "machine":
             LevelWorld.read(self)
@@ -414,9 +401,11 @@ def way_stand_place():
 @check
 def way_avoid():
     """Avoided places are none of the search's cells, and no plan goes through them."""
-    box = volume_box([6.0, 0.0, 0.8], 0.0, [1.0, 1.0, 2.0])
-    plain = way_search.WaySearch([0.0, 0.0, 1.0], box[0], box[1], box[2], [1.0, 1.0, 2.0], 1.0)
-    round_ = way_search.WaySearch([0.0, 0.0, 1.0], box[0], box[1], box[2], [1.0, 1.0, 2.0], 1.0, avoid=[(3.0, 0.0, 1.2)])
+    extents = [1.0, 1.0, 2.0]
+    box = volume_box([6.0, 0.0, 0.8], 0.0, extents)
+    grid = ([0.0, 0.0, 1.0], *box, extents, 1.0)
+    plain = way_search.WaySearch(*grid)
+    round_ = way_search.WaySearch(*grid, avoid=[(3.0, 0.0, 1.2)])
     assert plain.within((3, 0)) and not round_.within((3, 0)) and not round_.within((3, 1)) and \
         round_.within((3, 2)) and round_.summary()["avoided"] == 1
     way_a, way_b = plain.plan((0, 0, 0)), round_.plan((0, 0, 0))

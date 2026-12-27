@@ -1,10 +1,10 @@
 """port/winplay/tests/test_way_crossings.py: following a way over ledges, gaps and loose objects and around holes."""
 
-import os
-
 from winplay import geometry
-from winplay.player import common, way_files, way_walk
-from winplay.tests.support import change, check, put_back, scratch_folder
+from winplay.player import common, way_walk
+from winplay.tests.support import change, check, put_back
+from winplay.tests.test_goals import way_text
+from winplay.tests.worlds import DEFAULT_BOXES, stand_in_ways
 from winplay.tests.level_worlds import BackWorld, WallWorld, level_world_run
 
 
@@ -46,8 +46,8 @@ def level_leap():
     boxes = {9: ((7.0, 0.0, 1.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
     got = {}
     for name, frm, close in (("right", 2.65, 0.2), ("narrow", 2.65, 0.08), ("wrong", 2.2, 0.2)):
-        ways = {"ways": {9: [[1.0, 0.0, 0.0], [2.65, 0.0, 0.0], [3.4, 0.0, 1.0], [7.0, 0.0, 1.0]]}, "holds": {},
-                "avoid": {}, "level": None, "start": None, "file": "a way", "jumps": {9: [[3.4, 0.0, 1.0]]}, "runs": [9]}
+        places = [[1.0, 0.0, 0.0], [2.65, 0.0, 0.0], [3.4, 0.0, 1.0], [7.0, 0.0, 1.0]]
+        ways = stand_in_ways({9: places}, file="a way", jumps={9: [[3.4, 0.0, 1.0]]}, runs=[9])
         w, a = level_world_run(limit=160.0, boxes=boxes, waits=(9,), kind=LedgeWorld, ways=ways, frm=frm, close=close)
         got[name] = (w, a, a.level.summary()["way file"]["walked"][0])
     w, a, n = got["right"]
@@ -113,8 +113,8 @@ def level_leap_run():
     """Cross the gap with a running `leap`. A crouched `jump` from the same place falls short.
     Check how the player recognises a landing and how the file supplies or defaults the run-up distance."""
     boxes = {9: ((5.5, 0.0, 0.8), 0.0, (0.8, 1.0, 2.0), 0xffff)}
-    base = {"ways": {9: [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.3, 0.0, 0.0], [5.5, 0.0, 0.0]]}, "holds": {}, "avoid": {},
-            "level": None, "start": None, "file": "a way", "runs": [9]}
+    places = [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.3, 0.0, 0.0], [5.5, 0.0, 0.0]]
+    base = stand_in_ways({9: places}, file="a way", runs=[9])
     w, a = level_world_run(limit=120.0, boxes=boxes, waits=(9,), kind=GapWorld,
                            ways=dict(base, leaps={9: [([4.3, 0.0, 0.0], 0.6)]}))
     rows = [r["what"] for r in a.level.rows]
@@ -138,11 +138,8 @@ def level_leap_run():
     assert landed[0] == 0 and landed[1] >= 1, landed
     c, b = level_world_run(limit=60.0, boxes=boxes, waits=(9,), kind=GapWorld, ways=dict(base, jumps={9: [[4.3, 0.0, 0.0]]}))
     assert not c.passed and c.falls >= 1 and any("was not up" in r["what"] for r in b.level.rows), (c.passed, c.falls)
-    with scratch_folder() as d:
-        path = os.path.join(d, "way.txt")
-        with open(path, "w") as f:
-            f.write("level 30\nway 9  1 0 0  2.1 0 0  4.3 0 0  5.5 0 0\nleap 9  4.3 0 0  0.6\nleap 9: 5.5 0 0\n")
-        got = way_files.read_ways(path)["leaps"]
+    lines = "level 30\nway 9  1 0 0  2.1 0 0  4.3 0 0  5.5 0 0\nleap 9  4.3 0 0  0.6\nleap 9: 5.5 0 0\n"
+    got = way_text(lines, "way.txt")["leaps"]
     assert got == {9: [([4.3, 0.0, 0.0], 0.6), ([5.5, 0.0, 0.0], common.WAY_LEAP_RUN)]}, got
     return "over at %.1f s, jumped at %.2f after a run from %.2f; %d falls with a crouched jump from standing" % (
         w.landed, w.leaps[0][1], w.leaps[0][0], c.falls)
@@ -169,8 +166,8 @@ def level_thing():
     with put_back():
         for over in (keep, common.WAY_HIGH):
             change(WAY_OVER=over)
-            ways = {"ways": {9: [[1.0, 0.0, 0.0], [2.4, 0.0, 0.0], [3.5, 0.0, 0.0], [4.8, 0.0, 0.0], [7.0, 0.0, 0.0]]},
-                    "holds": {}, "avoid": {}, "level": None, "start": None, "file": "a way"}
+            places = [[1.0, 0.0, 0.0], [2.4, 0.0, 0.0], [3.5, 0.0, 0.0], [4.8, 0.0, 0.0], [7.0, 0.0, 0.0]]
+            ways = stand_in_ways({9: places}, file="a way")
             w, a = level_world_run(limit=160.0, boxes=boxes, waits=(9,), kind=ThingWorld, ways=ways)
             got.append((w, a.level.summary()["way file"]["walked"][0]))
     (w, n), (w2, n2) = got
@@ -192,12 +189,13 @@ def level_holes():
         def read(self):
             BackWorld.read(self)
             self.nearest = min(self.nearest, geometry.flat(self.unit(), (0.5, 3.0)))
-    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-2.0, 4.0, 0.8), 0.0, (1.2, 0.8, 2.0), 0xffff)}
+    # The box past this hole is aligned with the axes, unlike the usual volume 12.
+    boxes = {9: DEFAULT_BOXES[9], 12: ((-2.0, 4.0, 0.8), 0.0, (1.2, 0.8, 2.0), 0xffff)}
     got = {}
     for name, holes in (("line", [(0.5, 3.0, 0.0, 0.8)]), ("none", []), ("other floor", [(0.5, 3.0, 5.0, 0.8)])):
-        w, a = level_world_run(limit=300.0, boxes=boxes, kind=HoleWorld, cell=0.0, ways={
-            "level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {}, "holes": holes,
-            "ways": {12: [[2.5, 2.5, 0.0], [-1.5, 3.5, 0.0], [-2.0, 4.0, 0.0]]}})
+        places = [[2.5, 2.5, 0.0], [-1.5, 3.5, 0.0], [-2.0, 4.0, 0.0]]
+        ways = stand_in_ways({12: places}, start=(0.0, 0.0, 1.0, 0.0), holes=holes)
+        w, a = level_world_run(limit=300.0, boxes=boxes, kind=HoleWorld, cell=0.0, ways=ways)
         assert [p[0] for p in w.passed] == [9, 12], (name, w.passed, [r["what"] for r in a.level.rows][-8:])
         got[name] = (w.nearest, a.level.holes_passed, w.passed[-1][1])
     assert got["line"][0] >= 0.7 and got["line"][1] >= 1 and all(got[k][0] < 0.4 and not got[k][1] for k in (
@@ -218,10 +216,7 @@ def level_holes():
         lv.ways, lv.target, lv.kept = dict(level_ways, edges=set(edges)), None, None
         assert lv.blind_jump([0.0, 3.0, 1.0], [1.0, 3.0, 1.0 + up]) is want, (edges, up)
     lv.ways = level_ways
-    with scratch_folder() as d:
-        path = os.path.join(d, "way.txt")
-        with open(path, "w") as f:
-            f.write("level 30\nstart 0 0 1.6 0\nhole 1 2 3 0.5\nhole 4 5 6 1\n")
-        assert way_files.read_ways(path)["holes"] == [(1.0, 2.0, 3.0, 0.5), (4.0, 5.0, 6.0, 1.0)]
+    parsed = way_text("level 30\nstart 0 0 1.6 0\nhole 1 2 3 0.5\nhole 4 5 6 1\n", "way.txt")
+    assert parsed["holes"] == [(1.0, 2.0, 3.0, 0.5), (4.0, 5.0, 6.0, 1.0)]
     return "past the hole's middle at %.2f with the line, at %.2f without; %d pushes turned; volume 12 at %.0f and %.0f s" % (
         got["line"][0], got["none"][0], got["line"][1], got["line"][2], got["none"][2])

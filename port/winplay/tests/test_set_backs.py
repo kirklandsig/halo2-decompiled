@@ -1,8 +1,8 @@
 """port/winplay/tests/test_set_backs.py: the game time falls: a set back to the last save, or the next level."""
 
-from winplay import player_report
-from winplay.player import level, steering, waits
+from winplay.player import level, steering
 from winplay.tests.support import check
+from winplay.tests.worlds import DEFAULT_BOXES, level_report_text
 from winplay.tests.level_worlds import BackWorld, answer_of, play, still_answer
 
 
@@ -45,18 +45,16 @@ def level_next():
 
     A second drop in time soon afterward, before any wait passes, marks the end of the opening scene.
     Also check a player that starts during the scene or early enough to read the previous level's clock."""
-    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
-             12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
     told = []
     for counts, early, scene, begins in (((52, 132), 0.0, None, 0.0), ((52, 132), 2.5, None, 0.0), ((52, 132), 0.0, 6.0, 0.0),
                                          ((52, 132), 0.0, 6.0, 72.0), ((52, 132), 2.5, 6.0, 69.0), ((52, 52), 0.0, None, 0.0)):
-        w = NextWorld([0.0, 0.0, 1.6], boxes, (9, 9), (12,), counts, early, scene, scene_end=20.0, back_at=70.0)
+        w = NextWorld([0.0, 0.0, 1.6], DEFAULT_BOXES, (9, 9), (12,), counts, early, scene, scene_end=20.0, back_at=70.0)
         lv = answer_of(w)
         lv.resumed, lv.structures_left, lv.volume_scripts = not begins, {0: -1, 2: 5}, {41: -1}
         play(w, lv, 300.0, begins=begins, over=lambda: w.passed and w.passed[-1][0] == 12)
         q = lv.summary()
         assert w.passed and w.passed[-1][0] == 12, (counts, early, w.passed)
-        text = "\n".join(player_report.level_text(dict(q, rows=lv.rows)))
+        text = level_report_text(q, lv.rows)
         if counts[0] == counts[1]:
             assert len(q["set back"]) == 1 and not q["levels"] and lv.resumed and lv.structures_left == {0: -1, 2: 5}, q
             continue
@@ -75,8 +73,7 @@ def level_next():
 
 def back_run(back_at, limit=400.0, late=0.0):
     """A level set back at the second BACK_AT: the world, the level answer, its summary."""
-    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
-    w = BackWorld([0.0, 0.0, 1.6], boxes, (9, 12), 20.0, None, back_at=back_at, late=late)
+    w = BackWorld([0.0, 0.0, 1.6], DEFAULT_BOXES, (9, 12), back_at=back_at, late=late)
     lv = answer_of(w)
     play(w, lv, limit)
     return w, lv, lv.summary()
@@ -93,7 +90,7 @@ def level_set_back():
     assert w.backs == 1 and [p[0] for p in w.passed] == [9, 9, 12], w.passed
     assert len(back) == 1 and back[0]["passed"] == 1 and back[0]["game time"][1] < back[0]["game time"][0] - 50, back
     assert s["passed"] == [[40, 9], [40, 12]] and went[:1] == [9] and went[-2:] == [9, 12], (s["passed"], went)
-    text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
+    text = level_report_text(s, lv.rows)
     assert "The level was set back at" in text and "its waits read again" in text, text
     assert any("the level was set back; the 1 waits passed" in r["what"] for r in lv.rows), lv.rows
     w2, _, s2 = back_run(None, 200.0)
