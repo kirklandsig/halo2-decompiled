@@ -69,7 +69,8 @@ Each is the public specification's, and each is reported once a kind:
   after a wait for it ended without an answer;
 - **an image's content**: read when nothing was written to it, or after a change of layout gave it up;
 - **barriers and copies**: a part of an image, one part alone of a depth and stencil image, a layout
-  its uses do not allow, an access its stages never make, copies past an edge;
+  its uses do not allow, an access its stages never make, the compute shaders' stage on a queue that
+  runs none, copies past an edge;
 - **formats, features and extensions**: a use the card says a format has not, a shader's capability
   or a state the device was not opened with;
 - **memory**: mapped twice or past its end, bound where the requirements do not allow or in memory for

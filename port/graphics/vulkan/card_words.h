@@ -177,12 +177,14 @@ static int port_vk_words_room(VkDeviceSize bytes)
 }
 
 /* Prepares the shared compute buffer for reuse. The next transfer waits for
-   earlier transfers and compute shaders to finish accessing it. */
+   earlier transfers and compute shaders to finish accessing it. Vulkan does not
+   allow a wait for compute shaders on a queue that runs none. */
 static void port_vk_words_begin(void)
 {
+	int const computes = port_vk_words_state > 0;
 	port_vk_close_pass();
-	port_vk_memory_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-		VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+	port_vk_memory_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT | (computes ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : 0u),
+		VK_ACCESS_TRANSFER_WRITE_BIT | (computes ? VK_ACCESS_SHADER_WRITE_BIT : 0u), VK_PIPELINE_STAGE_TRANSFER_BIT,
 		VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT);
 }
 

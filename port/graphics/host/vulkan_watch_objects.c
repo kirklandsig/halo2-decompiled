@@ -167,6 +167,7 @@ static uint32_t stage_accesses(uint32_t stages)
 	return a;
 }
 
+/* Check the stages and accesses that one side of a barrier or of a pass's dependency names. */
 void check_accesses(uint32_t stages, uint32_t access, char const *what)
 {
 	if (!stages)
@@ -174,6 +175,8 @@ void check_accesses(uint32_t stages, uint32_t access, char const *what)
 	else if (access & ~stage_accesses(stages))
 		report("%s names an access its stages never make (%x of stages %x)", what, access & ~stage_accesses(stages),
 			stages);
+	if ((stages & VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT) && families_played && !family_computes[family_open])
+		report("%s names the compute shaders' stage on a queue that runs none", what);
 }
 
 /* the graphics stages in their order */

@@ -1094,6 +1094,19 @@ static void rule_access_of_no_stage(int variant)
 		STAGE_TRANSFER, ACCESS_COLOUR_WRITE, STAGE_TRANSFER, ACCESS_TRANSFER_WRITE, 1);
 }
 
+/* the stage of the compute shaders, where the queue runs none */
+static void rule_stage_of_no_queue(int variant)
+{
+	VkMemoryBarrier barrier;
+	memset(&barrier, 0, sizeof(barrier));
+	barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+	barrier.dstAccessMask = ACCESS_TRANSFER_READ;
+	begin();
+	vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, STAGE_TRANSFER, 0, 1, &barrier, 0, NULL, 0,
+		NULL);
+}
+
 /* to the layout shaders read in, an image not made to be read */
 static void rule_layout_not_made_for(int variant)
 {
@@ -1802,6 +1815,7 @@ static struct
 	{ "empty_place", rule_empty_place, 0, GIVEN_BACK },
 	{ "set_past", rule_set_past, 0, GIVEN_BACK },
 	{ "set_below", rule_set_past, 1, GIVEN_BACK },
+	{ "stage_of_no_queue", rule_stage_of_no_queue, 0, GIVEN_BACK },
 	{ "unbound", rule_unbound, 0, GIVEN_BACK },
 	{ "pass_keeps_nothing", rule_pass, 0, GIVEN_BACK },
 	{ "pass_access", rule_pass, 1, GIVEN_BACK },
