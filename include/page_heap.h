@@ -1,14 +1,15 @@
-/* The network heap reserves its first page for bookkeeping. A bit for each remaining page tells the allocator
-   which runs are free. */
+/* Hands out runs of whole pages of 4 KiB from the memory of the network heap. c_page_heap reserves the first page
+   for itself. There a bit for each remaining page tells whether it is in use. The network allocator reaches
+   the heap through the interface c_page_allocator. */
 
-#ifndef RING_BUFFER_AND_PAGE_HEAP_H
-#define RING_BUFFER_AND_PAGE_HEAP_H
+#ifndef PAGE_HEAP_H
+#define PAGE_HEAP_H
 
 #include "base_definitions.h"
 #include <string.h>
 
 #define k_page_heap_page_size 0x1000
-enum { k_page_heap_bitmap_words = 1019 };
+enum { k_page_heap_bitmap_words = 1019 };  /* what the header page has room for beside the other fields */
 
 /* The network allocator requests and returns whole pages through this interface. */
 class c_page_allocator
@@ -49,10 +50,10 @@ public:
 	}
 
 private:
-	byte *base;
-	long end;
-	long page_count;
-	dword bits[k_page_heap_bitmap_words];
+	byte *base;  /* the first page after the header */
+	long end;  /* address behind the last page, never read */
+	long page_count;  /* pages after the header */
+	dword bits[k_page_heap_bitmap_words];  /* one for each page after the header, set while it is in use */
 	long *used_pages;  /* caller's count of allocated pages, excluding the header */
 };
 

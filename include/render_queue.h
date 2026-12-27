@@ -91,7 +91,7 @@ struct s_transparent_material_item
 		long flags;
 		long material_tag;
 	};
-	byte active;  /* sorted by sort_plane instead of position */
+	byte has_sort_plane;  /* sorted by sort_plane instead of position */
 	byte unknown0d[3];
 	plane3f sort_plane;
 	union
@@ -116,14 +116,14 @@ CHECK_OFFSET(s_transparent_material_item, draw_beam, 0x20);
 CHECK_OFFSET(s_transparent_material_item, beam_index, 0x24);
 CHECK_OFFSET(s_transparent_material_item, position, 0x64);
 
-/* What visible_part_get_sort_info finds out about a visible part. With active set, the part is sorted by the
+/* What visible_part_get_sort_info finds out about a visible part. With has_sort_plane set, the part is sorted by the
    plane instead of its position. */
 struct s_visible_part_sort_context
 {
 	long material;
 	point3f position;
 	real sort_depth_bias;
-	byte active;
+	byte has_sort_plane;
 	byte unknown15[3];
 	plane3f plane;
 	real priority;

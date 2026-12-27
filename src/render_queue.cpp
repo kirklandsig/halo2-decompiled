@@ -1299,8 +1299,8 @@ void render_queue_add_visible_part(long index, long part_index, long group, byte
 			real depth = dot3f(&delta, &g_frame_storage.camera.forward);
 			record->depth = (0.0f - depth) - context->sort_depth_bias;
 			record->position = context->position;
-			record->active = context->active;
-			if (record->active)
+			record->has_sort_plane = context->has_sort_plane;
+			if (record->has_sort_plane)
 				memcpy(&record->sort_plane, &context->plane, sizeof(context->plane));
 		}
 	}

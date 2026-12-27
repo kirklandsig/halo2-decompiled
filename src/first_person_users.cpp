@@ -107,9 +107,7 @@ enum
 	_first_person_character_1 = 1,
 	_multiplayer_representation_0 = 2,
 	_multiplayer_representation_1 = 3,
-	k_first_person_arms_model_count = 1,
-	k_body_render_flags = 0,
-	k_arms_and_weapon_render_flags = 1
+	k_first_person_arms_model_count = 1
 };
 
 #define k_pose_blend_seconds 0.267f

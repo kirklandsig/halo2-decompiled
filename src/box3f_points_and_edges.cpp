@@ -5,11 +5,6 @@
 #include "box_points.h"
 #include "box3f_points_and_edges.h"
 
-enum
-{
-	k_box3f_corner_count = 8
-};
-
 // Widens a box until it holds all the given points, and returns it.
 // @retail 0x11f770
 box3f *box3f_include_points(box3f *box,

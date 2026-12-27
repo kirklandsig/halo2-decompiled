@@ -12,7 +12,7 @@ as directed by `port/link/doubled_known.tsv`.
 
 [Construction and table data](../../../src/network_memory_initialize.cpp), [calling
 interface and holder destruction](../../../include/globals.h), [page provider
-interface](../../../include/ring_buffer_and_page_heap.h).
+interface](../../../include/page_heap.h).
 
 The game constructs the library base at 0x32a850 with the following arguments in order. Only one configuration appears
 in the source. For the fixed arguments with no observed selection or subsequent read, the port accepts the supplied
@@ -52,5 +52,5 @@ void. The derived heap owns its page bitmap in the reservation. Its allocation c
 alignment mask, a page-rounded byte count and zero. Its release call receives the same start, byte count and zero. The
 game's bitmap updates the holder's page counter. The native allocator keeps individual block sizes outside the payload.
 [Construction](../../../src/network_memory_initialize.cpp), [base
-declaration](../../../include/ring_buffer_and_page_heap.h), [page
+declaration](../../../include/page_heap.h), [page
 operations](../../../src/page_heap.cpp).

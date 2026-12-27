@@ -16,6 +16,7 @@ enum e_render_target
 	_render_target_frame_buffer = 0,
 	/* 640 by 480, with memory of its own. The two half-size targets and _render_target_previous_frame reuse it. */
 	_render_target_offscreen = 1,
+	_render_target_unused_2 = 2,  /* Nothing draws into it. Its viewport would be the view's part of the screen. */
 	/* The depth buffer, written and read as a color */
 	_render_target_depth_as_color = 3,
 	_render_target_other_frame_buffer = 4,  /* as a texture, the current frame */

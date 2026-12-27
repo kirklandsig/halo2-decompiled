@@ -11,6 +11,7 @@
 
 enum
 {
+	k_maximum_model_nodes = 255,
 	k_render_model_level_count = 6,
 	k_no_render_model_section = 0xff,  /* where a region shows nothing */
 

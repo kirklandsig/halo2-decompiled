@@ -14,7 +14,7 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "network_streams.h"
 #include "session_channel_observer.h"
-#include "ring_buffer_and_page_heap.h"
+#include "page_heap.h"
 #include "network_lifecycle.h"
 #include "simulation_view_records.h"
 #include "layout_checks.h"

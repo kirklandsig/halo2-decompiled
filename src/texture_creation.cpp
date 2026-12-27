@@ -15,35 +15,6 @@
 #include "lightmap_object_lookup.h"
 #include "map_tags_and_load_progress.h"
 
-// The device uses separate codes for linear and swizzled images. The two
-// palette formats share a code, as do the two formats with two color channels.
-enum
-{
-	k_device_format_alpha_8 = 0x19,
-	k_device_format_gray_8 = 0,
-	k_device_format_alpha_gray_8 = 1,
-	k_device_format_alpha_8_gray_8 = 0x1a,
-	k_device_format_red_5_green_6_blue_5 = 5,
-	k_device_format_alpha_1_color_5 = 2,
-	k_device_format_alpha_4_color_4 = 4,
-	k_device_format_color_no_alpha = 7,
-	k_device_format_dxt1 = 0xc,
-	k_device_format_dxt3 = 0xe,
-	k_device_format_dxt5 = 0xf,
-	k_device_format_palette = 0xb,
-	k_device_format_two_channels = 0x28,
-
-	k_device_format_alpha_8_linear = 0x1f,
-	k_device_format_gray_8_linear = 0x13,
-	k_device_format_alpha_gray_8_linear = 0x1b,
-	k_device_format_alpha_8_gray_8_linear = 0x20,
-	k_device_format_red_5_green_6_blue_5_linear = 0x11,
-	k_device_format_alpha_1_color_5_linear = 0x10,
-	k_device_format_alpha_4_color_4_linear = 0x1d,
-	k_device_format_color_no_alpha_linear = 0x1e,
-	k_device_format_two_channels_linear = 0x17
-};
-
 // Columns follow e_bitmap_format. NONE marks an unsupported format.
 long g_texture_hardware_format_table[k_texture_layout_count][k_bitmap_format_count] =
 {
