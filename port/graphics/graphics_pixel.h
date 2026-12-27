@@ -16,6 +16,7 @@
    after level 0's first byte, and its shape (a volume's: its depth in
    slices and the bytes of one) */
 #define PORT_SAMPLER_LEVELS 16
+#define PORT_PALETTE_ENTRIES 256
 struct port_sampler_level
 {
 	DWORD offset, width, height, pitch, size;
@@ -70,6 +71,32 @@ struct port_sampler
 	DWORD spread;                /* the most reads along the slant, 0 under any other filter (port_sampler_spread) */
 	struct port_sampler_level mips[PORT_SAMPLER_LEVELS];
 };
+
+/* Pixel blend factors and operations in addition to those in graphics_device.h. */
+enum
+{
+	PORT_BLEND_ZERO = 0,
+	PORT_BLEND_SRC_COLOR = 0x300,
+	PORT_BLEND_INV_SRC_COLOR = 0x301,
+	PORT_BLEND_DEST_ALPHA = 0x304,
+	PORT_BLEND_INV_DEST_ALPHA = 0x305,
+	PORT_BLEND_DEST_COLOR = 0x306,
+	PORT_BLEND_INV_DEST_COLOR = 0x307,
+	PORT_BLEND_SRC_ALPHA_SAT = 0x308,
+	PORT_BLEND_INV_CONSTANT_COLOR = 0x8002,
+	PORT_BLEND_OP_MIN = 0x8007,
+	PORT_BLEND_OP_MAX = 0x8008,
+	PORT_BLEND_OP_SUBTRACT = 0x800a,
+	PORT_BLEND_OP_REVERSE_SUBTRACT = 0x800b
+};
+
+/* Return 1 for operations that the pixel stage handles without a fallback. */
+static inline __attribute__((always_inline)) int port_pixel_blend_known(DWORD operation)
+{
+	return operation == D3DBLENDOP_ADD || operation == PORT_BLEND_OP_MIN || operation == PORT_BLEND_OP_MAX ||
+		operation == PORT_BLEND_OP_SUBTRACT || operation == PORT_BLEND_OP_REVERSE_SUBTRACT;
+}
+
 /* what a draw's pixels go through, taken from the device's state when the
    draw starts */
 struct port_pixel_state
@@ -139,8 +166,19 @@ struct port_pixel_state
 };
 /* the state of a draw; 1 when its pixels need the pixel stage */
 int port_pixel_begin(struct port_pixel_state *state);
-/* the same for a draw that is not made yet: nothing of it is
-   counted or noted */
+
+/* Texture sources in texture_stage_set_engine_source that need several shader shapes. */
+enum
+{
+	PORT_LEVEL_SHADOW_DEPTH = 13,
+	PORT_LEVEL_INTERFACE_PICTURE = 16
+};
+
+/* Representative textures used to prepare pixel programs before a draw (graphics_level_tables.c). */
+void port_level_header_swizzled(DWORD format, int type, int levels, DWORD *header, DWORD *size);
+void port_level_bind_texture(struct D3DBaseTexture *headers, DWORD stage, DWORD format, DWORD size);
+
+/* Gather the state as port_pixel_begin does, without counting or logging the draw. */
 int port_pixel_begin_ahead(struct port_pixel_state *state);
 /* the depth clip control on z: a pixel outside the range is left out unless
    0x10 (the clamp) is set without bit 0 */
@@ -176,6 +214,35 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	float lods[PORT_TEXTURE_STAGES]);
 /* the same, kept in the state for the triangle's pixels */
 int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
+/* whether a stage's mode reads a texel (0 none, 4 the coordinates
+   themselves, 17 a dot product alone) */
+static inline __attribute__((always_inline)) int port_pixel_mode_reads(DWORD mode)
+{
+	return (mode >= 1 && mode <= 3) || mode == 6 || mode == 9 || mode == 11 || mode == 12;
+}
+
+/* Returns 1 if a general combiner stage reads the fog register (3) in
+   its color or alpha inputs, or if the final combiner reads it.
+   port_pixel_begin checks that fog is on and counts these draws.
+   The game enables fog at startup in render_device.cpp and sets no fog
+   table mode, range or density. The vertex program supplies the fog
+   factor. The pixel stage interpolates it across the triangle and
+   clamps it to 0 through 1 for the fog register's alpha. */
+static inline __attribute__((always_inline)) int port_pixel_reads_fog(D3DPIXELSHADERDEF const *definition)
+{
+	DWORD count = definition->PSCombinerCount & 0xff, i, shift;
+	for (i = 0; i < count && i < 8; i++)
+		for (shift = 0; shift < 32; shift += 8)
+			if (((definition->PSRGBInputs[i] >> shift) & 15) == 3 ||
+				((definition->PSAlphaInputs[i] >> shift) & 15) == 3)
+				return 1;
+	for (shift = 0; shift < 32; shift += 8)
+		if (((definition->PSFinalCombinerInputsABCD >> shift) & 15) == 3 ||
+			(shift && ((definition->PSFinalCombinerInputsEFG >> shift) & 15) == 3))
+			return 1;
+	return 0;
+}
+
 /* whether a texture mode works the place it reads out at the pixel: a
    cube map at the stage's coordinates (3), a flat texture at two dot
    products (9), a cube map at three (11) or at the eye's reflection (12) */

@@ -78,6 +78,7 @@ HOST_TESTS = (
     ("host/limits_test.c", "limits", "limits checked ", "the device at its limits"),
     ("host/shapes_test.c", "shapes", "random runs ", "the shapes kept from run to run"),
     ("host/decode_test.c", "decode", "random textures ", "a texture's texels as bytes"),
+    ("host/stages_test.c", "stages", "stages checked ", "texture stages and their state"),
     ("host/code_test.c", "code", "code tries ", "the driver's code kept from run to run"),
     ("host/fraction_test.c", "fraction", "fraction words ", "a depth word's fraction, the exact inverse and root"),
     ("host/half_test.c", "half", "half precision: ", "what the lighter way's shaders leave to half precision"),
@@ -338,7 +339,7 @@ PASSED_FILE = "graphics_passed.c"
 PASSED_SETTING = "HALO2_PORT_PASSED_OVER"
 PASSED_BEFORE = "passed over\tthe list of the time before\n"
 PASSED_MODES = ("headless", "vulkan")
-PASSED_NOT_READ = ("HOW_FIXED", "HOW_OWN", "HOW_UNUSED", "HOW_NEVER")
+PASSED_NOT_READ = ("HOW_FIXED", "HOW_OWN", "HOW_UNUSED")
 PASSED_ROWS = (("render state", "D3DRS_FILLMODE", "not read", "0x1b01: 2 sets, 5 draws"),
                ("render state", "D3DRS_SRCBLEND", "read, but not with this value", "0x309: 2 sets, 2 draws"),
                ("render state", "a state the game's source does not name", "not read", "0x7: 1 sets, 1 draws"),

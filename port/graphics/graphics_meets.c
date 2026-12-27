@@ -90,17 +90,19 @@ int port_pipe_passes(void)
 	return port_pipe_passes_value;
 }
 
+#define PORT_ADDRESS_MIRROR 2
+
 /* the bands holding the rows FIRST to LAST of a texture HEIGHT rows high
    as the stage's address mode brings them inside */
 static unsigned long long port_pipe_source_bands(long first, long last, long height, DWORD address)
 {
 	unsigned bands = port_pipe_band_count;
-	if (address == 1 || address == 2)
+	if (address == D3DTADDRESS_WRAP || address == PORT_ADDRESS_MIRROR)
 	{
 		/* wrap in one piece or two, mirror outside the texture or a full height or more in any band */
 		if (first >= 0 && last < height)
 			return port_raster_rows_bands(first, last, bands);
-		if (address == 2 || last - first + 1 >= height)
+		if (address == PORT_ADDRESS_MIRROR || last - first + 1 >= height)
 			return port_raster_rows_bands(0, height - 1, bands);
 		first = (first % height + height) % height;
 		last = (last % height + height) % height;
@@ -136,7 +138,8 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 	for (t = 0; t < q->count; t++)
 	{
 		struct port_triangle const *triangle = &q->triangles[t];
-		double x[3], y[3], v[3], q0 = triangle->texture[0][stage][3], twice, gx, gy, across0, across1, margin;
+		double x[3], y[3], v[3], q0 = triangle->texture[0][stage][3];
+		double twice_signed_area, gx, gy, across0, across1, margin;
 		double low, high, left, right, up, down, most = 0.0, wide;
 		long block, top, bottom;
 		if (port_triangle_perspective(triangle) || !(fabs(q0) < 1e6) || (q0 != 0.0 && fabs(q0) < 1e-3))
@@ -159,14 +162,14 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 		right = fmax(x[0], fmax(x[1], x[2]));
 		up = fmin(y[0], fmin(y[1], y[2]));
 		down = fmax(y[0], fmax(y[1], y[2]));
-		twice = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+		twice_signed_area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
 		/* a sliver's plane, worked out in single precision by the band
 		   walk, could be off by more than the margin: not one of these */
 		wide = fmax(right - left, down - up) + 1.0;
-		if (!(fabs(twice) >= 1.0) || !(1e-6 * most * wide * wide <= 0.25 * fabs(twice)))
+		if (!(fabs(twice_signed_area) >= 1.0) || !(1e-6 * most * wide * wide <= 0.25 * fabs(twice_signed_area)))
 			return 0;
-		gx = ((v[1] - v[0]) * (y[2] - y[0]) - (v[2] - v[0]) * (y[1] - y[0])) / twice;
-		gy = ((x[1] - x[0]) * (v[2] - v[0]) - (x[2] - x[0]) * (v[1] - v[0])) / twice;
+		gx = ((v[1] - v[0]) * (y[2] - y[0]) - (v[2] - v[0]) * (y[1] - y[0])) / twice_signed_area;
+		gy = ((x[1] - x[0]) * (v[2] - v[0]) - (x[2] - x[0]) * (v[1] - v[0])) / twice_signed_area;
 		across0 = gx * (left - 1.0 - x[0]);
 		across1 = gx * (right + 1.0 - x[0]);
 		margin = 2.0 + fabs(gx) + fabs(gy);
@@ -231,6 +234,12 @@ static void port_pipe_ends_of(struct port_pipe_draw *d)
 	}
 }
 
+/* Tag both copies of a swizzled target so the queue can match their layouts. */
+static inline __attribute__((always_inline)) DWORD port_pipe_format_tag(DWORD format, int swizzled)
+{
+	return format ^ (swizzled ? 0x80000000u : 0);
+}
+
 /* a swizzled target's pixels put into rows, or back: one of the two memories
    is read and the other written, and each band has its own rows of both */
 static void port_pipe_swizzle_ranges(struct port_pipe_draw *d)
@@ -240,7 +249,7 @@ static void port_pipe_swizzle_ranges(struct port_pipe_draw *d)
 	/* Use the same format tag as draws into this target's row copy
 	   (port_pipe_ranges_of). First describe both sides as writes,
 	   then move the source of the copy to reads[0]. */
-	DWORD const format = t->format ^ 0x80000000u;
+	DWORD const format = port_pipe_format_tag(t->format, 1);
 	port_pipe_write_of(d, t->bits, t->pitch, t->width, t->height, format, PORT_RANGE_SWIZZLED, 1);
 	port_pipe_write_of(d, q->rows, t->pitch, t->width, t->height, format, PORT_RANGE_TARGET, 1);
 	d->reads[0] = d->writes[q->kind == PORT_QUEUED_UNSWIZZLE ? 0 : 1];
@@ -270,7 +279,7 @@ static void port_pipe_reads_of(struct port_pipe_draw *d, unsigned stage)
 	r = &d->reads[d->read_count++];
 	memset(r, 0, sizeof(*r));
 	r->from = (BYTE const *)s->palette;
-	r->to = (BYTE const *)(s->palette + 256);
+	r->to = (BYTE const *)(s->palette + PORT_PALETTE_ENTRIES);
 }
 
 /* the memory a draw reads and writes for scheduling, counting a frame copy's source as a write */
@@ -283,7 +292,7 @@ void port_pipe_ranges_of(struct port_pipe_draw *d)
 	if (q->kind == PORT_QUEUED_UNSWIZZLE || q->kind == PORT_QUEUED_SWIZZLE)
 		port_pipe_swizzle_ranges(d);
 	else if (t->bits)
-		port_pipe_write_of(d, t->bits, t->pitch, t->width, t->height, t->format ^ (t->swizzled ? 0x80000000u : 0),
+		port_pipe_write_of(d, t->bits, t->pitch, t->width, t->height, port_pipe_format_tag(t->format, t->swizzled),
 			q->kind == PORT_QUEUED_DRAW ? PORT_RANGE_TARGET : PORT_RANGE_CLEAR_OR_COPY, t->swizzled != 0);
 	if (q->pixel_on)
 	{

@@ -19,6 +19,7 @@ between the port and the host's Vulkan loader. `python3 port/graphics/test.py` r
 | `stream_test.c` | a vertex stream's attributes read straight into the vertex stage's rows |
 | `limits_test.c` | the device at its limits: a vertex past the end of memory, a primitive longer than the room, no memory or thread to be had, a texture released while it is set, thousands of resets |
 | `decode_test.c` | a texture's texels as bytes against the same texels as values |
+| `stages_test.c` | texture headers, depth ramps, queued copies, channel rounding, texture levels and state counters |
 | `fraction_test.c` | every depth word to a depth buffer's fraction and back; the shaders' exact inverse and square root |
 | `half_test.c` | which of the lighter way's shaders may work in half precision, what goes wrong in the fog's ramps and in a mean of two colors where a chip works so, and how many of the game's own passes are worked out in full |
 | `wide_test.c` | the backend's record of a triangle, written four numbers at a time and one at a time, and the lighter corners against their full rule; that no pixel lies before its corners' own depth |

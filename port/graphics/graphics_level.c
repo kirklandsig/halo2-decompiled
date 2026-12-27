@@ -46,6 +46,9 @@ volatile port_game_address port_level_structure __attribute__((weak)) = 0;  /* g
 volatile port_game_address port_level_scenario __attribute__((weak)) = 0;   /* g_scenario */
 volatile port_game_address port_level_globals __attribute__((weak)) = 0;    /* g_render_globals_definition */
 
+#define PORT_LEVEL_SHADER 0x73686164u    /* shad */
+#define PORT_LEVEL_PARTICLE 0x70727433u  /* prt3 */
+#define PORT_LEVEL_IMPLEMENTATION_BYTES 0x132
 #define PORT_LEVEL_ENTRIES 8192          /* the most different passes kept */
 #define PORT_LEVEL_SLOTS 16384           /* the table they are found by */
 #define PORT_LEVEL_FAR 4                 /* the steps from the likeliest way of drawing a pass that few draws are off it */
@@ -60,7 +63,7 @@ struct port_level_entry
 	unsigned char layer, surfaces;       /* the layer drawn in, and the stages marked as surfaces, a bit each */
 	unsigned char small;                 /* its textures of few levels taken with one (port_level_bitmap) */
 	unsigned char rank;                  /* how far from the likeliest way (0) */
-	unsigned char kind;                  /* the first of the pass's implementations that comes to it */
+	unsigned char implementation_index;  /* the first of the pass's implementations that comes to it */
 	unsigned char flat;                  /* its own states turn the depth test off */
 	unsigned uses, order;                /* the passes that come to it, and the first one's place */
 };
@@ -92,8 +95,8 @@ static void port_level_keep(struct port_level_entry const *e)
 			had->uses++;
 			if (e->rank < had->rank)
 				had->rank = e->rank;
-			if (e->kind < had->kind)
-				had->kind = e->kind;
+			if (e->implementation_index < had->implementation_index)
+				had->implementation_index = e->implementation_index;
 			return;
 		}
 		slot = (slot + 1) % PORT_LEVEL_SLOTS;
@@ -116,8 +119,8 @@ struct port_level_use
 	struct port_level_table bitmaps, layout;   /* the material's own bitmaps; which of them goes to which of the pass's */
 	struct port_level_range places;            /* places, in this range of the layout */
 	DWORD tables, record;                      /* the pass's tables, and the implementation's record */
-	int kind, layer;                           /* which of the pass's implementations it is; the layer drawn in */
-	unsigned const *kinds;                     /* the material's secondary color mode and material switch */
+	int implementation_index, layer;           /* which of the pass's implementations it is; the layer drawn in */
+	unsigned const *material_switches;         /* the material's secondary color mode and material switch */
 };
 
 /* whether the record sets the depth test off (1) or not; -1 where its tables do not hold */
@@ -202,10 +205,10 @@ static int port_level_stages(struct port_level_use const *use, unsigned char con
 				e->surfaces |= (unsigned char)(1u << stage);
 				more |= PORT_LEVEL_BIT(PORT_LEVEL_TARGET);
 			}
-			if (b[1] == 16)
+			if (b[1] == PORT_LEVEL_INTERFACE_PICTURE)
 				more |= PORT_LEVEL_BIT(PORT_LEVEL_PICTURE_WORDS) | PORT_LEVEL_BIT(PORT_LEVEL_PICTURE_SWIZZLED) |
 					PORT_LEVEL_BIT(PORT_LEVEL_SMALL);
-			if (b[1] == 13)
+			if (b[1] == PORT_LEVEL_SHADOW_DEPTH)
 				more |= PORT_LEVEL_BIT(PORT_LEVEL_TARGET);
 		}
 	}
@@ -237,7 +240,7 @@ static void port_level_keep_parts(struct port_level_use const *use, unsigned cha
 			ways[i] = blocks.count;
 			continue;
 		}
-		choice[i] = use->kinds[source - 4];
+		choice[i] = use->material_switches[source - 4];
 		if (choice[i] >= blocks.count)
 			return;
 	}
@@ -265,7 +268,8 @@ static void port_level_keep_parts(struct port_level_use const *use, unsigned cha
    variant separately; RANK: how far from the likeliest */
 static void port_level_implementation(struct port_level_use const *use, int rank, int way)
 {
-	unsigned char const *t = port_level_at(use->tables, 0x38), *record = port_level_at(use->record, 0x132);
+	unsigned char const *t = port_level_at(use->tables, 0x38),
+		*record = port_level_at(use->record, PORT_LEVEL_IMPLEMENTATION_BYTES);
 	struct port_level_entry e;
 	int more, flat, other;
 	if (!t || !record)
@@ -275,7 +279,7 @@ static void port_level_implementation(struct port_level_use const *use, int rank
 	e.tables = use->tables;
 	e.layer = (unsigned char)use->layer;
 	e.rank = (unsigned char)rank;
-	e.kind = (unsigned char)(use->kind < 255 ? use->kind : 255);
+	e.implementation_index = (unsigned char)(use->implementation_index < 255 ? use->implementation_index : 255);
 	flat = port_level_depth_off(t, record);
 	more = flat < 0 ? -1 : port_level_stages(use, t, record, way, &e);
 	if (more < 0)
@@ -304,7 +308,7 @@ static void port_level_implementation(struct port_level_use const *use, int rank
 /* Collects the passes a material can draw with. Walks its template's
    levels of detail and supported layers, trying each implementation
    of each pass. */
-static void port_level_material(DWORD parameters, unsigned const kinds[2])
+static void port_level_material(DWORD parameters, unsigned const material_switches[2])
 {
 	unsigned char const *p = port_level_at(parameters, 0x40), *t, *at;
 	struct port_level_use use;
@@ -315,7 +319,7 @@ static void port_level_material(DWORD parameters, unsigned const kinds[2])
 	port_level_told.materials++;
 	use.bitmaps = port_level_table_of(p + 4);
 	use.layout = port_level_table_of(t + 0x20);
-	use.kinds = kinds;
+	use.material_switches = material_switches;
 	for (lod = 0; lod < port_level_dword(t) && lod < 16; lod++)
 	{
 		struct port_level_range layers;
@@ -345,12 +349,12 @@ static void port_level_material(DWORD parameters, unsigned const kinds[2])
 				for (i = 0; i < layouts.count && i < records.count; i++)
 				{
 					at = port_level_entry_of(port_level_table_of(t + 0x18), layouts.first + i, 6);
-					if (!at || !port_level_at(records.at + i * 0x132, 0x132))
+					use.record = records.at + i * PORT_LEVEL_IMPLEMENTATION_BYTES;
+					if (!at || !port_level_at(use.record, PORT_LEVEL_IMPLEMENTATION_BYTES))
 						break;
 					port_level_told.passes++;
 					use.places = port_level_range_of(at);
-					use.record = records.at + i * 0x132;
-					use.kind = (int)i;
+					use.implementation_index = (int)i;
 					port_level_implementation(&use, lod != 0, PORT_LEVEL_LIKELIEST);
 				}
 			}
@@ -420,23 +424,24 @@ static int port_level_program(unsigned char const *t, unsigned char const *recor
    every pass (shader_pass_set): 0 where the pass's tables do not hold */
 static int port_level_states(struct port_level_entry const *e, struct D3DBaseTexture *headers)
 {
-	unsigned char const *t = port_level_at(e->tables, 0x38), *record = port_level_at(e->record, 0x132), *b;
+	unsigned char const *t = port_level_at(e->tables, 0x38),
+		*record = port_level_at(e->record, PORT_LEVEL_IMPLEMENTATION_BYTES), *b;
 	struct port_level_range range;
 	DWORD i, stage;
 	if (!t || !record)
 		return 0;
-	D3D__RenderState[D3DRS_ZENABLE] = 2;
-	D3D__RenderState[D3DRS_ZFUNC] = 0x203;
+	D3D__RenderState[D3DRS_ZENABLE] = D3DZB_USEW;
+	D3D__RenderState[D3DRS_ZFUNC] = D3DCMP_LESSEQUAL;
 	D3D__RenderState[D3DRS_ZWRITEENABLE] = 1;
 	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
 	D3D__RenderState[D3DRS_ALPHABLENDENABLE] = 0;
-	D3D__RenderState[D3DRS_BLENDOP] = 0x8006;
+	D3D__RenderState[D3DRS_BLENDOP] = D3DBLENDOP_ADD;
 	D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x01010101u;
 	D3D__RenderState[D3DRS_FOGENABLE] = 1;
 	D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 0;
 	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
 	/* the light's depths are compared so (shadow_compare_states_begin) */
-	D3D__RenderState[D3DRS_SHADOWFUNC] = 0x204;
+	D3D__RenderState[D3DRS_SHADOWFUNC] = D3DCMP_GREATER;
 	range = port_level_range_of(record + 2);
 	for (i = 0; i < range.count; i++)
 	{
@@ -466,17 +471,7 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
 			s[D3DTSS_ALPHAKILL] = b[2] & 15;
 			s[D3DTSS_BORDERCOLOR] = port_level_dword(b + 8);
 		}
-		memset(&headers[stage], 0, sizeof(headers[stage]));
-		port_graphics.textures[stage] = NULL;
-		if (e->format[stage])
-		{
-			struct D3DPixelContainer *header = (struct D3DPixelContainer *)&headers[stage];
-			header->Common = 0x40001;
-			header->Data = 0x61000u;     /* (a place that is there: nothing of it is read) */
-			header->Format = e->format[stage];
-			header->Size = e->size[stage];
-			port_graphics.textures[stage] = &headers[stage];
-		}
+		port_level_bind_texture(headers, stage, e->format[stage], e->size[stage]);
 	}
 	if (!(record[0xf7] & 0xfe))
 		memcpy(&port_graphics.pixel_shader_program, record + 6, sizeof(port_graphics.pixel_shader_program));
@@ -550,8 +545,8 @@ static unsigned port_level_chance(struct port_level_entry const *e, struct port_
 		if (way->stipple)
 			return second ? 3 : 4;
 		if (second)
-			return e->kind == 2 ? 16 : 6;
-		return e->kind == 0 ? 41 : e->kind == 2 ? 28 : 10;
+			return e->implementation_index == 2 ? 16 : 6;
+		return e->implementation_index == 0 ? 41 : e->implementation_index == 2 ? 28 : 10;
 	case 15:
 		return way->flat ? 1 : way->stencil ? 9 : second ? 5 : 20;
 	case 2: case 7: case 8:
@@ -655,7 +650,7 @@ static void port_level_walk(void)
 	{
 		unsigned char const *entry = port_level_at((DWORD)(uintptr_t)port_level_tags + i * 16, 16), *at;
 		DWORD group, handle, data;
-		unsigned kinds[2] = {0, 0};
+		unsigned material_switches[2] = {0, 0};
 		if (!entry)
 			break;
 		group = port_level_dword(entry);
@@ -665,15 +660,15 @@ static void port_level_walk(void)
 			continue;
 		if ((handle & 0xffff) != i)
 			break;                       /* (past the table's end) */
-		if (group == 0x73686164u && (at = port_level_at(data, 0x4c)))
+		if (group == PORT_LEVEL_SHADER && (at = port_level_at(data, 0x4c)))
 		{
 			/* a material, and its secondary color mode and material switch (shader_pass_set) */
-			kinds[0] = port_level_word(at + 0x3e);
-			kinds[1] = port_level_word(at + 0x40);
-			port_level_material(port_level_dword(at + 0x24), kinds);
+			material_switches[0] = port_level_word(at + 0x3e);
+			material_switches[1] = port_level_word(at + 0x40);
+			port_level_material(port_level_dword(at + 0x24), material_switches);
 		}
-		else if (group == 0x70727433u)
-			port_level_material(data + 0x10, kinds);   /* a particle's own material */
+		else if (group == PORT_LEVEL_PARTICLE)
+			port_level_material(data + 0x10, material_switches);   /* a particle's own material */
 		else if (group == PORT_LEVEL_TRAIL)
 			port_level_trail_keep(data);
 	}
@@ -726,7 +721,7 @@ static void port_level_way_states(int layer, struct port_level_way const *way)
 		D3D__RenderState[D3DRS_STENCILFAIL] = D3DSTENCILOP_KEEP;
 		D3D__RenderState[D3DRS_STENCILZFAIL] = D3DSTENCILOP_KEEP;
 		D3D__RenderState[D3DRS_STENCILPASS] = D3DSTENCILOP_REPLACE;
-		D3D__RenderState[D3DRS_STENCILFUNC] = 0x207;
+		D3D__RenderState[D3DRS_STENCILFUNC] = D3DCMP_ALWAYS;
 		D3D__RenderState[D3DRS_STENCILMASK] = 255;
 		D3D__RenderState[D3DRS_STENCILWRITEMASK] = 255;
 	}
