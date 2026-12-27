@@ -108,9 +108,10 @@ class c_havok_box_overlap_collector;
 class c_havok_box_pair_agent : public c_havok_transform_agent_base
 {
 public:
-	long field_c;
+	/* The methods here give no meaning to the words on either side of the manifold. */
+	long unknown0c;
 	c_havok_box_contact_manifold manifold;
-	long field_6c;
+	long unknown6c;
 
 	__forceinline c_havok_box_pair_agent(long manager) : c_havok_transform_agent_base(manager) {}
 
@@ -145,7 +146,7 @@ public:
 	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_side, void const *second_side, void const *input)
 	{
-		callback_ignore_three_arguments(first_side, second_side, input);
+		ignore_filter_change(first_side, second_side, input);
 	}
 };
 
@@ -153,7 +154,7 @@ CHECK_OFFSET(c_havok_box_pair_agent, manifold, 0x10);
 CHECK_OFFSET(c_havok_box_pair_agent, manifold.entries, 0x30);
 CHECK_OFFSET(c_havok_box_pair_agent, manifold.count, 0x64);
 CHECK_OFFSET(c_havok_box_pair_agent, manifold.has_second_normal, 0x69);
-CHECK_OFFSET(c_havok_box_pair_agent, field_6c, 0x6c);
+CHECK_OFFSET(c_havok_box_pair_agent, unknown6c, 0x6c);
 CHECK_SIZE(c_havok_box_pair_agent, 0x70);
 
 #endif

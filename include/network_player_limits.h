@@ -1,3 +1,5 @@
+/* Player and machine limits for network sessions and console campaign games. */
+
 #ifndef NETWORK_PLAYER_LIMITS_H
 #define NETWORK_PLAYER_LIMITS_H
 

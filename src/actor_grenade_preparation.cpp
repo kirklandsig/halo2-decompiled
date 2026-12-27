@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Plans a grenade throw for actor_update_weapon_fire. A clear trajectory gives the actor one
-   second to attempt the throw. Each successful recheck renews that time before the request. Whether a throw is safe
-   and possible at all is decided in actor_plan_grenade_throw. */
+   second to attempt the throw. Each successful recheck renews that time before the request.
+   Whether a throw is safe and possible at all is decided in actor_plan_grenade_throw.
+   A prop reference identifies an object or swarm known to the actor. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -22,6 +23,7 @@
 #include "string_handles.h"
 #include "unit_animation_access.h"
 #include "view_projection_and_weather.h"
+#include "tag_links.h"
 #include "unit_animation_control.h"
 
 // Return true if the actor finds a clear grenade trajectory from its head and saves the throw.
@@ -37,9 +39,9 @@ bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_po
 		(s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	point3f target_position;
 
-	if (target_point->output_index != NONE)
+	if (target_point->binding_index != NONE)
 	{
-		if (!path_node_point_to_world(target_point->output_index, &target_point->point, &target_position))
+		if (!path_node_point_to_world(target_point->binding_index, &target_point->point, &target_position))
 			target_position = target_point->point;
 	}
 	else
@@ -214,8 +216,8 @@ bool actor_plan_grenade_throw(
 	bool result = false;
 	long target_vehicle_index = NONE;
 	point3f world_point;
-	if (target_point->output_index == NONE ||
-		!path_node_point_to_world(target_point->output_index, &target_point->point, &world_point))
+	if (target_point->binding_index == NONE ||
+		!path_node_point_to_world(target_point->binding_index, &target_point->point, &world_point))
 	{
 		world_point = target_point->point;
 	}
@@ -223,6 +225,7 @@ bool actor_plan_grenade_throw(
 	// Require either a throw overlay for the stored animation state or a throw action.
 	long thrower_unit_index = actor->unit_index;
 	s_object_common_datum *unit = (s_object_common_datum *)object_get(thrower_unit_index);
+	// Each unit stores the offset to its animation state in the common object record.
 	s_animation_state *animation = (s_animation_state *)((byte *)unit + unit->animation_state_offset);
 	long animation_mode = animation->stored_names.mode;
 	if (animation_mode == NONE)
@@ -230,7 +233,7 @@ bool actor_plan_grenade_throw(
 		animation_mode = _animation_mode_default;
 	}
 	c_animation_in_graph throw_animation =
-		((s_graph_tag *)g_tag_instances[animation->graph_tag_index & 0xffff].bytes)->overlay_get(
+		((s_graph_tag *)g_tag_instances[animation->graph_tag_index & k_tag_index_mask].bytes)->overlay_get(
 			animation_mode, animation->stored_names.weapon_class, animation->stored_names.weapon_type,
 			_animation_throw_grenade, NULL, NULL, NULL);
 	if ((throw_animation.index != NONE ||

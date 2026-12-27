@@ -17,18 +17,15 @@
 #include "game_loop.h"
 #include "sound_permutation_selection.h"
 #include "bitset.h"
+#include "bit_vector.h"
 #include "sound_permutation_history.h"
 #include "map_tags_and_load_progress.h"
 #include "sound_class_definitions.h"
 
 #define k_sound_seconds_per_millisecond 0.001f
 
-enum
-{
-	k_permutation_mask_bit_count = 32
-};
-
-// Returns how long a choice plays, in seconds. If either index is NONE, this is the whole sound's duration.
+// Returns how long a choice plays in seconds, or zero for a missing sound. If either choice index
+// is NONE, this is the whole sound's duration.
 // For a specific permutation, a cooperative campaign takes the duration that the permutation gives.
 // Other modes compute the duration from the data size.
 // @retail 0x20b3c0
@@ -62,10 +59,11 @@ real sound_permutation_choice_duration(long definition_index, s_sound_permutatio
 
 // Tests and sets bits by number, 32 to a dword.
 // Keep the bit operations inline even where the original compiler disables function inlining.
-#define BIT_VECTOR_TEST(vector, bit) ((((dword *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
+#define BIT_VECTOR_TEST(vector, bit) \
+	((((dword *)(vector))[(bit) >> k_bit_vector_dword_shift] & (1 << ((bit) & k_bit_vector_dword_mask))) != 0)
 #define BIT_VECTOR_SET(vector, bit, value) \
-	((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : \
-		(((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
+	((value) ? (((dword *)(vector))[(bit) >> k_bit_vector_dword_shift] |= (1 << ((bit) & k_bit_vector_dword_mask))) : \
+		(((dword *)(vector))[(bit) >> k_bit_vector_dword_shift] &= ~(1 << ((bit) & k_bit_vector_dword_mask))))
 #define SET_BIT(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
 // Returns a random number from lower through upper - 1, made from the high half of the new seed.
@@ -172,7 +170,7 @@ short sound_permutation_history_get_mask(long definition_index, dword *mask)
 			long count = pitch_range->permutation_count;
 			long bit_index = sound_permutation_history_bit_offset(pitch_range, definition);
 			dword used_mask = 0;
-			for (long i = 0; i < count && i < k_permutation_mask_bit_count; i++)
+			for (long i = 0; i < count && i < k_bit_vector_dword_bits; i++)
 				SET_BIT(used_mask, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + i));
 			*mask = used_mask;
 			result = (short)count;
@@ -196,7 +194,7 @@ bool sound_permutation_history_set_mask(long definition_index, dword mask)
 			s_sound_pitch_range *pitch_range = &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base];
 			long count = pitch_range->permutation_count;
 			long bit_index = sound_permutation_history_bit_offset(pitch_range, definition);
-			for (long i = 0; i < count && i < k_permutation_mask_bit_count; i++)
+			for (long i = 0; i < count && i < k_bit_vector_dword_bits; i++)
 				BIT_VECTOR_SET(g_sound_permutation_history, bit_index + i, mask & (1 << i));
 			result = true;
 		}
@@ -204,9 +202,9 @@ bool sound_permutation_history_set_mask(long definition_index, dword mask)
 	return result;
 }
 
+// Tells whether the replay timer of a sound, which sound_set_cooldown starts, still runs.
 // Written this way to match the original's code.
 #pragma inline_depth(0)
-// Tells whether the replay timer of a sound, which sound_set_cooldown starts, still runs.
 // @retail 0x20b5c0
 bool sound_is_on_cooldown(long definition_index)
 {

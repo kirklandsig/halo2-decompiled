@@ -29,9 +29,12 @@
 #include "particle_tag_interface.h"
 
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
-	dword value, t_transparent_draw_callback callback, void *context, point3f const *position);
+	dword draw, t_transparent_draw_callback callback, void *context, point3f const *position);
 
 enum { k_object_widget_capacity = 0x40 };
+
+// Cloth and objective rings share this group. The other sort groups are in render_queue.h.
+enum { _sort_group_queued_surface = 0 };
 #define k_widget_screen_size 640.0f
 
 struct s_widget
@@ -54,7 +57,7 @@ struct s_widget_reference
 CHECK_SIZE(s_widget_reference, sizeof(s_tag_reference));
 CHECK_OFFSET(s_object_definition, widgets, 0x9c);
 
-#define WIDGET_GET(index) TABLE_ENTRY(s_widget, g_object_widgets->data, ((index) & 0xffff))
+#define WIDGET_GET(index) TABLE_ENTRY(s_widget, g_object_widgets->data, ((index) & k_record_pool_index_mask))
 
 // Does nothing when the widget system asks cloth to catch up or draw directly.
 // Cloth needs neither operation.
@@ -62,6 +65,7 @@ static void __stdcall widget_null_callback(long, long)
 {
 }
 
+// The table passes handles and function addresses in 32-bit slots for all three widget types.
 s_widget_type g_object_widget_type_table[k_object_widget_type_count] =
 {
 	{
@@ -193,9 +197,11 @@ void __stdcall object_widgets_update_frame(long elapsed_seconds_bits)
 // @retail 0xd4900
 void object_widgets_new(long object_index)
 {
-	s_object_header_datum *header = TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & 0xffff));
+	s_object_header_datum *header =
+		TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & k_object_pool_index_mask));
 	s_object_common_datum *object = header->object;
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition *definition =
+		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	short i;
 
 	object->widget_head = NONE;
@@ -245,7 +251,8 @@ void object_widgets_new(long object_index)
 // @retail 0xd4a60
 void object_widgets_delete(long object_index)
 {
-	s_object_header_datum *header = TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & 0xffff));
+	s_object_header_datum *header =
+		TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & k_object_pool_index_mask));
 	s_object_common_datum *object = header->object;
 	long widget_index = object->widget_head;
 
@@ -270,7 +277,8 @@ void object_widget_delete(long object_index, long handle)
 {
 	if (handle != NONE)
 	{
-		s_object_header_datum *header = TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & 0xffff));
+		s_object_header_datum *header =
+			TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & k_object_pool_index_mask));
 		s_object_common_datum *object = header->object;
 		long widget_index = object->widget_head;
 
@@ -320,7 +328,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 	long stage_entry_index, long handle, void *record)
 {
 	s_sort_record *out = (s_sort_record *)record;
-	out->group = 0;
+	out->group = _sort_group_queued_surface;
 	out->geometry_key = NONE;
 	out->subkey = k_no_sort_subkey;
 	out->material_variant = material_stage_choose_variant(tag, stage, detail_pass, true, false);
@@ -335,20 +343,22 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 	{
 		// Particles supply the template reference through their tag interface.
 		long const *reference;
+		// This group lookup uses the signed low word of the tag index.
 		dword kind = g_tag_instances[(short)tag].group_tag;
 		if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 			reference = particle_get_tag_interface(tag)->shader_reference();
 		else
-			reference = &((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data->template_index;
-		s_shader_pass_tables *tables = ((s_material_shader_template *)g_tag_instances[*reference & 0xffff].bytes)->tables;
+			reference = &((s_material_shader *)g_tag_instances[tag & k_tag_index_mask].bytes)->data->template_index;
+		s_shader_pass_tables *tables =
+			((s_material_shader_template *)g_tag_instances[*reference & k_tag_index_mask].bytes)->tables;
 		s_shader_stage_group const *row = TABLE_ENTRY(s_shader_stage_group const, tables->groups, detail_pass);
 		long group = SHADER_RANGE_FIRST(row->stage_range);
 		long first = SHADER_RANGE_FIRST(tables->stage_ranges[group + stage]);
 		s_shader_pass_entry const *selected = TABLE_ENTRY(s_shader_pass_entry const, tables->passes, first + stage_entry_index);
 		long pass_tag = selected->pass_tag;
 		s_shader_pass_program_view *variants =
-			((s_shader_pass_tag *)g_tag_instances[pass_tag & 0xffff].bytes)->definition->variants;
-		out->shader_block = (dword)variants;
+			((s_shader_pass_tag *)g_tag_instances[pass_tag & k_tag_index_mask].bytes)->definition->variants;
+		out->pass = variants;
 		out->vertex_shader_variant = 0;
 		out->object = 0;
 	}
@@ -356,13 +366,14 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 }
 
 // Submits an object's widgets for drawing in a render group. Cloth enters the queue at a fixed screen size.
-// Antennas queue through their draw hook. Liquids skip this path. In a light's queues the listed object's
-// visibility flags apply to its whole attachment tree.
+// Antennas queue an empty draw callback in the player view. Liquids skip this path.
+// In a light's queues the listed object's visibility flags apply to its whole attachment tree.
 // @retail 0xd4cf0
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags)
 {
 	dword const *flags_reference = &flags;
-	s_object_header_datum *header = TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & 0xffff));
+	s_object_header_datum *header =
+		TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & k_object_pool_index_mask));
 	s_object_common_datum *object = header->object;
 	long index = object->widget_head;
 	while (index != NONE)

@@ -1,4 +1,5 @@
-// A multisphere cast moves the selected spheres along the same path from their own world centres.
+// Sweeps the first entry_count spheres of a multisphere along the same path from their world centers.
+// Also defines c_havok_sphere_shape::type for the temporary child sphere.
 // @flags /O2 /GL- /GX
 #include "havok_multisphere_query.h"
 #include "havok_shape_type_names.h"

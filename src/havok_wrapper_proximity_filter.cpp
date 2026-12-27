@@ -9,8 +9,8 @@
 #include "havok_wrapper_proximity_filter.h"
 #include "havok_tree_distance_and_cast.h"
 
-// Reports to the collector the closest points between the other body and the tree inside the wrapped body. The tree
-// stands in for the wrapped body as its child, in the same place.
+// Reports the closest points between the other body and the tree inside the wrapped body to the collector,
+// the object that receives query hits. The tree stands in for the wrapped body as its child, in the same place.
 // @retail 0x2fabf0
 void __cdecl havok_welder_query_closest_points(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
@@ -21,7 +21,7 @@ void __cdecl havok_welder_query_closest_points(
 	havok_tree_query_closest_points(other_body, &child, input, collector);
 }
 
-// Has the tree agent check its children against the new collision filter.
+// Unwraps the second body's tree and checks its child agents against the new collision filter.
 // havok_reversed_welder_update_filter also passes the tree second when the wrapper comes first.
 // @retail 0x2fac30
 void c_havok_bounded_pair_agent::havok_welder_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *wrapper_body, s_havok_tree_filter_context const *context)

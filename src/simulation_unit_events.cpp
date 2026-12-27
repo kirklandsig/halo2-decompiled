@@ -207,7 +207,7 @@ c_unit_grenade_release_event_definition g_simulation_event_unit_grenade_release;
 c_unit_melee_initiate_event_definition g_simulation_event_unit_melee_initiate;
 c_unit_pickup_event_definition g_simulation_event_unit_pickup;
 
-/* Look up an object by its index. The lookup ignores the salt in the high word. */
+/* The object lookup ignores the salt, the high word that distinguishes successive uses of a slot. */
 #define OBJECT_HEADER(index) (&((s_simulation_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 #define UNIT_OBJECT(index) ((s_unit_record *)OBJECT(index))
@@ -343,7 +343,7 @@ void c_unit_type::on_identifier_changed(s_simulation_entity *entity)
 	s_unit_entity_update *update = unit->unit_state;
 
 	if (unit->object_index != NONE)
-		((s_object_common_datum *)OBJECT(unit->object_index))->replication_entity_index = unit->identifier;
+		OBJECT(unit->object_index)->network_entity_index = unit->identifier;
 	if (update->vehicle_entity_index != NONE)
 	{
 		long salt = (unsigned long)update->vehicle_entity_index >> k_entity_salt_shift;
@@ -363,6 +363,7 @@ void c_unit_type::fill_creation_data(long object_index, long data_size, s_object
 
 	memset(unit_state, 0, sizeof(*unit_state));
 
+	// The second lookup after clearing the state matches the original's code.
 	object = UNIT_OBJECT(object_index);
 	unit_state->definition_index = object->definition_index;
 	unit_state->scenario_index = object->scenario_placement_index;
@@ -399,7 +400,7 @@ bool c_unit_type::accept_object(long object_index)
 	return true;
 }
 
-// The slots in g_multiplayer_match_state hold the entity identifiers of multiplayer players.
+// Returns the multiplayer player type. Each slot in g_multiplayer_match_state holds a player's entity identifier.
 
 // @retail 0x9ac70
 long c_game_engine_player_entity_definition::get_entity_type()
@@ -490,6 +491,7 @@ void c_game_engine_player_entity_definition::capture_creation_data(s_entity_slot
 	*slot = (short)index;
 }
 
+// Asks the game engine to initialize this player's state and always returns true.
 // @retail 0x9afb0
 bool c_game_engine_player_entity_definition::initialize_state(long data_size, short *creation, long state_size, long state)
 {
@@ -550,7 +552,7 @@ void c_game_engine_player_entity_definition::on_identifier_changed(s_entity_slot
 	}
 }
 
-// Replaces the entity identifier in the player slot supplied by the sender.
+// Replaces the entity identifier in the player slot supplied by the sender and always returns true.
 // @retail 0x9aeb0
 bool c_game_engine_player_entity_definition::create_in_game(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state)
 {
@@ -608,7 +610,8 @@ bool c_game_engine_player_entity_definition::remove_from_game(s_entity_slot *ent
 	return result;
 }
 
-// Each entry in g_breakable_surface_slot_tables.slot_identifiers identifies a group of 32 surfaces.
+// Returns the entity type for a group of 32 breakable surfaces. Each group has one entry in
+// g_breakable_surface_slot_tables.slot_identifiers.
 
 // @retail 0x9cd70
 long c_breakable_surface_group_entity_definition::get_entity_type()
@@ -695,6 +698,7 @@ bool c_breakable_surface_group_entity_definition::create_in_game(s_entity_slot *
 	return true;
 }
 
+// Clears the entity's group number and always returns true.
 // @retail 0x9d1b0
 bool c_breakable_surface_group_entity_definition::remove_from_game(s_entity_slot *entity)
 {
@@ -1139,8 +1143,8 @@ bool c_vehicle_flip_event_definition::apply(long entity_count, long const *entit
 				goto done;
 			{
 				s_object_header_datum *current_headers = (s_object_header_datum *)g_object_headers->data;
-				if (!TEST_FIELD_BIT(((s_object_view *)OBJECT(unit_index))->body_depleted) &&
-					!TEST_FIELD_BIT(((s_object_view *)current_headers[vehicle_index & k_object_pool_index_mask].object)->body_depleted))
+				if (!TEST_FIELD_BIT(OBJECT(unit_index)->body_depleted) &&
+					!TEST_FIELD_BIT(current_headers[vehicle_index & k_object_pool_index_mask].object->body_depleted))
 				{
 					s_unit_request request;
 					request.type = _unit_request_vehicle_flip;
@@ -1239,6 +1243,7 @@ void c_unit_melee_initiate_event_definition::encode(long data_size, void const *
 	stream_write_checked(stream, ((s_unit_action_event_data const *)payload)->type, k_melee_action_bits);
 }
 
+// Reads the attack and accepts only a normal strike or a lunge.
 // @retail 0x9fa90
 bool c_unit_melee_initiate_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1273,6 +1278,7 @@ void c_vehicle_trick_event_definition::encode(long data_size, void const *payloa
 	stream_write_checked(stream, ((s_vehicle_event_data const *)payload)->trick, k_vehicle_trick_bits);
 }
 
+// Reads the two-bit trick number. All four values are accepted.
 // @retail 0x9fd90
 bool c_vehicle_trick_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1298,6 +1304,7 @@ void c_unit_grenade_initiate_event_definition::encode(long data_size, void const
 	stream_write_checked(stream, ((s_unit_action_event_data const *)payload)->type, k_grenade_type_bits);
 }
 
+// Reads the grenade type and returns true for a type the unit can carry.
 // @retail 0x9f240
 bool c_unit_grenade_initiate_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1320,6 +1327,7 @@ void c_unit_vehicle_event_definition::encode(long data_size, void const *payload
 	stream_write_checked(stream, ((s_vehicle_event_data const *)payload)->seat_index, k_unit_seat_bits);
 }
 
+// Reads the seat index and always returns true. The vehicle event checks the seat when applied.
 // @retail 0x9ec30
 bool c_unit_vehicle_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1368,6 +1376,7 @@ void c_damage_section_response_event_definition::encode(long data_size, void con
 	stream_write_checked(stream, event->kind, 1);
 }
 
+// Reads the damaged section, response index and response kind. Always returns true.
 // @retail 0x9c8e0
 bool c_damage_section_response_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1384,6 +1393,7 @@ void c_game_engine_player_entity_definition::write_creation_data(long data_size,
 	stream_write_checked(stream, *player_slot, k_player_slot_bits);
 }
 
+// Reads the player slot and returns true only for slots 0 through 15.
 // @retail 0x9ae80
 bool c_game_engine_player_entity_definition::read_creation_data(long data_size, void *creation, s_bitstream *stream)
 {
@@ -1427,7 +1437,7 @@ bool c_game_engine_player_entity_definition::write_update(long is_creation, long
 		flags_writer_end(&writer);
 
 		// Only the first three samples depend on the validity bit.
-		if (flags_writer_begin(&writer, k_player_statistics_field, "netdebug-exists"))
+		if (flags_writer_begin(&writer, k_player_connection_statistics_field, "netdebug-exists"))
 		{
 			bitstream_write_flag(stream, update->connection_statistics.has_optional_samples);
 			if (update->connection_statistics.has_optional_samples)
@@ -1512,7 +1522,7 @@ bool c_game_engine_player_entity_definition::read_update(long is_creation, dword
 		update->connection_statistics.packet_rate_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
 		update->connection_statistics.received_rate_tenths = (short)bitstream_read_number(stream, k_connection_sample_bits);
 		update->connection_statistics.loss_percent = (short)bitstream_read_number(stream, k_loss_percent_bits);
-		update_flags |= 1 << k_player_statistics_field;
+		update_flags |= 1 << k_player_connection_statistics_field;
 	}
 	// Lives and the betrayer slot both use zero for NONE.
 	if (bitstream_read_flag(stream))
@@ -1590,6 +1600,7 @@ bool c_breakable_surface_group_entity_definition::write_update(long is_creation,
 	return result;
 }
 
+// Reads the mask of broken surfaces and sets its flag only if the mask is present. Always returns true.
 // @retail 0x9cfa0
 bool c_breakable_surface_group_entity_definition::read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream)
 {
@@ -1692,6 +1703,7 @@ __forceinline long event_read_scenario_definition(s_bitstream *stream)
 	return result;
 }
 
+// Writes the pickup type and item definition. Only an ammunition pickup carries a round count.
 // @retail 0x9feb0
 void c_unit_pickup_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1699,7 +1711,7 @@ void c_unit_pickup_event_definition::encode(long data_size, void const *payload,
 	stream_write_checked(stream, event->type, k_pickup_type_bits);
 	scenario_definition_index_encode(event->item_definition_index, stream);
 	if (event->type == _unit_takes_ammunition)
-		bitstream_write_buffer(stream, event->extra, k_pickup_rounds_bits);
+		bitstream_write_buffer(stream, event->rounds_bytes, k_pickup_rounds_bits);
 }
 
 // Writes a melee hit. A hit on a breakable surface always includes the collision surface index. Only a hit on an
@@ -1732,7 +1744,7 @@ void c_breakable_surface_damage_event_definition::encode(long data_size, void co
 	stream_write_checked(stream, event->instance_index + 1, k_instance_index_bits);
 	stream_write_checked(stream, event->breakable_index + 1, k_breakable_index_bits);
 	stream_write_checked(stream, event->collision_surface_index + 1, k_collision_surface_bits);
-	bitstream_write_buffer(stream, event->payload, k_surface_location_bits);
+	bitstream_write_buffer(stream, event->location_bytes, k_surface_location_bits);
 	stream_write_bit(stream, event->no_direction);
 	if (!event->no_direction)
 		bitstream_write_direction(stream, &event->direction);
@@ -1742,6 +1754,7 @@ void c_breakable_surface_damage_event_definition::encode(long data_size, void co
 	scenario_definition_index_encode(event->damage_definition_index, stream);
 }
 
+// Writes the grenade type, position and direction. The extra pointer to the position matches the original's code.
 // @retail 0x9f3a0
 void c_unit_grenade_release_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -1753,6 +1766,7 @@ void c_unit_grenade_release_event_definition::encode(long data_size, void const 
 	bitstream_write_direction(stream, &event->direction);
 }
 
+// Reads the grenade's release and returns true for a valid grenade type.
 // @retail 0x9f410
 bool c_unit_grenade_release_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1779,7 +1793,7 @@ static inline long event_scenario_definition(long index)
 	return result;
 }
 
-// Reads the damage to a surface. The direction is straight up when the sender omits it.
+// Reads the damage to a surface and always returns true. The direction is straight up when the sender omits it.
 // @retail 0x9cbc0
 bool c_breakable_surface_damage_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1787,7 +1801,7 @@ bool c_breakable_surface_damage_event_definition::decode(long data_size, void *p
 	event->instance_index = bitstream_read_number(stream, k_instance_index_bits) - 1;
 	event->breakable_index = bitstream_read_number(stream, k_breakable_index_bits) - 1;
 	event->collision_surface_index = bitstream_read_number(stream, k_collision_surface_bits) - 1;
-	bitstream_read_buffer(stream, event->payload, k_surface_location_bits);
+	bitstream_read_buffer(stream, event->location_bytes, k_surface_location_bits);
 	event->no_direction = bitstream_read_flag(stream);
 	if (!event->no_direction)
 	{
@@ -1866,8 +1880,8 @@ static __forceinline real damage_event_dequantize_real(long value, long maximum,
 	return result;
 }
 
-// Reads the damage and the reaction. Damage without a direction gets a zero vector. The flags come in the order they
-// are sent, with is_outside_blast before hit_lethal_region.
+// Reads the damage and the reaction and always returns true. A missing direction becomes a zero vector.
+// The flags arrive in the same order as sent, with is_outside_blast before hit_lethal_region.
 // @retail 0x9c350
 bool c_damage_aftermath_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1910,6 +1924,7 @@ bool c_damage_aftermath_event_definition::decode(long data_size, void *payload, 
 	return true;
 }
 
+// Reads the pickup and always returns true. Only ammunition supplies a round count.
 // @retail 0x9ff20
 bool c_unit_pickup_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1917,12 +1932,13 @@ bool c_unit_pickup_event_definition::decode(long data_size, void *payload, s_bit
 	event->type = (short)bitstream_read_number(stream, k_pickup_type_bits);
 	event->item_definition_index = event_read_scenario_definition(stream);
 	if (event->type == _unit_takes_ammunition)
-		bitstream_read_buffer(stream, event->extra, k_pickup_rounds_bits);
+		bitstream_read_buffer(stream, event->rounds_bytes, k_pickup_rounds_bits);
 	return true;
 }
 
-// Reads a melee hit. With no breakable surface, all three surface indices become NONE. A hit on the structure itself
-// leaves only the instance index at NONE. The repeated read matches the original's code.
+// Reads a melee hit and always returns true. Without a breakable surface all three surface indices become NONE.
+// A hit on the structure itself leaves only the instance index at NONE. Both branches spell out the collision
+// surface read to match the original's code. Only one runs.
 // @retail 0x9f780
 bool c_unit_melee_damage_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {

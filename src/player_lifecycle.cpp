@@ -30,6 +30,7 @@
 #include "camera_effects.h"
 #include "player_control_view.h"
 #include "first_person_user_unit.h"
+#include "first_person_users.h"
 #include "marker_accessors.h"
 #include "object_transforms.h"
 #include "object_attachment.h"
@@ -91,6 +92,8 @@
 #include "effects.h"
 #include "main_globals.h"
 #include "value_limits.h"
+#include "angles.h"
+#include "teleporters.h"
 
 enum
 {
@@ -102,11 +105,7 @@ enum
 	k_emblem_flag_0 = 1,
 	k_emblem_flag_1 = 2,
 	k_emblem_flag_2 = 4,
-	k_all_appearance_colors = 0xf,
-	_first_person_character_0 = 0,
-	_first_person_character_1 = 1,
-	_multiplayer_representation_0 = 2,
-	_multiplayer_representation_1 = 3
+	k_all_appearance_colors = 0xf
 };
 
 #define k_emblem_foreground_scale 0.015625f
@@ -116,7 +115,7 @@ enum
 enum
 {
 	_player_connected_bit = 0,
-	k_blocking_teleporter = 4,
+	k_blocking_teleporter = 1 << _teleporter_player_blocking_teleporter_bit,
 	_player_use_consumed_bit = 4,
 	_player_switch_consumed_bit = 5,
 	k_player_use_consumed = 1 << _player_use_consumed_bit,
@@ -147,16 +146,21 @@ enum
 
 #define k_coop_respawn_seconds 3.0f
 #define k_pickup_flash_seconds 2.0f
+#define k_shield_flash_channel 0.8f
+#define k_camouflage_flash_channel 0.35f
+#define k_healing_flash_gray 0.917647f
 #define k_spawn_score_floor -1000.0f
 
 /* Set while the current map restarts. Active players rejoin in their old slots. */
 bool g_main_map_restart_in_progress;
 
+// Marks every local user or controller slot as unassigned.
 static inline void player_index_array_reset(long *indices)
 {
 	memset(indices, NONE, k_local_player_limit * sizeof(long));
 }
 
+// Clears the local bindings and counts. The player records can survive a change of bindings.
 static inline void players_globals_reset(s_players_globals *globals)
 {
 	globals->user_count = 0;
@@ -415,6 +419,7 @@ PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance
 	return true;
 }
 
+// Converts seconds to whole ticks using the floating-point unit's rounding mode.
 static inline long game_seconds_to_ticks_round(real seconds)
 {
 	real ticks = g_game_time_globals->ticks_per_second * seconds;
@@ -473,23 +478,25 @@ enum
 	_melee_lunge = 2
 };
 
-#define k_sprint_radians_per_degree 0.017453292f
 #define k_melee_lunge_distance 0.9f
 #define k_lunge_cooldown_seconds 1.1f
 #define k_tracking_memory_seconds 5.0f
 #define k_seat_exit_delay_seconds 1.0f
 
+// Clears the interaction kind, seat or weapon flags, and object index together.
 static inline void player_action_target_reference_clear(s_player_action_target_reference *reference)
 {
 	memset(reference, 0, sizeof(s_player_action_target_reference));
 }
 
+// Clears the melee target along with the interaction. Initialization sets both indices to NONE afterward.
 static inline void player_action_target_clear(s_player_action_target *target)
 {
 	memset(target, 0, sizeof(s_player_action_target));
 	player_action_target_reference_clear(&target->reference);
 }
 
+// Removes both aim scores and the requirement for a target.
 static inline void player_targeting_weights_clear(s_player_targeting_weights *weights)
 {
 	weights->flags = 0;
@@ -731,21 +738,22 @@ long unit_get_player_index(long unit_index)
 	return player_index;
 }
 
+// The common object exposes body_depleted. The checkpoint test needs the adjacent shield bit.
 struct s_unit_flags_view
 {
-	byte unknown000[0x10a];
-	word : 2;
-	word body_depleted : 1;
+	byte unknown000[offsetof(s_object_common_datum, vitality_flags_word)];
+	word : 3;
 	word shield_depleted : 1;
 };
 
 // Returns the object's record without testing the salt of its index.
-static inline byte *object_get_unchecked(long object_index)
+static inline s_object_common_datum *object_get_unchecked(long object_index)
 {
-	return (byte *)OBJECT_DATUM_AT(object_index);
+	return OBJECT_DATUM_AT(object_index);
 }
 
 // Finds the first player unit with a depleted shield, which holds back a checkpoint.
+// Returns true and writes its index if one is found.
 // @retail 0x14deb0
 bool __stdcall players_find_shield_depleted_unit(long *unit_index)
 {
@@ -832,7 +840,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 		while (current != NONE)
 		{
 			root_index = current;
-			current = ((s_unit_vehicle_view *)object_get_unchecked(root_index))->parent_index;
+			current = object_get_unchecked(root_index)->parent_index;
 		}
 
 		if (TEST_FIELD_BIT(((s_unit_vehicle_view *)object_get_unchecked(root_index))->flags.is_outside_bsp))
@@ -876,6 +884,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 	return false;
 }
 
+// Sends the flash to the local camera, if the player has one.
 static inline void player_request_screen_flash(short user_index, s_screen_flash_request *request)
 {
 	long index = user_index;
@@ -900,21 +909,21 @@ void player_request_shield_overcharge_flash(long player_index)
 			static real duration = k_pickup_flash_seconds;
 			static short curve;
 			static real amount = 1.0f;
-			static real scale;
-			static real vector_i = 0.8f;
-			static real vector_j;
-			static real vector_k = 0.8f;
+			static real alpha;
+			static real red = k_shield_flash_channel;
+			static real green;
+			static real blue = k_shield_flash_channel;
 			s_screen_flash_request request = { 0 };
 
 			request.duration = duration;
 			request.curve = curve;
 			request.amount = amount;
-			request.color.alpha = scale;
-			request.color.rgb.i = vector_i;
-			request.color.rgb.j = vector_j;
+			request.color.alpha = alpha;
+			request.color.rgb.i = red;
+			request.color.rgb.j = green;
 			request.type = type;
 			request.priority = k_pickup_flash_priority;
-			request.color.rgb.k = vector_k;
+			request.color.rgb.k = blue;
 			player_request_screen_flash(player->user_index, &request);
 		}
 	}
@@ -934,21 +943,21 @@ void player_request_camouflage_flash(long player_index)
 			static real duration = k_pickup_flash_seconds;
 			static short curve;
 			static real amount = 1.0f;
-			static real scale;
-			static real vector_i = 0.35f;
-			static real vector_j = 0.35f;
-			static real vector_k;
+			static real alpha;
+			static real red = k_camouflage_flash_channel;
+			static real green = k_camouflage_flash_channel;
+			static real blue;
 			s_screen_flash_request request = { 0 };
 
 			request.duration = duration;
 			request.curve = curve;
 			request.amount = amount;
-			request.color.alpha = scale;
-			request.color.rgb.i = vector_i;
-			request.color.rgb.j = vector_j;
+			request.color.alpha = alpha;
+			request.color.rgb.i = red;
+			request.color.rgb.j = green;
 			request.type = type;
 			request.priority = k_pickup_flash_priority;
-			request.color.rgb.k = vector_k;
+			request.color.rgb.k = blue;
 			player_request_screen_flash(player->user_index, &request);
 		}
 	}
@@ -972,9 +981,9 @@ void player_request_healing_flash(long player_index)
 			request.color.alpha = 1.0f;
 			request.type = _healing_flash;
 			request.priority = k_pickup_flash_priority;
-			request.color.rgb.i = 0.917647f;
-			request.color.rgb.j = 0.917647f;
-			request.color.rgb.k = 0.917647f;
+			request.color.rgb.i = k_healing_flash_gray;
+			request.color.rgb.j = k_healing_flash_gray;
+			request.color.rgb.k = k_healing_flash_gray;
 			player_request_screen_flash(player->user_index, &request);
 		}
 	}
@@ -1044,13 +1053,13 @@ void player_get_representation(long player_index, long *unit_tag_index, long *mo
 
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{
-		if (index == _first_person_character_0)
+		if (index == _first_person_character_standard_hud)
 		{
-			index = _multiplayer_representation_0;
+			index = _multiplayer_representation_standard_hud;
 		}
-		else if (index == _first_person_character_1)
+		else if (index == _first_person_character_alternate_hud)
 		{
-			index = _multiplayer_representation_1;
+			index = _multiplayer_representation_alternate_hud;
 		}
 	}
 
@@ -1101,13 +1110,13 @@ void __stdcall player_set_local_user(long player_index, long user_index)
 
 			if (g_current_game->game_type == _game_state_multiplayer)
 			{
-				if (representation_index == _first_person_character_0)
+				if (representation_index == _first_person_character_standard_hud)
 				{
-					representation_index = _multiplayer_representation_0;
+					representation_index = _multiplayer_representation_standard_hud;
 				}
-				else if (representation_index == _first_person_character_1)
+				else if (representation_index == _first_person_character_alternate_hud)
 				{
-					representation_index = _multiplayer_representation_1;
+					representation_index = _multiplayer_representation_alternate_hud;
 				}
 			}
 			first_person_user_set_unit(player->unit_index, player->user_index, representation_index);
@@ -1141,6 +1150,8 @@ void __stdcall player_update_controller_binding(long player_index, long controll
 
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter);
 
+// Returns the full player globals for this map, including the unit held for respawn.
+// The local assignments occupy the start of this record.
 static inline s_players_globals *players_get_globals()
 {
 	return (s_players_globals *)g_local_player_assignments;
@@ -1160,21 +1171,21 @@ bool __stdcall player_spawn_unit(long player_index)
 	bool result = false;
 	long unit_index;
 
-	// A hidden campaign unit regains its lights if its root is in a cluster.
+	// A hidden campaign unit regains its lights if its root is in a cluster (a region of the level).
 	if (g_current_game->game_type == _game_state_campaign)
 	{
 		unit_index = player->kept_unit_index;
 		player->kept_unit_index = NONE;
 		if (unit_index != NONE)
 		{
-			if (TEST_FIELD_BIT(((s_unit_flags_view *)object_get_unchecked(unit_index))->body_depleted))
+			if (TEST_FIELD_BIT(object_get_unchecked(unit_index)->body_depleted))
 			{
 				object_request_deletion(unit_index);
 			}
 			else
 			{
 				object_make_active(unit_index);
-				s_object_common_datum *unit = (s_object_common_datum *)object_get_unchecked(unit_index);
+				s_object_common_datum *unit = object_get_unchecked(unit_index);
 				if ((byte)unit->object_flags & k_object_hidden_flag)
 				{
 					unit->object_flags &= ~(long)k_object_hidden_flag;
@@ -1259,7 +1270,8 @@ bool __stdcall player_spawn_unit(long player_index)
 					creation.player_index = player_index;
 					creation.team = player->team;
 					creation.emblem_settings = player->emblem.bits;
-					if (game_engine_get_player_colors((s_player_appearance const *)&player->appearance, player->team, colors))
+					if (game_engine_get_player_colors(&((s_player_appearance_slot const *)player)->appearance,
+						player->team, colors))
 					{
 						creation.tint_mask |= (long)k_all_appearance_colors;
 						memcpy(creation.tint_colors, colors, sizeof(colors));
@@ -1520,13 +1532,13 @@ void player_set_unit(long player_index, long unit_index)
 				long representation = player->settings.representation_index;
 				if (g_current_game->game_type == _game_state_multiplayer)
 				{
-					if (representation == _first_person_character_0)
+					if (representation == _first_person_character_standard_hud)
 					{
-						representation = _multiplayer_representation_0;
+						representation = _multiplayer_representation_standard_hud;
 					}
-					else if (representation == _first_person_character_1)
+					else if (representation == _first_person_character_alternate_hud)
 					{
-						representation = _multiplayer_representation_1;
+						representation = _multiplayer_representation_alternate_hud;
 					}
 				}
 				first_person_user_set_unit(unit_index, player->user_index, representation);
@@ -1589,6 +1601,7 @@ void player_apply_object_appearance(long player_index, long object_index)
 	color3f colors[k_appearance_color_count];
 	if (game_engine_get_player_colors(&player->appearance, (short)((s_player_datum *)player)->team, colors))
 	{
+		// The tint setter takes red, green and blue in the three coordinates of a point.
 		object_change_color_store(object_index, 0, (point3f *)&colors[0]);
 		object_change_color_store(object_index, 1, (point3f *)&colors[1]);
 		object_change_color_store(object_index, 2, (point3f *)&colors[2]);
@@ -1619,6 +1632,7 @@ static inline s_player_datum *player_get_absolute(long index)
 // @retail 0x14c320
 void players_swap_slots(long first, long second)
 {
+	// The references keep the slot arguments on the stack throughout the swap.
 	long const *first_reference = &first;
 	long const *second_reference = &second;
 	s_player_datum *first_player = player_get_absolute(*first_reference);
@@ -1661,6 +1675,7 @@ void players_swap_slots(long first, long second)
 	}
 
 	// Move the scores with the players except on distributed clients and repair references to their old indices.
+	// The swap takes the score table (statborg) as columns indexed by player.
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 		game_engine_swap_player_statistics(*first_reference,
 			(s_statborg_columns *)&g_multiplayer_match_state->score_view, *second_reference);
@@ -1693,6 +1708,7 @@ void players_swap_slots(long first, long second)
 // @retail 0x14c630
 void players_set_machines(dword valid_mask, s_machine_address const *addresses)
 {
+	// Both arguments stay on the stack while the machine indices change.
 	dword const *valid_reference = &valid_mask;
 	s_machine_address const *const *addresses_reference = &addresses;
 	s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
@@ -1816,7 +1832,7 @@ long player_choose_spawn_location(long player_index, long tag_index, bool determ
 	s_current_game *options = g_current_game;
 	short result = NONE;
 	real best_score = k_spawn_score_floor;
-	dword seed = ((1 << (player_index & k_player_slot_mask)) ^ options->id_b ^ options->id_a) + player->spawn_count;
+	dword seed = ((1 << (player_index & k_player_slot_mask)) ^ options->game_id_high ^ options->game_id_low) + player->spawn_count;
 	s_spawn_influence_list influences;
 	spawn_influences_collect(player_index, &influences);
 	for (short index = 0; index < scenario->starting_location_count; ++index)
@@ -1984,7 +2000,7 @@ struct s_weapon_definition_flags_view
 };
 
 #define HELD_WEAPON_DEFINITION(object) \
-	((s_weapon_definition_flags_view *)g_tag_instances[((s_object_common_datum *)(object))->definition_index & k_tag_index_mask].bytes)
+	((s_weapon_definition_flags_view *)g_tag_instances[(object)->definition_index & k_tag_index_mask].bytes)
 
 /* The sprint settings in the globals tag, the same as in s_player_look_settings. The angle is in degrees. */
 struct s_player_control_settings
@@ -2055,20 +2071,24 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	s_player_datum *player = player_get(player_index);
 	s_unit_record *unit = (s_unit_record *)object_get_unchecked(unit_index);
 
+	// The interaction routines read the reference as a candidate. The melee target follows it separately.
 	// A tap can flip a vehicle. Holding use tries the target before taking a weapon.
-	if ((action->flags & k_use_pressed) && player_interaction_flip_vehicle(player_index, (s_target_candidate *)&action->target))
+	if ((action->flags & k_use_pressed) &&
+		player_interaction_flip_vehicle(player_index, (s_target_candidate *)&action->target.reference))
 	{
 		s_player_datum *record = player_get(player_index);
 		record->flags_word |= (long)k_player_use_consumed;
 		action->flags &= ~(long)k_use_pressed;
 	}
-	if ((action->flags & k_use_held) && player_interaction_use_target(player_index, (s_target_candidate *)&action->target))
+	if ((action->flags & k_use_held) &&
+		player_interaction_use_target(player_index, (s_target_candidate *)&action->target.reference))
 	{
 		s_player_datum *record = player_get(player_index);
 		record->flags_word |= (long)k_player_use_consumed;
 		action->flags &= ~(long)k_use_held;
 	}
-	if ((action->flags & k_use_held) && player_interaction_pick_up_weapon(player_index, true, (s_target_candidate *)&action->target))
+	if ((action->flags & k_use_held) &&
+		player_interaction_pick_up_weapon(player_index, true, (s_target_candidate *)&action->target.reference))
 	{
 		s_player_datum *record = player_get(player_index);
 		record->flags_word |= (long)k_player_use_consumed;
@@ -2076,7 +2096,8 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	}
 
 	// Taking or putting away a second weapon cancels the pending weapon switch.
-	if ((action->flags & k_switch_held) && player_interaction_pick_up_weapon(player_index, false, (s_target_candidate *)&action->target))
+	if ((action->flags & k_switch_held) &&
+		player_interaction_pick_up_weapon(player_index, false, (s_target_candidate *)&action->target.reference))
 	{
 		s_player_datum *record = player_get(player_index);
 		record->flags_word |= (long)k_player_switch_consumed;
@@ -2261,11 +2282,12 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 			weapon_blocks_sprint = weapon_prevents_sprinting(weapon_index);
 
 		real angle = (real)atan2(action->throttle_j, action->throttle_i);
+		// The two adjacent throttle components form a vector in the movement plane.
 		real magnitude = magnitude2d((vector2f const *)&action->throttle_i);
 
 		if (magnitude > settings->minimum_throttle &&
-			angle > -settings->maximum_throttle_angle * k_sprint_radians_per_degree &&
-			angle < settings->maximum_throttle_angle * k_sprint_radians_per_degree)
+			angle > -settings->maximum_throttle_angle * k_radians_per_degree &&
+			angle < settings->maximum_throttle_angle * k_radians_per_degree)
 		{
 			moving = true;
 		}
@@ -2430,7 +2452,7 @@ void players_update_respawn_countdown(void)
 		if (unit == NONE)
 			continue;
 		long root = unit;
-		for (long current = unit; current != NONE; current = ((s_object_common_datum *)object_get_unchecked(current))->parent_index)
+		for (long current = unit; current != NONE; current = object_get_unchecked(current)->parent_index)
 			root = current;
 		bool airborne = false;
 		if (root == unit)
@@ -2446,7 +2468,7 @@ void players_update_respawn_countdown(void)
 		}
 		if (!airborne)
 		{
-			s_object_common_datum *unit_object = (s_object_common_datum *)object_get_unchecked(player->unit_index);
+			s_object_common_datum *unit_object = object_get_unchecked(player->unit_index);
 			last_unit = player->unit_index;
 			last_position = unit_object->bounds_center;
 		}
@@ -2570,6 +2592,7 @@ struct s_player_update_iterator
 	s_record_pool_iterator cursor;
 };
 
+// The late update treats the vitality word as individual bits to mark or test a pending death.
 struct s_unit_damage_flags
 {
 	word : 5;
@@ -2624,7 +2647,7 @@ void players_late_update(void)
 				unit = player->unit_index;
 				if (unit != NONE)
 				{
-					s_unit_damage_flags *flags = (s_unit_damage_flags *)(object_get_unchecked(unit) + (long)offsetof(s_object_common_datum, vitality_flags_word));
+					s_unit_damage_flags *flags = (s_unit_damage_flags *)&object_get_unchecked(unit)->vitality_flags_word;
 					flags->is_death_pending = true;
 					object_wake_with_parents(unit);
 				}
@@ -2642,7 +2665,7 @@ void players_late_update(void)
 			real time = time_globals->seconds_per_tick * (real)ticks;
 			if (time_globals->seconds_per_tick * (real)ticks >= k_teleporter_warning_seconds)
 			{
-				if (!TEST_FIELD_BIT(((s_unit_damage_flags *)(object_get_unchecked(unit) + (long)offsetof(s_object_common_datum, vitality_flags_word)))->is_death_pending))
+				if (!TEST_FIELD_BIT(((s_unit_damage_flags *)&object_get_unchecked(unit)->vitality_flags_word)->is_death_pending))
 				{
 					if (g_current_game->simulation_mode != _simulation_distributed_client)
 					{
@@ -2712,9 +2735,9 @@ void players_late_update(void)
 		{
 			// Only test switch volumes when the root of the unit is inside the BSP.
 			long root = unit;
-			for (long current = unit; current != NONE; current = ((s_object_common_datum *)object_get_unchecked(current))->parent_index)
+			for (long current = unit; current != NONE; current = object_get_unchecked(current)->parent_index)
 				root = current;
-			if (!(bool)((((s_object_common_datum *)object_get_unchecked(root))->object_flags >> (long)_object_outside_bsp_bit) & 1))
+			if (!(bool)((object_get_unchecked(root)->object_flags >> (long)_object_outside_bsp_bit) & 1))
 			{
 				s_loaded_scenario *scenario = g_scenario;
 				for (short trigger = 0; trigger < scenario->relocation_count; ++trigger)
@@ -2755,6 +2778,7 @@ __declspec(noinline) bool player_can_boot_betrayer(long);
 // @retail 0x14d3a0
 void __stdcall players_update_spawns_and_actions(byte const *input)
 {
+	// Taking the address keeps the input pointer on the stack until the action pass.
 	byte const *const *input_reference = &input;
 	players_update_connections();
 	long pending[k_variant_player_limit];
@@ -2832,9 +2856,9 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		if (unit == NONE)
 			continue;
 		long root = NONE;
-		for (long current = unit; current != NONE; current = ((s_object_common_datum *)object_get_unchecked(current))->parent_index)
+		for (long current = unit; current != NONE; current = object_get_unchecked(current)->parent_index)
 			root = current;
-		s_object_common_datum *root_object = (s_object_common_datum *)object_get_unchecked(root);
+		s_object_common_datum *root_object = object_get_unchecked(root);
 		// A direct cluster field store removes a later reload of the player pool.
 		if (root_object->location.cluster_index != NONE)
 			*(short *)((byte *)player + (long)offsetof(s_player_datum, cluster_index)) = root_object->location.cluster_index;
@@ -2857,10 +2881,10 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		if (!player_action_input_has_valid_values(action) || !action)
 			continue;
 		long unit = player->unit_index;
-		byte *object = NULL;
+		s_unit_record *object = NULL;
 		if (unit != NONE)
-			object = object_get_unchecked(unit);
-		if (unit != NONE && (((s_unit_record *)object)->state_flags & k_unit_active_flag))
+			object = (s_unit_record *)object_get_unchecked(unit);
+		if (unit != NONE && (object->state_flags & k_unit_active_flag))
 		{
 			// A confirmed revert cancels pending saves and BSP changes.
 			s_cutscene_globals *cutscene = g_cutscene_globals;
@@ -2879,7 +2903,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 
 			// With control disabled, leave actors in control and give other units idle input.
 			// With look only enabled, keep just the local player's yaw and pitch.
-			s_players_globals *restrictions = (s_players_globals *)g_local_player_assignments;
+			s_local_player_assignments *restrictions = g_local_player_assignments;
 			if (!restrictions->control_disabled)
 			{
 				s_player_action current = *action;
@@ -2898,7 +2922,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 				player_perform_action_requests(index, player->unit_index, &current);
 				player_apply_unit_controls(index, player->unit_index, &current);
 			}
-			else if (((s_unit_record *)object)->actor_index == NONE)
+			else if (object->actor_index == NONE)
 				unit_apply_idle_control(player->unit_index);
 		}
 		else if (player->user_index != NONE)

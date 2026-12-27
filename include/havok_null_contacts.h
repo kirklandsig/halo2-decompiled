@@ -33,8 +33,8 @@ public:
 
 	virtual ~c_havok_null_contact_factory();
 
-	/* Return the embedded manager regardless of the pair or dispatcher. */
-	virtual c_havok_null_contact_manager *havok_get_null_contact_manager(long first, long second, long dispatcher);
+	/* Return the embedded manager regardless of the pair or collision input. */
+	virtual c_havok_null_contact_manager *havok_get_null_contact_manager(long first, long second, long collision_input);
 
 	c_havok_null_contact_manager manager;
 };

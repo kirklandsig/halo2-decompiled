@@ -1,4 +1,5 @@
-/* Both mass queries return the reciprocal of inverse mass, or zero for a body with zero inverse mass. */
+/* Views of a rigid body and its motion for reading the body's mass. Both queries return the reciprocal of
+   inverse mass, or zero when inverse mass is zero. */
 
 #ifndef HAVOK_BODY_MASS_H
 #define HAVOK_BODY_MASS_H
@@ -6,7 +7,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The fourth component of the local centre holds inverse mass. */
+/* View of a rigid body's motion. The fourth component of its local center of mass holds inverse mass. */
 struct s_mass_holder
 {
 	byte unknown00[0x14];

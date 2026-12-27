@@ -1,14 +1,14 @@
 // @flags /O2 /Gr
-// What happens when a particle dies: its death effect starts and its emitter counts one particle fewer.
-// Nothing here deals with BSP shapes, although the name of the file mentions them.
+// A dying particle leaves its emitter and may start a sound or effect.
+// The build uses this filename to place the function in link order.
 
 #include "base_definitions.h"
 #include "effects.h"
 #include "particle_effects.h"
 #include "particle_tag_interface.h"
 
-// Starts the death effect that the particle's tag names, if any, clears the particle's next link and lowers the
-// emitter's count. The caller unlinks and releases the particle.
+// Tries to play the particle's death effect, clears its next link and lowers the emitter's count.
+// The caller unlinks and releases the particle.
 // All particle tags of one kind (sprite or model) share one interface object. In a system attached to a particle
 // of another system, the second find_definition points the interface of the parent's kind at the parent's tag.
 // If both are of one kind, the test below checks the child's death effect. The parent's tag then supplies

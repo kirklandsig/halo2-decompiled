@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Finds objects by index, type, parent links or map cluster. Start at object_try_get for one object,
-   object_iterator_new for a walk over the object table or objects_find_in_clusters for a list of clusters.
+/* Finds objects by index, type, parent links or map cluster (a region of the level).
+   Start at object_try_get for one object, object_iterator_new for a walk over the object table
+   or objects_find_in_clusters for a list of clusters.
    object_get_controlling_parent follows links created by model variants. object_get_root follows all
    parent links. object_find_surface_point finds the nearest point on an object's physics bodies. */
 
@@ -21,6 +22,7 @@
 #define OBJECT_HEADER(index) ((s_object_header *)(g_object_headers->data + g_object_headers->size * (index)))
 
 // Returns an object if its index is still valid and its type is in the mask, or NULL.
+// The low half of the index selects a slot. The high half distinguishes successive occupants.
 // @retail 0xbadc0
 s_object *object_try_get(long object_index, dword type_mask)
 {
@@ -43,7 +45,8 @@ s_object *object_try_get(long object_index, dword type_mask)
 	return result;
 }
 
-// Works like object_try_get. Masking the index to 16 bits makes the extra index >= 0 test always true.
+// Returns an object or NULL under the same conditions as object_try_get.
+// Masking the index to 16 bits makes the extra index >= 0 test always true.
 // Written this way to match the original's code.
 // @retail 0xbae20
 s_object *object_try_get_bounded(long object_index, dword type_mask)
@@ -174,7 +177,7 @@ bool object_is_descendant_of(long ancestor_index, long object_index)
 	return ancestor_index != NONE && current == ancestor_index;
 }
 
-// Returns the object of a link and moves next to the following link, or returns NONE at the end of the list.
+// Returns the object index of a link and moves next to the following link, or returns NONE at the end of the list.
 static __forceinline long cluster_link_next_object(s_record_pool *array, long *next)
 {
 	long result;
@@ -197,8 +200,8 @@ static __forceinline long cluster_link_next_object(s_record_pool *array, long *n
 	return result;
 }
 
-// Collects the objects in a list of clusters, each only once, up to a maximum. Bit 0 of the mask asks for the
-// objects that collide and bit 1 for the others; a mask of 0 asks for both.
+// Collects the objects in a list of clusters, each only once, and returns the number stored.
+// Bit 0 selects collidable objects and bit 1 the others. Zero selects both. The list stops at maximum.
 // @retail 0xbb430
 short objects_find_in_clusters(long mask, short cluster_count, short const *clusters, short maximum, long *objects)
 {
@@ -217,8 +220,8 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 		// Each cluster contributes its collidable objects first.
 		if (mask & k_search_collidable_objects_flag)
 		{
-			next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[cluster];
-			object = cluster_link_next_object((s_record_pool *)g_partition_colliding_storage.data_references, &next);
+			next = g_partition_colliding_storage.cluster_first_data_references[cluster];
+			object = cluster_link_next_object(g_partition_colliding_storage.data_references, &next);
 			while (object != NONE)
 			{
 				long index = object & k_object_pool_index_mask;
@@ -232,14 +235,14 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 					}
 					objects[count++] = object;
 				}
-				object = cluster_link_next_object((s_record_pool *)g_partition_colliding_storage.data_references, &next);
+				object = cluster_link_next_object(g_partition_colliding_storage.data_references, &next);
 			}
 		}
 		// Both lists share the same marks and count.
 		if (mask & k_search_noncollidable_objects_flag)
 		{
-			next = ((long *)g_partition_noncolliding_storage.cluster_first_data_references)[cluster];
-			object = cluster_link_next_object((s_record_pool *)g_partition_noncolliding_storage.data_references, &next);
+			next = g_partition_noncolliding_storage.cluster_first_data_references[cluster];
+			object = cluster_link_next_object(g_partition_noncolliding_storage.data_references, &next);
 			while (object != NONE)
 			{
 				long index = object & k_object_pool_index_mask;
@@ -253,7 +256,7 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 					}
 					objects[count++] = object;
 				}
-				object = cluster_link_next_object((s_record_pool *)g_partition_noncolliding_storage.data_references, &next);
+				object = cluster_link_next_object(g_partition_noncolliding_storage.data_references, &next);
 			}
 		}
 	}

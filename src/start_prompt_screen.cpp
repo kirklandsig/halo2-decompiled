@@ -38,7 +38,7 @@ static __forceinline void bitmap_tag_load(long tag_index)
 {
 	if (tag_index != NONE)
 	{
-		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
+		s_bitmap_tag *bitmap = g_tag_instances[tag_index & k_tag_index_mask].bitmap;
 		long count = bitmap->bitmap_count;
 
 		for (long i = 0; i < count; i++)

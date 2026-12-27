@@ -16,7 +16,7 @@ public:
 	void havok_triangle_export_description(s_havok_triangle_description *out) const;
 };
 
-/* The triangle description includes the user value, radius and all three vertices. */
+/* Exports the triangle's user value, radius and all three vertices into out. */
 void __cdecl havok_triangle_type_get_description(
 	c_havok_triangle_description_source const *object, s_havok_triangle_description *out);
 

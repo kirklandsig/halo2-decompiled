@@ -10,7 +10,8 @@
 #include "sphere_set_shape.h"
 #include "layout_checks.h"
 
-/* The constructor copies count spheres from points without checking the capacity. */
+/* Description used to construct a c_havok_allocated_sphere_set. Its constructor copies count spheres
+   from points without checking the capacity. */
 struct s_havok_sphere_set_info : s_havok_shape_description_header
 {
 	__m128 const *points;
@@ -42,9 +43,10 @@ public:
 	   the body and the surface normal in world space. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
-	/* The descriptor gives the sphere count and byte stride. Storage starts at the first sphere
-	   regardless of index. */
+	/* Return a vertex layout with the sphere count and byte stride. */
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
+
+	/* Return the address of the first sphere regardless of index. */
 	virtual long *get_vertex_storage(long index);
 };
 

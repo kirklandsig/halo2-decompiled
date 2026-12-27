@@ -11,7 +11,6 @@
 enum
 {
 	k_sound_class_count = 54,
-	k_sound_class_tag_mask = 0xffff,	/* the low half of a tag index selects its entry in g_tag_instances */
 	/* in flags of s_sound_class_settings */
 	_sound_class_uses_separate_history_bit = 5,
 	_sound_class_fades_linearly_flag = 0x400
@@ -49,12 +48,20 @@ enum e_sound_class_send_mode
 	_sound_class_send_split
 };
 
-/* The sound classes tag points to an array of s_sound_class_settings. */
+/* The sound classes tag points to one entry per class. sound_update_cooldowns addresses
+   the same entries by byte to match the original's code. */
+struct s_sound_class_settings;
 struct s_sound_tag_data
 {
 	byte unknown00[4];
-	byte *class_definitions;
+	union
+	{
+		s_sound_class_settings *entries;
+		byte *class_definitions;
+	};
 };
+CHECK_SIZE(s_sound_tag_data, 8);
+CHECK_OFFSET(s_sound_tag_data, entries, 4);
 
 /* Each class sets how far its level drops in decibels and how long the drop lasts. Times are in seconds. */
 struct s_sound_class_ducking
@@ -131,13 +138,13 @@ CHECK_OFFSET(s_sound_class_settings, obstruction_rate, 0x54);
 CHECK_OFFSET(s_sound_class_settings, occlusion_rate, 0x58);
 
 /* Both lookups return the settings of one sound class. They require a loaded sound classes tag and an
-   index from 0 through k_sound_class_count - 1. */
+   index from 0 through k_sound_class_count - 1. The sound globals count is tested before the block address is read. */
 static inline s_sound_class_settings *sound_class_definition_get(short index)
 {
 	s_sound_globals_head *header = g_globals_tag->sound_globals_present ? g_globals_tag->sound_globals_head : NULL;
-	s_sound_tag_data *table = g_tag_instances[header->sound_classes_tag_index & k_sound_class_tag_mask].sound;
+	s_sound_tag_data *table = g_tag_instances[header->sound_classes_tag_index & k_tag_index_mask].sound;
 
-	return (s_sound_class_settings *)table->class_definitions + index;
+	return &table->entries[index];
 }
 
 s_sound_class_settings *sound_class_by_index(short index);

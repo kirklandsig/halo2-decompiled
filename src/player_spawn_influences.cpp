@@ -48,7 +48,6 @@ enum
 	k_spawn_header_words = 2,
 	k_spawn_types_per_batch = 6,
 	k_team_designator_count = sizeof(((s_game_engine_globals *)0)->team_designators) / sizeof(short),
-	k_match_player_count = sizeof(((s_game_engine_globals *)0)->players) / sizeof(s_game_engine_player_state),
 	/* The layer of a living biped, _collision_layer_biped in physics_model_body_assembly.h. It is written again here
 	   because that header brings in the classes of the physics engine. */
 	k_spawn_contact_filter = 9,
@@ -171,7 +170,7 @@ enum
 void spawn_influences_initialize()
 {
 	s_spawn_globals_tag_view *tag =
-		(s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+		(s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 	s_spawn_defaults *definition = tag->runtime;
 	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 	s_spawn_influence_globals *globals = SPAWN_GLOBALS;
@@ -310,7 +309,7 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 	// The lower limit sets the zone's reach below its center.
 	if (zone->lower_height == 0.0f)
 	{
-		long globals_index = g_globals_tag->index;
+		long globals_index = g_globals_tag->multiplayer_globals_tag_index;
 		s_spawn_globals_tag_view *tag =
 			(s_spawn_globals_tag_view *)g_tag_instances[globals_index & k_tag_index_mask].bytes;
 		long scenario_count = scenario->count;
@@ -335,7 +334,7 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 	// The zone can inherit its upper limit independently.
 	if (zone->upper_height == 0.0f)
 	{
-		long globals_index = g_globals_tag->index;
+		long globals_index = g_globals_tag->multiplayer_globals_tag_index;
 		s_spawn_globals_tag_view *tag =
 			(s_spawn_globals_tag_view *)g_tag_instances[globals_index & k_tag_index_mask].bytes;
 		long scenario_count = scenario->count;
@@ -376,7 +375,7 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 	{
 		s_tag_header_globals *header = g_globals_tag;
 		s_spawn_defaults *globals =
-			((s_spawn_globals_tag_view *)g_tag_instances[header->index & k_tag_index_mask].bytes)->runtime;
+			((s_spawn_globals_tag_view *)g_tag_instances[header->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->runtime;
 
 		real *random_weight_pointer = &globals->constants->random_weight;
 		// The random weight pointer stays on the stack and the seed choice is read before the weight
@@ -477,25 +476,6 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 	}
 }
 
-// This view reads the death marker as a bool and its duration as a signed short.
-struct s_spawn_player_state_view
-{
-	bool has_death_marker;
-	byte unknown01[3];
-	point3f death_position;
-	short death_marker_duration_ticks;
-	byte unknown12[0x18 - 0x12];
-};
-CHECK_SIZE(s_spawn_player_state_view, sizeof(s_game_engine_player_state));
-CHECK_OFFSET(s_spawn_player_state_view, death_marker_duration_ticks, 0x10);
-
-struct s_spawn_engine_globals_view
-{
-	byte unknown00[offsetof(s_game_engine_globals, players)];
-	s_spawn_player_state_view players[k_match_player_count];
-};
-CHECK_SIZE(s_spawn_engine_globals_view, 0x6d8);
-
 // Tells whether the two teams are enemies in the current game type. Outside multiplayer no team is hostile.
 static inline bool spawn_is_opposing_team(short team, short other_team)
 {
@@ -546,10 +526,11 @@ void spawn_influences_collect_players(long player_index, s_spawn_influence_list 
 		{
 			if (!game_engine_get() || !game_engine_is_team_variant() || !spawn_is_opposing_team(player->team, other->team))
 			{
-				s_spawn_player_state_view *state =
-					&((s_spawn_engine_globals_view *)g_multiplayer_match_state)->players[other_index & k_player_slot_mask];
+				s_game_engine_player_state *state =
+					&g_multiplayer_match_state->players[other_index & k_player_slot_mask];
 
-				if (state->has_death_marker && state->death_marker_duration_ticks)
+				// The spawn test reads the marker as a bool and the network timer as a signed short.
+				if (*(bool *)&state->has_death_marker && (short)state->death_marker_duration_ticks)
 				{
 					spawn_influence_add_by_type(_spawn_death_marker, &state->death_position, list);
 				}
@@ -574,7 +555,7 @@ static inline void spawn_influence_predict_position(
 void spawn_influences_collect_moving_objects(long player_index, s_spawn_influence_list *list)
 {
 	s_spawn_defaults *globals_tag =
-		((s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes)->runtime;
+		((s_spawn_globals_tag_view *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->runtime;
 	s_spawn_motion_settings *settings = globals_tag->constants;
 	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask];
 	struct

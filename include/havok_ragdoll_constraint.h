@@ -9,7 +9,7 @@ struct s_havok_ragdoll_description;
 /* Copies the priority, pivots, twist and plane axes, friction and limits into the joint, which keeps both bodies.
    The limits are the cone cosine, plane sines and twist angles in radians.
    New friction can change the space that the joint needs in the solver, but the owner's totals stay as they were.
-   c_havok_ragdoll::set_strength updates them together with the friction. */
+   c_havok_ragdoll::set_friction updates them together with the friction. */
 void __cdecl havok_import_ragdoll(c_havok_ragdoll *object, s_havok_ragdoll_description const *description);
 
 #endif

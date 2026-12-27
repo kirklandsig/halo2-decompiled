@@ -35,6 +35,9 @@
 
 enum
 {
+	_control_primary_trigger = 0,
+	_control_secondary_trigger = 1,
+
 	/* what a trigger reports (s_weapon_trigger_definition::replication_mode) */
 	_replicate_fire_request = 1,
 	_replicate_charge = 2,
@@ -171,10 +174,10 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 	result->aim_target.marker_index = NONE;
 	result->aim_target.primary_strength = 0.0f;
 	result->aim_target.secondary_strength = 0.0f;
-	result->trigger_active[_control_main_hand][0] = false;
-	result->trigger_active[_control_main_hand][1] = false;
-	result->trigger_active[_control_offhand][0] = false;
-	result->trigger_active[_control_offhand][1] = false;
+	result->trigger_active[_control_main_hand][_control_primary_trigger] = false;
+	result->trigger_active[_control_main_hand][_control_secondary_trigger] = false;
+	result->trigger_active[_control_offhand][_control_primary_trigger] = false;
+	result->trigger_active[_control_offhand][_control_secondary_trigger] = false;
 	result->did_dry_fire[_control_main_hand] = false;
 	result->did_dry_fire[_control_offhand] = false;
 	result->send_aim_target = false;
@@ -214,6 +217,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 					long barrel_index = trigger->barrel_index;
 					if (PIN(barrel_index, 0, definition->barrel_count - 1) == barrel_index)
 					{
+						// The separate weapon lookup also matches the original's code.
 						s_barrel_state_view *barrel_state = (s_barrel_state_view *)((byte *)control_unit_get(weapon_index)
 							+ (long)offsetof(s_weapon_firing_view, barrels) + barrel_index * (long)sizeof(s_barrel_state_view));
 						word flags = barrel_state->flags;

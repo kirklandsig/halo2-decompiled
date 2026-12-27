@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* The script interpreter looks up built-in functions here and converts their results for callers.
    Verbose evaluation formats values as text. Scripts can also wake sleeping threads here.
+   The table g_hs_functions_table maps a compiled call's index to its signature.
    The function hs_thread_return_value handles results near the end of the file. */
 
 #include "base_definitions.h"
@@ -74,6 +75,7 @@ __declspec(align(8)) s_hs_enum_names const g_hs_symbolic_value_table[k_hs_enum_t
 	{ k_hs_network_event_count, g_hs_network_event_names }
 };
 
+// Writes "true" or "false" and terminates the text. The formatters need room for at least the terminator.
 // @retail 0x208cc0
 void __stdcall hs_boolean_format(long type, bool value, char *buffer, long maximum_count)
 {
@@ -97,18 +99,21 @@ void __stdcall hs_real_format(long type, long value, char *buffer, long maximum_
 	string_format_bounded(buffer, maximum_count, "%f", (double)*(real *)&value);
 }
 
+// Writes a signed short as decimal text.
 // @retail 0x208d40
 void __stdcall hs_short_integer_format(long type, short value, char *buffer, long maximum_count)
 {
 	string_format_bounded(buffer, maximum_count, "%d", (long)value);
 }
 
+// Writes a signed long as decimal text.
 // @retail 0x208d70
 void __stdcall hs_long_integer_format(long type, long value, char *buffer, long maximum_count)
 {
 	string_format_bounded(buffer, maximum_count, "%ld", value);
 }
 
+// Copies the string, truncating it if necessary to leave a terminator.
 // @retail 0x208da0
 void __stdcall hs_string_format(long type, const char *value, char *buffer, long maximum_count)
 {
@@ -116,6 +121,7 @@ void __stdcall hs_string_format(long type, const char *value, char *buffer, long
 	buffer[maximum_count - 1] = 0;
 }
 
+// Writes the name of an enumerated value. The caller supplies a type and value with a name.
 // @retail 0x208dd0
 void __stdcall hs_enum_format(short type, short value, char *buffer, long maximum_count)
 {
@@ -489,13 +495,15 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_ai_relocate_disabled_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_replenish_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_keep_active_signature,
-	(s_hs_builtin_signature *)&g_hs_command_318_signature, // hs_ai_set_unassigned_actor_flag
+	// hs_ai_set_unassigned_actor_flag sets or clears the flag while the unit's actor is unassigned.
+	(s_hs_builtin_signature *)&g_hs_command_318_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_319_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_320_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_enable_pursuit_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_set_team_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_323_signature,
-	(s_hs_builtin_signature *)&g_hs_command_324_signature, // hs_ai_query_return_false
+	// hs_ai_query_return_false evaluates the AI argument first.
+	(s_hs_builtin_signature *)&g_hs_command_324_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_combatants_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_population_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_population_ratio_signature,
@@ -508,7 +516,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_ai_spawn_count_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_from_object_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_trigger_test_signature,
-	(s_hs_builtin_signature *)&g_hs_command_337_signature, // hs_return_constant_false
+	// hs_return_constant_false takes no arguments.
+	(s_hs_builtin_signature *)&g_hs_command_337_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_338_signature,
 
 	// AI vehicles, flocks and dialogue
@@ -692,7 +701,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_506_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_507_signature,
 
-	// BSP changes and game speed
+	// Level section (BSP) changes and game speed
 	(s_hs_builtin_signature *)&g_hs_bsp_switch_index_signature,
 	(s_hs_builtin_signature *)&g_hs_bsp_switch_reference_signature,
 	(s_hs_builtin_signature *)&g_hs_current_bsp_signature,
@@ -757,7 +766,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_game_revert_countdown_signature,
 	(s_hs_builtin_signature *)&g_hs_game_request_revert_signature,
 	(s_hs_builtin_signature *)&g_hs_game_shared_campaign_signature,
-	(s_hs_builtin_signature *)&g_hs_command_570_signature, // hs_game_get_script_flag
+	// hs_game_get_script_flag reads script_flag_570 from the current game.
+	(s_hs_builtin_signature *)&g_hs_command_570_signature,
 	(s_hs_builtin_signature *)&g_hs_lights_set_switch_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_572_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_573_signature,
@@ -815,7 +825,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 
 	// Vehicle motion and biped ragdoll death
 	(s_hs_builtin_signature *)&g_hs_vehicle_fixed_motion_signature,
-	(s_hs_builtin_signature *)&g_hs_command_622_signature, // hs_vehicle_get_script_value
+	// hs_vehicle_get_script_value returns zero for NONE.
+	(s_hs_builtin_signature *)&g_hs_command_622_signature,
 	(s_hs_builtin_signature *)&g_hs_biped_ragdoll_death_signature,
 
 	// HUD, waypoints and camera shake
@@ -921,7 +932,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_discard_three_reals_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_720_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_721_signature,
-	(s_hs_builtin_signature *)&g_hs_command_722_signature, // hs_return_constant_false
+	// hs_return_constant_false takes no arguments.
+	(s_hs_builtin_signature *)&g_hs_command_722_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_long_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_724_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_725_signature,
@@ -1097,7 +1109,8 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_structure_request_resources_signature,
 	(s_hs_builtin_signature *)&g_hs_lightmap_vertex_colors_signature,
 	(s_hs_builtin_signature *)&g_hs_bitmap_request_image_signature,
-	(s_hs_builtin_signature *)&g_hs_command_888_signature, // hs_return_constant_55
+	// hs_return_constant_55 returns a long.
+	(s_hs_builtin_signature *)&g_hs_command_888_signature,
 
 	// Bloom, resource wait, sound refresh, shadows and animation lookup
 	(s_hs_builtin_signature *)&g_hs_bloom_enable_overrides_signature,

@@ -1,5 +1,6 @@
 /* A connection uses the acknowledgement stream to track packet delivery and the message stream
    to carry message fragments. Both keep recent sequence numbers in ring buffers.
+   A window is the range of sequence numbers still tracked, including gaps.
    Start with c_network_stream for the shared packet interface. Its two implementations are
    c_network_message_stream and c_network_acknowledgement_stream. */
 
@@ -69,6 +70,7 @@ enum e_packet_read_result
 	_packet_read_malformed
 };
 
+class c_network_message_type_table;
 struct s_network_stream_header;
 
 /* The head slot holds sequence number last_retired + 1. The window includes newest,
@@ -168,7 +170,7 @@ public:
 	bool m_active;
 	bool has_error;
 	long m_owner;  /* the connection passes zero at allocation */
-	void *codec_table;  /* the shared network message type table */
+	c_network_message_type_table *codec_table;  /* selects the encoder or decoder by message type */
 	s_sequence_window m_message_window;
 	s_stream_message m_messages[k_stream_window_size];
 	s_sequence_window m_fragment_window;

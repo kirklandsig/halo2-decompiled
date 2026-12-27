@@ -55,7 +55,7 @@ struct s_text_buffer
 	word text[k_scoreboard_title_capacity];
 };
 
-/* Return buffer with up to 79 characters and a terminator. */
+/* Formats a wide string into buffer, truncating to 79 characters plus a terminator, and returns buffer. */
 s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...);
 
 extern color4f *g_color_argb_red;

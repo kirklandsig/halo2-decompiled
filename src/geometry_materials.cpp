@@ -21,10 +21,12 @@ static inline bool geometry_part_type_takes_lightmap(long type)
 	return true;
 }
 
-/* Returns true for part types 4 and 5 (s_geometry_part_range::type). Surface lighting skips the
-   lightmap for both. When the model has vertex bounds, visible_geometry_set_vertex_bounds enables
-   position decompression (flag 1) for both. render_model_draw_with_nodes skips type 5 before this
-   test, so only type 4 passes it there. */
+/* Returns true for the two part types without a lightmap, _geometry_part_without_lightmap (4) and
+   _geometry_part_not_drawn_without_lightmap (5) in s_geometry_part_range::type, and false for other
+   values. Surface lighting skips the lightmap for both. When the model has vertex bounds,
+   visible_geometry_set_vertex_bounds enables position decompression (flag 1) for both.
+   render_model_draw_with_nodes skips _geometry_part_not_drawn_without_lightmap before this test,
+   so only _geometry_part_without_lightmap passes it there. */
 // @retail 0x13d9f0
 bool geometry_part_skips_lightmap(long type)
 {

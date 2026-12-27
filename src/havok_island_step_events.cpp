@@ -25,6 +25,7 @@ struct s_havok_island_event_world
 	s_havok_island_observer_list post_collision_listeners;
 };
 
+// Notifies the world's post-integration listeners in reverse order, then closes cleared slots.
 // Listeners receive the island and the step timing even when the island goes to sleep instead of moving.
 // @retail 0x318830
 void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *island, void *step_timing)
@@ -51,6 +52,7 @@ void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *wo
 	}
 }
 
+// Notifies the world's post-collision listeners in reverse order, then closes cleared slots.
 // Each listener receives the island just checked for collisions and the timing of the simulation step.
 // @retail 0x3188c0
 void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *world, void *island, void *step_timing)

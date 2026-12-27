@@ -477,7 +477,7 @@ void game_state_save_to_profile(s_saved_game_file_task_view *task)
 
 	// A background write needs its own copy because play can resume before it finishes.
 	long state_copy = texture_cache_borrow_with_timeout(k_game_state_size, 0, 0, (long)game_state_cache_block_release,
-		k_texture_cache_borrow_attempts, k_texture_cache_borrow_timeout_seconds);
+		k_texture_cache_borrow_maximum_updates, k_texture_cache_borrow_timeout_seconds);
 	if (state_copy)
 	{
 		memcpy((void *)state_copy, g_game_state_globals.base_address, k_game_state_size);

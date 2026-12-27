@@ -7,8 +7,10 @@
 #include "slot_handler.h"
 
 /* These limits govern shot assistance, turning the view and weapon tracking.
-   The primary and secondary angles and ranges apply to each weapon's shots.
-   The scaled angle and range apply to turning. The outer angle limits a seated player's shot.
+   The primary and secondary pairs each weight how far that weapon's shot bends
+   toward a target. Zoom narrows the primary angle and extends its range. The secondary
+   pair stays unzoomed. Turning uses the larger zoom-adjusted angle and range from
+   the two weapons in scaled_angle and scaled_range. The outer angle limits a seated player's shot.
    Flag 8 marks active lock-on (mode 1). Flag 0x10 marks active homing (mode 2).
    Flag 0x20 marks a weapon ready to lock on. */
 struct s_aim_assist_weapon_limits
@@ -41,6 +43,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
    Blend the direction from the shot origin (point) to the hit of a 128-unit view ray toward
    the target using the primary or secondary weapon score.
    In distributed play a valid stored point sets the direction directly and returns true.
+   A tracking-only shot in the port can record the target without bending toward it.
    A false result can still change direction. */
 bool __fastcall player_adjust_shot_direction(
 	long player_index, s_unit_aim_target const *marker_target, bool primary, point3f *point, vector3f *direction);

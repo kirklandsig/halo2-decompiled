@@ -10,11 +10,11 @@ class c_havok_filter_motion_source
 {
 public:
 	virtual ~c_havok_filter_motion_source();
-	virtual void slot_1() = 0;
-	virtual void slot_2() = 0;
-	virtual void slot_3() = 0;
-	virtual void slot_4() = 0;
-	virtual void slot_5() = 0;
+	virtual void integrate_slot() = 0;
+	virtual void apply_accumulated_slot() = 0;
+	virtual void write_state_slot() = 0;
+	virtual void read_state_slot() = 0;
+	virtual void output_size_slot() = 0;
 	virtual long kind() = 0;
 };
 

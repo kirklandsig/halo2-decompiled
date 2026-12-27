@@ -125,7 +125,8 @@ CHECK_OFFSET(s_simulation_object_state, joint_count, 0x61);
 CHECK_OFFSET(s_simulation_object_state, broken_constraint_mask, 0x62);
 CHECK_OFFSET(s_simulation_object_state, loosened_constraint_mask, 0x64);
 
-/* The entity keeps a local copy of s_object_smoothing_state after the transmitted fields. */
+/* The entity keeps a local s_object_smoothing_state (simulation_objects.cpp) after the transmitted
+   fields. It holds the displayed pose while a network correction blends out. */
 struct s_entity_data : s_simulation_object_state
 {
 	long smoothing[k_object_smoothing_words];

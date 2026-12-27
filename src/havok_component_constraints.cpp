@@ -112,7 +112,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 	for (long entry_index = 0; entry_index < group->count; entry_index++)
 	{
 		s_component_joint_override *entry = &group->entries[entry_index];
-		if (entry->type == iterator->type && entry->index == iterator->index)
+		if (entry->type == iterator->joint_key.type && entry->index == iterator->joint_key.index)
 		{
 			strength = entry->strength;
 			break;
@@ -235,9 +235,9 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 		(joint = (s_component_joint *)physics_model_constraint_iterator_get_element(&iterator, &element_size)) != NULL;
 		physics_model_constraint_iterator_advance(&iterator))
 	{
-		long index = iterator.index;
+		long index = iterator.joint_key.index;
 		long object_index = component->object_index;
-		long type = iterator.type;
+		long type = iterator.joint_key.type;
 		if (!damage_constraint_is_broken(object_index, type, index) && joint->frames.node_a != NONE)
 		{
 			// Several nodes can already belong to one body. A joint inside that body is redundant.

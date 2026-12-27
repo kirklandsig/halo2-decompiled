@@ -61,7 +61,8 @@ void __stdcall network_link_on_transport_shutdown(long unused)
 s_network_message_gateway *g_network_out_of_band_sender;
 c_network_game_session *g_network_game_sessions;
 
-// Runs the three sessions and the observer, then sends what waits on the connections and in the gateway.
+// Updates the party, joining and match sessions and the channel observer, then sends pending
+// messages on the connections and through the gateway.
 // All of them use the same timestamp. The distributed host flushes changed entities before the connections
 // send their packets.
 // @retail 0x8dfc0
@@ -83,7 +84,7 @@ void network_send_frame_updates(void)
 			if (state != _world_unused && g_current_game && g_current_game->is_running &&
 				(state == _world_distributed_authority || state == _world_distributed_client) &&
 				state != _world_synchronous_client && state != _world_distributed_client)
-				entry_table_flush_updates((c_simulation_entity_database *)&world->distribution->replicated_entries);
+				entry_table_flush_updates(&world->distribution->replicated_entries);
 		}
 		network_link_update_connections(g_network_packet_transport);
 		network_message_gateway_send_pending_messages(g_network_out_of_band_sender);

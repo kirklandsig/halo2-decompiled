@@ -1,9 +1,13 @@
 // @flags /O2 /GL-
 // Havok, the physics library, tests a capsule against both faces of a triangle with a radius of its own.
+// The capsule is a segment thickened by its radius. The triangle's radius rounds its edges.
 // havok_capsule_triangle_find_contacts supplies up to three contacts for the update and up to two
-// candidates for the closest point and overlap tests. The pair's agent stores the triangle's measures.
+// candidates for the closest point and overlap tests. The agent, which tracks the pair across
+// updates, stores the factors used to normalize the triangle's edge and face normals.
 // The free functions compute them on each call. Each query marks its start and end when the timing
 // buffer has room.
+#include "havok_shuffle_orders.h"
+#include "havok_collection_queries.h"
 #include "havok_segment_closest_points.h"
 #include "havok_shape_type_names.h"
 #include "havok_agent_queries.h"
@@ -35,7 +39,11 @@ enum
 
 // Each array fills one vector. XOR with the sign bits reverses all four components.
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
+{
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask
+};
 
 // corner indices: the corner before a corner at [i], and after it at [i + 2]
 static const signed char g_havok_triangle_neighbor_table[5] = {2, 0, 1, 2, 0};
@@ -44,10 +52,10 @@ static const signed char g_havok_triangle_neighbor_table[5] = {2, 0, 1, 2, 0};
 inline __m128 havok_capsule_triangle_place_point(c_query_transform const *frame, __m128 const *point)
 {
 	__m128 local_point = *point;
-	__m128 z = _mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(2, 2, 2, 2))),
+	__m128 z = _mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(local_point, local_point, k_shuffle_splat_z)),
 		frame->position);
-	__m128 y = _mm_mul_ps(frame->axes[1], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(1, 1, 1, 1)));
-	__m128 x = _mm_mul_ps(frame->axes[0], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(0, 0, 0, 0)));
+	__m128 y = _mm_mul_ps(frame->axes[1], _mm_shuffle_ps(local_point, local_point, k_shuffle_splat_y));
+	__m128 x = _mm_mul_ps(frame->axes[0], _mm_shuffle_ps(local_point, local_point, k_shuffle_splat_x));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -99,26 +107,26 @@ struct s_havok_capsule_triangle_contact
 // the cross product of two vectors' first three terms
 inline __m128 havok_capsule_triangle_cross(__m128 const &first, __m128 const &second)
 {
-	__m128 second_yzx = _mm_shuffle_ps(second, second, _MM_SHUFFLE(3, 0, 2, 1));
-	__m128 first_zxy = _mm_shuffle_ps(first, first, _MM_SHUFFLE(3, 1, 0, 2));
+	__m128 second_yzx = _mm_shuffle_ps(second, second, k_shuffle_yzx);
+	__m128 first_zxy = _mm_shuffle_ps(first, first, k_shuffle_zxy);
 	__m128 second_term = _mm_mul_ps(first_zxy, second_yzx);
-	__m128 second_zxy = _mm_shuffle_ps(second, second, _MM_SHUFFLE(3, 1, 0, 2));
-	__m128 first_yzx = _mm_shuffle_ps(first, first, _MM_SHUFFLE(3, 0, 2, 1));
+	__m128 second_zxy = _mm_shuffle_ps(second, second, k_shuffle_zxy);
+	__m128 first_yzx = _mm_shuffle_ps(first, first, k_shuffle_yzx);
 	return _mm_sub_ps(_mm_mul_ps(first_yzx, second_zxy), second_term);
 }
 
 // the sum of a vector's first three terms, in the first
 inline __m128 havok_capsule_triangle_sum_xyz(__m128 const &vector)
 {
-	return _mm_add_ss(_mm_shuffle_ps(vector, vector, _MM_SHUFFLE(2, 2, 2, 2)),
-		_mm_add_ss(_mm_shuffle_ps(vector, vector, _MM_SHUFFLE(1, 1, 1, 1)), vector));
+	return _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_y), vector));
 }
 
 // a vector of four copies of a float
 inline __m128 havok_capsule_triangle_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
 // Scales all four components using the length of the first three.
@@ -128,13 +136,13 @@ inline __m128 havok_capsule_triangle_normalized(__m128 const &vector)
 	__m128 const inverse = _mm_rsqrt_ss(sum);
 	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, inverse), inverse));
 	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
-	return _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), vector);
+	return _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_splat_x), vector);
 }
 
 // Writes x, y and z into the vector and sets its fourth component to zero.
 inline void havok_capsule_triangle_set_vector(__m128 &vector, float x, float y, float z)
 {
-	float *terms = (float *)&vector;
+	float *terms = vector.m128_f32;
 	terms[3] = 0.0f;
 	terms[0] = x;
 	terms[1] = y;
@@ -353,7 +361,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 		direction = _mm_sub_ps(ends[1], ends[0]);
 		int end = 0;
 		s_havok_capsule_triangle_candidate *contact = contacts;
-		s_havok_capsule_triangle_flag outside = false;
+		s_havok_capsule_triangle_flag search_both_ends_together = false;
 		if (((signs[0] | signs[1]) & k_inside_all_edges_mask) != k_inside_all_edges_mask)
 		{
 			if (edges_as_segments)
@@ -383,7 +391,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 			}
 			// Jump straight to one edge search for both ends. The break below skips the second pass.
 			// The jump into the loop is written this way to match the original's code.
-			outside = true;
+			search_both_ends_together = true;
 			goto edges;
 		}
 		// Emit a face contact for an endpoint inside all edges, or search eligible edges otherwise.
@@ -412,7 +420,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				int bit = 1;
 				for (int edge = 0; edge < k_havok_triangle_edge_count; bit <<= 1, edge++)
 				{
-					if (!outside.value)
+					if (!search_both_ends_together.value)
 					{
 						if (signs[end] & bit)
 						{
@@ -435,7 +443,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					// Skip contacts clamped to the other capsule endpoint when each end is handled separately.
 					if (clamped & (k_first_segment_end_flag << end))
 					{
-						if (!outside.value)
+						if (!search_both_ends_together.value)
 						{
 							continue;
 						}
@@ -482,7 +490,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					contact->point(3) = distance - radius;
 					contact->normal = across;
 				}
-				if (outside.value)
+				if (search_both_ends_together.value)
 				{
 					break;
 				}

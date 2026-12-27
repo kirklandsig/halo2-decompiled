@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The decals that a level places on its own structure. Each cluster has a range of them, and they exist only
-   while the cluster is visible. */
+/* The permanent decals (marks on surfaces) that a level places on its own structure. Each cluster, a region
+   of the level, has a range of them, and they exist only while the cluster is visible. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,7 +18,7 @@
 #define k_level_decal_radius_scale 1.0f
 #define k_level_decal_deterministic 1
 
-// Clear only the permanent decals placed by the level.
+// Removes permanent decal groups whose first decal is in a cluster with level decal placements.
 // @retail 0x23aa70
 void decals_clear_structure_clusters(void)
 {

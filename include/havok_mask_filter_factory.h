@@ -1,4 +1,4 @@
-/* Create a collision group filter with a copy of the supplied setting and all 32 group masks. */
+/* Create a collision group filter with a copy of the supplied leading word and all 32 group masks. */
 
 #ifndef HAVOK_MASK_FILTER_FACTORY_H
 #define HAVOK_MASK_FILTER_FACTORY_H

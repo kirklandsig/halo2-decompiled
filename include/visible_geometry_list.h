@@ -1,5 +1,6 @@
 /* The renderer groups visible geometry by pass and keeps the material and weight of each entry
-   alongside the depth groups for transparent surfaces. */
+   alongside the depth groups for transparent surfaces. A depth group lets the renderer sort an
+   object and its attachments together when it draws camouflage or an overlay. */
 
 #ifndef VISIBLE_GEOMETRY_LIST_H
 #define VISIBLE_GEOMETRY_LIST_H
@@ -36,7 +37,7 @@ struct s_transparent_depth_group
 {
 	real depth;
 	point3f position;
-	byte projected_rectangle[sizeof(box2f)];
+	box2f screen_bounds;
 	long type;  /* e_depth_group_type */
 };
 
@@ -58,12 +59,13 @@ struct s_visible_geometry_list
 			long materials[k_replacement_material_limit];  /* Replacement material indices in order of submission. */
 		};
 	};
-	long count;  /* Replacement materials in use. */
-	s_transparent_depth_group entries[k_depth_group_limit];
-	long entry_count;  /* Highest depth group index in use plus one, or zero. */
+	long replacement_material_count;  /* Replacement materials in use. */
+	s_transparent_depth_group depth_groups[k_depth_group_limit];
+	long depth_group_count;  /* Highest depth group index in use plus one, or zero. */
 };
 
 CHECK_SIZE(s_transparent_depth_group, 0x24);
+CHECK_OFFSET(s_transparent_depth_group, screen_bounds, 0x10);
 CHECK_SIZE(s_visible_geometry_list, 0xe38);
 
 /* The first-person renderer copies cached entries starting at previous. A copy past the

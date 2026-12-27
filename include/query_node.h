@@ -6,7 +6,8 @@
 
 #include "base_definitions.h"
 
-/* The query callback receives the child first. A cluster trace uses its shape key as the instance index. */
+/* The query callback receives the child first. A shape key identifies a child within its parent shape.
+   A cluster trace uses that key as the instance index. */
 struct s_node
 {
 	void const *shape;

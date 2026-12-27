@@ -2,10 +2,12 @@
 /* Starts sounds at a fixed world position, on an object or without a position. Start at sound_play_request, which
    turns a request into the initial playback state. The functions below it fill in requests for it.
    The last one plays the sound of a projectile that flies past a player.
-   On an object a sound follows a marker: a node of the object with a position and direction relative to it. */
+   On an object a sound follows a marker, a position and direction relative to one of the object's nodes.
+   The play functions returning a long give the playing sound's index or NONE on failure. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "sound_spatialization.h"
 #include "x87_round.h"
 #include "globals.h"
@@ -65,7 +67,8 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 
 // Sets the marker's node (NONE selects the first), node-relative position and direction.
 // Only a weapon with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.
-// The caller initializes the marker's flags.
+// The caller initializes the marker's flags. The description stores those flags as a byte.
+// Playback reads the same record as an s_sound_marker with individual flag bits.
 // @retail 0x1892a0
 void sound_marker_initialize(short node_index, point3f const *position, vector3f const *direction,
 	long tag_index, long object_index, s_sound_source_description *description)
@@ -109,10 +112,13 @@ struct s_sound_class_play_flags
 	word extends_ambience_timers : 1;
 	word unknown08_3 : 13;
 };
+CHECK_SIZE(s_sound_class_play_flags, offsetof(s_sound_class_settings, flags));
 
-// Starts a sound and returns its index or NONE. A complete variant selects a pitch range and permutation.
+// Starts a sound and returns its index or NONE. A complete variant selects a pitch range and one
+// variation (permutation) within it.
 // Classes with both shares_object_voice and extends_ambience_timers can extend latest_sound_end_time
-// to a little past the expected end. Forced audibility or nonspatial output also extends ducking_end_time.
+// to a little past the expected end. For these classes, forced audibility or nonspatial output can
+// also extend ducking, the time other sounds play at a lower volume.
 // @retail 0x189fe0
 long sound_play_request(s_sound_request const *request, long tag_index)
 {
@@ -169,9 +175,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			state.permutation_index = ((s_sound_permutation_choice const *)request->variant)->permutation_index;
 		}
 
-		// sound_play_with_effect can set forces_effect_audibility. Only if the sound starts,
-		// check the resulting location to see whether to extend ducking, the time during which
-		// other sounds play at a lower volume.
+		// sound_play_with_effect can set forces_effect_audibility. Only a sound that starts can extend ducking.
 		result = sound_play_with_effect(&state, tag_index);
 		if (result != NONE)
 		{
@@ -525,12 +529,12 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
 	return sound_play_relative_to_camera(&position, object_index, play->tag_index, play->scale);
 }
 
-// Written this way to match the original's code.
-#pragma inline_depth(0)
 /* Returns true if it requests a projectile flyby sound for a local player's camera, even if playback fails.
    The closest approach to the active camera must fall strictly inside the audible radius and on this tick's
    path, including its start but excluding its end. In first-person and following views, skips the local
    player's own shots. */
+// Written this way to match the original's code.
+#pragma inline_depth(0)
 // @retail 0x1897c0
 bool sound_play_projectile_flyby(long local_player_index, long firing_player_index, long tag_index,
 	s_location const *location, point3f const *origin, vector3f const *displacement)

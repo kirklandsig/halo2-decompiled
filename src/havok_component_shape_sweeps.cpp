@@ -53,7 +53,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 	real speed_threshold = (maximum_width * width_fraction * 0.5f + g_havok_contact_margin) *
 		g_game_time_globals->ticks_per_second;
 
-	if (shape_kind_is_list(shape->shape_kind()))
+	if (shape_kind_has_collection_keys(shape->shape_kind()))
 	{
 		c_extent_shape *children[k_maximum_swept_list_children];
 		long child_count = 0;

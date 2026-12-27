@@ -1,5 +1,6 @@
-/* The object widget system uses g_object_widget_type_table to manage up to eight cloths attached to
-   objects and to look up their drawing materials. */
+/* Manages the pool of up to eight cloths attached to objects and looks up their drawing materials.
+   Object widgets are attachments such as antennas, cloth and liquids. The widget table in
+   object_widgets.cpp (g_object_widget_type_table) calls these functions. */
 
 #ifndef CLOTH_POOL_H
 #define CLOTH_POOL_H

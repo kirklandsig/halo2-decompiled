@@ -1,4 +1,5 @@
-/* The scratch and physical memory pools track how many bytes physics uses for overflow allocations. */
+/* Reports the bytes physics uses for overflow allocations in the scratch and physical memory pools.
+   Also declares the pointer to the physical overflow pool. */
 
 #ifndef HAVOK_OVERFLOW_USAGE_H
 #define HAVOK_OVERFLOW_USAGE_H

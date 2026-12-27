@@ -6,13 +6,13 @@
 
 #include "real_math_types.h"
 
-/* When output_index is NONE, the point is in world space. Otherwise output_index selects the
+/* When binding_index is NONE, the point is in world space. Otherwise binding_index selects the
    entry in g_path_node_bindings for the object node the point is relative to (indices 0 to 99).
    Conversion to world space keeps the stored coordinates if the object or node is missing. */
 struct s_path_node_position
 {
 	point3f point;
-	short output_index;
+	short binding_index;
 };
 
 enum
@@ -27,7 +27,7 @@ struct s_actor_point_entry
 {
 	short type; /* NONE for a walking step. */
 	short unused_step_value; /* Smoothing copies this zero from the first step it scans. */
-	long node_index;
+	long sector_index; /* Sector of the walkable ground, or NONE for a flight step. */
 	short surface_index; /* The link to this point in the pathfinding surfaces, or NONE. */
 	short unknown0a;
 	s_path_node_position point;
@@ -44,7 +44,8 @@ struct s_scenario_script_point
 	byte unknown38[4];
 };
 
-/* The scenario groups points by structure BSP. Actors look for weapon positions in sets marked for deployment. */
+/* The scenario groups points by structure BSP, the part of the level they belong to.
+   Actors look for weapon positions in sets marked for deployment. */
 struct s_scenario_point_set
 {
 	byte unknown00[0x20];

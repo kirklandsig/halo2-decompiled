@@ -272,7 +272,7 @@ void simulation_object_mark_changed(long object_index, dword mask)
 }
 
 // Reads the smoothed motion (s_object_smoothing_state) stored with an object's entity into block. Returns false if there is
-// none. Both the host and the client keep this state in distributed games.
+// none. Both the host and the client keep this state in distributed games. The type methods pass it as an array of longs.
 // @retail 0xa9820
 bool simulation_object_get_smoothing(long *block, long object_index)
 {
@@ -561,19 +561,19 @@ bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat,
 
 // Returns true if a local player controls the unit on this distributed client.
 // Declared noinline to match the original's code.
-__declspec(noinline) bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat);
+__declspec(noinline) bool simulation_unit_is_local_on_client(long object_index, long fallback_seat);
 
 // Tells whether this machine is a distributed client and one of its own players controls the unit. fallback_seat is as in
 // simulation_unit_get_controlling_player.
 // @retail 0xa76b0
-bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat)
+bool simulation_unit_is_local_on_client(long object_index, long fallback_seat)
 {
 	bool result = false;
-	// On success the player index replaces the unit index.
+	// Non-units fail the lookup. On success the player index replaces the unit index.
 	if (g_current_game->simulation_mode == _simulation_distributed_client &&
-		simulation_unit_get_controlling_player(unit_or_player_index, fallback_seat, &unit_or_player_index))
+		simulation_unit_get_controlling_player(object_index, fallback_seat, &object_index))
 	{
-		s_player_datum *player = PLAYER_DATUM_AT(unit_or_player_index);
+		s_player_datum *player = PLAYER_DATUM_AT(object_index);
 		result = player->user_index != NONE;
 	}
 	return result;
@@ -1174,7 +1174,7 @@ void simulation_object_update_smoothing(long object_index)
 }
 
 // Gives a unit without a player the simulation actor slot that the host named, if that slot is free, and asks to activate
-// the unit.
+// the unit. Returns true if the slot was assigned, even if the unit stays inactive.
 // @retail 0xa9500
 bool simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index)
 {

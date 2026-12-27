@@ -50,7 +50,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 		}
 		if (state->is_search_active && !match->state)
 		{
-			// The matchmaking state holds the chosen session as bytes, hence the casts below.
+			// The matchmaking state holds the chosen session as bytes.
 			s_search_session *selected = (s_search_session *)state->selected_session;
 			if (session_search_select(search, selected))
 			{

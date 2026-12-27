@@ -1,5 +1,5 @@
 // @flags /O1 /arch:SSE /Gr
-/* The window manager remembers the matchmaking playlist chosen in the menus. When the player
+/* The window manager remembers the matchmaking playlist (hopper) chosen in the menus. When the player
    chooses the last playlist again, the lobby checks whether the party can enter it before
    starting the countdown. */
 

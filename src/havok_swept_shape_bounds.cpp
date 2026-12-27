@@ -19,14 +19,14 @@ public:
 // This view reads the duration of one simulation step from c_havok_world.
 struct s_havok_world_time_step
 {
-	char pad_0[0x150];
+	char world_through_step_input[0x150];
 	float time_step; // delta_time of c_havok_world, in seconds.
 };
 
 // This view reads m_linear_velocity from c_havok_body_motion_state in world units per second.
 struct s_havok_body_linear_motion
 {
-	char pad_0[0x40];
+	char motion_header_through_rotation[0x40];
 	__m128 velocity;
 };
 
@@ -36,7 +36,7 @@ struct s_havok_swept_shape_owner
 {
 	char reference_header[8]; // Virtual table, block size and reference count.
 	s_havok_world_time_step *world;
-	char pad_c[0x30];
+	char shape_and_body_fields[0x30];
 	s_havok_body_linear_motion *motion;
 };
 

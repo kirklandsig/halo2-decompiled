@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 /* How the AI gives an actor control of a unit or swarm, assigns its squad and team and checks its weapons.
+   It also samples motion, predicts where shots start and resets controls when AI is disabled.
    Actors in a group (clump) share records of known objects (props).
    These functions also detach actors and clear references to props, objects and places that are gone.
    Start at actor_initialize_unit_controller and actor_create_with_swarm_support, at the end. */
@@ -54,7 +55,6 @@
 
 enum
 {
-	k_team_unspecified = 0,
 	k_neutral_aiming_mode = 1,
 	k_character_variant_capacity = 64
 };
@@ -165,8 +165,8 @@ void actor_take_control(long actor_index, long unit_index)
 	// The unit index stays on the stack to match the original's code.
 	long const *unit_reference = &unit_index;
 	s_actor_view *actor = actor_get(actor_index);
-	s_ai_object *unit = ai_object_get(*unit_reference);
-	long old_actor = ((s_unit_record *)unit)->actor_index;
+	s_unit_record *unit = (s_unit_record *)ai_object_get(*unit_reference);
+	long old_actor = unit->actor_index;
 	if (old_actor != actor_index)
 	{
 		if (old_actor != NONE)
@@ -174,7 +174,7 @@ void actor_take_control(long actor_index, long unit_index)
 		if (actor->unit_index != NONE)
 			actor_unlink_from_unit(actor_index);
 		actor->unit_index = *unit_reference;
-		((s_unit_record *)unit)->actor_index = actor_index;
+		unit->actor_index = actor_index;
 		unit_set_active(*unit_reference, true);
 	}
 }
@@ -196,6 +196,7 @@ void actor_neutralize_unit_controls(long unit_index)
 	unit_set_active(unit_index, false);
 }
 
+// Returns the common object fields, including the parent link used to find the root.
 PRIVATE inline s_object_common_datum *actor_query_object(long index)
 {
 	return (s_object_common_datum *)ai_object_get(index);
@@ -450,14 +451,15 @@ void actor_clear_bsp_locations(long actor_index)
 	}
 	s_iterator iterator;
 	actor_prop_iterator_begin(actor_index, &iterator);
-	s_prop_node_view *prop;
-	while ((prop = (s_prop_node_view *)actor_advance_contact_walk(&iterator)) != NULL)
+	s_prop_datum *prop;
+	while ((prop = actor_advance_contact_walk(&iterator)) != NULL)
 	{
 		/* The pragma keeps the next call from being inlined, to match the original's code. */
 #pragma inline_depth(0)
-		s_actor_object_observation *prop_block = prop_state_get_from_ref((s_prop_datum *)prop);
+		s_actor_object_observation *prop_block = prop_state_get_from_ref(prop);
 #pragma inline_depth()
-		s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view(prop);
+		// The node lookup returns the tracking fields as a partial view.
+		s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view((s_prop_node_view *)prop);
 		location_make_empty(&prop_block->location);
 		prop_block->sector_index = NONE;
 		if (view && view->search_mode == _search_investigation_point)
@@ -718,9 +720,10 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 			s_unit_record *unit = (s_unit_record *)ai_object_get(*unit_reference);
 
 			// Prefer the placed squad team, then the unit team, then the character default.
-			short entry_team = k_team_unspecified;
+			short entry_team = k_actor_team_unspecified;
 			if (resolved_squad != NONE)
 			{
+				// Byte addressing of the squad placement preserves the code around the null test.
 				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
 					(resolved_squad & k_record_pool_index_mask) * (long)sizeof(s_squad_placement_definition));
 				if (entry)
@@ -728,14 +731,14 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 			}
 			// The unit's team is read as a 16-bit value to match the original's code.
 			short unit_team;
-			if (entry_team != k_team_unspecified)
+			if (entry_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, entry_team);
 			else if (unit && (unit_team = *(short *)((byte *)unit + (long)offsetof(s_unit_record, team))) != NONE &&
-				unit_team != k_team_unspecified)
+				unit_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, unit_team);
 			else
 				actor_assign_allegiance(actor_index, g_actor_default_team_table[actor->behavior_class]);
-			if (squad && !squad->team_byte && actor->team != k_team_unspecified)
+			if (squad && !squad->team_byte && actor->team != k_actor_team_unspecified)
 				squad->team_byte = (byte)actor->team;
 			actor->activity_mode = *inactive_reference ? _activity_inactive : _activity_intermediate;
 
@@ -790,9 +793,10 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			s_unit_record *unit = *unit_reference != NONE ? (s_unit_record *)ai_object_get(*unit_reference) : NULL;
 
 			// Prefer the placed squad team, then the unit team, then the character default.
-			short entry_team = k_team_unspecified;
+			short entry_team = k_actor_team_unspecified;
 			if (squad_index != NONE)
 			{
+				// Byte addressing of the squad placement preserves the code around the null test.
 				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
 					((squad_index & k_record_pool_index_mask)) * (long)sizeof(s_squad_placement_definition));
 				if (entry)
@@ -800,14 +804,14 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			}
 			// The unit's team is read as a 16-bit value to match the original's code.
 			short unit_team;
-			if (entry_team != k_team_unspecified)
+			if (entry_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, entry_team);
 			else if (unit && (unit_team = *(short *)((byte *)unit + (long)offsetof(s_unit_record, team))) != NONE &&
-				unit_team != k_team_unspecified)
+				unit_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, unit_team);
 			else
 				actor_assign_allegiance(actor_index, g_actor_default_team_table[actor->behavior_class]);
-			if (squad && !squad->team_byte && actor->team != k_team_unspecified)
+			if (squad && !squad->team_byte && actor->team != k_actor_team_unspecified)
 				squad->team_byte = (byte)actor->team;
 			actor->activity_mode = *inactive_reference ? _activity_inactive : _activity_intermediate;
 

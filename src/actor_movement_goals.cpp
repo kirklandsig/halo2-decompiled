@@ -82,7 +82,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 			pose->cover_side, peek, &pose->cover_point, &pose->cover_normal, &approach_point, &sector))
 			goto done;
 		pose_point.point = pose->cover_point;
-		pose_point.output_index = target->output_index;
+		pose_point.binding_index = target->output_index;
 		type = (signed char)pose->cover_side;
 		if (!path_node_vector_to_world(target->output_index, &pose->cover_normal, &direction))
 			goto done;
@@ -97,8 +97,8 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 		if (record->type != _dynamic_firing_set_cover)
 			goto done;
 		point3f const *point = &markers[reference.entry_index].matrix.position;
-		path_node_point_from_world(record->point.output_index, point, &pose_point.point);
-		pose_point.output_index = record->point.output_index;
+		path_node_point_from_world(record->point.binding_index, point, &pose_point.point);
+		pose_point.binding_index = record->point.binding_index;
 		if (pose->cover_side != _cover_pose_right && pose->cover_side != _cover_pose_left &&
 			pose->cover_side != _cover_pose_center)
 			goto done;
@@ -134,15 +134,15 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 		}
 		else
 			adjusted = *point;
-		path_node_point_from_world(record->point.output_index, &adjusted, &approach_point.point);
-		approach_point.output_index = record->point.output_index;
+		path_node_point_from_world(record->point.binding_index, &adjusted, &approach_point.point);
+		approach_point.binding_index = record->point.binding_index;
 		if (!path_find_reachable_sector(&record->point.point, &approach_point.point, record->sector_index, &sector))
 			goto done;
 	}
 
 	*available_out = true;
 	/* Keeps the current point if the actor already covers or peeks (modes 6 and 7) here facing this way. */
-	if (actor->path_location.point.output_index == target->output_index)
+	if (actor->path_location.point.binding_index == target->output_index)
 	{
 		s_slot_object_view *unit = object_get(actor->unit_index);
 		// Only the unit record gives the offset of the action block.
@@ -163,6 +163,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 			{
 				signed char node = unit->parent_node;
 				s_slot_object_view *parent = object_get(parent_index);
+				// The node lookup stays expanded to match the original compiler's inlining.
 				transform4x3f const *matrix = (transform4x3f const *)((byte *)parent +
 					parent->node_matrices_offset) + node;
 				vector3f const *local_forward = &unit->forward;
@@ -223,7 +224,7 @@ bool __stdcall actor_hold_position(long actor_index)
 	{
 		s_path_node_position point;
 		point.point = actor->position;
-		point.output_index = NONE;
+		point.binding_index = NONE;
 		return actor_set_point_goal(actor_index, &point, NONE, NONE, true);
 	}
 	actor_claim_firing_position(actor_index, g_firing_position_none);
@@ -403,7 +404,7 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 // Ground actors also reset on a sector or path node change.
 // A reset clears the requested pass-through flag.
 // @retail 0x1f4810
-bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real distance, bool can_pass_through)
+bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real goal_radius, bool can_pass_through)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	/* The volatile writes to reset match the original's code. */
@@ -412,7 +413,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real d
 	actor_claim_firing_position(actor_index, g_firing_position_none);
 	actor->can_pass_through = can_pass_through;
 	if (actor->goal_type == _goal_prop && actor->goal_prop_ref_index == prop_ref_index &&
-		actor->prop_radius == distance)
+		actor->prop_radius == goal_radius)
 	{
 		real separation = 0.0f;
 		// The observation lookup needs the full prop reference behind the node view.
@@ -423,7 +424,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real d
 		else
 		{
 			actor->destination = state->path_position;
-			if (actor->path_destination.output_index == state->output_index &&
+			if (actor->path_destination.binding_index == state->output_index &&
 				actor->path_destination_sector_index == state->sector_index)
 			{
 				separation = path_point_distance(&actor->path_destination, &state->path_position);
@@ -431,7 +432,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real d
 			else
 				reset = true;
 		}
-		if (separation > distance)
+		if (separation > goal_radius)
 			*(bool volatile *)&reset = true;
 	}
 	else
@@ -444,7 +445,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real d
 		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
 		actor->goal_type = _goal_prop;
 		actor->goal_prop_ref_index = prop_ref_index;
-		actor->prop_radius = distance;
+		actor->prop_radius = goal_radius;
 		actor->target_object_index = state->vehicle_index != NONE ? state->vehicle_index : node->object_index;
 		if (actor->is_flying)
 			actor->flight_steering_mode = _flight_steering_reset;

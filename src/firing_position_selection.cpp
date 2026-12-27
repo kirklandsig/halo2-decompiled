@@ -33,15 +33,18 @@ enum { k_isolated_search_minimum_nodes = 8 };
 
 short g_firing_position_candidate_count;
 
-// Ranks candidates within maximum_distance by path or direct flight. If neither a positive score
-// nor a random fallback yields a winner, the result is g_firing_position_none.
+// Returns the winning position's reference or g_firing_position_none. Candidates within
+// maximum_distance by path or direct flight compete on positive scores. With none in range,
+// a random fallback can win even outside that limit.
 // On success reported_owner gets the other actor claiming the position, or NONE.
 // An empty list or random fallback clears the actor's position history.
 // @retail 0x260670
 s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request *request,
 	s_firing_position_candidate_view *entries_argument, short count, s_firing_position_candidate_view *reported_entry,
-	long *reported_owner, byte *scratch, bool *path_found)
+	long *reported_owner, byte *scratch, bool *has_reusable_path_data)
 {
+	// Scoring uses the same request and entries through views that expose the scoring fields.
+	// Each definition starts with the path point used for distance estimates.
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 	s_firing_position_candidate *entries = (s_firing_position_candidate *)entries_argument;
 	s_actor_view *actor = actor_get(actor_index);
@@ -51,8 +54,9 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	short best_index = NONE;
 	real best_score = 0.0f;
 
-	// path_found marks usable path data in scratch, including the flight points for a flying route.
-	*path_found = false;
+	// A ground search can leave reusable paths even if no position wins.
+	// A flying route supplies cached flight points only after a winner is chosen.
+	*has_reusable_path_data = false;
 	g_ai_shared_state->searched_firing_positions = true;
 
 	// Let the next search reconsider old positions when this one found no candidates.
@@ -83,6 +87,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 			path_source_initialize(&source,
 				((s_path_radius_block *)character_movement_settings_get(actor->character_index))->radius,
 				actor->can_cross_broken_surfaces[0], NONE, 0.0f);
+			// The request stores the full path point as bytes, including its supporting node.
 			path_source_assign_origin(&source, (s_path_node_position const *)request->target_path_point, request->target_sector_index);
 			source.distance_limit_valid = true;
 			source.distance_limit = k_target_path_distance_limit;
@@ -126,7 +131,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		}
 	}
 
-	// Search from the actor once for all ground approaches. A target influence takes priority over a hazard.
+	// A repeller makes nearby routes more costly. The ground search runs once for all approaches.
+	// A target influence takes priority over a hazard.
 	if (!request->uses_flight_paths)
 	{
 		s_path_source source;
@@ -151,7 +157,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		actor_build_path_settings(actor_index, &settings);
 		path_search_initialize((s_path_search_state *)scratch, NULL, &settings, &source, 0);
 		if (path_search_run(scratch))
-			*path_found = true;
+			*has_reusable_path_data = true;
 	}
 
 	// Only measure approaches inside the straight-line limit. Others keep their initial FLT_MAX.
@@ -205,7 +211,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	// the pathfinding sectors or with fewer than eight nodes in a successful path search.
 	if (!has_candidate_in_range && !has_route_at_or_beyond_limit && !request->uses_flight_paths && !actor->is_airborne &&
 		(actor->path_location.sector_index == NONE ||
-			(*path_found && count > 0 && ((s_path_search_state *)scratch)->node_count < k_isolated_search_minimum_nodes)))
+			(*has_reusable_path_data && count > 0 && ((s_path_search_state *)scratch)->node_count < k_isolated_search_minimum_nodes)))
 		actor->isolated_search_count++;
 	else
 		actor->isolated_search_count = 0;
@@ -216,7 +222,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	if (request->allows_random_fallback && !has_candidate_in_range)
 	{
 		best_index = random_index(&g_random_seeds->deterministic_seed, count);
-		*path_found = false;
+		*has_reusable_path_data = false;
 		// Both history resets repeat the actor lookup for the original compiler.
 		s_actor_view *history_owner = actor_get(actor_index);
 		history_owner->position_history_index = k_firing_position_history_count - 1;
@@ -307,6 +313,6 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	path_search_initialize((s_path_search_state *)scratch, NULL, NULL, &source, 0);
 	memcpy(&((s_path_search_state *)scratch)->flight_point_cache, &request->flight_point_cache,
 		sizeof(request->flight_point_cache));
-	*path_found = true;
+	*has_reusable_path_data = true;
 	return result;
 }

@@ -533,6 +533,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 {
 	if (connection->flags & _link_connection_acknowledgement_stream_flag)
 	{
+		// The pool lookup returns the common stream header. The acknowledgement stream starts there.
 		c_network_acknowledgement_stream *stream = (c_network_acknowledgement_stream *)
 			network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
 
@@ -845,13 +846,13 @@ typedef void (__stdcall *connection_callback_function)(void *context);
    In the original, simulation_view_open_channel keeps the callback in a saved register across this call. */
 __declspec(noinline) void link_connection_callback_initialize(s_connection_callback *callback,
 	c_connection_client *const *clients, void *context, connection_callback_function function, long count,
-	const dword *types, bool active);
+	const dword *client_flags, bool active);
 
 /* Fills in the callback by which a simulation view takes part in a connection. The view supplies the clients and
    their flags. Initially only clients with the packet flag take part in packet reads and writes. */
 // @retail 0x892f0
 inline void link_connection_callback_initialize(s_connection_callback *callback, c_connection_client *const *clients,
-	void *context, connection_callback_function function, long count, const dword *types, bool active)
+	void *context, connection_callback_function function, long count, const dword *client_flags, bool active)
 {
 	callback->active = active;
 	callback->context = context;
@@ -861,7 +862,7 @@ inline void link_connection_callback_initialize(s_connection_callback *callback,
 	for (long i = 0; i < count; i++)
 	{
 		s_connection_handler *handler = &callback->handlers[i];
-		handler->client_flags = types[i];
+		handler->client_flags = client_flags[i];
 		handler->client = clients[i];
 	}
 	// This byte is also c_simulation_view::is_established. Establishing the view enables its packet client.
@@ -928,8 +929,8 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 {
 	long sequence = NONE;
 	bool client_deferred_data = false;
-	long sent = 0;
-	long bytes = 0;
+	long estimated_wire_bytes = 0;
+	long aligned_payload_bytes = 0;
 	long voice_bytes = 0;
 	bool ready = true;
 
@@ -1010,10 +1011,10 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 			stream->size_in_bytes = size + alignment - size % alignment;
 		stream->mode = _bitstream_mode_written;
 		network_link_send_connection_packet(connection->packet_link, connection->id,
-			stream, voice_size, voice, &sent);
-		if (sent > 0)
+			stream, voice_size, voice, &estimated_wire_bytes);
+		if (estimated_wire_bytes > 0)
 		{
-			bytes = stream->size_in_bytes;
+			aligned_payload_bytes = stream->size_in_bytes;
 			voice_bytes = voice_size;
 		}
 
@@ -1021,15 +1022,15 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 		if (sequence != NONE)
 			acknowledgement_stream_set_message_size(
 				(c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index),
-				sequence, sent);
+				sequence, estimated_wire_bytes);
 		if (connection->owner)
-			connection->owner->packet_sent(connection->id, sent, client_deferred_data);
+			connection->owner->packet_sent(connection->id, estimated_wire_bytes, client_deferred_data);
 	}
 done:
 	if (packet_size)
-		*packet_size = sent;
+		*packet_size = estimated_wire_bytes;
 	if (stream_size)
-		*stream_size = bytes;
+		*stream_size = aligned_payload_bytes;
 	if (sent_voice_size)
 		*sent_voice_size = voice_bytes;
 }

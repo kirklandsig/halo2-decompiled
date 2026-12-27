@@ -29,8 +29,9 @@ void *c_marker_collection::c_marker_object::get_type_descriptor()
 	return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type();
 }
 
-// Reports the instance to the callback as a hit at the very end of the ray, without a test of its own. The
-// callback (c_collision_instance_query) then tests the line against the instance's geometry.
+// Passes the query node (context) to the callback as a hit at the very end of the ray, without a test of its
+// own. The callback (c_collision_instance_query) reads the instance index from that node and tests the line
+// against the instance's geometry. query goes unused.
 // @retail 0x244be0
 void c_marker_collection::c_marker_object::collision_marker_report_hit(void const *query, void const *context,
 	c_collision_marker_callback *callback)

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /Op
-// Body A's surface velocity property points to the velocity used to bias the friction rows.
-// The contact modifier supplies the sign. The solver ignores its stored velocity pointer.
+// Builds a velocity-biased contact constraint and appends a solver callback to bias its friction rows.
+// The builder reads the velocity from body A's surface velocity property and ignores the modifier's
+// stored velocity pointer. The contact modifier supplies the sign in scale_b.
 #include "havok_contact_modifiers.h"
 #include "havok_components.h"
 
@@ -11,7 +12,7 @@ enum
 };
 
 // Builds the contact constraint and adds a callback to bias friction if body A supplies a surface velocity
-// and the solver writes terms beyond the contact point rows.
+// and the base contact builder writes terms beyond the contact point rows.
 // @retail 0x315620
 void c_havok_velocity_bias_contact::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

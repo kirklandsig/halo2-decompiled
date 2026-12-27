@@ -29,10 +29,11 @@ enum
 
 #define k_head_marker_lift 0.05f
 
-color3f *g_color_rgb_gray = (color3f *)&g_color_opaque_gray.red;
-color3f *g_color_rgb_red = (color3f *)&g_color_opaque_red.red;
-color3f *g_color_rgb_blue = (color3f *)&g_color_opaque_blue.red;
-color3f *g_color_rgb_yellow = (color3f *)&g_color_opaque_yellow.red;
+// The shared pointers omit alpha. Their declarations allow writes, but the opaque colors are constant.
+color3f *g_color_rgb_gray = (color3f *)&g_color_opaque_gray.rgb;
+color3f *g_color_rgb_red = (color3f *)&g_color_opaque_red.rgb;
+color3f *g_color_rgb_blue = (color3f *)&g_color_opaque_blue.rgb;
+color3f *g_color_rgb_yellow = (color3f *)&g_color_opaque_yellow.rgb;
 
 extern long g_render_player_view_count;
 
@@ -112,7 +113,8 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		list->position = marker.matrix.position;
 
 		// The viewer's model selects the HUD style, even when looking at another player.
-		s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[0].red;
+		// This lookup stays inline to match the original code. The marker copies the three RGB words together.
+		s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_default].rgb;
 		if (g_render_view_storage.view_context.local_user != NONE)
 		{
 			long local_player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
@@ -123,7 +125,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 
 				if (local_player->settings.representation_byte == k_first_alternate_style_model ||
 					local_player->settings.representation_byte == k_second_alternate_style_model)
-					color = (s_color_bits *)&g_hud_marker_style_colors[1].red;
+					color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
 			}
 		}
 		list->primary_color = *color;

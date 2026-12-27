@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // The simulation entity table (c_simulation_entity_database) keeps creation data and current state for each entity
-// in a distributed game. The host makes an entity in entity_table_new_entity, fills it in capture_from_game and
+// in a distributed game. An entity represents something the machines share, such as a weapon or the score.
+// The host makes an entity in entity_table_new_entity, fills it in capture_from_game and
 // marks its changes for sending in entry_table_flush_updates. The replication channels, one for each other
 // machine, ask the table to rate, write, read and apply creations and updates.
 // The simulation world starts at simulation_world_initialize, at the end, and

@@ -72,8 +72,9 @@ struct s_actor_combat_view
 	short shot_delay; /* Ticks until the next primary shot. */
 	short blocked_ticks; /* Capped at 60 seconds. A clear firing line resets the count. */
 	short special_cooldown_ticks;
-	short remaining_charge_count; /* Vehicle charge attempts with a gunner special weapon still needed
-	                                  before another special attack. */
+	/* Vehicle charge attempts with a gunner special weapon still needed before another special attack.
+	   Starting a charge counts even if the driver has no target. */
+	short remaining_vehicle_charge_attempts;
 	bool special_pending; /* Hold the primary trigger until the firing tick. */
 	bool second_barrel; /* Barrel selected for this burst. */
 	bool special_second_barrel; /* Request for the next burst. */
@@ -128,6 +129,7 @@ CHECK_SIZE(s_actor_combat_view, 0x888);
 CHECK_OFFSET(s_actor_combat_view, firing_state, 0x6fe);
 CHECK_OFFSET(s_actor_combat_view, firing_state_ticks, 0x700);
 CHECK_OFFSET(s_actor_combat_view, special_cooldown_ticks, 0x708);
+CHECK_OFFSET(s_actor_combat_view, remaining_vehicle_charge_attempts, 0x70a);
 CHECK_OFFSET(s_actor_combat_view, burst_distance, 0x71c);
 CHECK_OFFSET(s_actor_combat_view, target, 0x724);
 CHECK_OFFSET(s_actor_combat_view, aim_position, 0x744);

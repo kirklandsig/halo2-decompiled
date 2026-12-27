@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Actors share firing positions around an object. The game can trace rings around its
 // base or project individual cover markers into reachable pathfinding sectors.
+// A marker gives a pose on the model. A sector is a walkable patch of ground.
 // Start at dynamic_firing_points_update_actor, at the end. actor_collect_object_cover_positions uses the markers.
 
 #include "angles.h"
@@ -94,7 +95,7 @@ void dynamic_firing_points_set_owner(long actor_index, long owner_index)
 	}
 }
 
-// Makes an empty set of firing points for an object. Saves the root object's ground point and sector
+// Returns the index of a new empty set of firing points for an object. Saves the root object's ground point and sector
 // and the owner's own axes in world space. Returns NONE if there is no ground sector or the pool is full.
 // @retail 0x26d3f0
 long dynamic_firing_points_allocate(long object_index, short type)
@@ -197,7 +198,7 @@ CHECK_OFFSET(s_object_marker, matrix.left, 0x48);
 CHECK_OFFSET(s_object_marker, matrix.up, 0x54);
 CHECK_OFFSET(s_object_marker, matrix.position, 0x60);
 
-// Finds a reachable firing point at the cover marker's height. The right pose steps along the marker's
+// Returns true if it finds a reachable firing point at the cover marker's height. The right pose steps along the marker's
 // horizontal left axis, the left pose steps against it and the center pose has no side offset.
 // All three step back along the marker's projected up axis.
 // @retail 0x26e180
@@ -244,10 +245,10 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 				point.z = z;
 
 				// Test reachability in the same coordinate system as the owner's ground point.
-				short output_index = record->point.output_index;
+				short output_index = record->point.binding_index;
 				if (path_node_point_from_world(output_index, &point, &output->point))
 				{
-					output->output_index = output_index;
+					output->binding_index = output_index;
 					if (path_find_reachable_sector(&record->point.point, &output->point, record->sector_index, output_sector))
 					{
 						if (output_world_point)
@@ -266,7 +267,7 @@ failed:
 	return result;
 }
 
-// Returns the set of a type for an object, or NONE.
+// Returns the first matching set index for this object and type, or NONE.
 // @retail 0x26db50
 long dynamic_firing_points_find(long owner, short type)
 {
@@ -368,6 +369,7 @@ PRIVATE __forceinline bool location_entry_active(dword const *bits, long index)
 	return (bits[index >> (long)k_bit_vector_dword_shift] & (1UL << (index & (long)k_bit_vector_dword_mask))) != 0;
 }
 
+// Marks the firing point slot as active.
 PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 {
 	bits[index >> (long)k_bit_vector_dword_shift] |= 1UL << (index & (long)k_bit_vector_dword_mask);
@@ -459,7 +461,8 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 	return count;
 }
 
-// Makes a set of firing points in two rings around an object. Each outer spoke falls between two inner spokes.
+// Returns the index of two rings of firing points around an object, or NONE if allocation fails.
+// Each outer spoke falls between two inner spokes.
 // Only clear traces reach the ground probe. The set can be returned with no active points.
 // The local order and unused saved_pathfinding match the original's code.
 // @retail 0x26d570
@@ -469,7 +472,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 	if (result != NONE)
 	{
 		s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(result);
-		real radius = ((s_object_common_datum *)object_get(object_index))->bounds_radius;
+		real radius = object_get(object_index)->bounds_radius;
 		long sector_index = record->sector_index;
 		long ring = 0;
 		long rings_remaining = k_ring_count;
@@ -489,11 +492,11 @@ long dynamic_firing_points_generate_rings(long object_index)
 				s_pathfinding_data *pathfinding = NULL;
 				if (structure->pathfinding_count > 0)
 					pathfinding = structure->pathfinding;
-				s_sector_trace_result trace;
+				s_path_trace_result trace;
 				point3f *origin = &record->point.point;
 				if (!path_trace_sectors(pathfinding, origin, sector_index, NONE, &direction,
 					(real)((double)radius * k_inner_ring_radius_scale + (real)ring * radius), NULL,
-					(s_path_trace_result *)&trace) && !trace.blocked)
+					&trace) && !trace.blocked)
 				{
 					// Raise the trace endpoint half a unit before converting it to world space.
 					// path_probe_ground_along_axis starts another half unit above the supplied point.
@@ -507,7 +510,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					for (long component = 0; component < (long)NUMBEROF(point.n); ++component)
 						point.n[component] += g_real_math_up3d->n[component] * k_ring_ground_probe_height;
 					point3f world;
-					if (!path_node_point_to_world(record->point.output_index, &point, &world))
+					if (!path_node_point_to_world(record->point.binding_index, &point, &world))
 						world = point;
 					s_pathfinding_data *volatile saved_pathfinding = NULL;
 					structure = g_loaded_level_section;
@@ -515,7 +518,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 						saved_pathfinding = structure->pathfinding;
 					// The probe takes a long pointer but writes a complete path point.
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,
-						(long *)&entry->point, &collision);
+						&entry->point, &collision);
 
 					// The cluster probe starts just above the hit or, on a miss, just above the end of the ground probe.
 					point3f const &contact = collision.point;

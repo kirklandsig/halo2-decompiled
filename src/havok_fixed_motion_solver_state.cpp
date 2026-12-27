@@ -1,7 +1,8 @@
 // @flags /O2 /GL-
 // Fixed bodies supply zero velocities and inverse inertia to the physics solver.
 // Keyframed bodies, which follow prescribed velocities and ignore forces, supply the same zero inertia.
-// They can copy the sweep of another motion while keeping zero inverse mass.
+// They can copy another motion's sweep while keeping zero inverse mass. The sweep records the centre's
+// path, the distance swept by rotation and the fraction of the step completed.
 #include "havok_motion_accessors.h"
 #include "layout_checks.h"
 
@@ -19,9 +20,9 @@ inline void havok_fixed_motion_clear_rows(__m128 *rows, __m128 zero)
 __forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 {
 	__m128 zero = _mm_setzero_ps();
-	_mm_store_ps((float *)&rows[0], zero);
-	_mm_store_ps((float *)&rows[1], zero);
-	_mm_store_ps((float *)&rows[2], zero);
+	_mm_store_ps(rows[0].m128_f32, zero);
+	_mm_store_ps(rows[1].m128_f32, zero);
+	_mm_store_ps(rows[2].m128_f32, zero);
 }
 
 // Writes a fixed body's record for the solver and returns the address of the next record.
@@ -43,6 +44,7 @@ void *c_havok_fixed_motion::write_state(s_havok_motion_step const *step, __m128 
 // Reading and writing must advance by the same 128 bytes even though no velocity is applied.
 CHECK_SIZE(s_havok_motion_output, 0x80);
 
+// Skips the result without moving the body and returns the next record.
 void const *c_havok_fixed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {
 	return next_result(step, scale, (char const *)result);

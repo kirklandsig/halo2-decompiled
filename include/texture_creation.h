@@ -1,4 +1,5 @@
-/* The renderer creates bitmap textures, supplies placeholders and selects lightmap palettes by stage. */
+/* Maps bitmap formats to device formats, creates flat textures, manages lightmap palettes and releases the
+   small render targets and placeholder textures. */
 
 #ifndef TEXTURE_CREATION_H
 #define TEXTURE_CREATION_H

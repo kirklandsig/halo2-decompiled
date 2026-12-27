@@ -9,6 +9,7 @@
 #include <string.h>
 #include "havok_shape_penetration_test.h"
 #include "havok_shuffle_orders.h"
+#include "havok_convex_pair.h"
 
 #define k_float_magnitude_mask 0x7fffffff
 #define k_vector_xyz_mask 7
@@ -28,15 +29,12 @@ enum
 	k_triangle_corner_cycle_count = 5,
 	k_tetrahedron_apex_face_count = 3,
 	k_tetrahedron_apex_index = 3,
-	k_no_separating_face = -1,
-	k_shuffle_xy_pair = 0x44,
-	k_shuffle_zw_pair = 0xee,
-	k_shuffle_even_lanes = 0x88,
-	k_shuffle_odd_lanes = 0xdd
+	k_no_separating_face = -1
 };
 
 static const signed char g_havok_triangle_corner_cycle[k_triangle_corner_cycle_count] = {2, 0, 1, 2, 0};
 
+// Returns the dot product in three dimensions, ignoring the vertex ID.
 inline float havok_tetrahedron_dot3(__m128 const &first, __m128 const &second)
 {
 	__m128 product = _mm_mul_ps(first, second);
@@ -97,6 +95,7 @@ static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m
 	return k_no_separating_face;
 }
 
+// Returns a face normal from two edges, before normalization.
 inline __m128 havok_tetrahedron_cross3(__m128 const &first, __m128 const &second)
 {
 	__m128 const second_yzx = _mm_shuffle_ps(second, second, k_shuffle_yzx);
@@ -132,12 +131,14 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 	__m128 const delta = _mm_sub_ps(*point, vertices[k_tetrahedron_apex_index]);
 	__m128 const sign = _mm_set_ss(orientation);
 	__m128 const query = _mm_mul_ps(_mm_shuffle_ps(sign, sign, k_shuffle_splat_x), delta);
-	__m128 const normals_01_xy = _mm_shuffle_ps(normals[0], normals[1], k_shuffle_xy_pair);
-	__m128 const normal_2_xy = _mm_shuffle_ps(normals[2], normals[2], k_shuffle_xy_pair);
-	__m128 const normals_z = _mm_shuffle_ps(_mm_shuffle_ps(normals[0], normals[1], k_shuffle_zw_pair),
-		_mm_shuffle_ps(normals[2], normals[2], k_shuffle_zw_pair), k_shuffle_even_lanes);
-	__m128 const normals_y = _mm_shuffle_ps(normals_01_xy, normal_2_xy, k_shuffle_odd_lanes);
-	__m128 const normals_x = _mm_shuffle_ps(normals_01_xy, normal_2_xy, k_shuffle_even_lanes);
+
+	// Grouping the normals by coordinate gives one signed projection per face in parallel.
+	__m128 const normals_01_xy = _mm_shuffle_ps(normals[0], normals[1], k_pair_shuffle_xy_pair);
+	__m128 const normal_2_xy = _mm_shuffle_ps(normals[2], normals[2], k_pair_shuffle_xy_pair);
+	__m128 const normals_z = _mm_shuffle_ps(_mm_shuffle_ps(normals[0], normals[1], k_pair_shuffle_zw_pair),
+		_mm_shuffle_ps(normals[2], normals[2], k_pair_shuffle_zw_pair), k_pair_shuffle_even_lanes);
+	__m128 const normals_y = _mm_shuffle_ps(normals_01_xy, normal_2_xy, k_pair_shuffle_odd_lanes);
+	__m128 const normals_x = _mm_shuffle_ps(normals_01_xy, normal_2_xy, k_pair_shuffle_even_lanes);
 	__m128 const dots = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(normals_x, _mm_shuffle_ps(query, query, k_shuffle_splat_x)),
 		_mm_mul_ps(normals_y, _mm_shuffle_ps(query, query, k_shuffle_splat_y))),
@@ -385,11 +386,13 @@ public:
 	virtual void gather(unsigned short const *, int, __m128 *) const = 0;
 };
 
+// Writes the vertex farthest along direction, with its ID in the fourth lane.
 inline void search_support(c_havok_pair_support_shape const *shape, __m128 const *direction, __m128 *out)
 {
 	((c_havok_convex_vertex_provider const *)shape)->support(direction, out);
 }
 
+// Gathers the cached vertices by ID in the shape's own coordinates.
 inline void search_vertices(c_havok_pair_support_shape const *shape, __m128 *out, int count, unsigned short const *ids)
 {
 	((c_havok_convex_vertex_provider const *)shape)->gather(ids, count, out);
@@ -431,7 +434,8 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 
 // Searches for the closest features of two convex shapes, starting from their cached vertices.
 // On success the result packs the unit normal and signed distance into one vector. The search saves both sets
-// of vertex IDs for the next query and reports when it skips a needed penetration test.
+// of vertex IDs for the next query and returns the search status. Zero means success, 1 a full penetration
+// hull, 2 a failed penetration query and 3 a skipped penetration query.
 // @retail 0x3048a0
 int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {
@@ -543,6 +547,7 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	__m128 const projected = _mm_mul_ps(_mm_sub_ps(s.b[0], s.a[0]), normal);
 	__m128 normal_length_squared = search_sum(_mm_mul_ps(s.normal, s.normal));
 	__m128 inverse_length_estimate = _mm_rsqrt_ss(normal_length_squared);
+	// One Newton step refines the reciprocal length estimate r to r * (3 - length_squared * r * r) / 2.
 	__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f),
 		_mm_mul_ss(_mm_mul_ss(normal_length_squared, inverse_length_estimate), inverse_length_estimate));
 	__m128 inverse_length = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_length_estimate), correction);
@@ -550,6 +555,7 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	float distance;
 	_mm_store_ss(&distance, _mm_mul_ss(search_sum(projected), inverse_length));
 	closest->normal_and_distance.m128_f32[3] = distance;
+
 	counts->first_count = (signed char)s.first_vertex_count;
 	counts->second_count = (signed char)s.second_vertex_count;
 	// The low 16 bits of each original vertex's fourth lane hold its ID. This is vertex.id

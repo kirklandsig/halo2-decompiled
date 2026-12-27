@@ -314,12 +314,13 @@ void game_engine_update_round_transitions()
 	}
 }
 
-// Read the scores from the same match record as the player slot, without looking up the globals again.
+// Returns the match's score table or NULL if no game engine is active.
+// The rules view exposes the full table in the same match record as the player slot, without another lookup.
 PRIVATE __forceinline s_statborg *transition_statistics(s_multiplayer_match_state *globals)
 {
 	s_statborg *result = NULL;
 	if (g_game_engine_table[globals->engine_index])
-		result = (s_statborg *)&globals->score_view;
+		result = &((s_game_engine_globals *)globals)->statborg;
 	return result;
 }
 

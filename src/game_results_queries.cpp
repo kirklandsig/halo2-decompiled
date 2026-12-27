@@ -10,12 +10,6 @@
 #include "game_results_queries.h"
 #include "game_variant_validation.h"
 
-enum
-{
-	k_minimum_result_score = -0x8000,
-	k_maximum_result_score = 0x7fff
-};
-
 /* Gets a player's count for one category of damage, or -1. statistic is 0 kills, 1 deaths, 2 betrayals,
    3 suicides, 4 shots fired, 5 shots that hit or 6 headshots. The record has 45 category slots.
    game_results_category_from_damage_type returns indices 0 through 40. */
@@ -105,6 +99,7 @@ void game_results_set_team_score(long team, long score, char standing)
 	}
 }
 
+// Returns the final player score, or zero for missing, inactive or unfinished results.
 // @retail 0x00196b70
 long game_results_get_player_score(long player)
 {
@@ -116,6 +111,7 @@ long game_results_get_player_score(long player)
 	return score;
 }
 
+// Returns the final team score as a signed value, or zero if unavailable.
 // @retail 0x00196bb0
 long game_results_get_team_score(long team)
 {

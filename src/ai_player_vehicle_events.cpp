@@ -68,7 +68,7 @@ void ai_players_update_vehicles()
 					ai_player->seat_reservation_ticks = 0;
 
 				if (unit->parent_seat_index != NONE &&
-					((s_object_header_datum *)g_object_headers->data)[unit->parent_index & 0xffff].type == _object_kind_vehicle)
+					((s_object_header_datum *)g_object_headers->data)[unit->parent_index & k_record_pool_index_mask].type == _object_kind_vehicle)
 				{
 					// The parent index is read twice to match the original's code.
 					long vehicle_index = *(long const volatile *)&unit->parent_index;

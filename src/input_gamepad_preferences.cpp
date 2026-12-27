@@ -112,6 +112,7 @@ bool input_is_using_flight_controls(long controller_index)
 	}
 	else
 	{
+		// The full player globals also map controllers to players.
 		player_index = ((s_players_globals *)g_local_player_assignments)->controller_player_indices[controller_index];
 	}
 	if (player_index == NONE)
@@ -120,7 +121,7 @@ bool input_is_using_flight_controls(long controller_index)
 	}
 	else
 	{
-		unit_index = ((s_player_datum *)g_player_records->data)[player_index & 0xffff].unit_index;
+		unit_index = ((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask].unit_index;
 	}
 
 	result = false;
@@ -137,7 +138,7 @@ bool input_is_using_flight_controls(long controller_index)
 			{
 				s_object_common_datum *parent = input_object_get(parent_index);
 				s_vehicle_tag_definition const *definition =
-					(s_vehicle_tag_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+					(s_vehicle_tag_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
 				short type = definition->type;
 
 				// Passengers keep their usual aim even in flight.

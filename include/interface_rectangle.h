@@ -59,25 +59,25 @@ CHECK_OFFSET(s_quad_color, color, 0x0);
 CHECK_OFFSET(s_quad_color, shadow, 0x4);
 
 /* Optional shader colors that override the blend mode in the drawing request.
-   Here alternate_input selects an RGB input in the third step of the four-color shader. */
+   Here alternate_four_color_input selects an RGB input in the third step of the four-color shader. */
 struct s_quad_blend_constants
 {
 	dword colors[k_quad_blend_color_count];
-	byte alternate_input;
+	byte alternate_four_color_input;
 	byte unknown11[3];
 	dword blend_color;
 	real alpha_scale; /* The first stage uses 1 / max(1, 8 * alpha_scale) for the second color. */
 };
 CHECK_SIZE(s_quad_blend_constants, 0x1c);
 CHECK_OFFSET(s_quad_blend_constants, colors, 0x0);
-CHECK_OFFSET(s_quad_blend_constants, alternate_input, 0x10);
+CHECK_OFFSET(s_quad_blend_constants, alternate_four_color_input, 0x10);
 CHECK_OFFSET(s_quad_blend_constants, blend_color, 0x14);
 CHECK_OFFSET(s_quad_blend_constants, alpha_scale, 0x18);
 
 /* interface_quad_draw takes this request and four vertices. interface_quad_set_material takes just the request.
    The first word is zero or, for interface_quad_draw, the address of the blend constants.
    Bitmap binding stops at the first null pointer. All stages share the same filter.
-   Here alternate_input selects an RGB input when the shader adds a third bitmap
+   Here alternate_difference_input selects an RGB input when the shader adds a third bitmap
    to the difference of the first two. */
 struct s_interface_quad_request
 {
@@ -103,7 +103,7 @@ struct s_interface_quad_request
 	real vertex_constants[k_quad_constant_count];
 	s_quad_color colors[k_interface_quad_stage_count];
 	color4f constant_color;
-	byte alternate_input;
+	byte alternate_difference_input;
 	byte unknown81[0x3];
 	real *alphas[k_interface_quad_stage_count]; /* A null pointer gives full opacity. */
 	short second_stage_mode;  /* e_interface_quad_combine */
@@ -120,7 +120,7 @@ CHECK_SIZE(s_interface_quad_request, 0x98);
 CHECK_OFFSET(s_interface_quad_request, flags, 0x0);
 CHECK_OFFSET(s_interface_quad_request, signed_flags, 0x0);
 CHECK_OFFSET(s_interface_quad_request, blend_constants, 0);
-CHECK_OFFSET(s_interface_quad_request, alternate_input, 0x80);
+CHECK_OFFSET(s_interface_quad_request, alternate_difference_input, 0x80);
 CHECK_OFFSET(s_interface_quad_request, second_stage_mode, 0x90);
 CHECK_OFFSET(s_interface_quad_request, third_stage_mode, 0x92);
 CHECK_OFFSET(s_interface_quad_request, offset, 0x4);
@@ -139,7 +139,6 @@ CHECK_OFFSET(s_interface_quad_request, constant_color, 0x70);
 CHECK_OFFSET(s_interface_quad_request, alphas, 0x84);
 CHECK_OFFSET(s_interface_quad_request, blend_mode, 0x94);
 CHECK_OFFSET(s_interface_quad_request, unsigned_blend_mode, 0x94);
-CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
 CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
 CHECK_OFFSET(s_interface_quad_request, preserve, 0x97);
 

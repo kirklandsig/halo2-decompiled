@@ -7,13 +7,13 @@
 #include "profile_list_refresh.h"
 #include "profile_select_screen.h"
 
-/* Keeps the row number even if a different profile now occupies it. A missing focus becomes 0xffff
-   after masking, so it selects the last row of a nonempty list. An empty list gives NONE. */
+/* Rebuilds the profile list and keeps the row number even if a different profile now occupies it.
+   A missing focus becomes 0xffff after masking, so it selects the last row of a nonempty list. An empty list gives NONE. */
 // @retail 0x24a150
 void profile_list_refresh_keep_focus(void *profile_list)
 {
 	c_ui_item_list *list = (c_ui_item_list *)profile_list;
-	long row_index = list->get_focused_datum() & 0xffff;
+	long row_index = list->get_focused_datum() & k_record_pool_index_mask;
 	profile_list_rebuild(profile_list);
 	// The mask makes the lower bound check redundant, but the original clamps both ends.
 	if (row_index < 0)

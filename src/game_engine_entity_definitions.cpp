@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* These definitions keep a multiplayer match in step across machines. They pack changes into
-   small updates, unpack received updates and pass them to the match.
+   small updates, unpack received updates and pass them to the match. Each entity is a record
+   shared between machines. A presence bit tells the receiver whether a field follows.
    The simplest example is c_slayer_globals_entity_definition. Its write_update and read_update
    handle just the shared settings. Oddball uses the same format. Capture the Flag and Assault
    share a definition. King of the Hill, Territories and Juggernaut each add their own fields.
@@ -93,6 +94,8 @@ enum
 
 // These slots follow the simulation entity interface in unit_player_and_surface_entities.h.
 // Game modes share creation and authority takeover. The score table has its own lifetime.
+// The interface passes some addresses as longs. Each mode reads state as its own update record
+// and output_stream as the stream of bits that carries it.
 class c_game_engine_entity_definition
 {
 public:
@@ -374,18 +377,21 @@ CHECK_SIZE(s_territories_globals_update, 0x64);
 
 // Slayer sends just the shared settings.
 
+// Returns the mask of fields requested when the match entity is created.
 // @retail 0x9a140
 long c_slayer_globals_entity_definition::get_creation_update_mask()
 {
 	return k_match_update_mask;
 }
 
+// Estimates the smallest requested shared update in bits, or zero if none is requested.
 // @retail 0x9a150
 void c_slayer_globals_entity_definition::estimate_update_bits(long entity, dword *flags, long *bits)
 {
 	*bits = game_engine_globals_minimum_update_bits(this, flags);
 }
 
+// Writes the shared settings that fit. Returns true if the presence bits and reserved space fit.
 // @retail 0x9a200
 bool c_slayer_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -410,14 +416,16 @@ bool c_slayer_globals_entity_definition::read_update(long is_creation, dword *fl
 	return result;
 }
 
+// Returns the simulation name for Slayer.
 // @retail 0x99820
 const char *c_slayer_globals_entity_definition::get_name()
 {
 	return "slayer-engine-globals";
 }
 
-// Reports relevance and update period. The shared description tests bit numbers as masks, so its
-// labels can name the wrong fields and never mention the team mapping.
+// Reports relevance (priority for transmission) and the interval between updates.
+// The shared description tests bit numbers as masks, so its labels can name the wrong fields
+// and never mention the team mapping.
 // @retail 0x99830
 void c_slayer_globals_entity_definition::describe_update(long request, dword *pending_update,
 	long size, char *buffer)
@@ -433,12 +441,14 @@ void c_slayer_globals_entity_definition::describe_update(long request, dword *pe
 
 // Capture the Flag and Assault
 
+// Returns the simulation name for Capture the Flag and Assault.
 // @retail 0x998c0
 const char *c_ctf_globals_entity_definition::get_name()
 {
 	return "ctf-engine-globals";
 }
 
+// Returns the bytes needed for shared settings plus the defending team, timers, item flags and planters.
 // @retail 0x998d0
 long c_ctf_globals_entity_definition::get_state_size()
 {
@@ -468,6 +478,7 @@ void c_ctf_globals_entity_definition::estimate_update_bits(long entity, dword *f
 	*bits = result;
 }
 
+// Describes the shared fields, priority and update interval for Capture the Flag and Assault.
 // @retail 0x99960
 void c_ctf_globals_entity_definition::describe_update(long request, dword *pending_update,
 	long size, char *buffer)
@@ -644,12 +655,14 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 
 // Oddball uses the Slayer update format.
 
+// Returns the simulation name for Oddball.
 // @retail 0x9a130
 const char *c_oddball_globals_entity_definition::get_name()
 {
 	return "oddball-engine-globals";
 }
 
+// Describes the shared fields, priority and update interval for Oddball.
 // @retail 0x9a170
 void c_oddball_globals_entity_definition::describe_update(long request, dword *pending_update,
 	long size, char *buffer)
@@ -665,18 +678,21 @@ void c_oddball_globals_entity_definition::describe_update(long request, dword *p
 
 // King of the Hill
 
+// Returns the simulation name for King of the Hill.
 // @retail 0x9a290
 const char *c_king_globals_entity_definition::get_name()
 {
 	return "king-engine-globals";
 }
 
+// Returns the bytes needed for shared settings plus the hill and its occupants.
 // @retail 0x9a2a0
 long c_king_globals_entity_definition::get_state_size()
 {
 	return sizeof(s_king_globals_update);
 }
 
+// Requests the shared settings and the hill and its occupants when the entity is created.
 // @retail 0x9a2b0
 long c_king_globals_entity_definition::get_creation_update_mask()
 {
@@ -754,6 +770,7 @@ bool c_king_globals_entity_definition::read_update(long is_creation, dword *flag
 	return result;
 }
 
+// Describes the shared fields, priority and update interval for King of the Hill.
 // @retail 0x9a310
 void c_king_globals_entity_definition::describe_update(long request, dword *pending_update,
 	long size, char *buffer)
@@ -769,18 +786,21 @@ void c_king_globals_entity_definition::describe_update(long request, dword *pend
 
 // Territories
 
+// Returns the simulation name for Territories.
 // @retail 0x9a5c0
 const char *c_territories_globals_entity_definition::get_name()
 {
 	return "territories-engine-globals";
 }
 
+// Returns the bytes needed for shared settings plus holders and capture progress.
 // @retail 0x9a5d0
 long c_territories_globals_entity_definition::get_state_size()
 {
 	return sizeof(s_territories_globals_update);
 }
 
+// Requests the shared settings and holders and capture progress when the entity is created.
 // @retail 0x9a5f0
 long c_territories_globals_entity_definition::get_creation_update_mask()
 {
@@ -886,6 +906,7 @@ bool c_territories_globals_entity_definition::read_update(long is_creation, dwor
 	return result;
 }
 
+// Describes the shared fields, priority and update interval for Territories.
 // @retail 0x9a650
 void c_territories_globals_entity_definition::describe_update(long request, dword *pending_update,
 	long size, char *buffer)
@@ -901,12 +922,14 @@ void c_territories_globals_entity_definition::describe_update(long request, dwor
 
 // Juggernaut
 
+// Returns the simulation name for Juggernaut.
 // @retail 0x9a9d0
 const char *c_juggernaut_globals_entity_definition::get_name()
 {
 	return "juggernaut-engine-globals";
 }
 
+// Returns the bytes needed for shared settings plus the players marked as juggernauts.
 // @retail 0x9a9e0
 long c_juggernaut_globals_entity_definition::get_state_size()
 {
@@ -974,6 +997,7 @@ bool c_juggernaut_globals_entity_definition::read_update(long is_creation, dword
 	return result;
 }
 
+// Describes the shared fields, priority and update interval for Juggernaut.
 // @retail 0x9aa40
 void c_juggernaut_globals_entity_definition::describe_update(long request, dword *pending_update,
 	long size, char *buffer)
@@ -1006,12 +1030,14 @@ struct s_statborg_data
 CHECK_SIZE(s_statborg_statistics, 0x12);
 CHECK_SIZE(s_statborg_data, 0x1b0);
 
+// Returns the simulation name for the score table.
 // @retail 0x9b920
 const char *c_game_engine_statborg_entity_definition::get_name()
 {
 	return "game-engine-statborg";
 }
 
+// Returns the bytes needed for all player and team score rows.
 // @retail 0x9b930
 long c_game_engine_statborg_entity_definition::get_state_size()
 {
@@ -1032,6 +1058,7 @@ void c_game_engine_statborg_entity_definition::describe_creation(s_creation_requ
 	string_format_bounded(buffer, size, "statborg creation: relevance=%5.3f", relevance);
 }
 
+// Describes the priority of a score update and its interval in milliseconds.
 // @retail 0x9ba30
 void c_game_engine_statborg_entity_definition::describe_update(long request, dword *pending_update,
 	long size, char *buffer)
@@ -1064,6 +1091,7 @@ void c_game_engine_statborg_entity_definition::estimate_update_bits(long entity,
 	*bits = result;
 }
 
+// Clears all player and team scores and returns true.
 // @retail 0x9bb50
 bool c_game_engine_statborg_entity_definition::initialize_state(long creation_size, long creation,
 	long state_size, void *state)
@@ -1120,7 +1148,7 @@ bool c_game_engine_statborg_entity_definition::apply_update(s_entity_slot *entit
 	return result;
 }
 
-// Forgets the score entity if it is still the one registered for the match.
+// Forgets the score entity and returns true if it is still the one registered for the match.
 // @retail 0x9bad0
 bool c_game_engine_statborg_entity_definition::remove_from_game(s_entity_slot *entity)
 {
@@ -1227,7 +1255,8 @@ bool c_game_engine_statborg_entity_definition::read_update(long is_creation, dwo
 
 /* Most callbacks run only when the active engine's simulation entity type matches this definition. */
 
-// Fills in the initial state of the match if this definition belongs to the active game mode.
+// Fills in the initial match state and returns true if this definition belongs to the active game mode.
+// A different mode leaves the buffer untouched and returns false.
 // @retail 0xa45e0
 bool c_game_engine_entity_definition::initialize_state(long creation_size, long creation,
 	long state_size, void *state)
@@ -1298,7 +1327,7 @@ bool c_game_engine_entity_definition::apply_update(s_entity_slot *entity, long f
 	return result;
 }
 
-// Keep and rebind the entity on authority transfer only if the match still uses this game mode.
+// Registers the entity on the new host and returns true if the match still uses this game mode.
 // @retail 0xa47a0
 bool c_game_engine_entity_definition::is_valid(s_entity_slot *entity)
 {
@@ -1355,7 +1384,7 @@ bool c_game_engine_entity_definition::create_in_game(s_entity_slot *entity, long
 	return result;
 }
 
-// Forgets the match entity if it is still the one registered for the match.
+// Forgets the match entity and returns true if it is still the one registered for the match.
 // @retail 0xa4910
 bool c_game_engine_entity_definition::remove_from_game(s_entity_slot *entity)
 {

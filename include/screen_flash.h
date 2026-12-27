@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* A HUD flash stores red, green and blue in the i, j and k components. */
+/* A screen flash color stores red, green and blue in the i, j and k components. */
 struct s_screen_flash_color
 {
 	real alpha;

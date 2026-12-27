@@ -17,7 +17,6 @@
 
 struct s_havok_material_body;
 struct s_havok_cd_body;
-struct s_havok_component_contact_view;
 
 // The surface index and flags are read only for a single collision surface (shape type 0x18).
 class c_havok_impact_shape_view
@@ -89,7 +88,7 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
 		if (result != NONE)
 		{
 			s_havok_component_contact *contact = &component->contacts.data[result];
-			havok_component_update_contact((s_havok_component_contact_view *)contact, contact_manager,
+			havok_component_update_contact(contact, contact_manager,
 				true, is_second_body, component_index, havok_entity_rigid_body_index_get(own_body));
 
 			// The updated position and normal identify an impact on either component.

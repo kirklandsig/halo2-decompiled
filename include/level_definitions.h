@@ -57,7 +57,7 @@ CHECK_OFFSET(s_multiplayer_level_entry, flags, 0xc50);
    profile has reached the last campaign level on any difficulty, or when the campaign has no levels. */
 struct s_level_datum
 {
-	short identifier;
+	short identifier; /* Record pool salt, zero when the slot is free. */
 	bool is_downloaded; /* Copied from the multiplayer map flags when the list is built. */
 	byte unknown03;
 	long map_id;

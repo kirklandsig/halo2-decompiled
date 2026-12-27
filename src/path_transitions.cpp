@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The parts of a path an actor does not walk. Checks the limits of jumps, climbs and vaults, chooses object
    markers for vaults, leaps and climbs, and finds where the actor's unit starts an animation.
+   path_align_animation_starts matches the starting poses of two animations.
    A marker is a named place on an object's model. A sector is one polygon of the ground, as paths are searched.
    Start at path_build_transition_endpoints, at the end, for where each move starts and ends. */
 #include "string_handles.h"
@@ -89,6 +90,7 @@ struct s_transition_collision
 bool path_is_jump_feasible(short jump_type, point3f const *start, point3f const *alternate_start,
 	point3f const *end, point3f const *alternate_end)
 {
+	// The speed lookup stays expanded here to match the original code.
 	real speed = 0.f;
 	if (jump_type >= 0 && jump_type < k_jump_height_count && g_globals_tag && g_globals_tag->ai_globals_count > 0)
 	{
@@ -320,10 +322,10 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
 	return true;
 }
 
-// Chooses the upright leap marker whose origin is nearest to the actor. Only after choosing
-// does it project the actor onto the span, if a point was requested.
+// Chooses the upright leap marker whose origin is nearest to the actor. Returns false if none qualifies.
+// Only after choosing does it project the actor onto the span, if a point was requested.
 // @retail 0x26fc80
-bool path_choose_leap_marker(long actor_index, long object_index, real margin, void *marker_out, point3f *point)
+bool path_choose_leap_marker(long actor_index, long object_index, real margin, s_object_marker *leap_marker_out, point3f *point)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
@@ -352,7 +354,7 @@ bool path_choose_leap_marker(long actor_index, long object_index, real margin, v
 		}
 		if (best_marker_index != NONE)
 		{
-			s_object_marker *selected_marker = (s_object_marker *)marker_out;
+			s_object_marker *selected_marker = leap_marker_out;
 			*selected_marker = markers[best_marker_index];
 			if (point && !path_project_onto_marker(selected_marker, &actor->position, margin, point))
 			{
@@ -417,7 +419,7 @@ static __forceinline real path_point_to_segment_distance_squared(point3f const *
 }
 
 // Picks the upright climb marker of an object whose span is nearest to the actor. The parameters mean the
-// same as those of path_choose_leap_marker, and out gets the marker.
+// same as those of path_choose_leap_marker, and out gets the marker. Returns false if none qualifies.
 // @retail 0x26fe90
 bool path_choose_climb_marker(long actor_index, long object_index, real margin, s_object_marker *out, point3f *point)
 {
@@ -460,7 +462,7 @@ bool path_choose_climb_marker(long actor_index, long object_index, real margin, 
 
 // Picks the upright vault marker with the lowest weighted distance from the actor to its projection.
 // The distance counts once along either direction of the marker's left axis and three times perpendicular
-// to it. The projection stays at least margin from the ends when the span permits it.
+// to it. The projection stays at least margin from the ends when the span permits it. Returns false if none qualifies.
 // @retail 0x26f990
 bool path_choose_vault_marker(long actor_index, long object_index, real margin, s_object_marker *out, point3f *point)
 {
@@ -531,11 +533,11 @@ bool path_build_animation_start_transform(long unit_index, long mode, long set, 
 // Places the second animation so the unit starts both animations at the same position and facing.
 // Idle stands in for either animation if its mode lacks it. Returns false if one lookup finds neither.
 // Optional outputs give the second placement and its ground probe. If the probe misses, location gets
-// the placement as an s_path_node_position and node_index gets NONE.
+// the placement as an s_path_node_position and ground_sector_out gets NONE.
 // @retail 0x2702a0
 bool path_align_animation_starts(long actor_index, long mode, long set, long target_mode, long target_set,
 	point3f const *position, vector3f const *forward, point3f *out_position,
-	long *location, vector3f *out_forward, long *node_index)
+	s_path_node_position *location, vector3f *out_forward, long *ground_sector_out)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
@@ -561,7 +563,7 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 		{
 			*out_forward = matrices.local.forward;
 		}
-		if (location || node_index)
+		if (location || ground_sector_out)
 		{
 			// Read into a volatile local to match the original's code; unused.
 			s_structure_bsp_tag *level_section = g_loaded_level_section;
@@ -573,9 +575,9 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 			s_transition_collision collision;
 			collision.prefix.material_type = NONE;
 			long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &matrices.local.position, location, &collision.prefix);
-			if (node_index)
+			if (ground_sector_out)
 			{
-				*node_index = ground_sector_index;
+				*ground_sector_out = ground_sector_index;
 			}
 		}
 		result = true;
@@ -588,7 +590,7 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 // the actor's unit has neither the requested animation nor idle.
 // @retail 0x270400
 bool path_get_animation_start_location(long actor_index, long mode, long set, point3f const *position,
-	vector3f const *forward, point3f *out_position, long *location, vector3f *out_forward, long *node_index)
+	vector3f const *forward, point3f *out_position, s_path_node_position *location, vector3f *out_forward, long *ground_sector_out)
 {
 	/* Written this way to match the original's code. */
 	point3f const *const *position_reference = &position;
@@ -607,7 +609,7 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 			{
 				*out_forward = matrix.forward;
 			}
-			if (location || node_index)
+			if (location || ground_sector_out)
 			{
 				// Read into a volatile local to match the original's code; unused.
 				s_structure_bsp_tag *level_section = g_loaded_level_section;
@@ -619,9 +621,9 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 				s_transition_collision collision;
 				collision.prefix.material_type = NONE;
 				long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &matrix.position, location, &collision.prefix);
-				if (node_index)
+				if (ground_sector_out)
 				{
-					*node_index = ground_sector_index;
+					*ground_sector_out = ground_sector_index;
 				}
 			}
 			result = true;
@@ -637,7 +639,7 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 		{
 			*out_forward = *forward;
 		}
-		if (node_index || location)
+		if (ground_sector_out || location)
 		{
 			// Read into a volatile local to match the original's code; unused.
 			s_structure_bsp_tag *level_section = g_loaded_level_section;
@@ -649,9 +651,9 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 			s_transition_collision collision;
 			collision.prefix.material_type = NONE;
 			long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, *position_reference, location, &collision.prefix);
-			if (node_index)
+			if (ground_sector_out)
 			{
-				*node_index = ground_sector_index;
+				*ground_sector_out = ground_sector_index;
 			}
 		}
 		result = true;
@@ -660,12 +662,12 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 }
 
 // Finds where a jump, climb or vertical move starts and ends. The start point and sector go to entry and
-// parent_node_index_out, the end to out and out_node_index. Vertical moves keep the parent sector at the end.
+// start_sector_out, the end to out and end_sector_out. Vertical moves keep the parent sector at the end.
 // Returns false for unsupported surface types or a jump without a parent point.
 // @retail 0x26f3f0
 bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
-	s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point, long parent_node_index,
-	long *parent_node_index_out, s_path_node_position *out, long *out_node_index)
+	s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point, long parent_sector_index,
+	long *start_sector_out, s_path_node_position *out, long *end_sector_out)
 {
 	/* The caller passes the entry point of its own search node, which is meant to be changed here. */
 	s_path_node_position *start_out = const_cast<s_path_node_position *>(entry);
@@ -680,13 +682,13 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 		   the takeoff segment at least one radius from each end, or halfway if it is too short.
 		   If either segment has zero length, both points come from the first vertex of their segment. */
 		/* The vertex words are unsigned. Widening them to long can never give NONE. */
-		if (parent_point && (long)surface->vertices[0] != NONE && (long)surface->vertices[1] != NONE &&
-			(long)surface->vertices[2] != NONE && (long)surface->vertices[3] != NONE)
+		if (parent_point && (long)surface->takeoff_start_vertex_index != NONE && (long)surface->takeoff_end_vertex_index != NONE &&
+			(long)surface->landing_start_vertex_index != NONE && (long)surface->landing_end_vertex_index != NONE)
 		{
-			point3f const *takeoff_start = &pathfinding->vertices[surface->vertices[0]];
-			point3f const *takeoff_end = &pathfinding->vertices[surface->vertices[1]];
-			point3f const *landing_start = &pathfinding->vertices[surface->vertices[2]];
-			point3f const *landing_end = &pathfinding->vertices[surface->vertices[3]];
+			point3f const *takeoff_start = &pathfinding->vertices[surface->takeoff_start_vertex_index];
+			point3f const *takeoff_end = &pathfinding->vertices[surface->takeoff_end_vertex_index];
+			point3f const *landing_start = &pathfinding->vertices[surface->landing_start_vertex_index];
+			point3f const *landing_end = &pathfinding->vertices[surface->landing_end_vertex_index];
 			vector3f takeoff_direction;
 			vector3f landing_direction;
 			vector3d_from_points3d(takeoff_start, takeoff_end, &takeoff_direction);
@@ -723,72 +725,70 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 					real landing_distance = fraction * landing_length;
 					point_along_vector(takeoff_start, &takeoff_direction, takeoff_distance, &start_out->point);
 					point_along_vector(landing_start, &landing_direction, landing_distance, &out->point);
-					start_out->output_index = parent_point->output_index;
-					out->output_index = surface->destination_output_index;
-					*parent_node_index_out = parent_node_index;
-					*out_node_index = surface->destination_node_index;
+					start_out->binding_index = parent_point->binding_index;
+					out->binding_index = surface->destination_binding_index;
+					*start_sector_out = parent_sector_index;
+					*end_sector_out = surface->jump_destination_sector;
 					result = true;
 					return result;
 				}
 			}
 			// Degenerate takeoff or landing segment: use the first vertex of each segment.
 			start_out->point = *takeoff_start;
-			start_out->output_index = parent_point->output_index;
-			*parent_node_index_out = parent_node_index;
+			start_out->binding_index = parent_point->binding_index;
+			*start_sector_out = parent_sector_index;
 			out->point = *landing_start;
-			out->output_index = surface->destination_output_index;
-			*out_node_index = surface->destination_node_index;
+			out->binding_index = surface->destination_binding_index;
+			*end_sector_out = surface->jump_destination_sector;
 			result = true;
 		}
 		return result;
 	case _path_surface_climb:
 		/* A climb starts at the ground probe for the climb animation, or for idle in its place. It starts at
-		   the parent point if there is no actor or the unit has neither animation. vertices[0] is the
-		   surface's destination_sector, vertices[2] its second_vertex, the place of the animation, and
-		   vertices[3] its climb_direction_vertex. The probe takes the start point as a long pointer. */
+		   the parent point if there is no actor or the unit has neither animation. The second vertex places the animation. */
 		{
-			point3f const *position = &pathfinding->vertices[surface->vertices[2]];
+			point3f const *position = &pathfinding->vertices[surface->second_vertex];
 			vector3f direction;
-			direction.xyz = pathfinding->vertices[surface->vertices[3]];
+			direction.xyz = pathfinding->vertices[surface->climb_direction_vertex];
 			vector3f_scale(&direction, -1.f, &direction);
 			if (actor_index != NONE && path_get_animation_start_location(actor_index, _animation_climb, _animation_enter,
-				position, &direction, NULL, (long *)start_out, NULL, parent_node_index_out))
+				position, &direction, NULL, start_out, NULL, start_sector_out))
 			{
 				out->point = *position;
-				out->output_index = parent_point->output_index;
-				*out_node_index = surface->vertices[0];
+				out->binding_index = parent_point->binding_index;
+				*end_sector_out = surface->destination_sector;
 				result = true;
 				return result;
 			}
 			*start_out = *parent_point;
-			*parent_node_index_out = parent_node_index;
+			*start_sector_out = parent_sector_index;
 			out->point = *position;
-			out->output_index = parent_point->output_index;
-			*out_node_index = surface->vertices[0];
+			out->binding_index = parent_point->binding_index;
+			*end_sector_out = surface->destination_sector;
 			result = true;
 		}
 		return result;
 	case _path_surface_vertical:
 		/* A vertical move starts at the ground probe for its animation, or for idle in its place. Without an
 		   actor the probe starts half a unit above the destination. If the unit has neither animation, the
-		   start comes from a trace of up to 0.2 units along the move direction. vertices[1] is the surface's
-		   first_vertex, the destination, and vertices[2] its second_vertex, the direction. */
+		   start comes from a trace of up to 0.2 units along the move direction. The search stores its pathfinding data
+		   as a void pointer. The second vertex stores a direction in the same table as the positions. */
 		{
 			point3f const *vertices = ((s_pathfinding_data *)state->pathfinding)->vertices;
-			point3f const *direction_point = &vertices[surface->vertices[2]];
-			point3f const *position = &vertices[surface->vertices[1]];
+			point3f const *direction_point = &vertices[surface->second_vertex];
+			point3f const *position = &vertices[surface->first_vertex];
 			out->point = *position;
-			out->output_index = parent_point->output_index;
-			*out_node_index = parent_node_index;
+			out->binding_index = parent_point->binding_index;
+			*end_sector_out = parent_sector_index;
 			if (!path_get_animation_start_location(actor_index, _animation_mode_vertical, _animation_enter_vertical, position,
-				(vector3f const *)direction_point, NULL, (long *)start_out, NULL, parent_node_index_out))
+				(vector3f const *)direction_point, NULL, start_out, NULL, start_sector_out))
 			{
 				s_path_trace_result trace;
-				path_trace_sectors((s_pathfinding_data *)state->pathfinding, position, parent_node_index, NONE,
+				path_trace_sectors((s_pathfinding_data *)state->pathfinding, position, parent_sector_index, NONE,
 					(vector3f const *)direction_point, k_vertical_fallback_trace_distance, NULL, &trace);
 				start_out->point = trace.point;
-				start_out->output_index = parent_point->output_index;
-				*parent_node_index_out = ((s_sector_trace_result *)&trace)->sector_index;
+				start_out->binding_index = parent_point->binding_index;
+				*start_sector_out = trace.sector_index;
 			}
 			result = true;
 		}

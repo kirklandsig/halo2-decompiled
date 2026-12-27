@@ -1,4 +1,4 @@
-/* The collision dispatcher handles transform shapes on either side of a shape pair. */
+/* Registers collision handlers with the dispatcher for transform shapes on either side of a shape pair. */
 
 #ifndef HAVOK_TRANSFORM_REGISTRATION_H
 #define HAVOK_TRANSFORM_REGISTRATION_H

@@ -194,9 +194,9 @@ public:
 	enum { _havok_memory_tag_sweep = 0x1c };
 	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_sweep, void, havok_axis_sweep_free)
 
-		/* Build a three-axis sweep with 2^bits intervals along x. The two addresses point to world corners.
-		   More than eight bits overrun the endpoint storage. */
-	c_havok_axis_sweep(long bounds_minimum, long bounds_maximum, int bits);
+	/* Build a three-axis sweep with 2^bits intervals along x. The two addresses point to world corners.
+	   More than eight bits overrun the endpoint storage. */
+	c_havok_axis_sweep(long bounds_minimum_address, long bounds_maximum_address, int bits);
 	virtual ~c_havok_axis_sweep();
 
 	/* Add these offsets before scaling the world extent to 65532 steps. */
@@ -321,6 +321,7 @@ inline void havok_sweep_clear_bit(long *bits, long id)
 /* Create and return a three-axis sweep between the two world corners at the supplied addresses.
    The requested number of x intervals rounds down to a power of two. Zero gives one interval
    and no grid boundaries. More than 256 intervals after rounding overrun the endpoint storage. */
-c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long bounds_minimum, long bounds_maximum, int count);
+c_havok_world_broadphase *__cdecl havok_axis_sweep_create(
+	long bounds_minimum_address, long bounds_maximum_address, int count);
 
 #endif

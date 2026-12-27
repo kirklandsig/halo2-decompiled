@@ -11,7 +11,7 @@ enum e_main_map_state
 	_main_map_loading,
 	_main_map_caches_active,
 	_main_map_caches_closed,
-	_main_map_unload_state_4,    /* no map loader selects it */
+	_main_map_unused_with_caches,    /* no map loader selects it */
 	_main_map_texture_cache_only /* for the interface, without a map */
 };
 

@@ -17,7 +17,7 @@
 enum
 {
 	k_maximum_actors = 0x100,
-	k_actor_behavior_depth = 4,
+	k_actor_behavior_depth = k_slot_stack_depth,
 	k_actor_child_timer_count = 14,
 	k_actor_firing_line_flag_count = 4,
 	k_actor_animation_mode_flag_count = 2,
@@ -25,9 +25,20 @@ enum
 	k_actor_crouch_request_flag = 1,
 	k_firing_position_history_count = 4,
 	k_dynamic_firing_position_flag = 0x8000,
+	k_actor_team_unspecified = 0,
 	k_character_default_team_count = 20,
 	_behavior_class_mounted_weapon = 15
 };
+
+/* Indices in s_actor_view::times shared by the behaviors that set and test the timers. */
+enum
+{
+	k_melee_timer = 3,
+	k_cover_pressure_timer = 9,
+	_vehicle_board_timer = 13
+};
+
+#define k_board_retry_seconds 1.0f
 
 enum
 {
@@ -276,7 +287,7 @@ struct s_actor_view
 	byte unknown192[0x194 - 0x192];
 	/* Other actors can invite this one to share a behavior, called a joint. */
 	s_joint_invitation joint_invitations[k_maximum_joint_invitations];
-	s_slot_entry behavior_requests[NUMBEROF(((s_slot_owner_entry *)0)->entries)];
+	s_slot_entry behavior_requests[k_slot_request_count];
 	/* Each child timer holds the tick when it was last set or NONE. Melee uses 3, leap melee 4,
 	   cover pressure 9 and sideways evasion 10. */
 	long times[k_actor_child_timer_count];
@@ -614,9 +625,7 @@ struct s_actor_view
 	bool has_attempted_path_search;
 	byte path_failure_data[0x50c - 0x507]; /* s_slot_owner_entry counts failed attempts at 0x508. */
 
-	/* The current route and the links to exclude on a new search.
-	   saved_link_data holds up to three s_path_link_target records. saved_link_count gives the
-	   number in use. */
+	/* The current route and the links to exclude on a new search. */
 	bool has_valid_path;
 	byte unknown50d[0x510 - 0x50d];
 	s_path_node_position path_destination;
@@ -641,8 +650,8 @@ struct s_actor_view
 	short path_exclusion_mask; /* Bit i excludes saved link i. The bit after the last saved link
 	                              lets the search try a route through destructible obstacles.
 	                              This field starts the s_path_location record in path.h. */
-	short saved_link_count;
-	byte saved_link_data[0x5d0 - 0x5b8];
+	short saved_link_count; /* Number of targets in use. */
+	byte saved_link_targets[0x5d0 - 0x5b8]; /* Three s_path_link_target records in s_path_location. */
 
 	/* Steering follows the route one waypoint at a time and checks for lack of progress. */
 	union
@@ -799,7 +808,7 @@ struct s_actor_view
 	short shot_delay; /* Ticks. */
 	short blocked_ticks;
 	byte special_cooldown_bytes[sizeof(short)]; /* Ticks before another special fire attempt. */
-	short remaining_charge_count; /* A gunner attack also takes three vehicle charge starts before another attempt. */
+	short remaining_vehicle_charge_attempts; /* A gunner attack also takes three vehicle charge starts before another attempt. */
 	byte special_fire_flags[0x710 - 0x70c]; /* Pending special fire and barrel choices. */
 	real firing_pattern_blend;
 	union
@@ -963,7 +972,7 @@ CHECK_OFFSET(s_actor_view, steering_mode, 0x270);
 CHECK_OFFSET(s_actor_view, weapon_holder_index, 0x274);
 CHECK_OFFSET(s_actor_view, has_cached_location, 0x278);
 CHECK_OFFSET(s_actor_view, cached_location_flag, 0x278);
-CHECK_OFFSET(s_actor_view, path_location.point.output_index, 0x288);
+CHECK_OFFSET(s_actor_view, path_location.point.binding_index, 0x288);
 CHECK_OFFSET(s_actor_view, path_location.sector_index, 0x28c);
 CHECK_OFFSET(s_actor_view, forward, 0x290);
 CHECK_OFFSET(s_actor_view, aim_direction, 0x29c);
@@ -1071,6 +1080,8 @@ CHECK_OFFSET(s_actor_view, blocking_object_index, 0x5ac);
 CHECK_OFFSET(s_actor_view, obstacle_action, 0x5b0);
 CHECK_OFFSET(s_actor_view, path_destination_sector_index, 0x520);
 CHECK_OFFSET(s_actor_view, path_exclusion_mask, 0x5b4);
+CHECK_OFFSET(s_actor_view, saved_link_count, 0x5b6);
+CHECK_OFFSET(s_actor_view, saved_link_targets, 0x5b8);
 CHECK_OFFSET(s_actor_view, is_moving, 0x5d0);
 CHECK_OFFSET(s_actor_view, moving_flag, 0x5d0);
 CHECK_OFFSET(s_actor_view, movement_aiming_valid, 0x5d1);
@@ -1137,6 +1148,7 @@ CHECK_OFFSET(s_actor_view, firing_state_ticks, 0x700);
 CHECK_OFFSET(s_actor_view, firing_delay_ticks, 0x702);
 CHECK_OFFSET(s_actor_view, shot_delay, 0x704);
 CHECK_OFFSET(s_actor_view, blocked_ticks, 0x706);
+CHECK_OFFSET(s_actor_view, remaining_vehicle_charge_attempts, 0x70a);
 CHECK_OFFSET(s_actor_view, firing_pattern_blend, 0x710);
 CHECK_OFFSET(s_actor_view, moved_during_burst_flag, 0x714);
 CHECK_OFFSET(s_actor_view, has_moved_during_burst, 0x714);

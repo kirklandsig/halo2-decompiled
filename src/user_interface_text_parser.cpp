@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* Expands special characters in screen text. The private use range, which Unicode leaves to each program,
    includes controller glyphs and codes for values such as the map name, game type, gamertag and time.
-   Emoticons become glyphs too.
+   Emoticons become glyphs (pictures in the font) too. In received messages,
+   parse_replace_private_use_characters replaces private characters with squares.
    Start at parse_text_substitutions, near the end. Most functions before it write the text for one of the codes
    in g_ui_text_substitutions_table. */
 #include "string_handles.h"
@@ -52,10 +53,13 @@
 #include "settings_menu_rows.h"
 #include "online_player_status_texts.h"
 #include "game_loop.h"
+#include "game_time_conversion.h"
 
 enum
 {
-	k_parse_buffer_length = 0x100
+	k_parse_buffer_length = 0x100,
+	k_parse_clock_capacity = 0x14,
+	k_parse_game_title_capacity = 0x40
 };
 
 struct s_campaign_path_entry;
@@ -64,9 +68,6 @@ struct s_campaign_path_entry;
 
 struct s_player_clan_roster_entry;
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-
-/* The state of the gamepads. It begins with the s_gamepad_preferences of the four controllers. */
-extern byte g_input_gamepad_globals[];
 
 /* What the texts showed last. Some special characters show it again when the session has no value to give. */
 wchar_t g_parse_last_map_name[k_parse_buffer_length];
@@ -120,7 +121,7 @@ static inline s_game_variant *get_game_variant()
 	return variant;
 }
 
-/* Copies a text into a buffer of 256 characters. */
+/* Copies text into a 256-word buffer. The name buffer and the parser use the same 16-bit characters. */
 static inline void parse_copy(word *buffer, const wchar_t *string)
 {
 	name_buffer_set((s_name_buffer *)buffer, string);
@@ -416,9 +417,9 @@ void __stdcall parse_countdown(long text_token, word *buffer)
 	if (session_lobby_is_starting())
 	{
 		long seconds = session_lobby_countdown_seconds();
-		long minutes = seconds / 60;
+		long minutes = seconds / k_seconds_per_minute;
 
-		unicode_string_format(buffer, (const word *)L"%d:%02d", minutes, seconds - minutes * 60);
+		unicode_string_format(buffer, (const word *)L"%d:%02d", minutes, seconds - minutes * k_seconds_per_minute);
 	}
 	else
 	{
@@ -456,6 +457,8 @@ void __stdcall parse_new_content(long text_token, word *buffer)
 	}
 }
 
+#define k_map_progress_to_percent 100.0f
+
 /* Shows how much of the chosen campaign map and the maps it depends on has been copied, as a weighted percentage. */
 // @retail 0x22d7ce
 void __stdcall parse_map_load_percent(long text_token, word *buffer)
@@ -468,7 +471,7 @@ void __stdcall parse_map_load_percent(long text_token, word *buffer)
 		progress = map_load_get_progress((byte *)entry->map_path,
 			_map_load_progress_fraction, _map_type_campaign);
 	}
-	unicode_string_format(buffer, (const word *)L"%d", (long)(progress * 100.0f));
+	unicode_string_format(buffer, (const word *)L"%d", (long)(progress * k_map_progress_to_percent));
 }
 
 /* Shows the player delaying the countdown while the delay is active and the party has that player's details. */
@@ -623,11 +626,11 @@ unchanged:
 // @retail 0x22d99e
 void __stdcall parse_live_ui_driver_gamertag(long text_token, word *buffer)
 {
+	/* The console uses the fixed address of szGamertag. The PC finds it in the window manager's
+	   copy of XONLINE_USER, after the three double words of the user's account ID (XUID). */
 #if GAME_BUILD
-	/* The original's code has the address of the gamertag as a number, which is right only in the original's
-	   memory. The PC version finds it in the window manager's copy of the XONLINE_USER record. The copy is an
-	   array of double words, and szGamertag follows the three that hold the user's XUID. */
-	ascii_string_to_unicode((const char *)&g_window_manager.online_menu_user.data[3], buffer, k_parse_buffer_length);
+	ascii_string_to_unicode(((XONLINE_USER const *)g_window_manager.online_menu_user.data)->szGamertag,
+		buffer, k_parse_buffer_length);
 #else
 	ascii_string_to_unicode((const char *)0x54e438, buffer, k_parse_buffer_length);
 #endif
@@ -654,7 +657,7 @@ void __stdcall parse_hud_quantity(long text_token, word *buffer)
 
 	if (text_token == _text_token_hud_quantity)
 	{
-		quantity = ((s_new_hud_globals *)g_new_hud_state)->text_count;
+		quantity = g_new_hud_state->text_count;
 	}
 	unicode_string_format(buffer, (const word *)L"%d", quantity);
 }
@@ -667,7 +670,7 @@ void __stdcall parse_hud_betraying_player(long text_token, word *buffer)
 
 	if (text_token == _text_token_hud_betraying_player)
 	{
-		player_index = ((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index;
+		player_index = g_new_hud_state->betrayer_player_index;
 	}
 	unicode_string_format(buffer, (const word *)L"??");
 	if (player_index != NONE)
@@ -692,7 +695,7 @@ void __stdcall parse_hud_scoreboard(long text_token, word *buffer)
 // @retail 0x22da75
 void __stdcall parse_ge_round_time_left(long text_token, word *buffer)
 {
-	word time[0x14];
+	word time[k_parse_clock_capacity];
 
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{
@@ -709,7 +712,7 @@ void __stdcall parse_target_player_gamertag(long text_token, word *buffer)
 	const char *gamertag;
 
 	window_manager_get_target_player(&selection);
-	gamertag = window_manager_get_target_gamertag((s_target_player_selection *)&selection);
+	gamertag = window_manager_get_target_gamertag(&selection);
 	if (gamertag)
 	{
 		ascii_string_to_unicode(gamertag, buffer, k_parse_buffer_length);
@@ -927,11 +930,11 @@ void __stdcall parse_animating_thumbstick(long text_token, word *buffer)
 
 /* Returns the physical button of an action. The action NONE fires the second weapon: its button is the left
    trigger if the right one fires the first weapon, and otherwise the right trigger. */
-PRIVATE __forceinline long parse_button_resolve_binding(s_gamepad_preferences const *layout, char index)
+PRIVATE __forceinline long parse_button_resolve_binding(s_gamepad_preferences const *layout, char action)
 {
-	if (index != NONE)
+	if (action != NONE)
 	{
-		return (byte)layout->button_map[index];
+		return (byte)layout->button_map[action];
 	}
 	else if (layout->button_map[_gamepad_action_fire] == _gamepad_button_right_trigger)
 	{
@@ -939,6 +942,9 @@ PRIVATE __forceinline long parse_button_resolve_binding(s_gamepad_preferences co
 	}
 	return _gamepad_button_right_trigger;
 }
+
+/* The gamepad globals store s_player_gamepad_storage as bytes. The first four entries are
+   controller preferences, including both button and stick layouts. */
 
 /* Shows the glyph of the button that does an action, in the settings of the player whose view is being drawn. A
    press of a stick shows as the stick in motion. The pointer to a pointer matches the original's code. */
@@ -1024,7 +1030,7 @@ void __stdcall parse_button(long text_token, word *buffer)
 			thumbstick[0] = 0;
 			character[1] = 0;
 			// The player's layout determines which button the prompt shows.
-			layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
+			layout = ((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[controller_index];
 			character[0] = '?';
 			button = parse_button_resolve_binding(&layout, action);
 			switch (button)
@@ -1110,7 +1116,8 @@ void __stdcall parse_stick(long text_token, word *buffer)
 
 		if (controller_index != NONE)
 		{
-			s_gamepad_preferences layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
+			s_gamepad_preferences layout =
+				((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[controller_index];
 
 			// The move and look prompts always show opposite sticks.
 			if (text_token == _text_token_move_stick)
@@ -1154,6 +1161,8 @@ void __stdcall parse_stick(long text_token, word *buffer)
 	parse_copy(buffer, character);
 }
 
+/* The window manager passes the clan and membership records below as arrays of words. */
+
 /* Shows the clan name of the target player, either a player or a friend. The text stays empty if the target or
    the clan has no ID. */
 // @retail 0x22dfa9
@@ -1161,7 +1170,7 @@ void __stdcall parse_target_player_clan_name(long text_token, word *buffer)
 {
 	s_target_player_selection target;
 
-	window_manager_get_target_player((s_target_player_selection *)&target);
+	window_manager_get_target_player(&target);
 	switch (target.type)
 	{
 	case _target_player_user:
@@ -1204,7 +1213,7 @@ void __stdcall parse_target_player_game_title_name(long text_token, word *buffer
 	dword status_flags;
 	{
 		s_target_player_selection target;
-		window_manager_get_target_player((s_target_player_selection *)&target);
+		window_manager_get_target_player(&target);
 		switch (target.type)
 		{
 		case _target_player_user:
@@ -1228,7 +1237,7 @@ selected:
 	}
 	if (title_id)
 	{
-		word title[0x40];
+		word title[k_parse_game_title_capacity];
 		title_name_get((wchar_t *)title, NUMBEROF(title), title_id);
 		parse_copy(buffer, title);
 	}

@@ -3,6 +3,7 @@
 // Closest-point queries can reverse the pair, while linear casts sweep the moving body's bounding box
 // through the tree's grid.
 #include "havok_query_transform.h"
+#include "havok_shuffle_orders.h"
 #include "havok_timer_marks.h"
 #include "havok_grid_sweep.h"
 #include "havok_flip_collectors.h"
@@ -50,11 +51,11 @@ class c_havok_mopp_cast_shape
 public:
 	// The first five entries stand in for the operations of c_havok_object_base.
 	// In order, they are the destructor, copy_name, set_name, get_type_descriptor and add_referenced_object.
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual long shape_kind() { return 0; }
 	// Writes the shape's bounding box after the transform. The tolerance expands the box.
 	virtual void bounds(c_query_transform const *transform, float tolerance, s_havok_mopp_cast_box *out) const {}
@@ -77,10 +78,11 @@ struct s_havok_mopp_cast_input
 	__m128 path; // Full displacement of the moving body.
 };
 
+// Repeats one scalar in all four lanes.
 inline __m128 havok_vector_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
 // Sweeps the moving body's bounding box through the MOPP grid to find hits along the cast.
@@ -106,6 +108,7 @@ void __cdecl havok_mopp_query_linear_cast(void const *swept_body, void const *mo
 		_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, half), bounds.minimum),
 		_mm_mul_ps(half, bounds.maximum));
 	walk.end = _mm_add_ps(walk.start, path.value);
+	// Setup reads the shape pointer at the start of each body. The walk later needs the full bodies.
 	walk.swept_body = (c_havok_swept_shape_type **)first;
 	walk.tree_body = (s_havok_sweep_grid_holder **)tree_body;
 	walk.half_extents = _mm_add_ps(

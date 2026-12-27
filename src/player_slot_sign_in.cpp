@@ -79,6 +79,7 @@ void s_player_slot_profile::set_profile_index(long profile_index)
 	}
 }
 
+// Tests whether the online account has a nonzero user ID.
 inline bool xuid_valid(XUID const *xuid)
 {
 	return xuid && xuid->qwUserID != 0;
@@ -192,7 +193,7 @@ void s_player_slot_profile::sign_in_failed()
 // @retail 0x24b779
 void s_player_slot_profile::sign_out()
 {
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[player].live))
+	if (TEST_FIELD_BIT(g_player_slots[player].live))
 	{
 		if (window_manager_channel_in_use(_window_channel_dialog))
 		{
@@ -347,6 +348,7 @@ dword g_player_slot_logon_finish_time;
 void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 {
 	c_online_task_screen *screen = (c_online_task_screen *)screen_base;
+	// The waiting screen stores the profile pointer in its callback argument.
 	s_player_slot_profile *profile = *(s_player_slot_profile **)screen->callback_argument;
 	long task = screen->task_index;
 	profile->show_task_text(screen);

@@ -24,7 +24,6 @@
 
 enum
 {
-	k_maximum_model_nodes = 255,
 	k_permutation_choice_limit = 32,
 	k_region_damage_default = 0,
 	k_region_no_state_flags = 0,

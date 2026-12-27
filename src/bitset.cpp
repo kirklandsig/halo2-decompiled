@@ -6,7 +6,6 @@
 #include "bitset.h"
 #include "bit_vector.h"
 
-#define k_bits_per_dword 32
 #define k_dword_all_bits 0xffffffff
 
 /* Returns the index of the highest set bit of a value, which is its logarithm rounded down. Gives 0 for 0. */
@@ -60,7 +59,7 @@ static dword bit_mask_for_count(long bit_count)
 	dword mask = k_dword_all_bits;
 	if (remainder > 0)
 	{
-		mask >>= k_bits_per_dword - remainder;
+		mask >>= k_bit_vector_dword_bits - remainder;
 	}
 	return mask;
 }
@@ -111,7 +110,7 @@ long bit_vector_highest_set_bit(const dword *bits, long bit_count)
 	long result = highest_set_bit(bits[dword_count - 1] & bit_mask_for_count(bit_count));
 	if (result >= 0)
 	{
-		result += dword_count * k_bits_per_dword - k_bits_per_dword;
+		result += dword_count * k_bit_vector_dword_bits - k_bit_vector_dword_bits;
 	}
 	if (result == NONE)
 	{
@@ -125,7 +124,7 @@ long bit_vector_highest_set_bit(const dword *bits, long bit_count)
 			result = highest_set_bit(bits[i]);
 			if (result >= 0)
 			{
-				result += i * k_bits_per_dword;
+				result += i * k_bit_vector_dword_bits;
 			}
 			i--;
 		}

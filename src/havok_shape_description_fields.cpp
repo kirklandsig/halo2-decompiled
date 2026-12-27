@@ -15,7 +15,8 @@ void c_havok_shape_export_view::havok_shape_export_common_fields(s_havok_shape_e
 	out->radius_or_child = radius_or_child;
 }
 
-// A new wrapper description starts with a zero user value and no child shape.
+// Initializes a wrapper description with a zero user value and no child shape.
+// The base s_havok_shape_description constructor sets the user value to zero.
 // @retail 0x2fc500
 s_havok_empty_shape_pair::s_havok_empty_shape_pair()
 {

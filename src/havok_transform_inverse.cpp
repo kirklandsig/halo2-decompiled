@@ -13,7 +13,8 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 // @retail 0x2da3f0
 void hkTransform::transform_set_to_inverse(hkTransform const &source)
 {
-	((c_havok_transposed_matrix *)this)->set_transpose(*(c_havok_transposed_matrix const *)&source);
+	// The transpose works on the three rotation columns as arrays of four floats.
+	((c_havok_transposed_matrix *)&m_rotation)->set_transpose(*(c_havok_transposed_matrix const *)&source.m_rotation);
 	__m128 p = _mm_xor_ps(source.m_translation.m_quad, *(const __m128 *)g_havok_vector_sign_mask);
 	m_translation.m_quad = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(m_rotation.m_col0.m_quad, _mm_shuffle_ps(p, p, k_havok_splat_x)),

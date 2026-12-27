@@ -1,6 +1,7 @@
 /* Sets up shader passes and device state, loads the drawing data for a level and finds
    the baked lighting at a point. Visibility tests measure how much of the water and
-   lens flares to show. Screen filters add blur, glow and fades. */
+   lens flares to show. Screen filters add blur, glow and fades. The sections below run
+   from material setup through level lighting, visibility, lines and weather to filters. */
 
 #ifndef RENDER_FILTERS_AND_VISIBILITY_H
 #define RENDER_FILTERS_AND_VISIBILITY_H
@@ -81,7 +82,8 @@ void __fastcall render_mode_end(void);
 
 /* Level geometry and lighting */
 
-/* Loads lightmap palettes and transparent planes and resets the weather for a new structure bsp. */
+/* Loads lightmap palettes and transparent planes and resets the weather for a new structure bsp
+   (a loaded section of the level). */
 void render_bsp_begin(void);
 
 /* Empties the table of transparent planes when a structure bsp is let go. */
@@ -152,7 +154,7 @@ void __fastcall immediate_draw_finish(void);
 
 /* Selects the weather pixel shader and always returns true.
    It draws plain lines when lines is set and textured points otherwise. */
-bool __fastcall weather_particles_set_shader(bool alternate);
+bool __fastcall weather_particles_set_shader(bool lines);
 
 /* Timed effects and screen filters */
 

@@ -1,5 +1,6 @@
 /* A weapon turns the holder's input into shots, reloads and animations. It spends ammunition and builds
-   heat during its tick, then fires pending shots after objects move. s_weapon_firing_view is the weapon object.
+   heat during its tick, then fires pending shots after objects move. s_weapon_firing_view covers
+   the shared part of the weapon object. The full s_weapon in weapons.cpp adds the animation state.
    The enumerations before it name its states and those of its magazines, triggers and barrels. */
 
 #ifndef WEAPONS_H
@@ -474,9 +475,10 @@ bool __stdcall weapon_get_function_value(long weapon_index, long function_name, 
    or a pickup conversion matches a magazine with room. Writes the total transferred to rounds.
    For matching weapons, only magazines with room are checked. The last one can give false even
    if an earlier magazine gained rounds. A conversion can give true even for zero rounds.
+   The pickup sound plays only for a local pickup (user_index other than NONE).
    Distributed clients leave pickup decisions to the host, set rounds to zero and return false. */
 bool __stdcall weapon_take_ammunition_from_object(
-	long weapon_index, long other_index, long unit_index, long local_player_index, short *rounds);
+	long weapon_index, long other_index, long unit_index, long user_index, short *rounds);
 
 /* Pays for one or more shots of a barrel in rounds, heat and charge and queues them for
    weapon_fire_pending_barrels. A battery failure can prevent a shot after rounds have been spent. */

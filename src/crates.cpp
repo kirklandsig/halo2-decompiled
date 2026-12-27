@@ -70,7 +70,7 @@ struct s_crate_model_info_view
 CHECK_OFFSET(s_crate_model_info_view, physics_model_data, 0x48);
 CHECK_SIZE(s_crate_model_info_view, 0x54);
 
-#define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
+#define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 // Sets up the crate and returns true if it binds the model transforms and finds at least one physics body.
 // Damage traces skip the crate if its tag requests it or every rigid body has level 1 or 2.

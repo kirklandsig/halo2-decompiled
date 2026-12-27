@@ -58,10 +58,10 @@ enum e_damage_reporting_kind
 {
 	_damage_fatal_fall = 1,  /* a fall to the death or a kill volume */
 	_damage_collision = 2,
-	_damage_melee_3 = 3,
+	_damage_melee_ordinary = 3,
 	_damage_sniper_medal_first = 0xd,
 	_damage_sniper_medal_second = 0xe,
-	_damage_melee_14 = 0x14,
+	_damage_melee_battery_drain = 0x14,  /* A kill can drain the attacking weapon's battery. */
 	_damage_sticky = 0x16,
 	_damage_melee_17 = 0x17,
 	_damage_melee_18 = 0x18,
@@ -146,7 +146,7 @@ struct s_damage_owner;
 struct s_damage_report;
 union vector3f;
 
-/* A model damage entry identifies a physics constraint by type and index within that type. */
+/* A model damage entry identifies a physics constraint (a joint) by type and index within that type. */
 struct s_damage_constraint
 {
 	byte unknown00[4];
@@ -296,7 +296,7 @@ real __fastcall damage_get_armor_multiplier(long group_a, long group_b, long arm
    its maximum. A positive maximum starts full, otherwise empty. */
 void __fastcall object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality);
 
-/* Initializes an unowned hit in the loaded BSP with no material.
+/* Initializes an unowned hit in the loaded section of the level (BSP) with no material.
    Sets scale, feedback_scale and damage_multiplier to one. distance_scale starts at zero. */
 void __fastcall damage_event_initialize(s_damage_event *event, long definition_index);
 

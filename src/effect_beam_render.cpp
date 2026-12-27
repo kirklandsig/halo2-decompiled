@@ -1,10 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 /* Queues and draws effect beams as flat quads that extend from an effect location along a direction.
    Start at effect_beam_queue_draw. The material's stages select the transparent queue, the render queue
-   or both. Both queues use effect_beam_draw_pass to draw the beam. */
+   or both. Both queues use effect_beam_draw_pass to draw the beam.
+   Each pass group lists drawing stages. Within a stage, entry selects one pass. */
 
 #include "tag_groups.h"
 #include "angles.h"
+#include "layout_checks.h"
 #include "shader_pass_records.h"
 #include "base_definitions.h"
 #include "particle_tag_views.h"
@@ -40,7 +42,7 @@ s_effect_beam_render_entry g_effect_beam_queue[k_effect_beam_queue_limit];
 long g_effect_beam_queue_count;
 
 void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *position, vector3f const *forward,
-	real progress, long pass, long stage, long entry, long beam_index);
+	real progress, long pass_group_index, long stage, long entry, long beam_index);
 
 /* The data of a tag, by its offset to match the original's code */
 #define BEAM_TAG_BYTES(tag) \
@@ -60,18 +62,18 @@ static __forceinline long const *effect_beam_get_material_reference(long tag)
 
 // Draws a beam for a draw record that effect_beam_fill_material_record has made.
 // @retail 0x156fe0
-void __stdcall effect_beam_on_material_draw(long tag, long context, long pass, long stage,
+void __stdcall effect_beam_on_material_draw(long tag, long context, long pass_group_index, long stage,
 	long entry, long beam_index, void *record)
 {
 	s_effect_beam_render_entry *beam = &g_effect_beam_queue[beam_index];
 	effect_beam_draw_pass(beam->definition, &beam->position, &beam->forward, beam->progress,
-		pass, stage, entry, beam_index);
+		pass_group_index, stage, entry, beam_index);
 }
 
 // Fills the draw record and returns 1 if the pass has at least one 16-byte vertex instruction
 // in its second quad variant. Returns 0 to skip the pass otherwise.
 // @retail 0x156ed0
-long __stdcall effect_beam_fill_material_record(long tag, long context, long pass, long stage,
+long __stdcall effect_beam_fill_material_record(long tag, long context, long pass_group_index, long stage,
 	long entry, long beam_index, s_sort_record *record)
 {
 	long template_index = *effect_beam_get_material_reference(tag);
@@ -80,7 +82,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long context, long pas
 	s_shader_stage_group *groups = tables->groups;
 	word *stage_ranges = tables->stage_ranges;
 	s_shader_pass_entry *passes = tables->passes;
-	long stage_index = SHADER_RANGE_FIRST(groups[pass].stage_range) + stage;
+	long stage_index = SHADER_RANGE_FIRST(groups[pass_group_index].stage_range) + stage;
 	long entry_index = SHADER_RANGE_FIRST(stage_ranges[stage_index]) + entry;
 	long pass_tag = TABLE_ENTRY(s_shader_pass_entry const, passes, entry_index)->pass_tag;
 	s_shader_pass_tag *pass_definition = (s_shader_pass_tag *)BEAM_TAG_BYTES(pass_tag);
@@ -99,7 +101,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long context, long pas
 		if (vertex_shader->entry_count > _vertex_shader_variant_second_quad)
 		{
 			s_shader_entry *entries = vertex_shader->entries;
-			if ((dword)(entries[_vertex_shader_variant_second_quad].byte_count >> 4) > 0)
+			if ((dword)(entries[_vertex_shader_variant_second_quad].byte_count >> k_vertex_instruction_size_shift) > 0)
 				return 1;
 		}
 	}
@@ -137,11 +139,13 @@ PRIVATE real effect_beam_map_curve_range(s_tag_data const *curve, real value)
 	return value;
 }
 
+// Returns the value of a beam curve at the given event progress.
 PRIVATE real effect_beam_evaluate_curve(s_tag_data const *curve, real input)
 {
 	return effect_beam_map_curve_range(curve, tag_function_evaluate_fraction(curve, input, 0.0f));
 }
 
+// Limits a color or opacity channel to the range from zero to one.
 PRIVATE void effect_beam_clamp_color_component(real *value)
 {
 	if (*value < 0.0f)
@@ -154,7 +158,7 @@ PRIVATE void effect_beam_clamp_color_component(real *value)
 // position, is as long as the beam and has half of the width on each side.
 // @retail 0x157020
 void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *position, vector3f const *forward,
-	real progress, long pass, long stage, long entry, long beam_index)
+	real progress, long pass_group_index, long stage, long entry, long beam_index)
 {
 	long template_index = *effect_beam_get_material_reference(definition->material_tag);
 	s_material_shader_template *material_template = (s_material_shader_template *)BEAM_TAG_BYTES(template_index);
@@ -162,7 +166,7 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	s_shader_stage_group *groups = tables->groups;
 	word *stage_ranges = tables->stage_ranges;
 	s_shader_pass_entry *passes = tables->passes;
-	long stage_index = SHADER_RANGE_FIRST(groups[pass].stage_range) + stage;
+	long stage_index = SHADER_RANGE_FIRST(groups[pass_group_index].stage_range) + stage;
 	long entry_index = SHADER_RANGE_FIRST(stage_ranges[stage_index]) + entry;
 	long pass_tag = TABLE_ENTRY(s_shader_pass_entry const, passes, entry_index)->pass_tag;
 	s_shader_pass_tag *pass_definition = (s_shader_pass_tag *)BEAM_TAG_BYTES(pass_tag);
@@ -187,25 +191,30 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	effect_beam_clamp_color_component(&color.green);
 	effect_beam_clamp_color_component(&color.blue);
 	// The corner and the size of the texture coordinates, then those of the quad
-	real rectangles[8] = {0.0f, 0.0f, 1.0f, 1.0f, 0.0f, width * -0.5f, length, width};
+	real rectangles[2 * k_sprite_rectangle_component_count] =
+		{0.0f, 0.0f, 1.0f, 1.0f, 0.0f, width * -0.5f, length, width};
 	g_render_state_cache[_render_state_stipple_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
-	// The identity: position and direction are in the world
+	// Three rows of the identity matrix suffice because position and direction are in world space.
 	real matrix[12] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
 	D3DDevice_SetVertexShaderConstant(_vertex_constant_shape_transform, matrix, 3);
 
 	// The shader asks effect_beam_on_shader_input for this beam's event progress as its system age.
 	g_beam_shader_inputs.beam_index = beam_index;
 	shader_inputs_set_context(&g_beam_shader_inputs.beam_index);
-	shader_pass_set(definition->material_tag, pass, stage, entry, 0, k_shader_scale_for_full_detail);
+	shader_pass_set(definition->material_tag, pass_group_index, stage, entry, 0, k_shader_scale_for_full_detail);
 	texture_stages_apply();
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, variant->program, _vertex_shader_variant_second_quad);
 	select_immediate_descriptor(_vertex_layout_effect_sprite);
 	effect_sprite_upload_shader_constants();
 	effect_sprite_set_attribute_slots();
 	effect_sprite_draw_quad(position, forward, 1.0f, 0.0f, pack_color4f(&color), 0.0f,
-		rectangles, rectangles, rectangles + 4);
+		rectangles, rectangles, rectangles + k_sprite_rectangle_component_count);
 }
+
+#define k_beam_keep_all_material_stages 0xffffffff
+enum { k_beam_add_no_stages = 0 };
+#define k_beam_minimum_rotation 0.0001f
 
 // Queues a beam for the view, if there is room. It starts at the place of the transform and goes along its forward axis,
 // turned by the yaw and the pitch of the definition. The transparent stage of its material has a queue of its own.
@@ -225,12 +234,13 @@ void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4
 	entry->position = matrix->position;
 	entry->forward = matrix->forward;
 	entry->progress = progress;
-	if (!(fabs(pitch) < 0.0001f && fabs(yaw) < 0.0001f))
+	if (!(fabs(pitch) < k_beam_minimum_rotation && fabs(yaw) < k_beam_minimum_rotation))
 	{
 		matrix3x3 rotation;
 		matrix3x3_from_euler_angles(yaw, pitch, 0.0f, &rotation);
 		matrix3x3_apply_to_vector(&rotation, &entry->forward, &entry->forward);
 	}
+	// The transparent queue sorts beams by depth along the camera axis.
 	if (stage_mask & RENDER_MODE_FLAG(_render_mode_transparent))
 	{
 		s_transparent_material_item *record = (s_transparent_material_item *)transparent_queue_new_item();
@@ -247,9 +257,10 @@ void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4
 			record->position = entry->position;
 		}
 	}
+	// The material queue passes the beam index back as its context.
 	if (stage_mask & ~RENDER_MODE_FLAG(_render_mode_transparent))
 		render_queue_add_material(_render_queue_view, definition->material_tag, k_shader_scale_for_full_detail,
-			_material_detail_always_best, NONE, 0xffffffff, 0,
+			_material_detail_always_best, NONE, k_beam_keep_all_material_stages, k_beam_add_no_stages,
 			(t_record_fill)effect_beam_fill_material_record, (dword)effect_beam_on_material_draw, (void *)g_effect_beam_queue_count);
 	++g_effect_beam_queue_count;
 }

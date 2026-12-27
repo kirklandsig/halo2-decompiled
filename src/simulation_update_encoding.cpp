@@ -251,11 +251,11 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 		case _interaction_friendly_occupied_seat:
 		case _interaction_available_seat:
 		case _interaction_boarding_seat:
-			result->target.reference.slot = (short)bitstream_read_number(stream, k_interaction_seat_bits);
+			result->target.reference.vehicle_seat_index = (short)bitstream_read_number(stream, k_interaction_seat_bits);
 			break;
 		case _interaction_weapon:
 		case _interaction_objective_weapon:
-			result->target.reference.value = (byte)bitstream_read_number(stream, k_interaction_pickup_bits);
+			result->target.reference.weapon_flags = (byte)bitstream_read_number(stream, k_interaction_pickup_bits);
 			break;
 		}
 	}
@@ -358,11 +358,11 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
 		case _interaction_friendly_occupied_seat:
 		case _interaction_available_seat:
 		case _interaction_boarding_seat:
-			stream_write_range_checked(stream, input->target.reference.slot, k_interaction_seat_bits);
+			stream_write_range_checked(stream, input->target.reference.vehicle_seat_index, k_interaction_seat_bits);
 			break;
 		case _interaction_weapon:
 		case _interaction_objective_weapon:
-			stream_write_range_checked(stream, input->target.reference.value, k_interaction_pickup_bits);
+			stream_write_range_checked(stream, input->target.reference.weapon_flags, k_interaction_pickup_bits);
 			break;
 		}
 	}

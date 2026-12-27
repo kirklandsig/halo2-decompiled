@@ -9,7 +9,7 @@
 enum { k_object_widget_type_count = 3 };
 
 /* A widget type pairs its tag group with the routines that update and draw its instances.
-   The word after the group tag is zero for all three types. Its purpose is unknown. */
+   The 32-bit field after the group tag is zero for all three types. Its purpose is unknown. */
 struct s_widget_type
 {
 	long group_tag;

@@ -160,11 +160,11 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 				area_index * (long)sizeof(s_firing_area) + (long)offsetof(s_firing_area, center));
 			point3f point;
 			vector3f direction;
-			if (target->output_index == NONE)
+			if (target->binding_index == NONE)
 				vector3d_from_points3d(&actor->position, &target->point, &direction);
 			else
 			{
-				if (!path_node_point_to_world(target->output_index, &target->point, &point))
+				if (!path_node_point_to_world(target->binding_index, &target->point, &point))
 					point = target->point;
 				vector3d_from_points3d(&actor->position, &point, &direction);
 			}

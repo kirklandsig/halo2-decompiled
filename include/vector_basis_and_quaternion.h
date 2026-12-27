@@ -1,4 +1,5 @@
-/* Sets of three axes, the limiting and splitting of vectors, and the basic operations on quaternions. */
+/* Sets of three axes, the limiting and splitting of vectors, and rotations represented by quaternions
+   (a three-component vector and a scalar). */
 
 #ifndef VECTOR_BASIS_AND_QUATERNION_H
 #define VECTOR_BASIS_AND_QUATERNION_H

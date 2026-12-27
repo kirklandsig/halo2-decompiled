@@ -1,3 +1,6 @@
+/* Named object placements in the loaded scenario. s_scenario_name_table views the object name table of
+   s_loaded_scenario. */
+
 #ifndef SCENARIO_NAMED_OBJECTS_H
 #define SCENARIO_NAMED_OBJECTS_H
 

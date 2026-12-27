@@ -82,7 +82,7 @@ public:
 		void *collector, void *start_collector);
 	virtual void process_collision(
 		s_havok_child_query_body const *bounded_body, void const *other_body, void const *input,
-		void *collector);
+		void *collision_output);
 	/* Releases the bounding agent and any inner agent before deleting itself. */
 	virtual void cleanup();
 	/* Reports whether the agent swaps the two bodies. */
@@ -119,7 +119,7 @@ public:
 		void *collector, void *start_collector);
 	virtual void process_collision(
 		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input,
-		void *collector);
+		void *collision_output);
 	virtual void is_swapped(bool *result);
 	virtual void update_filter(
 		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input);

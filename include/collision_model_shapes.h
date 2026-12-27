@@ -9,7 +9,7 @@
 #define k_collision_model_bsp_entry_size 0x44
 #define k_collision_model_bsp_data_offset 4
 
-/* The node moves this BSP with the object. The BSP and physics tree arrays run in parallel. */
+/* The node moves this collision tree (BSP) with the object. The BSP and physics tree arrays run in parallel. */
 struct s_collision_model_bsp_entry
 {
 	signed char node_index;
@@ -19,6 +19,7 @@ struct s_collision_model_bsp_entry
 CHECK_SIZE(s_collision_model_bsp_entry, k_collision_model_bsp_entry_size);
 CHECK_OFFSET(s_collision_model_bsp_entry, data, k_collision_model_bsp_data_offset);
 
+/* Each region has one or more versions, called permutations. Each has its own collision trees. */
 struct s_permutation_physics_shapes
 {
 	long unknown00;
@@ -31,7 +32,7 @@ CHECK_SIZE(s_permutation_physics_shapes, 0x14);
 
 struct s_collision_model_region
 {
-	long unknown00;
+	long name;
 	long permutation_count;
 	s_permutation_physics_shapes *permutations;
 };

@@ -25,17 +25,13 @@ struct s_havok_rotation_matrix
 };
 CHECK_SIZE(s_havok_rotation_matrix, 0x30);
 
-/* The builder uses c_query_transform at motion offset 0x80. s_havok_joint_body_view
-   in havok_joint_solver.h reads the same transform as vector columns. */
-struct s_havok_constraint_body_view
+/* The builders read a rigid body's world pose as three axes and an origin.
+   The hinge and ragdoll solvers use s_havok_joint_body_view for the same columns. */
+struct s_havok_constraint_body_view : hkRigidBody
 {
-	unsigned char unknown00[8];
-	void *world;
-	unsigned char unknown0c[0x3c - 0xc];
-	unsigned char *motion;
 	__forceinline c_query_transform const *transform() const
 	{
-		return (c_query_transform const *)(motion + (long)offsetof(c_havok_body_motion_state, m_transform));
+		return (c_query_transform const *)&m_motion->m_transform;
 	}
 };
 
@@ -52,6 +48,7 @@ void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair c
 void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long payload_bytes,
 	void const *input, s_havok_contact_operation_cursors *output);
 
+/* Returns the world pose of either body of a joint. */
 static __forceinline c_query_transform const *havok_constraint_get_body_transform(void const *body)
 {
 	return ((s_havok_constraint_body_view const *)body)->transform();

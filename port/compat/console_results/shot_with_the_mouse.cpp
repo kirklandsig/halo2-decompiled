@@ -46,16 +46,16 @@ void __stdcall biped_get_autoaim_capsule(point3f *bottom, vector3f *axis, long, 
 }
 bool __stdcall collision_trace_line(long, point3f const *, vector3f const *, long, long, s_collision_test_result *hit)
 {
-	((s_view_ray_collision *)hit)->point = { 128, 0, 0 };
+	hit->point = { 128, 0, 0 };
 	return false;
 }
 
 static void port_test(void)
 {
-	static s_aim_player player;
+	static s_player_datum player;
 	static s_record_pool players, objects;
-	static s_aim_object_header headers[3];
-	static s_aim_object units[3];
+	static s_object_header_datum headers[3];
+	static s_unit_record units[3];
 	static s_tag_instance tag;
 	static byte definition[0x500];
 	static s_current_game game;
@@ -71,14 +71,14 @@ static void port_test(void)
 	for (int i = 0; i < 3; i++)
 	{
 		headers[i].object = &units[i];
-		((s_unit_view *)&units[i])->parent_index = NONE;
+		units[i].parent_index = NONE;
 	}
 
 	/* Object 0 is the shooter, object 1 its weapon and object 2 the target. */
 	g_tag_instances = &tag;
 	tag.bytes = definition;
-	s_aim_assist_unit_weapons *unit = (s_aim_assist_unit_weapons *)units;
-	unit->weapons[0] = 1;
+	s_unit_record *unit = units;
+	unit->weapon_object_indices[0] = 1;
 	unit->secondary_weapon_index = NONE;
 	s_unit_aim_target aim = {};
 	aim.target_object_index = 2;

@@ -27,8 +27,8 @@ long player_color_get_string_id(s_player_color color)
 	return result;
 }
 
-// Returns the string id for an entry in the emblem list. The list starts with the names of the player colors.
-// These lookups take the address of the byte index to keep it on the stack.
+// Returns the string id for an entry in the emblem list. The first 18 entries share the numbered string ids
+// of the color list. These lookups take the address of the byte index to keep it on the stack.
 // @retail 0x14990f
 long player_emblem_list_get_string_id(byte index)
 {

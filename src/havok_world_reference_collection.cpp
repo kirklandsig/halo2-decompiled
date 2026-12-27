@@ -1,8 +1,9 @@
 // @flags /O2 /GL- /GX
 // The world type descriptor calls havok_world_collect_references, the last function here, to collect the
-// objects a world references. The three functions before it gather the bodies, constraints and actions
-// of the world's islands, the groups of bodies that it simulates together.
-// The list holds pointers only. Collecting them leaves their reference counts unchanged.
+// objects a world references. The range insertion routine copies pointers. The next three functions
+// gather the bodies, constraints and actions of the world's islands, the groups of bodies
+// that it simulates together.
+// Query volumes and the collision filter complete the list. Collecting them leaves their reference counts unchanged.
 #include "havok_contact_constraints.h"
 #include "havok_growable_array.h"
 #include "havok_world_reference_collection.h"
@@ -74,14 +75,14 @@ struct s_havok_enumerated_body
 class c_havok_enumerated_constraint
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void runtime_slot() {}
+	virtual void result_count_slot() {}
+	virtual void valid_slot() {}
 	virtual int kind() { return 0; }
 };
 

@@ -3,7 +3,7 @@
    The dialogue functions request lines, choose injury and death cries and handle interruptions.
    The base animation moves the whole unit and overlays play on top of it. A graph in the game's data
    looks both up by mode (a stance or a seat), weapon class, weapon type and set (what the unit does,
-   such as idle). */
+   such as idle). unit_animation_advance_channels drives playback each tick. */
 
 #ifndef UNIT_ANIMATION_CONTROL_H
 #define UNIT_ANIMATION_CONTROL_H
@@ -65,7 +65,7 @@ enum
 	_look_limits_bit = 6
 };
 
-/* The mode of unit_animation_play_name that plays the offhand weapon on the second action channel. */
+/* The overlay weapon choice of unit_animation_play_name that plays the offhand weapon on the second action channel. */
 enum
 {
 	_action_channel_secondary = 3
@@ -160,10 +160,10 @@ bool __stdcall unit_animation_base_change(
 bool __fastcall unit_animation_stop_name(long unit_index, long name);
 
 /* Play a set by its name. Tries an overlay, then keeps or starts the named base animation. On success output
-   can receive the channel. For an overlay, mode chooses the weapon: 0 the current one, 2 the primary of a
-   pair, and 1 and 3 the offhand. Only 3 uses the second overlay channel. blend is in seconds. */
+   can receive the channel. For an overlay, overlay_weapon_choice selects the current weapon (0), the primary
+   of a pair (2) or the offhand (1 or 3). Only 3 uses the second overlay channel. blend is in seconds. */
 bool __stdcall unit_animation_play_name(
-	long unit_index, long name, real blend, c_animation_channel **output, long mode);
+	long unit_index, long name, real blend, c_animation_channel **output, long overlay_weapon_choice);
 
 /* Requests a base mode and set with the current weapon and returns true if unit_animation_base_change
    accepts the request. That function also defines the meaning of blend and flags. */

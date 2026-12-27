@@ -19,12 +19,6 @@
 
 #define k_object_body_depleted_bit 2
 
-enum
-{
-	k_shape_user_data_minimum_number = 1,
-	k_shape_user_data_maximum_number = 16
-};
-
 // Returns true when it samples the velocity of a world point moving with the component's main body.
 // Writes the body's transform and the change since the previous velocity sample. Saves the current sample.
 // Returns false and leaves the outputs alone without a component or a main body.
@@ -87,13 +81,6 @@ public:
 };
 #undef c_material_contact_shape_view
 
-struct s_material_globals_view
-{
-	byte unknown00[0x150];
-	long count;
-	s_global_material *materials;
-};
-
 struct s_material_object
 {
 	long definition_index;
@@ -109,11 +96,13 @@ struct s_material_object_header
 	s_material_object *object;
 };
 
+// Returns the header for the object that owns the component.
 static inline s_material_object_header *material_object_header_get(long object_index)
 {
 	return &((s_material_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 }
 
+// The two contact coefficients follow the fields exposed by hkEntity. Restitution controls bounce.
 struct s_entity_material_view
 {
 	byte unknown00[0x4c];
@@ -141,10 +130,11 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		s_global_material *properties = 0;
 		if (material_index != NONE && material_index >= 0)
 		{
-			s_material_globals_view *globals = (s_material_globals_view *)g_globals_tag;
-			if (material_index < globals->count)
+			s_tag_header_globals *globals = g_globals_tag;
+			if (material_index < globals->material_count)
 			{
-				properties = &globals->materials[material_index];
+				// The globals tag stores the material table as bytes.
+				properties = &((s_global_material *)globals->materials)[material_index];
 			}
 		}
 		/* Repeat the surface lookup for the returned index. The lookup writes the second of two shorts to match the
@@ -159,7 +149,8 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 
 	// Other shapes carry a material pointer when user data is neither zero nor a shape number.
 	if (shape->user_data().value &&
-		PIN(shape->user_data().value, k_shape_user_data_minimum_number, k_shape_user_data_maximum_number) !=
+		PIN(shape->user_data().value, c_contact_shape_view::k_shape_user_data_minimum_number,
+			c_contact_shape_view::k_shape_user_data_maximum_number) !=
 			shape->user_data().value)
 	{
 		s_shape_material *properties = shape->user_data().material;

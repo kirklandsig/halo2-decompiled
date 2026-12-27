@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The convex welder's array has room for four 128-byte entries. A set high bit in the
+// Releases the allocated block of the convex welder's contact array (welding drops contacts hidden
+// by other convex parts). The array has room for four 128-byte entries. A set high bit in the
 // capacity tells the destructor to leave this built-in storage alone.
 #ifndef HAVOK_WELD_ARRAY_RELEASE_INLINE
 #define HAVOK_WELD_ARRAY_RELEASE_INLINE

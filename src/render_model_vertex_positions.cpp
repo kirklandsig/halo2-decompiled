@@ -49,6 +49,7 @@ PRIVATE __forceinline void render_model_expand_vertex_coordinates(short packed_x
 	*point = result;
 }
 
+// Expands a packed position using the span of each axis in the model bounds.
 PRIVATE __forceinline void render_model_decode_vertex_position(short packed_x, short packed_y, short packed_z,
 	s_vertex_position_bounds const *bounds, point3f *point)
 {
@@ -59,11 +60,12 @@ PRIVATE __forceinline void render_model_decode_vertex_position(short packed_x, s
 /* Reads the position of a vertex and, if node is given, the node that it moves with, 0 where the format has
    none. Only the packed formats use the bounds. An unknown format gives the origin. */
 // @retail 0x23ac30
-void render_model_read_vertex_position(s_mesh_vertex_source const *source, long index,
+void render_model_read_vertex_position(s_draw_geometry const *source, long index,
 	s_vertex_position_bounds const *bounds, point3f *point, long *node)
 {
 	// The first stream holds positions. This lookup uses the device offset even for CPU reads.
-	s_stream_description const *buffer = &((s_draw_geometry const *)source)->streams->description;
+	s_stream_description const *buffer = &source->streams->description;
+	// The format gives the layout of the bytes at that offset, including any node index.
 	switch (buffer->format)
 	{
 	case _vertex_layout_position:

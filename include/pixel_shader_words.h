@@ -15,6 +15,7 @@ enum e_combiner_register
 	_combiner_constant0 = 1,
 	_combiner_constant1 = 2,
 	_combiner_vertex_color = 4,
+	_combiner_second_vertex_color = 5,
 	_combiner_texture0 = 8,
 	_combiner_texture1 = 9,
 	_combiner_texture2 = 10,
@@ -27,28 +28,36 @@ enum e_combiner_register
 /* Added to an input's register. An input runs from 0 to 1 unless it is signed. */
 enum
 {
-	k_combiner_alpha = 0x10, /* the alpha of the register in place of its color */
+	/* the alpha of the register in place of its color. The calculation for alpha reads the blue without it. */
+	k_combiner_alpha = 0x10,
 	k_combiner_inverted = 0x20, /* 1 minus the value */
 	k_combiner_expanded = 0x40, /* twice the value minus 1 */
+	k_combiner_expanded_negated = 0x60, /* 1 minus twice the value */
+	k_combiner_half_minus = 0xa0, /* one half minus the value */
 	k_combiner_signed = 0xc0, /* the value itself, from -1 to 1 */
+	k_combiner_signed_negated = 0xe0, /* minus the value */
 
 	_combiner_one = _combiner_zero | k_combiner_inverted,
-	_combiner_minus_one = _combiner_zero | k_combiner_expanded
+	_combiner_minus_one = _combiner_zero | k_combiner_expanded,
+	_combiner_one_half = _combiner_zero | k_combiner_half_minus
 };
 
-/* An output word names the register for A * B or for A * B + C * D. */
+/* An output word names the registers for A * B, for C * D and for A * B + C * D. */
 #define COMBINER_PRODUCT_TO(destination) ((destination) << 4)
+#define COMBINER_SECOND_PRODUCT_TO(destination) (destination)
 #define COMBINER_SUM_TO(destination) ((destination) << 8)
 enum
 {
 	k_combiner_dot_product = 0x2000, /* A * B becomes red times red plus green times green plus blue times blue. */
+	k_combiner_choose_product = 0x4000, /* In place of the sum, one of the products: C * D if a bit of temporary 0's
+	                                       alpha is set, else A * B. k_combiner_choose_by_high_bit selects the bit. */
 	k_combiner_result_doubled = 0x10000,
 	k_combiner_result_quadrupled = 0x20000,
 	k_combiner_result_halved = 0x30000
 };
 
-/* PSCombinerCount: the number of stages with these flags. Without the last two, every stage reads the constants
-   of the first. */
+/* PSCombinerCount: the number of stages with these flags. Without a constant's per-stage flag, every stage
+   reads that constant from the first stage. */
 enum
 {
 	k_combiner_choose_by_high_bit = 0x100, /* A stage can choose one of its products by a bit of temporary 0's alpha. */
@@ -65,6 +74,7 @@ enum { k_combiner_clamp_color_sum = 0x80 };
 enum
 {
 	k_texture_modes_first_only = 1,
+	k_texture_modes_first_two = 1 | (1 << 5),
 	k_texture_modes_all_four = 1 | (1 << 5) | (1 << 10) | (1 << 15)
 };
 

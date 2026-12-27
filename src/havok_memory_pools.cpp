@@ -9,7 +9,7 @@
 #include "havok_memory_pools.h"
 #include "game_havok_memory.h"
 #include "physical_memory.h"
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 #include "texture_cache_bitmaps.h"
 #include "xbox_texture_cache_update.h"
 #include "havok_bsp_lifecycle.h"
@@ -200,7 +200,7 @@ void havok_memory_relieve_pressure(void)
 			{
 				bool active = pass == _eviction_pass_active_islands;
 				// The final pass also admits objects whose header active flag is clear.
-				bool any_object = pass > 1;
+				bool include_inactive_objects = pass > 1;
 				long tries = 0;
 
 				do
@@ -208,7 +208,7 @@ void havok_memory_relieve_pressure(void)
 					bool rebuilt_recently = last_rebuild_tick != NONE && g_game_time_globals->game_time - last_rebuild_tick < k_rebuild_cooldown_ticks;
 
 					// During the cooldown, client copies are eligible for eviction too.
-					if (!havok_evict_object(attempt, active, any_object, rebuilt_recently, NONE))
+					if (!havok_evict_object(attempt, active, include_inactive_objects, rebuilt_recently, NONE))
 					{
 						if (!attempt && !rebuilt_recently)
 						{
@@ -294,7 +294,7 @@ c_havok_abstract_allocator *havok_physical_pool_get(void)
 
 		do
 		{
-			block = (byte *)texture_cache_borrow_with_timeout(size, 0, 0, 0, k_texture_cache_borrow_attempts,
+			block = (byte *)texture_cache_borrow_with_timeout(size, 0, 0, 0, k_texture_cache_borrow_maximum_updates,
 				k_texture_cache_borrow_timeout_seconds);
 			g_havok_borrowed_texture_block = (long)block;
 		}

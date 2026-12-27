@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "languages.h"
-#include "saved_game_variant_types.h"
+#include "game_variant_validation.h"
 
 enum
 {
@@ -25,7 +25,11 @@ struct s_matchmaking_hopper_map_entry
 	long map_id;
 	char names[k_language_count][k_hopper_map_name_length * sizeof(wchar_t)];
 	long weight;
-	byte settings[k_game_variant_size];
+	union
+	{
+		byte settings[k_game_variant_size];  /* copied as a whole when the host draws this map */
+		s_game_variant variant;
+	};
 };
 CHECK_SIZE(s_matchmaking_hopper_map_entry, 0x37c);
 

@@ -63,10 +63,10 @@ long __stdcall global_preferences_get_game_variant(s_game_variant *variant)
 		memset(&defaults.value, 0, sizeof(defaults.value));
 		// Without the multiplayer strings, Slayer has an empty name.
 		name[0] = 0;
-		if (g_globals_tag && g_globals_tag->index != NONE)
+		if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE)
 		{
 			s_multiplayer_globals *table =
-				(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+				(s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 			if (table->universal->string_list_tag_index != NONE)
 				localized_text_copy(table->universal->string_list_tag_index, _variant_default_name_slayer, name);
 		}

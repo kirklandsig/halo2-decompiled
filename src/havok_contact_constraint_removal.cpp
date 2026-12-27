@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// Removes one contact point from a contact constraint.
+// Removes one contact point from a contact constraint. The island, a group of bodies solved
+// together, releases the space reserved for each solver row it loses. Each row handles one
+// direction of force or torque.
 #include "havok_contact_constraint_sizes.h"
 
 #define k_solver_flags_point_removed 5
@@ -46,7 +48,7 @@ void s_havok_contact_constraint_prefix::remove(unsigned short id)
 		s_havok_contact_property *base = properties;
 		base[i] = base[i + 1];
 	}
-	properties[removed_index].flags = 0;
+	properties[removed_index].flags = k_havok_contact_row_starts_operation;
 	property_count = point_count;
 	long &size = points.size;
 	--size;

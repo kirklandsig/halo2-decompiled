@@ -2,6 +2,7 @@
 /* Draws the warning icons of the HUD, such as those for low ammunition, in a row below the view's center. */
 
 #include "bitmap_sequences.h"
+#include "tag_links.h"
 #include "hud_status.h"
 #include "hud_widgets.h"
 #include "view_context_storage.h"
@@ -29,7 +30,7 @@
 // @retail 0x200462
 void new_hud_warning_icons_draw(long user_index)
 {
-	s_new_hud_user *user_state = &((s_new_hud_globals *)g_new_hud_state)->users[user_index];
+	s_new_hud_user *user_state = &g_new_hud_state->users[user_index];
 
 	/* First pass: which icons show, and how wide the row is. */
 	real total_width = 0.0f;
@@ -42,7 +43,7 @@ void new_hud_warning_icons_draw(long user_index)
 		if (icon->bitmap_index == NONE || icon->shader_index == NONE ||
 			(!pulse->flash_ticks && !pulse->fade_ticks))
 			continue;
-		s_bitmap_tag *bitmap_tag = g_tag_instances[icon->bitmap_index & 0xffff].bitmap;
+		s_bitmap_tag *bitmap_tag = g_tag_instances[icon->bitmap_index & k_tag_index_mask].bitmap;
 		long icon_bitmap_index = NONE;
 		real width_fraction = 1.0f;
 		if (icon->sequence_index >= 0 && icon->sequence_index < bitmap_tag->sequence_count)
@@ -77,7 +78,7 @@ void new_hud_warning_icons_draw(long user_index)
 		if (!(shown_icons & (1 << entry_index)))
 			continue;
 		// The first sprite sets the visible part of the bitmap.
-		s_bitmap_tag *shown_bitmap_tag = g_tag_instances[shown_icon->bitmap_index & 0xffff].bitmap;
+		s_bitmap_tag *shown_bitmap_tag = g_tag_instances[shown_icon->bitmap_index & k_tag_index_mask].bitmap;
 		short sequence_index = shown_icon->sequence_index;
 		long bitmap_index = NONE;
 		s_float_rect texture_bounds = {0.0f, 1.0f, 0.0f, 1.0f};
@@ -88,6 +89,7 @@ void new_hud_warning_icons_draw(long user_index)
 			if (shown_sequence->sprite_count > 0)
 			{
 				s_bitmap_sprite *sprite = shown_sequence->sprites;
+				// Sprite bounds and texture rectangles both store x0, x1, y0, y1.
 				texture_bounds = *(s_float_rect *)&sprite->bounds;
 			}
 		}
@@ -102,25 +104,25 @@ void new_hud_warning_icons_draw(long user_index)
 		real half_width = (texture_bounds.x1 - texture_bounds.x0) * (real)shown_bitmap->width * 0.5f;
 		real half_height = (texture_bounds.y1 - texture_bounds.y0) * (real)shown_bitmap->height * 0.5f;
 		position.x += half_width * row_scale;
-		point2f corners[k_quad_corner_count];
-		corners[_quad_top_left].x = position.x - half_width;
-		corners[_quad_top_left].y = position.y - half_height;
-		corners[_quad_top_right].x = position.x + half_width;
-		corners[_quad_top_right].y = position.y - half_height;
-		corners[_quad_bottom_right].x = position.x + half_width;
-		corners[_quad_bottom_right].y = position.y + half_height;
-		corners[_quad_bottom_left].x = position.x - half_width;
-		corners[_quad_bottom_left].y = position.y + half_height;
+		s_widget_quad quad;
+		quad.corners[_quad_top_left].x = position.x - half_width;
+		quad.corners[_quad_top_left].y = position.y - half_height;
+		quad.corners[_quad_top_right].x = position.x + half_width;
+		quad.corners[_quad_top_right].y = position.y - half_height;
+		quad.corners[_quad_bottom_right].x = position.x + half_width;
+		quad.corners[_quad_bottom_right].y = position.y + half_height;
+		quad.corners[_quad_bottom_left].x = position.x - half_width;
+		quad.corners[_quad_bottom_left].y = position.y + half_height;
 		// The icon fades along with the rest of the HUD.
 		g_interface_draw_inputs.marker_color =
-			*(color3f const *)player_get_marker_color(g_render_view_storage.view_context.local_user);
+			player_get_marker_color(g_render_view_storage.view_context.local_user)->rgb;
 		g_interface_draw_inputs.secondary_marker_color = *g_color_rgb_green;
 		g_interface_draw_inputs.marker_input = 0.0f;
 		g_interface_draw_inputs.icon_timer_fraction =
 			(real)shown_pulse->flash_ticks * g_game_time_globals->seconds_per_tick * g_hud_warning_flash_timer_scale;
 		g_interface_draw_inputs.marker_opacity = new_hud_icon_pulse_fraction(shown_pulse,
 			false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
-		interface_render_textured_widget((s_widget_quad const *)corners, &texture_bounds,
+		interface_render_textured_widget(&quad, &texture_bounds,
 			shown_icon->bitmap_index, bitmap_index, shown_icon->shader_index);
 		position.x += half_width * row_scale;
 	}

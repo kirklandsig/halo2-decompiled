@@ -72,12 +72,15 @@ bool game_engine_can_draw_hud(long player_index)
 	return result;
 }
 
+// Returns the multiplayer settings stored in this map tag.
 PRIVATE __forceinline s_multiplayer_globals *scoreboard_tag_lookup(long tag_index)
 {
 	return (s_multiplayer_globals *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 }
 
-PRIVATE __forceinline s_multiplayer_globals_element *score_header_strings_get(s_multiplayer_globals *tag, long index)
+// Returns one universal entry, which holds player and team names, team colors and the string list.
+PRIVATE __forceinline s_multiplayer_globals_element *multiplayer_universal_entry_get(
+	s_multiplayer_globals *tag, long index)
 {
 	return &tag->universal[index];
 }
@@ -88,10 +91,10 @@ void game_engine_get_localized_text(long string_handle, word *buffer)
 {
 	s_tag_header_globals *globals = g_globals_tag;
 
-	if (globals && globals->index != NONE)
+	if (globals && globals->multiplayer_globals_tag_index != NONE)
 	{
-		s_multiplayer_globals *tag = scoreboard_tag_lookup(globals->index);
-		s_multiplayer_globals_element *entry = score_header_strings_get(tag, 0);
+		s_multiplayer_globals *tag = scoreboard_tag_lookup(globals->multiplayer_globals_tag_index);
+		s_multiplayer_globals_element *entry = multiplayer_universal_entry_get(tag, 0);
 
 		if (entry->string_list_tag_index != NONE)
 		{
@@ -330,6 +333,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 			row->icon.text[0] = _score_icon_dead;
 		else
 			row->icon.text[0] = dim ? _score_icon_none : _score_icon_player;
+		// The cell reserves four bytes for the player index used by score_row_draw_icon.
 		*(long *)row->icon.icon_player_index = player_index;
 		row->icon.text_color.alpha = alpha;
 	}
@@ -444,6 +448,7 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboar
 	}
 }
 
+// The statborg holds the player and team score tables.
 // Keep the byte stride from the header. Direct team indexing changes the compiler's address calculation.
 #define SCOREBOARD_TEAM_SCORES(scores, team) \
 	((s_statborg_team *)((byte *)(scores) + (team) * sizeof(s_statborg_team) + offsetof(s_statborg, teams)))
@@ -677,12 +682,14 @@ PRIVATE __forceinline bool scoreboard_cell_is_valid(s_scoreboard_value_cell cons
 	return *(bool const *)&cell->text[capacity];
 }
 
+// Fills the rectangle behind a cell that has been laid out.
 PRIVATE __forceinline void scoreboard_draw_cell_background(s_scoreboard_value_cell const *cell, long capacity)
 {
 	if (scoreboard_cell_is_valid(cell, capacity))
 		solid_rectangle_draw(&cell->bounds, &cell->background_color);
 }
 
+// Draws a valid cell's text in its own color and alignment.
 PRIVATE __forceinline void scoreboard_draw_cell_text(s_scoreboard_value_cell const *cell, long capacity)
 {
 	if (scoreboard_cell_is_valid(cell, capacity))
@@ -745,6 +752,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 	}
 
 	// All text cells share a font and shadow.
+	// Black is stored as alpha bits followed by an RGB vector.
 	color4f const *backdrop_tint = (color4f const *)g_color_argb_black;
 	color4f const *label_tint = g_color_argb_white;
 	font_get(g_font_index_table[k_scoreboard_font]);

@@ -9,9 +9,32 @@
 #include <math.h>
 #include "recorded_animation_legacy_fields.h"
 
-#define k_recorded_animation_legacy_movement_event_size 12
-#define k_recorded_animation_legacy_angles_event_size 12
-#define k_recorded_animation_legacy_vector_event_size 16
+// The decoder passes the start of the event. Its type determines which fields follow the header.
+// A movement or a pair of angles occupies the same two numbers after the header.
+struct s_legacy_movement_event
+{
+	s_recorded_animation_legacy_header header;
+	real forward;
+	real sideways;
+};
+
+struct s_legacy_angles_event
+{
+	s_recorded_animation_legacy_header header;
+	real yaw;
+	real pitch;
+};
+
+struct s_legacy_direction_event
+{
+	s_recorded_animation_legacy_header header;
+	vector3f direction;
+};
+
+CHECK_SIZE(s_legacy_movement_event, 12);
+CHECK_SIZE(s_legacy_angles_event, 12);
+CHECK_SIZE(s_legacy_direction_event, 16);
+CHECK_OFFSET(s_legacy_direction_event, direction, 4);
 
 enum e_recorded_animation_legacy_shared_event
 {
@@ -68,15 +91,8 @@ void __stdcall recorded_animation_on_legacy_secondary(
 	*cursor += (long)sizeof(s_recorded_animation_short_event);
 }
 
-/* A direction as an event stores it, copied whole into the controls. */
-struct vec3
-{
-	real x;
-	real y;
-	real z;
-};
-
-static inline void copy_vec3(vec3 *destination, const vec3 *source)
+// Copies a whole direction from a recording or a pair of decoded angles.
+static inline void copy_vec3(vector3f *destination, vector3f const *source)
 {
 	*destination = *source;
 }
@@ -86,65 +102,64 @@ static inline void copy_vec3(vec3 *destination, const vec3 *source)
 // @retail 0x29f220
 void __stdcall recorded_animation_on_legacy_movement(s_unit_control_input *control, real *event, byte **cursor)
 {
-	control->throttle.i = event[1];
-	control->throttle.j = event[2];
+	control->throttle.i = ((s_legacy_movement_event const *)event)->forward;
+	control->throttle.j = ((s_legacy_movement_event const *)event)->sideways;
 	control->throttle.k = 0.0f;
-	*cursor += k_recorded_animation_legacy_movement_event_size;
+	*cursor += (long)sizeof(s_legacy_movement_event);
 }
 
 // Copies the three components of a legacy facing vector into the unit controls.
 // @retail 0x29f250
 void __stdcall recorded_animation_on_facing_vector(s_unit_control_input *control, byte *event, byte **cursor)
 {
-	copy_vec3((vec3 *)&control->desired_heading,
-		(vec3 *)(event + (long)sizeof(s_recorded_animation_legacy_header)));
-	*cursor += k_recorded_animation_legacy_vector_event_size;
+	copy_vec3(&control->desired_heading,
+		&((s_legacy_direction_event const *)event)->direction);
+	*cursor += (long)sizeof(s_legacy_direction_event);
 }
 
 // Copies the three components of a legacy aiming vector into the unit controls.
 // @retail 0x29f280
 void __stdcall recorded_animation_on_aim_vector(s_unit_control_input *control, byte *event, byte **cursor)
 {
-	copy_vec3((vec3 *)&control->target_direction,
-		(vec3 *)(event + (long)sizeof(s_recorded_animation_legacy_header)));
-	*cursor += k_recorded_animation_legacy_vector_event_size;
+	copy_vec3(&control->target_direction,
+		&((s_legacy_direction_event const *)event)->direction);
+	*cursor += (long)sizeof(s_legacy_direction_event);
 }
 
 // Copies the three components of a legacy look vector into the unit controls.
 // @retail 0x29f2b0
 void __stdcall recorded_animation_on_look_vector(s_unit_control_input *control, byte *event, byte **cursor)
 {
-	copy_vec3((vec3 *)&control->head_direction,
-		(vec3 *)(event + (long)sizeof(s_recorded_animation_legacy_header)));
-	*cursor += k_recorded_animation_legacy_vector_event_size;
+	copy_vec3(&control->head_direction,
+		&((s_legacy_direction_event const *)event)->direction);
+	*cursor += (long)sizeof(s_legacy_direction_event);
 }
 
 // Turns a yaw and a pitch, in radians, into a vector and copies it to the facing, aim and look directions.
-// The header takes up event_reals[0], followed by yaw and pitch.
 // Type 0x15 leaves out facing, 0x14 aim and 0x13 look. The other types sent here set all three.
 // @retail 0x29f2e0
 void __stdcall recorded_animation_on_shared_angles(
 	s_unit_control_input *control, s_recorded_animation_legacy_header const *event, byte **cursor)
 {
-	real *event_reals = (real *)event;
-	real cos_pitch = (real)cos(event_reals[2]);
-	vec3 direction;
-	direction.x = (real)cos(event_reals[1]) * cos_pitch;
-	direction.y = (real)sin(event_reals[1]) * cos_pitch;
-	direction.z = (real)sin(event_reals[2]);
+	s_legacy_angles_event const *angles = (s_legacy_angles_event const *)event;
+	real cos_pitch = (real)cos(angles->pitch);
+	vector3f direction;
+	direction.i = (real)cos(angles->yaw) * cos_pitch;
+	direction.j = (real)sin(angles->yaw) * cos_pitch;
+	direction.k = (real)sin(angles->pitch);
 	if (event->type_word != _legacy_event_angles_aim_and_look)
 	{
-		copy_vec3((vec3 *)&control->desired_heading, &direction);
+		copy_vec3(&control->desired_heading, &direction);
 	}
 	if (event->type_word != _legacy_event_angles_facing_and_look)
 	{
-		copy_vec3((vec3 *)&control->target_direction, &direction);
+		copy_vec3(&control->target_direction, &direction);
 	}
 	if (event->type_word != _legacy_event_angles_facing_and_aim)
 	{
-		copy_vec3((vec3 *)&control->head_direction, &direction);
+		copy_vec3(&control->head_direction, &direction);
 	}
-	*cursor += k_recorded_animation_legacy_angles_event_size;
+	*cursor += (long)sizeof(s_legacy_angles_event);
 }
 
 // Copies one vector to the facing, aim and look directions. Event type 0xe leaves out facing, 0xd aim and 0xc
@@ -155,20 +170,20 @@ void __stdcall recorded_animation_on_shared_vector(
 {
 	if (event->type_word != _legacy_event_vector_aim_and_look)
 	{
-		copy_vec3((vec3 *)&control->desired_heading,
-			(vec3 *)((byte *)event + (long)sizeof(s_recorded_animation_legacy_header)));
+		copy_vec3(&control->desired_heading,
+			&((s_legacy_direction_event const *)event)->direction);
 	}
 	if (event->type_word != _legacy_event_vector_facing_and_look)
 	{
-		copy_vec3((vec3 *)&control->target_direction,
-			(vec3 *)((byte *)event + (long)sizeof(s_recorded_animation_legacy_header)));
+		copy_vec3(&control->target_direction,
+			&((s_legacy_direction_event const *)event)->direction);
 	}
 	if (event->type_word != _legacy_event_vector_facing_and_aim)
 	{
-		copy_vec3((vec3 *)&control->head_direction,
-			(vec3 *)((byte *)event + (long)sizeof(s_recorded_animation_legacy_header)));
+		copy_vec3(&control->head_direction,
+			&((s_legacy_direction_event const *)event)->direction);
 	}
-	*cursor += k_recorded_animation_legacy_vector_event_size;
+	*cursor += (long)sizeof(s_legacy_direction_event);
 }
 
 // The readers by address. Written this way to match the original's code, in which they are called only

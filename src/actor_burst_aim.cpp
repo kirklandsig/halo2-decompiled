@@ -25,7 +25,7 @@ enum { k_reverse_burst_side_flag = 0x8000 };
 #define k_return_angle_limit_scale 2.0f
 
 /* Picks a duration and a random side of the target, then stores the starting offset and aim step per tick.
-   A prop out of sight can shift the target point before these offsets apply. */
+   An unseen prop (a known object or swarm) can shift the target point before these offsets apply. */
 // @retail 0x1fe620
 void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte const *weapon_settings)
 {
@@ -69,9 +69,9 @@ void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte 
 	s_path_node_position const *aim = &actor->aim_position;
 	{
 		point3f target;
-		if (aim->output_index != NONE)
+		if (aim->binding_index != NONE)
 		{
-			if (!path_node_point_to_world(aim->output_index, &aim->point, &target))
+			if (!path_node_point_to_world(aim->binding_index, &aim->point, &target))
 				target = aim->point;
 		}
 		else

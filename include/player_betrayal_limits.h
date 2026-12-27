@@ -9,7 +9,7 @@ void player_betrayal_timers_initialize(void);
 
 /* Lowers the betrayal score and the boot count with time, each by one when its interval has passed.
    Needs an active local player with a controller. If the reduced score is below the threshold,
-   clears the mark only for the first such player. */
+   clears the betrayal-limit flag on that controller's slot only for the first such player. */
 void __fastcall player_betrayal_limits_update(void);
 
 /* Records that a player has killed a teammate. Adds one to the whole part of the betrayal score, restarts

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Signs players in to Xbox Live and out again. Handles the services the logon asks for, mute lists,
-   passcodes and the presence that friends see. Also reports completed online file transfers.
+/* Signs players in to Xbox Live and out again. Lists stored accounts and the services the logon asks for,
+   and handles mute lists, passcodes and the presence that friends see. Also looks up game titles, reads
+   accepted game invitations and reports completed online file transfers.
    Start at online_logon_add_user for sign-in and online_logon_remove_user for sign-out. */
 
 #include "transport_and_bandwidth.h"

@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "model_tag.h"
+#include "tag_links.h"
 #include "object_datum.h"
 #include "object_tag_definitions.h"
 #include "havok_components.h"
@@ -25,12 +26,12 @@ long havok_component_find_node_body(
 
 	if (maximum_node_index != NONE)
 	{
-		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & 0xFFFF].object;
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xFFFF].bytes;
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xFFFF].bytes;
+		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		s_shape_block_table *physics_model =
-			(s_shape_block_table *)g_tag_instances[model->physics_model_index & 0xFFFF].bytes;
-		s_havok_component *component = &((s_havok_component *)g_havok_components->data)[object->havok_component_index & 0xFFFF];
+			(s_shape_block_table *)g_tag_instances[model->physics_model_index & k_tag_index_mask].bytes;
+		s_havok_component *component = &((s_havok_component *)g_havok_components->data)[object->havok_component_index & k_record_pool_index_mask];
 
 		for (long body_index = 0; body_index < component->rigid_bodies.size; body_index++)
 		{

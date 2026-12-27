@@ -23,6 +23,11 @@ enum { k_screen_reload_type = 0x7fff };
 enum { k_removed_screen_limit = 0x23 };
 /* Sets of a title font and label bounds in the interface globals. */
 enum { k_screen_title_set_count = 4 };
+/* Titles and buttons default to the same font as subtitles and typed text. */
+enum { k_ui_default_label_font = 1 };
+
+/* Menu tints and sprite colors pack alpha above the red, green and blue bytes. */
+enum { k_ui_color_channel_bits = 8, k_ui_alpha_shift = 24 };
 
 /* Notification types follow the order of e_online_message_type but start at zero. The last three are named after
    the service's numbers, 5 through 7, because their meaning is unknown. */
@@ -71,11 +76,11 @@ struct s_screen_request : s_screen_parameters
 		unused0c = 0;
 	}
 
-	/* Sets the destination, controller mask and loader. A non-null id receives the request's existing
-	   focus. A null id clears the saved focus to NONE. */
-	void build(word type, dword *id, short user_flags, long channel, long window_slot, long load)
+	/* Sets the destination, controller mask and loader. When supplied, saved_focus_out receives
+	   the request's existing focus. Without it the request's saved focus is cleared to NONE. */
+	void build(word type, dword *saved_focus_out, short user_flags, long channel, long window_slot, long load)
 	{
-		screen_parameters_initialize((s_screen_parameters *)this, type, id, user_flags,
+		screen_parameters_initialize(this, type, saved_focus_out, user_flags,
 			channel, window_slot, load);
 	}
 };

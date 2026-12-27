@@ -24,7 +24,6 @@ enum
 {
 	k_maximum_widget_sets = 32,
 	k_front_layer = 0x7fff,
-	k_screen_label_default_font = 1,
 	k_screen_label_half_width = 100,
 	k_default_title_top = 100,
 	k_default_title_bottom = 80,
@@ -360,7 +359,7 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 	color.red = k_screen_label_gray;
 	color.green = k_screen_label_gray;
 	color.blue = k_screen_label_gray;
-	font = k_screen_label_default_font;
+	font = k_ui_default_label_font;
 
 	if (definition ? (bool)(definition->no_title == 0) : true)
 	{
@@ -470,7 +469,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	}
 
 	// Styling clears the localized subtitle too.
-	widget_text_set_style(&screen->subtitle, animation_index, k_screen_label_default_font,
+	widget_text_set_style(&screen->subtitle, animation_index, k_ui_default_label_font,
 		k_text_block_align_right_flag, &color, &bounds);
 	screen->subtitle.widget_get_text_buffer()->set_text(subtitle_text);
 	screen->subtitle.layer = k_front_layer;

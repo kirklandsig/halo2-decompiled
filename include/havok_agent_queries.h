@@ -26,7 +26,7 @@ enum { k_havok_tree_inline_key_count = 128 };
 struct s_havok_part_agent_entry
 {
 	long key;
-	long field_4;  /* No code here sets or reads it. Copies of the whole entry carry it along. */
+	long unused_word;  /* No code here sets or reads it. Copies of the whole entry carry it along. */
 	c_havok_part_agent *agent;
 };
 
@@ -274,7 +274,7 @@ public:
 	s_havok_multiray_contact_entry inline_entries[k_havok_inline_ray_contacts];
 
 	void havok_multiray_convex_agent_update(
-		void const *multiray_body, void const *convex_body, void const *input, void *collector);
+		void const *multiray_body, void const *convex_body, void const *input, s_havok_collision_output *collision_output);
 	void havok_convex_multiray_agent_update(
 		void const *convex_body, void const *multiray_body, void const *input,
 		s_havok_collision_output *collector);

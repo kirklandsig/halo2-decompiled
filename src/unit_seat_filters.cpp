@@ -12,17 +12,17 @@
 #include "units.h"
 #include "unit_seat_filters.h"
 
-// The unit tag assigns seat types 1, 2 and 5 to actors and types 3 and 4 to carried vehicles.
-// Placement modes 1, 2 and 3 select the three actor types in that order.
-// Type 5 makes the squad skip existing vehicles. These tests do not distinguish the controls of types 1 and 2.
+// What a squad may put in a seat (squad_seat_type in the unit tag). A placement mode of a squad selects one of
+// these types. The two are numbered differently: see k_actor_seat and the modes after it in unit_seat_filters.h.
+// Nothing here tells types 1 and 2 apart except their numbers.
 enum e_squad_seat_type
 {
-	_squad_seat_none = 0,
-	_squad_seat_type_1 = 1,
-	_squad_seat_type_2 = 2,
-	_squad_seat_vehicle_3 = 3,
-	_squad_seat_vehicle_4 = 4,
-	_squad_seat_type_5 = 5
+	_squad_seat_none = 0, // squads never use the seat
+	_squad_seat_actor_mode_1 = 1, // for an actor
+	_squad_seat_actor_mode_2 = 2, // for an actor
+	_squad_seat_zero_rank_vehicle = 3, // carries a vehicle whose ai_hazard_rank is zero (squad_board_transport_vehicles)
+	_squad_seat_nonzero_rank_vehicle = 4, // carries a vehicle of any other ai_hazard_rank
+	_squad_seat_new_vehicle_actor = 5 // for an actor. The mode that asks for this type always gets a new vehicle.
 };
 
 enum
@@ -34,14 +34,15 @@ enum
 	k_initial_occupancy_limit = 0x7fff
 };
 
-// The first matching object definition supplies the allowed seat bits.
+// Allows some seats of the units that share a definition. A script names one or more filters of the scenario.
 struct s_seat_filter
 {
 	long definition_index;
-	dword seats[1];
+	dword seats[1]; // one bit for each seat index, 32 to a word
 };
 CHECK_SIZE(s_seat_filter, 0x8);
 
+// The one field of the scenario that the tests of a script's filters need, its list of seat filters.
 struct s_scenario_seat_filters_view
 {
 	byte unknown000[0x22c];
@@ -51,7 +52,7 @@ CHECK_OFFSET(s_scenario_seat_filters_view, seat_filters, 0x22c);
 
 // Finds the first free seat for the squad placement mode on the unit or its variant children.
 // Returns the seat index or NONE and supplies the seat owner on success if requested.
-// Adds all occupied seats in the collected list to occupied_count if supplied, regardless of seat type.
+// Adds every occupied seat to occupied_count if supplied, regardless of seat type.
 // @retail 0x200ee0
 short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count)
 {
@@ -83,29 +84,29 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 			switch (mode)
 			{
 			case k_actor_seat:
-				if (seat_definition->squad_seat_type == _squad_seat_vehicle_3)
+				if (seat_definition->squad_seat_type == _squad_seat_zero_rank_vehicle)
 					continue;
-				if (seat_definition->squad_seat_type == _squad_seat_vehicle_4)
-					continue;
-				break;
-			case k_mode_for_seat_type_1:
-				if (seat_definition->squad_seat_type != _squad_seat_type_1)
+				if (seat_definition->squad_seat_type == _squad_seat_nonzero_rank_vehicle)
 					continue;
 				break;
-			case k_mode_for_seat_type_2:
-				if (seat_definition->squad_seat_type != _squad_seat_type_2)
+			case k_actor_mode_1:
+				if (seat_definition->squad_seat_type != _squad_seat_actor_mode_1)
 					continue;
 				break;
-			case k_mode_for_seat_type_5:
-				if (seat_definition->squad_seat_type != _squad_seat_type_5)
+			case k_actor_mode_2:
+				if (seat_definition->squad_seat_type != _squad_seat_actor_mode_2)
 					continue;
 				break;
-			case k_mode_for_vehicle_seat_type_3:
-				if (seat_definition->squad_seat_type != _squad_seat_vehicle_3)
+			case k_actor_new_vehicle_mode:
+				if (seat_definition->squad_seat_type != _squad_seat_new_vehicle_actor)
 					continue;
 				break;
-			case k_mode_for_vehicle_seat_type_4:
-				if (seat_definition->squad_seat_type != _squad_seat_vehicle_4)
+			case k_carry_zero_rank_vehicle:
+				if (seat_definition->squad_seat_type != _squad_seat_zero_rank_vehicle)
+					continue;
+				break;
+			case k_carry_nonzero_rank_vehicle:
+				if (seat_definition->squad_seat_type != _squad_seat_nonzero_rank_vehicle)
 					continue;
 				break;
 			case k_spawn_vehicle_only:
@@ -129,9 +130,10 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 	return selected_seat;
 }
 
-// Searches the squad's vehicle chain for the requested definition and a free seat for mode.
-// Return the seat owner on the least occupied vehicle. The first vehicle wins ties.
-// Seat type 5 and vehicle-only placement skip reuse so the caller can create a new vehicle.
+// Finds a free seat for mode in a chain of a squad's vehicles and returns the unit that owns the seat, or NONE.
+// object_index is the first vehicle of the chain. Only those of the palette entry's type count.
+// The least occupied vehicle wins, the first on a tie.
+// The mode for seat type 5 and vehicle-only placement skip the search so the caller can create a new vehicle.
 // @retail 0x201010
 long squad_choose_vehicle_for_seat(long object_index, short palette_index, short mode, short *seat_index)
 {
@@ -144,14 +146,16 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 	short const *palette_reference = &palette_index;
 	short fewest_occupied = k_initial_occupancy_limit;
 	short best_seat;
-	if (mode != k_mode_for_seat_type_5 && mode != k_spawn_vehicle_only && object_index != NONE)
+	if (mode != k_actor_new_vehicle_mode && mode != k_spawn_vehicle_only && object_index != NONE)
 	{
-		// The vehicle palette entry is addressed by byte offset to match the original's code.
-		byte *palette_entry = g_scenario->vehicle_palette + *palette_reference * (long)sizeof(s_scenario_palette_entry);
+		// The vehicle palette, the scenario's list of vehicle types, is addressed by byte offset to match
+		// the original's code.
+		s_scenario_palette_entry *palette_entry = (s_scenario_palette_entry *)(g_scenario->vehicle_palette +
+			*palette_reference * (long)sizeof(s_scenario_palette_entry));
 		do
 		{
 			s_vehicle_record *vehicle = (s_vehicle_record *)((byte *)OBJECT_DATUM_AT(object_index));
-			if (*(long *)(palette_entry + (long)offsetof(s_scenario_palette_entry, tag_index)) == vehicle->definition_index)
+			if (palette_entry->tag_index == vehicle->definition_index)
 			{
 				// The counter occupies a long slot, but the seat search writes only its low short.
 				long occupied = 0;
@@ -178,7 +182,8 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 }
 
 // Tells whether the scenario's seat filters allow this seat of the object.
-// NONE allows every seat. Otherwise only the first filter for the object's definition can grant access.
+// A filter_range of NONE allows every seat. Otherwise its low word is the index of the first filter and its high
+// word the count, and only the first filter for the object's definition can allow the seat.
 // @retail 0x211830
 bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 {
@@ -210,8 +215,9 @@ bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 	return result;
 }
 
-// Copies matching seats from the unit and its variant children and returns the number copied.
-// Applies the scenario, control and occupancy tests in order and stops when the caller's buffer fills.
+// Copies the seats of the unit and its variant children that pass three tests and returns the number copied.
+// The scenario filters must allow the seat, its controls must fit seat_type, and occupancy can ask for a rider
+// or none. The enumerators for both are in unit_seat_filters.h. Stops when the caller's buffer fills.
 // @retail 0x2116f0
 long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy,
 	s_object_seat *results, long maximum_count)

@@ -1,6 +1,6 @@
 /* The models, quads and triangles that a level repeats in many places. The structure BSP (the loaded section
-   of the level) groups them into batches in an octree. The renderer finds the visible cells, chooses
-   materials and draws each batch.
+   of the level) groups them into batches in an octree, a tree that splits each branch into eight cells.
+   The renderer finds the visible cells, chooses materials and draws each batch.
    Start at s_placement_table_view, the whole table of a section. A batch draws from two places. Its geometry
    page (s_placement_block) holds the placements or their vertices. Its definition (s_placement_definition), a tag
    that batches share, holds the materials, the draw settings and the model that is repeated. */
@@ -51,7 +51,7 @@ CHECK_OFFSET(s_placement_block, geometry, 0x28);
    Even a batch of streamed geometry needs a positive count to enter the render queue. */
 struct s_placement_batch
 {
-	signed char model; /* Index in the scenario's tag references. An out-of-range index skips the batch. */
+	signed char tag_reference_index; /* Index in the scenario's tag references. An out-of-range index skips the batch. */
 	byte group_index;
 	byte variant_index;
 	byte packed_radius;  /* 8 units at 255 */
@@ -66,7 +66,7 @@ struct s_placement_batch
 };
 
 CHECK_SIZE(s_placement_batch, 24);
-CHECK_OFFSET(s_placement_batch, model, 0x0);
+CHECK_OFFSET(s_placement_batch, tag_reference_index, 0x0);
 CHECK_OFFSET(s_placement_batch, group_index, 0x1);
 CHECK_OFFSET(s_placement_batch, variant_index, 0x2);
 CHECK_OFFSET(s_placement_batch, packed_radius, 0x3);

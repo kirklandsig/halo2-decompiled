@@ -2,6 +2,7 @@
 // The windows of the menus. Each c_window_channel is one window: it opens and closes its screens and passes input to
 // the widget with focus. Its kinds below add the main menu background, the menu history, the priority dialog and
 // the online prompt with its notices. The last part sorts a screen's widgets and draws them back to front.
+// The background blur follows the fade of the screens.
 // Start at c_window_channel::update and c_window_channel::render.
 
 #include "screen_transition.h"
@@ -110,13 +111,14 @@ void c_window_channel::update()
 	{
 		bool is_returning = TEST_FIELD_BIT(request.is_return);
 		next->before_load();
-		((c_widget *)next)->widget_set_focus(true);
+		next->set_focus(true);
 		next->load(&request);
 		next->on_loaded();
 		if (is_returning)
 		{
 			next->widget_start_animation(_widget_animation_open_on_return);
-			next->restore_focus((s_screen_focus *)&request.id);
+			// The request stores the three focus fields as an array of dwords.
+			next->restore_focus((s_screen_focus *)request.id);
 		}
 		else
 		{
@@ -138,7 +140,7 @@ void c_window_channel::update()
 		current = next;
 		next = 0;
 		if (!current->has_focus_in_subtree())
-			((c_widget *)current)->widget_set_focus(true);
+			current->set_focus(true);
 	}
 	if (next)
 		next->update_tree();
@@ -217,7 +219,8 @@ void c_window_channel::render(long window)
 		REAL_TO_LONG(channel_value, green);
 		channel_value = globals->tint.blue * k_color_channel_scale;
 		REAL_TO_LONG(channel_value, blue);
-		color = (((alpha << 8 | red) << 8 | green) << 8) | blue;
+		color = (((alpha << k_ui_color_channel_bits | red) << k_ui_color_channel_bits | green)
+			<< k_ui_color_channel_bits) | blue;
 	}
 	else
 	{
@@ -225,7 +228,7 @@ void c_window_channel::render(long window)
 		long alpha;
 		real channel_value = (real)(fade * k_default_tint_alpha);
 		REAL_TO_LONG(channel_value, alpha);
-		color = alpha << 24 | k_default_tint_rgb;
+		color = alpha << k_ui_alpha_shift | k_default_tint_rgb;
 	}
 
 	// Draw the outgoing screen behind the one taking its place.
@@ -293,13 +296,13 @@ void c_window_channel::unload_screens()
 		long load = (long)current->get_load_proc();
 		long window_slot = current->get_window_slot();
 		long channel = current->get_channel();
-		screen_parameters_initialize((s_screen_parameters *)&request, k_screen_reload_type, 0, users, channel,
+		screen_parameters_initialize(&request, k_screen_reload_type, 0, users, channel,
 			window_slot, load);
 	}
 	dispose();
 }
 
-// Queues the screen that unload_screens saved, if there is one, as a fresh request. build writes to its id argument
+// Queues the screen that unload_screens saved, if there is one, as a fresh request. build writes to saved_focus_out
 // and does not read it, so the screen does not get its old focus back as on a return through the history.
 // @retail 0x23531c
 void c_window_channel::reload_screen()
@@ -309,7 +312,7 @@ void c_window_channel::reload_screen()
 		s_screen_request new_request;
 		request.type = k_screen_no_flags;
 		// build copies the new request's uninitialized focus into the old request, as in the original.
-		new_request.build(k_screen_no_flags, (dword *)&request.id, request.user_flags, request.channel, request.window_slot,
+		new_request.build(k_screen_no_flags, request.id, request.user_flags, request.channel, request.window_slot,
 			(long)request.load);
 		c_ui_screen *screen = request.load(&new_request);
 		set_next(screen, &new_request);
@@ -345,7 +348,7 @@ bool window_channel_dispatch_event(c_window_channel *channel, s_widget_event *ev
 			widget = widget_parent_for_user(widget, event->controller_index);
 		}
 		if (widget)
-			return widget->handle_event((s_widget_event *)event);
+			return widget->handle_event(event);
 		return false;
 	}
 	return true;
@@ -656,9 +659,9 @@ void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters
 			screen_load_proc load = active->get_load_proc();
 			long window = active->get_window_slot();
 			long channel = active->get_channel();
-			screen_parameters_initialize((s_screen_parameters *)&previous_request, k_screen_skips_history_flag, 0,
+			screen_parameters_initialize(&previous_request, k_screen_skips_history_flag, 0,
 				users, channel, window, (long)load);
-			active->save_focus((s_screen_focus *)&previous_request.id);
+			active->save_focus((s_screen_focus *)previous_request.id);
 			window_channel_push_request(this, &previous_request, active->screen_id);
 		}
 	}
@@ -963,7 +966,7 @@ void c_online_notification_channel::dispose()
 void window_channel_show_online_prompt(c_online_notification_channel *channel)
 {
 	s_screen_request request;
-	screen_parameters_initialize((s_screen_parameters *)&request, k_screen_no_flags, 0, player_slots_online_mask(),
+	screen_parameters_initialize(&request, k_screen_no_flags, 0, player_slots_online_mask(),
 		_window_channel_online_menu, k_window_channel_shared_window, (long)online_menu_prompt_screen_load);
 	c_ui_screen *screen = request.load(&request);
 	channel->online_prompt_screen = screen;
@@ -1007,10 +1010,9 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 			long index = 0;
 
 			// Drain at most one notice per online controller on each poll, skipping guests.
-			// s_player_slot_view has all fields of a slot, while the type of g_player_slots names only a few.
 			do
 			{
-				if (TEST_FIELD_BIT(((s_player_slot_view *)g_player_slots)[index].live))
+				if (TEST_FIELD_BIT(g_player_slots[index].live))
 				{
 					s_channel_message message;
 
@@ -1023,6 +1025,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 							channel->slots[index].message = message;
 						}
 						channel->slots[index].has_pending_message = true;
+						// Only the full slot view names the unread message flag.
 						((s_player_slot_view *)g_player_slots)[index].has_new_messages = true;
 					}
 					// Wait for a poll with no new message before starting the display timer.
@@ -1080,7 +1083,7 @@ void __stdcall screen_collect_visible_widgets(c_ui_widget *widget, s_screen_sort
 		if (*count < k_drawn_widget_limit)
 		{
 			entries[*count].widget = widget;
-			entries[*count].depth = widget_get_depth((c_widget *)widget);
+			entries[*count].depth = widget->get_depth();
 			entries[*count].layer = widget->layer;
 			(*count)++;
 		}

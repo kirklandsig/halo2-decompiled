@@ -1,4 +1,5 @@
-/* One player's movement, weapon choices, interactions and aim for one simulation tick. */
+/* One player's movement, weapon choices, interactions and aim for one simulation tick.
+   s_player_action combines the button states with separate targets for use, melee and aim assist. */
 
 #ifndef PLAYER_ACTION_H
 #define PLAYER_ACTION_H
@@ -8,8 +9,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The low half of type holds e_interaction_kind (0 for none). In the upper half, slot selects a
-   vehicle seat and value holds e_interaction_weapon_flags for a weapon. See player_interaction.h. */
+/* The low half of type holds e_interaction_kind (0 for none). The upper half holds the seat index
+   or the pickup and swap flags for each hand (e_interaction_weapon_flags). See player_interaction.h. */
 struct s_player_action_target_reference
 {
 	union
@@ -20,8 +21,9 @@ struct s_player_action_target_reference
 			short kind;
 			union
 			{
-				short slot;
-				byte value;
+				short vehicle_seat_index;
+				byte weapon_flags;
+				byte interaction_low_byte; /* Hints copy the low byte of the seat index or the weapon flags. */
 			};
 		};
 	};
@@ -30,8 +32,8 @@ struct s_player_action_target_reference
 CHECK_SIZE(s_player_action_target_reference, 0x8);
 CHECK_OFFSET(s_player_action_target_reference, type, 0x0);
 CHECK_OFFSET(s_player_action_target_reference, kind, 0x0);
-CHECK_OFFSET(s_player_action_target_reference, slot, 0x2);
-CHECK_OFFSET(s_player_action_target_reference, value, 0x2);
+CHECK_OFFSET(s_player_action_target_reference, vehicle_seat_index, 0x2);
+CHECK_OFFSET(s_player_action_target_reference, weapon_flags, 0x2);
 CHECK_OFFSET(s_player_action_target_reference, index, 0x4);
 
 /* The action keeps separate objects for use and melee. Either index can be NONE. */
@@ -85,7 +87,7 @@ struct s_player_action_buttons
 	dword : 2;
 	dword boost : 1;
 	dword : 2;
-	dword biped_weapon_lowered : 1;
+	dword offhand_trigger_or_lower_weapon : 1;
 	dword : 1;
 	dword primary_fire_held : 1;
 	dword secondary_fire_held : 1;

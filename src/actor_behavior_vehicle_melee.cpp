@@ -28,7 +28,6 @@ enum
 {
 	_marker_vehicle_melee_first = 0x11000799,
 	_marker_vehicle_melee_second = 0x1100079a,
-	_melee_end_time = 3,
 	k_vehicle_phantom_power_button = 0x2000
 };
 
@@ -52,6 +51,19 @@ struct s_vehicle_melee_slot
 };
 
 CHECK_SIZE(s_vehicle_melee_slot, sizeof(s_slot));
+CHECK_OFFSET(s_vehicle_melee_slot, prop_ref_index, 0x1c);
+
+// Vehicle melee saves a prop reference, the actor's record of its target. Retreat saves the
+// index of the actor it is fleeing.
+struct s_saved_reference_slot
+{
+	s_slot_header header;
+	byte behavior_data[0x1c - sizeof(s_slot_header)];
+	long saved_reference_index;
+	byte remaining_data[sizeof(s_slot) - 0x20];
+};
+CHECK_SIZE(s_saved_reference_slot, sizeof(s_slot));
+CHECK_OFFSET(s_saved_reference_slot, saved_reference_index, 0x1c);
 
 // Measures horizontal range using the first two coordinates of each position.
 // Keep both distance calculations for the original compiler. The priority check squares dx separately.
@@ -63,6 +75,7 @@ PRIVATE inline real distance2d(point2f const *first, point2f const *second)
 	return (real)sqrt(dx * dx + dy * dy);
 }
 
+// Converts the elapsed melee cooldown from ticks to seconds.
 PRIVATE inline real game_ticks_to_seconds(long ticks)
 {
 	return (real)ticks * g_game_time_globals->seconds_per_tick;
@@ -134,8 +147,8 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 		if ((prop->vehicle_index != NONE || object_header_get(node->object_index)->type == _object_kind_vehicle) &&
 			(entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index)) != NULL &&
 			entry->initiation_range >= point2f_distance((point2f const *)&prop->position, (point2f *)&actor->position) &&
-			(actor->times[_melee_end_time] == NONE ||
-				game_ticks_to_seconds(g_game_time_globals->game_time - actor->times[_melee_end_time]) > entry->cooldown_time) &&
+			(actor->times[k_melee_timer] == NONE ||
+				game_ticks_to_seconds(g_game_time_globals->game_time - actor->times[k_melee_timer]) > entry->cooldown_time) &&
 			ai_probability_per_tick(entry->attack_probability) > random_draw_fraction(&g_random_seeds->deterministic_seed))
 		{
 			result = k_actor_priority_high;
@@ -274,7 +287,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 			point.y = g_real_math_up3d->j * k_vehicle_melee_approach_height + collision.point.y;
 			point.z = g_real_math_up3d->k * k_vehicle_melee_approach_height + collision.point.z;
 			target.point = point;
-			target.output_index = NONE;
+			target.binding_index = NONE;
 			return actor_set_point_goal(actor_index, &target, NONE, target_root_index, true);
 		}
 		return false;
@@ -304,7 +317,7 @@ bool __stdcall actor_behavior_vehicle_melee_start(long actor_index, s_slot *slot
 // @retail 0x1c04c0
 void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->times[_melee_end_time] = g_game_time_globals->game_time;
+	actor_get(actor_index)->times[k_melee_timer] = g_game_time_globals->game_time;
 }
 
 // Normalizes the horizontal heading in place and returns true if it is long enough to normalize.
@@ -359,15 +372,15 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 	}
 }
 
-// Clears the target when that prop is removed. The retreat (0x3a) uses the same function for removed actors.
+// Clears the saved index if it matches the removed actor (retreat) or prop reference (vehicle melee).
 // @retail 0x1c0b60
 void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, long index)
 {
-	s_vehicle_melee_slot *state = (s_vehicle_melee_slot *)slot;
+	s_saved_reference_slot *state = (s_saved_reference_slot *)slot;
 
-	if (state->prop_ref_index == index)
+	if (state->saved_reference_index == index)
 	{
-		state->prop_ref_index = NONE;
+		state->saved_reference_index = NONE;
 	}
 }
 

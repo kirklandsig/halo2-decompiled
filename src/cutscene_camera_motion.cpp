@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scripts place the camera at a scenario point, pan between points, play an animation or look through
    a unit's eyes. This file starts the first three modes and turns all four into camera observer commands.
-   It also finds the camera's cluster and requests resources for camera points and animation frames.
+   The camera's cluster is the part of the level used to decide what it can see. This file finds it
+   and requests resources for camera points and animation frames.
    camera_scripting_view.cpp supplies the first-person unit and field of view controls.
    Start at camera_scripting_on_director_update, at the end. */
 
@@ -14,6 +15,7 @@
 #include "vector_products.h"
 #include "animation_graph_lookups.h"
 #include "animation_state.h"
+#include "unit_animation_access.h"
 
 #include "cutscene_camera_motion.h"
 #include "cutscene_points.h"
@@ -46,6 +48,8 @@
 
 /* Camera animations have 30 frames a second, and scripts give the time of a move in ticks of the same length. */
 #define k_camera_frames_per_second 30.0f
+#define k_camera_pan_minimum_twice_distance 0.001f
+#define k_camera_point_initial_step_seconds 0.0001f
 
 #include "slot_handler.h"
 
@@ -90,7 +94,7 @@ bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_
 		end_rate -= 1.0f;
 		real twice_unscaled_distance = (start_rate - 1.0f) * ramp_up_span + (real)(total_ticks * 2) + ramp_down_span * end_rate;
 
-		if (twice_unscaled_distance > 0.001f)
+		if (twice_unscaled_distance > k_camera_pan_minimum_twice_distance)
 		{
 			real peak_rate = 2.0f / twice_unscaled_distance;
 
@@ -137,7 +141,7 @@ real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, 
 		long acceleration_ticks;
 		long hold_ticks;
 		long deceleration_ticks;
-		real a, b, c;
+		real ramp_up_time, hold_time, ramp_down_time;
 
 		rates.i = profile->start_rate;
 		rates.j = profile->peak_rate;
@@ -147,16 +151,16 @@ real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, 
 		accelerations.k = profile->deceleration;
 
 		acceleration_ticks = PIN(ticks, 0, profile->acceleration_ticks);
-		a = (real)acceleration_ticks;
+		ramp_up_time = (real)acceleration_ticks;
 		hold_ticks = PIN(ticks - profile->acceleration_ticks, 0,
 			profile->total_ticks - profile->deceleration_ticks - profile->acceleration_ticks);
-		b = (real)hold_ticks;
+		hold_time = (real)hold_ticks;
 		deceleration_ticks = PIN(ticks - (profile->total_ticks - profile->deceleration_ticks), 0,
 			profile->deceleration_ticks);
-		c = (real)deceleration_ticks;
+		ramp_down_time = (real)deceleration_ticks;
 		{
-			vector3f times = { a, b, c };
-			vector3f squares = { a * a, b * b, c * c };
+			vector3f times = { ramp_up_time, hold_time, ramp_down_time };
+			vector3f squares = { ramp_up_time * ramp_up_time, hold_time * hold_time, ramp_down_time * ramp_down_time };
 			result = dot3f(&squares, &accelerations) + dot3f(&times, &rates);
 		}
 		if (0.0f > result)
@@ -173,8 +177,8 @@ real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, 
 }
 
 // Starts a named camera animation, 30 frames to the second. If a unit is given and plays a scripted
-// animation, the camera keeps to the time of that animation. A cutscene flag moves the animation to its
-// place.
+// animation, the camera keeps to the time of that animation. A cutscene flag supplies the position and facing of the
+// path in the level.
 // @retail 0x16bf70
 void camera_scripting_start_animation(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index)
 {
@@ -254,6 +258,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 		camera->point.type = (short)point_type;
 		state->point_index = camera_point_index;
 		camera->position = point->position;
+		// The three angles are yaw, pitch and roll in the order the vector helper expects.
 		angles_get_forward_and_up((vector3f const *)point->orientation, &camera->forward, &camera->up);
 		camera->ticks = camera_seconds_to_ticks_round(seconds);
 		if (object_index != NONE)
@@ -261,6 +266,8 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 			transform4x3f matrix;
 
 			point_type = camera->point.type;
+			// For movement alone or sideways movement, the position is an offset.
+			// It turns once at placement. Sideways mode then follows only motion along the saved right axis.
 			switch (point_type)
 			{
 			case _camera_point_moves_and_turns:
@@ -304,7 +311,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 		camera->object_index = object_index;
 		camera_modes_update(0);
 		// A small step lets the observer advance as soon as it accepts the command.
-		camera_observer_update_all(0.0001f);
+		camera_observer_update_all(k_camera_point_initial_step_seconds);
 	}
 }
 
@@ -379,7 +386,7 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 
 static inline void *camera_tag_get(long tag_index)
 {
-	return g_tag_instances[tag_index & 0xffff].bytes;
+	return g_tag_instances[tag_index & k_tag_index_mask].bytes;
 }
 
 // Requests resources visible at a camera animation frame, counted at 30 frames per second.
@@ -411,6 +418,7 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 				s_render_model_tag_view *render_model = (s_render_model_tag_view *)camera_tag_get(model->render_model_index);
 				s_render_model_node *nodes = render_model->nodes;
 
+				// The first node's matrix and the inverse of its model pose place the camera on the object.
 				matrix4x3_concatenate((transform4x3f *)((byte *)object + object->node_matrices_offset),
 					&nodes->inverse, &transform);
 				matrix4x3_concatenate(&transform, &matrix, &matrix);
@@ -471,8 +479,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 			unit_has_scripted_base_animation(unit_index))
 		{
 			s_object_common_datum *unit = OBJECT_DATUM_AT(unit_index);
-			// This is channels[_animation_channel_base] of the unit's s_animation_state, which begins with it.
-			c_animation_channel *unit_animation = (c_animation_channel *)((byte *)unit + unit->animation_state_offset);
+			c_animation_channel *unit_animation = &UNIT_ANIMATION_STATE(unit)->channels[_animation_channel_base];
 
 			seconds = camera_unit_animation_seconds(unit_animation);
 		}
@@ -508,6 +515,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 	return result;
 }
 
+// Returns the cluster containing the point, or NONE outside the level.
 static __forceinline long camera_cluster_from_point(point3f *point)
 {
 	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, point);
@@ -635,7 +643,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 						length_squared = dot3f(&plane.n, &camera->point.right);
 						if (length_squared != 0.0f)
 						{
-							t = 0.0f - plane_distance_to_point(&plane, (point3f *)&camera->point.offset) / length_squared;
+							t = 0.0f - plane_distance_to_point(&plane, &camera->point.offset.xyz) / length_squared;
 						}
 						else
 						{

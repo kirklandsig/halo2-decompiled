@@ -176,7 +176,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 
 /* Set the start point and the index of its sector. */
 void __fastcall path_source_assign_origin(
-	s_path_source *source, s_path_node_position const *point, long node_index);
+	s_path_source *source, s_path_node_position const *point, long sector_index);
 
 /* Sets the repeller, a point that routes keep away from. Inside its radius a segment costs up to 1 + weight
    times its length. The last parameter also makes the repeller an obstacle to steer around. */
@@ -192,7 +192,7 @@ bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location 
    out receives the approach point. is_path_start tells whether that point is the start of the path.
    A sector the search has not reached gives false and leaves both outputs untouched. */
 bool __fastcall path_find_approach_point(
-	s_path_search_state *state, s_path_node_position const *point, long node_index, bool *is_path_start,
+	s_path_search_state *state, s_path_node_position const *point, long sector_index, bool *is_path_start,
 	s_path_node_position *out);
 
 /* Builds steps from a finished search and returns true for a usable route, even a partial one.
@@ -200,11 +200,11 @@ bool __fastcall path_find_approach_point(
 bool __fastcall path_finalize_actor_route(
 	long actor_index, s_path_search_state *state, s_path_result_view *result);
 
-/* Sets the goal of the search: the point, its sector (node_index) and the radius within which a point near it will do.
+/* Sets the goal of the search: the point, its sector (sector_index) and the radius within which a point near it will do.
    If the goal sector is unreachable, the search accepts a point at or inside the radius. path_finalize_actor_route
    requires that fallback point to be strictly inside. */
 void __fastcall path_set_destination(
-	s_path_search_state *state, s_path_node_position const *point, long node_index, real radius);
+	s_path_search_state *state, s_path_node_position const *point, long sector_index, real radius);
 
 /* Returns true if the search reaches the goal's sector or radius, or if it can start without a goal.
    buffer holds an s_path_search_state. A successful search without a goal leaves costs for later queries.

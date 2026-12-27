@@ -62,6 +62,7 @@ void c_havok_overlap_volume::empty_overlap_callback()
 	callback_empty();
 }
 
+// Computes the volume's bounds and writes them to out.
 // The output vectors are the minimum and maximum corners, in that order.
 void c_havok_placed_query_shape::get_bounds(__m128 *out) const
 {

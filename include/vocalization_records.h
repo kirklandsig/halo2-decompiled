@@ -17,7 +17,6 @@ enum
 	k_vocalization_type_limit = 500,
 	k_first_player_representation = 0,
 	k_second_player_representation = 1,
-	k_immediate_dialogue_priority = 13,
 	k_dialogue_look_priority = 0,
 	_dialogue_look_at_object = 6,
 	_vocalization_subject_target = 0,
@@ -63,7 +62,7 @@ CHECK_OFFSET(s_vocalization_selection, weight, 0x10);
 /* A line in the shared record pool. Its side's queue links records in order of scheduled start tick. */
 struct s_vocalization_record
 {
-	byte salt[0x2];  /* record pool salt in the high half of the record index */
+	byte salt[0x2];  /* The high half of the index distinguishes successive uses of a pool slot. */
 	short line_type;
 	long object_index;  /* speaker */
 	long sound_tag_index;
@@ -286,7 +285,9 @@ struct s_vocalization_table
 	s_vocalization_rule *rules;
 	byte unknown10[0xc];
 	long group_count;
-	short *groups;  /* pairs of shorts, one s_vocalization_rule_group per event */
+	/* One group per event. vocalization_collect_event_candidates advances by pairs
+	   of shorts because direct indexing changes the generated code. */
+	s_vocalization_rule_group *rule_groups;
 	long fallback_count;
 	s_dialogue_fallback_entry *fallback_entries;
 };
@@ -295,7 +296,7 @@ CHECK_OFFSET(s_vocalization_table, count, 0x0);
 CHECK_OFFSET(s_vocalization_table, entries, 0x4);
 CHECK_OFFSET(s_vocalization_table, rules, 0xc);
 CHECK_OFFSET(s_vocalization_table, group_count, 0x1c);
-CHECK_OFFSET(s_vocalization_table, groups, 0x20);
+CHECK_OFFSET(s_vocalization_table, rule_groups, 0x20);
 CHECK_OFFSET(s_vocalization_table, fallback_count, 0x24);
 CHECK_OFFSET(s_vocalization_table, fallback_entries, 0x28);
 

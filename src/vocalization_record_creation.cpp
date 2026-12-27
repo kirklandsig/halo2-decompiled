@@ -23,7 +23,8 @@ enum { k_priority_to_keep_repeated_line = 10 };
 #define k_cooldown_seconds_per_minute 60.0f
 #define k_other_side_reply_delay_limit_seconds 0.25f
 
-// Choose a permutation of the supplied sound and return the queued record index, or NONE on failure.
+// Creates a vocalization record, chooses a recording (permutation) of the supplied sound, and inserts
+// it into the queue for the speaker's side. Returns the queued record index, or NONE on failure.
 // Releasing a rejected record does not undo a sound cooldown already started.
 // @retail 0x20f2d0
 long vocalization_create_queued_record(short type, long sound_tag_index, long speaker_index,

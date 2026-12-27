@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// A contact can take one modifier. The first change selects either inverse mass scaling
-// or a velocity bias and reserves space for the extra solver operations.
+// Installs inverse mass scaling or a velocity bias on a contact, and applies a velocity bias
+// during solving. A contact can take only one modifier. The first change selects it and
+// reserves space for the extra solver operations.
 
 #include "havok_contact_modifiers.h"
 #include "havok_constraint_manager.h"

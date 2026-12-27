@@ -7,6 +7,7 @@
 #include "font_loading_storage.h"
 #include "base_definitions.h"
 #include "font_loading.h"
+#include "files.h"
 #include "async.h"
 #include "main_globals.h"
 #include "party_and_match_sessions.h"
@@ -84,13 +85,13 @@ void fonts_initialize(void)
 				network_session_manager_reset();
 		}
 		// Try the cached table even if the copy failed.
-		char path[256];
-		char table_name[256];
+		char path[k_file_path_capacity];
+		char table_name[k_file_path_capacity];
 		char text[k_font_table_text_size];
 		path[0] = 0;
 		font_table_get_name(table_name, sizeof(table_name));
 		strncpy(path, g_font_cache_directory, sizeof(path));
-		path[255] = 0;
+		path[sizeof(path) - 1] = 0;
 		string_append_suffix(path, table_name);
 		bool done;
 		bool is_loaded;

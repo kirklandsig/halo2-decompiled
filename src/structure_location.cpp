@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Finds where a point lies in the loaded structure bsp, the level's geometry: its leaf and its cluster. It
-   also forgets the scenario and the structure when the map is disposed of. */
+/* Finds where a point lies in the loaded structure BSP, the level's geometry: its leaf in the BSP tree and
+   the cluster (region of the level) that owns that leaf. It also forgets the scenario and the structure when
+   the map is disposed of. */
 
 #include "base_definitions.h"
 #include "globals.h"

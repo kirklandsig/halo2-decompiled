@@ -124,7 +124,7 @@ void lens_flares_submit_for_view(bool enabled)
 {
 	if (enabled)
 	{
-		masked_list_iterate(g_visibility_camera_query.legacy_lists.filtered, k_masked_list_all_flags,
+		masked_list_iterate(g_visibility_camera_query.legacy_lists.lights, k_masked_list_all_flags,
 			(masked_list_proc)light_submit_lens_flare);
 		sky_queue_light_flares();
 	}
@@ -1248,7 +1248,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 					}
 					else
 					{
-						transform_point(&g_frame_storage.transform, &local, &vertex->position);
+						transform_point(&g_frame_storage.camera_to_world, &local, &vertex->position);
 					}
 				}
 

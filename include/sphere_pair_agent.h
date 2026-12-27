@@ -44,7 +44,7 @@ struct s_havok_sphere_update_results;
 class c_havok_sphere_contact_owner
 {
 public:
-	virtual void slot_0() {}
+	virtual void unused_destructor_slot() {}
 	virtual unsigned short add_contact(s_havok_sphere_contact_body const *first_body,
 		s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input,
 		s_havok_sphere_kept_contact *contact) { return 0; }
@@ -108,7 +108,7 @@ public:
 	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_body, void const *second_body, void const *input)
 	{
-		callback_ignore_three_arguments(first_body, second_body, input);
+		ignore_filter_change(first_body, second_body, input);
 	}
 
 	enum { k_destroy_free_memory_flag = 1 };

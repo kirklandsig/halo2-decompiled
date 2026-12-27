@@ -6,8 +6,9 @@
 
 struct s_sound_source_callbacks;
 
-/* For sounds on an object and for the sounds of held weapons. Both kinds share a voice only if the entire markers are
-   equal byte for byte.
+/* For sounds on an object and for the sounds of held weapons. A marker (s_sound_marker in sound_sources.h) is the
+   source record that holds the node, offset, direction, placement flags, stereo gains and weapon holder. Both kinds
+   share a voice only if the entire markers are equal byte for byte.
    Weapons held by the same unit also count as one source for voice limits. */
 extern s_sound_source_callbacks const g_sound_source_object_callback_table;
 extern s_sound_source_callbacks const g_sound_source_weapon_callback_table;

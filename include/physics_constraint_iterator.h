@@ -1,20 +1,22 @@
-/* A physics model stores joints in six separate blocks. Damage and body assembly walk them
-   in order, skipping empty blocks. */
+/* A physics model stores joints in six blocks, one array for each kind of joint.
+   Damage and body assembly walk them in order, skipping empty blocks. */
 
 #ifndef PHYSICS_CONSTRAINT_ITERATOR_H
 #define PHYSICS_CONSTRAINT_ITERATOR_H
 
 #include "base_definitions.h"
 #include "impacts.h"
+#include "layout_checks.h"
 
 /* A walk over all joints of a physics model. The caller sets physics to the model's tag data before
    beginning. The adjacent type and index form the key for the current joint. */
 struct s_physics_constraint_iterator
 {
 	byte *physics;
-	short type;
-	short index;
+	s_physics_model_shape_key joint_key;
 };
+CHECK_OFFSET(s_physics_constraint_iterator, joint_key, 4);
+CHECK_SIZE(s_physics_constraint_iterator, 8);
 
 /* Selects the first joint, or leaves the iterator at the end if all blocks are empty. */
 void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iterator);
@@ -34,11 +36,11 @@ PRIVATE inline byte *physics_model_constraint_iterator_get_element(
 	s_physics_constraint_iterator *iterator, long *element_size)
 {
 	s_impact_tag_block *block = physics_model_constraint_block_get(
-		iterator->physics, (s_physics_model_shape_key const *)&iterator->type, element_size);
+		iterator->physics, &iterator->joint_key, element_size);
 
-	if (iterator->index >= block->count)
+	if (iterator->joint_key.index >= block->count)
 		return NULL;
-	return block->address + iterator->index * *element_size;
+	return block->address + iterator->joint_key.index * *element_size;
 }
 
 #endif

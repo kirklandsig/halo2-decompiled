@@ -1,4 +1,5 @@
-/* A saved profile holds the player's controls, appearance, voice settings, campaign progress and hints.
+/* Creates, finds, loads and saves player profiles, and looks up player colors in the globals tag.
+   A saved profile holds the player's controls, appearance, voice settings, campaign progress and hints.
    Guest profiles can use the same settings without a file. */
 
 #ifndef PLAYER_PROFILE_STORAGE_H
@@ -96,7 +97,8 @@ void __fastcall player_profile_clear_to_defaults(s_player_profile *profile);
    terminates the existing name and checks subtitles and appearance in settings. */
 bool __fastcall player_profile_load(long file_index, s_player_profile_settings *settings);
 
-/* Waits for the write under the profile's name. Returns false for NONE or a failed write. */
+/* Writes the profile to its saved game file under the profile's name and waits until it finishes.
+   Returns true on success, or false for NONE or a failed write. */
 bool __fastcall player_profile_store(long file_index, s_player_profile *profile);
 
 /* Finds the profile file with a name, ignoring case, and loads it if the caller wants the settings. An

@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Actors run up to their targets and strike them or leap at them. Three triggers enable aggressive pursuit.
+   All three triggers return no replacement behavior. A prop reference holds the actor's observations
+   of a target. The observation and tracking lookups take the full reference behind the node view.
    Start at actor_behavior_melee_move and actor_behavior_leap_melee_move. */
 
 #include "unit_request_dispatch.h"
@@ -44,7 +46,6 @@ enum
 	k_melee_states = 0x7c0, // Alert states 6 through 9 on foot.
 	k_allow_restricted_strike_flag = 1,
 	k_aggressive_pursuit_flag = 2,
-	_melee_end_time = 3,
 	_leap_end_time = 4,
 	_melee_cooldown_modifier = 0x15,
 	_dialogue_start_melee = 0x1f,
@@ -490,7 +491,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 		else if (target_prop)
 		{
 			s_actor_object_observation *target_motion = prop_state_get_from_ref((s_prop_datum *)target_prop);
-			s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)target_prop);
+			s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)target_prop);
 			long unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
@@ -676,7 +677,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 			else if (!state->is_leap_pending)
 			{
 				s_actor_object_observation *target_motion = prop_state_get_from_ref((s_prop_datum *)target_prop);
-				s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)target_prop);
+				s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)target_prop);
 				bool should_strike = false;
 				vector3f strike_direction;
 				if (k_close_strike_distance > target_prop->distance)
@@ -756,8 +757,8 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 						else if (0.0f > target_distance)
 						{
 							vector3f relative_velocity;
-							vector3d_from_points3d((point3f const *)&object->velocity,
-								(point3f const *)&target_motion->velocity, &relative_velocity);
+							vector3d_from_points3d(&object->velocity.xyz,
+								&target_motion->velocity.xyz, &relative_velocity);
 							if (dot3f(&relative_velocity, &strike_direction) > k_relative_speed_threshold)
 								should_strike = true;
 						}
@@ -871,7 +872,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 			{
 				s_prop_node_view *target_prop = prop_node_get(actor->prop_ref_index);
 				s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)target_prop);
-				s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)target_prop);
+				s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)target_prop);
 				vector3f const *facing = &actor->forward;
 				// Ground attackers rule out flying targets here.
 				if ((actor->is_flying || !target_state->is_flying) && target_prop->visual_detection_level >= _detection_faint)
@@ -893,8 +894,8 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 							result = k_actor_priority_urgent;
 						}
 						else if (target_state->vehicle_index == NONE && settings->initiation_range >= target_prop->distance &&
-							(actor->times[_melee_end_time] == NONE ||
-								(real)(game_time_clock_tick_count() - actor->times[_melee_end_time]) *
+							(actor->times[k_melee_timer] == NONE ||
+								(real)(game_time_clock_tick_count() - actor->times[k_melee_timer]) *
 								g_game_time_globals->seconds_per_tick >
 								game_get_campaign_modifier(_melee_cooldown_modifier) * settings->cooldown_time))
 						{
@@ -913,6 +914,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 
 // Initializes the attack and returns true if combat restrictions allow it and melee settings are present.
 // Resets the attack, sets the strike timing and reach and requests a callout if there is a target.
+// With melee restricted but firing allowed, the restriction test itself needs the settings.
 // A leap uses the configured reach, while a running strike can gain reach from the animation's travel.
 // @retail 0x1aa750
 bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, bool is_leap)

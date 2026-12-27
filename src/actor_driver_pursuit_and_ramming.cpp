@@ -226,8 +226,8 @@ bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slo
 	{
 		s_character_weapon_settings *entry = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index,
 			ai_object_get(weapon_index)->definition_index);
-		if (entry && entry->special_type == _special_fire_gunner && actor->remaining_charge_count > 0)
-			actor->remaining_charge_count--;
+		if (entry && entry->special_type == _special_fire_gunner && actor->remaining_vehicle_charge_attempts > 0)
+			actor->remaining_vehicle_charge_attempts--;
 	}
 	if (actor->prop_ref_index != NONE)
 		result = true;
@@ -466,7 +466,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 
 			if (structure->pathfinding_count > 0)
 				pathfinding = structure->pathfinding;
-			path_node_vector_from_world(actor->path_location.point.output_index, &actor->forward, &direction);
+			path_node_vector_from_world(actor->path_location.point.binding_index, &actor->forward, &direction);
 			path_trace_sectors(pathfinding, &actor->path_location.point.point, actor->path_location.sector_index,
 				NONE, &direction, k_ram_trace_distance, NULL, &trace);
 			// The sector view names the edge in the path trace.

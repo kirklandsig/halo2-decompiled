@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
-// A world description collects gravity, broad phase bounds, solver settings and sleep intervals
-// from the running world. Its contact and cast settings come from the world's collision input.
-// The long fields used to copy floating-point settings preserve their bits without conversion.
+// A world description collects gravity, solver settings, sleep intervals and the bounds of the
+// broad phase, the rough search for overlapping bounding boxes, from the running world. Islands
+// are groups of bodies that wake and sleep together. Contact and cast settings come from the
+// world's collision input. The long fields used to copy floating-point settings preserve their
+// bits without conversion.
 #include "havok_world_description_callbacks.h"
 
 // The settings for contacts and casts, as s_havok_collision_step_settings in havok_world_construction.cpp.
@@ -47,7 +49,7 @@ struct s_havok_world_settings_snapshot
 	char unknown52[2];
 	float penetration_limit;
 	float penetration_step_ratio;
-	long minimum_search_step_time;
+	long minimum_time_fraction;
 	long contact_margin;
 	char can_cache_separation;
 	char unknown65[3];
@@ -91,13 +93,14 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->cast_tolerance = collision_input->step_settings->linear_cast_tolerance;
 	out->cast_iteration_count = collision_input->step_settings->linear_cast_iteration_count;
 	out->uses_contact_threshold = uses_contact_threshold;
+	// Contact threshold testing rejects new contacts whose signed separation is below a limit.
 	// Export the registration option at 0x23f, unset until threshold testing is first enabled.
-	// The current registration state is at 0x240.
+	// The current registration state is c_havok_world::is_listener_registered at 0x240.
 	out->uses_threshold_listener = uses_threshold_listener;
 	out->penetration_limit = penetration_limit;
 	out->penetration_step_ratio = penetration_increment / penetration_limit;
 	// The contact search measures time in fractions of a step. The sleep intervals are in seconds.
-	out->minimum_search_step_time = minimum_search_step;
+	out->minimum_time_fraction = minimum_search_step;
 	out->allows_island_sleep = can_deactivate_islands;
 	out->strict_sleep_test_time = strict_sleep_test_time;
 	out->relaxed_sleep_test_time = relaxed_sleep_test_time;

@@ -14,7 +14,7 @@
 // The lookup advances an s_player_datum pointer to match the original's code.
 static inline s_player_datum *effect_player_get(long player_index)
 {
-	return (s_player_datum *)g_player_records->data + (player_index & 0xffff);
+	return (s_player_datum *)g_player_records->data + (player_index & k_player_slot_mask);
 }
 
 // Returns the unit record for the player's power-up check.

@@ -29,7 +29,8 @@ void s_ring_buffer::read_wrapped(long offset, long count, void *destination)
 		memcpy((byte *)destination + first_count, data, wrapped_count);
 }
 
-// Returns the starting offset of the appended block, or NONE if it does not fit.
+// Appends count bytes from source to the ring buffer and returns the starting offset of the block.
+// Leaves the buffer unchanged and returns NONE if it does not fit.
 // @retail 0x1a1900
 long s_ring_buffer::write(long count, const void *source)
 {

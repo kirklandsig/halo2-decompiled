@@ -1,16 +1,17 @@
 // @flags /O2 /GL- /GX
 // A linear cast sweeps the first shape past the second to find when they touch.
-// Two functions do this in the same way. havok_pair_linear_cast looks up a closest point query by the two
+// Two functions share the stepping calculation. havok_pair_linear_cast looks up a closest point query by the two
 // shape types. havok_pair_agent_linear_cast asks the pair's own collision agent instead.
 // Each closest point query gives the gap and normal used to advance the moving shape
 // without crossing the plane that separates the shapes.
 
 #include <xmmintrin.h>
-#include "havok_agent_table.h"
+#include "havok_dispatcher_views.h"
 #include "havok_agent_queries.h"
 #include "havok_closest_hit_collector.h"
 #include "havok_pair_linear_cast.h"
 #include "havok_dot_products.h"
+#include "havok_matrix_compare.h"
 
 // The cast asks only for the shape's type (e_havok_shape_type).
 // Slots 0 through 4 stand for the destructor, copy_name, set_name, get_type_descriptor
@@ -18,11 +19,11 @@
 class c_havok_cast_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual long type() const { return 0; }
 };
 
@@ -67,23 +68,23 @@ public:
 
 	c_havok_linear_cast_hit() {}
 
-	float distance() const { return position.value.m128_f32[3]; }
+	float distance() const { return position.value.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane]; }
 	void take_point(s_havok_cast_hit_vector const &value) { position = value; }
 	void take_point(__m128 const &value) { position.value = value; }
 	void set_normal(s_havok_cast_hit_vector const &value) { normal = value; }
 	void set_normal(__m128 const &value) { normal.value = value; }
-	void set_distance(float value) { position.value.m128_f32[3] = value; }
+	void set_distance(float value) { position.value.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = value; }
 };
 
 struct s_havok_pair_cast_result
 {
 	c_havok_linear_cast_hit hit;
-	s_havok_linear_cast_body const &a;
-	s_havok_linear_cast_body const &b;
+	s_havok_linear_cast_body const &moving;
+	s_havok_linear_cast_body const &target;
 
-	s_havok_pair_cast_result(s_havok_linear_cast_body const &a_, s_havok_linear_cast_body const &b_) :
-		a(a_),
-		b(b_)
+	s_havok_pair_cast_result(s_havok_linear_cast_body const &moving_, s_havok_linear_cast_body const &target_) :
+		moving(moving_),
+		target(target_)
 	{
 	}
 };
@@ -114,18 +115,21 @@ public:
 struct s_havok_cast_distance_query;
 struct s_havok_cast_dispatch_table;
 
-typedef void (__cdecl *s_havok_cast_proximity_callback)(s_havok_linear_cast_body const *a, s_havok_linear_cast_body const *b, s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector);
+typedef void (__cdecl *s_havok_cast_proximity_callback)(
+	s_havok_linear_cast_body const *moving, s_havok_linear_cast_body const *target,
+	s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector);
 
 struct s_havok_cast_dispatch_table
 {
-	char unknown0[0x218c];
+	char before_closest[offsetof(s_havok_agent_reset_view, closest)];
 	// The third of the dispatcher's four tables selects a closest-point query by both shape types.
 	s_havok_cast_proximity_callback handlers[s_havok_collision_dispatcher::k_havok_shape_type_count]
 		[s_havok_collision_dispatcher::k_havok_shape_type_count];
 };
 
 CHECK_LAYOUT(offsetof(s_havok_cast_dispatch_table, handlers) ==
-	offsetof(s_havok_collision_dispatcher, handler_tables) + 2 * sizeof(((s_havok_cast_dispatch_table *)0)->handlers));
+	offsetof(s_havok_collision_dispatcher, handler_tables) +
+	_havok_agent_handler_closest_points * sizeof(((s_havok_cast_dispatch_table *)0)->handlers));
 
 struct s_havok_linear_cast_limits
 {
@@ -162,23 +166,25 @@ struct s_havok_linear_cast_input
 // @retail 0x2fe830
 void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_body, void const *query, void *hit_collector, void *start_collector)
 {
-	s_havok_linear_cast_body const *a = (s_havok_linear_cast_body const *)moving_body;
-	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)target_body;
+	s_havok_linear_cast_body const *moving = (s_havok_linear_cast_body const *)moving_body;
+	s_havok_linear_cast_body const *target = (s_havok_linear_cast_body const *)target_body;
 	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)query;
 	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)hit_collector;
 	c_havok_cast_result_collector *starting_contact_collector = (c_havok_cast_result_collector *)start_collector;
 	c_havok_cast_nearest_collector closest;
+
+	// The first search includes gaps that the sweep can close.
 	s_havok_cast_distance_query header = input->header;
 	header.query_tolerance += input->extra_tolerance;
-	long const first_type = a->shape->type();
-	long const second_type = b->shape->type();
+	long const first_type = moving->shape->type();
+	long const second_type = target->shape->type();
 	s_havok_cast_proximity_callback const handler = input->header.dispatcher->handlers[first_type][second_type];
-	handler(a, b, &header, &closest);
+	handler(moving, target, &header, &closest);
 	if (!closest.has_hit)
 	{
 		return;
 	}
-	s_havok_pair_cast_result result(*a, *b);
+	s_havok_pair_cast_result result(*moving, *target);
 	result.hit.set_normal(closest.hit.normal);
 	result.hit.take_point(closest.hit.position);
 	result.hit.set_distance(closest.hit.distance());
@@ -217,23 +223,26 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 		collector->add_hit(&result);
 		return;
 	}
+
+	// Each new separating plane refines the estimate of the hit fraction.
 	result.hit.set_distance(closest.hit.distance() / (closest.hit.distance() - end_distance));
 	{
 		c_havok_cast_nearest_collector moved_closest;
-		s_havok_placement_vectors const &source = *a->placement;
+		s_havok_placement_vectors const &source = *moving->placement;
 		s_havok_placement_vectors moved(source);
-		s_havok_linear_cast_body moved_a(a, &moved);
-		moved_a.set_key(moved_a.parent->key, a->shape);
+		s_havok_linear_cast_body moved_body(moving, &moved);
+		moved_body.set_key(moved_body.parent->key, moving->shape);
 		for (int i = input->header.config->iterations - 1; i >= 0; i--)
 		{
 			moved_closest.reset();
 			// Each fraction is measured from the original placement. The zero shuffle mask
 			// copies the fraction into all four lanes to scale the displacement.
 			// The new closest point supplies a fresh separating plane for the rest of the sweep.
-			s_havok_placement_vectors const *placement = a->placement;
-			__m128 const single = _mm_set_ss(result.hit.distance());
-			moved.rows[_havok_placement_row_translation] = _mm_add_ps(placement->rows[_havok_placement_row_translation], _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
-			handler(&moved_a, b, &header, &moved_closest);
+			s_havok_placement_vectors const *placement = moving->placement;
+			__m128 const fraction_x = _mm_set_ss(result.hit.distance());
+			moved.rows[_havok_placement_row_translation] = _mm_add_ps(placement->rows[_havok_placement_row_translation],
+				_mm_mul_ps(_mm_shuffle_ps(fraction_x, fraction_x, k_havok_splat_x), input->direction));
+			handler(&moved_body, target, &header, &moved_closest);
 			if (!moved_closest.has_hit)
 			{
 				return;
@@ -272,34 +281,38 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 class c_havok_cast_proximity_query
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void get_closest(s_havok_linear_cast_body const *a, s_havok_linear_cast_body const *b, s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector) {}
+	virtual void destructor_slot() {}
+	virtual void get_penetrations_slot() {}
+	virtual void get_closest(s_havok_linear_cast_body const *moving, s_havok_linear_cast_body const *target,
+		s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector) {}
 };
 
 // Sweeps the first body toward the second and reports a hit as a fraction of the full movement.
 // This cast asks the pair agent for closest points at each step. It checks for a missing hit
 // only at the starting position. As in havok_pair_linear_cast, the optional start collector
-// receives the nearest starting contact with its separation distance.
+// receives the nearest starting contact with its separation distance if the gap is below the original tolerance.
 // @retail 0x2fec10
 void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_body, void const *second_body,
 	void const *cast_input, void *hit_collector, void *start_collector)
 {
+	// This view exposes the closest point method in the agent's virtual table.
 	c_havok_cast_proximity_query *query = (c_havok_cast_proximity_query *)this;
-	s_havok_linear_cast_body const *a = (s_havok_linear_cast_body const *)first_body;
-	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)second_body;
+	s_havok_linear_cast_body const *moving = (s_havok_linear_cast_body const *)first_body;
+	s_havok_linear_cast_body const *target = (s_havok_linear_cast_body const *)second_body;
 	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)cast_input;
 	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)hit_collector;
 	c_havok_cast_result_collector *starting_contact_collector = (c_havok_cast_result_collector *)start_collector;
 	c_havok_cast_nearest_collector closest;
+
+	// The first search includes gaps that the sweep can close.
 	s_havok_cast_distance_query header = input->header;
 	header.query_tolerance += input->extra_tolerance;
-	query->get_closest(a, b, &header, &closest);
+	query->get_closest(moving, target, &header, &closest);
 	if (!closest.has_hit)
 	{
 		return;
 	}
-	s_havok_pair_cast_result result(*a, *b);
+	s_havok_pair_cast_result result(*moving, *target);
 	result.hit.set_normal(closest.hit.normal);
 	result.hit.take_point(closest.hit.position);
 	result.hit.set_distance(closest.hit.distance());
@@ -338,22 +351,25 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 		collector->add_hit(&result);
 		return;
 	}
+
+	// Each new separating plane refines the estimate of the hit fraction.
 	result.hit.set_distance(closest.hit.distance() / (closest.hit.distance() - end_distance));
 	{
 		c_havok_cast_nearest_collector moved_closest;
-		s_havok_placement_vectors const &source = *a->placement;
+		s_havok_placement_vectors const &source = *moving->placement;
 		s_havok_placement_vectors moved(source);
-		s_havok_linear_cast_body moved_a(a, &moved);
-		moved_a.set_key(moved_a.parent->key, a->shape);
+		s_havok_linear_cast_body moved_body(moving, &moved);
+		moved_body.set_key(moved_body.parent->key, moving->shape);
 		// Each estimate places the moving shape relative to its start.
 		// The zero shuffle mask copies the travel fraction into all four lanes to scale the displacement.
 		for (int i = input->header.config->iterations - 1; i >= 0; i--)
 		{
 			moved_closest.reset();
-			__m128 const translation = a->placement->rows[_havok_placement_row_translation];
-			__m128 const single = _mm_set_ss(result.hit.distance());
-			moved.rows[_havok_placement_row_translation] = _mm_add_ps(translation, _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
-			query->get_closest(&moved_a, b, &header, &moved_closest);
+			__m128 const translation = moving->placement->rows[_havok_placement_row_translation];
+			__m128 const fraction_x = _mm_set_ss(result.hit.distance());
+			moved.rows[_havok_placement_row_translation] = _mm_add_ps(translation,
+				_mm_mul_ps(_mm_shuffle_ps(fraction_x, fraction_x, k_havok_splat_x), input->direction));
+			query->get_closest(&moved_body, target, &header, &moved_closest);
 			float const moved_approach = havok_vector_dot3(moved_closest.hit.normal, input->direction);
 			if (moved_approach >= 0.0f)
 			{

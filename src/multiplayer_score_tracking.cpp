@@ -639,7 +639,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 							if (index < g_player_records->high_water_index)
 							{
 								s_player_datum *entry = (s_player_datum *)(g_player_records->data + index * g_player_records->size);
-								if (entry->identifier && entry->identifier == player_index >> 16)
+								if (entry->identifier && entry->identifier == player_index >> k_record_pool_salt_shift)
 									player = entry;
 							}
 							if (player && player->user_index != NONE)

@@ -3,26 +3,30 @@
 // of another. Where several corners reach equally far, a small nudge picks the one nearest to the other box's
 // centre.
 #include "havok_box_contact_candidate.h"
+#include "sphere_box_contact.h"
 
-#define k_havok_box_second_face_axis_base 3
 #define k_havok_box_face_tie_nudge 1e-5f
 
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
+{
+	k_havok_float_sign_mask, k_havok_float_sign_mask,
+	k_havok_float_sign_mask, k_havok_float_sign_mask
+};
 
 // Copies a float into all four components of a vector.
 inline __m128 havok_box_face_broadcast_side(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
 // Places a point by a transform.
 inline __m128 havok_box_face_transform_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 const p = *point;
-	__m128 const z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
-	__m128 const y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, 0x55));
-	__m128 const x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, 0x00));
+	__m128 const z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, k_havok_splat_z)), transform->position);
+	__m128 const y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, k_havok_splat_y));
+	__m128 const x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, k_havok_splat_x));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -40,7 +44,7 @@ struct s_havok_box_face_candidate
 // Copies the first component of a vector into all four.
 inline __m128 havok_box_face_splat_first(__m128 const single)
 {
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
 // Selects the corner of the second box facing a given face of the first and locates it in both frames. The
@@ -114,15 +118,15 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	__m128 const column_0 = transform.axes[0];
 	__m128 const column_1 = transform.axes[1];
 	__m128 const column_2 = transform.axes[2];
-	__m128 const xy_01 = _mm_shuffle_ps(column_0, column_1, 0x44);
-	__m128 const zw_01 = _mm_shuffle_ps(column_0, column_1, 0xee);
-	__m128 const xy_22 = _mm_shuffle_ps(column_2, column_2, 0x44);
-	__m128 const zw_22 = _mm_shuffle_ps(column_2, column_2, 0xee);
-	__m128 const row_0 = _mm_shuffle_ps(xy_01, xy_22, 0x88);
-	__m128 const row_1 = _mm_shuffle_ps(xy_01, xy_22, 0xdd);
-	__m128 const row_2 = _mm_shuffle_ps(zw_01, zw_22, 0x88);
+	__m128 const xy_01 = _mm_shuffle_ps(column_0, column_1, _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 const zw_01 = _mm_shuffle_ps(column_0, column_1, _MM_SHUFFLE(3, 2, 3, 2));
+	__m128 const xy_22 = _mm_shuffle_ps(column_2, column_2, _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 const zw_22 = _mm_shuffle_ps(column_2, column_2, _MM_SHUFFLE(3, 2, 3, 2));
+	__m128 const row_0 = _mm_shuffle_ps(xy_01, xy_22, _MM_SHUFFLE(2, 0, 2, 0));
+	__m128 const row_1 = _mm_shuffle_ps(xy_01, xy_22, _MM_SHUFFLE(3, 1, 3, 1));
+	__m128 const row_2 = _mm_shuffle_ps(zw_01, zw_22, _MM_SHUFFLE(2, 0, 2, 0));
 	face->second_point = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row_0, _mm_shuffle_ps(corner_offset, corner_offset, 0x00)),
-		_mm_mul_ps(row_1, _mm_shuffle_ps(corner_offset, corner_offset, 0x55))),
-		_mm_mul_ps(row_2, _mm_shuffle_ps(corner_offset, corner_offset, 0xaa)));
+		_mm_mul_ps(row_0, _mm_shuffle_ps(corner_offset, corner_offset, k_havok_splat_x)),
+		_mm_mul_ps(row_1, _mm_shuffle_ps(corner_offset, corner_offset, k_havok_splat_y))),
+		_mm_mul_ps(row_2, _mm_shuffle_ps(corner_offset, corner_offset, k_havok_splat_z)));
 }

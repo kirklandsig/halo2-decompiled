@@ -2,6 +2,7 @@
 // The convex welder checks candidates against nearer contacts and points already in each
 // part's contact manifold, the set of points kept between steps. Hidden candidates move
 // to the end of the array so the welder can still refresh every part's manifold.
+// havok_weld_cull_hidden_contacts tests one contact against the remaining candidates.
 #include "havok_weld_entry.h"
 
 // A swap copies all four components together, including the separation stored in a surface point.
@@ -50,7 +51,8 @@ CHECK_SIZE(s_havok_weld_surface_view, sizeof(s_havok_weld_surface));
 CHECK_OFFSET(s_havok_weld_candidate_view, surface, 0x50);
 CHECK_SIZE(s_havok_weld_candidate_view, sizeof(s_havok_weld_candidate));
 
-// Moves weldable candidates hidden by one contact's ray to the end of the range.
+// Moves weldable candidates hidden by one contact's ray to the end of the range and returns the new end.
+// The ray starts at the contact and follows its surface normal.
 // The range includes first and excludes end. Hidden entries stay in the array
 // at and beyond the returned end index.
 // After a swap the loop rechecks the current slot if it is still in range.
@@ -60,7 +62,7 @@ int c_havok_contact_welding_test::havok_weld_cull_hidden_contacts(s_havok_weldin
 	for (int i = first; i < end;)
 	{
 		s_havok_weld_candidate_view *data = (s_havok_weld_candidate_view *)entries->data;
-		if (data[i].is_weldable == 1 && !havok_weld_contact_is_visible(ray, (s_havok_weld_surface const *)&data[i].surface, limits).value)
+		if (data[i].is_weldable == 1 && !havok_weld_contact_is_visible(ray, &entries->data[i].surface, limits).value)
 		{
 			s_havok_weld_candidate_view &last = data[end - 1];
 			s_havok_weld_candidate_view &current = data[i];

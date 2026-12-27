@@ -23,9 +23,6 @@
 #include "new_hud_player_style.h"
 #include "new_hud_player_icon.h"
 
-struct s_widget_quad;
-struct s_float_rect;
-
 /* A shield is drawn in layers of one full charge each. An overcharged shield fills up to four more. */
 enum { k_shield_layer_count = 5 };
 
@@ -41,6 +38,7 @@ enum
 /* An image with k_hud_bitmap_extend_flag grows by this many of its widths and heights, except for shields and zones. */
 #define k_extended_image_count 10.0f
 
+// Returns the part of a single shield layer that is filled, from zero to one.
 PRIVATE __forceinline real new_hud_clamp_shield_fraction(real fraction)
 {
 	return fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
@@ -57,21 +55,22 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 	if (widget->shader_index != NONE && widget->bitmap_tag != NONE)
 	{
 		point2f horizontal_axis;
-		point2f vertices[k_quad_corner_count];
+		s_widget_quad quad;
 		point2f vertical_axis;
 		long height;
 		point2f pivot;
 		long bitmap_index;
 		point2f origin;
 		long width;
+		// The bitmap lookup uses box2f. Drawing takes the same x0, x1, y0, y1 as an s_float_rect.
 		box2f coordinates;
-		bool drawn;
+		bool skip_standard_draw;
 		new_hud_get_widget_bitmap(local_player_index, widget,
 			&bitmap_index, &width, &height, &coordinates);
 		if (bitmap_index != NONE)
 		{
 			/* The anchor on the screen and the pivot in the texture, for the layout size. */
-			drawn = false;
+			skip_standard_draw = false;
 			new_hud_get_anchor_position(widget->anchor, &origin);
 			point2f_set(&horizontal_axis, 1.0f, 0.0f);
 			point2f_set(&vertical_axis, 0.0f, 1.0f);
@@ -113,8 +112,8 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 					(real)-real_floor((pivot.y - coordinates.y0) * vertical_scale);
 				offset_x = at_right ? (real)real_ceiling((coordinates.x1 - pivot.x) * horizontal_scale) :
 					(real)-real_floor((pivot.x - coordinates.x0) * horizontal_scale);
-				vertices[corner_index].x = horizontal_axis.x * offset_x + vertical_axis.x * offset_y + origin.x;
-				vertices[corner_index].y = horizontal_axis.y * offset_x + vertical_axis.y * offset_y + origin.y;
+				quad.corners[corner_index].x = horizontal_axis.x * offset_x + vertical_axis.x * offset_y + origin.x;
+				quad.corners[corner_index].y = horizontal_axis.y * offset_x + vertical_axis.y * offset_y + origin.y;
 			}
 
 			if (widget->flags & k_hud_bitmap_flip_horizontal_flag)
@@ -130,7 +129,8 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 				coordinates.y1 = previous_y0;
 			}
 
-			/* The colors. Shields and zones are drawn here at once, several times over. */
+			// Shields and zones bypass the standard draw even when there are no layers or zones.
+			// The global white and black triples store RGB in the three coordinates of a point.
 			switch (widget->color_source)
 			{
 			case _hud_color_player_appearance:
@@ -156,7 +156,7 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 				// original's code.
 				byte const *shield_data = (byte const *)g_new_hud_state + local_player_index * sizeof(s_new_hud_user);
 				s_new_hud_user const *shield_state = (s_new_hud_user const *)shield_data;
-				drawn = true;
+				skip_standard_draw = true;
 				/* The first layer takes the colors of the hud's style instead. */
 				dword layer_colors[k_shield_layer_count] = {0, 0xff0000, 0xff00, 0xffff00, 0x7f00ff};
 				dword const *palette = layer_colors;
@@ -200,7 +200,7 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 						unpack_color3f(*palette, &g_interface_draw_inputs.secondary_bitmap_color);
 						unpack_color3f(*palette, &g_interface_draw_inputs.tertiary_bitmap_color);
 					}
-					interface_render_textured_widget((s_widget_quad const *)vertices,
+					interface_render_textured_widget(&quad,
 						(s_float_rect const *)&coordinates,
 						widget->bitmap_tag, bitmap_index, widget->shader_index);
 					++palette;
@@ -210,24 +210,24 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 			/* Each zone in the centered row gives the shader its own color and progress. */
 			case _hud_color_zones:
 			{
-				drawn = true;
+				skip_standard_draw = true;
 				long zone_count = status->zone_count;
 				if (zone_count > 0)
 				{
 					real repeat_span = (real)(zone_count - 1);
 					real centering_offset = repeat_span * ((real)(width + 1) * 0.5f);
 					for (long centered_corner = 0; centered_corner < k_quad_corner_count; ++centered_corner)
-						vertices[centered_corner].x -= centering_offset;
+						quad.corners[centered_corner].x -= centering_offset;
 					g_interface_draw_inputs.secondary_bitmap_color = *(color3f const *)g_color_rgb_black;
 					for (long zone_index = 0; zone_index < status->zone_count; ++zone_index)
 					{
 						unpack_color3f(status->zone_colors[zone_index], &g_interface_draw_inputs.primary_bitmap_color);
 						g_interface_draw_inputs.widget_inputs[0] = status->zone_progress[zone_index];
-						interface_render_textured_widget((s_widget_quad const *)vertices,
+						interface_render_textured_widget(&quad,
 							(s_float_rect const *)&coordinates,
 							widget->bitmap_tag, bitmap_index, widget->shader_index);
 						for (long advanced_corner = 0; advanced_corner < k_quad_corner_count; ++advanced_corner)
-							vertices[advanced_corner].x += (real)(width + 1);
+							quad.corners[advanced_corner].x += (real)(width + 1);
 					}
 				}
 				break;
@@ -237,49 +237,49 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 			/* Extend the image to the left and upwards. */
 			if (widget->flags & k_hud_bitmap_extend_flag)
 			{
-				real extended_width = vertices[_quad_top_right].x - vertices[_quad_top_left].x;
-				real extended_height = vertices[_quad_bottom_right].y - vertices[_quad_top_right].y;
+				real extended_width = quad.corners[_quad_top_right].x - quad.corners[_quad_top_left].x;
+				real extended_height = quad.corners[_quad_bottom_right].y - quad.corners[_quad_top_right].y;
 				for (long extended_corner = 0; extended_corner < k_quad_corner_count; ++extended_corner)
 				{
 					bool is_lower_corner = extended_corner > _quad_top_right;
 					if (extended_corner != _quad_top_right && extended_corner != _quad_bottom_right)
-						vertices[extended_corner].x -= extended_width * k_extended_image_count;
+						quad.corners[extended_corner].x -= extended_width * k_extended_image_count;
 					if (!is_lower_corner)
-						vertices[extended_corner].y -= extended_height * k_extended_image_count;
+						quad.corners[extended_corner].y -= extended_height * k_extended_image_count;
 				}
 				coordinates.x0 -= (coordinates.x1 - coordinates.x0) * k_extended_image_count;
 				coordinates.y0 -= (coordinates.y1 - coordinates.y0) * k_extended_image_count;
 			}
 
 			/* Draw the image, and its mirrored copies to the right, below and in the opposite corner. */
-			if (!drawn)
+			if (!skip_standard_draw)
 			{
-				interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
+				interface_render_textured_widget(&quad, (s_float_rect const *)&coordinates,
 					widget->bitmap_tag, bitmap_index, widget->shader_index);
-				real quad_width = vertices[_quad_top_right].x - vertices[_quad_top_left].x;
-				real quad_height = vertices[_quad_bottom_right].y - vertices[_quad_top_right].y;
+				real quad_width = quad.corners[_quad_top_right].x - quad.corners[_quad_top_left].x;
+				real quad_height = quad.corners[_quad_bottom_right].y - quad.corners[_quad_top_right].y;
 				point2f drawn_vertices[k_quad_corner_count];
-				memcpy(drawn_vertices, vertices, sizeof(drawn_vertices));
+				memcpy(drawn_vertices, quad.corners, sizeof(drawn_vertices));
 				if (widget->flags & k_hud_bitmap_mirror_right_flag)
 				{
 					for (long side_corner = 0; side_corner < k_quad_corner_count; ++side_corner)
 						if (side_corner != _quad_top_right && side_corner != _quad_bottom_right)
-							vertices[side_corner].x += quad_width * 2.0f;
-					interface_render_textured_widget((s_widget_quad const *)vertices,
+							quad.corners[side_corner].x += quad_width * 2.0f;
+					interface_render_textured_widget(&quad,
 						(s_float_rect const *)&coordinates,
 						widget->bitmap_tag, bitmap_index, widget->shader_index);
 				}
-				memcpy(vertices, drawn_vertices, sizeof(drawn_vertices));
+				memcpy(quad.corners, drawn_vertices, sizeof(drawn_vertices));
 				if (widget->flags & k_hud_bitmap_mirror_below_flag)
 				{
 					for (long upper_corner = 0; upper_corner < k_quad_corner_count; ++upper_corner)
 						if (upper_corner <= _quad_top_right)
-							vertices[upper_corner].y += quad_height * 2.0f;
-					interface_render_textured_widget((s_widget_quad const *)vertices,
+							quad.corners[upper_corner].y += quad_height * 2.0f;
+					interface_render_textured_widget(&quad,
 						(s_float_rect const *)&coordinates,
 						widget->bitmap_tag, bitmap_index, widget->shader_index);
 				}
-				memcpy(vertices, drawn_vertices, sizeof(drawn_vertices));
+				memcpy(quad.corners, drawn_vertices, sizeof(drawn_vertices));
 				if ((widget->flags & k_hud_bitmap_mirror_right_flag) &&
 					(widget->flags & k_hud_bitmap_mirror_below_flag))
 				{
@@ -287,11 +287,11 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 					{
 						bool is_lower_corner = opposite_corner > _quad_top_right;
 						if (opposite_corner != _quad_top_right && opposite_corner != _quad_bottom_right)
-							vertices[opposite_corner].x += quad_width * 2.0f;
+							quad.corners[opposite_corner].x += quad_width * 2.0f;
 						if (!is_lower_corner)
-							vertices[opposite_corner].y += quad_height * 2.0f;
+							quad.corners[opposite_corner].y += quad_height * 2.0f;
 					}
-					interface_render_textured_widget((s_widget_quad const *)vertices,
+					interface_render_textured_widget(&quad,
 						(s_float_rect const *)&coordinates,
 						widget->bitmap_tag, bitmap_index, widget->shader_index);
 				}

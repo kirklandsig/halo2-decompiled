@@ -3,7 +3,9 @@
 // its new rotation. The rotation matrix then places the body relative to its centre of mass.
 #include "sphere_motion.h"
 
-extern __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[4] = {0xffffffff, 0xffffffff, 0xffffffff, 0};
+// The mask clears the scalar part when angular velocity becomes a rotation quaternion.
+extern __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[k_havok_matrix_lane_count] =
+	{k_havok_motion_keep_lane, k_havok_motion_keep_lane, k_havok_motion_keep_lane, 0};
 
 // Saves the sphere's velocities and advances its center and rotation by one step.
 // The old center's fourth component stores the sweep radius times the estimated angle in radians.

@@ -137,7 +137,7 @@ bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 
 	if (character)
 		margin = character->radius;
-	if (!path_choose_leap_marker(actor_index, object_index, margin, marker, point))
+	if (!path_choose_leap_marker(actor_index, object_index, margin, (s_object_marker *)marker, point))
 	{
 		*point = object->bounds_center;
 		point->z += object->bounds_radius;

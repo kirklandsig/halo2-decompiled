@@ -42,7 +42,7 @@ struct s_slot_entry
 };
 
 /* An invitation to a joint, a behavior that several actors carry out together. The actor keeps it until it
-   accepts, declines or loses its place in the joint. The joint manages it through the slot owner. */
+   accepts, declines or loses its place in the joint. The joint manages it in s_slot_owner_entry. */
 struct s_joint_invitation
 {
 	short type; /* behavior type, or NONE for an empty invitation */
@@ -55,7 +55,7 @@ struct s_joint_invitation
 struct s_slot_owner_entry
 {
 	byte unknown0[0x7c];
-	long clump_index;
+	long clump_index; /* group of nearby actors on the same team, or NONE */
 	byte next_actor_index_bytes[4];
 	short activity_mode;
 	byte unknown86[0xa];

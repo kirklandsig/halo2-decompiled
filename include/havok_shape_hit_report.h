@@ -3,6 +3,7 @@
 #ifndef HAVOK_SHAPE_HIT_REPORT_H
 #define HAVOK_SHAPE_HIT_REPORT_H
 
+#include "havok_query_transform.h"
 #include <xmmintrin.h>
 
 struct s_havok_shape_cast_answer
@@ -17,18 +18,12 @@ struct s_havok_collected_hit
 	long hit_fraction; // Fraction of the ray length, stored as float bits.
 };
 
-struct s_havok_body_rotation_view
-{
-	char pad_0[0x20];
-	__m128 rotation[3];
-};
-
-/* The collector reads the placement as a rotation. s_havok_swept_ray_body passes its address on as a word. */
+/* The normal uses only the rotation axes of the body's placement. s_havok_swept_ray_body passes its address on as a word. */
 struct s_havok_hit_body_view
 {
 	long shape;
-	long key;
-	s_havok_body_rotation_view *placement;
+	long key; // Identifies the child in its parent shape, or -1 for a standalone shape.
+	s_havok_query_placement *placement;
 };
 
 class c_havok_ray_hit_collector
@@ -45,14 +40,14 @@ public:
 class c_havok_castable_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void shape_kind_slot() {}
+	virtual void get_bounds_slot() {}
+	virtual void reach_slot() {}
 	virtual s_havok_shape_cast_answer cast_ray(void const *query, __m128 *out) const
 	{
 		s_havok_shape_cast_answer found = { false };

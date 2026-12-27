@@ -19,7 +19,7 @@ bool __stdcall actor_prepare_grenade_throw(
 
 /* Return true if a member of a nonhostile clump, including the thrower, is inside the larger radius.
    A clump is a group of nearby actors on the same team.
-   Any player unit in that radius also counts if the actor is friendly to the player team.
+   Any player unit in that radius also counts unless the actor treats the player team as hostile.
    If supplied, enemy_count receives the number of hostile clump members inside enemy_radius,
    even when a friend was found. */
 bool __fastcall actor_has_friend_near_point(
@@ -28,8 +28,9 @@ bool __fastcall actor_has_friend_near_point(
 /* Plans a throw at the point. Returns true after saving it and starting a one-second attempt timer.
    The first 90 percent of the flight time must be clear of obstacles and friendly bipeds. The actor
    needs a clump, a throw animation and a safe blast area. The point must be in range and
-   horizontally ahead or to either side. Use NONE for a throw without a prop. With tracks_target the
-   actor tries to update its aim from the prop's position at release. */
+   horizontally ahead or to either side. A prop is a shared record of a known object or swarm.
+   NONE means the throw has no prop. With tracks_target the actor tries to update its aim
+   from the prop's position at release. */
 bool __fastcall actor_plan_grenade_throw(
 	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target);
 

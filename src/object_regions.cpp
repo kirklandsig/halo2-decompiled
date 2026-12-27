@@ -2,7 +2,8 @@
 /* Chooses the permutations and damage states shown by an object's model regions. A region is a part of the model and
    a permutation one look of that part. Start at object_choose_permutations for creation and
    object_region_change_damage_state for damage. Also sets the object's model variant, which offers the permutations,
-   ends pose blends, and reads and sets the tint colors. */
+   ends pose blends, and reads and sets the tint colors. Each region has two permutation bytes,
+   current and saved, in separate arrays followed by the damage and effect choices. */
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "real_math_types.h"
@@ -20,22 +21,16 @@
 #include "object_tag_definitions.h"
 #include "animation_state.h"
 #include "object_kinds.h"
+#include "scenery.h"
+#include "scenery_animation.h"
 #include <xmmintrin.h>
 
 enum
 {
 	k_previous_permutation_capacity = k_model_region_limit,
 	k_no_permutation_choice = 0xff, /* NONE in the char that stores the choice */
-	k_scenery_unregistered = 2, /* k_scenery_unregistered_flag in scenery.h */
 };
 
-// scenery_unregister sets this flag after removing the placement from the surface lookup.
-struct s_scenery_registration
-{
-	s_object_common_datum object;
-	byte flags_low;
-};
-CHECK_OFFSET(s_scenery_registration, flags_low, 0x12c);
 CHECK_OFFSET(s_animation_state, pose_blend, 0x64);
 CHECK_OFFSET(s_object_definition, default_model_variant, 0x30);
 
@@ -54,6 +49,7 @@ void object_set_region_states(long object_index, byte const *states)
 	}
 }
 
+// This declaration keeps the blend reset out of line in the original compiler.
 __declspec(noinline) void object_cancel_pose_blend(long object_index);
 
 // Stops the blend from an object's last animation pose, so that the new pose shows at once.
@@ -86,8 +82,9 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 		char *regions = (char *)object + object->region_permutations_offset;
 		long count = object->region_permutations_size / k_region_permutation_bytes;
 		memcpy(previous, regions, count);
+		// The low byte tells whether scenery_unregister has taken this object out of the surface lookup.
 		if (header->type == _object_kind_scenery && object->scenario_placement_index != NONE &&
-			!(((s_scenery_registration *)object)->flags_low & k_scenery_unregistered))
+			!(*(byte const *)&((s_scenery_object_datum *)object)->flags & k_scenery_unregistered_flag))
 			havok_object_wake_neighbors(object_index);
 		for (long i = 0; i < count; i++)
 		{
@@ -132,8 +129,9 @@ void __stdcall object_region_change_damage_state(long object_index, long region_
 		s_region_permutation_choice *choices =
 			(s_region_permutation_choice *)(regions + count * k_region_permutation_array_count);
 		memcpy(previous, regions, count);
+		// The low byte tells whether scenery_unregister has taken this object out of the surface lookup.
 		if (header->type == _object_kind_scenery && object->scenario_placement_index != NONE &&
-			!(((s_scenery_registration *)object)->flags_low & k_scenery_unregistered))
+			!(*(byte const *)&((s_scenery_object_datum *)object)->flags & k_scenery_unregistered_flag))
 			havok_object_wake_neighbors(object_index);
 		object_change_region_permutations(object_index, definition->model_tag_index, object->variant_index, region_index,
 			state, force, NONE, 0, regions, choices);
@@ -211,6 +209,7 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 	havok_object_on_permutation_change(previous, object_index);
 }
 
+// This declaration keeps the tint lookup out of line in the original compiler.
 __declspec(noinline) bool object_get_tint_color(long object_index, long tint_index, point3f *color);
 
 // Copies the current tint color and returns true if the tint index is valid.

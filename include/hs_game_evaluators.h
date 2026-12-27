@@ -320,11 +320,11 @@ extern s_hs_builtin_signature const g_hs_ai_relocate_disabled_signature;
 extern s_hs_builtin_signature const g_hs_ai_replenish_signature;
 extern s_hs_builtin_signature const g_hs_ai_keep_active_signature;
 /* Set a flag that clears when the actor leaves the unassigned list. */
-extern s_hs_builtin_signature const g_hs_command_318_signature;
+extern s_hs_builtin_signature const g_hs_command_318_signature; // hs_ai_set_unassigned_actor_flag
 extern s_hs_builtin_signature const g_hs_ai_enable_pursuit_signature;
 extern s_hs_builtin_signature const g_hs_ai_set_team_signature;
 /* Evaluate the AI argument and return false. */
-extern s_hs_builtin_signature const g_hs_command_324_signature;
+extern s_hs_builtin_signature const g_hs_command_324_signature; // hs_ai_query_return_false
 extern s_hs_builtin_signature const g_hs_ai_combatants_signature;
 extern s_hs_builtin_signature const g_hs_ai_population_signature;
 extern s_hs_builtin_signature const g_hs_ai_population_ratio_signature;
@@ -338,7 +338,7 @@ extern s_hs_builtin_signature const g_hs_ai_spawn_count_signature;
 extern s_hs_builtin_signature const g_hs_ai_from_object_signature;
 extern s_hs_builtin_signature const g_hs_ai_trigger_test_signature;
 /* Return false without arguments. */
-extern s_hs_builtin_signature const g_hs_command_337_signature;
+extern s_hs_builtin_signature const g_hs_command_337_signature; // hs_return_constant_false
 
 /* [339 to 364] Vehicles, flocks and dialogue */
 extern s_hs_builtin_signature const g_hs_ai_actor_transport_signature;
@@ -543,7 +543,7 @@ extern s_hs_builtin_signature const g_hs_game_revert_countdown_signature;
 extern s_hs_builtin_signature const g_hs_game_request_revert_signature;
 extern s_hs_builtin_signature const g_hs_game_shared_campaign_signature;
 /* Returns script_flag_570 from the current game options in any game mode. */
-extern s_hs_builtin_signature const g_hs_command_570_signature;
+extern s_hs_builtin_signature const g_hs_command_570_signature; // hs_game_get_script_flag
 extern s_hs_builtin_signature const g_hs_lights_set_switch_signature;
 extern s_hs_builtin_signature const g_hs_load_default_core_signature;
 extern s_hs_builtin_signature const g_hs_load_named_core_signature;
@@ -585,7 +585,7 @@ extern s_hs_builtin_signature const g_hs_sound_effect_scale_signature;
 /* [621 to 623] Vehicle physics and biped deaths */
 extern s_hs_builtin_signature const g_hs_vehicle_fixed_motion_signature;
 /* Read the value cleared when vehicle physics detaches. A missing vehicle gives zero. */
-extern s_hs_builtin_signature const g_hs_command_622_signature;
+extern s_hs_builtin_signature const g_hs_command_622_signature; // hs_vehicle_get_script_value
 extern s_hs_builtin_signature const g_hs_biped_ragdoll_death_signature;
 
 /* [624 to 655] HUD, waypoints and camera shake */
@@ -645,7 +645,7 @@ extern s_hs_builtin_signature const g_hs_set_paired_flags_signature;
 
 /* [722 to 753] A constant result, player settings and objectives */
 /* Return false without arguments. */
-extern s_hs_builtin_signature const g_hs_command_722_signature;
+extern s_hs_builtin_signature const g_hs_command_722_signature; // hs_return_constant_false
 extern s_hs_builtin_signature const g_hs_player_invert_look_signature;
 extern s_hs_builtin_signature const g_hs_is_look_inverted_signature;
 extern s_hs_builtin_signature const g_hs_player_selected_level_signature;
@@ -706,7 +706,7 @@ extern s_hs_builtin_signature const g_hs_structure_request_resources_signature;
 extern s_hs_builtin_signature const g_hs_lightmap_vertex_colors_signature;
 extern s_hs_builtin_signature const g_hs_bitmap_request_image_signature;
 /* Return 55 in every game mode. */
-extern s_hs_builtin_signature const g_hs_command_888_signature;
+extern s_hs_builtin_signature const g_hs_command_888_signature; // hs_return_constant_55
 
 /* [889 to 908] Bloom, rendering and animation */
 extern s_hs_builtin_signature const g_hs_bloom_enable_overrides_signature;

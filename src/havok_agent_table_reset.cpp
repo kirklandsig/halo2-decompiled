@@ -21,8 +21,8 @@ static void __cdecl default_linear_cast_handler(void)
 {
 }
 
-// Each pair gets the default agent creation function and three handlers that do nothing.
-// Starting at level 100 lets the first registration replace these defaults without an override warning.
+// Resets every pair of shape types to the default agent creation function, three handlers that do nothing,
+// and level 100. Starting at level 100 lets the first registration replace these defaults without an override warning.
 // @retail 0x2e5990
 void s_havok_agent_reset_view::reset()
 {

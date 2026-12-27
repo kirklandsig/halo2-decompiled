@@ -46,11 +46,13 @@ enum { k_phantom_level_max = 255 };
 
 real havok_component_rigid_body_mass_get(long body_index, s_havok_component *component);
 
+// Computes the component of velocity along a unit direction in double precision.
 PRIVATE __forceinline double vector3f_dot_product_double(vector3f const *left, vector3f const *right)
 {
 	return (double)left->i * right->i + (double)left->j * right->j + (double)left->k * right->k;
 }
 
+// Rounds to an integer using the current floating-point rounding mode.
 PRIVATE __forceinline long real_round_to_integer(real value)
 {
 	long rounded;
@@ -131,11 +133,14 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 					// These flags skip braking near the target. Each response still needs a strength and speed limit.
 					bool bypass_linear_stopping_test = (bool)((rule->flags >> k_phantom_rule_bypass_linear_stopping_test_bit) & 1);
 					bool bypass_angular_stopping_test = (bool)((rule->flags >> k_phantom_rule_bypass_angular_stopping_test_bit) & 1);
+
+					// The marker is a point and frame on the object. If it is missing, the object pose supplies both.
 					s_object_marker marker;
 					long object_index = component->object_index;
 					if (!object_marker_get(object_index, rule->marker_name, &marker))
 						object_compute_world_transform(component->object_index, &marker.matrix);
 					if (!pair_active) continue;
+
 					vector3f velocity_change = *g_real_math_zero_vector3d;
 					// The object pool stores its headers as bytes. Bipeds and creatures track pushes separately.
 					long object_type = ((s_object_header_datum *)g_object_headers->data)[

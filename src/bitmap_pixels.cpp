@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Works with the pixels of bitmaps in memory: the sizes of formats and mipmap levels, the address of a pixel,
    reading a pixel as a 32-bit color or a palette index, and allocating bitmaps at run time.
+   A mipmap level is a copy at a different resolution. Level zero is the full image.
+   S3TC compression stores pixels in blocks of four rows and four columns.
    For reading a pixel, start at bitmap_sample_color, at the end. */
 
 #include "bitmap_sequences.h"
@@ -38,6 +40,7 @@ void bitmap_release_texture_and_memory(s_bitmap_element *bitmap)
 {
 	if (bitmap)
 	{
+		// The texture cache uses its own view of the same bitmap record.
 		texture_cache_bitmap_unload((s_bitmap_data *)bitmap);
 		if (bitmap->texture)
 		{
@@ -79,12 +82,12 @@ long bitmap_level_count_pixels(s_bitmap_element const *bitmap, short mipmap_inde
 	short width = bitmap->width >> mipmap_index > 1 ? bitmap->width >> mipmap_index : 1;
 	if (bitmap->flags & k_bitmap_is_compressed_flag)
 	{
-		width += -width & 3;
+		width += -width & k_s3tc_block_coordinate_mask;
 	}
 	short height = bitmap->height >> mipmap_index > 1 ? bitmap->height >> mipmap_index : 1;
 	if (bitmap->flags & k_bitmap_is_compressed_flag)
 	{
-		height += -height & 3;
+		height += -height & k_s3tc_block_coordinate_mask;
 	}
 	depth = bitmap->depth >> mipmap_index > 1 ? bitmap->depth >> mipmap_index : 1;
 	long pixels = height * width * depth;
@@ -117,7 +120,7 @@ long bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index)
 	short width = bitmap->width >> mipmap_index > 1 ? bitmap->width >> mipmap_index : 1;
 	if (bitmap->flags & k_bitmap_is_compressed_flag)
 	{
-		width += -width & 3;
+		width += -width & k_s3tc_block_coordinate_mask;
 	}
 	short bits = bitmap_format_bit_count(bitmap->format);
 	return bits * width / k_bits_per_byte;
@@ -144,8 +147,8 @@ long bitmap_compute_mipmap_size(short width, short height, short mipmap_index, s
 	long format_index = format;
 	if (format_index >= _bitmap_format_dxt1 && format_index <= _bitmap_format_dxt5)
 	{
-		mipmap_width += -mipmap_width & 3;
-		mipmap_height += -mipmap_height & 3;
+		mipmap_width += -mipmap_width & k_s3tc_block_coordinate_mask;
+		mipmap_height += -mipmap_height & k_s3tc_block_coordinate_mask;
 	}
 	short row_size = bitmap_format_lookup_bits(format, format_index) * mipmap_width / k_bits_per_byte;
 	if (alignment > 0)
@@ -173,8 +176,9 @@ long bitmap_compute_total_size(short width, short height, short depth,
 	return total;
 }
 
-// Allocates a flat bitmap. With k_bitmap_without_pixels_flag, or if there is no memory for the pixels, the
-// bitmap still comes back, with a null base_address.
+// Allocates a flat bitmap or returns null if the record allocation fails.
+// With k_bitmap_without_pixels_flag, or if there is no memory for the pixels, the bitmap
+// still comes back, with a null base_address.
 // @retail 0x1358e0
 s_bitmap_element *bitmap_allocate_at_run_time(short width, short height, short mipmap_count, short format, word flags)
 {
@@ -326,7 +330,7 @@ dword g_bitmap_normal_palette_table[k_bitmap_normal_palette_count] =
 
 inline real real_from_half_float(word value);
 
-// Scale floating point channels, including alpha, before packing them for display.
+// Scales a floating point channel for display and clamps it to [0, 1], even for alpha.
 static __forceinline real bitmap_display_component(real value)
 {
 	value *= k_bitmap_display_scale;
@@ -536,10 +540,10 @@ dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, rea
 			mipmap = 0;
 		short width = bitmap->width >> mipmap > 1 ? bitmap->width >> mipmap : 1;
 		if (bitmap->flags & k_bitmap_is_compressed_flag)
-			width += -width & 3;
+			width += -width & k_s3tc_block_coordinate_mask;
 		short height = bitmap->height >> mipmap > 1 ? bitmap->height >> mipmap : 1;
 		if (bitmap->flags & k_bitmap_is_compressed_flag)
-			height += -height & 3;
+			height += -height & k_s3tc_block_coordinate_mask;
 
 		// Wrap about pixel centers, including negative coordinates.
 		short x;

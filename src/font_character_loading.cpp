@@ -42,6 +42,7 @@ enum
 	k_maximum_cached_characters = 0x200,
 	k_maximum_predicted_characters = 0x100,
 	k_character_hash_bucket_count = 0x400,
+	k_character_hash_file_multiplier = 3,
 	k_byte_alignment_bits = 0,
 	k_font_cache_protected_age = 1, /* a character or its pixels stay if last used this many frames ago or fewer */
 	k_font_pixels_page_shift = 4,
@@ -95,6 +96,7 @@ long g_font_cache_frame_count;
 #define PHYSICAL_BLOCK(datum_index) \
 	(&((s_physical_block *)g_font_cache_pixel_allocator->blocks->data)[(datum_index) & k_record_pool_index_mask])
 
+// Yields to other threads until the background read finishes.
 static __forceinline void async_wait(bool volatile *done)
 {
 	if (!*done)
@@ -143,7 +145,8 @@ PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index);
 PRIVATE long font_cache_read(long file_index, void *buffer, long size, dword offset, long priority, dword *bytes_read,
 	bool volatile *done);
 
-// Allow failed allocations to retry this frame. The font cache resets the limits in a loop.
+// Advances the pixel cache clock and lets failed allocations retry this frame.
+// The loop differs from the unrolled reset in physical_memory_new_frame to match the original code.
 static inline void font_pixels_memory_new_frame(s_page_cache_allocator *physical)
 {
 	if (physical->time == k_page_cache_maximum_time)
@@ -192,7 +195,8 @@ void font_cache_update(void)
 	}
 }
 
-// Looks up a character by font table slot and character code. The create flag allows a new entry.
+// Returns the cache index for a font slot and character code, or NONE if unavailable.
+// The create flag allows a new entry.
 // With wait set, loading continues until the header is ready. Otherwise an unfinished read returns NONE.
 // @retail 0x1407d0
 long font_cache_get_character(long font_slot, long character, s_font_cache_flags flags)
@@ -592,7 +596,7 @@ PRIVATE dword __stdcall font_cache_hash(const void *key)
 {
 	s_font_character_key const *character_key = (s_font_character_key const *)key;
 
-	return character_key->file_index * 3 + character_key->character;
+	return character_key->file_index * k_character_hash_file_multiplier + character_key->character;
 }
 
 // Tells the lookup table whether two keys name the same character of the same font file.
@@ -653,7 +657,7 @@ void font_cache_pixels_dispose(void)
 {
 	if (g_font_cache_pixel_allocator)
 	{
-		// the allocator field, read this way to match the original's code
+		// This reads g_font_cache_pixel_allocator->allocator by offset to match the original's code.
 		(*(c_data_allocator **)((byte *)g_font_cache_pixel_allocator + offsetof(s_page_cache_allocator,
 			allocator)))->deallocate(g_font_cache_pixel_allocator);
 		g_font_cache_pixel_allocator = NULL;

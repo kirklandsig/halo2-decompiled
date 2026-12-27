@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Campaign alliances affect how actors treat members of the other team.
+   In multiplayer the active game mode decides which teams oppose each other.
    Start with game_has_team_alliance and game_is_team_hostile. The first reads ally_bits for a team pair.
    The second tests for a missing bit in peace_bits. Incidents such as an ally's death can break the peace
    while leaving the alliance in place. If incident decay is enabled, peace returns when the last incident expires.
@@ -25,8 +26,7 @@ enum
 {
 	_incident_single = 0,
 	_incident_triple = 1,
-	_incident_subtract_one = 2,
-	_dialogue_alliance_at_peace = 0xc4
+	_incident_subtract_one = 2
 };
 
 s_game_allegiance_globals *g_game_allegiance_globals;
@@ -317,6 +317,7 @@ void game_allegiance_restart_decay(short team_a, short team_b)
 	}
 }
 
+// Sets or clears one team pair in the alliance or peace table.
 // @retail 0x1dfaa0
 PRIVATE void bit_vector_assign_bit(dword *vector, long bit, bool enabled)
 {
@@ -349,7 +350,8 @@ PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance,
 	ai_on_allegiance_changed(allegiance->team_a, allegiance->team_b, broken, removed);
 }
 
-/* A walk over all clumps that also keeps the index of the current one. clump_next_prop and clump_next_node
+/* Nearby actors on one team form a clump and share records of known objects called props.
+   A walk over all clumps that also keeps the index of the current one. clump_next_prop and clump_next_node
    are copies of the functions in ai_clumps.cpp. */
 struct s_indexed_clump_walk
 {
@@ -358,6 +360,7 @@ struct s_indexed_clump_walk
 	long clump_index;
 };
 
+// Advances to the next clump and saves its pool index. Returns false at the end or when AI is inactive.
 PRIVATE __forceinline bool indexed_clump_walk_next(s_indexed_clump_walk *iterator)
 {
 	s_clump *result = NULL;
@@ -372,6 +375,7 @@ PRIVATE __forceinline bool indexed_clump_walk_next(s_indexed_clump_walk *iterato
 	return result != NULL;
 }
 
+// Returns the next object known to the clump, or NULL at the end.
 PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 {
 	s_ai_prop *prop = NULL;
@@ -385,13 +389,15 @@ PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 	return prop;
 }
 
+// Returns the next actor's reference to the object, or NULL at the end.
 PRIVATE __forceinline s_prop_datum *clump_next_node(s_iterator *iterator)
 {
 	s_prop_datum *node = NULL;
 	long index = iterator->next;
 	if (index != NONE)
 	{
-		node = (s_prop_datum *)(g_prop_references->data + (index & 0xffff) * sizeof(s_prop_datum));
+		// The lookup stays here to match the original inlining.
+		node = (s_prop_datum *)(g_prop_references->data + (index & k_record_pool_index_mask) * sizeof(s_prop_datum));
 		iterator->index = index;
 		iterator->next = node->next_for_prop;
 	}
@@ -399,7 +405,6 @@ PRIVATE __forceinline s_prop_datum *clump_next_node(s_iterator *iterator)
 }
 
 // Updates what each team knows about members of the other team when an alliance changes.
-// Nearby actors on one team form a clump and share records of known objects called props.
 // Making or restoring an alliance requests a voice line for each matching prop. Breaking or
 // removing it makes those props hostile and updates their target scores for actors tracking them.
 // @retail 0x1c9830
@@ -424,7 +429,8 @@ void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken,
 			continue;
 
 		s_iterator props;
-		props.next = ((s_clump *)(g_clumps->data + (clumps.clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
+		// The original looks up the clump again by index before walking its props.
+		props.next = ((s_clump *)(g_clumps->data + (clumps.clump_index & k_record_pool_index_mask) * sizeof(s_clump)))->first_prop;
 		s_ai_prop *prop;
 		while ((prop = clump_next_prop(&props)) != NULL)
 		{

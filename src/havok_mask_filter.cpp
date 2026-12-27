@@ -1,46 +1,40 @@
 // @flags /O2 /GL- /GX
 // Bodies, shape children and rays use the same collision rules. Matching nonzero upper 16 bits
 // exclude a pair. Otherwise the low five bits of the first key select a mask, and the low five
-// bits of the second select the bit that allows the pair.
+// bits of the second select the bit that allows the pair. A shape key identifies a child
+// within a collection. The child has its own filter key for these tests.
 #include "layout_checks.h"
+#include "havok_agent_table.h"
+#include "havok_shape_collection.h"
+#include "havok_bounded_ray.h"
+#include "havok_shape_owner.h"
 
 #include "pair_filter_class.h"
-
-#define k_shape_kind_collection_bit 2
 
 class c_havok_filtered_collection
 {
 public:
-	// The numbered entries only hold the places of the shape's other virtual functions.
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	// Only shape_kind and the child filter lookup are called through this view of c_havok_shape_collection.
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	// Slot 5 returns the shape kind used to index the dispatcher's type masks.
 	virtual long shape_kind() const { return 0; }
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
-	virtual void slot_12() {}
-	virtual void slot_13() {}
+	virtual void get_bounds_slot() {}
+	virtual void reach_slot() {}
+	virtual void cast_ray_slot() {}
+	virtual void collect_hit_slot() {}
+	virtual void child_count_slot() {}
+	virtual void first_key_slot() {}
+	virtual void next_key_slot() {}
+	virtual void make_shape_slot() {}
 	// Slot 14 returns the child's collision filter key. The argument is its shape key.
-	virtual long key(long index) const { return 0; }
+	virtual long get_child_collision_filter(long child_shape_key) const { return 0; }
 };
 
-// A body keeps its filter key at the first of these places. The two kinds of ray query use the others.
-struct s_havok_filter_key_view
-{
-	char unknown0[0x1c];
-	long body_key;
-	long shape_ray_key;
-	long world_ray_key;
-};
-
-// A part of NONE denotes the whole shape. Its filter key is at offset 0x1c in the outermost link.
+// A part of NONE denotes the whole shape. Only the outermost link holds a collision filter.
 struct s_havok_filtered_shape_chain
 {
 	c_havok_filtered_collection const *object;
@@ -54,23 +48,23 @@ struct s_havok_filtered_shape_chain
 // Bit 2 in the dispatcher's type mask means the shape can act as a collection.
 struct s_havok_shape_kind_flags
 {
-	char unknown0[0x10c];
-	unsigned long flags[1];
+	char unknown0[(long)offsetof(s_havok_collision_dispatcher, type_mask)];
+	unsigned long flags[s_havok_collision_dispatcher::k_havok_shape_type_count];
 };
 
 // Returns the filter key of one part of a shape. The first collection above the part supplies it for the
-// part's own index, whatever links lie between them. Without a collection the key is zero.
+// part's own shape key, whatever links lie between them. Without a collection the key is zero.
 // The part must have a parent.
 __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain)
 {
 	s_havok_filtered_shape_chain const *link = chain->parent;
 	do
 	{
-		if ((bool)(((*kinds)->flags[link->object->shape_kind()] >> k_shape_kind_collection_bit) & 1))
+		if ((bool)(((*kinds)->flags[link->object->shape_kind()] >> _havok_shape_type_collection) & 1))
 		{
 			c_havok_filtered_collection const *const object = link->object;
 			long const part = chain->part;
-			return object->key(part);
+			return object->get_child_collision_filter(part);
 		}
 		link = link->parent;
 	}
@@ -81,6 +75,11 @@ __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *co
 // @retail 0x2dfbc0 deleting c_havok_collision_group_filter
 // @retail 0x2dfba0 adjustor c_havok_collision_group_filter 0xc
 // @retail 0x2dfbb0 adjustor c_havok_collision_group_filter 0x10
+
+// The virtual interfaces pass untyped pointers. Each input keeps its filter key in a different place.
+CHECK_OFFSET(s_havok_collection_ray_input, collision_filter, 0x20);
+CHECK_OFFSET(s_bounded_ray, collision_filter, 0x24);
+CHECK_OFFSET(s_havok_world_collidable, info.collision_filter, 0x1c);
 
 // Four interface pointers precede leading_word. The 32 masks end at offset 0x9c.
 // These checks cover storage layout only.
@@ -101,25 +100,26 @@ hkBool c_contact_rule_fallback::accepts(long first_key, long second_key)
 // Return true if the filter allows the ray to hit the selected child.
 // Compare the ray's shape query key with the child's collision filter key.
 // @retail 0x2df8f0
-hkBool c_havok_collision_group_filter::havok_filter_test_ray_child(void const *ray, void const *collection, long child_index)
+hkBool c_havok_collision_group_filter::havok_filter_test_ray_child(void const *ray, void const *collection, long child_shape_key)
 {
-	long child_key = ((c_havok_filtered_collection const *)collection)->key(child_index);
-	return test(((s_havok_filter_key_view const *)ray)->shape_ray_key, child_key);
+	long child_filter_key = ((c_havok_filtered_collection const *)collection)->get_child_collision_filter(child_shape_key);
+	return test(((s_havok_collection_ray_input const *)ray)->collision_filter, child_filter_key);
 }
 
+// Returns whether the filter keys on the two world collidables allow a collision.
 // @retail 0x2df9d0
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_bodies(void const *body_a, void const *body_b)
 {
-	return test(((s_havok_filter_key_view const *)body_a)->body_key,
-		((s_havok_filter_key_view const *)body_b)->body_key);
+	return test(((s_havok_world_collidable const *)body_a)->info.collision_filter,
+		((s_havok_world_collidable const *)body_b)->info.collision_filter);
 }
 
 // Tests whether a shape or one of its parts can collide with the selected child of another collection.
 // Whole shapes use the root filter. Parts use the first ancestor collection's key, or zero if there is none.
 // @retail 0x2dfa20
-hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain, long other_body, c_havok_filtered_collection const *other, long index)
+hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain, long other_body, c_havok_filtered_collection const *other, long child_shape_key)
 {
-	long const other_key = other->key(index);
+	long const other_key = other->get_child_collision_filter(child_shape_key);
 	long filter_key;
 	if (chain->part == NONE)
 	{
@@ -142,10 +142,11 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shap
 // @retail 0x2dfae0
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_ray(void const *ray, void const *body)
 {
-	return test(((s_havok_filter_key_view const *)ray)->world_ray_key,
-		((s_havok_filter_key_view const *)body)->body_key);
+	return test(((s_bounded_ray const *)ray)->collision_filter,
+		((s_havok_world_collidable const *)body)->info.collision_filter);
 }
 
+// Copies the saved group masks and the word that precedes them into a new filter.
 // @retail 0x2dfb30
 c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filter_settings const &settings)
 {

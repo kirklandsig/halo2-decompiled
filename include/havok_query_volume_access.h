@@ -1,11 +1,12 @@
 /* The game allocates query volumes itself, then hands them to the physics world and reads the bodies
-   that overlap them. */
+   that overlap them. A placed shape can also report penetrating pairs to a callback. */
 
 #ifndef HAVOK_QUERY_VOLUME_ACCESS_H
 #define HAVOK_QUERY_VOLUME_ACCESS_H
 
 #include "base_definitions.h"
 #include "havok_components.h"
+#include "havok_matrix_compare.h"
 #include "havok_contact_presence.h"
 #include "havok_reference.h"
 #include "havok_world_object_dispatch.h"
@@ -17,6 +18,7 @@
    so the volume can return it to the allocator. */
 PRIVATE __forceinline void *contact_query_allocate(long size)
 {
+	// The global exposes block release. The allocator view also exposes allocation.
 	void *block = ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
 		size, k_havok_volume_allocation_tag);
 	((c_havok_reference_counted *)block)->allocation_size = (word)size;
@@ -34,16 +36,16 @@ class c_contact_query_bounds_volume_view
 public:
 	c_contact_query_bounds_volume_view(c_contact_query_bounds_info const *info);
 
-	byte unknown00[0x60];
-	real lower[4];
-	real upper[4];
+	byte volume_base_and_alignment[0x60];
+	real lower[k_havok_matrix_lane_count];
+	real upper[k_havok_matrix_lane_count];
 	struct
 	{
 		s_contact_body_view **data;
 		long size;
 		dword capacity_and_flags;
 	} overlapping_bodies;
-	byte unknown8c[4];
+	byte trailing_padding[4];
 
 	static void *operator new(size_t size) { return contact_query_allocate(size); }
 };
@@ -59,18 +61,18 @@ CHECK_SIZE(c_contact_query_bounds_volume_view, 0x90);
 class c_contact_query_dispatch
 {
 public:
-	virtual void slot00() = 0;
-	virtual void slot01() = 0;
-	virtual void slot02() = 0;
-	virtual void slot03() = 0;
-	virtual void slot04() = 0;
-	virtual void slot05() = 0;
-	virtual void slot06() = 0;
-	virtual void slot07() = 0;
-	virtual void slot08() = 0;
-	virtual void slot09() = 0;
-	virtual void slot0a() = 0;
-	virtual void slot0b() = 0;
+	virtual void destructor_slot() = 0;
+	virtual void copy_name_slot() = 0;
+	virtual void set_name_slot() = 0;
+	virtual void get_type_descriptor_slot() = 0;
+	virtual void add_referenced_object_slot() = 0;
+	virtual void kind_slot() = 0;
+	virtual void get_bounds_slot() = 0;
+	virtual void add_body_slot() = 0;
+	virtual void remove_body_slot() = 0;
+	virtual void empty_overlap_callback_slot() = 0;
+	virtual void cast_bodies_slot() = 0;
+	virtual void query_closest_points_slot() = 0;
 	virtual void query_penetrations(c_contact_callback *callback) = 0;
 };
 

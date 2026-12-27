@@ -15,7 +15,8 @@
 
 byte *g_breakable_surface_state;
 
-// Reserves the memory for the breakable surfaces in the game state and forgets the simulation groups.
+// Reserves the memory for the breakable surfaces in the game state and forgets the simulation groups (the
+// network groups of 32 surfaces whose state the host shares across machines).
 // @retail 0x183e40
 void breakable_surface_initialize()
 {

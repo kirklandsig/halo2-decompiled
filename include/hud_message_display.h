@@ -109,7 +109,8 @@ void __fastcall hud_set_tutorial_message(short message_index);
    fade. */
 void __fastcall hud_start_timed_message(short message_index);
 
-/* Enable and unpause the shared countdown. Clamp the corner to the range 0 through 4. */
+/* Starts the shared countdown from the current tick for the given minutes and seconds, enabling and unpausing it.
+   Clamps the corner to the range 0 through 4. */
 void __fastcall hud_timer_start(short minutes, short seconds);
 
 /* Pauses or resumes the countdown. Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back to keep

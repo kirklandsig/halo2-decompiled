@@ -91,8 +91,8 @@ void __stdcall visibility_find_clusters_through_portals(
 
 /* Returns true if an obstruction blocks the camera's path from start to end.
    A hit writes the fraction of the segment clear before impact. A miss leaves fraction unchanged.
-   The narrow test excludes fog planes. */
-bool __fastcall camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool narrow);
+   With exclude_fog_planes set, the trace ignores fog planes. */
+bool __fastcall camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool exclude_fog_planes);
 
 /* Builds the local player's view from the blended camera channels.
    Limits the channels, applies any object matrix and backs away from the target as far as walls

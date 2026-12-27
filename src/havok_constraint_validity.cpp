@@ -8,11 +8,12 @@
 #define k_axis_tolerance 1.0e-5f
 #define k_two_pi 6.2831855f
 
+// Returns the dot product of the two directions, ignoring their fourth components.
 static __forceinline float havok_dot3(__m128 first, __m128 second)
 {
 	__m128 product = _mm_mul_ps(first, second);
-	__m128 y = _mm_shuffle_ps(product, product, 0x55);
-	__m128 z = _mm_shuffle_ps(product, product, 0xaa);
+	__m128 y = _mm_shuffle_ps(product, product, k_havok_splat_y);
+	__m128 z = _mm_shuffle_ps(product, product, k_havok_splat_z);
 	y = _mm_add_ss(y, product);
 	z = _mm_add_ss(z, y);
 	float dot;

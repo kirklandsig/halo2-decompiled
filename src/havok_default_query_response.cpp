@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The base stream writer reports that it does not support seeking.
-// The transform and shape list agents use the same false answer to keep the original body order.
+// The transform and shape list agents share this false answer for is_swapped to report that they keep the original body
+// order.
 #include "havok_buffered_writer.h"
 
 // @retail 0x2fe820

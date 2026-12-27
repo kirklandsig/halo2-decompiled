@@ -1,4 +1,5 @@
-/* A unit's model supplies its voice. Line priority determines who can interrupt it. */
+/* Gives a unit its voice and starts and stops the lines it speaks. The model supplies the voice as a dialogue
+   definition, a tag with a sound for each kind of line. A line's priority decides what may interrupt it. */
 
 #ifndef UNIT_SPOKEN_LINES_H
 #define UNIT_SPOKEN_LINES_H
@@ -11,7 +12,8 @@ long __fastcall unit_dialogue_get_definition(long unit_index);
 /* Returns the name of the unit's dialogue definition, or 0 when it has none. */
 long __fastcall unit_dialogue_get_name(long unit_index);
 
-/* Returns true for an existing sound off cooldown. sound_tag_index is required. Initialize it
+/* Looks up the sound of an entry in the unit's dialogue definition. Returns true if there is one and it is not on
+   cooldown, the time before it may play again. sound_tag_index is required. Initialize it
    to NONE or any other nonzero value to receive the tag even on cooldown, or NONE if missing.
    An initial zero suppresses the write. */
 bool __fastcall unit_dialogue_find_sound(long unit_index, short entry_index, long *sound_tag_index);
@@ -25,13 +27,13 @@ void __fastcall unit_dialogue_choose_definition(long unit_index, long variant_na
    until listeners hear a line of priority 10 or 11. Only priority 15 can speak after death.
    Both pointers are optional. A sound tag other than NONE skips lookup. Otherwise entry_index
    NONE permits a silent line. Any other entry needs a sound, even one on cooldown.
-   Even on refusal, write the sound or NONE through sound_tag_index and copy the dialogue
-   state's previous_output through previous when those pointers are supplied. */
+   Even on refusal, sound_tag_index receives the sound or NONE and previous_output receives
+   the field of the same name from the dialogue state, if the pointers are supplied. */
 bool __fastcall unit_dialogue_can_start(
-	long unit_index, short entry_index, short priority, long *previous, long *sound_tag_index);
+	long unit_index, short entry_index, short priority, long *previous_output, long *sound_tag_index);
 
-/* Mark the unit silent without stopping the sound.
-   Tell the vocalization queue about the interruption if the line has a record. */
+/* Marks the unit silent without stopping the sound.
+   If the line waited in the vocalization queue it has a record there, and the queue learns of the interruption. */
 void __fastcall unit_dialogue_stop(long unit_index);
 
 /* Replace the current line without comparing priorities and queue playback for the next update.

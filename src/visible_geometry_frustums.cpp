@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Finds the parts of an entry of the visible geometry list that lie in the view volumes of the current
-   visibility query. */
+   visibility query. A frustum is the space inside six planes bounding a camera view.
+   A cluster is a region of the level. Several frustums can reach it through different openings. */
 #include "visible_geometry_frustums.h"
 #include "shader_external_vector.h"
 #include "object_datum.h"
@@ -11,7 +12,6 @@
 
 enum
 {
-	k_visibility_plane_count = 6,
 	k_visibility_plane_result_capacity = 1024,
 	k_visibility_plane_scratch_capacity = 2048,
 	k_visibility_tree_indices_per_subpart = 2,
@@ -62,7 +62,7 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 				~k_tree_code_alignment_mask);
 
 		// The collector returns individual indices and pairs delimiting fully enclosed runs.
-		__declspec(align(16)) plane3f planes[k_visibility_plane_count];
+		__declspec(align(16)) plane3f planes[k_view_volume_plane_count];
 		s_visibility_plane_query query;
 		s_visibility_plane_storage<k_visibility_plane_result_capacity> enclosed_ranges, leaf_indices;
 		// Both empty scratch lists are initialized and released to match the original's code.
@@ -81,7 +81,7 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 		leaf_indices.list.count = 0;
 		scratch_b.list.count = 0;
 		scratch_a.list.count = 0;
-		query.count = k_visibility_plane_count;
+		query.count = k_view_volume_plane_count;
 
 		// The collector appends hits from each volume. Both lists carry over from one camera to the next.
 		for (long camera_index = 0; camera_index < visible->camera_count; ++camera_index)
@@ -104,9 +104,10 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 					planes[plane_index].d = -plane.d;
 					++plane_index;
 				}
-				while (plane_index < k_visibility_plane_count);
+				while (plane_index < k_view_volume_plane_count);
 				havok_tree_collect_in_planes(query_tree, &query, &leaf_indices.list, &enclosed_ranges.list);
 			}
+			// The marking functions use only the indices and count at the start of each list.
 			// Whole-part hits also mark every subpart of the hit part.
 			if (!use_part_tree)
 				visible_geometry_mark_subparts((short)index, true, (s_geometry_visibility_list *)&enclosed_ranges.list,

@@ -8,7 +8,7 @@
 #include "test.h"
 #include "test_root.h"
 #include "base_definitions.h"
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 #include "texture_cache_allocation_retry.h"
 #include "havok_processor_clock.h"
 

@@ -10,6 +10,10 @@
 /* Space for a message and its terminator, in UTF-16 code units. */
 enum { k_hud_message_text_length = 256 };
 
+// The first warning flash can be shorter or longer to line up with another icon.
+// Later flashes last half a second.
+#define k_warning_icon_flash_seconds 0.5f
+
 struct s_name_buffer;
 
 /* Last fully loaded HUD for each local player. */
@@ -71,8 +75,8 @@ real __fastcall new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool en
 void __fastcall hud_get_message_text(long string_handle, word *buffer);
 
 /* Fills the weapon record from the first magazine, battery, heat, trigger, barrel and target lock.
-   Writes the weapon's HUD layout tag or NONE to definition_out. */
-void __fastcall new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_weapon_record *record);
+   Writes the weapon's HUD layout tag index or NONE to layout_index_out. */
+void __fastcall new_hud_status_set_weapon(long object_index, long *layout_index_out, s_hud_weapon_record *record);
 
 /* Makes this s_hud_player_status current and returns true if no visible widget has a pending request.
    The checks request images and text. The stowed weapon is checked both before and after the other weapons. */

@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Each of the 32 collision groups has a mask of the groups it can collide with.
+// Enables and disables collisions between the 32 collision groups.
+// Each group has a mask of the groups it can collide with.
 #include "pair_filter_class.h"
 
 // Enable every pair across the two masks in both directions. A group in both masks can hit itself.

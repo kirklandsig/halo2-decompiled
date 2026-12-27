@@ -1,3 +1,5 @@
+// Step durations and reciprocals for Havok simulation steps and solver iterations.
+
 #ifndef HAVOK_STEP_TIMING_H
 #define HAVOK_STEP_TIMING_H
 

@@ -3,7 +3,8 @@
    Start at ai_allocate_game_state and ai_reset_map_state for map setup and cleanup.
    Nearby teammates form a clump and share records of known objects called props.
    The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint
-   or respawn and which actors and squads to discard.
+   or respawn and which actors and squads to discard. Effects can request a swarm.
+   The AI also handles seat changes, projectile impacts and changes of allegiance.
    See ai_scratch_buffer_get for how the AI borrows temporary memory from visibility and physics. */
 
 #include "ai.h"
@@ -91,7 +92,7 @@ enum e_dialogue_threat_level
 
 enum
 {
-	k_path_node_bindings_size = k_path_node_binding_count * (long)sizeof(s_output_entry),
+	k_path_node_bindings_size = k_path_node_binding_count * (long)sizeof(s_path_node_binding),
 	k_firing_position_owner_buckets = 0x400,
 	k_ai_trigger_latched_flags_size = 0x20,
 	k_maximum_clumps = 20,
@@ -115,7 +116,8 @@ enum
 #define k_unseen_threat_sighting_seconds 3.0f
 #define k_target_threat_sighting_seconds 5.0f
 
-// Builds a capsule for the friendly fire test, leaving a margin around the biped's body.
+// Builds a capsule, a cylinder with rounded ends, around the biped for the friendly fire test.
+// The radius includes a safety margin.
 // Records the biped's object index and the supplied prop reference, which can be NONE.
 // @retail 0x1c8940
 inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_capsule_view *capsule)
@@ -334,7 +336,7 @@ long ai_resolve_damage_source(long object_index, bool credit_gunner)
 }
 #pragma function(_ReadWriteBarrier)
 
-/* Fills a mask with one bit for each of the count clusters, set where an active actor is.
+/* Marks the clusters (areas of the level) that contain an awake actor. The mask has count bits.
    Always returns true, even with the AI off. */
 // @retail 0x1c9b50
 bool ai_build_actor_cluster_mask(dword *mask, short count)
@@ -425,7 +427,7 @@ long ai_resolve_vehicle_parent(long object_index)
 	long parent_index = object_get_controlling_parent(object_index);
 
 	if (((s_object_header_datum *)g_object_headers->data)[
-		parent_index & k_record_pool_index_mask].type != _object_kind_vehicle)
+		parent_index & k_object_pool_index_mask].type != _object_kind_vehicle)
 	{
 		parent_index = object_index;
 	}
@@ -477,7 +479,7 @@ __declspec(noinline) hash_table *fixed_hash_table_allocate(char const *name, lon
 void actor_storage_initialize(void)
 {
 	g_actors = data_new_inlined("actor", k_maximum_actors, sizeof(s_actor_view), 0, g_game_state_allocator);
-	g_path_node_bindings = (s_output_entry *)game_state_reserve_block(NULL, NULL, k_path_node_bindings_size);
+	g_path_node_bindings = (s_path_node_binding *)game_state_reserve_block(NULL, NULL, k_path_node_bindings_size);
 	g_firing_position_owners = (s_firing_position_owner_table *)fixed_hash_table_allocate(
 		"actor firing-position owners", sizeof(long), k_firing_position_owner_buckets,
 		(dword (__stdcall *)(void const *))firing_position_hash_owner_key,
@@ -603,6 +605,7 @@ long g_ai_scratch_havok_pool_suspended;
 byte *g_visibility_query_buffer;
 bool g_visibility_query_buffer_borrowed;
 
+// Returns whether the physics scratch pool must give up its memory while the AI borrows it.
 inline bool ai_havok_scratch_pool_exists(void)
 {
 	return g_havok_scratch_pool != NULL;
@@ -714,6 +717,7 @@ PRIVATE inline void ai_importance_actor_iterator_new(s_squad_actor_iterator *ite
 	}
 }
 
+// Returns the next unassigned actor, or NULL at the end or while AI is inactive.
 PRIVATE inline s_actor_view *ai_importance_actor_iterator_next(s_squad_actor_iterator *iterator)
 {
 	s_actor_view *actor = NULL;
@@ -738,6 +742,7 @@ PRIVATE inline void ai_importance_squad_iterator_new(s_squad_pool_iterator *iter
 	}
 }
 
+// Returns the next squad and saves its slot number, or returns NULL when none remains.
 PRIVATE __forceinline s_squad_datum *ai_importance_squad_iterator_next(s_squad_pool_iterator *iterator)
 {
 	s_squad_datum *squad = NULL;
@@ -840,14 +845,16 @@ struct s_ai_threat_unit_definition
 	dword unknownbc_20 : 12;
 };
 
+// Rounds a sighting interval in seconds to game ticks.
 static inline long ai_seconds_to_ticks(real seconds)
 {
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
-static inline s_unit_record *ai_threat_object_get(long object_index)
+// Returns the object record shared by weapons and units in the threat test.
+static inline s_object_common_datum *ai_threat_object_get(long object_index)
 {
-	return (s_unit_record *)OBJECT_DATUM_AT(object_index);
+	return OBJECT_DATUM_AT(object_index);
 }
 
 /* Forwards an effect's request to spawn creatures if the AI is active and character_index defines a swarm. */
@@ -902,7 +909,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 	iterator.index = NONE;
 	while (data_datum_iterator_next_inlined(&iterator))
 	{
-		s_prop_node_view *node = (s_prop_node_view *)iterator.datum;
+		s_prop_datum *node = (s_prop_datum *)iterator.datum;
 		s_ai_prop *target;
 		long actor_index;
 		s_actor_view *actor;
@@ -915,7 +922,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		// Only consider hostile references to units still under player control.
 		target = &((s_ai_prop *)g_props->data)[node->prop_index & k_record_pool_index_mask];
 		if (!target->is_player_controlled || !target->is_hostile ||
-			ai_threat_object_get(target->object_index)->controlling_player == NONE)
+			((s_unit_record *)ai_threat_object_get(target->object_index))->controlling_player == NONE)
 		{
 			continue;
 		}
@@ -946,7 +953,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		}
 
 		// Recheck distance against the player's current position.
-		view = prop_view_get_from_node((s_prop_datum *)node);
+		view = prop_view_get_from_node(node);
 		object_get_world_position(node->object_index, &position);
 		distance = (real)sqrt((position.z - actor->position.z) * (position.z - actor->position.z) +
 			(position.y - actor->position.y) * (position.y - actor->position.y) +
@@ -997,7 +1004,7 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		// A remembered target gets a longer grace period after the last sighting.
 		if (node->state >= _prop_remembered)
 		{
-			view = prop_view_get_from_node((s_prop_datum *)node);
+			view = prop_view_get_from_node(node);
 			if (view && k_unseen_threat_distance > distance &&
 				game_time - view->last_seen_time < ai_seconds_to_ticks(k_target_threat_sighting_seconds))
 			{
@@ -1040,6 +1047,7 @@ void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_in
 }
 #pragma optimize("gy", on)
 
+// Marks the pool usable and releases all entries from the previous map.
 PRIVATE inline void ai_pool_reset(s_record_pool *pool)
 {
 	pool->valid = true;
@@ -1084,7 +1092,7 @@ void ai_reset_map_state(void)
 	}
 }
 
-/* walks the players */
+/* The friendly fire test walks the player records separately from the clump. */
 struct s_ai_player_iterator
 {
 	s_player_datum *player;
@@ -1114,7 +1122,7 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 			{
 				long object_index = other->unit_index;
 				if (((s_object_header_datum *)g_object_headers->data)[
-					object_index & k_record_pool_index_mask].type == _object_kind_biped)
+					object_index & k_object_pool_index_mask].type == _object_kind_biped)
 					ai_build_biped_capsule(NONE, object_index, &capsules[(short)count++]);
 			}
 		}
@@ -1126,9 +1134,10 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 	prop_iterator.next = actor_get(actor_index)->first_prop_ref_index;
 	while ((node = actor_next_prop(&prop_iterator)) != NULL)
 	{
-		s_prop_state_view *state = prop_node_state(node);
+		// The node lookup stays in place for inlining. The full observation also names the body flag.
+		s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(node);
 		s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & k_record_pool_index_mask];
-		if (!target->is_hostile && !((s_actor_object_observation *)state)->has_depleted_body &&
+		if (!target->is_hostile && !state->has_depleted_body &&
 			node->state == _prop_perceived && state->vehicle_index == NONE)
 		{
 			long object_index = node->object_index;
@@ -1153,15 +1162,15 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 			if (object_index == NONE)
 				continue;
 			s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-			s_object_header_datum *header = &headers[object_index & k_record_pool_index_mask];
+			s_object_header_datum *header = &headers[object_index & k_object_pool_index_mask];
 			if (header->type != _object_kind_biped)
 				continue;
-			s_slot_object_view *object = (s_slot_object_view *)header->object;
+			s_object_common_datum *object = header->object;
 			if (object->parent_index != NONE)
 			{
 				long parent = object->parent_index;
 				long root = object_get_controlling_parent(parent);
-				if (headers[root & k_record_pool_index_mask].type == _object_kind_vehicle)
+				if (headers[root & k_object_pool_index_mask].type == _object_kind_vehicle)
 					parent = root;
 				if (parent == actor->vehicle_index)
 					continue;
@@ -1357,7 +1366,7 @@ long __stdcall actor_create(long definition_index)
 			actor->movement_pause_ticks = 0;
 			actor->pending_animation = 0;
 			actor->requires_facing_alignment_byte = 0;
-			memset((byte *)actor + (long)offsetof(s_actor_view, previous_yaw), 0, sizeof(s_actor_vehicle_turn));
+			memset(&actor->vehicle_turn, 0, sizeof(actor->vehicle_turn));
 			actor->stuck_flag = 0;
 			actor->stuck_ticks = 0;
 			actor->stuck_reference_position = *g_real_math_origin3d;

@@ -11,6 +11,7 @@
 #include "view_context_storage.h"
 #include "actor_shared_records.h"
 #include "player_queries.h"
+#include "player_datum.h"
 #include <math.h>
 #include "real_math_types.h"
 #include "matrix_products.h"
@@ -33,8 +34,7 @@ static __forceinline long marker_viewer_root(void)
 	if (local_player_is_active(g_render_view_storage.view_context.local_user))
 	{
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
-		unit_index =
-			((s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum)))->unit_index;
+		unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 	}
 	else
 		unit_index = NONE;
@@ -82,6 +82,8 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	placement.fade = 0.0f;
 
 	/* The point on the screen, as an offset from the center of the view in halves of its size. */
+	// The camera starts with the world-to-camera transform. In camera space the point
+	// gives a direction from the eye, which the projection takes as a unit vector.
 	point3f transformed;
 	transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &point, &transformed);
 	vector3f_normalize_get_length((vector3f *)&transformed);
@@ -129,6 +131,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		offset.y = scale * normalized.y;
 		placement.forward_i = offset.x;
 		placement.forward_j = offset.y;
+		// The two forward components form a screen direction.
 		normalize2d((point2f *)&placement.forward_i);
 	}
 	else
@@ -167,7 +170,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	placement.position.y -= list->screen_height_offset;
 
 	/* The height of the pointer sets the offset for the icons and their border. */
-	real pointer_height = hud_marker_draw_pointer((s_hud_marker_pointer_view const *)list, &placement);
+	real pointer_height = hud_marker_draw_pointer(list, &placement);
 	long count = hud_marker_draw_icons(list, &placement, pointer_height);
 	hud_marker_draw_border(list, &placement, pointer_height, count);
 }

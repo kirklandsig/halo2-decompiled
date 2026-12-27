@@ -19,13 +19,15 @@ struct s_blend_counter
 /* The blend reads the translation of s_animation_node_orientation as three reals. */
 struct s_blend_orientation;
 
-/* Round duration from seconds to at most 127 ticks and store one tick less. One tick or less
-   disables blending. Pass 1 to count toward full weight or 0 toward zero. A new blend starts
-   one tick along. Changing an existing blend rescales its progress. Repeating the same stored
-   duration and direction leaves it alone, even if finished. */
+/* Sets the duration and direction of a blend, with duration in seconds. Pass 1 for counts_up to
+   count toward full weight or 0 toward zero. Rounds duration to at most 127 ticks and stores one
+   tick less. One tick or less disables blending. A new blend starts one tick along. Changing an
+   existing blend rescales its progress. Repeating the same stored duration and direction leaves
+   the counter alone, even if finished. */
 void __fastcall animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration);
 
-/* Return true on every advance, including the final tick. Disabled or finished counters return false. */
+/* Advances the blend counter by one tick toward its end and marks it finished when it arrives.
+   Returns true on every advance, including the final tick. Disabled or finished counters return false. */
 bool __fastcall animation_blend_counter_advance(s_blend_counter *counter);
 
 real __fastcall animation_blend_seconds_remaining(s_blend_counter const *counter);

@@ -73,6 +73,7 @@ bool vocalization_queue_unlink(s_vocalization_queue *queue, long node_index)
 	return result;
 }
 
+// The separate declaration controls inlining at the calls before the definition.
 PRIVATE __forceinline void release_audio_queue_node(long node_index);
 
 // Frees the line's record and clears the speaker's reference to it if it still points to this record.
@@ -105,8 +106,8 @@ void vocalization_queue_remove_record(long object_index, long node_index)
 {
 	if (node_index != NONE)
 	{
-		s_unit_record *speaker = (s_unit_record *)OBJECT_DATUM_AT(object_index);
-		long team = speaker->team;
+		s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
+		long team = unit->team;
 		long queue_index = (short)ai_team_get_side(team);
 		if (vocalization_queue_unlink(&g_vocalization_queues[queue_index], node_index))
 			vocalization_record_release(node_index);

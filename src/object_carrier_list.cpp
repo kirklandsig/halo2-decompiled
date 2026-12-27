@@ -8,6 +8,7 @@
 #include "game_state_memory.h"
 #include "object_carrier_list.h"
 #include <string.h>
+#include "tag_links.h"
 #include "object_attachment.h"
 #include "simulation_entity_create.h"
 #include "bipeds.h"
@@ -27,6 +28,7 @@ void object_carrier_list_initialize(void)
 	g_object_carrier_list = state;
 }
 
+// Drops the pointer to the list. Its storage belongs to the game state.
 // @retail 0x109350
 void object_carrier_list_dispose(void)
 {
@@ -41,6 +43,7 @@ void object_carrier_list_initialize_for_new_map(void)
 	g_object_carrier_list->locked = true;
 }
 
+// Releases the map lock. The entries remain until the next map starts.
 // @retail 0x109380
 void object_carrier_list_dispose_from_old_map(void)
 {
@@ -53,7 +56,8 @@ void object_carrier_list_insert(long object_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-	if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->carries_objects))
+	if (TEST_FIELD_BIT(((s_object_definition *)
+		g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->carries_objects))
 	{
 		if (g_object_carrier_list->object_count < k_object_carrier_capacity)
 		{
@@ -65,12 +69,13 @@ void object_carrier_list_insert(long object_index)
 }
 
 /* Removes a carrier and fills the gap with the last index. Wakes active weapons, equipment, garbage
-   and bipeds it carries or carried last tick, except those marked for deletion. Ends their ragdolls. */
+   and bipeds it carries or carried last tick, except those marked for deletion. Ends any biped ragdoll motion. */
 // @retail 0x109400
 void __stdcall object_carrier_list_erase(long object_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->carries_objects))
+	if (TEST_FIELD_BIT(((s_object_definition *)
+		g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->carries_objects))
 	{
 		s_object_carrier_list_state *state = g_object_carrier_list;
 		for (long i = 0; i < state->object_count; ++i)

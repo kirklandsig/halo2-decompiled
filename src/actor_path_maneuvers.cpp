@@ -62,7 +62,7 @@
 
 enum
 {
-	// Evasion passes the query mask straight to the BSP, as in the original.
+	// Evasion passes the query mask straight to the level collision geometry (BSP), as in the original.
 	// Its low bits select entry into solid and skip two-sided crossings and surfaces with flag 2.
 	k_evasion_bsp_mask = k_collision_path_clearance_mask,
 	k_transition_memory_seconds = 5,
@@ -141,7 +141,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 		if (pathfinding)
 		{
 			vector3f local;
-			path_node_vector_from_world(actor->path_location.output_index, &horizontal, &local);
+			path_node_vector_from_world(actor->path_location.binding_index, &horizontal, &local);
 			long sector = actor->sector_index;
 			// The sector trace stores both indices in the caller's result buffer.
 			if (!path_trace_sectors(pathfinding, &actor->path_location.point, sector,
@@ -406,6 +406,7 @@ struct s_heading_motion
 	point3f target;
 };
 
+// Returns the pose that determines which surface the biped can use for support.
 static inline short heading_unit_get_state(s_heading_unit *unit)
 {
 	return UNIT_ACTIONS_GET(unit)->pose_mode;
@@ -422,7 +423,7 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	// Read the pose and physics fields directly through the object header.
-	s_heading_unit *unit = (s_heading_unit *)((s_object_header_view *)g_object_headers->data)[actor->unit_index & k_record_pool_index_mask].object;
+	s_heading_unit *unit = (s_heading_unit *)((s_object_header_view *)g_object_headers->data)[actor->unit_index & k_object_pool_index_mask].object;
 	bool result = false;
 
 	if (unit->object_type == _object_kind_biped)
@@ -474,7 +475,7 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 }
 
 // Request a peek near the cover point and return true if the unit accepts it.
-// If required, the horizontal direction to the prop must be within 45 degrees of facing.
+// If required, the horizontal direction to the prop (the object the actor tracks) must be within 45 degrees of facing.
 // The facing comes last to match the original's code.
 // @retail 0x1f4f40
 bool actor_request_cover_pose(long actor_index, short cover_mode, s_path_node_position const *point, bool face_prop, vector3f const *facing)
@@ -519,6 +520,7 @@ done:
 	return result;
 }
 
+// Returns the distance from the actor to the perch in world units.
 static inline real heading_distance3d(point3f const *start, point3f const *end)
 {
 	vector3f offset;
@@ -561,7 +563,7 @@ bool actor_approach_perch(long actor_index, vector3f *facing, short *movement_ax
 			request.type = _unit_request_perch_pose;
 			request.perch_pose.animation_variant = _unit_variant_2;
 			request.perch_pose.point = target;
-			if (!path_node_vector_to_world(actor->perch_target.output_index, &actor->perch_normal, &request.perch_pose.facing))
+			if (!path_node_vector_to_world(actor->perch_target.binding_index, &actor->perch_normal, &request.perch_pose.facing))
 				request.perch_pose.facing = actor->perch_normal;
 			if (unit_request_dispatch(actor->unit_index, &request))
 				actor->perch_expiration_time = NONE;
@@ -577,13 +579,14 @@ bool actor_can_play_animation(long actor_index, long name)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
-	/* Written this way to match the original's code. */
+	// The animation name stays on the stack to match the original's code.
 	long const *name_reference = &name;
 
 	if (actor->vehicle_index == NONE)
 	{
-		bool alternate;
-		result = unit_action_animation_has_requested(actor->unit_index, &alternate, *name_reference);
+		// Supplying this output lets the unit try the default mode after a script.
+		bool use_default_mode;
+		result = unit_action_animation_has_requested(actor->unit_index, &use_default_mode, *name_reference);
 	}
 	return result;
 }
@@ -706,7 +709,7 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 		request->path_entries[0].unused_step_value = 0;
 		request->path_entries[0].surface_index = NONE;
 		request->path_entries[0].point = target->point;
-		request->path_entries[0].node_index = target->sector_index;
+		request->path_entries[0].sector_index = target->sector_index;
 		request->path_entries[0].type = _path_step_perch;
 		request->blocking_object_index = NONE;
 		request->obstacle_action = NONE;
@@ -729,7 +732,8 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	bool reached = false;
 	s_actor_view *actor = actor_get(actor_index);
 	s_object_definition const *definition = (s_object_definition const *)g_tag_instances[moving_object_get(object_index)->tag_index & k_tag_index_mask].bytes;
-	// The route record begins at the validity flag.
+	// The route record begins at the validity flag and gives path_start its type.
+	// The actor view stores the start and completion flag together as bytes.
 	s_actor_move_request *path = (s_actor_move_request *)&actor->has_valid_path;
 	char count = actor->path_count;
 	char index = actor->path_index;
@@ -747,6 +751,7 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	}
 	else if (!last)
 	{
+		// This form stands to match the original's code.
 		s_path_node_position *next = &path->path_entries[path->path_index + 1].point;
 		path_point_vector_between(&path->path_entries[path->path_index].point, next, &direction);
 		if (vector3f_normalize_get_length(&direction) > k_minimum_heading_length)
@@ -971,7 +976,8 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 	if (actor->unit_index != NONE)
 	{
 		s_slot_object_view *unit = object_get(actor->unit_index);
-		// The first matrix in the object block belongs to the root.
+		// The first matrix in the object block belongs to the root. The lookup
+		// stays expanded to preserve inlining.
 		position.z = ((transform4x3f *)((byte *)unit + unit->node_matrices_offset))->position.z;
 	}
 	long const &unit_index = actor->unit_index;
@@ -1077,9 +1083,10 @@ done:
 		*movement_out = movement;
 }
 
-/* Multiplies the goal and velocity scales by the smallest limit from facing, turning, approach
-   and following. ignore_facing skips both facing and velocity adjustments. A nonzero pass-through
-   speed replaces the usual approach limit at the destination for a pass-through goal. */
+/* Returns the vehicle's speed multiplier along the path. The goal and velocity scales multiply
+   the smallest limit from facing, turning, approach and following. ignore_facing skips both facing
+   and velocity adjustments. A nonzero pass-through speed replaces the usual approach limit at
+   the destination for a pass-through goal. */
 // @retail 0x1f9e70
 real actor_get_path_speed_scale(long actor_index, long object_index, point2f const *position,
 	vector2f const *path_direction, vector2f const *requested_facing, vector2f const *current_facing,
@@ -1162,7 +1169,8 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 			gap = 0.0f;
 		if (settings->slowdown_radius > gap)
 		{
-			// Only the horizontal velocities affect the gap along the path.
+			// Closing speed uses only horizontal velocity. The dot product takes
+			// a vector2f, while velocity.xy is a point2f.
 			real closing = dot_product2d((vector2f const *)&object->velocity, path_direction) -
 				dot_product2d(path_direction, (vector2f const *)&other->velocity);
 			if (closing > 0.0f)
@@ -1325,20 +1333,23 @@ done:
 	return result;
 }
 
+// Writes the point at the given signed distance along the vector.
 static inline void point_along_vector2d(point2f const *point, vector2f const *vector, real distance, point2f *result)
 {
 	result->x = vector->i * distance + point->x;
 	result->y = vector->j * distance + point->y;
 }
 
+// Returns true for a missing start sector or a blocked approach.
 static inline bool avoidance_trace_obstacles(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
 	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
-	real radius, real distance, bool first, bool stop_at_goal, bool ignore_flagged, s_avoidance_trace *trace)
+	real radius, real distance, bool skip_edge_checks, bool stop_at_goal, bool ignore_flagged, s_avoidance_trace *trace)
 {
 	return avoidance_trace_clearance(pathfinding, obstacles, ignored_obstacle, origin, sector, target_sector,
-		direction, radius, distance, first, stop_at_goal, ignore_flagged, 0, trace);
+		direction, radius, distance, skip_edge_checks, stop_at_goal, ignore_flagged, 0, trace);
 }
 
+// Normalizes the heading and returns its length, or zero for a negligible heading.
 PRIVATE inline real movement_normalize2d(point2f *direction)
 {
 	real length = (real)sqrt(direction->x * direction->x + direction->y * direction->y);
@@ -1418,8 +1429,8 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 		real distance = movement_normalize2d(&desired);
 		vector3f local_direction = { desired.x, desired.y, 0.0f };
 		point3f local_origin = { start_point->x, start_point->y, actor->position.z };
-		path_node_vector_from_world(actor->path_location.point.output_index, &local_direction, &local_direction);
-		path_node_point_from_world(actor->path_location.point.output_index, &local_origin, &local_origin);
+		path_node_vector_from_world(actor->path_location.point.binding_index, &local_direction, &local_direction);
+		path_node_point_from_world(actor->path_location.point.binding_index, &local_origin, &local_origin);
 
 		// Reject a turn that would cut through an obstacle.
 		long sector = actor->path_location.sector_index;
@@ -1428,7 +1439,7 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 			s_avoidance_trace trace;
 			if (avoidance_trace_obstacles(pathfinding_get_current_block(),
 				obstacles, NONE, (point2f *)&local_origin, sector, NONE,
-				(point2f *)&local_direction, settings->clearance_radius, distance, false, false, false, &trace))
+				&local_direction.xy, settings->clearance_radius, distance, false, false, false, &trace))
 				goto done;
 		}
 		real cosine = dot_product2d((vector2f const *)&desired, (vector2f const *)&direction);
@@ -1441,6 +1452,7 @@ done:
 	return result;
 }
 
+// Projects the offset to the actor onto the horizontal perch facing.
 PRIVATE __forceinline real actor_approach_dot_product(point2f const *direction, point2f const *offset)
 {
 	real dot_product = 0.0f;

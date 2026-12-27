@@ -1,4 +1,5 @@
 // @flags /O1 /Gr
+/* Game state storage for the local users' first person weapons and poses. */
 
 #include "first_person_storage.h"
 #include "game_state_memory.h"

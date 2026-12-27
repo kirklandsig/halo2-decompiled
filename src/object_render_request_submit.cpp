@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Submits the selected model sections to the visible geometry list, one region at a time. */
+/* Submits the selected model sections to the visible geometry list, one region at a time.
+   A region is a part of a model. Its section selects the geometry to draw at this detail level. */
 #include "object_kinds.h"
 #include "object_render_setup.h"
+#include "render_model_tag.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_datum.h"
@@ -30,7 +32,7 @@ void object_render_request_submit(s_object_render_request const *record, bool fi
 			{
 				s_object_common_datum const *object = OBJECT_DATUM_AT(original->batch.shader_inputs[i]->object_index);
 				if (object->object_type == _object_kind_weapon ?
-					(bool)((s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->objective_type :
+					(bool)((s_weapon_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->objective_type :
 					false)
 				{
 					memcpy(&copy, original, sizeof(copy));
@@ -54,7 +56,7 @@ void object_render_request_submit(s_object_render_request const *record, bool fi
 			{
 				byte section = record->batch.sections[i][region_index];
 				long section_index;
-				if (section != 0xff)
+				if (section != k_no_render_model_section)
 					section_index = section;
 				else
 					section_index = NONE;

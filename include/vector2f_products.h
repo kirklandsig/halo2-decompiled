@@ -10,7 +10,8 @@ static inline real dot_product2d(vector2f const *first, vector2f const *second)
 	return first->i * second->i + first->j * second->j;
 }
 
-/* Accumulates the i product before the j product to match the original's code. */
+/* Returns the dot product of two planar vectors. Accumulates the i product before the j product
+   to match the original's code. */
 static inline real dot_product2d_stepwise(vector2f const *first, vector2f const *second)
 {
 	real dot = first->i * second->i;

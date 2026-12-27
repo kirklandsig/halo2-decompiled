@@ -13,10 +13,13 @@
 #include "online_content.h"
 #include "multiplayer_map_packages.h"
 
+// The service takes a category mask. The check sets every bit.
+#define k_online_offering_all_categories 0xffffffff
+
 /* set when the online service has new content; online_tasks.cpp does so when the check has finished */
 bool g_online_offering_has_unseen_downloads;
 
-// Starts the online task that asks for new content; the task or NONE.
+// Starts a check for new downloads and returns its task index or NONE on failure.
 // @retail 0x8d4d0
 long online_offering_check_new_content(void)
 {
@@ -28,7 +31,8 @@ long online_offering_check_new_content(void)
 		if (task)
 		{
 			g_online_offering_has_unseen_downloads = false;
-			if (SUCCEEDED(XOnlineOfferingIsNewContentAvailable(0xffffffff, NULL,
+			// The task stores the service handle in a generic pointer.
+			if (SUCCEEDED(XOnlineOfferingIsNewContentAvailable(k_online_offering_all_categories, NULL,
 				(PXONLINETASK_HANDLE)&task->handle)))
 			{
 				task->flags = _online_task_started_flag | _online_task_closes_itself_flag;

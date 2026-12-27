@@ -8,10 +8,10 @@ struct s_havok_list_parent_body;
 struct c_havok_child_dispatch_shape;
 struct s_havok_list_agent_context;
 
-/* Return a list-first agent. description is the list body and other points to the partner body's
+/* Return a list-first agent. other points to the partner body's
    shape pointer. The context filter selects the children that share the pair's contact manager. */
 c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create(
-	s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other,
+	s_havok_list_parent_body const *list_body, c_havok_child_dispatch_shape **other,
 	s_havok_list_agent_context const *context, long shared_contact_manager);
 
 #endif

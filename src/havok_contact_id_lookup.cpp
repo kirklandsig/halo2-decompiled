@@ -9,12 +9,14 @@ enum
 	k_free_contact_point_index = 0xff
 };
 
+// Returns the geometry in the current slot of a live contact ID.
 // @retail 0x318f10
 s_havok_solver_contact_point *c_havok_contact_constraint_manager::point(unsigned short id)
 {
 	return constraint.points.data + constraint.ids.data[id];
 }
 
+// Returns the material and solver properties for a live contact ID.
 // @retail 0x318f30
 s_havok_contact_property *c_havok_contact_constraint_manager::property(unsigned short id)
 {
@@ -43,5 +45,6 @@ void s_havok_contact_id_array::collect(s_havok_growable_array *out) const
 // @retail 0x318fa0
 void c_havok_contact_constraint_manager::collect(s_havok_growable_array *out) const
 {
-	((s_havok_contact_id_array const *)&constraint.ids)->collect(out);
+	// The update view supplies the ID operations. The manager's contacts() requires a writable constraint.
+	((s_havok_contact_constraint_prefix const *)&constraint)->ids.collect(out);
 }

@@ -38,11 +38,11 @@ extern real g_object_lighting_fill_turn_degrees;
 
 /* Traces rays from point to find a lightmap triangle and returns an e_light_sample_result.
    The trace can skip objects without lightmap models and retry a two-sided surface. It goes 10 units down
-   or follows the supplied vector if requested. The five-ray flag overrides both and stops at the first
-   result other than _light_sample_without_surface. Rays ignore object_index. They can hit scenery and
+   or follows the vector at supplied_direction_address when requested. The five-ray flag overrides both
+   and stops at the first result other than _light_sample_without_surface. Rays ignore object_index. They can hit scenery and
    machines even with hits_objects false. Set it to include other object types with lightmap models. */
 long __stdcall surface_lighting_trace_rays(
-	long flags, long object_index, bool hits_objects, s_light_sample *sample, long supplied_direction,
+	long flags, long object_index, bool hits_objects, s_light_sample *sample, long supplied_direction_address,
 	point3f const *point);
 
 /* Samples the light at a collision and returns an e_light_sample_result. hit points to an

@@ -1,6 +1,7 @@
 /* These functions tell the other machines of a distributed game what happens on this one. The host marks changes to
-   game rules, scores and breakable surfaces. It reports pickups and projectile effects. Clients request
-   actions for their own units. Both sides report weapon and vehicle actions. */
+   the game engine's globals, player game state and breakable surfaces. The game engine holds the rules of a
+   multiplayer game. The host also reports pickups, broken surfaces and projectile effects. Clients request actions
+   for their own units. Both sides report weapon and vehicle actions. */
 
 #ifndef SIMULATION_EVENT_SENDERS_H
 #define SIMULATION_EVENT_SENDERS_H

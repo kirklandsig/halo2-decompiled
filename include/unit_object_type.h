@@ -1,6 +1,6 @@
 /* Bipeds and vehicles share the unit controls for movement, aim, weapons, grenades and seats.
    Start with g_object_type_unit for the object callbacks and unit_on_update for the work of one tick.
-   The unit also handles damage, camouflage and changes its player or the network requests.
+   Units also handle damage, camouflage and requests from players and the network.
    object_move_to_clear_spot and object_root_is_outside_world work on objects of any kind.
    A network client here is a machine that plays in another one's game and leaves decisions to that host. */
 
@@ -96,13 +96,12 @@ enum
 	_select_most_recent_weapon = 0
 };
 
-/* The kinds of blast in unit_cause_area_damage, then the damage reporting code of a melee strike. */
+/* The kinds of blast in unit_cause_area_damage. */
 enum
 {
 	_area_damage_melee = 0,
 	_area_damage_landing = 1,
-	_area_damage_flurry = 2,
-	_melee_attack_category = 3
+	_area_damage_flurry = 2
 };
 
 /* What unit_animation_get_event_phase returns, then a flag of the animation control. */
@@ -255,7 +254,8 @@ short __fastcall unit_current_magnification_step(long unit_index);
 /* Tells whether the unit is a sprinting biped. */
 bool __fastcall unit_is_sprinting(long unit_index);
 
-/* List up to maximum_count seats on living units, including variant children. Return the number written. */
+/* List up to maximum_count seats on living units, including variant children (units attached by the
+   model variant). Return the number written. */
 short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, short maximum_count);
 
 /* Clears the death flag and restores normal biped physics. Outside client mode, the unit also clears its
@@ -322,7 +322,7 @@ short __stdcall unit_get_enterable_seat(long unit_index, long vehicle_index, lon
 short __fastcall unit_find_unstowable_weapon_slot(long unit_index);
 
 /* Return the next grenade type the unit has, or NONE if all counts are empty.
-   Search forward or backward for a negative direction. Keep the starting type as a fallback unless
+   Negative directions search backward, all others forward. The starting type is the fallback unless
    direction is zero, which gives it first choice. Start at type 0 for NONE. */
 short __fastcall unit_find_next_grenade_type(long unit_index, short grenade_type, short direction);
 
@@ -448,8 +448,8 @@ bool __stdcall units_find_attacking_or_dying(long *unit_index_out);
 
 /* Find the slot of the next weapon that the unit may draw. Skip the offhand slot and prefer a weapon that
    cannot be stowed. Direction 1 or -1 cycles from slot, zero picks the most recently readied weapon. Start at
-   slot 0 for NONE. Return NONE if none fits. */
-short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, short slot, short direction);
+   slot 0 for NONE. Return NONE if none fits. A mode_name of NONE uses the seat label or current animation mode. */
+short __stdcall unit_find_next_weapon_slot(long unit_index, long mode_name, short slot, short direction);
 
 /* Clears references to the removed object in the crew, inventory, replicated seat and action data. If the
    first hand is empty, selects another weapon for it. */

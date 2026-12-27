@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* These triggers request retreat because of weapon heat, surprise, pressure, low shields, a close target,
    the loss of a leader or teammate, or a stronger target that pays the actor close attention.
-   Start at actor_behavior_retreat_surprise_trigger to see how a trigger passes a threat and a choice
-   of dialogue to the retreat group. Other triggers leave those choices to the group.
+   The simplest request is in actor_behavior_retreat_surprise_trigger. It names the threat
+   and sets the line of dialogue to NONE for the usual retreat call. Overheating and the casualty
+   check select the group without filling the slot, so it uses the current target and usual line.
    During a retreat one trigger tries to plan a grenade throw and another asks for a rally when retreat
    is blocked. The strength check and grenade trigger follow the handler tables. */
 
@@ -218,7 +219,8 @@ done:
 
 // Draws a random number to decide whether to request retreat after a teammate of the same type dies.
 // actor_on_ally_death queues this check for a nearby death. A second check within two seconds uses
-// the repeated loss chance. Without settings the chance is 1, so only a draw of exactly 1 fails.
+// the repeated loss chance. The test also counts from the initial NONE tick, so the first check
+// can qualify early in the game. Without settings the chance is 1, so only a draw of exactly 1 fails.
 // @retail 0x1b53a0
 short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot *slot)
 {
@@ -376,7 +378,8 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 }
 
 // Tries to plan a grenade throw during retreat and returns NONE so the actor keeps its behavior.
-// The character must have retreat settings when the trigger reads the throw chance.
+// The group tries this only on its starting tick. The character must have retreat settings
+// when the trigger reads the throw chance.
 // Aim halfway to the recorded threat or at minimum range, whichever is farther.
 // @retail 0x1b54d0
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot)
@@ -399,7 +402,7 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
 			if (random_draw_fraction(&g_random_seeds->deterministic_seed) < character->grenade_throw_chance &&
 				actor->clump_index != NONE)
 			{
-				s_prop_state_view *threat = (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
+				s_actor_object_observation *threat = prop_state_get_from_ref((s_prop_datum *)node);
 				vector3f direction;
 				vector3d_from_points3d(&actor->position, &threat->position, &direction);
 				real distance = vector3f_normalize_get_length(&direction);
@@ -413,7 +416,7 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
 					point.point.x = actor->position.x + direction.i * distance;
 					point.point.y = actor->position.y + direction.j * distance;
 					point.point.z = actor->position.z + direction.k * distance;
-					point.output_index = NONE;
+					point.binding_index = NONE;
 					actor_plan_grenade_throw(actor_index, &point, NONE, false);
 				}
 			}

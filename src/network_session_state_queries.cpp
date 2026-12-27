@@ -27,7 +27,7 @@ inline bool c_network_game_session::is_session_host()
 	return result;
 }
 
-// Tells whether this machine is the leader of the established session.
+// Tells whether the session is live and this machine is its leader.
 // @retail 0x58d50
 inline bool network_session_local_is_leader(c_network_game_session *session)
 {

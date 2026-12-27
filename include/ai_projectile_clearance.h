@@ -20,7 +20,7 @@ struct s_ai_capsule_view
 	byte unknown01[3];
 	point3f center;
 	vector3f axis; /* From the center of the lower end to that of the upper, in world units. */
-	long prop_ref_index; /* Always NONE for capsules collected from the clump's member list. */
+	long prop_ref_index; /* Reference to the biped's prop (known-object record), or NONE. Always NONE for capsules collected from the clump's member list. */
 	long object_index;
 	real radius; /* Collision radius plus 0.15 world units for friendly fire. */
 };

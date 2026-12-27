@@ -6,8 +6,8 @@
 class c_havok_motion_deactivator;
 struct s_havok_deactivation_settings;
 
-/* Restore the limits and squared radius without measuring the shape again.
-   The first strict and relaxed sleep tests each save a fresh reference pose. */
+/* Allocate and return a motion deactivator from description. It restores the limits and squared radius
+   without measuring the shape again. The first strict and relaxed sleep tests each save a fresh reference pose. */
 c_havok_motion_deactivator *__cdecl havok_deactivator_create(s_havok_deactivation_settings const *description);
 
 #endif

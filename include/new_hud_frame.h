@@ -1,4 +1,5 @@
-/* Each local player's HUD includes the motion sensor, game mode display, warnings and hints. */
+/* Draws the local player's HUD for the current view: widgets, motion sensor, game mode display, warnings
+   and hints. Also defines the motion sensor blip types and color table. */
 
 #ifndef NEW_HUD_FRAME_H
 #define NEW_HUD_FRAME_H

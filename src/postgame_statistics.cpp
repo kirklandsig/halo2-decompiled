@@ -50,6 +50,7 @@
 #include "color_conversion.h"
 #include "online_y_menu_selected_player.h"
 #include "interface_rectangle.h"
+#include "packed_shader_alpha.h"
 #include "online_player_status_texts.h"
 #include "saved_game_variant_types.h"
 #include "screen_ids.h"
@@ -57,6 +58,7 @@
 long network_clock_now(void);
 long network_clock_elapsed(long time);
 
+// Starts the player's name, score and standing as empty strings.
 // @retail 0x232d54
 s_postgame_player::s_postgame_player()
 {
@@ -157,6 +159,9 @@ enum e_report_prompt
 enum
 {
 	k_postgame_tab_count = 6,
+	k_report_three_column_empty_label = 4,
+	k_report_five_column_empty_label = 6,
+	k_report_alpha_shift = 24,
 	k_report_text_capacity = 0x100,
 	k_named_medal_count = 0x18,
 	k_shown_medal_limit = 8,
@@ -651,6 +656,7 @@ void c_postgame_player_scores_tab::load(void *parameters)
 	}
 }
 
+// Starts the team's name, score and place as empty strings.
 // @retail 0x232d67
 s_postgame_team::s_postgame_team()
 {
@@ -660,6 +666,7 @@ s_postgame_team::s_postgame_team()
 }
 
 // Copies the final results of a multiplayer game into the rows of the statistics screen.
+// Without an active game engine, the previous report stays available.
 // @retail 0x232d77
 void postgame_statistics_build_rows()
 {
@@ -755,7 +762,7 @@ void postgame_statistics_build_rows()
 			g_postgame_players[row].has_no_team = game_results_get_player_team(player) == NONE;
 			g_postgame_players[row].level = session_hopper_has_party_limits() ? game_results_get_player_level(player) :
 				NONE;
-			game_results_get_player_appearance(player, (s_game_results_appearance *)g_postgame_players[row].appearance);
+			game_results_get_player_appearance(player, &g_postgame_players[row].appearance);
 			game_engine_get_standing_text(g_postgame_players[row].standing, team_score_or_player_standing);
 			unicode_string_copy(g_postgame_players[row].standing_text, team_score_or_player_standing,
 				k_postgame_text_length);
@@ -844,6 +851,7 @@ void c_postgame_statistics_list::show_row(long row, c_ui_widget *item)
 	bool present;
 
 	definition.flags = 0;
+	// The three 32-bit words of the stored ID have the same layout as the online user ID (XUID).
 	present = network_session_interface_has_user((XUID const *)&g_postgame_players[row].id);
 	if (present)
 	{
@@ -855,7 +863,7 @@ void c_postgame_statistics_list::show_row(long row, c_ui_widget *item)
 		}
 	}
 	widget_item_set_value_range(g_postgame_players[row].level, &definition);
-	memcpy(definition.appearance, g_postgame_players[row].appearance, sizeof(definition.appearance));
+	memcpy(definition.appearance, &g_postgame_players[row].appearance, sizeof(definition.appearance));
 	definition.flags |= k_widget_item_has_appearance_flag;
 	definition.display_text = (long)g_postgame_players[row].name;
 	definition.flags |= k_widget_item_has_text_flag;
@@ -975,6 +983,7 @@ c_postgame_player_scores_list::c_postgame_player_scores_list(bool selection_disa
 {
 }
 
+// Creates one row of kills, assists, deaths and suicides per player.
 // @retail 0x2344cc
 c_postgame_combat_totals_list::c_postgame_combat_totals_list(bool selection_disabled, word user_flags) :
 	c_postgame_statistics_list(selection_disabled || session_lobby_is_campaign() || session_lobby_is_offline(),
@@ -991,6 +1000,7 @@ c_postgame_versus_list::c_postgame_versus_list(bool is_lobby_review, word user_f
 {
 }
 
+// Creates a row for each player, including players with no medals.
 // @retail 0x2347ef
 c_postgame_medals_list::c_postgame_medals_list(bool selection_disabled, word user_flags) :
 	c_postgame_statistics_list(selection_disabled || session_lobby_is_campaign() || session_lobby_is_offline(),
@@ -998,6 +1008,7 @@ c_postgame_medals_list::c_postgame_medals_list(bool selection_disabled, word use
 {
 }
 
+// Creates a row of shooting statistics for each player.
 // @retail 0x234a5a
 c_postgame_accuracy_list::c_postgame_accuracy_list(bool selection_disabled, word user_flags) :
 	c_postgame_statistics_list(selection_disabled || session_lobby_is_campaign() || session_lobby_is_offline(),
@@ -1016,6 +1027,7 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 	{
 		XONLINE_USER user;
 
+		// The slot getter takes a dword pointer but writes one complete XONLINE_USER.
 		player_slot_get_online_user((*controller)->controller_index, (dword *)&user);
 		if (selection_disabled || handle == NONE || !online_is_logged_on() || session_lobby_is_campaign() ||
 			session_lobby_is_offline() || player_slot_is_guest((*controller)->controller_index))
@@ -1427,6 +1439,7 @@ c_postgame_team_standings_tab::c_postgame_team_standings_tab(
 {
 }
 
+// Creates the tab for scores and the two statistics specific to the game type.
 // @retail 0x233892
 c_postgame_player_scores_tab::c_postgame_player_scores_tab(
 	long screen_id, long channel, long window_slot, word user_flags) :
@@ -1435,6 +1448,7 @@ c_postgame_player_scores_tab::c_postgame_player_scores_tab(
 {
 }
 
+// Creates the tab for combat totals.
 // @retail 0x233a41
 c_postgame_combat_totals_tab::c_postgame_combat_totals_tab(
 	long screen_id, long channel, long window_slot, word user_flags) :
@@ -1443,6 +1457,7 @@ c_postgame_combat_totals_tab::c_postgame_combat_totals_tab(
 {
 }
 
+// Creates the tab that compares each player with the selected player.
 // @retail 0x233b44
 c_postgame_versus_tab::c_postgame_versus_tab(
 	long screen_id, long channel, long window_slot, word user_flags) :
@@ -1451,6 +1466,7 @@ c_postgame_versus_tab::c_postgame_versus_tab(
 {
 }
 
+// Creates the tab for medal counts and names.
 // @retail 0x233bf8
 c_postgame_medals_tab::c_postgame_medals_tab(
 	long screen_id, long channel, long window_slot, word user_flags) :
@@ -1459,6 +1475,7 @@ c_postgame_medals_tab::c_postgame_medals_tab(
 {
 }
 
+// Creates the tab for accuracy and headshots.
 // @retail 0x233cac
 c_postgame_accuracy_tab::c_postgame_accuracy_tab(
 	long screen_id, long channel, long window_slot, word user_flags) :
@@ -1470,6 +1487,7 @@ c_postgame_accuracy_tab::c_postgame_accuracy_tab(
 // @retail 0x2332a7 destructor c_postgame_team_standings_tab
 // @retail 0x233ce9 deleting c_postgame_team_standings_tab
 
+// All six tabs pass events to the widget handler and return whether it handled them.
 // @retail 0x232d43
 bool c_postgame_team_standings_tab::handle_event(s_widget_event *event)
 {
@@ -1539,6 +1557,7 @@ __forceinline short postgame_random_range(short lower, short upper)
 	return lower + (short)(((upper - lower) * (*seed >> k_random_result_shift)) >> k_random_result_shift);
 }
 
+// Creates the tab bar and all six tabs for a new report or a lobby review.
 // @retail 0x2331a2
 c_postgame_statistics_screen::c_postgame_statistics_screen(
 	long screen_id, long channel, long window_slot, word user_flags) :
@@ -1592,6 +1611,7 @@ c_ui_screen *__stdcall postgame_last_game_statistics_screen_load(s_screen_parame
 	return screen;
 }
 
+// Returns the loader for the end-of-game report.
 // @retail 0x232d4e
 screen_load_proc c_postgame_statistics_screen::get_load_proc()
 {
@@ -1710,32 +1730,32 @@ void c_postgame_statistics_screen::update_tree()
 		if (tab_is_current(&team_standings_tab))
 		{
 			prompt = can_leave ? _report_prompt_member : _report_prompt_others;
-			empty_message = team_standings_tab.find_child(_ui_widget_label, 4, false);
+			empty_message = team_standings_tab.find_child(_ui_widget_label, k_report_three_column_empty_label, false);
 		}
 		else if (tab_is_current(&player_scores_tab))
 		{
 			prompt = !can_leave;
-			empty_message = player_scores_tab.find_child(_ui_widget_label, 6, false);
+			empty_message = player_scores_tab.find_child(_ui_widget_label, k_report_five_column_empty_label, false);
 		}
 		else if (tab_is_current(&combat_totals_tab))
 		{
 			prompt = !can_leave;
-			empty_message = combat_totals_tab.find_child(_ui_widget_label, 6, false);
+			empty_message = combat_totals_tab.find_child(_ui_widget_label, k_report_five_column_empty_label, false);
 		}
 		else if (tab_is_current(&versus_tab))
 		{
 			prompt = !can_leave;
-			empty_message = versus_tab.find_child(_ui_widget_label, 4, false);
+			empty_message = versus_tab.find_child(_ui_widget_label, k_report_three_column_empty_label, false);
 		}
 		else if (tab_is_current(&medals_tab))
 		{
 			prompt = !can_leave;
-			empty_message = medals_tab.find_child(_ui_widget_label, 4, false);
+			empty_message = medals_tab.find_child(_ui_widget_label, k_report_three_column_empty_label, false);
 		}
 		else if (tab_is_current(&accuracy_tab))
 		{
 			prompt = !can_leave;
-			empty_message = accuracy_tab.find_child(_ui_widget_label, 6, false);
+			empty_message = accuracy_tab.find_child(_ui_widget_label, k_report_five_column_empty_label, false);
 		}
 		/* A lobby review can still show the prompts for online actions. */
 		if (!online_is_logged_on() || session_lobby_is_campaign() || session_lobby_is_offline())
@@ -1833,7 +1853,7 @@ void c_postgame_statistics_screen::after_render(void *window)
 			{
 				fade = k_report_fade_time;
 			}
-			color = real_to_long((1.0f - (real)fade * k_report_fade_rate) * 255.0f) << 24;
+			color = real_to_long((1.0f - (real)fade * k_report_fade_rate) * k_shader_alpha_scale) << k_report_alpha_shift;
 		}
 		((c_render_window *)window)->window_fill_background(color);
 	}

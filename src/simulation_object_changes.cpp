@@ -7,6 +7,7 @@
 #include "simulation_object_state.h"
 #include "simulation_player_control_encoding.h"
 #include "model_tag.h"
+#include "tag_links.h"
 #include "object_datum.h"
 #include "object_tag_definitions.h"
 #include "object_regions.h"
@@ -39,7 +40,7 @@ CHECK_OFFSET(s_region_permutation_choice, damage_state, 1);
 // The object headers are indexed by byte offset to match the original's code.
 #define REPLICATED_OBJECT(index) \
 	(*(s_object_common_datum **)((byte *)g_object_headers->data + (long)offsetof(s_object_header_datum, object) + \
-	((index) & 0xffff) * (long)sizeof(s_object_header_datum)))
+	((index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum)))
 
 #define PIN_REAL(value, minimum, maximum) ((minimum) > (value) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
@@ -209,11 +210,11 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	if (flags & k_object_constraints_flag)
 	{
 		s_object_definition *object_definition =
-			(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+			(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		long joint_count = 0;
 		if (object_definition->model_tag_index != NONE)
 		{
-			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & k_tag_index_mask].bytes;
 			if (model->damage_info_count > 0)
 			{
 				joint_count = model->damage_info->joint_count;
@@ -246,7 +247,7 @@ bool simulation_object_states_match(long first_address, long second_address, c_o
 	s_entity_data *first = (s_entity_data *)first_address;
 	s_entity_data *second = (s_entity_data *)second_address;
 	bool result = simulation_positions_close(k_motion_position_bits,
-		(real const *)&first->position, (real const *)&second->position);
+		first->position.n, second->position.n);
 	second->position = *g_real_math_origin3d;
 	first->position = second->position;
 	result = result && forward_and_up_match(&first->forward, &first->up, &second->forward, &second->up);

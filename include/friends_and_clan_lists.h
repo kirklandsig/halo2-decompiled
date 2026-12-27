@@ -40,9 +40,7 @@ struct s_online_player_data_globals
 	/* Network time in milliseconds when the last clan member lookup started. Zero initially without a clan. */
 	long clan_members_time;
 	/* friends_list_reset closes these three tasks, but nothing starts them. */
-	long task_index_28;
-	long task_index_2c;
-	long task_index_30;
+	long unused_task_indices[3];
 	/* Presence updates keep the first nonzero ID from each list. The clan list can include senders
 	   of invitations. The recent player is the newest eligible online user with a name, excluding
 	   guests. Only friends_and_clan_lists.cpp uses these IDs. */
@@ -57,7 +55,8 @@ struct s_online_player_data_globals
 /* The clan menu sorts these references instead of moving the members in the list. */
 struct s_friend_player_reference
 {
-	byte slot_header[4]; /* The first two bytes hold the record pool salt. */
+	/* The first two bytes hold the record pool salt, which identifies the current occupant. */
+	byte slot_header[4];
 	long player_index;
 };
 

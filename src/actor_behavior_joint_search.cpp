@@ -50,7 +50,9 @@ struct s_joint_search_slot
 CHECK_SIZE(s_joint_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_joint_search_slot, search_start_time, 0x1c);
 
-// The group keeps the prop reference with the newest observation when a member joins.
+// A prop reference holds one actor's knowledge of an object. The group keeps the reference
+// with the newest observation when a member joins. The node view and full reference share
+// a record. Only s_prop_view_fields gives the last sighting as a path point for copying.
 struct s_joint_search
 {
 	short salt;
@@ -80,15 +82,15 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 short __stdcall actor_behavior_joint_search_priority(long actor_index)
 {
 	short result = k_actor_priority_none;
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 
 	if (actor->is_pursuing_aggressively || actor->is_close_approach_enabled)
 		result = k_actor_priority_none;
 	else if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data +
-			(actor->prop_ref_index & 0xffff) * sizeof(s_prop_node_view));
-		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
+			(actor->prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
+		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
 		bool can_search = false;
 
 		if (view && !view->is_joint_search_complete && actor_get_character_search_settings(actor_index))
@@ -106,11 +108,11 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 				for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 				{
 					s_actor_joint_state *joint = (s_actor_joint_state *)(g_joint_states->data +
-						(entry->joint_index & 0xffff) * sizeof(s_actor_joint_state));
+						(entry->joint_index & k_record_pool_index_mask) * sizeof(s_actor_joint_state));
 
 					if (joint->target.prop_ref_index != NONE &&
 						((s_prop_node_view *)(g_prop_references->data +
-							(joint->target.prop_ref_index & 0xffff) * sizeof(s_prop_node_view)))->object_index == node->object_index)
+							(joint->target.prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view)))->object_index == node->object_index)
 					{
 						can_search = true;
 						break;
@@ -313,17 +315,18 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 #pragma inline_depth(0)
 // Picks the next joint search action in order. If the target's view requests a restart,
 // the actor considers the actions from the beginning on this same decision.
+// A current target must have a tracking record. The actor lookup is written out to avoid a call.
 // @retail 0x1b4d10
 short __stdcall actor_behavior_joint_search_choose(long actor_index, short level, long candidate_slot, long joint_address)
 {
 	short result = g_actor_behavior_result_none;
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 
 	actor->aiming_mode = _actor_aim_while_moving;
 	actor->aiming_direction_type = _actor_direction_target;
 	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_by_index(actor->prop_ref_index);
+		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_ref_index);
 
 		if (view->needs_joint_search_restart)
 		{

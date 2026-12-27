@@ -1,4 +1,4 @@
-/* First-person and following cameras for a unit or its vehicle, and the player's look controls. */
+/* First-person and following camera views and observer commands for a unit, its vehicle or a local player. */
 
 #ifndef UNIT_CAMERAS_H
 #define UNIT_CAMERAS_H
@@ -27,8 +27,9 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 
 /* Give the point and direction of the following view. The camera track in the unit's or vehicle's definition is
    a curve of offsets from the eye. Aim pitch selects a point on it and aim yaw turns the offset around the
-   eye. The direction is the unit's aim. _unit_alternate_camera_bit selects the alternate track. */
-void __fastcall camera_get_follow_view(long unit_index, point3f *position, vector3f *forward);
+   eye. The direction is the unit's aim. Bit 17 of s_unit_record::state_flags
+   (_unit_alternate_camera_bit in unit_cameras.cpp) selects the alternate track. */
+void __fastcall camera_get_follow_view(long unit_index, point3f *position, vector3f *aim_direction);
 
 /* The following camera remembers the previous unit, seat and track choice. It adds the accumulated
    yaw and pitch to the player's view angles while camera input is active. */
@@ -53,8 +54,9 @@ CHECK_OFFSET(s_camera_follow_mode_state, unit_index, 0x8);
 CHECK_OFFSET(s_camera_follow_mode_state, yaw, 0x10);
 CHECK_SIZE(s_camera_follow_mode_state, 0x1c);
 
-/* Update s_camera_follow_mode_state from s_camera_update_input. Blend the target, offset and
-   orientation separately as the camera follows the unit. */
+/* Build the following camera command in output from the local player's view angles and the camera track.
+   Update s_camera_follow_mode_state from s_camera_update_input (camera_command.h). Blend the target,
+   offset and orientation separately as the camera follows the unit. */
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output);
 
 #endif

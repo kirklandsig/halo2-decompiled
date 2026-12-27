@@ -4,6 +4,7 @@
    point to come first. The largest are s_current_game for the map and the rules of the game,
    s_multiplayer_match_state for a match and its scores, s_loaded_scenario for what the map places in the level
    and s_structure_bsp_tag for the level's geometry.
+   A tag is a named block of game data stored in the map.
    Several records show only the part of a saved game or map tag that their readers use. */
 
 #ifndef GLOBALS_H
@@ -146,8 +147,8 @@ struct s_current_game
 	char simulation_mode;  /* Local (1), synchronous client or host (2, 3), distributed client or host (4, 5). */
 	byte network_session_type_plus_one;  /* Session type plus one, zero without a session. */
 	short ticks_per_second;  /* Normal rate before speed changes. */
-	long id_a;  /* Low and high words of the random game ID. */
-	long id_b;
+	long game_id_low;  /* The two halves of the random game ID shared by all machines. */
+	long game_id_high;
 	byte initial_random_state[sizeof(long)];
 	long campaign_id;
 	long map_id;
@@ -164,7 +165,7 @@ struct s_current_game
 	};
 	byte unknown135[0x138 - 0x135];  /* Starts with the single-player campaign flag. */
 
-	long hopper_index;  /* Matchmaking hopper, or NONE. */
+	long hopper_index;  /* Matchmaking playlist (hopper), or NONE. */
 	byte variant_header[k_game_variant_engine_offset];
 	long engine_index;  /* e_match_engine. */
 	union
@@ -330,6 +331,7 @@ CHECK_OFFSET(s_current_game, team_scoring, 0x1e0);
 CHECK_OFFSET(s_current_game, team_respawn_mode, 0x1e4);
 CHECK_OFFSET(s_current_game, betrayal_penalty_time, 0x1e8);
 CHECK_OFFSET(s_current_game, vehicle_respawn_rate, 0x208);
+CHECK_OFFSET(s_current_game, vehicle_choices, 0x209);
 CHECK_OFFSET(s_current_game, map_pickup_palette, 0x210);
 CHECK_OFFSET(s_current_game, weapon_respawn_rate, 0x211);
 CHECK_OFFSET(s_current_game, primary_starting_weapon, 0x212);
@@ -349,14 +351,18 @@ CHECK_OFFSET(s_current_game, includes_camera_visibility, 0x11f8);
    player index or NONE for an unassigned local user. */
 struct s_local_player_assignments
 {
-	byte unknown00[6];  /* The first long counts all players. */
+	long player_count;  /* Excludes players who left their slots reserved. */
+	bool every_player_is_dead;
+	bool any_player_dead;
 	byte control_disabled;  /* Scripts and cutscenes can hand control of a player to an actor. */
 	byte allows_look_only;
 	short user_count;
-	byte bound_gamepad_count[sizeof(short)];
+	short bound_gamepad_count;
 	long entries[k_local_player_limit];
 };
 
+CHECK_OFFSET(s_local_player_assignments, every_player_is_dead, 4);
+CHECK_OFFSET(s_local_player_assignments, any_player_dead, 5);
 CHECK_OFFSET(s_local_player_assignments, control_disabled, 6);
 CHECK_OFFSET(s_local_player_assignments, user_count, 8);
 
@@ -382,8 +388,8 @@ struct s_random_globals
 struct s_object_vitality_flags
 {
 	byte unknown000[0x10a];
-	word bit0 : 1;
-	word bit1 : 1;
+	word : 1;
+	word shield_damaged : 1;
 	word body_depleted : 1;
 	word : 13;
 };
@@ -680,8 +686,15 @@ CHECK_OFFSET(s_multiplayer_match_state, netgame_entries, 0x7dc);
 CHECK_OFFSET(s_multiplayer_match_state, teleporters, 0xafc);
 CHECK_OFFSET(s_multiplayer_match_state, engine_index, 0xc14);
 
-/* The multiplayer notice shown to one local user. A change clears the word after
-   notice_type and looks up a new definition. */
+/* These two announcements can repeat even when the event sound is still in the history. */
+enum
+{
+	_match_event_respawn_countdown = 20,
+	_match_event_respawning = 21
+};
+
+/* The multiplayer notice shown to one local user. A change clears notice_reset_value
+   and looks up a new definition. */
 struct s_local_engine_player
 {
 	long notice_type;  /* NONE without a notice. */
@@ -690,7 +703,7 @@ struct s_local_engine_player
 		byte notice_data[2 * sizeof(long)];
 		struct
 		{
-			long value04;
+			long notice_reset_value;  /* No separate read is known. */
 			long notice_definition_index;  /* Index in the multiplayer globals, or NONE. */
 		};
 	};
@@ -760,6 +773,9 @@ CHECK_OFFSET(s_game_results_player_view, score, 0xa2);
 
 enum
 {
+	k_games_played_stat = 0,  /* First counter in a player or team row. */
+	k_minimum_result_score = -0x8000,
+	k_maximum_result_score = 0x7fff,
 	k_results_row_width = 4,
 	k_results_slot_count = k_results_row_width * k_results_row_width,
 	k_results_player_stride = 0x1b5,
@@ -897,7 +913,7 @@ struct s_tag_header_globals
 	{
 		byte *player_information;
 		s_unit_player_settings *zoom_settings;
-		s_unit_player_settings *grenade_throw_settings;
+		s_unit_player_settings *player_settings;
 	};
 	byte unknown138[0x144 - 0x138];
 	byte *falling_damage;
@@ -905,7 +921,7 @@ struct s_tag_header_globals
 	long material_count;
 	byte *materials;
 	byte unknown158[0x16c - 0x158];
-	long index;  /* Multiplayer globals tag index. */
+	long multiplayer_globals_tag_index;
 	void *has_campaign_paths;
 	s_campaign_path_table *campaign_paths;
 	void *has_level_definitions;
@@ -934,11 +950,11 @@ CHECK_OFFSET(s_tag_header_globals, render_globals_count, 0x108);
 CHECK_OFFSET(s_tag_header_globals, render_globals, 0x10c);
 CHECK_OFFSET(s_tag_header_globals, player_information, 0x134);
 CHECK_OFFSET(s_tag_header_globals, zoom_settings, 0x134);
-CHECK_OFFSET(s_tag_header_globals, grenade_throw_settings, 0x134);
+CHECK_OFFSET(s_tag_header_globals, player_settings, 0x134);
 CHECK_OFFSET(s_tag_header_globals, falling_damage, 0x144);
 CHECK_OFFSET(s_tag_header_globals, material_count, 0x150);
 CHECK_OFFSET(s_tag_header_globals, materials, 0x154);
-CHECK_OFFSET(s_tag_header_globals, index, 0x16c);
+CHECK_OFFSET(s_tag_header_globals, multiplayer_globals_tag_index, 0x16c);
 CHECK_OFFSET(s_tag_header_globals, has_campaign_paths, 0x170);
 CHECK_OFFSET(s_tag_header_globals, campaign_paths, 0x174);
 CHECK_OFFSET(s_tag_header_globals, has_level_definitions, 0x178);
@@ -1095,7 +1111,7 @@ struct s_loaded_scenario
 		s_hs_global *globals;
 	};
 	byte unknown1c8[0x1d0 - 0x1c8];
-	long block_1d0_count; /* A positive count skips string binding only when there are no scripts. */
+	long string_binding_skip_block_count; /* A positive count skips string binding only when there are no scripts. */
 	byte unknown1d4[4];
 	long scripting_data_count;
 	s_scenario_scripting_data *scripting_data;
@@ -1217,7 +1233,7 @@ CHECK_OFFSET(s_loaded_scenario, script_data, 0x1bc);
 CHECK_OFFSET(s_loaded_scenario, global_count, 0x1c0);
 CHECK_OFFSET(s_loaded_scenario, global_data, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, globals, 0x1c4);
-CHECK_OFFSET(s_loaded_scenario, block_1d0_count, 0x1d0);
+CHECK_OFFSET(s_loaded_scenario, string_binding_skip_block_count, 0x1d0);
 CHECK_OFFSET(s_loaded_scenario, cutscene_flags, 0x1e4);
 CHECK_OFFSET(s_loaded_scenario, camera_points, 0x1ec);
 CHECK_OFFSET(s_loaded_scenario, hud_messages_tag_index, 0x20c);
@@ -1811,7 +1827,7 @@ struct s_player_slot_head
 	dword signed_in : 1;
 	dword live : 1;
 	dword profile_unsaved : 1;
-	dword flag7 : 1;
+	dword : 1;
 	byte session_user_index[0x114 - 0x4];  /* Starts with the user index or NONE, then profile data. */
 	struct
 	{
@@ -1956,8 +1972,8 @@ struct s_reference
 /* The AI clears three pairs of indices when a map starts. */
 struct s_ai_index_pair
 {
-	long unknown0;
-	long unknown4;
+	long first_index;
+	long second_index;
 
 	/* Sets both indices to NONE. */
 	void clear()
@@ -2085,8 +2101,8 @@ struct s_ai_player_records
 {
 	s_ai_player *first_two;
 
-		/* Returns the AI record for the campaign player at this index. Slots zero and one
-		   are in the saved block. The two extra slots follow the saved blocks. */
+	/* Returns the AI record for the campaign player at this index. Slots zero and one
+	   are in the saved block. The two extra slots follow the saved blocks. */
 	s_ai_player &operator[](long index) const
 	{
 		return index < k_default_campaign_players ? first_two[index] :
@@ -2143,19 +2159,19 @@ public:
 	virtual void release(void *block, long size) {}
 	/* True for a live block. Writes its requested byte count when size_out is supplied. */
 	virtual bool get_info(void *block, void *size_out) { return false; }
-	virtual void slot2() {}
-	virtual void slot3() {}
-	virtual void slot4() {}
+	virtual void unused_slot_2() {}
+	virtual void unused_slot_3() {}
+	virtual void unused_slot_4() {}
 	/* Requests size bytes or returns null. The game passes zero for both options. */
 	virtual void *allocate(long size, long first_option, long second_option) { return 0; }
-	virtual void slot6() {}
-	virtual void slot7() {}
-	virtual void slot8() {}
-	virtual void slot9() {}
+	virtual void unused_slot_6() {}
+	virtual void unused_slot_7() {}
+	virtual void unused_slot_8() {}
+	virtual void unused_slot_9() {}
 	/* Compacts the network heap. The game passes zero before retrying a failed allocation. */
 	virtual void compact(long size) {}
-	virtual void slot11() {}
-	virtual void slot12() {}
+	virtual void unused_slot_11() {}
+	virtual void unused_slot_12() {}
 	/* Disposes of the allocator. Bit zero also frees the allocator itself. */
 	virtual void dispose(long flags) {}
 };
@@ -2427,7 +2443,7 @@ extern byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
 /* The port clears the grace timer along with the input. The console keeps a separate variable
    to preserve the code of player_control_read_gamepad. */
 #define g_input_gamepad_change_grace_start_time \
-	(*(dword *)(g_input_gamepad_globals + (long)offsetof(s_player_gamepad_storage, change_grace_start_time)))
+	(((s_player_gamepad_storage *)g_input_gamepad_globals)->change_grace_start_time)
 
 /* These five names refer to fields of the same window manager in the port. The console needs them
    separate because joining them moves the manager's data and changes code. */

@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Revives a unit taken over by a swarm creature and assigns it a new actor. */
+/* Revives a unit taken over by a swarm creature and tries to assign it a new actor. */
 
 #include "actor_swarm_conversion.h"
 #include "actor_lifecycle.h"
@@ -8,6 +8,7 @@
 #include "ai_actor.h"
 #include "game_allegiances.h"
 #include "object_tag_definitions.h"
+#include "tag_links.h"
 #include "unit_animation_control.h"
 #include "unit_object_type.h"
 #include "unit_record.h"
@@ -23,6 +24,7 @@ enum
 
 CHECK_OFFSET(s_biped_definition, biped.reanimation_character.tag_index, 0x304);
 
+// Returns whether the unit accepted the request to hold its revival pose.
 PRIVATE inline bool unit_request_revival_hold(long unit_index, short hold_ticks, short animation_variant)
 {
 	s_unit_request request;
@@ -53,7 +55,7 @@ long actor_initialize_parent(short creature_team, long unit_index, short animati
 		(unit->team == creature_team || game_has_team_alliance(unit->team, creature_team)))
 		character_index = unit->character_definition_index;
 	else
-		character_index = ((s_biped_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes)->
+		character_index = ((s_biped_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes)->
 			biped.reanimation_character.tag_index;
 	if (character_index != NONE)
 	{

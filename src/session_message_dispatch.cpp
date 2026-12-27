@@ -331,6 +331,7 @@ void c_session_message_dispatcher::handle_election(const s_session_id *message, 
 	network_message_out_of_band_queue(gateway, (long)address, _network_message_type_election_refuse, sizeof(reply), &reply);
 }
 
+// Tells the session which machine refused the election, using the sender's address.
 // @retail 0x945d0
 void c_session_message_dispatcher::handle_election_refuse(const s_session_id *message, const s_network_address_and_port *address)
 {
@@ -357,6 +358,8 @@ void c_session_message_dispatcher::handle_membership_update(const s_session_id *
 		network_session_handle_membership_update(session, message);
 }
 
+// These handlers forward a machine's settings and requests to change the leader, remove a machine
+// or add a player to the host's session. The connection identifies the sender.
 // @retail 0x94640
 void c_session_message_dispatcher::handle_peer_properties(const s_network_message_peer_properties *message, long connection_index)
 {
@@ -389,6 +392,7 @@ void c_session_message_dispatcher::handle_player_add(const s_session_id *message
 		network_session_handle_player_add(session, connection_index, message);
 }
 
+// Passes the host's refusal to add a player to the local session. Refusals from other machines are ignored.
 // @retail 0x94740
 void c_session_message_dispatcher::handle_player_refuse(const s_network_message_player_refuse *message, long connection_index)
 {
@@ -397,6 +401,7 @@ void c_session_message_dispatcher::handle_player_refuse(const s_network_message_
 		network_session_handle_player_refuse(session, message, connection_index);
 }
 
+// The host receives requests to remove a player or change a player's settings.
 // @retail 0x94780
 void c_session_message_dispatcher::handle_player_remove(const s_network_message_player_remove *message, long connection_index)
 {
@@ -422,6 +427,7 @@ void c_session_message_dispatcher::handle_parameters_update(const s_session_id *
 		network_session_handle_parameters_update(session, message);
 }
 
+// The host receives requests to change session settings or the countdown.
 // @retail 0x94830
 void c_session_message_dispatcher::handle_parameters_request(const s_network_message_parameters_request *message, long connection_index)
 {
@@ -458,7 +464,7 @@ c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_s
 // The dispatcher passes the bytes of the update on without decoding them.
 struct s_network_message_game_results
 {
-	long id;
+	long view_id;
 	long sequence;
 	byte update[1];
 };
@@ -544,7 +550,7 @@ void c_session_message_dispatcher::handle_game_results(const s_network_message_g
 {
 	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view && view->type == _view_distributed_authority)
-		view->baseline_update(message->id, message->sequence, (const s_game_results_update *)message->update);
+		view->baseline_update(message->view_id, message->sequence, (const s_game_results_update *)message->update);
 }
 
 #define CONNECTION(index) (&((s_link_connection *)g_link_connections)[index])
@@ -577,15 +583,16 @@ static __forceinline void link_connection_close_refused(s_link_connection *conne
 void network_message_handle_connect_refuse(long connection_index, const s_network_message_connect_refuse *message)
 {
 	s_link_connection *connection = CONNECTION(connection_index);
-	long state = connection->state;
-	if (state > _link_connection_state_closed && state != _link_connection_state_established)
+	long state_or_sequence_or_reason = connection->state;
+	if (state_or_sequence_or_reason > _link_connection_state_closed &&
+		state_or_sequence_or_reason != _link_connection_state_established)
 	{
 		// Reuse the state local for the sequence and refusal reason as in the original.
-		state = connection->local_sequence;
-		if (state == message->receiver_sequence)
+		state_or_sequence_or_reason = connection->local_sequence;
+		if (state_or_sequence_or_reason == message->receiver_sequence)
 		{
-			state = message->reason;
-			link_connection_close_refused(connection, state);
+			state_or_sequence_or_reason = message->reason;
+			link_connection_close_refused(connection, state_or_sequence_or_reason);
 		}
 	}
 }

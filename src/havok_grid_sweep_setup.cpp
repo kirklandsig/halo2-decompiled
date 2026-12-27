@@ -3,10 +3,13 @@
 // A MOPP linear cast uses these routines to start a box sweep through the collision grid.
 // The sweep starts at the root with the full path of the box's center and its padded half extents.
 #include <xmmintrin.h>
+#include "havok_shuffle_orders.h"
 #include "havok_grid_sweep.h"
 
 // 1 / 65536: converts fixed-point grid units per world unit to root-cell units per world unit.
 #define k_havok_grid_root_unit_scale 1.52587890625e-05f
+#define k_havok_grid_diagonal_factor 3.0f
+enum { k_havok_grid_units_lane = 3 };
 
 // The fourth component of the origin gives the number of fixed-point units per world unit.
 struct s_havok_sweep_grid
@@ -27,18 +30,19 @@ struct s_havok_sweep_grid_holder
 class c_havok_swept_shape_type
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual long shape_kind() { return 0; }
 };
 
+// Copies the scale into all four lanes for componentwise multiplication.
 inline __m128 havok_grid_setup_broadcast_scale(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
 // Adds the x, y and z components.
@@ -46,8 +50,8 @@ inline float havok_grid_sum_half_extents(__m128 const &half_extents)
 {
 	float sum;
 	_mm_store_ss(&sum, _mm_add_ss(
-		_mm_shuffle_ps(half_extents, half_extents, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(half_extents, half_extents, 0x55), half_extents)));
+		_mm_shuffle_ps(half_extents, half_extents, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(half_extents, half_extents, k_shuffle_splat_y), half_extents)));
 	return sum;
 }
 
@@ -66,12 +70,12 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	last_applied_fraction = 1.0f;
 	s_havok_grid_sweep_state walk;
 	walk.offset.value = _mm_setzero_ps();
-	world_units_per_grid_unit = 1.0f / grid->origin.m128_f32[3];
-	float const scale = grid->origin.m128_f32[3] * k_havok_grid_root_unit_scale;
+	world_units_per_grid_unit = 1.0f / grid->origin.m128_f32[k_havok_grid_units_lane];
+	float const scale = grid->origin.m128_f32[k_havok_grid_units_lane] * k_havok_grid_root_unit_scale;
 	walk.scale = scale;
 	walk.half_extents.value = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), input_->half_extents);
 	char const *const &cells = grid->cells;
-	walk.diagonal_reach = havok_grid_sum_half_extents(input_->half_extents) * 3.0f;
+	walk.diagonal_reach = havok_grid_sum_half_extents(input_->half_extents) * k_havok_grid_diagonal_factor;
 	s_havok_segment segment;
 	__m128 const origin = grid->origin;
 	segment.start = _mm_sub_ps(input_->start, origin);
@@ -81,5 +85,6 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	walk.key_base = 0;
 	walk.precision_bits = 0;
 	walk.values[0] = 0;
+	// The walk uses the same state with typed pointers to the filter and hit limit.
 	((c_havok_grid_sweep_traversal *)this)->havok_grid_walk_sweep_cells(&walk, cells, &segment);
 }

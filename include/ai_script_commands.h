@@ -29,8 +29,7 @@ CHECK_OFFSET(s_ai_scene_role, ai_argument_index, 4);
 struct s_ai_scene
 {
 	long name;
-	byte flags;
-	byte unknown05[3];
+	dword flags;
 	long trigger_count;
 	s_ai_scene_trigger *triggers;
 	long role_count;

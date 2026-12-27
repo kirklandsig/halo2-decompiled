@@ -1,4 +1,5 @@
-/* The state of the local players' controls and the callback that reserves its memory when the game starts. */
+/* Declares the startup callback that reserves game state memory for the local players' controls
+   (g_player_control_globals in globals.h). */
 
 #ifndef PLAYER_CONTROL_ALLOCATION_H
 #define PLAYER_CONTROL_ALLOCATION_H

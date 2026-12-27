@@ -49,7 +49,7 @@ enum e_shader_external_vector
 	_shader_vector_primary_bitmap_color = 36,
 	_shader_vector_secondary_bitmap_color = 37,
 	_shader_vector_tertiary_bitmap_color = 38,
-	_shader_vector_hud_39 = 39,
+	_shader_vector_unknown_hud_input = 39,
 	_shader_vector_biped_transparency = 40,
 	_shader_vector_fog_sheet_direction = 41
 };
@@ -230,6 +230,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 
 	// HUD widgets supply their own marker and bitmap colors.
+	// The red, green and blue components occupy the three coordinates of a vector.
 	case _shader_vector_marker_color:
 		copy_vector(out, (vector3f *)&g_interface_draw_inputs.marker_color);
 		break;
@@ -245,7 +246,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 	case _shader_vector_tertiary_bitmap_color:
 		copy_vector(out, (vector3f *)&g_interface_draw_inputs.tertiary_bitmap_color);
 		break;
-	case _shader_vector_hud_39:
+	case _shader_vector_unknown_hud_input:
 		copy_vector(out, &g_interface_draw_inputs.shader_vector_39);
 		break;
 

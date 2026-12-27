@@ -89,7 +89,7 @@ struct s_object_render_request
 	point3f bounds_center;
 	real bounds_radius;
 	// Child and overlay requests copy this zero. Submission ignores it.
-	long unknown1a4; /* Cleared when the visibility pass builds the request. */
+	long cleared_on_setup; /* Cleared when the visibility pass builds the request. */
 	bool is_in_sky;
 	byte unknown1a9[3];
 	/* Function and camouflage overlays move the part flags into geometry_flags.
@@ -101,6 +101,8 @@ struct s_object_render_request
 	byte distance_opacity; /* 0 skips submission, 255 is fully opaque. */
 	byte unknown1bd;
 	short cluster_mask_index; /* NONE skips the per-part cluster test. */
+	/* A depth group sorts an object's transparent overlay or camouflage surfaces together.
+	   Overlays allocate a group index from depth_group_counter. */
 	long depth_group_index;
 	long depth_group_type;
 	long *depth_group_counter;

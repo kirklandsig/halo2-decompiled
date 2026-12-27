@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// Collision agents that reverse the body order share this stateless query.
 
 #include "havok_pair_order.h"
 

@@ -7,6 +7,7 @@
 #include "impacts.h"
 #include "physics_model_blocks.h"
 #include "physics_constraint_iterator.h"
+#include "physics_part_tables.h"
 
 enum
 {
@@ -41,9 +42,6 @@ enum
 	_physics_shape_list = 14,
 	_physics_shape_tree = 15
 };
-
-/* The tag data in front of the shape in most elements, k_physics_model_shape_header_size in physics_part_tables.h. */
-#define k_tag_shape_header_size 0x20
 
 // Returns the tag block that holds the model's constraints of one kind and writes the size of its elements.
 // The key must name one of the six constraint types above. Its index is not read.
@@ -94,9 +92,9 @@ s_impact_tag_block *physics_model_constraint_block_get(
 void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iterator)
 {
 	byte *volatile element;
-	iterator->type = _physics_constraint_hinge;
-	iterator->index = 0;
-	s_physics_model_shape_key *key = (s_physics_model_shape_key *)&iterator->type;
+	iterator->joint_key.type = _physics_constraint_hinge;
+	iterator->joint_key.index = 0;
+	s_physics_model_shape_key *key = &iterator->joint_key;
 	for (;;)
 	{
 		long element_size;
@@ -111,7 +109,7 @@ void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iter
 		if (key->type >= _physics_constraint_prismatic)
 			break;
 		key->type++;
-		iterator->index = 0;
+		iterator->joint_key.index = 0;
 	}
 }
 
@@ -120,8 +118,8 @@ void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iter
 void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *iterator)
 {
 	byte *volatile element;
-	iterator->index++;
-	s_physics_model_shape_key *key = (s_physics_model_shape_key *)&iterator->type;
+	iterator->joint_key.index++;
+	s_physics_model_shape_key *key = &iterator->joint_key;
 	for (;;)
 	{
 		long element_size;
@@ -136,7 +134,7 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 		if (key->type >= _physics_constraint_prismatic)
 			break;
 		key->type++;
-		iterator->index = 0;
+		iterator->joint_key.index = 0;
 	}
 }
 
@@ -147,25 +145,26 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, short index)
 {
 	void *result = NULL;
+	// Each block stores untyped bytes. Only the sphere and capsule blocks have complete element records here.
 	switch (type)
 	{
 	case _physics_shape_sphere:
-		result = (byte *)table->spheres.address + index * k_sphere_element_size + k_sphere_transform_offset;
+		result = &((s_physics_transformed_sphere *)table->spheres.address)[index].placement;
 		break;
 	case _physics_shape_sphere_set:
-		result = (byte *)table->sphere_sets.address + index * k_sphere_set_element_size + k_tag_shape_header_size;
+		result = (byte *)table->sphere_sets.address + index * k_sphere_set_element_size + k_physics_model_shape_header_size;
 		break;
 	case _physics_shape_capsule:
-		result = (byte *)table->capsules.address + index * k_capsule_element_size + k_tag_shape_header_size;
+		result = &((s_physics_capsule_element *)table->capsules.address)[index].capsule;
 		break;
 	case _physics_shape_box:
 		result = (byte *)table->boxes.address + index * k_box_element_size + k_box_transform_offset;
 		break;
 	case _physics_shape_triangle:
-		result = (byte *)table->triangles.address + index * k_triangle_element_size + k_tag_shape_header_size;
+		result = (byte *)table->triangles.address + index * k_triangle_element_size + k_physics_model_shape_header_size;
 		break;
 	case _physics_shape_convex_hull:
-		result = (byte *)table->convex_hulls.address + index * k_convex_hull_element_size + k_tag_shape_header_size;
+		result = (byte *)table->convex_hulls.address + index * k_convex_hull_element_size + k_physics_model_shape_header_size;
 		break;
 	case _physics_shape_list:
 		result = (byte *)table->shape_lists.address + index * k_shape_list_element_size;

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Creates actors from squad placements, equips their units, updates them each tick and removes them.
+// A dying unit can keep firing, drop supplies or spawn another actor.
 // Also handles damage, impulses, weapon trades and attached projectiles, and finds actors near a point.
 // Start at actor_update_all near the end for the tick that samples units, runs behaviors and applies controls.
 
@@ -264,6 +265,7 @@ done:
 	return (s_actor_moving *)actor;
 }
 
+// Starts the clump search before the first entry when the AI is active.
 __forceinline void actor_point_iterator_initialize(s_record_pool_iterator *iterator)
 {
 	if (g_ai_shared_state->active)
@@ -473,9 +475,7 @@ enum
 	k_vehicle_flight_bit = 12,
 	k_vehicle_strafe_bit = 13,
 	k_boarding_seat_bit = 11,
-	k_arc_differential_drive = 0,
-	k_arc_wheel_drive = 1,
-	k_arc_vehicle_type_2 = 2 /* The drive type is unidentified. */
+	k_arc_unidentified_drive = 2 /* The drive type is unidentified. */
 };
 
 /* Caches the unit's motion, body marker zone test, vehicle role, flight and airborne states,
@@ -545,8 +545,8 @@ void actor_refresh_movement_state(long actor_index)
 						{
 							// Only these three vehicle types steer along turning circles.
 							short vehicle_type = definition->type;
-							if (vehicle_type == k_arc_wheel_drive || vehicle_type == k_arc_differential_drive ||
-								vehicle_type == k_arc_vehicle_type_2)
+							if (vehicle_type == _vehicle_wheel_drive || vehicle_type == _vehicle_differential_drive ||
+								vehicle_type == k_arc_unidentified_drive)
 								motion->steering_mode = _actor_steer_by_arc;
 						}
 					}
@@ -567,7 +567,7 @@ void actor_refresh_movement_state(long actor_index)
 					long holder = NONE;
 					long held = unit_find_usable_weapon(parent_index, &holder);
 					if (held != NONE && actor_get_character_weapon_settings(actor_index,
-						((s_object_common_datum *)moving_object_get(held))->definition_index))
+						moving_object_get(held)->tag_index))
 					{
 						actor->is_gunner = true;
 						actor->weapon_holder_index = holder;
@@ -595,7 +595,7 @@ void actor_refresh_movement_state(long actor_index)
 		{
 			s_biped_record *unit = (s_biped_record *)moving_object_get(actor->unit_index);
 			if (unit->airborne_ticks * g_game_time_globals->seconds_per_tick >= k_airborne_delay &&
-				((s_unit_actions *)((byte *)unit + unit->actions_offset))->pose_mode == _unit_pose_none)
+				UNIT_ACTIONS_GET(unit)->pose_mode == _unit_pose_none)
 				actor->is_airborne = true;
 		}
 
@@ -838,6 +838,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 		s_character_definition *definition = (s_character_definition *)g_tag_instances[character_index & k_tag_index_mask].bytes;
 		long unit_index = NONE, swarm_index = NONE;
 		s_actor_creation_definition *general_settings = character_general_settings_get(character_index);
+		// Indexing squads directly changes the generated code for this optional placement.
 		s_squad_placement_definition *squad = squad_index == NONE ? NULL :
 			(s_squad_placement_definition *)(g_scenario->squad_data + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_placement_definition));
 
@@ -1271,6 +1272,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 		squad_index = actor->squad_index;
 		cleanup_eligible = actor->is_cleanup_eligible;
 	}
+	// The temporary placement has the layout of a squad starting location.
 	long result = actor_create_from_placement(character_index, squad_index, (s_squad_starting_location const *)&placement, false);
 	if (result != NONE)
 	{
@@ -1285,8 +1287,9 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 		if (actor->is_swarm && actor->swarm_index != NONE)
 		{
 			dword mask = 1;
-			s_unit_record *type_object = object;
-			mask <<= type_object->object_type;
+			// The second pointer keeps the type test separate in the original code.
+			s_unit_record *dead_unit = object;
+			mask <<= dead_unit->object_type;
 			if ((mask & k_object_biped_flag) && biped_has_stable_support(unit_index))
 			{
 				vector3f velocity;

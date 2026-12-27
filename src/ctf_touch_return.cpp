@@ -29,14 +29,14 @@ static __forceinline long event_team(short team)
 
 /* Returns a friendly flag or an opposing bomb when a player touches it away from home.
    Ignores neutral items. With touch return off, the game can warn the player instead.
-   Distributed clients and games in the finish countdown skip the return.
+   Distributed clients leave returns to the host. The finish countdown disables returns.
    Both returns count toward statistics. Only flag returns earn a medal.
    Returning a planted bomb detonates it and can score for the planter. */
 // @retail 0x241620 standard
 void c_game_engine_markers::on_player_at_objective(long player_index, long objective_object_index)
 {
 	s_player_datum *player = event_player_get(player_index);
-	long absolute_index = player_index & 0xffff;
+	long absolute_index = player_index & k_record_pool_index_mask;
 	s_weapon_firing_view *objective_object = (s_weapon_firing_view *)OBJECT_DATUM_AT(objective_object_index);
 	long team = objective_object->objective_index;
 	if (team == NONE || team == _objective_slot_neutral)

@@ -9,7 +9,8 @@
 #include "game_variant_validation.h"
 #include "game_loop.h"
 
-// The round check is never inlined to match the original's code. The survivor check has its own inline test.
+// The round check is never inlined to match the original's code. game_engine_check_round_survivors
+// (game_engine_shared_rules.cpp) has its own inline test.
 __declspec(noinline) bool game_engine_is_round_active();
 
 /* Tells whether a round is being played. It is over as soon as another state is requested, but on a distributed

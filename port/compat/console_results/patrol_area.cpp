@@ -40,7 +40,7 @@ static void port_test(void)
 	{
 		s_path_node_position *target = (s_path_node_position *)(areas + i * 0x88 + 0x24);
 		memcpy(&target->point, places[i], 12);
-		target->output_index = NONE;
+		target->binding_index = NONE;
 	}
 	memcpy(&g_scenario, &(at = scenario), 4);
 	memcpy(&g_actors, &(at = pool), 4);

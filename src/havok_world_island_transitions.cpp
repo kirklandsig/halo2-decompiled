@@ -1,10 +1,11 @@
 // @flags /O2 /GL-
-// The physics world moves simulation islands between active and inactive lists as bodies wake
-// and sleep. Three queues keep work for a later point in the step: requests to put a body's island to
-// sleep, entities whose lists have gaps to close, and constraints to remove. Each queue holds
+// The physics world moves simulation islands between active and inactive lists. The bodies in an island
+// wake and sleep together. Three queues hold requests to put a body's island to sleep, entities whose
+// lists have gaps to close, and constraints to remove later in the step. Each queue holds
 // a reference to every object in it until the world has dealt with it.
-// The file also holds the world's own pair filter, which looks for fixed and keyframed bodies.
+// The world's pair filter looks for bodies that stay fixed or follow a prescribed path (keyframed bodies).
 #include "havok_components.h"
+#include "havok_island_membership.h"
 #include "havok_growable_array.h"
 #include "havok_world_island_transitions.h"
 #include "world_pair_filter.h"
@@ -35,19 +36,10 @@ static __forceinline void havok_world_release_queued_reference(void *pointer)
 		else
 		{
 			// Calling slot 0 skips the null check in delete to match the original's code.
-			((c_havok_queued_world_reference *)object)->destroy(1);
+			((c_havok_queued_world_reference *)object)->destroy(k_havok_island_destructor_free_flag);
 		}
 	}
 }
-
-// The queued body as a sleep request reads it.
-struct s_havok_deactivation_request_body
-{
-	unsigned short unknown0[3];
-	unsigned short reference_count;
-	char unknown8[0x44 - 8];
-	c_havok_body_group *island;
-};
 
 // Asks the world to put the body's island to sleep before the next integration. The queue keeps
 // the body, not the island, so the request follows the body if its island changes before then.
@@ -103,16 +95,10 @@ void hkWorld::havok_world_queue_entity_compaction(void *entity)
 	pending_compactions.append(entity);
 }
 
-struct s_havok_queued_constraint_body
-{
-	char unknown0[0x44];
-	void *island;
-};
-
 struct s_havok_queued_constraint
 {
 	char unknown0[0xc];
-	s_havok_queued_constraint_body *first_body;
+	hkEntity *first_body;
 };
 
 // This view of c_havok_world_constraint_removal_view in havok_constraint_manager.h has the typed list alone.
@@ -153,7 +139,7 @@ void hkWorld::havok_world_flush_deactivation_requests()
 {
 	for (long i = 0; i < pending_deactivations.size; i++)
 	{
-		c_havok_body_group *island = ((s_havok_deactivation_request_body *)pending_deactivations.data[i])->island;
+		c_havok_body_group *island = ((hkRigidBody *)pending_deactivations.data[i])->m_simulation_island;
 		if (island != 0 && island->active)
 		{
 			havok_world_deactivate_island(island);
@@ -202,7 +188,7 @@ void c_havok_island_deactivation_queue::havok_world_cancel_body_deactivation(c_h
 				}
 				else
 				{
-					((c_havok_pending_body_reference *)entry)->destroy(1);
+					((c_havok_pending_body_reference *)entry)->destroy(k_havok_island_destructor_free_flag);
 				}
 			}
 		}

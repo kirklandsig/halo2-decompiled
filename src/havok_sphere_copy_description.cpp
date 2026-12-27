@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The sphere type's export callback copies the sphere's user value and radius into its description.
-// The common exporter preserves the radius bits.
+// Copies a sphere's user value and radius into its description.
+// The sphere type's export callback calls this method, and the common exporter preserves the radius bits.
 #include "havok_sphere_export.h"
 
 // @retail 0x2decc0

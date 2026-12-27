@@ -42,7 +42,7 @@ static const double k_maximum_launch_pitch = 1.5707964;
 
 __forceinline void swarm_spawn_get_world_position(s_path_node_position const *path_position, point3f *world_position)
 {
-	if (path_position->output_index == NONE || !path_node_point_to_world(path_position->output_index, &path_position->point, world_position))
+	if (path_position->binding_index == NONE || !path_node_point_to_world(path_position->binding_index, &path_position->point, world_position))
 		*world_position = path_position->point;
 }
 

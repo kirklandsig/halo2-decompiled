@@ -87,7 +87,8 @@ public:
 	virtual void add_hit(s_havok_multiray_query_contact const *hit) {}
 };
 
-// The collector receives one contact per ray that hits the convex shape.
+// Reports one world contact to the collector for each ray that hits the convex shape.
+// Casts each ray in the convex shape's local frame and ignores input.
 // @retail 0x2f8c20
 void __cdecl havok_multiray_convex_closest_points(void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector_arg)
 {

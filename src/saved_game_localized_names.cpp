@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Saved games use localized labels for file types and the built-in player profile.
+// Copies localized labels for saved game file types and the built-in player profile.
+// Also measures the bounded length of a Unicode string.
 
 #include "string_handles.h"
 #include "base_definitions.h"

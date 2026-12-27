@@ -59,6 +59,7 @@ enum
 	k_device_fraction_maximum = 16383,
 	k_weapon_multiplayer_state_bits = 4,
 	k_objective_slot_bits = 5,
+	k_unsigned_objective_slot_none = 0xffff,
 	/* Bits 8 to 11 of the status of an objective weapon travel as bits 0 to 3 of the update. The code here does not show
 	   what they mean. */
 	k_weapon_multiplayer_shift = 8,
@@ -682,7 +683,7 @@ void c_device_type::describe_creation(s_creation_request *request, long observer
 long c_item_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
 	s_simulation_item_state *update = (s_simulation_item_state *)state;
-	s_object_common_datum *object = (s_object_common_datum *)OBJECT(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	long result = simulation_object_collect_changes(object_index, requested_flags & k_object_update_mask, state, this);
 	if (requested_flags & k_item_rest_flag)
 	{
@@ -696,7 +697,7 @@ long c_item_type::collect_object_changes(long object_index, long requested_flags
 	return result;
 }
 
-// Collects changes to the requested projectile fields. Like an item, a projectile reports
+// Returns a mask of changes to the requested projectile fields. Like an item, a projectile reports
 // changes in its rest state separately from changes in motion.
 // @retail 0xa0be0
 long c_projectile_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
@@ -705,7 +706,7 @@ long c_projectile_type::collect_object_changes(long object_index, long requested
 	long result = simulation_object_collect_changes(object_index, requested_flags & k_object_update_mask, state, this);
 	if (requested_flags & k_item_rest_flag)
 	{
-		s_object_common_datum *object = (s_object_common_datum *)OBJECT(object_index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		bool at_rest = (object->motion_state_flags & k_motion_at_rest) != 0;
 		if (at_rest != update->at_rest)
 		{
@@ -734,7 +735,7 @@ bool c_projectile_type::can_create_for_view(long entity, long observers)
 	return result;
 }
 
-// Collects changes to the requested device fields. Reports the device's position and its position
+// Returns a mask of changes to the requested device fields. Reports the device's position and its position
 // group's value separately because the device may still be moving toward the group target.
 // @retail 0xa3df0
 long c_device_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
@@ -1392,7 +1393,7 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 					game_engine_unregister_objective(object_index);
 				word new_slot = update->unsigned_objective_slot;
 				// The slot is read as a word, in which NONE is 0xffff.
-				if (new_slot != 0xffff)
+				if (new_slot != k_unsigned_objective_slot_none)
 					game_engine_register_objective(object_index, new_slot);
 			}
 		}
@@ -1423,7 +1424,7 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 bool c_projectile_type::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
 	bool valid = (unsigned char)simulation_object_read_creation(info, stream, this) != 0;
-	s_projectile_creation_fields *fields = (s_projectile_creation_fields *)info->subtype_data;
+	s_projectile_creation_fields *fields = &((s_projectile_creation_data *)info)->projectile;
 	if (bitstream_read_flag(stream))
 	{
 		fields->firing_player_index = bitstream_read_number(stream, k_firing_player_bits);
@@ -1621,7 +1622,7 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 		if (target_entity != NONE)
 		{
 			s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-			s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, target_entity);
+			s_simulation_entity *entity = simulation_entity_try_get(&world->distribution->table, target_entity);
 			if (entity && entity->object_index != NONE)
 			{
 				s_projectile_target request;

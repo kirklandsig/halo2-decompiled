@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok finds the closest points on two finite segments. Each direction runs from start to end,
 // so a fraction of one reaches the endpoint.
+#include "havok_matrix_compare.h"
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_segment_closest_points.h"
@@ -28,24 +29,24 @@ int __cdecl havok_segments_find_closest_points(
 	// and z (0xaa) into the first lane, where the sum is made.
 	__m128 product = _mm_mul_ps(*first_direction, *second_direction);
 	float direction_dot;
-	_mm_store_ss(&direction_dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&direction_dot, _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product)));
 	product = _mm_mul_ps(*first_direction, between);
 	float first_along;
-	_mm_store_ss(&first_along, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&first_along, _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product)));
 	product = _mm_mul_ps(*second_direction, between);
 	float second_along;
-	_mm_store_ss(&second_along, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&second_along, _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product)));
 	product = _mm_mul_ps(*first_direction, *first_direction);
 	float first_length_squared;
-	_mm_store_ss(&first_length_squared, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&first_length_squared, _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product)));
 	product = _mm_mul_ps(*second_direction, *second_direction);
 	float second_length_squared;
-	_mm_store_ss(&second_length_squared, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&second_length_squared, _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product)));
 
 	float const lengths = second_length_squared * first_length_squared;
 	float const directions_squared = direction_dot * direction_dot;
@@ -114,18 +115,20 @@ int __cdecl havok_segments_find_closest_points(
 			first_fraction = (float)numerator / (kept)first_length_squared;
 		}
 	}
+
 placed:
+	// Each splat repeats the fraction across the vector to place the point on its segment.
 	__m128 const first_scale = _mm_set_ss((float)first_fraction);
-	__m128 const first_point = _mm_add_ps(*first_start, _mm_mul_ps(_mm_shuffle_ps(first_scale, first_scale, 0), *first_direction));
+	__m128 const first_point = _mm_add_ps(*first_start, _mm_mul_ps(_mm_shuffle_ps(first_scale, first_scale, k_havok_splat_x), *first_direction));
 	result->first_point = first_point;
 	__m128 const second_scale = _mm_set_ss((float)second_fraction);
 	__m128 &offset_field = result->offset;
 	offset_field = _mm_sub_ps(first_point, _mm_add_ps(*second_start,
-		_mm_mul_ps(_mm_shuffle_ps(second_scale, second_scale, 0), *second_direction)));
+		_mm_mul_ps(_mm_shuffle_ps(second_scale, second_scale, k_havok_splat_x), *second_direction)));
 	__m128 const squares = _mm_mul_ps(result->offset, result->offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares)));
 	result->distance_squared = distance_squared;
 	return flags;
 }

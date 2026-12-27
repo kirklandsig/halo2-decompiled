@@ -23,6 +23,7 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 	if (actor->threat_prop_ref_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->threat_prop_ref_index);
+		// The memory test takes the full prop reference behind the node view.
 		if (prop_ref_can_be_remembered((s_prop_datum *)prop) && prop->visual_detection_level > _detection_none)
 			result = k_retreat_priority;
 	}
@@ -46,8 +47,10 @@ bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 		state->destination_reference = g_firing_position_none;
 		if (!state->is_initialized)
 		{
+			// The reference names a shared prop, the record for the threatening object.
+			// The pool lookup stays inline to match the original code.
 			state->threat_actor_index = ((s_ai_prop *)g_props->data)
-				[prop_node_get(actor->threat_prop_ref_index)->prop_index & 0xffff].actor_index;
+				[prop_node_get(actor->threat_prop_ref_index)->prop_index & k_record_pool_index_mask].actor_index;
 			state->forced_retreat_ticks = 0;
 			state->is_initialized = true;
 		}

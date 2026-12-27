@@ -3,6 +3,10 @@
    As the host it also assigns every player's settings. The lobby reads and changes the party's settings here,
    checks the active session for map progress and checks whether the party can enter a playlist, which the code
    calls a hopper. Start at network_session_interface_update near the end.
+   A member is a machine on the roster. Its players can each have their own controller and voice settings.
+   voice_update_local_properties and network_session_interface_update_ratings refresh those players' local records.
+   The manager's party_session pointer exposes only the session state. The casts to c_network_game_session
+   give access to the roster and settings too.
    The party stays the active session through matchmaking. The match takes over from its start to its results. */
 
 #include "transport_and_bandwidth.h"
@@ -103,7 +107,7 @@ inline bool xuid_equal(XUID const *left, XUID const *right, bool compare_guest_n
 	return result;
 }
 
-// Clears the local users and settings and keeps the list of the three sessions.
+// Clears the local users and settings and keeps the list of the three sessions. Always returns true.
 // @retail 0x63d50
 bool network_session_interface_initialize(s_network_session_list *session_list)
 {
@@ -173,7 +177,7 @@ long network_session_interface_get_lobby_mode(void)
 // Requests a stop to the party's countdown.
 static inline bool session_interface_stop_countdown(c_network_game_session *session)
 {
-	return network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
+	return network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
 }
 
 // Sets the party's rules and how its machines share the simulation, then stops the countdown.
@@ -341,6 +345,7 @@ long network_session_interface_get_user_state(c_network_game_session *session, l
 	return _local_user_not_wanted;
 }
 
+// Copies the local user's online ID and returns true, or leaves the output alone and returns false for an empty slot.
 // @retail 0x647a0
 bool network_session_interface_get_user_xuid(long user_index, XUID *xuid)
 {
@@ -374,6 +379,7 @@ inline bool network_session_interface_get_user_properties(long user_index, long 
 	return result;
 }
 
+// Stores the online ID for this local slot, even if the slot is inactive.
 // @retail 0x64820
 void network_session_interface_set_user_xuid(long user_index, const XUID *xuid)
 {
@@ -959,7 +965,7 @@ bool network_session_interface_set_map_selection_and_stop_countdown(long campaig
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_map_selection(session, campaign_id, map_id, scenario_path) &&
-			network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
 	}
 	return result;
 }
@@ -974,7 +980,7 @@ bool network_session_interface_set_campaign_difficulty(short difficulty)
 	{
 		c_network_game_session *session = session_interface_get_open_party();
 		result = network_session_parameters_set_campaign_difficulty(session, difficulty) &&
-			network_session_start_countdown(session, false, 0, _countdown_delay_none, 0);
+			network_session_request_countdown_change(session, false, 0, _countdown_delay_none, 0);
 	}
 	return result;
 }
@@ -1046,7 +1052,7 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 		s_session_interface_user *user = &g_network_session_interface_globals.users[user_index];
 		if (user->valid)
 		{
-			if (network_session_start_countdown(session, start, countdown, delay, (const long *)&user->xuid))
+			if (network_session_request_countdown_change(session, start, countdown, delay, (const long *)&user->xuid))
 				result = true;
 		}
 	}

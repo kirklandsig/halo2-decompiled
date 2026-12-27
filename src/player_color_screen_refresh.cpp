@@ -21,7 +21,7 @@ void c_player_color_screen::update_tree()
 	if (!ANIMATION_FLAG(animation, _animation_closing_bit))
 	{
 		short color = (short)list.get_focused_datum();
-		long color_slot = this->index;
+		long color_slot = this->color_slot_index;
 		long profile_color = (char)g_window_manager.profile_edit.settings.colors[color_slot];
 		long clamped_color = color < NONE ? NONE : (color > k_last_player_color ? k_last_player_color : color);
 		if (clamped_color == color)

@@ -13,6 +13,9 @@
 #include "x87_round.h"
 #include "globals.h"
 #include "damage.h"
+#include "damage_report.h"
+#include "tag_links.h"
+#include <stddef.h>
 #include <math.h>
 #include <string.h>
 #include "sound_sources.h"
@@ -510,6 +513,8 @@ void camera_effects_request_flash(s_screen_flash_request *request, s_player_came
 	slot->flags |= k_camera_new_flash_flag;
 }
 
+#define k_camera_kick_length_squared_tolerance 0.0001f
+
 // Starts a kick, a short push of a local player's view by a hit. A new kick wins with a higher priority, or with a
 // longer duration at equal priority. The first test, which also lets it through once the last kick has ended, compares
 // a duration in seconds with a count of ticks, as in the original.
@@ -538,7 +543,8 @@ void camera_effects_request_kick(long index, s_camera_kick_settings *settings, s
 		w.k = 0.0f;
 		vector3f_normalize_get_length(&w);
 
-		if (fabs(length_sq3f(&v) - 1.0f) < 0.0001f && fabs(length_sq3f(&w) - 1.0f) < 0.0001f)
+		if (fabs(length_sq3f(&v) - 1.0f) < k_camera_kick_length_squared_tolerance &&
+			fabs(length_sq3f(&w) - 1.0f) < k_camera_kick_length_squared_tolerance)
 		{
 			real angle = vector2f_signed_angle_between((vector2f const *)&w, (vector2f const *)&v);
 
@@ -607,8 +613,7 @@ enum
 // Shows a hit to a local player: a screen flash, rumble, a kick and a shake of the view, a sound, and the indicators
 // that tell where it came from. The first response of the damage tag that suits the player's shields supplies the
 // rumble and a sound track. The color and timing of the flash are set here, blue for shields and red otherwise.
-// owner points to an s_damage_owner (damage_report.h). Its second long, read below by a cast, is object_index, the
-// object that a directional hit came from.
+// The damage callback passes the owner and kick direction as untyped pointers.
 // @retail 0x153d10
 void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *owner, void *direction, long unused,
 	real scale, real feedback_scale, bool directional)
@@ -619,7 +624,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 		return;
 	}
 	s_damage_definition *definition =
-		(s_damage_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		(s_damage_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_player_camera_effects *slot = &g_camera_effects_globals->slots[local_index];
 
 	/* the flash and the rumble */
@@ -656,8 +661,8 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 							request.color.rgb.k = 0.0f;
 						}
 						/* A flash longer than half a second gets a stronger 0.8-second flash unless the player
-					   is in a seat. Otherwise the flash lasts 0.2 seconds with shields or 0.3 without.
-					   Both branches give a hit priority 1, below the teleporter warning. */
+						   is in a seat. Otherwise the flash lasts 0.2 seconds with shields or 0.3 without.
+						   Both branches give a hit priority 1, below the teleporter warning. */
 						if (request.duration > 0.5f && unit->parent_seat_index == NONE)
 						{
 							request.duration = 0.8f;
@@ -693,8 +698,9 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 		s_sound_request request;
 		request.location.distance_mode = _sound_distance_from_point;
 		request.location.flags = 0;
-		/* clears spatialization and requested_spatialization, which share this byte */
-		((byte *)&request.location)[3] = 0;
+		/* One byte after distance_mode holds both spatialization and requested_spatialization.
+		   A single store clears both four-bit fields. */
+		((byte *)&request.location)[(long)offsetof(s_sound_source_location, distance_mode) + 1] = 0;
 		request.location.scale = 1.0f;
 		request.location.gain = 0;
 		request.object_index = NONE;
@@ -706,7 +712,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 	}
 
 	/* the indicators that show from where the damage came */
-	if (directional && ((long *)owner)[1] != NONE)
+	if (directional && ((s_damage_owner const *)owner)->object_index != NONE)
 	{
 		if (definition->hit_rules & k_damage_shows_from_below_flag)
 		{
@@ -723,14 +729,15 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 		{
 			unit_index = NONE;
 		}
-		if (object_try_get(unit_index, k_object_unit_mask) && object_try_get(((long *)owner)[1], (dword)NONE))
+		if (object_try_get(unit_index, k_object_unit_mask) &&
+			object_try_get(((s_damage_owner const *)owner)->object_index, (dword)NONE))
 		{
 			s_camera_observer_view *state = camera_observer_player_get_view_state(local_index);
 			if (state)
 			{
 				point3f origin, target;
 				unit_locate_head(unit_index, &origin);
-				object_get_world_position(((long *)owner)[1], &target);
+				object_get_world_position(((s_damage_owner const *)owner)->object_index, &target);
 				s_camera_observer_view *axes = state;
 				vector3f const *forward = &axes->forward;
 				vector3f const *up = &axes->up;

@@ -10,12 +10,12 @@
 class c_havok_bounds_shape_view
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void shape_kind_slot() {}
 	virtual void bounds(c_query_transform const *transform, float tolerance, s_havok_relative_bounds *out) const {}
 };
 
@@ -52,6 +52,7 @@ void __cdecl havok_compute_swept_bounds(void const *first_body, void const *refe
 	s_havok_turned_direction path;
 	path.inverse_rotate(&side_b->placement->transform, &query->path);
 	__m128 zero = _mm_setzero_ps();
+	// The aligned store takes the address of the first float in the minimum corner.
 	_mm_store_ps((float *)&bounds->minimum, _mm_add_ps(bounds->minimum, _mm_min_ps(zero, path.value)));
 	bounds->maximum = _mm_add_ps(bounds->maximum, _mm_max_ps(zero, path.value));
 }

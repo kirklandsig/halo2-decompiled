@@ -2,10 +2,13 @@
 // A ray can hit either side of a triangle. The test uses the plane and edges through the three
 // corners and ignores the triangle's collision radius.
 #include "triangle_shape.h"
+#include "havok_matrix_compare.h"
 #include "havok_dot_products.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
+
+#define k_havok_triangle_ray_minimum_weight -0.0001f
 
 struct s_havok_convex_ray_input
 {
@@ -30,7 +33,7 @@ __forceinline __m128 havok_triangle_raycast_inverse_sqrt(__m128 const &value)
 	__m128 const estimate = _mm_rsqrt_ss(value);
 	__m128 const product = _mm_mul_ss(_mm_mul_ss(value, estimate), estimate);
 	__m128 const refined = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate), _mm_sub_ss(_mm_set_ss(3.0f), product));
-	return _mm_shuffle_ps(refined, refined, 0);
+	return _mm_shuffle_ps(refined, refined, k_havok_splat_x);
 }
 
 struct s_havok_triangle_hit_normal
@@ -73,12 +76,13 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 		return hit;
 	}
 	{
+		// The common scale of the two plane values cancels in the crossing fraction.
 		float const fraction = from_side / (from_side - to_side);
 		if (fraction < output->fraction)
 		{
 			float const length_squared = havok_vector_dot3(normal, normal);
 			// Each edge allows a barycentric weight as low as -0.0001.
-			float const tolerance = length_squared * -0.0001f;
+			float const tolerance = length_squared * k_havok_triangle_ray_minimum_weight;
 			__m128 const f = _mm_set1_ps(fraction);
 			__m128 const point = _mm_add_ps(
 				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, f), input->from),

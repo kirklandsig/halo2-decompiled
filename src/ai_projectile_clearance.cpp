@@ -34,9 +34,9 @@ PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin,
 }
 
 // Checks whether a grenade's flight path is clear, leaving the last tenth of the flight time unchecked.
-// The arc is followed in straight steps of a fifth of a second. A trace along each step ignores the target vehicle,
-// or all vehicles for a rider. Friendly bipeds are tested separately along each step, each as a capsule: an upright
-// cylinder with round ends.
+// The arc is followed in straight steps of at most a fifth of a second. A trace along each step ignores
+// ignored_object_index and, when ignore_vehicles is set, all vehicles. Friendly bipeds are tested separately
+// along each step, each as a capsule: an upright cylinder with round ends.
 // @retail 0x1c9290
 bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
 	real flight_time, real gravity, long ignored_object_index, bool ignore_vehicles)

@@ -2,6 +2,7 @@
 // How walls, portals and doors affect what a listener hears, and how playback supplies filters,
 // oscillators and effect parameters to the sound driver. Start at sound_listener_test_voice_obstruction
 // at the end for transmission, and sound_playback_build_effects for playback effects.
+// Portals are openings between regions of the level called clusters.
 
 #include "base_definitions.h"
 #include "array_construction.h"
@@ -14,6 +15,7 @@
 #include <string.h>
 
 #include "sound_transmission_and_effects.h"
+#include "tag_links.h"
 #include "tag_function.h"
 #include "tag_function_data.h"
 #include "x87_round.h"
@@ -109,7 +111,7 @@ real sound_effect_speaker_gain(vector3f const *direction, long speaker)
 		vector3f normal = *direction;
 
 		vector3f_normalize_get_length(&normal);
-		result = sound_speaker_get_gain((point3f const *)&normal, speaker, true);
+		result = sound_speaker_get_gain(&normal.xyz, speaker, true);
 		result = CLAMP_TO_RANGE(result, 0.0f, 1.0f);
 	}
 	return result;
@@ -175,6 +177,7 @@ struct s_effect_function
 {
 	short input;	/* e_effect_input */
 	short range_input;	/* the input that blends between the two ranges of a curve that has them */
+	// The evaluator accepts a generic tag block. A typed union changes the code of sound_effect_build_component_block.
 	s_tag_data curve;
 	real period;
 };
@@ -453,7 +456,7 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 		if (definition_tag_index != NONE)
 		{
 			s_sound_effect_tag_view *definition =
-				(s_sound_effect_tag_view *)g_tag_instances[definition_tag_index & 0xffff].bytes;
+				(s_sound_effect_tag_view *)g_tag_instances[definition_tag_index & k_tag_index_mask].bytes;
 
 			if (definition->entry_count > 0)
 			{
@@ -524,7 +527,7 @@ static inline s_playback_sound_effect const *playback_sound_effect_valid(s_playb
 /* The components of the first entry of a sound effect tag. */
 static inline s_effect_components *sound_effect_tag_get_components(long tag_index)
 {
-	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & 0xffff].bytes)->components;
+	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->components;
 }
 
 /* Collects the sound's filter and oscillators and builds its effect buffer for the driver.

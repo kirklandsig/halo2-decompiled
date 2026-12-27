@@ -44,7 +44,7 @@ bool __stdcall garbage_create(long object_index, long placement, long out_of_mem
 	*flags |= 1 << (long)_object_delete_on_deactivation_bit;
 	real sample = random_next_real(&g_random_seeds->deterministic_seed, NULL, 0);
 	real seconds = (sample + 1.0f) * k_garbage_minimum_lifetime_seconds;
-	garbage->expiration_tick = game_time_get_delayed_tick((byte const *)g_game_time_globals, seconds);
+	garbage->expiration_tick = game_time_get_delayed_tick(g_game_time_globals, seconds);
 	*flags |= (long)k_object_shadow_disabled;
 	return true;
 }

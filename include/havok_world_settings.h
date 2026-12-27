@@ -34,7 +34,7 @@ struct s_havok_world_setting_flag
 };
 
 /* What a new physics world is built from. The constructor fills in the library's defaults.
-   minimum_search_step_time is a fraction of a simulation step. The two sleep test times are in seconds.
+   minimum_time_fraction is a fraction of a simulation step. The two sleep test times are in seconds.
    Distances and times are floats here. havok_world_creation.cpp fills in the level's bounds as game vectors
    and havok_world_construction.cpp copies several of the floats as words, each through a view of its own. */
 struct s_havok_world_settings
@@ -57,7 +57,7 @@ struct s_havok_world_settings
 	char unknown52[2];
 	float penetration_limit;
 	float penetration_step_ratio;
-	float minimum_search_step_time;
+	float minimum_time_fraction;
 	float contact_margin;
 	s_havok_world_setting_flag can_cache_separation;
 	char unknown65[3];

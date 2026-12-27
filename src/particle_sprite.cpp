@@ -22,6 +22,7 @@ enum
 	k_sprite_flips_vertically_flag = 2,
 };
 
+// Returns the flips enabled by the tag and selected by the low bits of the two seeds.
 PRIVATE inline long sprite_flip(s_particle_tag_view const *definition, s_particle_datum const *particle)
 {
 	long flip = (definition->flags & k_particle_flips_horizontally_flag) && (particle->horizontal_flip_seed & 1) ?
@@ -33,6 +34,7 @@ PRIVATE inline long sprite_flip(s_particle_tag_view const *definition, s_particl
 	return flip;
 }
 
+// These two spans give the size of a frame in the bitmap.
 PRIVATE inline real box2f_width(box2f const *bounds)
 {
 	return bounds->x1 - bounds->x0;
@@ -43,12 +45,14 @@ PRIVATE inline real box2f_height(box2f const *bounds)
 	return bounds->y1 - bounds->y0;
 }
 
+// Blends the values of two consecutive frames by the fraction t.
 PRIVATE inline real interpolate_linear(real a, real b, real t)
 {
 	return (1.0f - t) * a + b * t;
 }
 
-// Writes the corner and the size of the bounds. A flipped side starts at its far end and has a negative size.
+// Writes the texture coordinates (UV) as a corner and two side lengths.
+// A flipped side starts at its far end and has a negative size.
 PRIVATE inline void particle_sprite_encode_uv(box2f const *bounds, long flip, real *out)
 {
 	real height = (flip & k_sprite_flips_vertically_flag) ? bounds->y0 - bounds->y1 : bounds->y1 - bounds->y0;
@@ -61,6 +65,7 @@ PRIVATE inline void particle_sprite_encode_uv(box2f const *bounds, long flip, re
 	out[3] = height;
 }
 
+// The draw callback takes an untyped context shared by the sprites at one location.
 #define SPRITE_CONTEXT ((s_draw_sprite_context *)context)
 
 // Works out the color, size, angle and animation frame of a particle and submits its quad. The proportions
@@ -76,7 +81,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_in
 	real angle = particle_evaluate_scalar_property(&definition->angle, inputs->values) * k_radians_per_turn;
 	// The color: that of the tag, of the particle and of the emitter
 	color4f tint;
-	particle_evaluate_color_property(&definition->color, inputs->values, (color3f *)&tint.red);
+	particle_evaluate_color_property(&definition->color, inputs->values, &tint.rgb);
 	tint.alpha = particle_evaluate_scalar_property(&definition->alpha, inputs->values) * color->alpha;
 	if (definition->flags & k_particle_color_mask)
 	{
@@ -94,7 +99,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_in
 	// Clamp all four components before packing. Alpha comes first in color4f. A while loop, to match the original's code.
 	real *components = &tint.alpha;
 	long channel = 0;
-	while (channel < 4)
+	while (channel < (long)(sizeof(tint) / sizeof(real)))
 	{
 		if (components[channel] < 0.0f)
 			components[channel] = 0.0f;

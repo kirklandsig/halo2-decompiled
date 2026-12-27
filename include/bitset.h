@@ -8,11 +8,11 @@
 /* Returns the index of the highest set bit of a value, which is its logarithm rounded down. Gives 0 for 0. */
 long __fastcall log2_floor(dword value);
 
-/* Bits needed for an index below count. Counts of zero or one still take one bit. */
+/* Returns the number of bits needed for an index below count. Counts of zero or one still take one bit. */
 long __fastcall bit_count_for_index_range(dword count);
 
-/* Sets each bit present in either input, including bits beyond bit_count in the last dword.
-   Either input can also be the destination. */
+/* Writes the bitwise OR of first_bits and second_bits to destination, overwriting the last dword in full,
+   including bits beyond bit_count. Either input can also be the destination. */
 void __fastcall bitset_or(const dword *first_bits, const dword *second_bits, dword *destination, long bit_count);
 
 /* Returns the number of set bits below bit_count. Requires a positive bit_count. */

@@ -11,13 +11,15 @@
 #include "havok_convex_pair.h"
 #include "havok_contact_manifold_insertion.h"
 #include "havok_query_transform.h"
+#include "havok_shuffle_orders.h"
+#include "havok_world.h"
 
 #define k_contact_normal_match_tolerance 0.1f
 #define k_finite_float_id_high_bits 0x3f000000
 
 enum
 {
-	k_manifold_reduction_point_count = 5
+	k_manifold_reduction_point_count = k_havok_pair_manifold_capacity + 1
 };
 
 // Returns the squared length of the first three components.
@@ -31,18 +33,20 @@ inline float havok_manifold_length_squared(__m128 vector)
 	return result;
 }
 
+// Returns the cross product of the two local vectors.
 inline __m128 havok_manifold_cross3(__m128 const &first, __m128 const &second)
 {
 	return _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(first, first, _MM_SHUFFLE(3, 0, 2, 1)),
-			_mm_shuffle_ps(second, second, _MM_SHUFFLE(3, 1, 0, 2))),
-		_mm_mul_ps(_mm_shuffle_ps(first, first, _MM_SHUFFLE(3, 1, 0, 2)),
-			_mm_shuffle_ps(second, second, _MM_SHUFFLE(3, 0, 2, 1))));
+		_mm_mul_ps(_mm_shuffle_ps(first, first, k_shuffle_yzx),
+			_mm_shuffle_ps(second, second, k_shuffle_zxy)),
+		_mm_mul_ps(_mm_shuffle_ps(first, first, k_shuffle_zxy),
+			_mm_shuffle_ps(second, second, k_shuffle_yzx)));
 }
 
-// Reduces an overfull manifold to points spread across the contact area and returns discarded IDs to the owner.
-// Picks two widely separated points, then the point farthest from their line and the point farthest from that
-// choice. Coincident or collinear points can leave fewer selections than the manifold holds.
+// Reduces an overfull manifold to points spread across the contact area and returns the new count.
+// The owner gets back each discarded ID.
+// Picks two widely separated points, then the point farthest from their line and the point farthest
+// from that third point. Coincident or collinear points can leave fewer selections than the manifold holds.
 // @retail 0x302a10
 int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *body_a, void *body_b, c_havok_manifold_contact_owner *owner)
 {
@@ -54,14 +58,14 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	}
 	int best = 0;
 
-	// The first entry is only the starting point. The first selection is called second below.
-	s_havok_contact_manifold_point const *first = points[0];
+	// The first selection is the point farthest from the starting point.
+	s_havok_contact_manifold_point const *starting_point = points[0];
 	float largest = 0.0f;
 	for (int i = 0; i < k_manifold_reduction_point_count; i++)
 	{
 		if (!used[i] && i != best)
 		{
-			float distance = havok_manifold_length_squared(_mm_sub_ps(first->local_point_a, points[i]->local_point_a));
+			float distance = havok_manifold_length_squared(_mm_sub_ps(starting_point->local_point_a, points[i]->local_point_a));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -69,17 +73,17 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 			}
 		}
 	}
-	int second_index = best;
+	int first_selection_index = best;
 	used[best] = true;
 
 	// Pick the remaining point farthest from the first selection.
 	largest = 0.0f;
-	s_havok_contact_manifold_point const *second = points[second_index];
+	s_havok_contact_manifold_point const *first_selection = points[first_selection_index];
 	for (int i = 0; i < k_manifold_reduction_point_count; i++)
 	{
 		if (!used[i])
 		{
-			float distance = havok_manifold_length_squared(_mm_sub_ps(second->local_point_a, points[i]->local_point_a));
+			float distance = havok_manifold_length_squared(_mm_sub_ps(first_selection->local_point_a, points[i]->local_point_a));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -90,9 +94,9 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	used[best] = true;
 
 	// Pick the remaining point farthest from the line between the first two selections.
-	int third_index = best;
-	s_havok_contact_manifold_point const *third = points[best];
-	__m128 edge = _mm_sub_ps(points[second_index]->local_point_a, points[third_index]->local_point_a);
+	int second_selection_index = best;
+	s_havok_contact_manifold_point const *second_selection = points[best];
+	__m128 edge = _mm_sub_ps(points[first_selection_index]->local_point_a, points[second_selection_index]->local_point_a);
 	largest = 0.0f;
 	for (int i = 0; i < k_manifold_reduction_point_count; i++)
 	{
@@ -100,7 +104,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 		{
 			// The edge length is the same for every candidate, so squared area ranks them by distance.
 			float distance = havok_manifold_length_squared(havok_manifold_cross3(
-				_mm_sub_ps(third->local_point_a, points[i]->local_point_a), edge));
+				_mm_sub_ps(second_selection->local_point_a, points[i]->local_point_a), edge));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -111,13 +115,13 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	used[best] = true;
 
 	// Pick the remaining point farthest from the third selection.
-	s_havok_contact_manifold_point const *fourth = points[best];
+	s_havok_contact_manifold_point const *third_selection = points[best];
 	largest = 0.0f;
 	for (int i = 0; i < k_manifold_reduction_point_count; i++)
 	{
 		if (!used[i])
 		{
-			float distance = havok_manifold_length_squared(_mm_sub_ps(fourth->local_point_a, points[i]->local_point_a));
+			float distance = havok_manifold_length_squared(_mm_sub_ps(third_selection->local_point_a, points[i]->local_point_a));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -151,33 +155,13 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
-// The placement has the layout of s_havok_query_placement. Only the transform is passed on.
-struct s_havok_contact_body_frame
-{
-	__m128 previous_position;
-	__m128 current_position;
-	char transform[0x40];
-};
-
-struct s_havok_contact_body
-{
-	void const *shape;
-	long key;
-	s_havok_contact_body_frame const *placement;
-};
-
-// The first two settings in s_havok_collision_step_settings control caching and point matching.
+// The world header only declares s_havok_collision_step_settings. Its definition in
+// havok_world_construction.cpp starts with the cache switch and the point matching distance.
 struct s_havok_contact_merge_tolerance
 {
 	bool can_cache_separation;
 	char pad01[3];
 	float contact_merge_distance;
-};
-
-struct s_havok_contact_merge_input
-{
-	char unknown0[0xc];
-	s_havok_contact_merge_tolerance const *tolerances;
 };
 
 // Updates a matching point or asks the owner to register a new one. Among points whose normals
@@ -190,7 +174,8 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	s_havok_contact_manifold_point *points, int *count)
 {
 	// Search for an existing point within the position and normal tolerances.
-	float const tolerance = ((s_havok_contact_merge_input const *)input)->tolerances->contact_merge_distance;
+	float const tolerance = ((s_havok_contact_merge_tolerance const *)
+		((s_havok_collision_input_fields const *)input)->values)->contact_merge_distance;
 	float nearest_distance_squared = tolerance * tolerance;
 	int found = NONE;
 	int i;
@@ -230,8 +215,8 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	slot->normal_and_distance = candidate->normal.value;
 	slot->local_point_a.m128_f32[3] = candidate->found.weight;
 	slot->normal_and_distance.m128_f32[3] = candidate->found.distance;
-	void const *frame_b = ((s_havok_contact_body const *)body_b)->placement->transform;
-	void const *frame_a = ((s_havok_contact_body const *)body_a)->placement->transform;
+	c_query_transform const *frame_b = &((s_havok_convex_query_body const *)body_b)->placement->transform;
+	c_query_transform const *frame_a = &((s_havok_convex_query_body const *)body_a)->placement->transform;
 	c_transformed_point on_a;
 	on_a.transform(frame_a, &slot->local_point_a);
 	c_transformed_point on_b;

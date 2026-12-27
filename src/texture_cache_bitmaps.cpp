@@ -20,7 +20,7 @@
 #include "texture_cache_allocation_retry.h"
 #include "texture_cache_bitmaps.h"
 #include "record_pool.h"
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 #include "xbox_texture_cache_update.h"
 #include "cache_file_reads.h"
 #include "texture_creation.h"

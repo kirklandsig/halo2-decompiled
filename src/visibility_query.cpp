@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Finds the clusters a camera, light or shadow reaches and collects their geometry instances,
 // objects and lights. The file also submits clusters and instances for drawing.
-// Start at visibility_query_run, at the end.
+// A cluster is a region of the level. A portal is an opening between two regions.
+// visibility_query_run at the end chooses the search and gathers the results.
 // Two other helpers decode packed color components for bitmaps and smooth transitions between scenario values.
 
 #include "object_search_marks.h"
@@ -16,6 +17,7 @@
 
 #include "base_definitions.h"
 #include "fog_state.h"
+#include "fog_records.h"
 #include "visibility_query_record.h"
 #include "visibility_object_lists.h"
 #include "real_math_types.h"
@@ -402,7 +404,8 @@ enum
 	k_half_to_real_mantissa_shift = 13
 };
 
-// Converts a packed 16-bit number to a real.
+// Converts a packed 16-bit number to a real. All exponents take the same bias adjustment,
+// so even an all-zero bit pattern gives a positive value.
 // @retail 0x135880
 inline real real_from_half_float(word packed)
 {
@@ -646,8 +649,8 @@ dword visibility_get_geometry_flags(s_visibility_query const *query, word flags)
 		if (g_render_view_storage.view_context.plane_tag_index != NONE &&
 			g_render_view_storage.view_context.plane_viewer_depth == 0.0f &&
 			!(flags & k_visible_item_is_in_planar_fog_flag) &&
-			!(*g_tag_instances[g_render_view_storage.view_context.plane_tag_index & k_tag_index_mask].bytes &
-				k_plane_fog_skips_outside_mark_flag))
+			!(g_tag_instances[g_render_view_storage.view_context.plane_tag_index & k_tag_index_mask].bytes[
+				(long)offsetof(s_plane_fog_definition, flags)] & k_plane_fog_skips_outside_mark_flag))
 		{
 			result |= VISIBLE_ENTRY_FLAG(_visible_entry_is_outside_planar_fog_bit);
 		}
@@ -855,7 +858,7 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 			visible_geometry_add(0, geometry_flags | VISIBLE_ENTRY_FLAG(_visible_entry_is_instance_bit) |
 				VISIBLE_ENTRY_FLAG(_visible_entry_has_cluster_mask_bit),
 				NONE, k_no_transform_table, 0, instance_index,
-				0, NULL, cluster_mask_index, opacity_byte, instance, NONE, screen_size, NONE, NONE,
+				0, NULL, cluster_mask_index, opacity_byte, &instance->transform, NONE, screen_size, NONE, NONE,
 				false, false, false, 0.0f, 0.0f, 0.0f, 0, bounds_center, instance->radius);
 		}
 		else
@@ -975,7 +978,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *quer
 					bool contained, is_lit, casts_shadow;
 					if (visibility_sphere_check_against_query(query, &instance->center, instance->radius,
 						filter, instance_index, (short)i, false, &contained, &is_lit, &casts_shadow) ||
-					QUERY_KEEPS_ALL(query))
+						QUERY_KEEPS_ALL(query))
 					{
 						long mask_index = NONE;
 						bool behind;
@@ -1167,6 +1170,7 @@ bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filt
 			if (overlaps->record_count >= maximum_count)
 				return false;
 			s_volume_overlap *overlap = TABLE_ENTRY(s_volume_overlap, overlaps->records, overlaps->record_count);
+			// Projection reads the filter volume as a frustum and the query volume as clip bounds.
 			if (frustum_project_onto_view((s_view_frustum const *)filter_volume,
 				(s_planar_camera_view *)TABLE_ENTRY(s_planar_camera const, query_context->cameras, query_volume->camera_index),
 				(s_projection_clip_bounds const *)query_volume, &overlap->projected_frustum, false))
@@ -1210,6 +1214,7 @@ void visibility_intersect_queries(s_visibility_query *query,
 			{
 				for (long query_camera = 0; query_camera < query_context->camera_count; query_camera++)
 				{
+					// Indexing counts through a short pointer preserves the code here and in visibility_query_run.
 					if (((short const *)query_cluster->counts)[query_camera] > 0)
 						visibility_volumes_clip_in_cluster(filter_context, query_context, query_order, 0,
 							query->sizes.record_count, filter_order, query_camera, &query->overlaps);

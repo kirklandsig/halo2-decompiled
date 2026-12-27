@@ -1,5 +1,6 @@
 /* Scripts can move children between model markers, find a child near a marker or fix an object's rigid
-   bodies in place. */
+   bodies in place. A node is a joint of an object's model, and a marker is a named point on one of those
+   nodes. A child is an object attached to a node on its parent. */
 
 #ifndef OBJECT_ATTACHMENTS_H
 #define OBJECT_ATTACHMENTS_H

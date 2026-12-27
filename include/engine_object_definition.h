@@ -14,11 +14,12 @@ enum e_engine_object
 	_engine_object_held_item /* the ball */
 };
 
+/* Returns the multiplayer settings and objective definitions for the loaded map. */
 static inline s_multiplayer_globals_data *mp_globals_block()
 {
-	long index = g_globals_tag->index;
+	long index = g_globals_tag->multiplayer_globals_tag_index;
 
-	return ((s_multiplayer_globals *)g_tag_instances[index & 0xffff].bytes)->data;
+	return ((s_multiplayer_globals *)g_tag_instances[index & k_tag_index_mask].bytes)->data;
 }
 
 /* Returns the objective tag index, or NONE for an unknown choice or no active engine. */

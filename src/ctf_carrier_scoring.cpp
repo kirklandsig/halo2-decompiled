@@ -1,11 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 /* What happens in each tick to a player who has a flag or bomb in hand: arming the bomb in the arming zone,
-   and scoring with the flag or planting the bomb at a goal. */
+   limiting active camouflage and scoring with the flag or planting the bomb at a goal. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "unit_record.h"
+#include "unit_object_type.h"
 #include "globals.h"
 #include "game_variant_validation.h"
 #include "game_engine_interface.h"
@@ -43,7 +44,8 @@ static inline bool ctf_flag_is_home(s_slot_table *table, long team)
 
 /* Updates bomb charge and lets a carrier capture a flag or plant an armed bomb at a goal.
    A bomb loses charge outside the arming zone until armed and cannot be planted on the tick it arms.
-   The home-flag rule can block a capture and warn the carrier. Distributed clients skip this update. */
+   The home-flag rule can block a capture and warn the carrier. Distributed clients skip this update
+   and receive the resulting charge and slot flags from the host. */
 // @retail 0x2403b0
 void c_game_engine_markers::update_player(long player_index)
 {
@@ -58,11 +60,12 @@ void c_game_engine_markers::update_player(long player_index)
 	if (unit_index == NONE)
 		return;
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-	long weapon_index = unit_inventory_weapon_index(unit_index, unit->weapon_slots[0]);
+	long weapon_index = unit_inventory_weapon_index(unit_index, unit->weapon_slots[_unit_hand_primary]);
 	if (unit->parent_seat_index != NONE || weapon_index == NONE || (short)weapon_index == NONE ||
 		weapon_get_special_kind(weapon_index) != _weapon_objective_flag_or_bomb || g_current_game->finish_countdown_started)
 		return;
-	s_weapon_firing_view *weapon = (s_weapon_firing_view *)((s_object_header_datum *)objects->data)[weapon_index & 0xffff].object;
+	s_weapon_firing_view *weapon =
+		(s_weapon_firing_view *)((s_object_header_datum *)objects->data)[weapon_index & k_object_pool_index_mask].object;
 	long slot = weapon->objective_index;
 	if (slot == NONE)
 		return;

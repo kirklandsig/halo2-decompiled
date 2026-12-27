@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Regroups players after a BSP switch or a respawn. A unit that cannot be placed
+/* Regroups players after a switch to another part of the level (a BSP) or a respawn. A unit that cannot be placed
    can wait out of sight for the next attempt. Start at player_relocate_on_bsp_switch and player_teleport_biped.
    Both lead to player_teleport_near_target, which looks for a clear spot.
-   player_relocation.h explains what a BSP and the root of an object are. */
+   The root is the top of an object's chain of parents, such as a driver's vehicle. */
 
 #include <math.h>
 #include "game_loop.h"
@@ -60,22 +60,22 @@ enum e_teleport_pass
 #define k_biped_radii_from_target 3.0f
 #define k_diagonal_component 0.70710677f
 #define k_space_diagonal_component 0.57735026f
-#define k_full_yaw_turn 6.2831855f
 #define k_wake_speed_squared 0.0001f
 
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
 
 // Tries to move the player's biped near the target's root or just above the supplied position.
-// Requests an immediate exit if seated. A failed move can leave the player without a unit.
+// Requests an immediate exit if seated. Returns false without a biped or if placement fails.
+// A failed move can leave the player without a unit.
 // @retail 0x14e970
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
 	long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
-	s_object *unit = object_try_get(unit_index, k_object_biped_flag);
+	s_object_common_datum *unit = (s_object_common_datum *)object_try_get(unit_index, k_object_biped_flag);
 	bool result = false;
 	if (unit)
 	{
-		if (((s_object_common_datum *)unit)->parent_index != NONE)
+		if (unit->parent_index != NONE)
 			unit_request_by_type(unit_index, _unit_request_vehicle_exit_immediate);
 		point3f adjusted;
 		real offset = k_teleport_lift;
@@ -368,7 +368,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 				horizontal_length_squared += direction.j * direction.j;
 				angles->pitch = (real)atan2(direction.k, sqrt(horizontal_length_squared));
 				if (view->yaw < 0.0f)
-					view->yaw += k_full_yaw_turn;
+					view->yaw += k_unit_full_turn;
 			}
 
 			// Copy platform motion only when both the target's root and the arriving unit are bipeds.
@@ -418,7 +418,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 			return false;
 		// A vehicle without room after a BSP switch: the rider gets out and tries on foot, for which the unit is needed.
 		// The original gives the unit up here and then goes on without one.
-		if (play_effect && ((s_object_common_datum *)unit)->parent_index != NONE)
+		if (play_effect && unit->parent_index != NONE)
 			return false;
 #endif
 		player_reserve_unit_for_respawn(player_index, target_index);

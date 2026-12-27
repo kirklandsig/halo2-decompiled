@@ -271,7 +271,7 @@ bool pending_message_request_allocate(s_pending_request *request, void **output,
 	if ((dword)capacity >= sizeof(s_online_file_header) && !request->data)
 	{
 		void *allocation = (void *)texture_cache_borrow_with_timeout(capacity, (long)request, 0,
-			(long)pending_message_request_release_memory, k_texture_cache_borrow_attempts,
+			(long)pending_message_request_release_memory, k_texture_cache_borrow_maximum_updates,
 			k_texture_cache_borrow_timeout_seconds);
 		request->data = allocation;
 		if (allocation)

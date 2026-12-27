@@ -84,6 +84,12 @@ public:
 	{
 		return false;
 	}
+
+	// For both particle types, multiplied selects the first color passed to particle_system_set_tint.
+	// With sampled lighting the first color is the light and the second is the surface.
+	// A child system gets its parent's color and white instead.
+	// tinted alone uses half the second color. Together the flags multiply the two colors component by component.
+	// With neither flag the system keeps its color.
 	virtual bool multiplied()
 	{
 		return false;
@@ -173,8 +179,6 @@ c_particle_interface g_particle_tag_interface;
 
 // What a particle model answers. Each method reads a field or a flag of the tag, unless a comment says otherwise.
 // A method that ends in _group returns the kind of tag that the matching _index refers to.
-// For both particle types, multiplied selects the first color passed to particle_system_set_tint.
-// tinted selects the second color. With both flags set, the system multiplies the two colors component by component.
 
 // @retail 0x224cf0
 long c_particle_model_interface::impact_effect_group()
@@ -408,6 +412,7 @@ bool c_particle_interface::tinted()
 // @retail 0x224350
 real c_particle_interface::maximum_size()
 {
+	// The property stores the function as tag data.
 	return ((s_function_data *)&particle()->size.function)->get_range_maximum();
 }
 

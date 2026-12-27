@@ -42,12 +42,12 @@ short g_actor_behavior_provoke_ally_done = NONE;
 short g_actor_behavior_provoke_ally_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_provoke_ally_priority(long actor_index);
-short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *next);
+short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *candidate_slot);
 void __stdcall actor_behavior_provoke_ally_forget_actor(long actor_index, s_slot *slot, long removed_actor_index);
 long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long joint_address);
 bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot *slot, s_actor_joint_state *joint);
-void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *list);
+void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *shared_joint);
 short __stdcall actor_behavior_provoke_ally_gather_partner(long actor_index, long joint_index, s_slot *slot,
 	long invitation_request_address);
 
@@ -332,12 +332,13 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 }
 
 // Aims along the direction from the actor's head to its partner's head.
+// The controls callback takes a participant list. The joint view names the two partners.
 // @retail 0x257b60
-void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *list)
+void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *shared_joint)
 {
 	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_joint_state *joint = (s_actor_joint_state *)list;
+	s_actor_joint_state *joint = (s_actor_joint_state *)shared_joint;
 	long target_index = state->is_initiator ? joint->target.partner_or_object_index : joint->target.object_or_leader_index;
 	s_actor_view *target = (s_actor_view *)datum_get_inlined(g_actors, target_index);
 

@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The observer collects voice chat for the next packet to a party or match member.
+// The network observer collects voice chat for the next packet to a party or match member.
+// The observer manages the channels to remote machines.
 
 #include "base_definitions.h"
 #include "network_session_records.h"
@@ -8,7 +9,8 @@
 #include "party_and_match_sessions.h"
 
 // Writes queued voice for the member this channel reaches in the active voice session and returns the byte count.
-// Written entries no longer wait for that member. Relay packets need extra space for recipient masks.
+// Written entries no longer wait for that member. Packets to the relay, the machine that passes voice on,
+// need extra space for recipient masks.
 // @retail 0x765c0
 long __stdcall network_observer_channel_write_voice(long channel_index, long capacity, byte *output)
 {

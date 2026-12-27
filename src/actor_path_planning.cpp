@@ -223,8 +223,8 @@ real actor_get_remaining_path_length(long actor_index)
 				s_actor_path_point *point = &actor->path[step];
 				point3f position;
 
-				if (point->node.output_index == NONE ||
-					!path_node_point_to_world(point->node.output_index, &point->node.point, &position))
+				if (point->node.binding_index == NONE ||
+					!path_node_point_to_world(point->node.binding_index, &point->node.point, &position))
 				{
 					position = point->node.point;
 				}
@@ -290,7 +290,7 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 		s_path_node_position point;
 
 		point.point = actor->position;
-		point.output_index = NONE;
+		point.binding_index = NONE;
 		path_source_set_point(source, &point, NONE);
 	}
 	else
@@ -400,7 +400,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 		if (*route_mode == _route_flight)
 		{
 			actor->destination.point = ((s_actor_object_observation *)state)->torso_marker_point;
-			actor->destination.output_index = NONE;
+			actor->destination.binding_index = NONE;
 		}
 		else
 			actor->destination = state->path_position;

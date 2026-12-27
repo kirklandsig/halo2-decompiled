@@ -9,8 +9,8 @@ class c_havok_capsule_capsule_agent;
 struct s_havok_capsule_segment_body;
 struct s_havok_capsule_segment_contact;
 
-/* The new agent keeps the contact manager and starts with all three IDs unset.
-   Creation ignores the two bodies and the query input. */
+/* Creates a collision agent for a pair of capsules. The new agent keeps the contact manager
+   and starts with all three contact IDs unset. Creation ignores the two bodies and the query input. */
 c_havok_capsule_capsule_agent *__cdecl havok_capsule_capsule_agent_create(
 	long first_side, long second_side, long input, long contact_manager);
 

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Player slots and the file cache remove old profile indices from the retained list when a profile changes.
-   Each signed-in slot with a file index has one record. Removal moves the last record into its place. */
+/* Removes an old profile index from the list of signed-in profiles that the game retains across save cache
+   releases. Player slots and the file cache call this when a profile changes. Each signed-in slot with a
+   file index has one record. Removal moves the last record into its place. */
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"

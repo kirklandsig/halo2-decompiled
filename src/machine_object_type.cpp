@@ -10,6 +10,7 @@
 #include "unit_record.h"
 #include "globals.h"
 #include "data_array.h"
+#include "bit_vector.h"
 #include "layout_checks.h"
 #include "object_dispatch.h"
 #include "real_math_types.h"
@@ -52,8 +53,6 @@ enum
 	_tag_code_machine = 'mach',
 	k_machine_scenario_placements_offset = 0xa8,
 	k_machine_scenario_palette_offset = 0xb0,
-	k_dword_index_shift = 5,
-	k_dword_bit_mask = 0x1f,
 	_marker_machine_one_sided = 0x7000686,
 };
 
@@ -179,7 +178,7 @@ struct s_machine_definition
 
 CHECK_OFFSET(s_machine_definition, door_open_seconds, 0x120);
 
-/* A scenario placement can name a separate pathfinding object for each structure BSP. */
+/* A scenario placement can name a separate pathfinding object for each section of the map (BSP). */
 struct s_scenario_machine_placement
 {
 	byte unknown00[0x3c];
@@ -193,7 +192,7 @@ struct s_scenario_machine_placement
 };
 CHECK_SIZE(s_scenario_machine_placement, 0x48);
 
-// path_bind_object_nodes reads this same table as s_pair_table. Placement tests only the low byte.
+// path_bind_object_nodes reads this same table as s_path_object_sector_table. Placement tests only the low byte.
 struct s_machine_path_object
 {
 	byte flags;
@@ -213,7 +212,8 @@ CHECK_OFFSET(s_machine_path_table, objects, 0x34);
 #define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_record_pool_index_mask])
 #define MACHINE_DEFINITION_GET(index) ((s_machine_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 #define MACHINE_PORTAL_SCALES (g_object_looping_sound_globals->scales)
-#define MACHINE_PORTAL_BITS ((dword *)g_machine_portal_open_bits)
+// The mask stores bytes, but the door updates a full word of 32 portal bits at a time.
+#define MACHINE_PORTAL_BITS ((dword *)g_machine_portal_open_bits->open_bits)
 
 enum
 {
@@ -227,7 +227,8 @@ enum
 
 #define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & k_record_pool_index_mask])
 
-/* The floating-point instruction rounds before the low 16 bits become the portal scale. */
+/* Returns the low 16 bits of the rounded sound obstruction. The floating-point instruction
+   rounds before the conversion to a short. */
 __forceinline short machine_round(real value)
 {
 	long result;
@@ -319,7 +320,7 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 					if (pathfinding_index >= 0 && pathfinding_index < table->object_count &&
 						(table->objects[pathfinding_index].flags & k_path_object_has_node_bindings_flag))
 					{
-						path_bind_object_nodes((s_pair_table *)table, machine_index);
+						path_bind_object_nodes((s_path_object_sector_table *)table, machine_index);
 					}
 				}
 			}
@@ -349,7 +350,7 @@ bool __stdcall machine_new(long machine_index, void const *placement, long failu
 	s_machine *machine = MACHINE_GET(machine_index);
 	s_machine_definition *definition = MACHINE_DEFINITION_GET(machine->definition_index);
 
-	machine_set_dynamic_lighting((dword *)&machine->object_flags);
+	machine_set_dynamic_lighting(&machine->object_flags.value);
 	if (TEST_FIELD_BIT(definition->uses_static_lighting))
 		machine->object_flags.static_lighting = true;
 	else
@@ -382,7 +383,7 @@ void __stdcall machine_open_portals(long machine_index)
 			{
 				short portal_index = g_loaded_level_section->portal_references->portal_indices[(word)i];
 
-				MACHINE_PORTAL_BITS[portal_index >> k_dword_index_shift] |= 1 << (portal_index & k_dword_bit_mask);
+				MACHINE_PORTAL_BITS[portal_index >> k_bit_vector_dword_shift] |= 1 << (portal_index & k_bit_vector_dword_mask);
 				MACHINE_PORTAL_SCALES[i] = machine_round(scale);
 			} while (++i < machine->first_portal_reference + machine->portal_reference_count);
 		}
@@ -557,9 +558,9 @@ bool __stdcall machine_tick(long machine_index)
 			real obstruction = (definition->obstruction_upper_bound - lower_bound) * machine->position + lower_bound;
 
 			if (portal_open)
-				MACHINE_PORTAL_BITS[portal_index >> k_dword_index_shift] |= 1 << (portal_index & k_dword_bit_mask);
+				MACHINE_PORTAL_BITS[portal_index >> k_bit_vector_dword_shift] |= 1 << (portal_index & k_bit_vector_dword_mask);
 			else
-				MACHINE_PORTAL_BITS[portal_index >> k_dword_index_shift] &= ~(1 << (portal_index & k_dword_bit_mask));
+				MACHINE_PORTAL_BITS[portal_index >> k_bit_vector_dword_shift] &= ~(1 << (portal_index & k_bit_vector_dword_mask));
 			MACHINE_PORTAL_SCALES[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * k_machine_portal_scale_maximum);
 		}
 
@@ -632,10 +633,10 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 		{
 			s_structure_portal *portal = &bsp->portals[bsp->portal_references->portal_indices[(word)i]];
 
-			if (cluster_bits[portal->back_cluster_index >> k_dword_index_shift] &
-					(1 << (portal->back_cluster_index & k_dword_bit_mask)) ||
-				cluster_bits[portal->front_cluster_index >> k_dword_index_shift] &
-					(1 << (portal->front_cluster_index & k_dword_bit_mask)))
+			if (cluster_bits[portal->back_cluster_index >> k_bit_vector_dword_shift] &
+					(1 << (portal->back_cluster_index & k_bit_vector_dword_mask)) ||
+				cluster_bits[portal->front_cluster_index >> k_bit_vector_dword_shift] &
+					(1 << (portal->front_cluster_index & k_bit_vector_dword_mask)))
 			{
 				*found = true;
 				break;

@@ -1,5 +1,6 @@
 /* A Havok transform agent handles collisions by placing the wrapped child shape in world space. It keeps
-   the child agent selected for the child and the other shape. */
+   the child agent selected for the child and the other shape. havok_transform_agent_create builds the
+   pair with the wrapper first. c_havok_transform_agent_swapped handles the opposite order. */
 
 #ifndef HAVOK_TRANSFORM_AGENT_H
 #define HAVOK_TRANSFORM_AGENT_H
@@ -68,8 +69,9 @@ struct s_havok_transform_agent_side
 	}
 };
 
+/* The dispatcher selects a factory by shape type. The factory receives the whole collision input. */
 typedef long (__cdecl *s_havok_transform_child_factory)(s_havok_transform_agent_side const *description,
-	c_havok_transform_type_view **other, void *dispatcher, long pair_manager);
+	c_havok_transform_type_view **other, void *collision_input, long pair_manager);
 
 /* The child type selects the row and the opposing type selects the column.
    These are the creation handlers in s_havok_collision_dispatcher::handler_tables[0]. */
@@ -114,20 +116,21 @@ public:
 	   The child inherits the wrapper's shape key and positions. Only its transform changes.
 	   The two shape types select the factory that creates the agent stored in child_agent. */
 	__forceinline c_havok_transform_agent(s_havok_transform_agent_side const *description,
-		c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long pair_manager) :
+		c_havok_transform_type_view **other, s_havok_transform_factory_table **collision_input, long pair_manager) :
 		c_havok_transform_agent_base(pair_manager)
 	{
 		s_havok_transform_wrapper_view const *shape = description->shape;
 		c_havok_transform_type_view *inner_shape = shape->child;
 		s_havok_transform_agent_placement placement(*description->placement);
 		placement.transform.compose(&description->placement->transform, &shape->transform);
+		// The child side carries the shape address even when the child is not a wrapper.
 		s_havok_transform_agent_side child(description, &placement,
 			(s_havok_transform_wrapper_view const *)inner_shape);
-		s_havok_transform_factory_table *table = *dispatcher;
+		s_havok_transform_factory_table *table = *collision_input;
 		long first = inner_shape->type();
 		long second = (*other)->type();
 		s_havok_transform_child_factory handler = table->handlers[first][second];
-		child_agent = handler(&child, other, dispatcher, pair_manager);
+		child_agent = handler(&child, other, collision_input, pair_manager);
 	}
 };
 
@@ -136,9 +139,9 @@ class c_havok_transform_agent_swapped : public c_havok_transform_agent
 {
 public:
 	__forceinline c_havok_transform_agent_swapped(c_havok_transform_type_view **other,
-		s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher,
+		s_havok_transform_agent_side const *description, s_havok_transform_factory_table **collision_input,
 		long pair_manager) :
-		c_havok_transform_agent(description, other, dispatcher, pair_manager)
+		c_havok_transform_agent(description, other, collision_input, pair_manager)
 	{
 	}
 
@@ -162,10 +165,10 @@ public:
 
 /* Returns an agent for a wrapper in the first position and creates its child agent.
    other points to the opposing body, whose first word is its shape pointer.
-   dispatcher points to the collision input, whose first word is the dispatcher pointer. */
+   The first word of collision_input points to the dispatcher. */
 c_havok_transform_agent *__cdecl havok_transform_agent_create(
 	s_havok_transform_agent_side const *description, c_havok_transform_type_view **other,
-	s_havok_transform_factory_table **dispatcher, long pair_manager);
+	s_havok_transform_factory_table **collision_input, long pair_manager);
 
 class c_havok_releasable_child;
 

@@ -130,6 +130,7 @@ c_ui_widget::c_ui_widget(long type, word user_flags)
 	is_heap_allocated = false;
 	is_drawable = true;
 	is_visible = true;
+	// The original clears the bounds again after setting visibility.
 	memset(&bounds, 0, sizeof(bounds));
 	color.red = 1.0f;
 	color.blue = 1.0f;
@@ -341,6 +342,7 @@ finished_advancing:
 				elapsed = 1;
 			}
 			t = (real)elapsed / (real)frame_time;
+			/* The transition stores the address of the key array as a long. */
 			vector3d_from_points3d(&((s_widget_animation_key *)animation.keyframes)[animation.keyframe_index].offset,
 				&((s_widget_animation_key *)animation.keyframes)[next].offset, &delta);
 			point3d_add_scaled_vector(&((s_widget_animation_key *)animation.keyframes)[animation.keyframe_index].offset,
@@ -570,7 +572,7 @@ void c_ui_widget::dispose()
 // Focus navigation stops at screens, lists, list items, buttons and tab bars.
 // It skips labels, models, images, emblems and groups.
 // @retail 0x22e37f
-bool c_ui_widget::has_valid_type()
+bool c_ui_widget::type_can_take_focus()
 {
 	if (type >= _ui_widget_screen && type <= _ui_widget_tab_bar)
 	{
@@ -951,6 +953,7 @@ void c_ui_widget::start_animation(long type)
 	build_animation(&animation, animation_index, type);
 	if (this->type == _ui_widget_list_row)
 	{
+		// The list row receives its transition state through the event parameter.
 		set_subtree_animation((s_widget_event *)&animation);
 	}
 	else
@@ -1290,7 +1293,7 @@ bool c_ui_list_entry::handle_event(s_widget_event *event)
 	if (parent->type == _ui_widget_list && event->type == _widget_event_button &&
 		(event->param == _gamepad_button_a || event->param == _gamepad_button_start))
 	{
-		delegate_broadcast_argument((s_list_head *)&activation_handlers, (long)&event);
+		delegate_broadcast_argument(&activation_handlers, (long)&event);
 		ui_play_sound(_ui_sound_choose);
 		parent->handle_event(event);
 		return true;

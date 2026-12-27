@@ -9,6 +9,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "layout_checks.h"
+#include "collision_shape_tests.h"
 
 /* Flags of a player that the teleporters set and read. The entrance and trip flags govern when the player can
    teleport again. */
@@ -91,12 +92,12 @@ CHECK_SIZE(s_teleporter_object_header, 0xc);
 
 /* What the arriving player would run into at the exit. The test takes the center of the lower end of the unit's
    capsule, one radius above the exit marker. A hit gives the object index of the deepest obstruction, or NONE
-   if it has no object. A miss leaves this record untouched. The rest is as in s_shape_result
-   (collision_shape_tests.cpp). */
+   if it has no object. A miss leaves this record untouched. The test's full s_shape_result is private
+   to collision_shape_tests.cpp. Only its shared shape header matters here. */
 struct s_teleporter_exit_shape
 {
-	long object_index;
-	byte unknown04[0x30 - 0x4];
+	s_shape_header header;
+	byte remaining_result[0x30 - sizeof(s_shape_header)];
 };
 CHECK_SIZE(s_teleporter_exit_shape, 0x30);
 

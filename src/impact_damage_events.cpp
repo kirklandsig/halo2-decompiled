@@ -41,6 +41,7 @@ CHECK_OFFSET(s_collision_bsp_surface_view, breakable_index, 5);
 CHECK_OFFSET(s_collision_damage_entry, instance_index, 0x88);
 CHECK_SIZE(s_collision_damage_entry, 0x94);
 
+// The globals tag points to the damage definition shared by all three kinds of hit.
 struct s_collision_damage_globals
 {
 	byte unknown00[0xbc];
@@ -59,7 +60,8 @@ PRIVATE __forceinline s_havok_component_contact *collision_damage_contact_get(s_
 	return &component->contacts.data[index];
 }
 
-/* Decode a contact's shape key into the geometry instance, breakable index and surface index.
+/* Finds the geometry instance, breakable index and surface index hit by a contact.
+   Its shape key packs the kind of geometry and its indices into one word.
    When the top three bits read 001, the low 16 bits name a level surface and the instance is NONE.
    Otherwise they name a geometry instance and bits 16 through 28 select its surface. */
 PRIVATE __forceinline void collision_damage_location(dword key, long *instance, long *breakable_index, long *surface)
@@ -95,6 +97,8 @@ struct s_collision_damage_material
 // @retail 0x1da550
 bool havok_collision_build_surface_damage(long object_index, long contact_index, s_collision_damage_entry *entry)
 {
+	// havok_object_get returns the object through its physics fields. The common record
+	// also gives the tag and the object's location in the level.
 	s_object_common_datum *object = (s_object_common_datum *)havok_object_get(object_index);
 	s_havok_component *component = havok_component_get(object->havok_component_index);
 	s_havok_component_contact *contact = collision_damage_contact_get(component, contact_index);
@@ -104,6 +108,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	{
 		s_collision_damage_location location;
 		collision_damage_location(contact->shape_key, &location.instance, &location.breakable_index, &location.surface);
+		// The surface entry begins with a complete damage event.
 		damage_event_initialize((s_damage_event *)entry,
 			((s_collision_damage_globals *)g_globals_tag)->collision_damage->tag_index);
 		entry->origin = contact->position;
@@ -147,7 +152,7 @@ struct s_collision_damage_event
 {
 	long definition_index;
 	dword flags;
-	byte owner[sizeof(s_damage_owner)];
+	s_damage_owner owner;
 	long owner_object_index;
 	byte unknown18[0x24 - 0x18];
 	point3f position;
@@ -164,6 +169,7 @@ struct s_collision_damage_event
 };
 
 CHECK_SIZE(s_collision_damage_event, 0x88);
+CHECK_OFFSET(s_collision_damage_event, owner, 8);
 CHECK_OFFSET(s_collision_damage_event, scale, 0x54);
 CHECK_OFFSET(s_collision_damage_event, attack_category, 0x84);
 
@@ -194,9 +200,9 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 	(void)&speed;
 	(void)&use_owner;
 	(void)&owner_index;
-	s_havok_object *object = havok_object_get(object_index);
+	s_object_common_datum *object = (s_object_common_datum *)havok_object_get(object_index);
 	s_object_definition *limits = (s_object_definition *)
-		g_tag_instances[((s_object_common_datum *)object)->definition_index & k_tag_index_mask].bytes;
+		g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	bool result = false;
 	real maximum_impulse = object_impulse > world_impulse ? object_impulse : world_impulse;
 	if (object->havok_component_index != NONE)
@@ -224,11 +230,11 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 				// A successful transfer credits the striker instead of the hit object.
 				if (use_owner)
 				{
-					object_get_damage_owner(owner_index, (s_damage_owner *)event.owner);
+					object_get_damage_owner(owner_index, &event.owner);
 					event.owner_object_index = owner_index;
 				}
 				else
-					object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
+					object_get_damage_owner(component->object_index, &event.owner);
 				event.flags |= k_damage_collision;
 				damage_apply_to_object((s_damage_event *)&event, component->object_index, NONE, NONE, NONE, NULL);
 				// After damage the extra speed lasts only through the current tick.
@@ -251,15 +257,16 @@ CHECK_OFFSET(s_collision_damage_info, collision_category, 0x10);
 
 // Returns true if it sends the hit object a damage event credited to the striker's owner.
 // The contact impulse must exceed a quarter of the world impulse supplied by the caller.
-// The event position and origin stay at zero. A vehicle that transfers damage to a biped stuns it.
+// The position argument goes unused, so the event position and origin stay at zero.
+// A vehicle that transfers damage to a biped stuns it.
 // @retail 0x1da6d0
 bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real target_speed, long striker_index,
 	real contact_impulse, real world_impulse)
 {
-	s_havok_object *object = havok_object_get(object_index);
-	s_havok_object *other = havok_object_get(striker_index);
+	s_object_common_datum *object = (s_object_common_datum *)havok_object_get(object_index);
+	s_object_common_datum *other = (s_object_common_datum *)havok_object_get(striker_index);
 	s_object_definition *definition = (s_object_definition *)
-		g_tag_instances[((s_object_common_datum *)object)->definition_index & k_tag_index_mask].bytes;
+		g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	real maximum_impulse = world_impulse > contact_impulse ? world_impulse : contact_impulse;
 	bool result = false;
 	if (contact_impulse > world_impulse * k_transferred_damage_impulse_fraction &&
@@ -270,7 +277,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 		if ((byte)collision_damage_pair_is_eligible(object_index, component->object_index) && component->rigid_bodies.size > 0)
 		{
 			s_object_definition *striker_definition = (s_object_definition *)
-				g_tag_instances[((s_object_common_datum *)other)->definition_index & k_tag_index_mask].bytes;
+				g_tag_instances[other->definition_index & k_tag_index_mask].bytes;
 
 			// A recent impact adds speed to the striker and amplifies the impulse.
 			s_havok_component_rigid_body const *rigid_body = &component->rigid_bodies[0];
@@ -320,7 +327,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 						real damage_scale = (force - definition->game_acceleration.lo) * scale_span /
 							(definition->game_acceleration.hi - definition->game_acceleration.lo) + lower;
 						event.scale = lower > damage_scale ? lower : damage_scale > upper ? upper : damage_scale;
-						object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
+						object_get_damage_owner(component->object_index, &event.owner);
 						event.owner_object_index = component->object_index;
 						event.flags |= k_damage_collision | k_damage_blast;
 						damage_apply_to_object((s_damage_event *)&event, object_index, NONE, NONE, NONE, NULL);

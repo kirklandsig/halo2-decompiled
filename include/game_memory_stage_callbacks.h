@@ -3,8 +3,9 @@
 #ifndef GAME_MEMORY_STAGE_CALLBACKS_H
 #define GAME_MEMORY_STAGE_CALLBACKS_H
 
-/* The shared heap serves multiplayer, the menus and distributed campaigns. Other campaigns use
-   separate heaps according to cooperative play and whether the player is signed in online. */
+/* The shared heap serves multiplayer, the menus and distributed campaigns (network games where
+   the host decides and other machines predict). Other campaigns use separate heaps according to
+   cooperative play and whether the player is signed in online. */
 enum e_game_memory_stage
 {
 	_game_memory_stage_none,

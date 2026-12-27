@@ -1,5 +1,5 @@
-/* Script globals share a pool of eight-byte slots. Engine globals can mirror a live value,
-   while scenario globals keep their values in the pool itself. */
+/* Script globals share a pool of eight-byte slots. Engine globals, called external globals here,
+   can mirror a live value, while scenario globals keep their values in the pool itself. */
 
 #ifndef HS_GLOBAL_VALUES_H
 #define HS_GLOBAL_VALUES_H
@@ -24,7 +24,7 @@ enum
 /* Each slot in g_hs_global_values holds a full script value even for booleans and shorts. */
 struct s_hs_global_value
 {
-	short salt; /* The record pool sets this to zero when it frees the slot. */
+	short salt; /* Pool tag that changes on reuse so stale indices fail lookup. Freeing the slot sets it to zero. */
 	byte pad_02[2];
 	script_value value;
 };

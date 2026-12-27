@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 // What happens to an object whose body reaches one of the volumes around the physics world.
-// Havok is a third-party physics library.
+// A component links the object to its physics bodies. Havok is a third-party physics library.
 #include "havok_components.h"
 #include "boundary_overlap_listener.h"
 #include "simulation_objects.h"
@@ -8,7 +8,7 @@
 
 struct s_havok_boundary_overlap_event
 {
-	long unknown00;
+	long source_volume; // Address of the volume that sent the event.
 	s_havok_overlap_body *body;
 };
 

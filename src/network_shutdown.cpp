@@ -10,6 +10,7 @@
 #include "network_session_records.h"
 #include "network_configuration_records.h"
 #include "network_shutdown.h"
+#include "session_message_dispatch.h"
 #include "link_connection.h"
 #include "network_frame.h"
 #include "pending_message_queue.h"
@@ -81,13 +82,13 @@ void network_shut_down_subsystems(void)
 
 		// The dispatcher detaches from the gateway before the gateway detaches from the link.
 		/* The reads through the addresses of the global pointers match the original's code. */
-		s_network_dispatch_context *handler =
-			(s_network_dispatch_context *)*(c_session_message_dispatcher *const *)&g_session_message_dispatcher;
-		if (((s_network_dispatch_context *)g_session_message_dispatcher)->initialized)
+		c_session_message_dispatcher *handler =
+			*(c_session_message_dispatcher *const *)&g_session_message_dispatcher;
+		if (g_session_message_dispatcher->initialized)
 		{
-			if (((s_network_dispatch_context *)g_session_message_dispatcher)->gateway)
+			if (g_session_message_dispatcher->gateway)
 			{
-				((s_network_dispatch_context *)g_session_message_dispatcher)->gateway->handler = 0;
+				g_session_message_dispatcher->gateway->handler = 0;
 				handler->gateway = 0;
 			}
 			handler->session_list = 0;

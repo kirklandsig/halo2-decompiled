@@ -1,4 +1,5 @@
-/* Cloth hangs from object markers. Gravity and wind move its grid of up to 128 vertices. */
+/* Cloth hangs from object markers. Gravity and wind move its grid of up to 128 vertices.
+   Also declares vector3f_limit_steepness, which keeps a unit vector away from vertical. */
 
 #ifndef FLEXIBLE_SURFACE_H
 #define FLEXIBLE_SURFACE_H

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The table of the 13 object types: finding the type of a tag, linking the types and the types they build on
-   in one list at startup, and calling the functions the types have for three events. The other events are in
+/* Finds an object type by its tag and links the 13 types with their base types at startup.
+   Calls their handlers before placement and when loading or unloading a section of the map. The other events are in
    object_dispatch_sse.cpp and object_dispatch.cpp. */
 
 #include "object_kinds.h"
@@ -8,6 +8,7 @@
 #include "globals.h"
 #include "object_lifecycle.h"
 #include "object_type_linking.h"
+#include "object_placement_data.h"
 #include "object_dispatch.h"
 #include "object_script_values.h"
 #include "tag_links.h"
@@ -105,11 +106,13 @@ void object_dispatch_structure_unloading(long object_index)
 	}
 }
 
-// Lets each type of an object that is about to be created change its placement, which starts with its tag.
+// Lets each type adjust the placement before creation. The caller passes the address of the first
+// field of s_object_placement_data. A handler can cancel creation by setting tag_index to NONE.
 // @retail 0x108a40
-void object_dispatch_adjust_placement(long *placement)
+void object_dispatch_adjust_placement(long *placement_tag_index)
 {
-	s_object_type_definition *definition = g_object_type_definition_table[object_type_find_by_tag(*placement)];
+	s_object_type_definition *definition =
+		g_object_type_definition_table[object_type_find_by_tag(((s_object_placement_data *)placement_tag_index)->tag_index)];
 	short i = 0;
 	s_object_type_definition **slot = &definition->type_hierarchy[0];
 	while (definition->type_hierarchy[i])
@@ -117,7 +120,7 @@ void object_dispatch_adjust_placement(long *placement)
 		s_object_type_definition *type = *slot;
 		if (type->adjust_placement)
 		{
-			type->adjust_placement(placement);
+			type->adjust_placement(placement_tag_index);
 		}
 		i++;
 		slot = &definition->type_hierarchy[i];

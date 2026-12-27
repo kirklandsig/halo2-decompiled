@@ -18,7 +18,7 @@ enum e_respawn_block_reason
 	_respawn_blocked_by_unit,  /* attacking or dying */
 	_respawn_blocked_by_enemies,
 	_respawn_blocked_by_airborne_teammate,  /* another teammate on the ground still allows a respawn */
-	_respawn_blocked_7,  /* nothing sets this value */
+	_respawn_blocked_unused,  /* nothing sets this value */
 	_respawn_blocked_by_revert
 };
 

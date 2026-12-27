@@ -1,4 +1,4 @@
-/* A channel can keep its animation even while playback is stopped. */
+/* Tests whether an animation channel is stopped. A channel can keep its animation even while playback is stopped. */
 
 #ifndef ANIMATION_CHANNEL_STATUS_H
 #define ANIMATION_CHANNEL_STATUS_H

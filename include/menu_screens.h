@@ -1,6 +1,7 @@
-/* The loaders of the campaign, multiplayer, settings and Xbox Live screens. Each creates its screen, queues it in the
-   window that the parameters name and returns it. The window must fit the channel: if the window manager finds none,
-   it frees the screen, and the pointer that the loader still returns leads nowhere. */
+/* The loaders of the campaign, multiplayer, settings and Xbox Live screens. Except for screen_load_none, each creates
+   its screen, queues it in the window that the parameters name and returns it. The window must fit the channel (the
+   screen layer in e_window_channel, such as menus, submenus or dialogs): if the window manager finds none, it frees
+   the screen, and the pointer that the loader still returns leads nowhere. */
 
 #ifndef MENU_SCREENS_H
 #define MENU_SCREENS_H

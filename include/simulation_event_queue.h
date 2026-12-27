@@ -1,5 +1,5 @@
 /* The simulation queues events for remote machines and sends each view, the connection to one machine, the player and
-   actor controls it needs. */
+   actor controls it needs. An actor is a character run by the AI. */
 
 #ifndef SIMULATION_EVENT_QUEUE_H
 #define SIMULATION_EVENT_QUEUE_H

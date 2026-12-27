@@ -10,7 +10,7 @@ extern "C" s_allocator_globals *__cdecl test_holder(void *storage, unsigned byte
 	if (bytes < sizeof(s_allocator_holder))
 		return 0;
 	s_allocator_holder *holder = new (storage) s_allocator_holder(arena, size);
-	*page_counter = &holder->blocks;
+	*page_counter = &holder->pages_in_use;
 	return (s_allocator_globals *)holder;
 }
 

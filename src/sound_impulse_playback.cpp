@@ -18,8 +18,8 @@
 /* Plays a sound once in an impulse slot, with the slot's permutation (variation) of the sound. If the tag has a slot
    already, its old sound fades out, unless that slot is active and so holds a unit to animate instead of a sound.
    scale is limited to 0 through 1. An object supplies its head marker or first node. A placement angle requests
-   listener-relative playback. label selects platform playback or is NONE. A nonzero duration_address receives
-   seconds or 0 on failure. */
+   listener-relative playback. label selects platform playback settings (the filters, oscillators and effects that
+   the sound device applies to the sound) or is NONE. A nonzero duration_address receives seconds or 0 on failure. */
 // @retail 0x189cd0
 void __stdcall sound_impulse_slot_play_permutation(
 	long tag_index, long object_index, real scale,

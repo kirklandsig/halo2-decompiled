@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The conditions of the 32 control hints. player_hint_can_start tests whether a hint may be shown to a local
    player, player_hint_has_met_goal whether the player has done what it asks for. Both have one case for each
-   hint in e_player_hint, so look for the same case in both to follow one hint. player_hint_update in
-   player_hints.cpp calls them each tick. */
+   hint in e_player_hint (player_hint_state.h), so look for the same case in both to follow one hint.
+   player_hint_update in player_hints.cpp calls them each tick. */
 
 #include "player_hint_conditions.h"
 #include "player_hint_state.h"
@@ -41,8 +41,6 @@ enum
 	k_hint_second_hand_flags = k_interaction_second_hand_pickup_flag | k_interaction_second_hand_swap_flag
 };
 
-#define k_half_yaw_turn 3.1415927f
-#define k_full_yaw_turn 6.2831855f
 #define k_hint_look_angle 0.17453292f
 #define k_hint_turn_each_way 0.34906584f
 #define k_hint_move_distance_squared 0.25f
@@ -53,23 +51,23 @@ enum
 PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 {
 	real delta = angle - previous;
-	if (delta > k_half_yaw_turn)
-		delta -= k_full_yaw_turn;
-	if (delta < -k_half_yaw_turn)
-		delta += k_full_yaw_turn;
+	if (delta > k_unit_half_turn)
+		delta -= k_unit_full_turn;
+	if (delta < -k_unit_half_turn)
+		delta += k_unit_full_turn;
 	return delta;
 }
 
 // Gets the object data from its slot in the object header table.
 // Both lookups stay macros to preserve the original address calculations.
-#define player_hint_get_unit(object_index, headers) \
+#define player_hint_get_object_bytes(object_index, headers) \
 	(*(byte **)((headers) + ((object_index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)))
 
 // Read the signed inventory slot of the chosen hand, then resolve it to a weapon object index.
 #define player_hint_get_weapon(player, secondary, headers) \
-	unit_inventory_weapon_index((player)->unit_index, *(signed char *)(player_hint_get_unit((player)->unit_index, (headers)) + \
-		(long)offsetof(s_unit_record, weapon_slots) + (secondary)))
+	unit_inventory_weapon_index((player)->unit_index, *(signed char *)(player_hint_get_object_bytes( \
+		(player)->unit_index, (headers)) + (long)offsetof(s_unit_record, weapon_slots) + (secondary)))
 
 // Direct member access changes the generated code in both tests. Each read keeps its original width.
 #define HINT_FIELD(type, member) (*(type *)(hint_bytes + (long)offsetof(s_player_hint_state, member)))
@@ -91,7 +89,7 @@ bool player_hint_can_start(long local_index, long type)
 		long unit_index = player->unit_index;
 		if (unit_index != NONE)
 		{
-			s_unit_record *unit = (s_unit_record *)player_hint_get_unit(unit_index, g_object_headers->data);
+			s_unit_record *unit = (s_unit_record *)player_hint_get_object_bytes(unit_index, g_object_headers->data);
 			switch (type)
 			{
 			// Drivers need a vehicle with a driving hint group. On foot, the unit must be unattached.
@@ -158,7 +156,7 @@ bool player_hint_can_start(long local_index, long type)
 						if (seat != NONE)
 						{
 							s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[
-								((s_object_common_datum *)player_hint_get_unit(parent_index,
+								((s_object_common_datum *)player_hint_get_object_bytes(parent_index,
 									g_object_headers->data))->definition_index & k_tag_index_mask].bytes;
 							s_unit_seat_definition const *seat_data =
 								&((s_unit_seat_definition const *)definition->unit.seats.address)[seat];
@@ -373,10 +371,10 @@ bool player_hint_has_met_goal(long local_index, long type)
 					{
 						real yaw = HINT_FIELD(real, action.facing_yaw) - HINT_FIELD(real, start_yaw);
 						real pitch = HINT_FIELD(real, action.facing_pitch) - HINT_FIELD(real, start_pitch);
-						if (yaw > k_half_yaw_turn)
-							yaw -= k_full_yaw_turn;
-						if (yaw < -k_half_yaw_turn)
-							yaw += k_full_yaw_turn;
+						if (yaw > k_unit_half_turn)
+							yaw -= k_unit_full_turn;
+						if (yaw < -k_unit_half_turn)
+							yaw += k_unit_full_turn;
 						if (fabs(yaw) > k_hint_look_angle || fabs(pitch) > k_hint_look_angle)
 							result = true;
 					}
@@ -418,10 +416,10 @@ bool player_hint_has_met_goal(long local_index, long type)
 					{
 						real yaw = HINT_FIELD(real, action.facing_yaw) - HINT_FIELD(real, start_yaw);
 						real pitch = HINT_FIELD(real, action.facing_pitch) - HINT_FIELD(real, start_pitch);
-						if (yaw > k_half_yaw_turn)
-							yaw -= k_full_yaw_turn;
-						if (yaw < -k_half_yaw_turn)
-							yaw += k_full_yaw_turn;
+						if (yaw > k_unit_half_turn)
+							yaw -= k_unit_full_turn;
+						if (yaw < -k_unit_half_turn)
+							yaw += k_unit_full_turn;
 						if (fabs(yaw) > k_hint_look_angle || fabs(pitch) > k_hint_look_angle)
 							result = true;
 					}

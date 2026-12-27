@@ -16,6 +16,7 @@
 #include "path_node_bindings.h"
 #include "scenario_flocks.h"
 
+// Starts a walk over the squad pool if the AI is active.
 PRIVATE inline void squad_walk_begin(s_squad_pool_iterator *iterator)
 {
 	if (g_ai_shared_state->active)

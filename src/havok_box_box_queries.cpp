@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): collision between two boxes. An agent keeps a manifold of up to eight
-// contacts for the pair; the queries can also run without one. Each query first grows the half extents of
+// Havok (third-party physics library): collision between two boxes. An agent keeps a manifold, a set of up to eight
+// saved contacts for the pair. The queries can also run without one. Each query first grows the half extents of
 // both boxes by the boxes' radii.
 #include "havok_box_pair_query.h"
 #include "havok_transform_agent.h"
@@ -11,12 +11,12 @@
 
 #define k_havok_box_minimum_width_scale 1.999f
 
-// The query calls add with the first contact it finds. In both collector views below,
-// slot_0 stands for the destructor. The query only borrows the collector.
+// The query calls add with the first contact it finds. Both collector views below are borrowed,
+// so their destructor slots only mark the start of the table.
 class c_havok_box_contact_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void add(s_havok_box_box_contact const *contact) {}
 };
 
@@ -122,7 +122,7 @@ void __cdecl havok_box_box_closest_points(void const *first_side, void const *se
 class c_havok_box_overlap_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void add(s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side) {}
 };
 

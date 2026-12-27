@@ -704,7 +704,7 @@ public:
 	void set_focus(bool focus);
 
 	/* Only types from screen through tab bar can take focus. */
-	bool has_valid_type();
+	bool type_can_take_focus();
 
 	/* The z offset of the current animation. */
 	real get_depth();

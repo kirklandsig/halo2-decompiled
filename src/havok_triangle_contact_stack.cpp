@@ -43,7 +43,7 @@ s_havok_triangle_contact_stack::~s_havok_triangle_contact_stack()
 }
 
 // Tests the sphere for overlap with the wrapped tree and reports each overlapping tree part first.
-// The child tree keeps the wrapper's placement and key. The wrapper ignores the caller's stop flag.
+// The child tree keeps the wrapper's placement and key. The reversed collector ignores the caller's stop flag.
 // @retail 0x2faff0
 void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(
 	void const *wrapper_body, void const *sphere_body, void const *input, void *collector)

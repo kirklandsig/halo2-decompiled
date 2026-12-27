@@ -35,6 +35,7 @@
 // @retail 0x13992a
 void hud_player_status_build(s_hud_player_status *status, long local_player_index)
 {
+	// The seat flag and the score section below use byte addresses.
 	byte *status_data = (byte *)status;
 	memset(status, 0, sizeof(s_hud_player_status));
 	status->unit_layout_index = NONE;
@@ -50,10 +51,9 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 		s_player_datum const *player = PLAYER_DATUM_AT(player_handle);
 		if (player->unit_index != NONE)
 		{
-			s_unit_record const *unit_obj = (s_unit_record const *)((byte const *)OBJECT_DATUM_AT(player->unit_index));
+			s_unit_record const *unit_obj = UNIT_RECORD_AT(player->unit_index);
 			/* The parent lookup reads the unit again to match the original's code. */
-			s_object_common_datum const *unit =
-				(s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(player->unit_index));
+			s_object_common_datum const *unit = OBJECT_DATUM_AT(player->unit_index);
 
 			/* The unit itself: vitality, aim, grenades, zoom and camouflage. */
 			s_unit_weapon_hands hands;
@@ -71,8 +71,8 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 			status->holds_two_weapons = hands.two;
 			status->magnification_step = unit_current_magnification_step(player->unit_index);
 			status->seat_disallows_weapons = hands.seat_disallows_weapons;
-			status->grenade_count_0 = unit_grenades_left_of_type(player->unit_index, 0);
-			status->grenade_count_1 = unit_grenades_left_of_type(player->unit_index, 1);
+			status->first_grenade_count = unit_grenades_left_of_type(player->unit_index, 0);
+			status->second_grenade_count = unit_grenades_left_of_type(player->unit_index, 1);
 			status->signed_vitality_flags = unit_obj->signed_vitality_flags;
 
 			// This flag requires a primary weapon that cannot zoom at the moment.
@@ -89,23 +89,22 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 			status->camouflage_spent_fraction = unit_camouflage_get_spent_fraction(player->unit_index);
 			status->unit_layout_index =
 				new_hud_get_unit_layout(
-					(s_unit_definition const *)g_tag_instances[unit_obj->definition_index & 0xffff].bytes,
+					(s_unit_definition const *)g_tag_instances[unit_obj->definition_index & k_tag_index_mask].bytes,
 					g_current_game->game_type == _game_state_multiplayer);
 
 			/* The seat it rides in, and the weapon mounted there. */
 			if (unit_obj->parent_index != NONE && unit_obj->parent_seat_index != NONE)
 			{
-				s_object_common_datum const *parent =
-					(s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(unit->parent_index));
+				s_object_common_datum const *parent = OBJECT_DATUM_AT(unit->parent_index);
 				s_unit_definition const *parent_definition =
-					(s_unit_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+					(s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
 				s_unit_seat_definition const *seat =
 					(s_unit_seat_definition const *)parent_definition->unit.seats.address + unit_obj->parent_seat_index;
 				/* Written as a plain byte, the flag keeps the second read of the tag table in the call below. */
 				status_data[offsetof(s_hud_player_status, in_seat)] = true;
 				status->seat_layout_index =
 					new_hud_get_seat_layout(
-						(s_unit_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
+						(s_unit_definition const *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes,
 						unit_obj->parent_seat_index, g_current_game->game_type == _game_state_multiplayer);
 				if (!(bool)((seat->flag_bits >> _seat_allows_weapons_bit) & 1))
 					hide_personal_weapons = true;
@@ -119,10 +118,10 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 						long child_index = parent->first_child_index;
 						while (child_index != NONE)
 						{
-							s_unit_record const *child = (s_unit_record const *)OBJECT_DATUM_AT(child_index);
+							s_unit_record const *child = UNIT_RECORD_AT(child_index);
 							if ((bool)((child->object_flags >> _object_variant_child_bit) & 1)
 								&& ((1 << child->object_type) & k_object_unit_mask)
-								&& (bool)((((s_unit_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)
+								&& (bool)((((s_unit_definition *)g_tag_instances[child->definition_index & k_tag_index_mask].bytes)
 									->unit.flags >> _unit_parent_is_gunner_bit) & 1))
 							{
 								mounted_weapon = unit_inventory_weapon_index(child_index, child->weapon_slots[_unit_hand_primary]);
@@ -192,7 +191,7 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 		if (game_engine_is_active())
 		{
 			s_multiplayer_globals_data const *multiplayer_globals =
-				((s_multiplayer_globals const *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->data;
+				((s_multiplayer_globals const *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->data;
 			/* _hud_game_mode_teams follows _hud_game_mode_free_for_all. */
 			status->game_mode = (long)_hud_game_mode_free_for_all + (game_engine_is_team_game() ? 1 : 0);
 			s_player_score_display display;

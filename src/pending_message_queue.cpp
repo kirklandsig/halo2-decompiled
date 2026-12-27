@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "crc.h"
+#include "layout_checks.h"
 #include "pending_messages.h"
 #include "online_tasks.h"
 #include "pending_message_queue.h"
@@ -15,7 +16,8 @@
 #include "texture_cache_bitmaps.h"
 #include "online_storage.h"
 
-/* Starts a checksum. A copy of crc32_begin stands here because the original inlines it. */
+/* Starts a checksum with all bits set, as in pending_message_payload_crc.
+   A copy of crc32_begin stands here because the original inlines it. */
 static inline void crc_new_inlined(dword *crc_reference)
 {
 	*crc_reference = 0xffffffff;
@@ -93,8 +95,8 @@ long pending_message_add(long size, s_pending_request *request, void *data)
 	} while (slot == NONE);
 	if (request->kind == _pending_request_kind_buffer || request->kind == _pending_request_kind_buffer_2)
 	{
-		crc_new_inlined((dword *)data);
-		crc32_add_bytes((dword *)data, data, size);
+		crc_new_inlined(&((s_online_file_header *)data)->crc);
+		crc32_add_bytes(&((s_online_file_header *)data)->crc, data, size);
 	}
 	// As in the original, a full table or queue leaves NONE as a write index.
 	g_pending_messages[index].size = size;
@@ -131,6 +133,10 @@ long pending_message_add_received(s_pending_request *request, void *data, long s
 	return index;
 }
 
+/* The original indexes the table in longs. Each field used here occupies one long. */
+#define PENDING_MESSAGE_FIELD(offset, type, field) \
+	(((type *)g_pending_messages)[(offset) + (long)(offsetof(s_pending_message, field) / sizeof(long))])
+
 /* Returns the request's borrowed block to the texture cache. The caller has already checked
    that the request has no pending message, so the cancellation below is normally skipped.
    offset counts longs from the start of the table, five per message. The pragma matches the
@@ -138,10 +144,10 @@ long pending_message_add_received(s_pending_request *request, void *data, long s
 #pragma optimize("g", off)
 PRIVATE __forceinline void pending_message_free_payload(long offset)
 {
-	s_pending_request *request = ((s_pending_request **)g_pending_messages)[offset];
+	s_pending_request *request = PENDING_MESSAGE_FIELD(offset, s_pending_request *, request);
 	if (request->kind && request->pending_index != NONE)
 		pending_message_finish(request->pending_index, _pending_message_result_canceled);
-	request = ((s_pending_request **)g_pending_messages)[offset];
+	request = PENDING_MESSAGE_FIELD(offset, s_pending_request *, request);
 	void *allocation = request->data;
 	if (allocation)
 	{
@@ -160,22 +166,22 @@ PRIVATE __forceinline void pending_message_free_payload(long offset)
 void __stdcall pending_message_finish(long index, long result)
 {
 	long offset = index * (long)(sizeof(s_pending_message) / sizeof(long));
-	if (((s_pending_request **)g_pending_messages)[offset])
+	if (PENDING_MESSAGE_FIELD(offset, s_pending_request *, request))
 	{
-		if (((long *)g_pending_messages)[offset + 1] != NONE)
-			online_task_close(((long *)g_pending_messages)[offset + 1]);
-		pending_message_request_finish(((s_pending_request **)g_pending_messages)[offset], result);
-		s_pending_request *request = ((s_pending_request **)g_pending_messages)[offset];
+		if (PENDING_MESSAGE_FIELD(offset, long, task_index) != NONE)
+			online_task_close(PENDING_MESSAGE_FIELD(offset, long, task_index));
+		pending_message_request_finish(PENDING_MESSAGE_FIELD(offset, s_pending_request *, request), result);
+		s_pending_request *request = PENDING_MESSAGE_FIELD(offset, s_pending_request *, request);
 		if (request->kind == _pending_request_kind_borrowed_buffer)
 		{
 			long requeued_index = request->pending_index;
 			if (requeued_index == NONE)
 				pending_message_free_payload(offset);
 		}
-		((s_pending_request **)g_pending_messages)[offset] = 0;
-		((long *)g_pending_messages)[offset + 1] = NONE;
-		((long *)g_pending_messages)[offset + 2] = 0;
-		((void **)g_pending_messages)[offset + 3] = 0;
+		PENDING_MESSAGE_FIELD(offset, s_pending_request *, request) = 0;
+		PENDING_MESSAGE_FIELD(offset, long, task_index) = NONE;
+		PENDING_MESSAGE_FIELD(offset, long, size) = 0;
+		PENDING_MESSAGE_FIELD(offset, void *, data) = 0;
 
 		// Close the gap in each queue without changing the order of the remaining messages.
 		for (long row = 0; row < k_pending_queue_count; row++)
@@ -196,6 +202,8 @@ void __stdcall pending_message_finish(long index, long result)
 		}
 	}
 }
+
+#undef PENDING_MESSAGE_FIELD
 
 // Finds the pending message by task index and finishes it with the result for the storage status.
 // The task must belong to a pending message. A download to memory must also fit the buffer,
@@ -294,6 +302,7 @@ void pending_messages_start_transfers(void)
 					s_pending_request *request = message->request;
 					const s_online_file_definition *definition = request->definition;
 					long controller = request->controller_index;
+					// The storage service reads the owner ID and flags together as an XUID.
 					XUID owner = *(const XUID *)&request->owner;
 					long owner_kind = definition->owner;
 					const wchar_t *file_name = definition->file_name;

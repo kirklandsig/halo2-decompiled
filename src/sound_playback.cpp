@@ -8,7 +8,8 @@
    sound. The listeners (sound_listeners_update), the reverbs that they hear (sound_environments_update) and the
    lowered volume of sound classes during a cutscene (sound_class_apply_ducking) are here too. The tracks of looping
    sounds use the same voices, but looping_sounds.cpp feeds them.
-   sound_definition_records.h explains the pitch ranges and permutations of a sound. */
+   A pitch range groups recordings for similar pitches. Each alternative recording is a permutation
+   (sound_definition_records.h). Many gains travel as longs holding the bits of a real in decibels. */
 
 #include "static_memory_pool_state.h"
 #include "layout_checks.h"
@@ -113,7 +114,7 @@ enum
 #define k_minimum_doppler_denominator 0.001f
 #define k_minimum_doppler_ratio 0.125
 #define k_maximum_doppler_ratio 4.0f
-#define k_cents_per_natural_log_unit 1731.234f	/* 1200 / log(2) */
+#define k_cents_per_natural_log_unit 1731.234f	/* 1200 cents per octave, divided by log(2) */
 
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
@@ -693,9 +694,10 @@ void sound_system_initialize(void)
 				short voice_index = 0;
 
 				// Mark all channels and buffers unused before assigning a type to each voice.
-				bit_vector_fill((dword *)((byte *)system + offsetof(s_sound_system_channels_view, streaming_bits)),
+				bit_vector_fill(((s_sound_system_channels_view *)system)->streaming_bits,
 					k_sound_driver_channel_count, 0);
 				bit_vector_fill(system->voice_buffer_bits, k_sound_driver_voice_count, 0);
+				// The counts are little-endian pairs of bytes, one short per channel type.
 				for (short type = 0; type < k_sound_channel_type_count; type++)
 				{
 					SOUND_SYSTEM->voice_count += ((short const *)counts.per_type_voice_count)[type];
@@ -1924,8 +1926,8 @@ void sound_system_update_time(void)
 	}
 }
 
-/* Finds again where in the structure bsp the playing sounds, listeners, driver voices and looping sounds are.
-   The game calls it when it enters a structure bsp. */
+/* Updates the locations of playing sounds, listeners, driver voices and looping sounds in the level's
+   spatial partition (the structure BSP). The game calls it when it enters a structure BSP. */
 // @retail 0x125920
 void sound_update_locations(void)
 {
@@ -2060,7 +2062,7 @@ void sound_environments_update(s_sound_environment const *requests)
 	} while (++i < k_sound_environment_count);
 }
 
-/* the first flags of a playing sound's location, as a byte */
+/* Playback sets these flags with byte stores. The fields in s_sound_source_location share a word. */
 struct s_sound_location_byte_flags
 {
 	byte is_ambient : 1;
@@ -2071,7 +2073,7 @@ struct s_sound_location_byte_flags
 /* Tests a flag by its bit number. Written this way to match the original's code. */
 #define SOUND_FLAG(flags, bit) ((bool)(((dword)(flags) >> (bit)) & 1))
 
-/* a sound's location, with its spatialization as an unsigned number */
+/* The listener test reads an unsigned four-bit mode. s_sound_source_location uses signed char. */
 struct s_sound_location_type_view
 {
 	byte unknown00[3];

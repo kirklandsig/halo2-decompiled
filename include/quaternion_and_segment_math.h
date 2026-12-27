@@ -27,6 +27,8 @@ struct box3f
 	real z1;
 };
 
+enum { k_box3f_corner_count = 8 };
+
 union vector2f;
 
 /* Blends from first at fraction 0 to second at 1, then normalizes. A negative dot product
@@ -83,7 +85,7 @@ bool __fastcall point_is_on_triangle(
 
 /* Lists the eight corners of a box and returns 8. The x bound changes fastest, then y, then z. The array
    must hold eight points, because maximum_vertex_count is not looked at. */
-long __fastcall box3f_get_corners(box3f const *rectangle, long maximum_vertex_count, point3f vertices[]);
+long __fastcall box3f_get_corners(box3f const *box, long maximum_vertex_count, point3f vertices[]);
 
 /* Returns squared distance between segments. Each vector runs from start to end.
    For nearly parallel segments the averaged projections can overestimate the distance. */

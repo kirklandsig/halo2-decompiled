@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* The game probes other machines and the online service to measure connection quality.
+/* The game probes other machines and the online service to measure quality of service (QoS).
    One handle in the transport's probe pool tracks all the targets of a lookup. */
 
 #include "base_definitions.h"
@@ -8,10 +8,14 @@
 #include "network_qos.h"
 #include <string.h>
 
+/* Allocation writes this value to the handle. Target status comes from the probe results. */
+enum { k_qos_initial_state = 1 };
+
 /* The probe count per target and the default bandwidth in bits per second of each kind of lookup. */
 static const long g_qos_lookup_probe_counts[k_qos_lookup_kind_count] = { 8, 0 };
 static const long g_qos_lookup_bits_per_second[k_qos_lookup_kind_count] = { 16384, 4096 };
 
+// Returns the address of the transport's lookup pool pointer.
 PRIVATE s_record_pool **qos_handle_array(void)
 {
 	return &g_transport_and_bandwidth_globals.qos_attempts;
@@ -80,7 +84,7 @@ long qos_lookup(long kind, long target_count, long bits_per_second, s_qos_target
 				s_qos_handle *lookup =
 					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & k_record_pool_index_mask];
 
-				lookup->state = 1;
+				lookup->state = k_qos_initial_state;
 				lookup->qos = qos;
 			}
 			else
@@ -113,7 +117,7 @@ long qos_service_lookup(void)
 				s_qos_handle *lookup =
 					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & k_record_pool_index_mask];
 
-				lookup->state = 1;
+				lookup->state = k_qos_initial_state;
 				lookup->qos = qos;
 			}
 			else

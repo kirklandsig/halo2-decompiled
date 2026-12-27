@@ -487,7 +487,7 @@ bool text_character_is_colored_icon(utf32 codepoint)
 		case _text_glyph_grin:
 		case _text_glyph_straight_face:
 		case _text_glyph_tongue_out:
-		case _text_glyph_e008:
+		case _text_glyph_unknown_text_color:
 		case _text_glyph_left_trigger:
 		case _text_glyph_right_trigger:
 		case _text_glyph_dpad_up:

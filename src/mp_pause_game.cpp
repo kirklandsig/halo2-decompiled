@@ -37,6 +37,13 @@ enum e_mp_pause_game_item
 	k_mp_pause_game_item_count
 };
 
+/* Positions among the labels and images of _screen_match_paused. */
+enum
+{
+	_mp_pause_label_subtitle = 1,
+	_mp_pause_image_new_messages = 4
+};
+
 enum
 {
 	_text_quit_game = 0xa0001b7,
@@ -59,6 +66,7 @@ public:
 	c_mp_pause_game_list list;
 };
 
+// Queues the pause screen and returns its address, even if the window manager frees it.
 // @retail 0x1475c7
 c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 {
@@ -69,6 +77,7 @@ c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 	return screen;
 }
 
+// Attaches the action list to the multiplayer pause screen.
 // @retail 0x147605
 c_mp_pause_game_screen::c_mp_pause_game_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_match_paused, channel, window_slot, user_flags, &list),
@@ -76,6 +85,7 @@ c_mp_pause_game_screen::c_mp_pause_game_screen(long channel, long window_slot, w
 {
 }
 
+// Returns the function that reopens this screen when the player goes back.
 // @retail 0x14763a
 screen_load_proc c_mp_pause_game_screen::get_load_proc()
 {
@@ -107,7 +117,7 @@ void c_mp_pause_game_screen::load(void *parameters)
 {
 	c_screen_with_menu::load(parameters);
 
-	c_long_label_widget *text = (c_long_label_widget *)find_child(_ui_widget_label, 1, false);
+	c_long_label_widget *text = (c_long_label_widget *)find_child(_ui_widget_label, _mp_pause_label_subtitle, false);
 	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
 	{
 		widget_text_set_subtitle(text, _ui_subtitle_pause_while_online);
@@ -167,6 +177,7 @@ bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 	return true;
 }
 
+// Requests the end of the game and returns true to close the dialog.
 // @retail 0x232cfc
 bool __stdcall mp_pause_game_end_game_confirmed(long controller_index)
 {
@@ -206,7 +217,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 		}
 		else if (session_lobby_is_matchmaking())
 		{
-			// With party limits, split-screen players count as a party.
+			// In a hopper (playlist) with party limits, split-screen players count as a party.
 			if (session_hopper_has_party_limits())
 			{
 				if (single_player_in_party)
@@ -296,6 +307,7 @@ void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_refere
 	parameters.load(&parameters);
 }
 
+// Closes the pause menu and opens handicap settings for this controller.
 // @retail 0x232b63
 void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -349,6 +361,7 @@ void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_re
 	}
 }
 
+// Opens squad privacy settings in the same window for this controller.
 // @retail 0x232c05
 void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -410,20 +423,20 @@ c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 
 	data = user_interface_data_new("mp pause game list", k_mp_pause_game_item_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
-	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_quit;
-	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_settings;
-	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_handicap;
+	((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_quit;
+	((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_settings;
+	((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_handicap;
 	if (mp_pause_game_can_change_teams())
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_change_teams;
+		((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_change_teams;
 	}
 	if (network_session_manager_is_leader() && !session_lobby_is_offline())
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_squad_privacy;
+		((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_squad_privacy;
 	}
 	if (can_end)
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_end_game;
+		((s_list_item_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].item = _mp_pause_game_item_end_game;
 	}
 	delegate_register(&item_handlers, &handler);
 }
@@ -436,7 +449,7 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 	if (*item != NONE)
 	{
 		c_ui_screen *screen = get_screen();
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & 0xffff];
+		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & k_record_pool_index_mask];
 
 		/* The extra reference matches the original's code. */
 		s_list_item_datum *const *datum_reference = &datum;
@@ -469,7 +482,7 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 // @retail 0x23296e
 void c_mp_pause_game_screen::update_tree()
 {
-	c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
+	c_ui_widget *bitmap = find_child(_ui_widget_image, _mp_pause_image_new_messages, false);
 
 	if (bitmap)
 	{

@@ -20,8 +20,8 @@
 s_timed_effect_globals *g_timed_effect_globals;
 long g_render_player_view_count;
 /* Red, green and blue of two colors, read as a point3f because tint_color is one. */
-point3f *g_color_rgb_black = (point3f *)&g_color_opaque_black.red;
-point3f *g_color_rgb_green = (point3f *)&g_color_opaque_green.red;
+point3f *g_color_rgb_black = (point3f *)&g_color_opaque_black.rgb;
+point3f *g_color_rgb_green = (point3f *)&g_color_opaque_green.rgb;
 
 // Allocates the timed effect state in the game state, clears it and sets the channel scales and gamma to 1.
 // @retail 0x1fbb0
@@ -139,11 +139,11 @@ PRIVATE inline void timed_effect_point_fallback(point3f *point)
 		*point = *g_color_rgb_green;
 }
 
-// Updates fades, blur and colors for this frame and returns the state, or the argument if effects are off.
+// Updates fades, blur and colors for this frame and returns the state, or fallback_state if effects are off.
 // Multiple player views suppress the single view effect. Blur clears when no initial or target strength
 // is positive, or when both transitions have ended with zero targets.
 // @retail 0x1fd20
-s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
+s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *fallback_state)
 {
 	s_timed_effect_globals *globals = g_timed_effect_globals;
 
@@ -159,6 +159,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 				(globals->paired_fade_end_time - globals->paired_fade_start_time), 0.0, 1.0)
 			: 1.0f;
 
+		// The references let the interpolation helpers write directly into the global state.
 		real &single_view_strength = globals->single_view_strength;
 		timed_effect_interpolate(globals->initial_single_view_strength, globals->target_single_view_strength,
 			single_view_fraction, &single_view_strength);
@@ -297,7 +298,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 		}
 		globals->fade_strength = screen_fade_fraction;
 		globals->current_fade_exponent = globals->fade_exponent;
-		result = globals;
+		fallback_state = globals;
 	}
-	return result;
+	return fallback_state;
 }

@@ -80,12 +80,12 @@ void __fastcall havok_object_on_permutation_change(char const *previous, long ob
 /* Tries to evict one object and returns true if it does. The eligible body with the longest constraint
    list wins. The first such body wins a tie. Searches the active islands, or the fixed island and then
    the inactive ones. Attempt 0 takes only objects on the garbage list (debris due for cleanup).
-   Attempt 1 adds crates and attempt 2 adds units without a controlling player. any_object admits inactive
+   Attempt 1 adds crates and attempt 2 adds units without a controlling player. include_inactive_objects admits inactive
    objects too. include_client_copies admits client copies of objects that the host controls.
    excluded_component_index is spared, with NONE sparing none. A client copy is rebuilt fixed in place.
    Any other object is marked for deletion. */
 bool __fastcall havok_evict_object(
-	long attempt, bool search_active_islands, bool any_object, bool include_client_copies,
+	long attempt, bool search_active_islands, bool include_inactive_objects, bool include_client_copies,
 	long excluded_component_index);
 
 /* Tries to remove one object per pass from each active island with more than 24 pairs of dynamic bodies.
@@ -101,13 +101,14 @@ void __fastcall havok_entity_request_late_update(hkEntity const *entity);
 void __fastcall havok_wake_objects_in_bounds(real const *bounds);
 
 /* Applies a hit to the root object's bodies and returns true if the hit reaches its movable main body.
-   On success, writes the owner and both velocities. The root is the outermost object the hit object
-   is attached to. Both objects need components. The change in linear velocity and the spin are optional.
+   Other bodies can move even on failure. On success, writes the owner and both velocities.
+   The root is the outermost object the hit object is attached to. Both objects need components.
+   The change in linear velocity and the spin are optional.
    If the hit object is itself the root, a matching node selects one body. Otherwise the change reaches
    all movable root bodies. A world point lets the push turn the body. Rotation lock keeps the change
    linear and skips spin. */
 bool __stdcall havok_object_apply_impulse(
-	long object_index, long node_index, point3f const *point, vector3f const *impulse,
+	long object_index, long node_index, point3f const *point, vector3f const *velocity_change,
 	vector3f const *spin, long *result_object, vector3f *linear, vector3f *angular);
 
 /* Releases the physics world and its two listeners. The island listener leaves first. The overlap listener keeps

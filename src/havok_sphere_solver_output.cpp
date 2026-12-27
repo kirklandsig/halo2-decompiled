@@ -7,7 +7,7 @@
 inline __m128 havok_sphere_solver_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
 // Updates the sphere's velocities, writes its solver state and returns the next output slot.

@@ -247,6 +247,7 @@ inline void biped_lunge_update_velocity(s_biped_movement_input *input, s_biped_l
 	}
 }
 
+// Returns the squared distance to the lunge target, including the height difference.
 static inline real distance_squared(point3f const *start, point3f const *end)
 {
 	real dx = start->x - end->x;
@@ -589,8 +590,9 @@ PRIVATE inline bool direction_faces_up(vector3f const *direction)
 	return dot3f(up, direction) > k_platform_up_cosine;
 }
 
-// Tracks support for a fallen biped using s_biped_physics_input. An object that carries others, such as a lift,
-// can become the biped's platform. Attaching to it removes the body from physics.
+// Tracks support for a fallen biped using s_biped_physics_input and sets the airborne flag in
+// s_biped_physics_result at output. An object that carries others, such as a lift, can become
+// the biped's platform. Attaching to it removes the body from physics.
 // While attached, the biped follows its stored pose relative to a node, one of the platform's moving parts. It
 // detaches if the platform disappears, physics resumes, the up axis tilts at least 60 degrees from vertical or the
 // forward axis cannot be projected onto the support plane. input is cast at each use: with a typed local the original
@@ -627,7 +629,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 				real projection = dot3f(&matrix.forward, &matrix.up);
 				vector3f projected_up;
 				vector3f_scale(&matrix.up, projection, &projected_up);
-				vector3d_from_points3d((point3f *)&projected_up, (point3f *)&matrix.forward, &matrix.forward);
+				vector3d_from_points3d(&projected_up.xyz, &matrix.forward.xyz, &matrix.forward);
 				if (vector3f_normalize_get_length(&matrix.up) == 0.0f)
 					matrix.up = *g_real_math_up3d;
 				if (vector3f_normalize_get_length(&matrix.forward) != 0.0f)
@@ -770,8 +772,9 @@ counters_done:
 }
 
 /* Returns the index of the last collision sphere of a fallen body that has room where the biped lies, or NONE.
-   The definition lists three such spheres. Each after the current one is tested at its own offset,
-   allowing for the contact margin. A blocked sphere does not stop the search.
+   The console assumes three spheres. The port stops at the end of the list if it is shorter.
+   Each sphere after the current one is tested at its own offset, allowing for the contact margin.
+   A blocked sphere does not stop the search.
    Kept separate from biped_ragdoll_update_motion to match the original's code. */
 static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_biped_ragdoll_state *state)
 {
@@ -782,7 +785,6 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 	transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
 	transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
 	transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
-	// As in the original, the search assumes three spheres without checking the tag count.
 	for (long index = state->sphere_shape_index + 1; index < k_fallen_sphere_count; index++)
 	{
 #if GAME_BUILD /* The console reads on past the last one, and the body can take what stands there for its shape. */
@@ -794,7 +796,8 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 		real radius = MAX(g_havok_contact_margin, shape->sphere.radius - clearance);
 		c_havok_sphere_shape sphere(radius);
 		transform.m_translation.set(movement->position.x, movement->position.y, movement->position.z);
-		transform.m_translation.m_quad = _mm_add_ps(transform.m_translation.m_quad, shape->placement.transform[3]);
+		transform.m_translation.m_quad = _mm_add_ps(transform.m_translation.m_quad,
+			shape->placement.transform[k_havok_transform_translation_column]);
 		transform4x3f matrix;
 		matrix.scale = 1.0f;
 		matrix.forward.i = 1.0f;
@@ -855,6 +858,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 	// Set aside part of the conveyor velocity before applying ground friction.
 	if (has_surface_velocity)
 	{
+		// Only the first three components of the physics vector carry velocity.
 		vector3f const *source_velocity = (vector3f const *)&component->rigid_bodies.data->conveyor_motion;
 		surface_share.i = source_velocity->i;
 		surface_share.j = source_velocity->j;
@@ -862,7 +866,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		surface_share.i *= k_surface_velocity_fraction;
 		surface_share.j *= k_surface_velocity_fraction;
 		surface_share.k *= k_surface_velocity_fraction;
-		vector3d_from_points3d((point3f const *)&surface_share, (point3f const *)&((s_biped_physics_move *)output)->velocity,
+		vector3d_from_points3d(&surface_share.xyz, &((s_biped_physics_move *)output)->velocity.xyz,
 			&((s_biped_physics_move *)output)->velocity);
 	}
 	// While riding, the platform sets the pose. Otherwise sample changes in support velocity.
@@ -878,10 +882,10 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		s_havok_component *support_component = havok_component_get(object->havok_component_index);
 		vector3f current_platform_velocity;
 		if (movement_point_sample(support_component,
-			(point3f *)&((s_biped_movement_input const *)input)->position, &current_platform_velocity))
+			&((s_biped_movement_input const *)input)->position, &current_platform_velocity))
 		{
-			vector3d_from_points3d((point3f const *)&state->previous_platform_velocity,
-				(point3f const *)&current_platform_velocity, &platform_delta);
+			vector3d_from_points3d(&state->previous_platform_velocity.xyz,
+				&current_platform_velocity.xyz, &platform_delta);
 			has_platform_delta = length_sq3f(&state->previous_platform_velocity) > 0.0f;
 			state->previous_platform_velocity = current_platform_velocity;
 		}
@@ -923,7 +927,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		desired.y = ((s_biped_movement_input const *)input)->velocity.i * ((s_biped_movement_input const *)input)->forward.j +
 			((s_biped_movement_input const *)input)->forward.i * ((s_biped_movement_input const *)input)->velocity.j;
 		vector2f delta;
-		vector2d_from_points2d((point2f const *)&((s_biped_movement_input const *)input)->body_velocity, &desired, (point2f *)&delta);
+		vector2d_from_points2d(&((s_biped_movement_input const *)input)->body_velocity.xy, &desired, &delta.xy);
 		real length = magnitude2d(&delta);
 		real acceleration = (((s_biped_movement_input const *)input)->low_flags & k_movement_airborne) ?
 			((s_biped_movement_input const *)input)->direct_acceleration :

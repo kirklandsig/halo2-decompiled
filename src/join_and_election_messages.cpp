@@ -3,7 +3,7 @@
    The message table pairs each message type with two functions. An ..._encode function writes
    the message to a bit stream. An ..._decode function reads it back and returns true if the
    message passes its checks. The clock decoder checks for overflow only through the message type.
-   Start at network_message_join_and_host_messages, at the end. */
+   Start at network_message_types_register_join_and_host, at the end. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -181,7 +181,7 @@ bool __stdcall leave_session_decode(s_bitstream *stream, long size, s_session_id
 // @retail 0xad320
 void __stdcall handoff_encode(s_bitstream *stream, long size, s_network_message_handoff const *message)
 {
-	bitstream_write_buffer(stream, message, k_session_id_bits);
+	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
 	stream_write_checked(stream, message->member_index, k_session_index_bits);
 	bitstream_write_buffer(stream, &message->identity, k_member_identity_bits);
 }
@@ -214,7 +214,7 @@ bool __stdcall session_disband_decode(s_bitstream *stream, long size, s_session_
 // @retail 0xad430
 void __stdcall host_decline_encode(s_bitstream *stream, long size, s_network_message_host_decline const *message)
 {
-	bitstream_write_buffer(stream, message, k_session_id_bits);
+	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
 	stream_write_bit(stream, message->has_reason);
 	if (message->has_reason)
 	{
@@ -255,7 +255,7 @@ void __stdcall leave_session_encode(s_bitstream *stream, long size, s_session_id
 // @retail 0xad5c0
 void __stdcall election_encode(s_bitstream *stream, long size, s_network_message_election const *message)
 {
-	bitstream_write_buffer(stream, message, k_session_id_bits);
+	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
 	bitstream_write_buffer(stream, &message->map.previous_host, k_member_identity_bits);
 	bitstream_write_buffer(stream, &message->map.proposed_host, k_member_identity_bits);
 	bitstream_write_number(stream, message->map.membership_version, k_long_bits);
@@ -303,7 +303,7 @@ bool __stdcall election_decode(s_bitstream *stream, long size, s_network_message
 // @retail 0xad820
 void __stdcall election_refuse_encode(s_bitstream *stream, long size, s_network_message_election_refuse const *message)
 {
-	bitstream_write_buffer(stream, message, k_session_id_bits);
+	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
 	stream_write_checked(stream, message->reason, k_election_refusal_bits);
 	stream_write_bit(stream, message->has_identity);
 	if (message->has_identity)
@@ -330,7 +330,7 @@ bool __stdcall election_refuse_decode(s_bitstream *stream, long size, s_network_
 // @retail 0xad940
 void __stdcall time_synchronize_encode(s_bitstream *stream, long size, s_network_message_time_synchronize const *message)
 {
-	bitstream_write_buffer(stream, message, k_session_id_bits);
+	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
 	stream_write_checked(stream, message->type, k_time_synchronize_bits);
 	switch (message->type)
 	{
@@ -342,7 +342,7 @@ void __stdcall time_synchronize_encode(s_bitstream *stream, long size, s_network
 	}
 	case _time_synchronize_reply:
 	{
-		dword time = network_session_time_since_start((const s_session_id *)message);
+		dword time = network_session_time_since_start(&message->session_id);
 		bitstream_write_number(stream, message->times[_peer_send_time], k_long_bits);
 		bitstream_write_number(stream, message->times[_host_receive_time], k_long_bits);
 		bitstream_write_number(stream, time, k_long_bits);
@@ -370,7 +370,7 @@ bool __stdcall time_synchronize_decode(s_bitstream *stream, long size, s_network
 		case _time_synchronize_request:
 			message->times[_peer_send_time] = bitstream_read_number(stream, k_long_bits);
 			message->times[_peer_receive_time] = NONE;
-			message->times[_host_receive_time] = network_session_time_since_start((const s_session_id *)message);
+			message->times[_host_receive_time] = network_session_time_since_start(&message->session_id);
 			message->times[_host_send_time] = NONE;
 			break;
 		case _time_synchronize_reply:
@@ -394,7 +394,7 @@ bool __stdcall time_synchronize_clear(long message_size, void *first, void *seco
 	// Clearing the timestamps in two halves matches the original's code. A long of 0xff bytes is NONE.
 	memset(((s_network_message_time_synchronize *)second)->times, 0xff,
 		sizeof(((s_network_message_time_synchronize *)second)->times) / 2);
-	memset(((s_network_message_time_synchronize *)second)->times + 2, 0xff,
+	memset(((s_network_message_time_synchronize *)second)->times + _host_receive_time, 0xff,
 		sizeof(((s_network_message_time_synchronize *)second)->times) / 2);
 	return true;
 }
@@ -419,7 +419,7 @@ SESSION_CONTROL_DECODE(peer_establish)
 // its two functions. The sizes describe the records in memory. The number of bits sent depends on
 // their fields.
 // @retail 0xadab0
-void network_message_join_and_host_messages(c_network_message_type_table *collection)
+void network_message_types_register_join_and_host(c_network_message_type_table *collection)
 {
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_join_request, "join-request", sizeof(s_network_message_join_request),
 		message_join_request_encode, message_join_request_decode);

@@ -4,6 +4,8 @@
    The first scores or flags candidates before sorting. The second uses the visibility rating and tests
    flight access one candidate at a time in rank order. With no candidate, its rules tell the search whether
    it can stop early and how many points a candidate can still earn.
+   The request and context share storage. Casts to the request read the full 16-bit search type
+   or the target points. The context exposes only the low byte of the type.
    firing_position_hash_owner_key and firing_position_is_same_key serve the separate table
    that records which actor owns each position. */
 
@@ -12,6 +14,7 @@
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "firing_position_scoring.h"
+#include "firing_position_selection.h"
 #include "globals.h"
 #include "data_array.h"
 #include "slot_handler.h"
@@ -86,13 +89,6 @@ enum e_cover_side
 	_cover_side_right = 1,
 	_cover_side_left = 2,
 	_cover_side_center = 3
-};
-
-enum e_search_line_type
-{
-	_search_line_ally = 0,
-	_search_line_player = 1,
-	_search_line_clearance = 2
 };
 
 enum e_firing_line_proximity
@@ -1051,6 +1047,7 @@ void __stdcall firing_position_score_weapon_range(
 				if (unit_weapon_index != NONE)
 				{
 					long tag_index = unit_weapon_view_get(unit_weapon_index)->tag_index;
+					// The weapon view omits the rider's actor index.
 					long owner_index = ((s_slot_object_view *)unit)->actor_index;
 					s_character_weapon_settings *candidate = (s_character_weapon_settings *)
 						actor_get_character_weapon_settings(owner_index != NONE ? owner_index : actor_index, tag_index);
@@ -1260,6 +1257,7 @@ void __stdcall firing_position_score_squad_spacing(
 	// Score proximity to a nonhostile squad leader when the squad order follows one.
 	if (actor->squad_index != NONE)
 	{
+		// This lookup stays written out because inlining squad_get can change register allocation.
 		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 		s_scenario_order *order = squad->order_index != NONE ?
 			&g_scenario->orders[squad->order_index] : NULL;
@@ -2057,8 +2055,8 @@ void __stdcall firing_position_classify_visibility(
 		}
 		candidate->visibility_rating = ai_rate_line_of_sight(aim_cluster, &aim_origin,
 			&((s_firing_position_request *)context)->visibility_point,
-			((s_firing_position_request *)context)->target_cluster_index,
-			((s_firing_position_request *)context)->target_root_index,
+			context->target_cluster_index,
+			context->target_root_index,
 			probe_mode, true, actor->vehicle_index != NONE, accepts_any_hit, NULL);
 	}
 }

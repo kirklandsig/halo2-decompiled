@@ -10,7 +10,7 @@ enum
 	k_player_speed_field,
 	k_player_waypoint_field,
 	k_player_teleporter_field,
-	k_player_statistics_field,
+	k_player_connection_statistics_field,  /* Network delay, packet rates, loss and optional samples. */
 	k_player_lives_field,
 	k_player_betrayer_field,
 	k_player_respawn_seconds_field,
@@ -26,7 +26,7 @@ enum
 	k_player_update_speed_flag = 1 << k_player_speed_field,
 	k_player_update_waypoint_flag = 1 << k_player_waypoint_field,
 	k_player_update_teleporter_flag = 1 << k_player_teleporter_field,
-	k_player_update_statistics_flag = 1 << k_player_statistics_field,
+	k_player_update_connection_statistics_flag = 1 << k_player_connection_statistics_field,  /* Network delay, packet rates, loss and optional samples. */
 	k_player_update_lives_flag = 1 << k_player_lives_field,
 	k_player_update_betrayer_flag = 1 << k_player_betrayer_field,
 	k_player_update_respawn_seconds_flag = 1 << k_player_respawn_seconds_field,

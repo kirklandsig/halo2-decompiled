@@ -39,6 +39,10 @@ enum e_render_mode
 /* The bit of a mode in the masks that tell in which stages a material draws */
 #define RENDER_MODE_FLAG(mode) (1 << (mode))
 
+/* Together these AND and OR masks leave the material's set of passes unchanged in the queue. */
+#define k_keep_all_pass_flags (~0UL)
+#define k_add_no_pass_flags 0
+
 enum
 {
 	/* The modes that draw from a render queue: all but 0, 4, 9, 22 and 24 */
@@ -56,7 +60,7 @@ struct s_render_mode_pass
 	dword background_color;  /* packed color */
 	real clear_depth;
 	byte clear_stencil;
-	long field_14;
+	long unused14;
 	short stipple_mode;
 	short unknown1a;
 	long group;  /* e_render_queue, or NONE for mode zero */

@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// A motion starts at rest with a unit sweep radius. Both ends of the sweep start
+// A motion starts at rest with a unit sweep radius. Both ends of the centre of mass path start
 // at the supplied position, and the orientation quaternion sets the transform's axes.
 #include "havok_motion_base.h"
 
@@ -12,11 +12,12 @@ c_motion_dispatch::c_motion_dispatch(void const *position, void const *orientati
 	linear_damping = 0;
 	angular_damping = 0;
 	local_centre_inverse_mass = _mm_setzero_ps();
+	// Position and orientation each arrive as one four-lane vector.
 	previous_centre_and_sweep = *(__m128 const *)position;
-	previous_centre_and_sweep.m128_f32[3] = 0.0f;
+	angular_sweep_distance = 0.0f;
 	world_centre_and_fraction = *(__m128 const *)position;
 	transform_translation = *(__m128 const *)position;
 	rotation = *(__m128 const *)orientation;
 	transform_rotation.havok_rotation_from_quaternion((__m128 const *)orientation);
-	world_centre_and_fraction.m128_f32[3] = 0.0f;
+	sweep_fraction = 0.0f;
 }

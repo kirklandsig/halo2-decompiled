@@ -15,7 +15,6 @@
 
 enum
 {
-	k_havok_box_axis_count = 3,
 	k_havok_box_query_lanes = 4,
 	k_havok_model_shape_size = 0xc
 };
@@ -114,15 +113,15 @@ inline __m128 havok_sphere_box_broadcast_scalar(float value)
 __forceinline bool havok_sphere_box_compute_contact(void const *sphere_body, void const *box_body,
 	void const *query, s_havok_sphere_box_contact &contact)
 {
-	s_havok_sphere_box_body const *a = (s_havok_sphere_box_body const *)sphere_body;
-	s_havok_sphere_box_body const *b = (s_havok_sphere_box_body const *)box_body;
+	s_havok_sphere_box_body const *sphere_instance = (s_havok_sphere_box_body const *)sphere_body;
+	s_havok_sphere_box_body const *box_instance = (s_havok_sphere_box_body const *)box_body;
 	s_havok_sphere_box_input const *input = (s_havok_sphere_box_input const *)query;
 	c_query_point local;
 	__m128 magnitude;
-	__m128 const *centre = &a->motion->transform.position;
-	local.inverse_transform(&b->motion->transform, centre);
-	s_havok_rounded_box_geometry const *box = (s_havok_rounded_box_geometry const *)b->shape;
-	s_havok_sphere_radius_view const *sphere = (s_havok_sphere_radius_view const *)a->shape;
+	__m128 const *centre = &sphere_instance->motion->transform.position;
+	local.inverse_transform(&box_instance->motion->transform, centre);
+	s_havok_rounded_box_geometry const *box = (s_havok_rounded_box_geometry const *)box_instance->shape;
+	s_havok_sphere_radius_view const *sphere = (s_havok_sphere_radius_view const *)sphere_instance->shape;
 	magnitude = _mm_and_ps(local.value, *(__m128 const *)g_havok_magnitude_mask);
 	__m128 const outside = _mm_sub_ps(_mm_min_ps(magnitude, box->half_extents), magnitude);
 	float separation;
@@ -144,48 +143,49 @@ __forceinline bool havok_sphere_box_compute_contact(void const *sphere_body, voi
 		// Reverse it to point out of the box, then rotate it into world space.
 		__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
 		__m128 const direction = _mm_xor_ps(_mm_mul_ps(inverse, outside), sign);
-		contact.normal = havok_sphere_box_rotate_normal(&b->motion->transform,
+		contact.normal = havok_sphere_box_rotate_normal(&box_instance->motion->transform,
 			_mm_xor_ps(direction, *(__m128 const *)g_havok_negate_mask));
 	}
 	else
 	{
+		// Inside the box all three distances are nonpositive. The largest picks the nearest face.
 		float const dx = magnitude.m128_f32[0] - box->half_extents.m128_f32[0];
 		float const dy = magnitude.m128_f32[1] - box->half_extents.m128_f32[1];
 		float const dz = magnitude.m128_f32[2] - box->half_extents.m128_f32[2];
 		int axis;
-		float depth;
+		float signed_face_distance;
 		if (dx > dy)
 		{
 			if (dx > dz)
 			{
-				depth = dx;
+				signed_face_distance = dx;
 				axis = 0;
-				contact.normal = b->motion->transform.axes[0];
+				contact.normal = box_instance->motion->transform.axes[0];
 			}
 			else
 			{
-				depth = dz;
+				signed_face_distance = dz;
 				axis = 2;
-				contact.normal = b->motion->transform.axes[2];
+				contact.normal = box_instance->motion->transform.axes[2];
 			}
 		}
 		else if (dy > dz)
 		{
-			depth = dy;
+			signed_face_distance = dy;
 			axis = 1;
-			contact.normal = b->motion->transform.axes[1];
+			contact.normal = box_instance->motion->transform.axes[1];
 		}
 		else
 		{
-			depth = dz;
+			signed_face_distance = dz;
 			axis = 2;
-			contact.normal = b->motion->transform.axes[2];
+			contact.normal = box_instance->motion->transform.axes[2];
 		}
 		if (local.value.m128_f32[axis] < 0.0f)
 		{
 			contact.normal = _mm_xor_ps(contact.normal, *(__m128 const *)g_havok_negate_mask);
 		}
-		separation = depth - box->radius - sphere->radius;
+		separation = signed_face_distance - box->radius - sphere->radius;
 	}
 	contact.point = _mm_add_ps(*centre,
 		_mm_mul_ps(havok_sphere_box_broadcast_scalar(-separation - sphere->radius), contact.normal));

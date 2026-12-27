@@ -14,7 +14,7 @@ bool path_point_from_ground_contact(point3f const *point, long object_index, lon
 	if (object_index == NONE)
 	{
 		node_point->point = *point;
-		node_point->output_index = NONE;
+		node_point->binding_index = NONE;
 		return true;
 	}
 
@@ -23,15 +23,15 @@ bool path_point_from_ground_contact(point3f const *point, long object_index, lon
 	if (binding_index == NONE)
 	{
 		node_point->point = *point;
-		node_point->output_index = binding_index;
+		node_point->binding_index = binding_index;
 		return true;
 	}
 	if (path_node_point_from_world(binding_index, point, &node_point->point))
 	{
-		node_point->output_index = binding_index;
+		node_point->binding_index = binding_index;
 		return true;
 	}
 	node_point->point = *point;
-	node_point->output_index = NONE;
+	node_point->binding_index = NONE;
 	return true;
 }

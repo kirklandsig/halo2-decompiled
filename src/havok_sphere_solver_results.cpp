@@ -7,18 +7,21 @@
 // The product of the two arguments is the signed time to replay. The rewind passes
 // the negated step duration first and the forward pass gives the fraction first.
 // The quaternion rotates the local centre of mass to recover the body's origin from its world centre.
-__forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float duration, float fraction)
+__forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float first_time_factor, float second_time_factor)
 {
 #if GAME_BUILD
-	/* The sweep distance is worked out from the unrounded length, as in the original. */
-	double length = (double)duration * fraction;
+	/* The sweep distance is worked out from the unrounded replay time, as in the original. */
+	double signed_time = (double)first_time_factor * second_time_factor;
 #else
-	float length = duration * fraction;
+	float signed_time = first_time_factor * second_time_factor;
 #endif
 	previous_centre_and_sweep = world_centre_and_fraction;
-	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(length), saved_linear);
+	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(signed_time), saved_linear);
 	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED
-		havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * length;
+		havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * signed_time;
+
+	// The quaternion views use the same four floats as the stored rotation.
+	// Masking off the fourth lane makes the spin a quaternion with zero scalar part.
 	c_havok_rotation_quaternion change;
 	{
 		c_havok_rotation_quaternion spin;
@@ -26,7 +29,7 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask);
 		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
 	}
-	rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(length), change.vector));
+	rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(signed_time), change.vector));
 	((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize();
 	transform_rotation.havok_rotation_from_quaternion(&rotation);
 	{
@@ -60,6 +63,7 @@ void const *c_havok_sphere_motion::read_state(s_havok_motion_step const *step, f
 // @retail 0x31a2b0
 void c_havok_sphere_motion::interpolate(float fraction, float step_length)
 {
+	// Reading sweep_fraction through the vector here keeps the port compiler from moving an address calculation.
 	havok_sphere_motion_replay_velocities(-step_length, havok_motion_as_vector(world_centre_and_fraction)(3));
 	havok_sphere_motion_replay_velocities(fraction, step_length);
 	havok_motion_as_vector(world_centre_and_fraction)(3) = fraction;

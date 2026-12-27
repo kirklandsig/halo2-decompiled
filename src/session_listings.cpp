@@ -24,7 +24,7 @@ static inline void session_listing_initialize(c_session_listing *listing, s_sess
 	listing->is_initialized = true;
 }
 
-// Closing the creation and update tasks leaves any pending deletion alone.
+// Closes the creation and update tasks and marks the listing uninitialized. Any pending deletion stays open.
 static inline void session_listing_dispose(c_session_listing *listing)
 {
 	if (listing->create_task_index != NONE)

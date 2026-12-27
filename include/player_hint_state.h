@@ -124,7 +124,7 @@ struct s_player_hint_state
 	s_player_action action;
 	s_player_action previous_action;
 	/* Hint conditions also read these bytes by offset. Keeping the two views in a union
-	   preserves the address calculation when Clang inlines player_hint_track_interaction. */
+	   preserves the address calculation when the compiler inlines player_hint_track_interaction. */
 	union
 	{
 		s_hint_interaction_state interaction;

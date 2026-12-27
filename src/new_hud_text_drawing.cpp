@@ -41,12 +41,13 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 		text[0] = 0;
 		new_hud_prepare_widget_text(widget, status,
 			(color4f const *)input_values, text, &font);
+		// The global black color holds 32 bits of alpha followed by the three RGB components.
 		text_set_style(font, NONE, _text_justification_left, 0, g_color_argb_white,
 			(color4f const *)g_color_argb_black);
 		if (text_string_is_ready(text, g_text_draw_state.font))
 		{
 			long layout_size = new_hud_get_layout_size(widget->anchor);
-			point2f forward;
+			point2f axis_x;
 			point2f axis_y;
 			point2f origin;
 			short_rectangle2d clip;
@@ -64,8 +65,8 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			g_text_draw_state.hanging_indent = 0;
 
 			/* The layout offset moves the anchor before the widget's transform applies. */
-			forward.x = 1.0f;
-			forward.y = 0.0f;
+			axis_x.x = 1.0f;
+			axis_x.y = 0.0f;
 			axis_y.x = 0.0f;
 			axis_y.y = 1.0f;
 			new_hud_get_anchor_position(widget->anchor, &origin);
@@ -84,7 +85,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 				origin.y += widget->quarter_y;
 				break;
 			}
-			new_hud_apply_widget_transform(&widget->transform, &origin, &forward, &axis_y);
+			new_hud_apply_widget_transform(&widget->transform, &origin, &axis_x, &axis_y);
 			origin.x -= g_render_view_storage.camera.left;
 			origin.y -= g_render_view_storage.camera.top;
 
@@ -120,6 +121,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 				clip.bottom = (short)(origin.y + height);
 				break;
 			}
+			// The text buffer holds the characters of a c_text_string in place.
 			((c_text_string const *)text)->text_draw_string_keep_states(&clip, 1.0f);
 		}
 	}

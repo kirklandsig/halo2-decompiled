@@ -71,12 +71,12 @@ public:
 
 	/* Tests whether the segment crosses the interior of the triangle. If not, it drops a segment endpoint or
 	   a triangle corner and decrements that count. A crossing leaves both counts alone.
-	   Returns e_segment_triangle_result. own_plane requests a fresh plane test, otherwise the saved normal and
+	   Returns e_segment_triangle_result. recompute_plane requests a fresh plane test, otherwise the saved normal and
 	   edge tests are reused. segment_side is 1 for the first shape's edge, -1 for the second. It goes into
 	   restricted_side when the reused tests keep only the second endpoint. */
 	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment,
 		s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count,
-		s_havok_triangle_plane_priority own_plane, long segment_side);
+		s_havok_triangle_plane_priority recompute_plane, long segment_side);
 
 	/* Keeps a vertex and the opposite face when possible, otherwise the closest two edges. */
 	void havok_convex_reduce_feature_pair();

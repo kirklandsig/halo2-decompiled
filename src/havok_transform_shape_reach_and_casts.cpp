@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // A transform shape places a child and answers reach and ray queries in the child's coordinate frame.
 // The constructor retains the child and starts it at the parent's origin with their axes aligned.
+// havok_transform_shape_cast_ray reports whether the ray hit. havok_transform_shape_collect_hits passes hits
+// to a collector, which needs the child's placement in the world.
 
 #include "havok_query_transform.h"
 #include "child_transform.h"
@@ -133,6 +135,7 @@ c_havok_child_ray_result c_child_transform::havok_transform_shape_cast_ray(s_hav
 	if (result.value)
 	{
 		__m128 normal = hit->value;
+		// Both transform views start with the same three rotation columns.
 		hit->rotate((c_query_transform const *)&transform, &normal);
 	}
 	return result;

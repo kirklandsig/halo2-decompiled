@@ -43,17 +43,7 @@ enum
 };
 
 /* s_biped_movement::flags bits */
-#define k_character_physics_player_movement_bit 2
 #define k_character_physics_follows_surfaces_bit 3
-
-/* s_biped_movement_input::flags */
-#define k_movement_input_airborne_bit 2
-#define k_movement_input_slipping_bit 3
-#define k_movement_input_stunned_bit 4
-
-/* s_biped_physics_move::flags */
-#define k_move_output_slipping_flag 1
-#define k_move_output_on_platform_flag 8
 
 /* s_character_physics_contact_input::flags */
 #define k_contact_input_airborne_bit 1
@@ -71,6 +61,11 @@ enum
 /* A contact gives no direct support if the walker's horizontal motion takes it away from the surface faster than
    this, in world units per second. Surface followers are exempt. */
 #define k_direct_support_max_leaving_speed 0.5f
+#define k_direct_support_minimum_approach -0.001f
+#define k_direct_support_minimum_impulse 0.0001f
+#define k_ground_minimum_normal_z 0.001f
+#define k_contact_minimum_overhang_z -0.999f
+#define k_contact_sphere_center_margin 0.001f
 #define k_contact_moving_min_distance -0.25f
 #define k_contact_min_distance -0.1f
 #define k_contact_airborne_max_distance 0.1f
@@ -154,7 +149,8 @@ void character_physics_set_ground_surface(s_walker_state *state, long component_
 		word ground_material_index;
 	} contact_material;
 	contact_material.signed_ground_material_index = 0;
-	s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & k_record_pool_index_mask) * sizeof(s_havok_component));
+	s_havok_component *component = (s_havok_component *)(g_havok_components->data +
+		(component_index & k_record_pool_index_mask) * sizeof(s_havok_component));
 
 	state->normal = *normal;
 	if (contact_index != NONE)
@@ -199,11 +195,12 @@ bool character_physics_sample_platform_motion(s_walker_state *state, s_biped_mov
 bool character_physics_is_contact_reachable(s_havok_component_contact const *contact, bool moving,
 	vector3f const *velocity, point3f const *base, bool is_airborne, real bottom_sphere_radius)
 {
+	/* The extra indirection through base matches the original code. */
 	point3f const *const *base_reference = &base;
 	real base_height = (*base_reference)->z;
 	real sphere_center_z = base_height + bottom_sphere_radius;
 
-	if (sphere_center_z - 0.001f > base_height)
+	if (sphere_center_z - k_contact_sphere_center_margin > base_height)
 	{
 		point3f point = contact->position;
 		point3f center;
@@ -252,10 +249,10 @@ bool character_physics_track_support_body(s_biped_movement_input const *input, s
 	// Find the closest match to the ground normal within 30 degrees.
 	for (long i = 0; i < count; i++)
 	{
-		s_havok_component_contact *entry = (s_havok_component_contact *)((byte *)component->contacts.data + i * (long)sizeof(s_havok_component_contact));
-		if (sphere_center_z - 0.001f > entry->position.z &&
+		s_havok_component_contact *entry = &component->contacts.data[i];
+		if (sphere_center_z - k_contact_sphere_center_margin > entry->position.z &&
 			character_physics_is_contact_reachable(entry, false, NULL, &movement_input->position,
-				((movement_input->flags >> k_movement_input_airborne_bit) & 1) != 0, movement_input->definition->radius))
+				((movement_input->flags >> (long)_movement_input_airborne_bit) & 1) != 0, movement_input->definition->radius))
 		{
 			vector3f const *ground_normal = &movement_input->support_normal;
 			vector3f *normal = &entry->normal;
@@ -269,7 +266,9 @@ bool character_physics_track_support_body(s_biped_movement_input const *input, s
 	}
 	if (best_contact_index != NONE)
 	{
-		s_havok_component_contact *entry = (s_havok_component_contact *)((byte *)component->contacts.data + best_contact_index * (long)sizeof(s_havok_component_contact));
+		/* TABLE_ENTRY keeps the signed byte stride here. Indexing changes the generated code. */
+		s_havok_component_contact *entry =
+			TABLE_ENTRY(s_havok_component_contact, component->contacts.data, best_contact_index);
 		long component_index = entry->component_b;
 		if (component_index != NONE)
 		{
@@ -318,6 +317,7 @@ PRIVATE inline void contact_cross(vector3f const *a, vector3f const *b, vector3f
 // opposes desired more. Three give the world up vector. A reachable overhang changes the result
 // for two or three contacts by constraining it to the overhang's plane.
 // request is cast at each use: with a typed local the original compiler makes other code.
+// TABLE_ENTRY preserves the byte stride where array indexing changes the generated code.
 // @retail 0x1f2a80
 void character_physics_compute_support_normal(byte const *request, bool moving,
 	vector3f const *desired, long const *indices, long count, vector3f *out, vector3f const *velocity)
@@ -329,8 +329,8 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
 	// Find the most downward-facing reachable overhang, excluding nearly flat ceilings.
 	for (long i = 0; i < count; i++)
 	{
-		s_havok_component_contact *entry = (s_havok_component_contact *)((byte *)component->contacts.data + indices[i] * (long)sizeof(s_havok_component_contact));
-		if (lowest_normal_k > entry->normal.k && entry->normal.k > -0.999f &&
+		s_havok_component_contact *entry = TABLE_ENTRY(s_havok_component_contact, component->contacts.data, indices[i]);
+		if (lowest_normal_k > entry->normal.k && entry->normal.k > k_contact_minimum_overhang_z &&
 			character_physics_is_contact_reachable(entry, moving, velocity,
 				&((s_biped_physics_input const *)request)->body_position,
 				((((s_biped_physics_input const *)request)->flags >> k_contact_input_airborne_bit) & 1) != 0,
@@ -344,16 +344,19 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
 	switch (count)
 	{
 	case 1:
-		*out = ((s_havok_component_contact *)((byte *)component->contacts.data + indices[0] * (long)sizeof(s_havok_component_contact)))->normal;
+		*out = TABLE_ENTRY(s_havok_component_contact, component->contacts.data, indices[0])->normal;
 		break;
 	case 2:
 	{
-		vector3f const *first_normal = &((s_havok_component_contact *)((byte *)component->contacts.data + indices[0] * (long)sizeof(s_havok_component_contact)))->normal;
-		vector3f const *second_normal = &((s_havok_component_contact *)((byte *)component->contacts.data + indices[1] * (long)sizeof(s_havok_component_contact)))->normal;
+		vector3f const *first_normal =
+			&TABLE_ENTRY(s_havok_component_contact, component->contacts.data, indices[0])->normal;
+		vector3f const *second_normal =
+			&TABLE_ENTRY(s_havok_component_contact, component->contacts.data, indices[1])->normal;
 		// Project the other surface's normal onto the overhang.
 		if (overhang_index != NONE)
 		{
-			vector3f const *normal = &((s_havok_component_contact *)((byte *)component->contacts.data + indices[overhang_index] * (long)sizeof(s_havok_component_contact)))->normal;
+			vector3f const *normal =
+				&TABLE_ENTRY(s_havok_component_contact, component->contacts.data, indices[overhang_index])->normal;
 			vector3f axis;
 			contact_cross(first_normal, second_normal, &axis);
 			if (overhang_index == 0)
@@ -382,7 +385,7 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
 		// With three contacts, project world up onto any overhang.
 		if (overhang_index != NONE)
 		{
-			vector3f const *normal = &((s_havok_component_contact *)((byte *)component->contacts.data + indices[overhang_index] * (long)sizeof(s_havok_component_contact)))->normal;
+			vector3f const *normal = &component->contacts.data[indices[overhang_index]].normal;
 			real vertical = normal->k;
 			vector3f_add_scaled(g_real_math_up3d, normal, -vertical, out);
 		}
@@ -508,9 +511,9 @@ void character_physics_compute_walking_velocity(s_walker_state *history, vector3
 	s_biped_movement_input const *input, s_biped_physics_move *out)
 {
 	bool can_follow_surfaces = character_physics_can_follow_surfaces(input->definition->flags) != 0;
-	bool is_airborne = ((input->flags >> k_movement_input_airborne_bit) & 1) != 0;
-	bool is_stunned = ((input->flags >> k_movement_input_stunned_bit) & 1) != 0;
-	bool is_slipping = ((input->flags >> k_movement_input_slipping_bit) & 1) != 0;
+	bool is_airborne = ((input->flags >> (long)_movement_input_airborne_bit) & 1) != 0;
+	bool is_stunned = ((input->flags >> (long)_movement_input_stunned_bit) & 1) != 0;
+	bool is_slipping = ((input->flags >> (long)_movement_input_slipping_bit) & 1) != 0;
 	if (!(input->flags & k_movement_input_physics_active_flag))
 	{
 		/* Without active physics, move directly along the character's axes. */
@@ -576,7 +579,7 @@ void character_physics_compute_walking_velocity(s_walker_state *history, vector3
 		}
 		else
 		{
-			if (input->support_normal.k > 0.001f)
+			if (input->support_normal.k > k_ground_minimum_normal_z)
 			{
 				vector3f const *facing = &input->direction;
 				desired.i = facing->i * input->velocity.i - facing->j * input->velocity.j;
@@ -654,7 +657,7 @@ void character_physics_compute_walking_velocity(s_walker_state *history, vector3
 	/* On consecutive grounded ticks without player movement settings, limit the change
 	   in relative velocity to the length of the input change plus carrier velocity, taken as a
 	   vector sum, plus g_character_walking_accel_margin. */
-	if (!(bool)((input->definition->flags >> k_character_physics_player_movement_bit) & 1) &&
+	if (!(bool)((input->definition->flags >> _biped_movement_player_speeds_bit) & 1) &&
 		!(input->flags & k_movement_input_airborne_flag))
 	{
 		if (history->last_input_tick != NONE && game_time_clock_tick_count() - 1 == history->last_input_tick)
@@ -676,12 +679,12 @@ void character_physics_compute_walking_velocity(s_walker_state *history, vector3
 		history->last_input_tick = game_time_clock_tick_count();
 	}
 	if (is_slipping)
-		out->flags |= k_move_output_slipping_flag;
+		out->flags |= k_move_slipping;
 	else
-		out->flags &= ~k_move_output_slipping_flag;
+		out->flags &= ~k_move_slipping;
 }
 
-/* The vector turned by the matrix; the sums are written this way to match the original's code. */
+/* Rotates the vector in place or into out. The sums are written this way to match the original's code. */
 PRIVATE inline void shape_rotate_vector(matrix3x3 const *matrix, vector3f const *input, vector3f *out)
 {
 	vector3f copy;
@@ -708,7 +711,8 @@ void __stdcall character_physics_step_walker(s_walker_state *history, byte *out,
 {
 	s_biped_movement_input const *movement_input = input;
 	vector3f current = movement_input->body_velocity;
-	s_havok_component *component = (s_havok_component *)(g_havok_components->data + (movement_input->component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
+	s_havok_component *component = (s_havok_component *)(g_havok_components->data +
+		(movement_input->component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
 	history->support_component_index = NONE;
 	history->support_object_index = NONE;
 	history->support_rigid_body_index = NONE;
@@ -716,6 +720,7 @@ void __stdcall character_physics_step_walker(s_walker_state *history, byte *out,
 	vector3f velocity = *g_real_math_zero_vector3d;
 	vector3f carrier_velocity;
 	vector3f delta_velocity;
+	/* A sampled platform takes precedence over a body found through contacts. */
 	bool override_velocity = component->rigid_bodies.data->surface_velocity_mode != 0;
 	bool carrier = character_physics_sample_platform_motion(history, input,
 		&carrier_velocity, &delta_velocity, &rotation);
@@ -728,10 +733,11 @@ void __stdcall character_physics_step_walker(s_walker_state *history, byte *out,
 		if (carrier)
 		{
 			velocity = carrier_velocity;
-			((s_biped_physics_move *)out)->flags |= k_move_output_on_platform_flag;
+			((s_biped_physics_move *)out)->flags |= k_move_on_platform;
 			((s_biped_physics_move *)out)->rotation = rotation;
 		}
 	}
+	/* Conveyor motion replaces either source of ground velocity. */
 	if (override_velocity)
 	{
 		vector3f const *velocity_source = (vector3f const *)&component->rigid_bodies.data->conveyor_motion;
@@ -816,7 +822,7 @@ PRIVATE __forceinline void project_on_tangent(vector3f const *desired, vector3f 
 PRIVATE inline real contact_normalize(vector3f *vector)
 {
 	real length = (real)sqrt(contact_dot(vector, vector));
-	if (fabs(length) < 0.0001f)
+	if (fabs(length) < k_minimum_normalizable_length)
 		return 0.0f;
 	vector3f_scale(vector, 1.0f / length, vector);
 	return length;
@@ -832,7 +838,7 @@ PRIVATE inline real contact_normalize(vector3f *vector)
    request is cast at each use: with a typed local the original compiler makes other code. */
 // @retail 0x1f2250
 bool character_physics_find_walkable_support(byte const *request, vector3f const *walking_state, vector3f const *body_velocity,
-	bool moving, vector3f *out, long *contact_index, real *speed, long *object_index)
+	bool moving, vector3f *out, long *contact_index, real *speed, long *touching_object_index)
 {
 	s_havok_component *component = havok_component_get(((s_biped_physics_input const *)request)->havok_component_index);
 	vector3f relative = *body_velocity;
@@ -840,7 +846,7 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
 	*out = *g_real_math_up3d;
 	*contact_index = NONE;
 	long count = 0;
-	*object_index = NONE;
+	*touching_object_index = NONE;
 	long indices[k_max_support_contacts];
 	/* Subtract the sampled platform velocity, or the current carrier's linear velocity when the sample is zero. */
 	if (!moving)
@@ -983,13 +989,13 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
 			((s_biped_physics_input const *)request)->settings->radius))
 		{
 			real projection = approach_speed(contact, &relative);
-			if (is_airborne && sphere_center_z - 0.001f > contact->position.z && projection > *speed)
+			if (is_airborne && sphere_center_z - k_contact_sphere_center_margin > contact->position.z && projection > *speed)
 				*speed = projection;
 		}
 		long object = contact->object_index_b;
-		if (object != NONE && (*object_index == NONE ||
+		if (object != NONE && (*touching_object_index == NONE ||
 			((1 << ((s_object_header_datum *)g_object_headers->data)[object & k_record_pool_index_mask].type) & k_object_biped_flag)))
-			*object_index = object;
+			*touching_object_index = object;
 	}
 	return count && out->k > ((s_biped_physics_input const *)request)->settings->ground_physics.cosine_maximum_slope_angle;
 }
@@ -1001,148 +1007,150 @@ bool character_physics_find_walkable_support(byte const *request, vector3f const
 // @retail 0x1f19c0
 void character_physics_update_ground_contact(byte const *request, s_walker_state *history, byte *out)
 {
-    s_biped_physics_result *result = (s_biped_physics_result *)out;
-    s_biped_physics_input const *test = (s_biped_physics_input const *)request;
-    s_havok_component *component = (s_havok_component *)(g_havok_components->data + (test->havok_component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
-    dword flags = test->flags;
-    /* Skip the search for preserve_ground, a resting body on the ground, or a jump or its brief
-       contact delay. In the skipped search below, airborne and jumping characters still clear
-       the stored surface. A jump or its delay also sets the airborne flag.
-       The final tests count an inactive body as grounded and confirm a new carrier only when
-       the reported ground contact belongs to it and no carrier is settled yet. */
-    bool preserve = (flags & k_contact_input_preserve_ground_flag) ||
-        ((flags & k_contact_input_at_rest_flag) && !(flags & k_contact_input_airborne_flag)) ||
-        (flags & (k_contact_input_recently_jumped_flag | k_contact_input_jumped_flag));
-    real movement = (real)sqrt(history->platform_velocity.x * history->platform_velocity.x +
-        history->platform_velocity.y * history->platform_velocity.y +
-        history->platform_velocity.z * history->platform_velocity.z);
-    bool moving = movement != 0.0f;
-    result->flags &= ~k_contact_airborne;
-    if (!preserve)
-    {
-        s_havok_component *typed_component = (s_havok_component *)component;
-        s_havok_component_rigid_body_array const *rigid_bodies = &typed_component->rigid_bodies;
-        s_havok_component_rigid_body const *rigid_body = rigid_bodies->data;
-        vector3f const *velocity = &rigid_body->linear_velocity;
-        history->normal = *g_real_math_up3d;
-        short *material = &history->material;
-        *material = g_surface_material_none;
-        history->unknown58 = NONE;
-        long selected = NONE;
-        long most_upright_contact_index = NONE;
-        history->landing_speed = 0.0f;
-        bool can_follow_surfaces = ((((s_biped_physics_input const *)request)->settings->flags >>
-            k_character_physics_follows_surfaces_bit) & 1) != 0;
-        bool best_supported = false;
-        bool best_has_surface_priority = false;
-        real selected_normal_z = -k_real_max;
-        real best_speed = -k_real_max;
-        real highest_normal_z = -k_real_max;
-        long i = 0;
-        while (i < component->contacts.size)
-        {
-            s_havok_component_contact *contact = &component->contacts.data[i];
-            vector3f *normal = &contact->normal;
-            real speed = normal->k;
-            speed *= velocity->k;
-            real speed_j = normal->j * velocity->j;
-            speed += speed_j;
-            speed += velocity->i * normal->i;
-            speed = 0.0f - speed;
-            real approach = normal->k * test->facing.k;
-            approach += normal->j * test->facing.j;
-            approach += test->facing.i * normal->i;
-            approach = 0.0f - approach * test->control.i;
-            /* Select one contact. For a surface follower, or on a surface with the direct support flag, it can
-               support the walker by itself if the forward control does not pull away. Such a contact later gives the
-               ground its normal and its material. Prefer faster approaches among those that pass the impulse and
-               motion tests. A contact with the priority bit can override that choice. Without direct support,
-               a separate search tries to find a walkable normal from one to three contacts. If it succeeds,
-               the most upward-facing contact supplies the material and the caller gets the index selected
-               here, if any. */
-            bool has_surface_priority = ((contact->surface_flags >> k_contact_surface_priority_bit) & 1) != 0;
-            bool supported = (can_follow_surfaces || (contact->surface_flags & k_contact_surface_direct_support_flag)) ?
-                approach >= -0.001f : false;
-            if (normal->k > highest_normal_z)
-            {
-                most_upright_contact_index = i;
-                highest_normal_z = normal->k;
-            }
-            if (contact->component_b != NONE || speed > 0.0f)
-            {
-                if ((supported
-                        ? (can_follow_surfaces ||
-                            !(normal->j * velocity->j + normal->i * velocity->i > k_direct_support_max_leaving_speed))
-                            && (!best_supported || speed > best_speed)
-                        : has_surface_priority
-                            ? (best_has_surface_priority ? normal->k > selected_normal_z : true)
-                            : !best_supported && !best_has_surface_priority && normal->k > selected_normal_z)
-                    && (!supported || !(fabs(contact->impulse) < 0.0001f)))
-                {
-                    selected = i;
-                    selected_normal_z = normal->k;
-                    best_supported = supported;
-                    best_speed = speed;
-                    best_has_surface_priority = has_surface_priority;
-                }
-            }
-            ++i;
-        }
-        if ((short)selected != NONE && best_supported)
-        {
-            s_havok_component_contact *contact = &component->contacts.data[(short)selected];
-            vector3f normal = contact->normal;
-            vector3f_normalize_or_default(&normal, g_real_math_up3d);
-            character_physics_set_ground_surface(history, test->havok_component_index, (short)selected, &normal);
-        }
-        else
-        {
-            vector3f normal;
-            long support_contact_index;
-            if (character_physics_find_walkable_support(request, (vector3f *)history, velocity, moving, &normal, &support_contact_index,
-                &history->landing_speed, &result->touching_object_index))
-            {
-                /* Use the combined normal but take the material from the most upward-facing contact. */
-                character_physics_set_ground_surface(history, test->havok_component_index, most_upright_contact_index, &normal);
-                if ((short)selected != NONE)
-                {
-                    if (history->landing_speed > 0.0f)
-                        result->flags |= k_contact_landed;
-                    if (!best_supported)
-                        result->contact_index = (short)selected;
-                }
-            }
-            else
-                result->flags |= k_contact_airborne;
-        }
-    }
-    else
-    {
-        flags = test->flags;
-        bool jumped_or_recently_jumped = (flags & k_contact_input_recently_jumped_flag) || (flags & k_contact_input_jumped_flag);
-        if ((flags & k_contact_input_airborne_flag) || jumped_or_recently_jumped)
-        {
-            history->normal = *g_real_math_up3d;
-            history->material = g_surface_material_none;
-            history->unknown58 = NONE;
-            history->landing_speed = 0.0f;
-            if (jumped_or_recently_jumped)
-                result->flags |= k_contact_airborne;
-        }
-    }
-    if (!havok_component_any_rigid_body_active((s_havok_component *)component))
-        result->flags &= ~k_contact_airborne;
-    if (test->settled_carrier_index == NONE)
-    {
-        history->platform_velocity = g_real_math_zero_vector3d->xyz;
-        if (!(result->low_flags & k_contact_airborne) && result->contact_index != NONE)
-        {
-            s_havok_component_contact *contact = &component->contacts.data[result->contact_index];
-            if (contact->object_index_b == test->carrier_object_index && test->settled_carrier_index == NONE)
-            {
-                result->object_index = test->carrier_object_index;
-                history->platform_velocity = g_real_math_zero_vector3d->xyz;
-            }
-        }
-    }
+	s_biped_physics_result *result = (s_biped_physics_result *)out;
+	s_biped_physics_input const *test = (s_biped_physics_input const *)request;
+	s_havok_component *component = (s_havok_component *)(g_havok_components->data +
+		(test->havok_component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
+	dword flags = test->flags;
+	/* Skip the search for preserve_ground, a resting body on the ground, or a jump or its brief
+	   contact delay. In the skipped search below, airborne and jumping characters still clear
+	   the stored surface. A jump or its delay also sets the airborne flag.
+	   The final tests count an inactive body as grounded and confirm a new carrier only when
+	   the reported ground contact belongs to it and no carrier is settled yet. */
+	bool preserve = (flags & k_contact_input_preserve_ground_flag) ||
+		((flags & k_contact_input_at_rest_flag) && !(flags & k_contact_input_airborne_flag)) ||
+		(flags & (k_contact_input_recently_jumped_flag | k_contact_input_jumped_flag));
+	real movement = (real)sqrt(history->platform_velocity.x * history->platform_velocity.x +
+		history->platform_velocity.y * history->platform_velocity.y +
+		history->platform_velocity.z * history->platform_velocity.z);
+	bool moving = movement != 0.0f;
+	result->flags &= ~k_contact_airborne;
+	if (!preserve)
+	{
+		/* These two pointers to the same component match the original code. */
+		s_havok_component *typed_component = component;
+		s_havok_component_rigid_body_array const *rigid_bodies = &typed_component->rigid_bodies;
+		s_havok_component_rigid_body const *rigid_body = rigid_bodies->data;
+		vector3f const *velocity = &rigid_body->linear_velocity;
+		history->normal = *g_real_math_up3d;
+		short *material = &history->material;
+		*material = g_surface_material_none;
+		history->unknown58 = NONE;
+		long selected = NONE;
+		long most_upright_contact_index = NONE;
+		history->landing_speed = 0.0f;
+		bool can_follow_surfaces = ((((s_biped_physics_input const *)request)->settings->flags >>
+			k_character_physics_follows_surfaces_bit) & 1) != 0;
+		bool best_supported = false;
+		bool best_has_surface_priority = false;
+		real selected_normal_z = -k_real_max;
+		real best_speed = -k_real_max;
+		real highest_normal_z = -k_real_max;
+		long i = 0;
+		while (i < component->contacts.size)
+		{
+			s_havok_component_contact *contact = &component->contacts.data[i];
+			vector3f *normal = &contact->normal;
+			real speed = normal->k;
+			speed *= velocity->k;
+			real speed_j = normal->j * velocity->j;
+			speed += speed_j;
+			speed += velocity->i * normal->i;
+			speed = 0.0f - speed;
+			real approach = normal->k * test->facing.k;
+			approach += normal->j * test->facing.j;
+			approach += test->facing.i * normal->i;
+			approach = 0.0f - approach * test->control.i;
+			/* Select one contact. For a surface follower, or on a surface with the direct support flag, it can
+			   support the walker by itself if the forward control does not pull away. Such a contact later gives the
+			   ground its normal and its material. Prefer faster approaches among those that pass the impulse and
+			   motion tests. A contact with the priority bit can override that choice. Without direct support,
+			   a separate search tries to find a walkable normal from one to three contacts. If it succeeds,
+			   the most upward-facing contact supplies the material and the caller gets the index selected
+			   here, if any. */
+			bool has_surface_priority = ((contact->surface_flags >> k_contact_surface_priority_bit) & 1) != 0;
+			bool supported = (can_follow_surfaces || (contact->surface_flags & k_contact_surface_direct_support_flag)) ?
+				approach >= k_direct_support_minimum_approach : false;
+			if (normal->k > highest_normal_z)
+			{
+				most_upright_contact_index = i;
+				highest_normal_z = normal->k;
+			}
+			if (contact->component_b != NONE || speed > 0.0f)
+			{
+				if ((supported
+						? (can_follow_surfaces ||
+							!(normal->j * velocity->j + normal->i * velocity->i > k_direct_support_max_leaving_speed))
+							&& (!best_supported || speed > best_speed)
+						: has_surface_priority
+							? (best_has_surface_priority ? normal->k > selected_normal_z : true)
+							: !best_supported && !best_has_surface_priority && normal->k > selected_normal_z)
+					&& (!supported || !(fabs(contact->impulse) < k_direct_support_minimum_impulse)))
+				{
+					selected = i;
+					selected_normal_z = normal->k;
+					best_supported = supported;
+					best_speed = speed;
+					best_has_surface_priority = has_surface_priority;
+				}
+			}
+			++i;
+		}
+		if ((short)selected != NONE && best_supported)
+		{
+			s_havok_component_contact *contact = &component->contacts.data[(short)selected];
+			vector3f normal = contact->normal;
+			vector3f_normalize_or_default(&normal, g_real_math_up3d);
+			character_physics_set_ground_surface(history, test->havok_component_index, (short)selected, &normal);
+		}
+		else
+		{
+			vector3f normal;
+			long support_contact_index;
+			if (character_physics_find_walkable_support(request, (vector3f *)history, velocity, moving, &normal, &support_contact_index,
+				&history->landing_speed, &result->touching_object_index))
+			{
+				/* Use the combined normal but take the material from the most upward-facing contact. */
+				character_physics_set_ground_surface(history, test->havok_component_index, most_upright_contact_index, &normal);
+				if ((short)selected != NONE)
+				{
+					if (history->landing_speed > 0.0f)
+						result->flags |= k_contact_landed;
+					if (!best_supported)
+						result->contact_index = (short)selected;
+				}
+			}
+			else
+				result->flags |= k_contact_airborne;
+		}
+	}
+	else
+	{
+		flags = test->flags;
+		bool jumped_or_recently_jumped = (flags & k_contact_input_recently_jumped_flag) || (flags & k_contact_input_jumped_flag);
+		if ((flags & k_contact_input_airborne_flag) || jumped_or_recently_jumped)
+		{
+			history->normal = *g_real_math_up3d;
+			history->material = g_surface_material_none;
+			history->unknown58 = NONE;
+			history->landing_speed = 0.0f;
+			if (jumped_or_recently_jumped)
+				result->flags |= k_contact_airborne;
+		}
+	}
+	if (!havok_component_any_rigid_body_active(component))
+		result->flags &= ~k_contact_airborne;
+	if (test->settled_carrier_index == NONE)
+	{
+		history->platform_velocity = g_real_math_zero_vector3d->xyz;
+		if (!(result->low_flags & k_contact_airborne) && result->contact_index != NONE)
+		{
+			s_havok_component_contact *contact = &component->contacts.data[result->contact_index];
+			if (contact->object_index_b == test->carrier_object_index && test->settled_carrier_index == NONE)
+			{
+				result->object_index = test->carrier_object_index;
+				history->platform_velocity = g_real_math_zero_vector3d->xyz;
+			}
+		}
+	}
 }

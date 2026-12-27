@@ -33,6 +33,7 @@ void level_handle_tables_initialize(void)
 	g_level_multiplayer_handles = handles;
 }
 
+// Releases both pools of level handles.
 // @retail 0x19bd50
 void level_handle_tables_dispose(void)
 {
@@ -139,8 +140,9 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 				entry->picture.group_tag = picture.group_tag;
 
 				long const *bitmap_tag_index = &entry->picture.tag_index;
+				// The texture cache and renderer use different views of the same bitmap element.
 				s_bitmap_data *bitmap = (s_bitmap_data *)
-					((s_bitmap_tag *)g_tag_instances[*bitmap_tag_index & k_tag_index_mask].bytes)->bitmaps;
+					g_tag_instances[*bitmap_tag_index & k_tag_index_mask].bitmap->bitmaps;
 				bitmap_get_full_texture((s_bitmap_view *)bitmap);
 				texture_cache_bitmap_load_and_pin(bitmap);
 				long stride;

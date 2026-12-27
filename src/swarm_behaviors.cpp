@@ -294,6 +294,7 @@ struct s_swarm_ally_iterator
 	long index;
 };
 
+// Returns the next clump member or NULL at the end of the chain.
 static inline s_actor_view *swarm_ally_iterator_next(s_swarm_ally_iterator *iterator)
 {
 	s_actor_view *member = 0;
@@ -455,7 +456,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 	if (g_ai_shared_state->active && g_ai_shared_state->awake_actor_count <= k_swarm_claim_body_actor_limit)
 	{
 		long best_prop_ref_index = NONE;
-		short first_marker_up;
+		short best_uses_first_marker;
 		s_actor_view *actor = actor_get(actor_index);
 		real best_distance_squared = k_swarm_maximum_distance_squared;
 		s_iterator prop_iterator;
@@ -480,7 +481,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 				if (best_distance_squared > distance_squared)
 				{
 					best_prop_ref_index = index;
-					first_marker_up = uses_first_marker;
+					best_uses_first_marker = uses_first_marker;
 					best_distance_squared = distance_squared;
 				}
 			}
@@ -528,7 +529,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 
 				creature->goal_prop_ref = best_prop_ref_index;
 				// The animation uses side zero for the first marker, one for the second.
-				creature->body_marker_side = first_marker_up == 0;
+				creature->body_marker_side = best_uses_first_marker == 0;
 				prop->is_body_claimed = true;
 			}
 		}

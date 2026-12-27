@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /GL-
 // Hinge and ragdoll joints export their current pivots, axes and any limits into descriptions.
+// Each joint type has a descriptor that points to its export function.
 // This file also handles changes to ragdoll friction and releases constraint storage.
 #include "havok_joint_descriptions.h"
 #include "havok_contact_constraint_sizes.h"
@@ -35,6 +36,7 @@ void __cdecl havok_constraint_free_storage(void *object)
 		((c_havok_constraint *)object)->size_and_flags, c_havok_constraint::block_category);
 }
 
+// Copies both body pointers, priority, pivots, twist and plane axes, angular limits and friction.
 // @retail 0x312ab0
 void c_havok_ragdoll::export_description(s_havok_ragdoll_description *description) const
 {
@@ -53,6 +55,7 @@ void c_havok_ragdoll::export_description(s_havok_ragdoll_description *descriptio
 	description->friction = friction;
 }
 
+// Copies the hinge frames, angle limits and friction along with the body pointers and priority.
 // @retail 0x3134a0
 void c_havok_limited_hinge::export_description(s_havok_limited_hinge_description *description) const
 {
@@ -69,6 +72,7 @@ void c_havok_limited_hinge::export_description(s_havok_limited_hinge_description
 	description->friction = friction;
 }
 
+// Copies both body pointers, priority, pivots and axes of a free hinge.
 // @retail 0x313c50
 void c_havok_hinge::export_description(s_havok_hinge_description *description) const
 {
@@ -99,21 +103,22 @@ void __cdecl havok_hinge_export_description(c_havok_hinge const *object, s_havok
 }
 
 // Sets the ragdoll joint's friction and updates its owner's solver storage totals, if it has an owner.
-// Any nonzero friction reserves three extra solver results.
+// Any nonzero friction reserves three extra solver results. Only positive friction uses them.
 // @retail 0x312b80
-void c_havok_ragdoll::set_strength(float strength)
+void c_havok_ragdoll::set_friction(float friction_strength)
 {
 	if (owner)
 	{
+		// The owner takes the same constraint prefix for joints and contacts.
 		s_havok_constraint_info sizes;
 		info(&sizes);
 		((s_havok_constraint_owner *)owner)->remove((s_havok_contact_constraint_prefix *)this,
-			(s_havok_constraint_info const *)&sizes);
-		friction = strength;
+			&sizes);
+		friction = friction_strength;
 		info(&sizes);
 		((s_havok_constraint_owner *)owner)->add((s_havok_contact_constraint_prefix *)this,
-			(s_havok_constraint_info const *)&sizes);
+			&sizes);
 	}
 	else
-		friction = strength;
+		friction = friction_strength;
 }

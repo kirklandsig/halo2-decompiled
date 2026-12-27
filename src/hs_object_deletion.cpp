@@ -8,6 +8,7 @@
 #include "data_array.h"
 #include "slot_handler.h"
 #include "object_iterator.h"
+#include "object_regions.h"
 #include "unit_requests.h"
 #include <string.h>
 #include "object_memory_and_update.h"
@@ -16,7 +17,7 @@
 
 struct s_hs_object_deletion_iterator
 {
-	s_slot_object_view *current_candidate;
+	s_object *current_candidate;
 	s_object_table_cursor iterator;
 };
 
@@ -72,7 +73,7 @@ void __stdcall hs_objects_delete_by_type(long type_mask)
 
 	s_hs_object_deletion_iterator objects;
 	object_iterator_start_by_type(&objects.iterator, type_mask);
-	while ((objects.current_candidate = (s_slot_object_view *)object_advance_walk(&objects.iterator)) != NULL)
+	while ((objects.current_candidate = object_advance_walk(&objects.iterator)) != NULL)
 	{
 		if (objects.current_candidate->parent_index == NONE && !object_is_tied_to_player(objects.iterator.object_index))
 			object_request_deletion(objects.iterator.object_index);

@@ -1,4 +1,5 @@
 // @flags /O2 /Gr
+/* Holds the pointer to the local players' control state and reserves its game state memory when the game starts. */
 
 #include "game_state_memory.h"
 #include "globals.h"

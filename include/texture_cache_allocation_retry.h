@@ -9,11 +9,11 @@
 #include <d3d8.h>
 #include "texture_cache_bitmaps.h"
 #include "xbox_texture_cache_update.h"
-#include "timing_counters_and_fixups.h"
+#include "timing_counters.h"
 
 /* The long wait allows this many cache updates before the first deadline check.
    See texture_cache_bitmaps.h for the short wait. */
-enum { k_texture_cache_borrow_attempts = 90 };
+enum { k_texture_cache_borrow_maximum_updates = 90 };
 #define k_texture_cache_borrow_timeout_seconds 1.0f
 
 /* The update of the cache between two attempts. havok_physical_pool_get has the update in place
@@ -55,15 +55,15 @@ static __forceinline long texture_cache_borrow_with_timeout(long size, long user
 		long page_count = g_texture_cache_physical_memory->page_count;
 		if (page_count > 0)
 		{
-			long pumps = 0;
+			long cache_updates = 0;
 			do
 			{
 				result = texture_cache_borrow_memory(size, user_data, update, release);
 				if (result == 0)
 				{
-					if (pumps < maximum_updates)
+					if (cache_updates < maximum_updates)
 					{
-						pumps++;
+						cache_updates++;
 						PHYSICAL_MEMORY_UPDATE();
 					}
 					else

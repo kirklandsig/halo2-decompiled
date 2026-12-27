@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Several object sounds can play the same tag. Bit 5 marks the instance that scripts
-   can stop, rescale or switch to its alternate tracks by tag. */
+/* Several sources can play the same looping sound tag. The is_active_for_tag flag marks the
+   instance that scripts can stop, rescale or switch to its alternate tracks by tag. */
 
 #include "base_definitions.h"
 #include "data_array.h"

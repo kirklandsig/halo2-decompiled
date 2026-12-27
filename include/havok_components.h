@@ -25,11 +25,14 @@ enum
 };
 
 #define k_contact_listener_offset 4
+/* Query filters store the object slot plus one above the collision layer. */
+#define k_collision_filter_group_shift 16
 
 /* Masks for s_havok_component::flags. */
 #define k_havok_component_tracks_contacts_flag 1
 #define k_havok_component_rotation_locked_flag 2
 #define k_havok_component_ignores_gravity_flag 4
+#define k_havok_component_cleared_on_wake_flag 8
 #define k_havok_component_in_world_flag 0x20
 #define k_havok_component_point_tracked_bit 8
 #define k_havok_component_point_tracked_flag (1 << k_havok_component_point_tracked_bit)
@@ -174,7 +177,7 @@ struct hkTransform
 };
 
 /* A rigid body's pose and motion. Keyframed bodies follow a prescribed motion.
-   kind_code returns 6 for keyframed motion and 7 for fixed motion.
+   kind_code returns 6 for keyframed motion, which follows a prescribed path, and 7 for fixed motion.
    The game uses the same fields as c_motion_fields in havok_motion_base.h.
    The numbered slots stand in for methods the component never calls through this view. */
 class c_havok_body_motion_state
@@ -210,7 +213,8 @@ public:
 	virtual void slot1b(void) {}
 	virtual void add_torque(hkVector4 const &added_torque) {}
 
-	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero. */
+	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero.
+	   The fourth lane is read through a pointer to match the original's code. */
 	real getMass(void) const
 	{
 		real mass_inverse = ((real const *)&m_local_centre_inverse_mass)[3];
@@ -435,6 +439,7 @@ struct s_havok_component_rigid_body
 CHECK_SIZE(s_havok_component_rigid_body, 0x60);
 CHECK_OFFSET(s_havok_component_rigid_body, conveyor_motion, 0x30);
 CHECK_OFFSET(s_havok_component_rigid_body, surface_velocity_mode, 0x44);
+CHECK_OFFSET(s_havok_component_rigid_body, model_body_indices, 0x48);
 
 /* The constraint identifies the two bodies it joins. */
 struct s_havok_constraint_entities
@@ -480,9 +485,17 @@ struct s_havok_component_contact
 	real separation; // Signed distance between surfaces in world units
 	real impulse; // Absolute solver impulse divided by the body mass, with a minimum divisor of one
 	real friction;
-	real restitution;
+	union
+	{
+		real restitution;
+		long restitution_bits; // Copied to the solver without a floating-point conversion
+	};
 	byte surface_flags;
-	char rigid_body_index_a;
+	union
+	{
+		char rigid_body_index_a;
+		signed char signed_rigid_body_index_a;
+	};
 	union
 	{
 		char rigid_body_index_b;
@@ -498,7 +511,10 @@ CHECK_OFFSET(s_havok_component_contact, object_index_b, 0x18);
 CHECK_OFFSET(s_havok_component_contact, position, 0x1c);
 CHECK_OFFSET(s_havok_component_contact, normal, 0x28);
 CHECK_OFFSET(s_havok_component_contact, impulse, 0x38);
+CHECK_OFFSET(s_havok_component_contact, friction, 0x3c);
+CHECK_OFFSET(s_havok_component_contact, restitution_bits, 0x40);
 CHECK_OFFSET(s_havok_component_contact, surface_flags, 0x44);
+CHECK_OFFSET(s_havok_component_contact, signed_rigid_body_index_a, 0x45);
 CHECK_OFFSET(s_havok_component_contact, signed_rigid_body_index_b, 0x46);
 
 /* A phantom is a volume that can exert forces on bodies inside it. Each entry counts contacts
@@ -626,7 +642,7 @@ struct s_havok_component
 			dword tracks_contacts : 1;
 			dword is_rotation_locked : 1;
 			dword ignores_gravity : 1;
-			dword flag3 : 1; // Cleared on insertion and when a body wakes
+			dword cleared_on_wake : 1; // Cleared on insertion and when a body wakes
 			dword has_swept_shapes : 1;
 			dword is_in_world : 1;
 			dword transformed : 1;
@@ -787,7 +803,6 @@ struct s_component_contact_pair;
 struct s_component_frame_owner;
 struct s_list_rigid_bodies;
 struct s_component_frame_pair;
-struct s_havok_component_contact_view;
 class c_havok_contact_manager_view;
 struct s_havok_contact_update_event;
 
@@ -901,14 +916,13 @@ void __fastcall havok_component_rigid_body_add(
 void __fastcall havok_component_keyframe_body(
 	long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
 
-/* Returns one tick's velocity change, bounded by the acceleration step. target is the current distance
-   or angle and position is the desired one. The exponent applies to the full distance or angle before
-   subtracting position. scale_by_mass divides acceleration by mass when mass exceeds 0.001.
-   force_acceleration bypasses the stopping test. Writes the magnitude of velocity / limit to ratio,
-   or zero when the magnitude of limit is at most 0.001. */
+/* Returns one tick's velocity change, bounded by the acceleration step. The exponent applies to the full
+   distance or angle before subtracting the desired value. scale_by_mass divides acceleration by mass
+   when mass exceeds 0.001. force_acceleration bypasses the stopping test. Writes the magnitude of
+   velocity / limit to ratio, or zero when the magnitude of limit is at most 0.001. */
 real __fastcall havok_phantom_compute_velocity_change(
-	bool allow_reverse, bool scale_by_mass, real mass, real target, real acceleration, real velocity,
-	real limit, real position, real exponent, bool force_acceleration, real *ratio);
+	bool allow_reverse, bool scale_by_mass, real mass, real current_distance_or_angle, real acceleration,
+	real velocity, real limit, real desired_distance_or_angle, real exponent, bool force_acceleration, real *ratio);
 
 /* Removes the overlap on the last contact for this pair of bodies and phantom material. */
 void __fastcall havok_component_remove_phantom_overlap(
@@ -975,7 +989,7 @@ void __fastcall havok_constraint_resolve_body_frames(
 /* Refreshes geometry and impulse per unit mass. The second body reverses the normal and the first
    supplies material properties. Can request a damage check and push existing contacts on moving surfaces. */
 void __fastcall havok_component_update_contact(
-	s_havok_component_contact_view *contact, c_havok_contact_manager_view *contact_manager,
+	s_havok_component_contact *contact, c_havok_contact_manager_view *contact_manager,
 	bool is_new_contact, bool is_second_body, long component_index, long rigid_body_index);
 
 /* Looks up the refreshed points by ID and updates the component's contacts for this pair of bodies. */

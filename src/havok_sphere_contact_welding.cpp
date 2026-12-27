@@ -1,14 +1,18 @@
 // @flags /O2 /GL- /GX
 // The sphere welder filters triangle contacts in a wrapped collection. It keeps face hits
 // and discards shallow edge or vertex hits already covered by a closer or equally close contact.
-// Other shapes report their contacts directly.
+// Other shapes report their contacts directly. The welder keeps a collision agent for each nearby
+// part to test it against the sphere. Parts rejected by the filter share one empty agent.
 // Start with havok_sphere_welder_update_contacts at the end. It makes three passes.
 // The first tests the sphere against nearby triangles that pass the collision filter.
 // The second visits hits in order of increasing signed separation. It drops shallow edge or vertex
 // hits covered by a closer or equally close contact. The third reports the remaining hits
 // and gives back the IDs of the others.
+// The fourth coordinate of each hit point holds the signed gap, negative for penetration.
 // The types above it are views of the bodies, shapes, agents and settings that it reads.
+#include "havok_shuffle_orders.h"
 #include "havok_triangle_contact_stack.h"
+#include "havok_weld_shape_arrays.h"
 #include "havok_shape_type_names.h"
 #include "havok_bounded_pair_agent.h"
 #include "havok_growable_array.h"
@@ -19,36 +23,49 @@
 #include "havok_sphere_triangle_creation.h"
 #include "havok_empty_agent_singleton.h"
 
+#define k_havok_sphere_weld_deep_separation -0.1f
+
 // The agent of a sphere and a collection of shapes. It keeps an agent for each part near the sphere.
 class c_havok_sphere_welder : public c_havok_bounded_pair_agent
 {
 public:
-	c_havok_sphere_welder(long value_) : c_havok_bounded_pair_agent(value_) {}
+	c_havok_sphere_welder(long contact_manager) : c_havok_bounded_pair_agent(contact_manager) {}
 
 #if GAME_BUILD
 	// These methods test the sphere against the wrapped tree, update contacts and apply filter changes.
+	// Each query views the same agent through its own interface.
 	// The agent keeps the original body order.
 	// The PC version routes queries through the virtual table, as in the original table at 0x412fb0.
 	// The base supplies cleanup and is_swapped in slots five and six after the destructor.
-	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
+	virtual void get_penetrations(void const *sphere_body, void const *wrapper_body,
+		void const *input, void *collector)
 	{
-		((c_havok_tree_penetration_query *)this)->havok_welder_agent_penetrations(a, b, input, collector);
+		((c_havok_tree_penetration_query *)this)->havok_welder_agent_penetrations(
+			sphere_body, wrapper_body, input, collector);
 	}
-	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector)
+	virtual void get_closest_points(void const *sphere_body, void const *wrapper_body,
+		void const *input, void *collector)
 	{
-		((c_havok_tree_closest_points *)this)->havok_welder_agent_closest_points(a, b, input, collector);
+		((c_havok_tree_closest_points *)this)->havok_welder_agent_closest_points(
+			sphere_body, wrapper_body, input, collector);
 	}
-	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
+	virtual void linear_cast(void const *sphere_body, void const *wrapper_body,
+		void const *input, void *collector, void *start_collector)
 	{
-		((c_havok_tree_linear_cast *)this)->havok_welder_agent_linear_cast(a, b, input, collector, start);
+		((c_havok_tree_linear_cast *)this)->havok_welder_agent_linear_cast(
+			sphere_body, wrapper_body, input, collector, start_collector);
 	}
-	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+	virtual void process_collision(void const *sphere_body, void const *wrapper_body,
+		void const *input, s_havok_collision_output *collector)
 	{
-		((c_havok_sphere_contact_welder *)this)->havok_sphere_welder_update_contacts(a, b, input, collector);
+		((c_havok_sphere_contact_welder *)this)->havok_sphere_welder_update_contacts(
+			sphere_body, wrapper_body, input, collector);
 	}
-	virtual void update_filter(s_havok_tree_body_view const *a, s_havok_tree_type_view **b, s_havok_tree_filter_context const *context)
+	virtual void update_filter(s_havok_tree_body_view const *sphere_body, s_havok_tree_type_view **wrapper_body,
+		s_havok_tree_filter_context const *context)
 	{
-		havok_welder_update_filter((s_havok_tree_type_view **)a, (s_havok_tree_body_view const *)b, context);
+		// The virtual signature has the reversed agent's types. This call has the sphere first.
+		havok_welder_update_filter((s_havok_tree_type_view **)sphere_body, (s_havok_tree_body_view const *)wrapper_body, context);
 	}
 #endif
 };
@@ -67,19 +84,19 @@ c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long body_a, long body
 class c_havok_sphere_weld_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
 	virtual long kind() const { return 0; }
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
-	virtual void slot_12() {}
+	virtual void unused_get_bounds_slot() {}
+	virtual void unused_reach_slot() {}
+	virtual void unused_cast_ray_slot() {}
+	virtual void unused_collect_ray_hits_slot() {}
+	virtual void unused_child_count_slot() {}
+	virtual void unused_first_key_slot() {}
+	virtual void unused_next_key_slot() {}
 	// Returns the shape for the given key. The collection can build a temporary shape
 	// in the supplied buffer.
 	virtual c_havok_sphere_weld_shape const *part(long key, char *buffer) const { return 0; }
@@ -130,8 +147,8 @@ struct s_havok_sphere_weld_input
 };
 
 // The agent of the sphere and one part. For a triangle the welder reads id and terms, which are those of
-// c_havok_sphere_triangle_agent. For any other part it calls process_collision. The virtual functions stand
-// in the order of c_havok_part_agent in havok_agent_queries.h.
+// c_havok_sphere_triangle_agent. Other parts use c_havok_part_agent::process_contacts.
+// The virtual functions stand in the order of c_havok_part_agent in havok_agent_queries.h.
 class c_havok_triangle_part_agent
 {
 public:
@@ -207,8 +224,8 @@ __forceinline float havok_sphere_welder_plane_distance(s_havok_triangle_contact_
 {
 	__m128 const product = _mm_mul_ps(_mm_sub_ps(other->point.value, closer->point.value), closer->normal.value);
 	float along;
-	_mm_store_ss(&along, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&along, _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_y), product)));
 	return along;
 }
 
@@ -217,7 +234,7 @@ __forceinline float havok_sphere_welder_plane_distance(s_havok_triangle_contact_
 // beyond the plane tolerance to count as distinct.
 __forceinline bool havok_weld_contact_is_distinct(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
 {
-	if (other->point.value.m128_f32[3] < -0.1f)
+	if (other->point.value.m128_f32[3] < k_havok_sphere_weld_deep_separation)
 	{
 		return true;
 	}
@@ -247,31 +264,34 @@ static __forceinline s_havok_transform_child_factory havok_sphere_welder_get_fac
 void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 	void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *collector)
 {
-	s_havok_sphere_weld_body const *a = (s_havok_sphere_weld_body const *)sphere_body;
-	s_havok_sphere_weld_body const *b = (s_havok_sphere_weld_body const *)wrapper_body;
+	// The query and overlap code use different views of the same bodies and agent.
+	s_havok_sphere_weld_body const *sphere = (s_havok_sphere_weld_body const *)sphere_body;
+	s_havok_sphere_weld_body const *wrapper = (s_havok_sphere_weld_body const *)wrapper_body;
 	s_havok_sphere_weld_input const *input = (s_havok_sphere_weld_input const *)collision_input;
 	c_havok_sphere_weld_agents *agents = (c_havok_sphere_weld_agents *)this;
-	s_havok_sphere_weld_body container_side(b, b->placement, b->shape);
-	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, &container_side, input, havok_create_pair_agent);
+	s_havok_sphere_weld_body container_side(wrapper, wrapper->placement, wrapper->shape);
+	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(sphere, &container_side, input, havok_create_pair_agent);
 	s_havok_triangle_contact_stack contacts(agents->count());
-	__declspec(align(16)) char buffer[0x100];
+	__declspec(align(16)) char buffer[k_havok_part_buffer_size];
 	c_havok_sphere_weld_shape const *container = container_side.shape;
 	s_havok_sphere_weld_body part;
-	part.parent = b;
-	part.placement = b->placement;
+	part.parent = wrapper;
+	part.placement = wrapper->placement;
 
 	// Each nearby triangle that passes the filter gets an entry in contacts, even on a miss.
 	for (long i = 0; i < agents->count(); i++)
 	{
 		s_havok_part_agent_entry const *entry = &agents->entries[i];
+		// A comparison with the shared empty agent skips filtered parts.
 		if ((s_havok_empty_agent_storage *)entry->agent == havok_get_empty_pair_agent())
 		{
 			continue;
 		}
 		c_havok_sphere_weld_shape const *shape = container->child->part(entry->key, buffer);
 		part.set_shape(shape, entry->key);
-		c_havok_sphere_weld_shape const *a_shape = a->shape;
-		if (havok_sphere_welder_get_factory(input->dispatcher, a_shape->kind(), shape->kind())
+		c_havok_sphere_weld_shape const *sphere_shape = sphere->shape;
+		// The registered factory identifies agents with a triangle contact ID and cached projection terms.
+		if (havok_sphere_welder_get_factory(input->dispatcher, sphere_shape->kind(), shape->kind())
 			== (s_havok_transform_child_factory)havok_sphere_triangle_agent_create)
 		{
 			if (contacts.size == (long)(contacts.capacity_and_flags & k_havok_array_capacity_mask))
@@ -287,13 +307,14 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			// A miss leaves the distance at its maximum, so it sorts after all hits.
 			contacts.data[index].point.value.m128_f32[3] = k_real_max;
 			s_havok_triangle_contact_candidate *contact = &contacts.data[index];
+			// The candidate starts with the point and normal written by the triangle test.
 			contact->contact_kind = havok_sphere_triangle_get_contact(
-				(s_havok_sphere_triangle_test_body const *)a, (s_havok_sphere_triangle_test_body const *)&part,
+				(s_havok_sphere_triangle_test_body const *)sphere, (s_havok_sphere_triangle_test_body const *)&part,
 				(s_havok_contact_query_input const *)input, agent->terms, (s_havok_sphere_triangle_test_contact *)contact);
 		}
 		else
 		{
-			((c_havok_triangle_part_agent *)entry->agent)->process_collision(a, &part, input, collector);
+			entry->agent->process_contacts(sphere, &part, input, collector);
 		}
 	}
 
@@ -334,19 +355,20 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 	{
 		if (contacts.data[k].contact_kind)
 		{
+			// The growable array view reserves one output point with room for its ID.
 			s_havok_sphere_weld_hit *hit = &((s_havok_sphere_weld_hits *)collector->points)->next_slot();
 			s_havok_triangle_contact_candidate const *kept = &contacts.data[k];
 			hit->point = kept->point;
 			hit->normal = kept->normal;
 			if (contacts.data[k].agent->id == k_havok_contact_id_none)
 			{
-				part.parent = b;
-				part.placement = b->placement;
+				part.parent = wrapper;
+				part.placement = wrapper->placement;
 				// The part is fetched again because later queries may have reused its buffer.
 				c_havok_sphere_weld_shape const *shape = container->child->part(contacts.data[k].key, buffer);
 				s_havok_triangle_contact_candidate *added = &contacts.data[k];
 				part.set_shape(shape, added->key);
-				added->agent->id = agents->manager->add(a, &part, input, hit);
+				added->agent->id = agents->manager->add(sphere, &part, input, hit);
 			}
 			unsigned short const id = contacts.data[k].agent->id;
 			if (id != k_havok_contact_id_none)

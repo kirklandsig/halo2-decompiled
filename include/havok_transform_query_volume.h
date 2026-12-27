@@ -47,7 +47,7 @@ public:
 
 	char placed_shape[0xc0 - 0x54]; // The kind, bounds and transform of c_havok_placed_query_shape.
 	havok_volume_words bodies; // Each word holds a body pointer. Queries visit the last entry first.
-	char unknowncc[0xd0 - 0xcc];
+	char alignment_padding[0xd0 - 0xcc];
 };
 #undef c_contact_query_transform_volume_words_view
 

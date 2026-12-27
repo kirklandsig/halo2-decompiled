@@ -125,7 +125,7 @@ struct s_player_input_state
 CHECK_OFFSET(s_player_input_state, weapons, offsetof(s_simulation_control_packet, weapons));
 CHECK_OFFSET(s_player_input_state, zoom_level, offsetof(s_simulation_control_packet, zoom_level));
 
-// Checks the player's facing angles, movement, buttons, weapon choices and zoom level.
+// Tells whether state is nonnull and has valid facing angles, movement, buttons, weapon choices and zoom level.
 // Both hands may be empty, but they cannot select the same weapon slot.
 // The highest valid zoom level cannot be read by simulation_read_player_control.
 // @retail 0xab510

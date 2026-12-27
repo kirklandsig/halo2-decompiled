@@ -49,11 +49,11 @@ bool __fastcall structure_get_lightmap_triangle(
    triangle_address. Returns false if there is none. The line runs from point by the displacement direction
    and passes through ignore_object_index. Requires the same lightmap and scenery policy as
    lightmap_triangle_from_collision. With include_objects true it can hit any object with lightmap models,
-   otherwise only scenery and machines besides the level. The incoming value of excluded is ignored.
+   otherwise only scenery and machines besides the level. The incoming value of excluded_scenery_scratch is ignored.
    A two-sided hit without a match allows two more tries, each starting 2% of the displacement
    farther along. probe gets the last start even on failure. */
 bool __fastcall lightmap_trace_triangle(
 	bool include_objects, point3f const *point, vector3f const *direction, long ignore_object_index,
-	bool excluded, void *triangle_address, point3f *probe);
+	bool excluded_scenery_scratch, void *triangle_address, point3f *probe);
 
 #endif

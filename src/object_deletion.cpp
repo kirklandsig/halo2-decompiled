@@ -20,6 +20,7 @@
 #include "simulation_objects.h"
 #include "object_value_fades.h"
 
+// Clears the placement identity but leaves the object type intact.
 static inline void object_identifier_clear(s_placement_identifier *identifier)
 {
 	identifier->source = NONE;
@@ -33,7 +34,8 @@ static inline void object_identifier_clear(s_placement_identifier *identifier)
 // @retail 0xb8540
 void __stdcall object_request_deletion(long object_index)
 {
-	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+	s_object_header_datum *header =
+		(s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 	s_object_common_datum *object = header->object;
 
 	if (!object_or_parent_hidden(object_index) && object_root_is_in_clusters(object_index))
@@ -43,6 +45,7 @@ void __stdcall object_request_deletion(long object_index)
 	if ((1 << header->type) & k_object_scenery_flag)
 		scenery_unregister(object_index);
 	object_release_scenario_name(object_index);
+	// The original passes the address of the unique ID. The origin, type and source follow it.
 	object_identifier_clear((s_placement_identifier *)&object->identifier);
 	if (object->map_item_index != NONE)
 		game_engine_release_map_item(object_index, object->map_item_index);

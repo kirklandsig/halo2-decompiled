@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /Gr
 /* The results of a multiplayer game: starting them, keeping them up to date and closing them, and the
    updates in which the host sends the changes to the other machines. Start at game_results_start, at the end.
-   The game loop calls game_results_update each running tick. game_results_build_update compares snapshots. */
+   The game loop calls game_results_update each running tick. game_results_build_update compares snapshots.
+   The event recorder also uses player_get_body_position here to locate players for kills and objective events. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -36,7 +37,6 @@
 
 enum
 {
-	_result_games_played = 0,
 	k_first_damage_range = k_results_statistic_count,
 	k_first_pair_range = k_first_damage_range + k_results_category_statistics,
 	k_first_medal_range = k_first_pair_range + k_results_pair_statistics,
@@ -48,7 +48,6 @@ enum
 	k_result_machine_address_bits = sizeof(s_machine_address) * k_stream_bits_per_byte,
 	k_no_result_machine = 0xff,
 	k_no_result_standing = 0xff,
-	k_maximum_result_score = 0x7fff,
 	k_pair_copy_passes = 2,
 
 	// Each team spans three rows in the short array used to store its level.
@@ -711,6 +710,7 @@ void __stdcall game_results_build_update(
 	}
 }
 
+// Copies only the counters marked as changed, leaving the other totals intact.
 static inline void game_results_counters_apply_changes(
 	s_game_results_counter *counters, long count, s_game_results_counter const *update)
 {
@@ -984,7 +984,9 @@ CHECK_LAYOUT(offsetof(s_game_results_player, configuration.hopper_skill_level) =
 CHECK_LAYOUT(offsetof(s_game_results_player, configuration.rating_points) ==
 	offsetof(s_game_results_player, configuration) + offsetof(s_player_settings_block, rating_points));
 
-// Read g_game_results.players[index] with the team and rating fields of s_game_results_player.
+// g_game_results.players[index] begins at the active flag, four bytes into the entry.
+// The four bytes after the entry hold the standing, a spare byte and the score.
+// s_game_results_player names the team and rating fields.
 // This lookup must start at the whole results object even when the console names the player records separately.
 #define RESULT_PLAYER_AT(index) \
 	((s_game_results_player *)((s_game_results_player_view *)((byte *)g_game_results.player_records.entries + \
@@ -1154,7 +1156,7 @@ void game_results_update(void)
 						}
 					}
 				}
-				g_game_results.counters.groups[index][_result_games_played].value = 1;
+				g_game_results.counters.groups[index][k_games_played_stat].value = 1;
 			}
 		}
 
@@ -1381,6 +1383,7 @@ static inline s_player_datum *record_player_try_get(long index)
 	return result;
 }
 
+// Compares the player keys so the same player can be recognized in a different roster slot.
 static inline bool record_identifier_equal(void const *first, void const *second)
 {
 	return memcmp(first, second, sizeof(t_player_key)) == 0;
@@ -1616,8 +1619,8 @@ void game_results_start(void)
 	{
 		s_current_game const *options = g_current_game;
 
-		g_game_results.round_id_low = options->id_a;
-		g_game_results.round_id_high = options->id_b;
+		g_game_results.round_id_low = options->game_id_low;
+		g_game_results.round_id_high = options->game_id_high;
 
 		// The hopper supplies the matchmaking restrictions and localized names.
 		g_game_results.hopper_index = options->hopper_index;
@@ -1639,8 +1642,8 @@ void game_results_start(void)
 		}
 
 		// The original stores both halves again after the hopper calls.
-		g_game_results.round_id_low = options->id_a;
-		g_game_results.round_id_high = options->id_b;
+		g_game_results.round_id_low = options->game_id_low;
+		g_game_results.round_id_high = options->game_id_high;
 
 		// Keep the original rules, map and starting roster.
 		memcpy(g_game_results.options, options->variant_header, sizeof(g_game_results.options));

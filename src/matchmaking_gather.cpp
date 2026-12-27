@@ -61,7 +61,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			long hosting_ms = network_session_time_since(state->hosting_start_time);
 			c_session_client *client = owner->client;
 			bool start_over = false;
-			bool ready = false;
+			bool ready_to_start = false;
 			bool can_keep_gathering = false;
 			s_session_property_value property;
 			s_matchmaking_ratings ratings;
@@ -115,14 +115,14 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 				/* Start by checking the roster. Later checks can still rule out a start.
 				   The whole party must be in the match. The roster summary can list players who have yet
 				   to join, so the host checks both the player count and the identity of every listed player. */
-				ready = true;
+				ready_to_start = true;
 				if (!network_session_players_match(party, match))
-					ready = false;
+					ready_to_start = false;
 				// A nonzero mask lists the party sizes that can fill a missing team.
 				else if (ratings.group_mask)
-					ready = false;
+					ready_to_start = false;
 				else if (match->player_count != summary->player_count)
-					ready = false;
+					ready_to_start = false;
 				else
 				{
 					long joined = 0;
@@ -133,7 +133,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 							joined++;
 					}
 					if (joined != summary->player_count)
-						ready = false;
+						ready_to_start = false;
 					else
 					{
 						long start_delay_ms = matchmaking_hopper_get_start_delay(hopper, match->player_count);
@@ -142,19 +142,19 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 						// session_property_value_set_waiting_to_start clamps the remaining time to 0 through 1023 seconds.
 						if (start_delay_ms == k_matchmaking_hopper_no_start || start_delay_ms > since_peak_ms)
 						{
-							ready = false;
+							ready_to_start = false;
 							session_property_value_set_waiting_to_start(&property, (start_delay_ms - since_peak_ms) / k_milliseconds_per_second);
 						}
-						if (ready && matchmaking_hopper_has_teams(hopper) &&
+						if (ready_to_start && matchmaking_hopper_has_teams(hopper) &&
 							ratings.imbalance > matchmaking_hopper_get_maximum_imbalance(hopper))
-							ready = false;
-						if (ready)
+							ready_to_start = false;
+						if (ready_to_start)
 						{
 							dword unready;
 
 							if (!network_session_members_ready(match, &unready))
 							{
-								ready = false;
+								ready_to_start = false;
 								property.search_step = 0;
 								property.maximum_search_step = 0;
 								property.valid_result_count = 0;
@@ -170,7 +170,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 				/* Once the roster, the start delay and the maps are ready, the host issues a round ID, stops admitting
 				   players and waits for every machine to register for the online round. If the match loses readiness
 				   after receiving the ID, the host starts over. */
-				if (!ready)
+				if (!ready_to_start)
 				{
 					if (session_state_is_live(match) && match->has_round_id)
 						start_over = true;
@@ -186,8 +186,8 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 					}
 					if (client->mode != _session_client_mode_refuse)
 						client->mode = _session_client_mode_refuse;
-					ready = matchmaking_is_round_registered(state);
-					if (ready)
+					ready_to_start = matchmaking_is_round_registered(state);
+					if (ready_to_start)
 					{
 						long team_indices[MAXIMUM_PLAYERS_PER_SESSION];
 						bool balanced = false;
@@ -232,14 +232,14 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 							matchmaking_assign_teams(state, hopper_index, &ratings, team_indices);
 						else
 						{
-							ready = false;
+							ready_to_start = false;
 							start_over = true;
 						}
 					}
 				}
 			}
 
-			if (!ready)
+			if (!ready_to_start)
 			{
 				/* The timeout still reads the hopper if the lookup returned NULL. */
 				if (hopper->gather_time_limit_milliseconds + state->extra_gather_time <= since_peak_ms)
@@ -253,7 +253,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 					network_session_host_set_matchmaking_progress(match, (dword const *)&property);
 				}
 			}
-			if (ready)
+			if (ready_to_start)
 			{
 				network_session_set_mode(party, _network_session_mode_matchmaking_match_start);
 				update_again = true;

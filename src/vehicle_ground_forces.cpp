@@ -89,12 +89,14 @@ static inline real contact_dot_ikj(vector3f const *first, vector3f const *second
 
 static inline real contact_dot_split(vector3f const *first, vector3f const *second)
 {
+	// The two adjacent components j and k form the pair for the planar dot product.
 	real result = dot_product2d((vector2f const *)&second->j, (vector2f const *)&first->j);
 	result += first->i * second->i;
 	return result;
 }
 
-// Scales a vector into result, which may be the vector itself. Each component is read before it is written.
+// Scales a vector into result and returns that pointer. Each component is read before it is written,
+// so result can be the input.
 static __inline vector3f *contact_scale(vector3f const *vector, real scale, vector3f *result)
 {
 	real source_i = vector->i;
@@ -109,7 +111,8 @@ static __inline vector3f *contact_scale(vector3f const *vector, real scale, vect
 	return result;
 }
 
-/* Writes the vector from start to end to out. */
+/* Writes the vector from start to end to out. The callers cast whole vectors instead of naming their xyz
+   to match the original's code. */
 static inline void contact_offset(point3f const *start, point3f const *end, vector3f *out)
 {
 	real i = end->x - start->x;
@@ -199,10 +202,10 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 
 	// Add the velocity due to rotation at each marker. Damping uses the component
 	// along the surface normal, which can differ from vertical speed.
-	for (long i = 0; i < definition->point_count; i++)
+	for (long i = 0; i < definition->hover_point_count; i++)
 	{
 		s_hover_point *point = &state->points[i];
-		s_hover_point_definition *point_definition = &definition->points[i];
+		s_hover_point_definition *point_definition = &definition->hover_points[i];
 
 		contact_offset(&state->mass_center, &point->base.position, &point->base.offset);
 		contact_cross(&angular_velocity, &point->base.offset, &point->base.velocity);
@@ -233,6 +236,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			{
 				if (object->havok_component_index != NONE)
 				{
+					// The component stores the address of its ray query volume as a long.
 					s_havok_component *world_component = havok_component_get(object->havok_component_index);
 
 					if (TEST_FIELD_BIT(world_component->is_in_world) && world_component->query_bounds_volume &&
@@ -284,7 +288,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						// Integer division gives only the last point the higher noise rate.
 						if (point->wobble > 0.0f)
 						{
-							real phase = (((i + 1) / definition->point_count) * k_last_point_rate_bonus +
+							real phase = (((i + 1) / definition->hover_point_count) * k_last_point_rate_bonus +
 								k_hover_noise_base_rate) * game_time_clock_tick_count() * component_time_step() *
 								k_hover_noise_rate + i * k_hover_noise_phase_step;
 							force *= 1.0f - point->wobble * (curve_evaluate_periodic(_periodic_curve_noise_rough, phase) *
@@ -381,14 +385,14 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				if (contact_normalize(&forward) != g_math_real_zero)
 				{
 					vector3f slide;
-					vector3f along;
+					vector3f normal_velocity;
 					vector3f slip;
 
 					slide = contact->base.velocity;
-					along = contact->normal;
+					normal_velocity = contact->normal;
 					real into = contact_dot_split(&contact->normal, &contact->base.velocity);
-					contact_scale(&along, into, &along);
-					contact_offset((point3f const *)&along, (point3f const *)&contact->base.velocity, &slide);
+					contact_scale(&normal_velocity, into, &normal_velocity);
+					contact_offset((point3f const *)&normal_velocity, (point3f const *)&contact->base.velocity, &slide);
 
 					// Powered wheels supply their rolling speed. Free wheels follow the ground.
 					vector3f rolling;
@@ -416,7 +420,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						contact_definition->brake_sliding_friction : definition->ground_sliding_friction;
 					real sliding_speed = contact->braking ?
 						contact_definition->brake_sliding_speed : contact_definition->sliding_speed;
-					real still_friction = contact->braking ? contact_definition->brake_friction : definition->ground_friction;
+					real nonsliding_friction = contact->braking ?
+						contact_definition->brake_friction : definition->ground_friction;
 					real motion_speed = stopping ? magnitude3d(&slide) : speed;
 					vector3f const *motion = stopping ? &slide : &slip;
 					real grip = 1.0f - PIN((definition->slope_full - contact->normal.k) /
@@ -432,7 +437,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					}
 					else
 					{
-						contact_scale(motion, -(((real)sqrt(still_friction * k_ground_friction_scale) *
+						contact_scale(motion, -(((real)sqrt(nonsliding_friction * k_ground_friction_scale) *
 							contact_definition->mass_fraction * component_time_step() * grip) * contact->load), &friction);
 					}
 					if (sliding)
@@ -502,8 +507,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 
 				contact_split(&friction, &contact->base.matrix.forward, &side, &drive);
 				real drive_force = magnitude3d(&drive);
-				bool driving = contact_dot(&contact->base.matrix.forward, &friction) > g_math_real_zero;
-				if (driving)
+				bool friction_points_forward = contact_dot(&contact->base.matrix.forward, &friction) > g_math_real_zero;
+				if (friction_points_forward)
 					state->engine_load_torque -= drive_force;
 				else
 					state->engine_load_torque += drive_force;

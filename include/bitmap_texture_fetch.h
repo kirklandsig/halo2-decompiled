@@ -1,4 +1,5 @@
-/* Requests textures before drawing. bitmap_predict_inline uses the caller's flags and ignores the result.
+/* Defines bitmap fetch flags, looks up cached textures (texture_cache_bitmap_get_texture) and requests
+   textures before drawing. bitmap_predict_inline uses the caller's flags and ignores the result.
    bitmap_predict_texture (render_queue.h) requests full size at raised priority without waiting and can
    return null. */
 
@@ -40,9 +41,11 @@ struct s_bitmap_predict_view
 
 extern long g_texture_cache_frame_index;
 
-/* Returns a resident or shared texture, or null, without starting a read. After bias adjustments,
-   scales of 1 and 2 select half and quarter size. k_bitmap_fetch_full_size_flag forces scale zero.
-   A full-size texture still valid this frame takes precedence at any scale. */
+/* Returns a loaded texture or a shared texture (permanently loaded map pixels that stand in for unloaded
+   levels), or null, without starting a read. bias is the number of times to halve each dimension. With
+   dynamic scaling, the bitmap and cache biases are added to it, and scales of 1 and 2 select half and
+   quarter size. k_bitmap_fetch_full_size_flag forces scale zero. A full-size texture still valid this
+   frame takes precedence at any scale. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 /* Asks the texture cache to fetch a bitmap that will be drawn soon, if its texture is not in the cache yet.

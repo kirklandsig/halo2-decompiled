@@ -1,6 +1,7 @@
 /* The main loop collects requests to change the running game here and handles them
-   before the next frame's game ticks. A core load also carries a file name, and a
-   structure change carries the index of the requested BSP. */
+   before the next frame's game ticks. A core load restores the game's memory from a file
+   and carries that file name. A structure change carries the index of the requested BSP
+   (section of the map). */
 
 #ifndef MAIN_GLOBALS_H
 #define MAIN_GLOBALS_H

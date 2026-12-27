@@ -14,7 +14,8 @@ struct s_havok_multisphere_description
 	s_havok_sphere_vector_array vectors;
 };
 
-// The user value replaces the old one, but the sphere vectors follow any already in the array.
+// Copies the shape's user value and sphere vectors into out.
+// The user value replaces the old one, and the sphere vectors follow any already in the array.
 // @retail 0x2fc820
 void c_havok_multisphere_source::havok_multisphere_export_description(s_havok_multisphere_description *out) const
 {

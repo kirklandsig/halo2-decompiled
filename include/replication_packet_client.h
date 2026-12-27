@@ -6,8 +6,9 @@
 struct s_replication_entity_table;
 class c_replication_entity_channel;
 
-/* Starts with no known entities or packets and sending disabled. The view index (0 to 14)
-   selects the channel's bit in each deletion mask. The view attaches the sender separately. */
+/* Prepares self as an entity channel on table, with no known entities or packets and sending disabled.
+   The view index (0 to 14) selects the channel's bit in each deletion mask. The view attaches the sender
+   separately. */
 void __fastcall replication_entity_channel_initialize(
 	s_replication_entity_table *table, long view_index, c_replication_entity_channel *self);
 

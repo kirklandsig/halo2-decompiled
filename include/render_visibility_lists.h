@@ -1,5 +1,7 @@
-/* Builds geometry lists for the current view, lights and shadows. Also requests cluster resources,
-   prepares object models for drawing and draws decals. */
+/* Builds geometry lists for the current view, lights and shadows. Also finds the camera's cluster (a region of the
+   level), requests the resources of clusters, decides which lights to draw, prepares object models and draws decals.
+   Start with render_view_build_visibility for what the camera sees, visible_geometry_collect for the lists and
+   object_render_batch_prepare for the models. */
 
 #ifndef RENDER_VISIBILITY_LISTS_H
 #define RENDER_VISIBILITY_LISTS_H
@@ -16,13 +18,17 @@ enum e_lightmap_kind
 };
 
 struct s_visible_geometry_entry;
+
+/* Walks through the set bits of an array of words. To begin, count is the number of words, index is zero and
+   remaining is a copy of the first word. */
 struct s_word_bit_iterator
 {
 	short count;
-	short index;
-	dword remaining;
+	short index;  /* the word that remaining comes from */
+	dword remaining;  /* bits of that word still to come */
 	dword const *words;
 };
+
 struct s_visibility_query;
 union point3f;
 struct s_geometry_visibility_list;
@@ -39,11 +45,11 @@ extern long g_render_layer_identifier;
    states. */
 void render_globals_setup(void);
 
-/* Returns true if it writes the next set bit's zero-based index and removes that bit from the iterator.
+/* Writes the next set bit's zero-based index, removes that bit from the iterator and returns true.
    At the end it returns false without changing bit_index. */
 bool __fastcall word_bit_iterator_next(s_word_bit_iterator *iterator, long *bit_index);
 
-/* Returns true if it finds the leaf containing the point and writes its leaf and cluster indices.
+/* Finds the leaf of the level's tree that contains the point, writes its leaf and cluster indices and returns true.
    A miss returns false and keeps the previous pair if both indices are valid. Otherwise it sets both to NONE. */
 bool __fastcall camera_find_cluster(point3f *point, long *cluster, long *leaf);
 
@@ -75,8 +81,9 @@ void __stdcall visible_geometry_collect(bool includes_children);
    For level geometry, instance selects an instance's definition instead of a cluster. */
 void *__fastcall visible_geometry_get_section_info(short index, bool instance);
 
-/* Marks individual leaf indices and the enclosed subparts. With ranges set, each pair in enclosed gives the
-   inclusive limits of a run in the visibility tree. Otherwise both lists hold individual indices. */
+/* Marks the subparts of visible geometry entry index that either list names. leaf_indices always holds single
+   subparts. With ranges set, each pair in enclosed gives the inclusive limits of a run in the visibility tree.
+   Otherwise enclosed holds single subparts as well. */
 void __fastcall visible_geometry_mark_subparts(
 	short index, bool ranges, s_geometry_visibility_list const *enclosed,
 	s_geometry_visibility_list const *leaf_indices);
@@ -110,8 +117,9 @@ bool __fastcall object_is_in_first_person_view(long object_index);
 /* Returns the cached first-person model count, or checks for a render model on the object. */
 short __fastcall object_get_render_model_count(long object_index, bool uses_first_person_models);
 
-/* Requests the selected model sections, waits for them and returns true if all requests succeed.
-   section_indices holds one section index per region of the render model tag.
+/* Requests the selected model sections and returns true if all of them are loaded. The geometry cache is asked to
+   wait for missing ones but skips such waits (g_geometry_cache_wait_disabled). section_indices holds one section
+   index per region of the render model tag.
    The function skips k_no_render_model_section. */
 bool __fastcall render_model_sections_are_loaded(long tag, byte const *section_indices);
 

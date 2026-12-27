@@ -322,10 +322,10 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 
 	// The saved name has less room than the translation buffer.
 	name[0] = 0;
-	if (g_globals_tag && g_globals_tag->index != NONE)
+	if (g_globals_tag && g_globals_tag->multiplayer_globals_tag_index != NONE)
 	{
 		s_multiplayer_globals_element *elements =
-			((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes)->universal;
+			((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->universal;
 
 		if (elements->string_list_tag_index != NONE)
 		{

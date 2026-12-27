@@ -1,7 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): adding a contact point to a contact constraint, with its properties,
-// its id and the solver space it needs.
+// its id and the solver space it needs. A solver row handles one direction of force or torque.
+// The island, a group of bodies solved together, reserves that space for all its contacts.
 #include "havok_constraint_manager.h"
+
+CHECK_LAYOUT(offsetof(s_havok_contact_constraint_prefix, properties) == offsetof(c_havok_contact_constraint, properties));
 
 #define k_added_contact_base_maximum_term_bytes 0xb0
 #define k_solver_flags_point_added 6
@@ -43,7 +46,7 @@ static __forceinline void havok_contact_properties_copy_backward(s_havok_contact
 	}
 }
 
-// The property `offset` bytes into the storage. Written this way to match the original's code.
+// Returns the property at the given byte offset. Written this way to match the original's code.
 static __forceinline s_havok_contact_property *havok_contact_property_at_offset(contact_property_array *elements, long offset)
 {
 	return (s_havok_contact_property *)((char *)elements->data + offset);
@@ -97,15 +100,15 @@ long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point
 	solver_data.flags |= k_solver_flags_point_added;
 	long index = points.size;
 	s_havok_solver_contact_point *added_point = havok_constraint_append_contact_point(points);
-	// The pointer, count and capacity at properties form the array used by the constraint.
+	// The update view splits the array into three fields. The owning constraint names the whole array.
 	s_havok_contact_property *added_property = havok_contact_properties_insert_space(
-		(contact_property_array *)&properties, index, 1);
+		&((c_havok_contact_constraint *)this)->properties, index, 1);
 	added_property->impulse = 0;
 	added_property->bias = 0;
-	added_property->flags = 0;
-	if (index > 0 && added_property[-1].flags == 0)
+	added_property->flags = k_havok_contact_row_starts_operation;
+	if (index > 0 && added_property[-1].flags == k_havok_contact_row_starts_operation)
 	{
-		added_property->flags = 1;
+		added_property->flags = k_havok_contact_row_pairs_with_previous;
 	}
 	*point = added_point;
 	*property = added_property;

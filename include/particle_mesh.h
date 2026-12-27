@@ -21,10 +21,10 @@ struct s_draw_mesh_context
 
 /* Draws one particle as a mesh at a position in the world. The scale multiplies the tag's scale of each axis.
    A model holds several meshes, each a span of its triangle indices. The particle's mesh seed selects one by
-   remainder, so the model needs at least one span. Models that follow motion take the particle's velocity in the world
-   (direction) as their up axis before the tag's turn. */
+   remainder, so the model needs at least one span. Models that follow motion normalize the particle's world
+   velocity to get their up axis before the tag's turn. */
 void __stdcall particle_on_model_draw(
 	s_particle_datum const *particle, s_particle_input_cache *inputs, point3f const *position,
-	vector3f const *direction, real scale, color4f const *color, s_draw_mesh_context const *context);
+	vector3f const *velocity, real scale, color4f const *color, s_draw_mesh_context const *context);
 
 #endif

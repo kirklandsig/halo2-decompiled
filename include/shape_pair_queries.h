@@ -34,7 +34,7 @@ public:
 
 	/* Update the pair's contact IDs and append accepted contacts to the shared output. */
 	virtual void process_contacts(void const *first_body, void const *second_body, void const *input,
-		s_havok_collision_output *collector) = 0;
+		s_havok_collision_output *output) = 0;
 
 	/* Release the contacts and destroy the agent. The shared empty agent ignores this call. */
 	virtual void cleanup() = 0;
@@ -42,7 +42,7 @@ public:
 	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_body, void const *second_body, void const *input)
 	{
-		callback_ignore_three_arguments(first_body, second_body, input);
+		ignore_filter_change(first_body, second_body, input);
 	}
 };
 

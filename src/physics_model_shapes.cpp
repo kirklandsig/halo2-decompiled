@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 // Constructs the collision shapes that lie inside a physics model's tag data and connects them to each other,
 // finds the material of a rigid body, and reports what enters and leaves the model's phantom shapes. A phantom is a
-// volume that tracks what overlaps it.
+// volume that tracks what overlaps it. A shape key selects a block of one kind of shape and an entry in it.
+// Tree queries here pass through to the physics library.
 // Start at physics_model_construct_shapes, at the end.
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
@@ -26,7 +27,7 @@
 
 enum
 {
-	k_tag_shape_reference_count = 0x80,
+	k_restored_box_reference_count = 1,
 	k_shape_collection_child_buffer_vectors = 16,
 	_contact_body_rigid_body = 1
 };
@@ -42,7 +43,7 @@ CHECK_SIZE(s_physics_capsule_element, k_capsule_element_size);
 CHECK_SIZE(c_physics_model_shape_list, k_shape_list_element_size);
 CHECK_SIZE(c_physics_model_shape_tree, k_shape_tree_element_size);
 
-// The six shapes stored in tag data below must never be destroyed individually.
+// Stops if a sphere set is destroyed on its own. All six shapes below belong to the tag.
 
 // @retail 0x1ea960 deleting
 c_physics_model_sphere_set::~c_physics_model_sphere_set()
@@ -54,11 +55,12 @@ c_physics_model_sphere_set::~c_physics_model_sphere_set()
 // a box given by its half extents, centered on its own origin
 struct c_physics_model_box : c_box_shape
 {
-	c_physics_model_box() : c_box_shape(1) {}
-	c_physics_model_box(void *owner) : c_box_shape(owner) { reference_count = k_tag_shape_reference_count; }
+	c_physics_model_box() : c_box_shape(k_restored_box_reference_count) {}
+	c_physics_model_box(void *owner) : c_box_shape(owner) { reference_count = c_part::k_tag_shape_reference_count; }
 	virtual ~c_physics_model_box();
 };
 
+// Stops if a box is destroyed separately from its tag.
 // @retail 0x1ea970 deleting
 c_physics_model_box::~c_physics_model_box()
 {
@@ -69,11 +71,12 @@ c_physics_model_box::~c_physics_model_box()
 // a triangle given by its three corners
 struct c_physics_model_triangle : c_triangle_shape
 {
-	c_physics_model_triangle() { reference_count = k_tag_shape_reference_count; }
-	c_physics_model_triangle(void *owner) : c_triangle_shape(owner) { reference_count = k_tag_shape_reference_count; }
+	c_physics_model_triangle() { reference_count = c_part::k_tag_shape_reference_count; }
+	c_physics_model_triangle(void *owner) : c_triangle_shape(owner) { reference_count = c_part::k_tag_shape_reference_count; }
 	virtual ~c_physics_model_triangle();
 };
 
+// Stops if a triangle is destroyed separately from its tag.
 // @retail 0x1ea980 deleting
 c_physics_model_triangle::~c_physics_model_triangle()
 {
@@ -84,15 +87,16 @@ c_physics_model_triangle::~c_physics_model_triangle()
 // a convex hull: its vertices in blocks of four and its planes
 struct c_physics_model_convex_hull : c_shape_array_members
 {
-	c_physics_model_convex_hull() { reference_count = k_tag_shape_reference_count; }
+	c_physics_model_convex_hull() { reference_count = c_part::k_tag_shape_reference_count; }
 	c_physics_model_convex_hull(void *owner, void *vertices, void *planes)
 		: c_shape_array_members(owner, vertices, planes)
 	{
-		reference_count = k_tag_shape_reference_count;
+		reference_count = c_part::k_tag_shape_reference_count;
 	}
 	virtual ~c_physics_model_convex_hull();
 };
 
+// Stops if a convex hull is destroyed separately from its tag.
 // @retail 0x1ea990 deleting
 c_physics_model_convex_hull::~c_physics_model_convex_hull()
 {
@@ -100,6 +104,7 @@ c_physics_model_convex_hull::~c_physics_model_convex_hull()
 	__assume(0);
 }
 
+// Stops if a shape list is destroyed separately from its tag.
 // @retail 0x1ea9a0 deleting
 c_physics_model_shape_list::~c_physics_model_shape_list()
 {
@@ -107,6 +112,7 @@ c_physics_model_shape_list::~c_physics_model_shape_list()
 	__assume(0);
 }
 
+// Stops if a shape tree is destroyed separately from its tag.
 // @retail 0x1ea9b0 deleting
 c_physics_model_shape_tree::~c_physics_model_shape_tree()
 {
@@ -161,13 +167,30 @@ void c_havok_tree_shape::query_bounds(const s_query_bounds *bounds, s_surface_ke
 // a phantom: the shape that gives its bounds and the listener that is told of what touches it
 struct c_shape_pair : c_pair_shape
 {
-	c_shape_pair() { reference_count = k_tag_shape_reference_count; }
+	c_shape_pair() { reference_count = c_part::k_tag_shape_reference_count; }
 	c_shape_pair(c_havok_reference_counted *bounds_shape, c_havok_reference_counted *listener)
 		: c_pair_shape(bounds_shape, listener)
 	{
-		reference_count = k_tag_shape_reference_count;
+		reference_count = c_part::k_tag_shape_reference_count;
 	}
 };
+
+// A phantom's tag stores the key where construction puts the resolved bounds shape.
+struct s_phantom_shape_element
+{
+	byte header[offsetof(c_pair_shape, bounding_volume)];
+	union
+	{
+		s_physics_model_shape_key bounding_volume_key;
+		c_havok_reference_counted *bounding_volume;
+	};
+	c_havok_reference_counted *child;
+	c_shape_contact_listener listener;
+};
+CHECK_OFFSET(s_phantom_shape_element, bounding_volume_key, offsetof(c_pair_shape, bounding_volume));
+CHECK_OFFSET(s_phantom_shape_element, child, offsetof(c_pair_shape, child));
+CHECK_OFFSET(s_phantom_shape_element, listener, sizeof(c_pair_shape));
+CHECK_SIZE(s_phantom_shape_element, k_phantom_shape_element_size);
 
 // @retail 0x1ea930 deleting c_pair_shape
 
@@ -218,7 +241,7 @@ void c_shape_contact_listener::removed(s_contact_body const *phantom_body, s_con
 struct c_material_shape
 {
 	long size_and_reference_count;
-	byte *user;
+	s_shape_material_indices *user;
 	c_material_shape *child;
 	virtual void destructor_slot() {}
 	virtual void copy_name_slot() {}
@@ -295,7 +318,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 			shape = shape->child;
 		}
 	}
-	s_shape_material_indices *shape_materials = (s_shape_material_indices *)shape->user;
+	s_shape_material_indices *shape_materials = shape->user;
 	short model_material_index = shape_materials->material_index;
 	if (model_material_index != NONE)
 	{
@@ -493,8 +516,8 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	// Construct phantom pairs and their contact listeners.
 	for (long i = 0; i < definition->phantom_shapes.count; i++)
 	{
-		byte *entry = definition->phantom_shapes.address + i * k_phantom_shape_element_size;
-		c_shape_contact_listener *listener = (c_shape_contact_listener *)(entry + (long)sizeof(c_pair_shape));
+		s_phantom_shape_element *entry = &((s_phantom_shape_element *)definition->phantom_shapes.address)[i];
+		c_shape_contact_listener *listener = &entry->listener;
 		if (restore)
 		{
 			new (entry) c_shape_pair;
@@ -502,7 +525,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		}
 		else
 		{
-			s_physics_model_shape_key key = *(s_physics_model_shape_key *)(entry + (long)offsetof(c_pair_shape, bounding_volume));
+			s_physics_model_shape_key key = entry->bounding_volume_key;
 			long material_index = listener->material_index;
 			new (entry) c_shape_pair((c_havok_reference_counted *)physics_model_resolve_shape_key(key.type, table, key.index),
 				(c_havok_reference_counted *)listener);

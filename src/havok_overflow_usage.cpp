@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* The scratch and physical memory pools track how many bytes physics uses for overflow allocations. */
+/* Counts the bytes physics uses for overflow allocations in the scratch and physical memory pools.
+   Also defines the pointer to the physical overflow pool. */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,4 +1,5 @@
 // @flags /O2 /Gr
+// Advances the AI by one game tick and stops active actors when the AI is disabled.
 
 #include "base_definitions.h"
 #include "globals.h"

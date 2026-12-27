@@ -57,7 +57,8 @@ const byte *g_transport_zero_identifier = g_network_empty_identifier;
 extern const void *g_virtual_memory_allocator;
 c_data_allocator *g_memory_virtual_allocator = (c_data_allocator *)&g_virtual_memory_allocator;
 
-// Convert an IPv4 address between host and network byte order.
+// Converts an IPv4 address between host and network byte order. The masks pick out the two middle
+// bytes, which trade places with one-byte shifts. The outer bytes move three places each.
 static __inline dword byte_swap_long(dword address)
 {
 	return (((address & 0xff0000) | (address >> 16)) >> 8) | (((address << 16) | (address & 0xff00)) << 8);
@@ -429,15 +430,6 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 
 #undef STREAM_WRITE_RANGE
 
-// Byte positions in s_player_appearance::model_and_emblem.
-enum
-{
-	_appearance_model,
-	_appearance_emblem_foreground,
-	_appearance_emblem_background,
-	_appearance_emblem_flags
-};
-
 enum
 {
 	k_appearance_color_bits = 5,                   /* a color plus one */
@@ -464,10 +456,10 @@ bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearan
 	appearance->colors[1] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
 	appearance->colors[2] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
 	appearance->colors[3] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
-	appearance->model_and_emblem[_appearance_model] = (byte)(bitstream_read_number(stream, k_appearance_model_bits) - 1);
-	appearance->model_and_emblem[_appearance_emblem_foreground] = (byte)bitstream_read_number(stream, k_emblem_index_bits);
-	appearance->model_and_emblem[_appearance_emblem_background] = (byte)bitstream_read_number(stream, k_emblem_index_bits);
-	appearance->model_and_emblem[_appearance_emblem_flags] = (byte)bitstream_read_number(stream, k_emblem_flag_bits);
+	appearance->model = (char)(bitstream_read_number(stream, k_appearance_model_bits) - 1);
+	appearance->emblem_foreground = (byte)bitstream_read_number(stream, k_emblem_index_bits);
+	appearance->emblem_background = (byte)bitstream_read_number(stream, k_emblem_index_bits);
+	appearance->emblem_flags = (byte)bitstream_read_number(stream, k_emblem_flag_bits);
 	return player_appearance_is_valid(appearance);
 }
 
@@ -706,10 +698,10 @@ void player_appearance_encode(s_bitstream *stream, const s_player_appearance *ap
 	stream_write_checked(stream, appearance->colors[1] + 1, k_appearance_color_bits);
 	stream_write_checked(stream, appearance->colors[2] + 1, k_appearance_color_bits);
 	stream_write_checked(stream, appearance->colors[3] + 1, k_appearance_color_bits);
-	stream_write_checked(stream, (char)appearance->model_and_emblem[_appearance_model] + 1, k_appearance_model_bits);
-	stream_write_checked(stream, appearance->model_and_emblem[_appearance_emblem_foreground], k_emblem_index_bits);
-	stream_write_checked(stream, appearance->model_and_emblem[_appearance_emblem_background], k_emblem_index_bits);
-	stream_write_checked(stream, appearance->model_and_emblem[_appearance_emblem_flags], k_emblem_flag_bits);
+	stream_write_checked(stream, appearance->model + 1, k_appearance_model_bits);
+	stream_write_checked(stream, appearance->emblem_foreground, k_emblem_index_bits);
+	stream_write_checked(stream, appearance->emblem_background, k_emblem_index_bits);
+	stream_write_checked(stream, appearance->emblem_flags, k_emblem_flag_bits);
 }
 
 /* Copies this console's own network address in either form and returns whether it has one.

@@ -62,7 +62,7 @@ s_unit_definition_camera *camera_get_active(long unit_index)
 
 		if (vehicle)
 		{
-			s_unit_definition *definition = (s_unit_definition *)tags[vehicle->definition_index & 0xffff].bytes;
+			s_unit_definition *definition = (s_unit_definition *)tags[vehicle->definition_index & k_tag_index_mask].bytes;
 			s_unit_seat_definition *seat = &CAMERA_SEATS(definition)[unit->parent_seat_index];
 
 			if (TEST_FIELD_BIT(seat->flags.can_steer) || TEST_FIELD_BIT(seat->flag_bits & k_seat_hide_rider) ||
@@ -74,7 +74,7 @@ s_unit_definition_camera *camera_get_active(long unit_index)
 	}
 	if (!camera)
 	{
-		camera = &((s_unit_definition *)tags[unit->definition_index & 0xffff].bytes)->unit.camera_settings;
+		camera = &((s_unit_definition *)tags[unit->definition_index & k_tag_index_mask].bytes)->unit.camera_settings;
 	}
 	return camera;
 }
@@ -125,7 +125,7 @@ void camera_build_first_person_command(long unit_index, vector3f const *forward,
 			s_object_common_datum *parent = (s_object_common_datum *)object_try_get(parent_index, k_object_vehicle_flag);
 			if (parent)
 			{
-				s_unit_definition *definition = (s_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+				s_unit_definition *definition = (s_unit_definition *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
 				if (TEST_FIELD_BIT(CAMERA_SEATS(definition)[unit->parent_seat_index].flags.uses_camera_marker))
 				{
 					s_object_marker marker;
@@ -171,7 +171,7 @@ void camera_get_first_person_view(long unit_index, point3f *position, vector3f *
 
 		if (vehicle)
 		{
-			s_unit_definition *definition = (s_unit_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes;
+			s_unit_definition *definition = (s_unit_definition *)g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes;
 
 			if (TEST_FIELD_BIT(CAMERA_SEATS(definition)[unit->parent_seat_index].flags.uses_camera_marker))
 			{
@@ -285,7 +285,7 @@ void camera_track_sample(s_unit_definition_camera const *camera, real time, poin
 	long tag_index;
 	if (!reference || (tag_index = reference->index) == NONE)
 		tag_index = g_globals_tag->camera_tracks->index;
-	s_camera_track_definition *definition = (s_camera_track_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_camera_track_definition *definition = (s_camera_track_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	if (definition && camera_track_get_key_count(definition) >= k_camera_cubic_key_count &&
 		definition->count >= k_camera_cubic_key_count)
 	{
@@ -369,7 +369,7 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	if (local_player_is_active(((s_camera_update_input *)input)->local_player_index))
 	{
 		long player = player_get_index(((s_camera_update_input *)input)->local_player_index);
-		unit_index = ((s_player_datum *)players->data)[player & 0xffff].unit_index;
+		unit_index = ((s_player_datum *)players->data)[player & k_record_pool_index_mask].unit_index;
 	}
 	else
 		unit_index = NONE;
@@ -380,7 +380,7 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	s_view_angles *angles = &g_player_control_globals->entries[((s_camera_update_input *)input)->local_player_index].angles;
 	vector3f forward;
 	real horizontal = (real)cos(angles->pitch);
-	s_player_datum const *current_player = &((s_player_datum *)players->data)[player & 0xffff];
+	s_player_datum const *current_player = &((s_player_datum *)players->data)[player & k_record_pool_index_mask];
 	forward.i = horizontal * (real)cos(angles->yaw);
 	forward.j = horizontal * (real)sin(angles->yaw);
 	forward.k = (real)sin(angles->pitch);
@@ -412,28 +412,29 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 // Gets the following camera position and the unit's aim direction for aim assistance.
 // The unit's pitch selects a track position and its yaw turns the offset around the eye.
 // @retail 0x23ca20
-void camera_get_follow_view(long unit_index, point3f *position, vector3f *forward)
+void camera_get_follow_view(long unit_index, point3f *position, vector3f *aim_direction)
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_unit_definition_camera *camera = camera_get_active(unit_index);
 	unit_get_eye_position(unit_index, position);
-	*forward = unit->aim_direction;
+	*aim_direction = unit->aim_direction;
 	bool alternate = false;
 	s_unit_record *object = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
 	if (object)
 		alternate = (bool)((object->state_flags >> _unit_alternate_camera_bit) & 1);
-	real vertical = forward->k;
+	real vertical = aim_direction->k;
 	real clamped = vertical < -1.f ? -1.f : vertical > 1.f ? 1.f : vertical;
 	real time = camera_track_find_pitch_time(camera, (real)asin(clamped), alternate);
-	vector3f direction;
+	// The track supplies both an offset and a direction. This view uses only the offset.
+	vector3f track_direction;
 	point3f offset;
-	camera_track_sample(camera, time, &offset, &direction, alternate);
+	camera_track_sample(camera, time, &offset, &track_direction, alternate);
 	struct
 	{
 		real i, j;
 	} planar;
-	planar.i = forward->i;
-	planar.j = forward->j;
+	planar.i = aim_direction->i;
+	planar.j = aim_direction->j;
 	real length = (real)sqrt(planar.i * planar.i + planar.j * planar.j);
 	if (!(fabs(length) < k_real_epsilon))
 	{
@@ -519,9 +520,9 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 		real pitch = total_pitch < -k_camera_pitch_limit ? -k_camera_pitch_limit :
 			total_pitch > k_camera_pitch_limit ? k_camera_pitch_limit : total_pitch;
 		real time = camera_track_find_pitch_time((s_unit_definition_camera *)target.camera, pitch, alternate);
-		vector3f direction;
+		vector3f track_direction;
 		point3f offset;
-		camera_track_sample((s_unit_definition_camera *)target.camera, time, &offset, &direction, alternate);
+		camera_track_sample((s_unit_definition_camera *)target.camera, time, &offset, &track_direction, alternate);
 
 		// The observer turns the offset by yaw, then steps back along forward by distance.
 		// Adding that step here recovers the track position at scale 1. Positive offset.j is right.

@@ -110,7 +110,7 @@ long game_results_category_from_damage_type(byte damage_code)
 	case _damage_collision:
 		category = 2;
 		break;
-	case _damage_melee_3:
+	case _damage_melee_ordinary:
 		category = 3;
 		break;
 	case 4:
@@ -165,7 +165,7 @@ long game_results_category_from_damage_type(byte damage_code)
 		break;
 
 	// Codes 39 and 40 use categories 20 and 21, so codes 20 through 24 map to categories 22 through 26.
-	case _damage_melee_14:
+	case _damage_melee_battery_drain:
 		category = 22;
 		break;
 	case 21:

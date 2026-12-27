@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Traces a straight line across pathfinding sectors to see how far an actor can walk and what is in the way.
-   Also checks clearance across the width of a route and finds the sector under a point.
+/* Traces a straight line across pathfinding sectors (patches of ground) to see how far an actor can walk and what is in the way.
+   Also checks clearance across the width of a route, finds the sector under a point and
+   computes where a line crosses a plane.
    Start at path_trace_sectors. */
 
 #include "collision_flags.h"
@@ -27,7 +28,6 @@
 #define k_trace_distance_epsilon 0.0001
 #define k_trace_target_overshoot_tolerance 0.01
 #define k_plane_parallel_dot_tolerance 0.01
-#define k_minimum_vector_length 0.0001f
 #define k_ground_probe_start_height 0.5f
 #define k_ground_probe_displacement -4.0f
 
@@ -61,6 +61,7 @@ __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_da
 	iterator->sector_index = sector_index;
 	iterator->edge_index = (word)NONE;
 	iterator->vertex = iterator->previous_surface_index = NONE;
+	// The iterator needs only the edge and surface tables.
 	iterator->pathfinding = (s_pathfinding_edges_view const *)pathfinding;
 	iterator->surface_index = surfaces && pathfinding->surface_count > 0 ? sector->first_surface : NONE;
 	iterator->count = 0;
@@ -104,6 +105,7 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 		// The trace meets the edge in the horizontal plane.
 		vector2d_from_points3d(point1, point0, &edge_vector);
 		vector2d_from_points3d(point1, origin, &offset);
+		// The 2D operations use the x and y components of the 3D direction and origin.
 		denominator = cross_product2d((vector2f const *)direction, &edge_vector);
 		if (denominator != 0.0f)
 		{
@@ -136,6 +138,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
 	s_path_trace_result *trace)
 {
+	// The full view names the jump data at the end of the caller's buffer.
 	s_sector_trace_result *result = (s_sector_trace_result *)trace;
 	bool is_blocked = false;
 	long current_sector_index = sector_index;
@@ -380,7 +383,7 @@ bool line_plane_intersection_parameter(point3f const *point, vector3f const *dir
 PRIVATE inline real trace_normalize_direction(vector3f *vector)
 {
 	real distance = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
-	if (!(fabs(distance) < k_minimum_vector_length))
+	if (!(fabs(distance) < k_real_math_minimum_length))
 	{
 		real scale = 1.0f / distance;
 		vector->i = scale * vector->i;
@@ -457,6 +460,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 	real limit = stop_at_goal ? distance - radius : distance;
 	point3f start = {origin->x, origin->y, 0.0f};
 	vector3f forward = {direction->x, direction->y, 0.0f};
+	// The three traces use the full view of the same storage passed to path_trace_sectors.
 	s_sector_trace_result lateral_trace;
 	s_sector_trace_result side_trace;
 	s_sector_trace_result center_trace;
@@ -545,6 +549,7 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 	bool result;
 	if (distance > 0.0f)
 	{
+		// The current pathfinding lookup stays expanded to match the original code.
 		s_structure_bsp_tag *structure = g_loaded_level_section;
 		s_pathfinding_data *pathfinding = NULL;
 		if (structure->pathfinding_count > 0)
@@ -556,7 +561,7 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 			&direction, distance, NULL, &trace);
 		if (result)
 		{
-			*output_sector = ((s_sector_trace_result *)&trace)->sector_index;
+			*output_sector = trace.sector_index;
 		}
 	}
 	else
@@ -571,7 +576,7 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 // sector or NONE. The sector lookup uses the ray start. The optional third argument receives the
 // hit in object node coordinates when possible, otherwise in world space, or the original point on a miss.
 // @retail 0x26d100
-long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *point_out, s_collision_test_result *collision)
+long path_probe_ground_along_axis(vector3f const *up, point3f const *point, s_path_node_position *ground_point_out, s_collision_test_result *collision)
 {
 	long sector_index = NONE;
 	point3f start;
@@ -583,10 +588,11 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 	direction.j = up->j * k_ground_probe_displacement;
 	direction.k = up->k * k_ground_probe_displacement;
 	s_collision_test_result *hit = collision;
-	s_path_node_position *output = (s_path_node_position *)point_out;
+	s_path_node_position *output = ground_point_out;
 	if (collision_trace_line(k_collision_pathfinding_mask, &start, &direction, NONE, NONE, collision))
 	{
-		// The sector lookup needs the whole BSP key. Only the binding lookup takes its low byte.
+		// The BSP key identifies the part of the collision model hit. The sector lookup needs
+		// the whole key. Only the binding lookup takes its low byte.
 		sector_index = pathfinding_find_contact_sector(hit->geometry_instance_index,
 			hit->bsp_surface_reference[_bsp_link_to_surface], hit->struck_object_index, hit->bsp_key, &start);
 		if (output)
@@ -594,7 +600,7 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 			if (hit->struck_object_index == NONE)
 			{
 				output->point = hit->point;
-				output->output_index = NONE;
+				output->binding_index = NONE;
 			}
 			else
 			{
@@ -602,16 +608,16 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 				if (node_binding_index == NONE)
 				{
 					output->point = hit->point;
-					output->output_index = node_binding_index;
+					output->binding_index = node_binding_index;
 				}
 				else if (path_node_point_from_world(node_binding_index, &hit->point, &output->point))
 				{
-					output->output_index = node_binding_index;
+					output->binding_index = node_binding_index;
 				}
 				else
 				{
 					output->point = hit->point;
-					output->output_index = NONE;
+					output->binding_index = NONE;
 				}
 			}
 		}
@@ -619,13 +625,14 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 	else if (output)
 	{
 		output->point = *point;
-		output->output_index = NONE;
+		output->binding_index = NONE;
 	}
 	return sector_index;
 }
 
 // Finds the sector hit by a downward probe starting half a unit above the point, or NONE.
-// The optional output receives a path point for the hit. The third parameter is unused.
+// The optional output receives a path point for the hit or the original point on a miss.
+// The third parameter is unused.
 // @retail 0x26d0e0
 long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, s_pathfinding_data const *unused)
 {
@@ -634,5 +641,5 @@ long __stdcall path_find_sector_below(point3f const *point, s_path_node_position
 	s_pathfinding_data const *const *unused_reference = &unused;
 	(void)unused_reference;
 	collision.material_type = NONE;
-	return path_probe_ground_along_axis(g_real_math_up3d, point, (long *)output, &collision);
+	return path_probe_ground_along_axis(g_real_math_up3d, point, output, &collision);
 }

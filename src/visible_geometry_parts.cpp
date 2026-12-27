@@ -153,8 +153,9 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
 	}
 }
 
-/* Searches the geometry tree for subparts touching the sphere. Without a tree, tests each subpart's
-   bounding sphere in the model's default pose when node transforms are available. A missing bound counts as a hit. */
+/* Marks the subparts of an entry that touch the sphere, using the geometry tree when present.
+   Without a tree, tests each unmarked subpart's bounding sphere in the model's default pose when
+   node transforms are available. A missing bound counts as a hit. */
 // @retail 0x45560
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius)
 {

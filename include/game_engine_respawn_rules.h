@@ -12,7 +12,7 @@ bool __fastcall player_is_out_of_lives(long player_index);
    In team games only teammates compete for places. The player's own lives are checked separately. */
 bool __fastcall player_respawn_is_queued(long player_index);
 
-/* With team balancing on, returns true if a dead player must wait to keep the teams even.
+/* Returns true if a dead player must wait to keep the teams even when team balancing is on.
    In a team game the player must be on a team, because the team selects a counter.
    Each occupied team counts living players and those with lives left who pass the queue test.
    The lowest count sets the limit, with a minimum of two. On a larger team, living players take

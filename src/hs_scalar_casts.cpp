@@ -20,10 +20,11 @@ script_value __stdcall hs_cast_short_is_zero(script_value integer)
 	return integer;
 }
 
+// Returns true in the low byte if the string is empty. The other bytes retain the high bits of its length.
 // @retail 0x20a040
 script_value __stdcall hs_cast_string_is_empty(script_value string_value)
 {
-	const char *cursor = (const char *)string_value.bits;
+	const char *cursor = string_value.string;
 	const char *after_first = cursor + 1;
 	char character;
 	do

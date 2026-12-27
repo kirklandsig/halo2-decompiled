@@ -1,28 +1,24 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): adds contacts to the manifold of a pair of boxes, which holds at most
-// eight. A contact pairs a corner with a face or one edge with another. Nearby corners are tried here too.
+// Havok (third-party physics library): adds contacts to a box pair's manifold, the list of up to
+// eight contacts saved between steps. A contact pairs a corner with a face or one edge with another.
+// Nearby corners are tried here too.
 #include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
+#include "sphere_box_contact.h"
 #include <float.h>
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_triangle_distance_queries.h"
+#include "havok_shape_type_names.h"
 
-enum
-{
-	k_havok_box_invalid_contact_id = 0xffff
-};
-
-#define k_havok_box_second_face_axis_base 3
-#define k_havok_box_xyz_mask 7
 #define k_havok_box_non_corner_bits_mask 0xff0f
 
 // Takes a corner from its own box's frame into the world.
 inline __m128 havok_box_corner_to_world(s_havok_box_contact_transform const *transform, __m128 const &point)
 {
-	__m128 z = _mm_add_ps(_mm_mul_ps(transform->rotation[2], _mm_shuffle_ps(point, point, 0xaa)), transform->translation);
-	__m128 y = _mm_mul_ps(transform->rotation[1], _mm_shuffle_ps(point, point, 0x55));
-	__m128 x = _mm_mul_ps(transform->rotation[0], _mm_shuffle_ps(point, point, 0x00));
+	__m128 z = _mm_add_ps(_mm_mul_ps(transform->rotation[2], _mm_shuffle_ps(point, point, k_havok_splat_z)), transform->translation);
+	__m128 y = _mm_mul_ps(transform->rotation[1], _mm_shuffle_ps(point, point, k_havok_splat_y));
+	__m128 x = _mm_mul_ps(transform->rotation[0], _mm_shuffle_ps(point, point, k_havok_splat_x));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -40,7 +36,7 @@ HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_box_contact_array, s_havok_box_contact_reco
 class c_havok_box_contact_allocator
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual unsigned short add_contact(long first, long second, long collision_input, s_havok_box_contact_record *contact) { return 0; }
 };
 
@@ -56,10 +52,10 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 // @retail 0x305f60
 void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key)
 {
-	if (key->index <= k_havok_box_second_face_axis_last)
+	if (key->face_axis_or_first_edge <= k_havok_box_second_face_axis_last)
 	{
 		__m128 point;
-		if (key->index <= k_havok_box_first_face_axis_last)
+		if (key->face_axis_or_first_edge <= k_havok_box_first_face_axis_last)
 		{
 			point = havok_box_corner_to_world(second_transform, feature->second_point);
 		}
@@ -70,13 +66,13 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		// As in the original, starting at zero can test another pair's points. Expansion starts at size - count.
 		for (int i = 0; i < table->count; i++)
 		{
-			if (table->keys[i].index <= k_havok_box_second_face_axis_last)
+			if (table->keys[i].face_axis_or_first_edge <= k_havok_box_second_face_axis_last)
 			{
 				__m128 offset = _mm_sub_ps(point, (*contacts)->data[i].point);
 				__m128 squares = _mm_mul_ps(offset, offset);
 				float distance_squared;
-				_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-					_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+				_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+					_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares)));
 				if (distance_squared <= contact_tolerance * contact_tolerance + FLT_EPSILON)
 				{
 					return;
@@ -89,6 +85,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 	{
 		return;
 	}
+	// The insertion view reads the same three words as two features and a contact ID.
 	int index = ((c_havok_box_feature_set *)table)->havok_box_insert_feature_pair(
 		first_body, second_body, (s_havok_box_feature_entry const *)key);
 	if (index < 0)
@@ -96,6 +93,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		return;
 	}
 	// Build the world-space contact point and normal in the next slot of the output list.
+	// Each builder reads the key and candidate through the fields for that kind of contact.
 	s_havok_box_contact_record *contact = &(*contacts)->next_slot();
 	int kind = feature->kind;
 	if (kind <= k_havok_box_first_face_axis_last)
@@ -122,8 +120,8 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		s_havok_box_contact_array *list = *contacts;
 		__m128 products = _mm_mul_ps(list->data[list->size - 2].normal, contact->normal);
 		float dot;
-		_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(products, products, 0xaa),
-			_mm_add_ss(_mm_shuffle_ps(products, products, 0x55), products)));
+		_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(products, products, k_havok_splat_z),
+			_mm_add_ss(_mm_shuffle_ps(products, products, k_havok_splat_y), products)));
 		if (dot <= 0.0f)
 		{
 			(*contacts)->size--;
@@ -134,7 +132,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 	// Register the contact with the contact manager and record its id, rolling back if refused.
 	unsigned short id = owner->add_contact(first_body, second_body, collision_input, contact);
 	table->keys[index].id = id;
-	if (id == k_havok_box_invalid_contact_id)
+	if (id == k_havok_contact_id_none)
 	{
 		(*contacts)->size--;
 		((c_havok_box_contact_manifold *)table)->remove(index, first_body, second_body);
@@ -142,7 +140,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 	}
 	key->id = id;
 	contact->id = table->keys[index].id;
-	if (key->index <= k_havok_box_second_face_axis_last)
+	if (key->face_axis_or_first_edge <= k_havok_box_second_face_axis_last)
 	{
 		table->face_contact_count++;
 	}
@@ -167,7 +165,7 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 		// The corner test checks the saved keys directly to match the original's code.
 		for (int i = table->count - 1; i >= 0; i--)
 		{
-			if (table->keys[i].index == corner.index && table->keys[i].corner_or_edge == corner.corner_or_edge)
+			if (table->keys[i].face_axis_or_first_edge == corner.face_axis_or_first_edge && table->keys[i].corner_or_edge == corner.corner_or_edge)
 			{
 				goto next;
 			}
@@ -176,7 +174,7 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 		((c_havok_second_corner_decoder const *)this)->havok_box_decode_second_corner(
 			(s_havok_second_box_corner *)&feature, (s_havok_second_corner_key const *)&corner);
 		__m128 const magnitude = _mm_and_ps(feature.first_point, *(__m128 const *)havok_vector_absolute_mask);
-		if ((_mm_movemask_ps(_mm_cmplt_ps(magnitude, first_bounds)) & k_havok_box_xyz_mask) != k_havok_box_xyz_mask)
+		if ((_mm_movemask_ps(_mm_cmplt_ps(magnitude, first_bounds)) & k_havok_vector_xyz_mask) != k_havok_vector_xyz_mask)
 		{
 			continue;
 		}
@@ -205,7 +203,7 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 		// The corner test checks the saved keys directly to match the original's code.
 		for (int i = table->count - 1; i >= 0; i--)
 		{
-			if (table->keys[i].index == corner.index && table->keys[i].corner_or_edge == corner.corner_or_edge)
+			if (table->keys[i].face_axis_or_first_edge == corner.face_axis_or_first_edge && table->keys[i].corner_or_edge == corner.corner_or_edge)
 			{
 				goto next;
 			}
@@ -214,7 +212,7 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 		((c_havok_first_corner_decoder const *)this)->havok_box_decode_first_corner(
 			(s_havok_first_box_corner *)&feature, (s_havok_first_corner_key const *)&corner);
 		__m128 const magnitude = _mm_and_ps(feature.second_point, *(__m128 const *)havok_vector_absolute_mask);
-		if ((_mm_movemask_ps(_mm_cmplt_ps(magnitude, second_bounds)) & k_havok_box_xyz_mask) != k_havok_box_xyz_mask)
+		if ((_mm_movemask_ps(_mm_cmplt_ps(magnitude, second_bounds)) & k_havok_vector_xyz_mask) != k_havok_vector_xyz_mask)
 		{
 			continue;
 		}

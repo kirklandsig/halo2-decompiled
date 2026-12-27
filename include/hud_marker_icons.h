@@ -1,5 +1,6 @@
 /* A HUD marker shares one screen position and scale across its pointer, icons and border.
-   The marker list selects a label for the pointer and border and an image for each icon. */
+   The marker list selects a label for the pointer and border and an image for each icon.
+   Bitmap and shader references follow the layout of s_tag_reference, a group code and an index. */
 
 #ifndef HUD_MARKER_ICONS_H
 #define HUD_MARKER_ICONS_H
@@ -39,9 +40,9 @@ CHECK_OFFSET(s_hud_marker_icon_placement, scale, 0x20);
    selects the first whole bitmap. */
 struct s_hud_marker_icon_definition
 {
-	long unknown00;
+	long bitmap_group_tag;
 	long bitmap_index;
-	long unknown08;
+	long shader_group_tag;
 	long shader_index;
 	short sequence_index;
 	short blocked_sequence;
@@ -58,9 +59,9 @@ CHECK_OFFSET(s_hud_marker_icon_definition, edge_sequence, 0x14);
 /* A label in the HUD globals supplies the pointer and an optional border using the same shader. */
 struct s_hud_marker_label_definition
 {
-	long unknown00;
+	long bitmap_group_tag;
 	long bitmap_index;
-	long unknown08;
+	long shader_group_tag;
 	long shader_index;
 	short sequence_index;
 	byte unknown12[0x20 - 0x12];

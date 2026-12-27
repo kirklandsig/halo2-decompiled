@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The ray collector receives the surface normal in world space and the body's shape key.
 
+#include "havok_matrix_compare.h"
 #include "havok_shape_hit_report.h"
 
 // Casts the ray against the shape and reports a hit with the body's key and the normal in world space.
@@ -14,11 +15,11 @@ void c_havok_castable_shape::havok_shape_report_hit(void const *query, s_havok_h
 	{
 		__m128 const local_normal = hit.normal;
 		hit.shape_key = body->key;
-		__m128 const *rotation = body->placement->rotation;
+		__m128 const *rotation = body->placement->transform.axes;
 		hit.normal = _mm_add_ps(_mm_add_ps(
-			_mm_mul_ps(rotation[0], _mm_shuffle_ps(local_normal, local_normal, 0)),
-			_mm_mul_ps(rotation[1], _mm_shuffle_ps(local_normal, local_normal, 0x55))),
-			_mm_mul_ps(rotation[2], _mm_shuffle_ps(local_normal, local_normal, 0xaa)));
+			_mm_mul_ps(rotation[0], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_x)),
+			_mm_mul_ps(rotation[1], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_y))),
+			_mm_mul_ps(rotation[2], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_z)));
 		collector->add(body, &hit);
 	}
 }

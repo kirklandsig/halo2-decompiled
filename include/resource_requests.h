@@ -1,5 +1,7 @@
 /* Local cameras blend between commands and predict what the game will need to draw and play.
    Visibility, fog and open doors affect the view. Tags list geometry, lighting, textures and sounds.
+   Also declares geometry part lookup (geometry_part_list_find_index) and structure instance collision
+   shape construction (structure_bsp_build_instance_shapes).
    camera_observer_update_all does the work of a frame. */
 
 #ifndef RESOURCE_REQUESTS_H
@@ -53,7 +55,8 @@ void __fastcall cluster_get_visible_clusters(
 	short start_cluster, s_cluster_visibility_bits_view const *table, dword *output);
 
 /* Tells whether a cluster has the fog of a tag, directly from the palette or through a fog plane. A fog_tag_index of
-   NONE accepts any fog. The override accepts any cluster. A missing scenario, structure or cluster always fails. */
+   NONE accepts any fog. When the global fog override flag (g_fog_cluster_flags.all_clusters) is set, any valid
+   cluster passes. A missing scenario, structure or cluster always fails. */
 bool __fastcall cluster_contains_fog(long cluster_index, long fog_tag_index);
 
 /* Resets one local camera to the default view and waits for its first command. */

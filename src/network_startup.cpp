@@ -19,6 +19,7 @@
 #include "link_connection.h"
 #include "network_frame.h"
 #include "network_shutdown.h"
+#include "session_message_dispatch.h"
 #include "session_search_lists.h"
 #include "recent_players_cache.h"
 #include "link_endpoints_and_routes.h"
@@ -36,6 +37,7 @@
 /* The gateway as startup finds it: its memory is there, but nothing is connected. */
 struct s_network_gateway_setup : public s_network_message_gateway
 {
+	// Connects the gateway to the link for packets sent outside a connection.
 	bool initialize(c_packet_link *link_to_use, c_network_message_type_table *messages)
 	{
 		link = link_to_use;
@@ -69,6 +71,7 @@ static bool network_memory_base_initialize(
 	*link = &g_network_runtime_objects.link;
 	*collection = &g_network_runtime_objects.collection;
 	*gateway = &g_network_runtime_objects.gateway;
+	// The runtime block stores the dispatcher as an s_network_dispatch_context with the same fields.
 	*handler = (c_session_message_dispatcher *)&g_network_runtime_objects.handler;
 	*observer = &g_network_runtime_objects.observer;
 	*sessions = g_network_runtime_objects.sessions;
@@ -76,22 +79,24 @@ static bool network_memory_base_initialize(
 	return true;
 }
 
+// Connects the dispatcher to the gateway. The observer and session list join it later.
 static bool network_message_handler_initialize(
-	s_network_dispatch_context *handler,
+	c_session_message_dispatcher *handler,
 	c_packet_link *link,
 	c_network_message_type_table *messages,
 	s_network_gateway_setup *gateway)
 {
 	handler->packet_link = link;
 	handler->messages = messages;
-	handler->gateway = (s_network_message_gateway *)gateway;
-	gateway->handler = (c_session_message_dispatcher *)handler;
+	handler->gateway = gateway;
+	gateway->handler = handler;
 	handler->observer = NULL;
 	handler->session_list = NULL;
 	handler->initialized = true;
 	return true;
 }
 
+// Clears the list before the three sessions register.
 static bool network_session_list_initialize(s_network_session_list *session_list)
 {
 	memset(session_list->sessions, 0, sizeof(session_list->sessions));
@@ -118,7 +123,7 @@ void network_create_subsystems(void)
 		memset(g_network_message_registry, 0, (long)sizeof(*g_network_message_registry));
 		network_message_types_register_discovery(g_network_message_registry);
 		network_message_types_register_connection(g_network_message_registry);
-		network_message_join_and_host_messages(g_network_message_registry);
+		network_message_types_register_join_and_host(g_network_message_registry);
 		network_message_types_register_session_membership(g_network_message_registry);
 		network_message_types_register_session_parameters(g_network_message_registry);
 		network_message_types_register_view_establishment(g_network_message_registry);
@@ -129,14 +134,14 @@ void network_create_subsystems(void)
 		/* the gateway, the message handler and the observer of the channels */
 		bool observer_ready = link_ready &&
 			((s_network_gateway_setup *)g_network_out_of_band_sender)->initialize(g_network_packet_transport, g_network_message_registry) &&
-			network_message_handler_initialize((s_network_dispatch_context *)g_session_message_dispatcher, g_network_packet_transport,
+			network_message_handler_initialize(g_session_message_dispatcher, g_network_packet_transport,
 				g_network_message_registry, (s_network_gateway_setup *)g_network_out_of_band_sender) &&
 			network_observer_initialize(g_network_channel_monitor, g_network_packet_transport,
 				&g_network_configuration.observer, g_network_message_registry, g_network_out_of_band_sender);
-		((s_network_dispatch_context *)g_session_message_dispatcher)->observer = g_network_channel_monitor;
+		g_session_message_dispatcher->observer = g_network_channel_monitor;
 		bool sessions_ready = observer_ready && network_session_list_initialize(g_network_session_list);
 		g_session_channel_session_list = g_network_session_list;
-		((s_network_dispatch_context *)g_session_message_dispatcher)->session_list = g_network_session_list;
+		g_session_message_dispatcher->session_list = g_network_session_list;
 
 		/* the sessions, and then all that works with them */
 		if (sessions_ready &&
@@ -167,6 +172,7 @@ void network_create_subsystems(void)
 				// because the record is defined only in online_session_and_ratings.cpp.
 				*(bool *)&g_matchmaking_statistics = true;
 				ONLINE_ROUND->task = NONE;
+				// The estimator settings start at the sample trim fraction.
 				if (bandwidth_estimate_initialize(g_network_channel_monitor,
 					(s_estimate_configuration *)&g_network_configuration.sample_trim_fraction))
 				{

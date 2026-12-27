@@ -72,6 +72,7 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_vehicle_entry const *limits = actor_get_character_vehicle_entry(actor_index, object_get(object_index)->tag_index);
+	// The angle and dot product routines take the two horizontal components as a vector2f.
 	real desired_yaw = vector2f_signed_angle_between((vector2f const *)current_facing, (vector2f const *)desired_direction);
 	desired_yaw += yaw_offset;
 	if (limits->yaw_scale > 0.0f)
@@ -115,7 +116,7 @@ void actor_vehicle_face_aim(long actor_index, long object_index, point2f const *
 	}
 	desired_direction = actor->forward;
 turn:
-	actor_vehicle_turn_toward(actor_index, object_index, 0.0f, current_facing, (point2f *)&desired_direction, facing_out);
+	actor_vehicle_turn_toward(actor_index, object_index, 0.0f, current_facing, &desired_direction.xy, facing_out);
 }
 
 /* Express the horizontal movement in the vehicle's frame.
@@ -175,6 +176,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 		else if (k_jump_traction_threshold > ((s_vehicle_record *)object)->traction_fraction)
 		{
 			should_jump = true;
+			// The common object record gives the up axis as a vector. The slot view has only its bytes.
 			if (k_recovery_up_threshold > ((s_object_common_datum *)object)->up.k)
 			{
 				direction = ((s_object_common_datum *)object)->up;
@@ -220,7 +222,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 		if (arrived)
 		{
 			actor->forward_throttle = 0.0f;
-			actor_vehicle_face_aim(actor_index, object_index, (point2f *)&forward, &facing);
+			actor_vehicle_face_aim(actor_index, object_index, &forward.xy, &facing);
 			*reached_waypoint = true;
 		}
 		else
@@ -325,13 +327,14 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			{
 				long path_index = actor->path_index;
 				// The waypoint offset is measured in bytes to match the original's code.
+				// The turn uses just x and y of each position.
 				long path_entry_byte_offset = path_index * (long)sizeof(s_actor_point_entry);
 				turn_adjustment = actor_get_turn_adjustment(actor_index, object_index, (short)!is_last_waypoint,
-					(point2f const *)((byte *)&actor->path_entries[0].point + path_entry_byte_offset),
-					(point2f const *)&position, (point2f const *)&next_direction, obstacles);
+					(point2f const *)((byte *)&actor->path_entries[0].point.point + path_entry_byte_offset),
+					(point2f const *)&position, &next_direction.xy, obstacles);
 			}
 			actor_vehicle_turn_toward(actor_index, object_index, turn_adjustment,
-				(point2f *)&forward, (point2f *)&facing, &facing);
+				&forward.xy, &facing.xy, &facing);
 			real throttle_scale = 1.0f;
 			if (travel_mode == _travel_strafe)
 				throttle = movement;
@@ -341,9 +344,9 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				real speed_scale = actor_get_path_speed_scale(actor_index, object_index, (point2f *)&position,
 					(vector2f *)&path_direction, (vector2f *)&facing, (vector2f *)&forward,
 					has_next_direction ? (vector2f *)&next_direction : NULL, distance, travel_mode != _travel_forward);
-				real facing_speed = ((s_object_common_datum *)object)->linear_velocity.k * facing.k;
-				facing_speed += ((s_object_common_datum *)object)->linear_velocity.j * facing.j;
-				facing_speed += ((s_object_common_datum *)object)->linear_velocity.i * facing.i;
+				real facing_speed = object->velocity.k * facing.k;
+				facing_speed += object->velocity.j * facing.j;
+				facing_speed += object->velocity.i * facing.i;
 				real full_throttle_speed = settings->full_throttle_speed;
 				real correction_gain;
 				if (full_throttle_speed > 0.0f)
@@ -388,7 +391,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 	else
 	{
 		actor->forward_throttle = 0.0f;
-		actor_vehicle_face_aim(actor_index, object_index, (point2f *)&forward, &facing);
+		actor_vehicle_face_aim(actor_index, object_index, &forward.xy, &facing);
 	}
 
 	// Even when strafing, keep the forward axis and send sideways motion through throttle.

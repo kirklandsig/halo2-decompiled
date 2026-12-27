@@ -53,8 +53,9 @@ struct s_havok_world_contact_listeners
 {
 	c_havok_world_contact_listener **data;
 	int size;
-	int capacity;
+	int capacity_and_flags; // A set high bit marks storage owned elsewhere.
 
+	// Returns the first matching slot, or -1 if the listener is absent.
 	int index_of(c_havok_world_contact_listener *listener) const
 	{
 		for (int i = 0; i < size; i++)

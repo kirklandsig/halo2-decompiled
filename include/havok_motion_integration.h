@@ -1,5 +1,8 @@
 /* A rigid body step advances the centre of mass and orientation from the current velocities.
-   The fourth component of the previous centre stores the distance swept at the motion's radius. */
+   The fourth component of the previous centre stores the distance swept at the motion's radius.
+   The current centre stores the fraction of the step completed in that same lane.
+   Both are written through the vector class, not as angular_sweep_distance and sweep_fraction,
+   to match the original's code. */
 
 #ifndef HAVOK_MOTION_INTEGRATION_H
 #define HAVOK_MOTION_INTEGRATION_H
@@ -66,6 +69,7 @@ inline __m128 havok_motion_rotate_vector(s_havok_motion_rotation_matrix const &r
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
+/* The vector operations act on the existing four lanes in place. */
 inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 {
 	return *(s_havok_motion_vector *)&vector;
@@ -74,7 +78,8 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 /* Sphere and diagonal motions save both velocities for interpolation, advance by *step seconds,
    normalize the new rotation and set the sweep fraction to 1.
    Both steps recover the body origin by subtracting the rotated local centre from the world centre.
-   One rotates the offset with the matrix and the other uses the quaternion directly. */
+   One rotates the offset with the matrix and the other uses the quaternion directly.
+   The quaternion routines share one four-lane rotation, with the scalar in the last lane. */
 #define HAVOK_MOTION_STEP \
 	__forceinline void havok_motion_integrate_pose(float const *step) \
 	{ \
