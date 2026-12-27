@@ -79,22 +79,25 @@ static void port_frame_notes_copies(struct port_notes *file, struct port_target 
 	}
 }
 
-/* what stayed on the card: pixels carried, targets read as textures */
+/* Report how the card preserves pixels when targets share memory. */
 static void port_frame_notes_carried(struct port_notes *file)
 {
-	{
-		unsigned long carry[7] = {0, 0, 0, 0, 0, 0, 0};
-		if (port_vulkan_on())
-			port_vulkan_carry_counts(carry);
-		PORT_NOTE(file, "targets that share memory: images parked with their pixels carried on the host device, images "
-			"filled over carried bytes, times carried bytes came to the memory (a wait each), parked images taken up "
-			"again, targets not filled because their first use cleared all of them\t%lu, %lu, %lu, %lu, %lu\n",
-			carry[0], carry[1], carry[2], carry[3], carry[4]);
-		PORT_NOTE(file, "copies of a target made on the host device for a draw into it that reads it as a texture\t%lu\n",
-			carry[5]);
-		PORT_NOTE(file, "times a ring's part was used up and the commands went on to the host device without a wait\t%lu\n",
-			carry[6]);
-	}
+	unsigned long carry[7] = {0, 0, 0, 0, 0, 0, 0};
+	if (port_vulkan_on())
+		port_vulkan_carry_counts(carry);
+	PORT_NOTE(file, "targets that share memory: images parked with their pixels carried on the host device, images "
+		"filled over carried bytes, times carried bytes came to the memory (a wait each), parked images taken up "
+		"again, targets not filled because their first use cleared all of them\t%lu, %lu, %lu, %lu, %lu\n",
+		carry[0], carry[1], carry[2], carry[3], carry[4]);
+	PORT_NOTE(file, "copies of a target made on the host device for a draw into it that reads it as a texture\t%lu\n",
+		carry[5]);
+	PORT_NOTE(file, "times a ring's part was used up and the commands went on to the host device without a wait\t%lu\n",
+		carry[6]);
+}
+
+/* Report reads of depth buffers as colour textures and shadow maps. */
+static void port_frame_notes_depth_reads(struct port_notes *file)
+{
 	{
 		unsigned long depth_colour[2] = {0, 0};
 		if (port_vulkan_on())
@@ -113,7 +116,7 @@ static void port_frame_notes_carried(struct port_notes *file)
 	}
 }
 
-/* what was held against the memory, looked up or found busy */
+/* Report comparisons of textures and targets with their copies in memory. */
 static void port_frame_notes_compared(struct port_notes *file)
 {
 	{
@@ -133,22 +136,26 @@ static void port_frame_notes_compared(struct port_notes *file)
 			"with a change, and their bytes\t%llu, %llu, %llu, %llu, %llu, %llu\n", compares[0], compares[1],
 			compares[2], compares[3], compares[4], compares[5]);
 	}
-	{
-		/* the shapes' and pipelines' tables searched */
-		unsigned long long lookups[3] = {0, 0, 0};
-		if (port_vulkan_on())
-			port_vulkan_lookup_counts(lookups);
-		PORT_NOTE(file, "the shapes' and the pipelines' lookups at a draw, entries passed by their key's hash, keys "
-			"compared whole\t%llu, %llu, %llu\n", lookups[0], lookups[1], lookups[2]);
-	}
-	{
-		/* the busy tests (graphics_resources.c's port_busy_memory) */
-		unsigned long long busy[4];
-		port_busy_counts(busy);
-		PORT_NOTE(file, "resources' busy tests of a texture or a surface that marked its own memory alone, the kept "
-			"textures the marks marked, busy tests of the geometry's vertex words (type 0) and of any other kind that "
-			"moved the whole memory's epoch\t%llu, %llu, %llu, %llu\n", busy[0], busy[1], busy[2], busy[3]);
-	}
+}
+
+/* Report searches for a draw's shape and pipeline. */
+static void port_frame_notes_lookups(struct port_notes *file)
+{
+	unsigned long long lookups[3] = {0, 0, 0};
+	if (port_vulkan_on())
+		port_vulkan_lookup_counts(lookups);
+	PORT_NOTE(file, "the shapes' and the pipelines' lookups at a draw, entries passed by their key's hash, keys "
+		"compared whole\t%llu, %llu, %llu\n", lookups[0], lookups[1], lookups[2]);
+}
+
+/* Report the memory marked by resource busy tests in graphics_resources.c. */
+static void port_frame_notes_busy(struct port_notes *file)
+{
+	unsigned long long busy[4];
+	port_busy_counts(busy);
+	PORT_NOTE(file, "resources' busy tests of a texture or a surface that marked its own memory alone, the kept "
+		"textures the marks marked, busy tests of the geometry's vertex words (type 0) and of any other kind that "
+		"moved the whole memory's epoch\t%llu, %llu, %llu, %llu\n", busy[0], busy[1], busy[2], busy[3]);
 }
 
 /* the textures' images, and the room for them */
@@ -228,7 +235,7 @@ static void port_frame_notes_back_kinds(struct port_notes *file)
 }
 
 /* the waits: for the software path's queue, for the card */
-static void port_frame_notes_waits(struct port_notes *file)
+static void port_frame_notes_waits(struct port_notes *file, unsigned long const visibility[PORT_VISIBILITY_COUNTS])
 {
 	PORT_NOTE(file, "waits for the software path's queued draws (port_raster_finish)\t%lu\n",
 		port_target_counts.raster_waits);
@@ -265,9 +272,7 @@ static void port_frame_notes_waits(struct port_notes *file)
 	}
 	{
 		struct port_frames_counts frames;
-		unsigned long visibility[PORT_VISIBILITY_COUNTS];
 		port_frames_counts_of(&frames);
-		port_visibility_counts(visibility);
 		PORT_NOTE(file, "frames drawn, frames left out (HALO2_PORT_DRAW_FRAMES), the draws and clears passed over in them, "
 			"those made in them as their target is kept\t%lu, %lu, %lu, %lu, %lu\n", frames.drawn, frames.left_out,
 			frames.draws, frames.clears, frames.kept);
@@ -292,7 +297,8 @@ static void port_frame_notes_waits(struct port_notes *file)
 	}
 }
 
-/* the frames written and checked, the depth buffer's clears */
+/* The "frame files written" count includes captures still waiting for pixels or the writer,
+   and captures that requested notes alone. */
 static void port_frame_notes_checks(struct port_notes *file)
 {
 	PORT_NOTE(file, "frame files written\t%lu\n", port_target_counts.frames_written);
@@ -328,6 +334,7 @@ static void port_frame_notes_vertices(struct port_notes *file)
 			reuse_different);
 		PORT_NOTE(file, "vertices run by the decoded program and by the words' interpreter and compared (the vertex "
 			"plan's check), of them that differed\t%lu, %lu\n", checked, different);
+		/* Both stream and immediate draws contribute to these counts. */
 		PORT_NOTE(file, "vertices run four at once (draws from the streams): the runs, and the vertices they ran\t"
 			"%lu, %lu\n", four_runs, four_lanes);
 	}
@@ -382,9 +389,10 @@ static void port_frame_notes_draws(struct port_notes *file)
 		"apart at most\t%lu, %lu, %lu\n", port_target_counts.swizzled_checked, port_target_counts.swizzled_different,
 		port_target_counts.swizzled_near);
 	{
-		unsigned i;
+		size_t const capacity = sizeof(port_target_counts.swizzled_shapes) / sizeof(port_target_counts.swizzled_shapes[0]);
+		size_t i;
 		PORT_NOTE(file, "of them, by the target's shape (width x height: draws, clears)\t");
-		for (i = 0; i < 8 && port_target_counts.swizzled_shapes[i].width; i++)
+		for (i = 0; i < capacity && port_target_counts.swizzled_shapes[i].width; i++)
 			PORT_NOTE(file, "%s%lu x %lu: %lu, %lu", i ? "; " : "",
 				(unsigned long)port_target_counts.swizzled_shapes[i].width,
 				(unsigned long)port_target_counts.swizzled_shapes[i].height,
@@ -488,28 +496,23 @@ static void port_frame_notes_pixels(struct port_notes *file)
 }
 
 /* the pixel stage on the card */
-static void port_frame_notes_backend_pixels(struct port_notes *file)
+static void port_frame_notes_backend_pixels(struct port_notes *file, unsigned long const c[PORT_VULKAN_PIXEL_COUNTS])
 {
-	{
-		unsigned long shaders[3];
-		port_vulkan_shader_counts(shaders);
-		PORT_NOTE(file, "pixel stage shapes the drawing backend's host device took as shaders (refused, past its room)"
-			"\t%lu (%lu, %lu)\n", shaders[0], shaders[1], shaders[2]);
-		PORT_NOTE(file, "of them, shapes that blend a pixel with the target's in the software path's steps"
-			"\t%lu\n", port_vulkan_blending_shapes());
-		PORT_NOTE(file, "of them, shapes that test the depth early, before the pixel's colours"
-			"\t%lu\n", port_vulkan_depth_reading_shapes());
-	}
-	{
-		unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
-		port_vulkan_pixel_counts(c);
-		PORT_NOTE(file, "draws through the drawing backend's pixel stage\t%lu\n", c[PORT_VKP_DRAWN]);
-		PORT_NOTE(file, "of them, drawn in the depth buffer's pass alone (no colour written)\t%lu\n", c[PORT_VKP_DEPTH_ONLY]);
-		PORT_NOTE(file, "of them left to the software path: shader refused, texture, depth buffer, "
-			"other\t%lu, %lu, %lu, %lu\n", c[PORT_VKP_SHADER], c[PORT_VKP_TEXTURE], c[PORT_VKP_DEPTH], c[PORT_VKP_OTHER]);
-		PORT_NOTE(file, "the backend's texture images made, texture uploads\t%lu, %lu\n", c[PORT_VKP_TEXTURES_MADE], c[PORT_VKP_UPLOADS]);
-		PORT_NOTE(file, "the backend's pixel stage pipelines made (refused)\t%lu (%lu)\n", c[PORT_VKP_PIPELINES], c[PORT_VKP_PIPELINES_REFUSED]);
-	}
+	unsigned long shaders[3];
+	port_vulkan_shader_counts(shaders);
+	PORT_NOTE(file, "pixel stage shapes the drawing backend's host device took as shaders (refused, past its room)"
+		"\t%lu (%lu, %lu)\n", shaders[0], shaders[1], shaders[2]);
+	PORT_NOTE(file, "of them, shapes that blend a pixel with the target's in the software path's steps"
+		"\t%lu\n", port_vulkan_blending_shapes());
+	PORT_NOTE(file, "of them, shapes that test the depth early, before the pixel's colours"
+		"\t%lu\n", port_vulkan_depth_reading_shapes());
+
+	PORT_NOTE(file, "draws through the drawing backend's pixel stage\t%lu\n", c[PORT_VKP_DRAWN]);
+	PORT_NOTE(file, "of them, drawn in the depth buffer's pass alone (no colour written)\t%lu\n", c[PORT_VKP_DEPTH_ONLY]);
+	PORT_NOTE(file, "of them left to the software path: shader refused, texture, depth buffer, "
+		"other\t%lu, %lu, %lu, %lu\n", c[PORT_VKP_SHADER], c[PORT_VKP_TEXTURE], c[PORT_VKP_DEPTH], c[PORT_VKP_OTHER]);
+	PORT_NOTE(file, "the backend's texture images made, texture uploads\t%lu, %lu\n", c[PORT_VKP_TEXTURES_MADE], c[PORT_VKP_UPLOADS]);
+	PORT_NOTE(file, "the backend's pixel stage pipelines made (refused)\t%lu (%lu)\n", c[PORT_VKP_PIPELINES], c[PORT_VKP_PIPELINES_REFUSED]);
 }
 
 /* the shapes made ahead of their draws */
@@ -563,10 +566,8 @@ static void port_frame_notes_shapes(struct port_notes *file)
 }
 
 /* the checked pixels by how far apart */
-static void port_frame_notes_checked_pixels(struct port_notes *file)
+static void port_frame_notes_checked_pixels(struct port_notes *file, unsigned long const c[PORT_VULKAN_PIXEL_COUNTS])
 {
-	unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
-	port_vulkan_pixel_counts(c);
 	PORT_NOTE(file, "checked pixels apart from the memory by one step at most, two to four, more\t%lu, %lu, %lu\n",
 		c[PORT_VKP_NEAR], c[PORT_VKP_SMALL], c[PORT_VKP_FAR]);
 	PORT_NOTE(file, "of the checked pixels one step apart and two to four, where the software path blended the "
@@ -587,11 +588,9 @@ static void port_frame_notes_checked_pixels(struct port_notes *file)
 }
 
 /* the visibility tests (graphics_visibility.c) */
-static void port_frame_notes_visibility(struct port_notes *file)
+static void port_frame_notes_visibility(struct port_notes *file, unsigned long const v[PORT_VISIBILITY_COUNTS])
 {
 	/* in port_visibility_counts' order (graphics_test_calls.h); the last two are with the frames left out */
-	unsigned long v[PORT_VISIBILITY_COUNTS];
-	port_visibility_counts(v);
 	PORT_NOTE(file, "visibility tests ended, results read, ended with no clear before\t%lu, %lu, %lu\n", v[0], v[1],
 		v[7]);
 	PORT_NOTE(file, "visibility results whose backend and software counts differed (the check), the largest "
@@ -639,6 +638,7 @@ static void port_frame_notes_time(struct port_notes *file)
 
 void port_frame_notes(struct port_notes *file, struct port_target const *target)
 {
+	unsigned long visibility[PORT_VISIBILITY_COUNTS], pixels[PORT_VULKAN_PIXEL_COUNTS];
 	if (!file->text)
 	{
 		file->text = malloc(PORT_NOTES_ROOM);
@@ -647,18 +647,23 @@ void port_frame_notes(struct port_notes *file, struct port_target const *target)
 	file->used = 0;
 	port_frame_notes_copies(file, target);
 	port_frame_notes_carried(file);
+	port_frame_notes_depth_reads(file);
 	port_frame_notes_compared(file);
+	port_frame_notes_lookups(file);
+	port_frame_notes_busy(file);
 	port_frame_notes_textures(file);
 	port_frame_notes_stops(file);
 	port_frame_notes_back_kinds(file);
-	port_frame_notes_waits(file);
+	port_visibility_counts(visibility);
+	port_frame_notes_waits(file, visibility);
 	port_frame_notes_checks(file);
 	port_frame_notes_vertices(file);
 	port_frame_notes_draws(file);
 	port_frame_notes_pixels(file);
-	port_frame_notes_backend_pixels(file);
+	port_vulkan_pixel_counts(pixels);
+	port_frame_notes_backend_pixels(file, pixels);
 	port_frame_notes_shapes(file);
-	port_frame_notes_checked_pixels(file);
-	port_frame_notes_visibility(file);
+	port_frame_notes_checked_pixels(file, pixels);
+	port_frame_notes_visibility(file, visibility);
 	port_frame_notes_time(file);
 }

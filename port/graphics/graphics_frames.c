@@ -76,10 +76,18 @@ static void port_frames_read(char const *value)
 	port_frames_fewer = port_frames_mode != 0;
 }
 
+/* Read the present number requested for capture, or zero for no specific frame. */
+unsigned long port_frame_requested_number(void)
+{
+	char const *number = getenv("HALO2_PORT_FRAME_NUMBER");
+	return number ? strtoul(number, NULL, 10) : 0;
+}
+
 static void port_frames_ask(void)
 {
-	char const *number = getenv("HALO2_PORT_FRAME_NUMBER"), *wait = getenv("HALO2_PORT_VISIBILITY_WAIT");
-	port_frames_wanted = number ? strtoul(number, NULL, 10) : 0;
+	char const *wait;
+	port_frames_wanted = port_frame_requested_number();
+	wait = getenv("HALO2_PORT_VISIBILITY_WAIT");
 	if (wait && (!strcmp(wait, "0") || !strcmp(wait, "1")))
 		port_frames_visibility_wait = wait[0] == '1';
 	port_frames_read(getenv("HALO2_PORT_DRAW_FRAMES"));
@@ -137,11 +145,11 @@ int port_frames_visibility_waits(void)
 	return port_frames_visibility_wait >= 0 ? port_frames_visibility_wait : !port_frames_mode;
 }
 
-void port_frames_passed(int what)
+void port_frames_count_operation(enum port_frame_operation operation)
 {
-	if (what == 0)
+	if (operation == PORT_FRAME_SKIPPED_DRAW)
 		port_frames_count.draws++;
-	else if (what == 1)
+	else if (operation == PORT_FRAME_SKIPPED_CLEAR)
 		port_frames_count.clears++;
 	else
 		port_frames_count.kept++;

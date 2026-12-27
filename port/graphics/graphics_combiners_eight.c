@@ -134,7 +134,7 @@ static int port_mix_number(struct port_mix *m, float number)
 	return port_mix_value_of(m, PORT_MIX_NUMBER, 0, 0, 0, number, number, number);
 }
 
-static int port_mix_turned(struct port_mix *m, int x)
+static int port_mix_negate(struct port_mix *m, int x)
 {
 	return m->v[x >> 1].op == PORT_MIX_NUMBER ? port_mix_number(m, -m->v[x >> 1].number) : x ^ 1;
 }
@@ -155,15 +155,22 @@ static int port_mix_whole(struct port_mix *m, int x)
 	return port_mix_value_of(m, PORT_MIX_SUB, 0, x >> 1, 0, 0.0f, -v->high, -v->low);
 }
 
+/* Put a constant last, or order two nonconstants by value index so reversed pairs share a result. */
+static inline __attribute__((always_inline)) void port_mix_order_operands(struct port_mix const *m, int *x, int *y)
+{
+	int const a = *x >> 1, b = *y >> 1;
+	if (m->v[a].op == PORT_MIX_NUMBER || (m->v[b].op != PORT_MIX_NUMBER && a > b))
+	{
+		int const first = *x;
+		*x = *y;
+		*y = first;
+	}
+}
+
 static int port_mix_add(struct port_mix *m, int x, int y)
 {
 	struct port_mix_value const *a, *b;
-	if (m->v[x >> 1].op == PORT_MIX_NUMBER || (m->v[y >> 1].op != PORT_MIX_NUMBER && (x >> 1) > (y >> 1)))
-	{
-		int t = x;
-		x = y;
-		y = t;
-	}
+	port_mix_order_operands(m, &x, &y);
 	a = &m->v[x >> 1];
 	b = &m->v[y >> 1];
 	if (b->op == PORT_MIX_NUMBER)
@@ -199,12 +206,7 @@ static int port_mix_multiply(struct port_mix *m, int x, int y)
 	struct port_mix_value const *a, *b;
 	float p[4], low, high;
 	int k, turn;
-	if (m->v[x >> 1].op == PORT_MIX_NUMBER || (m->v[y >> 1].op != PORT_MIX_NUMBER && (x >> 1) > (y >> 1)))
-	{
-		int t = x;
-		x = y;
-		y = t;
-	}
+	port_mix_order_operands(m, &x, &y);
 	a = &m->v[x >> 1];
 	b = &m->v[y >> 1];
 	turn = (x ^ y) & 1;
@@ -259,10 +261,12 @@ static int port_mix_clamp(struct port_mix *m, int x, float low, float high)
 }
 
 /* 1 - x */
-static int port_mix_rest(struct port_mix *m, int x)
+static int port_mix_one_minus(struct port_mix *m, int x)
 {
-	return port_mix_add(m, port_mix_turned(m, x), port_mix_number(m, 1.0f));
+	return port_mix_add(m, port_mix_negate(m, x), port_mix_number(m, 1.0f));
 }
+
+enum { PORT_MIX_REGISTERS = PORT_PLAN_C0(0) };  /* constants follow the writable registers */
 
 /* the draw's program while it is put down: the values in the span's
    sixteen registers */
@@ -270,12 +274,12 @@ struct port_mix_program
 {
 	struct port_mix *m;
 	struct port_pixel_plan const *plan;
-	int s[16][4];
+	int s[PORT_MIX_REGISTERS][4];
 };
 
 static int port_mix_slot(struct port_mix_program *p, unsigned slot, unsigned part)
 {
-	return slot < 16 ? p->s[slot][part] : port_mix_number(p->m, p->plan->constants[slot][part]);
+	return slot < PORT_MIX_REGISTERS ? p->s[slot][part] : port_mix_number(p->m, p->plan->constants[slot][part]);
 }
 
 /* port_span_input's part */
@@ -291,7 +295,7 @@ static int port_mix_input(struct port_mix_program *p, struct port_plan_stage con
 	if (sp.clamp)
 		x = port_mix_clamp(m, x, 0.0f, 1.0f);
 	if (sp.negate)
-		x = port_mix_turned(m, x);
+		x = port_mix_negate(m, x);
 	x = port_mix_multiply(m, x, port_mix_number(m, st->span_factor[k][part][0]));
 	return port_mix_add(m, x, port_mix_number(m, st->span_bias[k][part][0]));
 }
@@ -313,18 +317,17 @@ static int port_mix_scale(struct port_mix *m, struct port_plan_stage const *st, 
 	return port_mix_clamp(m, x, -1.0f, 1.0f);
 }
 
-/* Builds one combiner stage's products, sum or selection and updates the registers
-   it writes. Returns 0 if the draw needs the four-pixel combiners. */
-static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage const *st)
+/* Check that every write has a product or sum and all register indices fit.
+   The eight-pixel compiler keeps only the writable registers in p->s. */
+static inline __attribute__((always_inline)) int port_mix_check_stage(struct port_plan_stage const *st)
 {
-	struct port_mix *m = p->m;
-	int ab[4] = { 0 }, cd[4] = { 0 }, sum[4] = { 0 }, part, w;
+	int part, w;
 	if (st->need_sum && (!st->need_ab || !st->need_cd))
 		return 0;
 	for (w = 0; w < st->writes; w++)
 	{
 		unsigned source = st->write[w].source;
-		if (st->write[w].slot >= 16 ||
+		if (st->write[w].slot >= PORT_MIX_REGISTERS ||
 			((source == PORT_PLAN_AB || source == PORT_PLAN_AB_BLUE) && !st->need_ab) ||
 			((source == PORT_PLAN_CD || source == PORT_PLAN_CD_BLUE) && !st->need_cd) ||
 			(source == PORT_PLAN_SUM && !st->need_sum))
@@ -334,6 +337,15 @@ static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage con
 		for (part = 0; part < 4; part++)
 			if (!st->known[w] && st->span[w][part].slot >= PORT_PLAN_SLOTS)
 				return 0;
+	return 1;
+}
+
+/* Build the unscaled products, using the plan's constants where both inputs are known. */
+static inline __attribute__((always_inline)) void port_mix_build_products(struct port_mix_program *p,
+	struct port_plan_stage const *st, int ab[4], int cd[4])
+{
+	struct port_mix *m = p->m;
+	int part;
 	if (st->need_ab)
 	{
 		if (st->ab_known)
@@ -350,46 +362,65 @@ static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage con
 		else
 			port_mix_product(p, st, 2, st->cd_dot, cd);
 	}
-	if (st->need_sum)
-	{
-		int choose = 0;
-		if (st->muxes)
-		{
-			/* R0's alpha as the stage found it, times 255, rounded by
-			   adding 2^23 and taking it off again; then the bit that
-			   chooses */
-			choose = port_mix_multiply(m, port_mix_clamp(m, p->s[PORT_REG_R0][3], 0.0f, 1.0f), port_mix_number(m, 255.0f));
-			choose = port_mix_add(m, choose, port_mix_number(m, 8388608.0f));
-			choose = port_mix_whole(m, port_mix_add(m, choose, port_mix_number(m, -8388608.0f)));
-		}
-		for (part = 0; part < 4; part++)
-		{
-			if (!st->mux[part])
-				sum[part] = port_mix_add(m, ab[part], cd[part]);
-			else if (m->v[choose >> 1].op == PORT_MIX_NUMBER)
-				sum[part] = ((unsigned)(int)m->v[choose >> 1].number & (p->plan->mux_msb ? 0x80 : 1)) ? cd[part] : ab[part];
-			else
-			{
-				uint32_t bit = p->plan->mux_msb ? 0x80 : 1;
-				float number;
-				int mask, x = port_mix_whole(m, ab[part]), y = port_mix_whole(m, cd[part]);
-				struct port_mix_value const *a = &m->v[x >> 1], *b = &m->v[y >> 1];
-				memcpy(&number, &bit, sizeof(number));
-				mask = port_mix_value_of(m, PORT_MIX_BIT, choose >> 1,
-					port_mix_value_of(m, PORT_MIX_NUMBER, 0, 0, 0, number, number, number) >> 1, 0, 0.0f, 0.0f, 0.0f);
-				sum[part] = x == y ? x : port_mix_value_of(m, PORT_MIX_PICK, mask >> 1, x >> 1, y >> 1, 0.0f,
-					a->low < b->low ? a->low : b->low, a->high > b->high ? a->high : b->high);
-			}
-			sum[part] = port_mix_scale(m, st, part, sum[part]);
-		}
-	}
+}
+
+/* Round the incoming R0 alpha times 255 by adding and subtracting 2^23. */
+static inline __attribute__((always_inline)) int port_mix_round_alpha(struct port_mix_program *p)
+{
+	struct port_mix *m = p->m;
+	int alpha = port_mix_multiply(m, port_mix_clamp(m, p->s[PORT_REG_R0][3], 0.0f, 1.0f),
+		port_mix_number(m, 255.0f));
+	alpha = port_mix_add(m, alpha, port_mix_number(m, 8388608.0f));
+	return port_mix_whole(m, port_mix_add(m, alpha, port_mix_number(m, -8388608.0f)));
+}
+
+/* Build the mask that selects AB where the chosen alpha bit is clear and CD where it is set. */
+static inline __attribute__((always_inline)) int port_mix_alpha_mask(struct port_mix *m, int alpha, uint32_t bit)
+{
+	float number;
+	int mask;
+	memcpy(&number, &bit, sizeof(number));
+	mask = port_mix_value_of(m, PORT_MIX_NUMBER, 0, 0, 0, number, number, number);
+	return port_mix_value_of(m, PORT_MIX_BIT, alpha >> 1, mask >> 1, 0, 0.0f, 0.0f, 0.0f);
+}
+
+/* Select one product for a colour or alpha component, resolving constant alpha immediately. */
+static inline __attribute__((always_inline)) int port_mix_choose(struct port_mix_program *p, int alpha, int ab, int cd)
+{
+	struct port_mix *m = p->m;
+	uint32_t const bit = p->plan->mux_msb ? 0x80 : 1;
+	struct port_mix_value const *a, *b;
+	int x, y, mask;
+	if (m->v[alpha >> 1].op == PORT_MIX_NUMBER)
+		return ((unsigned)(int)m->v[alpha >> 1].number & bit) ? cd : ab;
+	x = port_mix_whole(m, ab);
+	y = port_mix_whole(m, cd);
+	a = &m->v[x >> 1];
+	b = &m->v[y >> 1];
+	mask = port_mix_alpha_mask(m, alpha, bit);
+	return x == y ? x : port_mix_value_of(m, PORT_MIX_PICK, mask >> 1, x >> 1, y >> 1, 0.0f,
+		a->low < b->low ? a->low : b->low, a->high > b->high ? a->high : b->high);
+}
+
+/* Scale each component after adding the products or selecting one by R0 alpha. */
+static inline __attribute__((always_inline)) void port_mix_build_sum(struct port_mix_program *p,
+	struct port_plan_stage const *st, int const ab[4], int const cd[4], int sum[4])
+{
+	int const alpha = st->muxes ? port_mix_round_alpha(p) : 0;
+	int part;
 	for (part = 0; part < 4; part++)
 	{
-		if (st->need_ab && st->keep_ab)
-			ab[part] = port_mix_scale(m, st, part, ab[part]);
-		if (st->need_cd && st->keep_cd)
-			cd[part] = port_mix_scale(m, st, part, cd[part]);
+		int const value = st->mux[part] ? port_mix_choose(p, alpha, ab[part], cd[part]) :
+			port_mix_add(p->m, ab[part], cd[part]);
+		sum[part] = port_mix_scale(p->m, st, part, value);
 	}
+}
+
+/* Write only the enabled components, in the stage's register order. */
+static inline __attribute__((always_inline)) void port_mix_write_results(struct port_mix_program *p,
+	struct port_plan_stage const *st, int const ab[4], int const cd[4], int const sum[4])
+{
+	int w, part;
 	for (w = 0; w < st->writes; w++)
 	{
 		struct port_plan_write const *write = &st->write[w];
@@ -407,6 +438,27 @@ static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage con
 			}
 		}
 	}
+}
+
+/* Builds one combiner stage's products, sum or selection and updates the registers
+   it writes. Returns 0 if the draw needs the four-pixel combiners. */
+static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage const *st)
+{
+	struct port_mix *m = p->m;
+	int ab[4] = { 0 }, cd[4] = { 0 }, sum[4] = { 0 }, part;
+	if (!port_mix_check_stage(st))
+		return 0;
+	port_mix_build_products(p, st, ab, cd);
+	if (st->need_sum)
+		port_mix_build_sum(p, st, ab, cd, sum);
+	for (part = 0; part < 4; part++)
+	{
+		if (st->need_ab && st->keep_ab)
+			ab[part] = port_mix_scale(m, st, part, ab[part]);
+		if (st->need_cd && st->keep_cd)
+			cd[part] = port_mix_scale(m, st, part, cd[part]);
+	}
+	port_mix_write_results(p, st, ab, cd, sum);
 	return 1;
 }
 
@@ -421,7 +473,7 @@ static int port_mix_final_input(struct port_mix_program *p, int k, int part, int
 	x = in.kind == PORT_PLAN_FINAL_SUM ? sum : in.kind == PORT_PLAN_FINAL_EF ? ef : in.kind == PORT_PLAN_FINAL_ZERO ? 0 :
 		port_mix_slot(p, in.slot, in.alpha ? 3 : (unsigned)part);
 	x = port_mix_clamp(m, x, 0.0f, 1.0f);
-	return in.invert ? port_mix_rest(m, x) : x;
+	return in.invert ? port_mix_one_minus(m, x) : x;
 }
 
 /* Builds references to the final red, green, blue and alpha values in out.
@@ -432,6 +484,7 @@ static int port_mix_final(struct port_mix_program *p, int out[4])
 {
 	struct port_pixel_plan const *plan = p->plan;
 	struct port_mix *m = p->m;
+	enum { E, F, A, B, C, D };  /* order in plan->final */
 	int part, x;
 	if (plan->g_slot >= PORT_PLAN_SLOTS || plan->g_lane > 3)
 		return 0;
@@ -443,34 +496,34 @@ static int port_mix_final(struct port_mix_program *p, int out[4])
 	{
 		int sum = 0, ef = 0;
 		if (plan->needs_ef)
-			ef = port_mix_multiply(m, port_mix_final_input(p, 0, part, 0, 0), port_mix_final_input(p, 1, part, 0, 0));
+			ef = port_mix_multiply(m, port_mix_final_input(p, E, part, 0, 0), port_mix_final_input(p, F, part, 0, 0));
 		if (plan->needs_sum)
 		{
 			int v1 = port_mix_clamp(m, p->s[PORT_REG_V1][part], 0.0f, 1.0f);
 			int r0 = port_mix_clamp(m, p->s[PORT_REG_R0][part], 0.0f, 1.0f);
 			if (plan->v1_invert)
-				v1 = port_mix_rest(m, v1);
+				v1 = port_mix_one_minus(m, v1);
 			if (plan->r0_invert)
-				r0 = port_mix_rest(m, r0);
+				r0 = port_mix_one_minus(m, r0);
 			sum = port_mix_add(m, v1, r0);
 			if (plan->sum_clamp)
 				sum = port_mix_clamp(m, sum, 0.0f, 1.0f);
 		}
-		x = port_mix_final_input(p, 5, part, sum, ef);
+		x = port_mix_final_input(p, D, part, sum, ef);
 		if (plan->abc_known)
 			x = port_mix_add(m, x, port_mix_number(m, plan->span_abc[part][0]));
 		else
 		{
-			int a = port_mix_final_input(p, 2, part, sum, ef), b = port_mix_final_input(p, 3, part, sum, ef);
-			int c = port_mix_final_input(p, 4, part, sum, ef);
+			int a = port_mix_final_input(p, A, part, sum, ef), b = port_mix_final_input(p, B, part, sum, ef);
+			int c = port_mix_final_input(p, C, part, sum, ef);
 			x = port_mix_add(m, x, port_mix_add(m, port_mix_multiply(m, a, b),
-				port_mix_multiply(m, port_mix_rest(m, a), c)));
+				port_mix_multiply(m, port_mix_one_minus(m, a), c)));
 		}
 		out[part] = port_mix_clamp(m, x, 0.0f, 1.0f);
 	}
 	x = port_mix_clamp(m, port_mix_slot(p, plan->g_slot, plan->g_lane), 0.0f, 1.0f);
 	if (plan->g_invert)
-		x = port_mix_rest(m, x);
+		x = port_mix_one_minus(m, x);
 	out[3] = port_mix_clamp(m, x, 0.0f, 1.0f);
 	return 1;
 }
@@ -616,89 +669,128 @@ static int port_mix_leads_to(struct port_mix const *m, int i, int op)
 	return reads == 1;
 }
 
-/* the value of step I made; the number of steps it took (1, or 2 where
-   the next one is done with it) */
-static int port_mix_list_value(struct port_mix_list *list, int i)
+/* Select a single instruction and locate its operands before considering a pair. */
+static inline __attribute__((always_inline)) void port_mix_select_work(struct port_mix_list *list,
+	struct port_mix_value const *v, struct port_mix_do *made)
 {
 	struct port_mix *m = list->m;
-	struct port_mix_step const *step = &m->steps[i];
-	struct port_mix_value const *v = &m->v[step->value];
 	int const first_number = m->v[v->a].op == PORT_MIX_NUMBER, second_number = m->v[v->b].op == PORT_MIX_NUMBER;
-	int of[3], operands = port_mix_operands(m, step, of), next_of[3], next_operands = 0, pair = 0;
-	struct port_mix_do made;
-	memset(&made, 0, sizeof(made));
 	switch (v->op)
 	{
 	case PORT_MIX_ADD:
 	case PORT_MIX_MUL:
-		made.work = v->op == PORT_MIX_ADD ? second_number ? PORT_DO_ADD_NUMBER : PORT_DO_ADD :
-			second_number ? PORT_DO_MUL_NUMBER : PORT_DO_MUL;
-		made.a = port_mix_vector(list, v->a);
-		if (second_number)
-			made.number = m->v[v->b].number;
+		if (v->op == PORT_MIX_ADD)
+			made->work = second_number ? PORT_DO_ADD_NUMBER : PORT_DO_ADD;
 		else
-			made.b = port_mix_vector(list, v->b);
-		if (v->op == PORT_MIX_MUL && port_mix_leads_to(m, i, PORT_MIX_ADD))
-		{
-			struct port_mix_value const *sum = &m->v[step[1].value];
-			struct port_mix_value const *more = &m->v[sum->a == step->value ? sum->b : sum->a];
-			if (second_number == (more->op == PORT_MIX_NUMBER))
-			{
-				made.work = second_number ? PORT_DO_MUL_ADD_NUMBER : PORT_DO_MUL_ADD;
-				if (second_number)
-					made.second = more->number;
-				else
-					made.c = port_mix_vector(list, (int)(more - m->v));
-				pair = 1;
-			}
-		}
+			made->work = second_number ? PORT_DO_MUL_NUMBER : PORT_DO_MUL;
+		made->a = port_mix_vector(list, v->a);
+		if (second_number)
+			made->number = m->v[v->b].number;
+		else
+			made->b = port_mix_vector(list, v->b);
 		break;
 	case PORT_MIX_SUB:
-		made.work = first_number ? PORT_DO_NUMBER_SUB : PORT_DO_SUB;
-		made.a = port_mix_vector(list, first_number ? v->b : v->a);
+		made->work = first_number ? PORT_DO_NUMBER_SUB : PORT_DO_SUB;
+		made->a = port_mix_vector(list, first_number ? v->b : v->a);
 		if (first_number)
-			made.number = m->v[v->a].number;
+			made->number = m->v[v->a].number;
 		else
-			made.b = port_mix_vector(list, v->b);
+			made->b = port_mix_vector(list, v->b);
 		break;
 	case PORT_MIX_LEAST:
 	case PORT_MIX_MOST:
 		/* (the bound is the first of the two) */
-		made.work = v->op == PORT_MIX_LEAST ? PORT_DO_LEAST : PORT_DO_MOST;
-		made.a = port_mix_vector(list, v->b);
-		made.number = m->v[v->a].number;
-		if (v->op == PORT_MIX_LEAST && port_mix_leads_to(m, i, PORT_MIX_MOST))
-		{
-			made.work = PORT_DO_BOUNDS;
-			made.second = m->v[m->v[step[1].value].a].number;
-			pair = 1;
-		}
+		made->work = v->op == PORT_MIX_LEAST ? PORT_DO_LEAST : PORT_DO_MOST;
+		made->a = port_mix_vector(list, v->b);
+		made->number = m->v[v->a].number;
 		break;
 	case PORT_MIX_BIT:
-		made.work = PORT_DO_BIT;
-		made.a = port_mix_vector(list, v->a);
-		made.number = m->v[v->b].number;
+		made->work = PORT_DO_BIT;
+		made->a = port_mix_vector(list, v->a);
+		made->number = m->v[v->b].number;
 		break;
 	default:
-		made.work = PORT_DO_PICK;
-		made.a = port_mix_vector(list, v->a);
-		made.b = port_mix_vector(list, v->b);
-		made.c = port_mix_vector(list, v->c);
+		made->work = PORT_DO_PICK;
+		made->a = port_mix_vector(list, v->a);
+		made->b = port_mix_vector(list, v->b);
+		made->c = port_mix_vector(list, v->c);
 		break;
 	}
-	/* (a step reads all it needs before it writes, so what it read last may
-	   give its place to the result) */
+}
+
+/* Fold a following add into the multiply if both use constants or both use vectors. */
+static inline __attribute__((always_inline)) int port_mix_pair_add(struct port_mix_list *list,
+	int i, struct port_mix_do *made)
+{
+	struct port_mix *m = list->m;
+	struct port_mix_step const *step = &m->steps[i];
+	struct port_mix_value const *sum;
+	int const number = made->work == PORT_DO_MUL_NUMBER;
+	int addend;
+	if (!port_mix_leads_to(m, i, PORT_MIX_ADD))
+		return 0;
+	sum = &m->v[step[1].value];
+	addend = sum->a == step->value ? sum->b : sum->a;
+	if (number != (m->v[addend].op == PORT_MIX_NUMBER))
+		return 0;
+	made->work = number ? PORT_DO_MUL_ADD_NUMBER : PORT_DO_MUL_ADD;
+	if (number)
+		made->second = m->v[addend].number;
+	else
+		made->c = port_mix_vector(list, addend);
+	return 1;
+}
+
+/* Combine an upper bound and the following lower bound when no other step needs the first result. */
+static inline __attribute__((always_inline)) int port_mix_pair_bounds(struct port_mix const *m,
+	int i, struct port_mix_do *made)
+{
+	struct port_mix_value const *lower;
+	if (!port_mix_leads_to(m, i, PORT_MIX_MOST))
+		return 0;
+	lower = &m->v[m->steps[i + 1].value];
+	made->work = PORT_DO_BOUNDS;
+	made->second = m->v[lower->a].number;
+	return 1;
+}
+
+/* Free the slots of inputs that this step reads for the last time. */
+static inline __attribute__((always_inline)) void port_mix_release_inputs(struct port_mix *m,
+	struct port_mix_step const *step)
+{
+	int of[3], operands = port_mix_operands(m, step, of);
 	port_mix_let_go(m, step, of, operands);
-	if (pair)
-	{
-		next_operands = port_mix_operands(m, step + 1, next_of);
-		port_mix_let_go(m, step + 1, next_of, next_operands);
-	}
+}
+
+/* A single instruction or a pair may reuse its inputs' slots for the result. */
+static inline __attribute__((always_inline)) unsigned short port_mix_reuse_slots(struct port_mix_list *list, int i, int count)
+{
+	struct port_mix *m = list->m;
+	struct port_mix_value *result = &m->v[m->steps[i + count - 1].value];
+	port_mix_release_inputs(m, &m->steps[i]);
+	if (count == 2)
+		port_mix_release_inputs(m, &m->steps[i + 1]);
 	m->kept &= ~list->lent;
-	m->v[step[pair].value].home = (short)port_mix_keep(m);
-	made.into = (unsigned short)(PORT_WIDE_REGISTERS + m->v[step[pair].value].home);
+	result->home = (short)port_mix_keep(m);
+	return (unsigned short)(PORT_WIDE_REGISTERS + result->home);
+}
+
+/* Append one instruction and return the number of program steps it covers. */
+static int port_mix_list_value(struct port_mix_list *list, int i)
+{
+	struct port_mix *m = list->m;
+	struct port_mix_value const *v = &m->v[m->steps[i].value];
+	struct port_mix_do made;
+	int count = 1;
+	memset(&made, 0, sizeof(made));
+	port_mix_select_work(list, v, &made);
+	if (v->op == PORT_MIX_MUL)
+		count += port_mix_pair_add(list, i, &made);
+	else if (v->op == PORT_MIX_LEAST)
+		count += port_mix_pair_bounds(m, i, &made);
+	made.into = port_mix_reuse_slots(list, i, count);
 	*port_mix_do(list, made.work) = made;
-	return 1 + pair;
+	return count;
 }
 
 /* the steps in their order into STEPS; how many bytes, 0 when they do not fit */
@@ -907,7 +999,10 @@ static int port_mix_write_pick(struct port_mix *m, int const of[3])
 /* a sum, a difference, a product or a bound */
 static int port_mix_write_number(struct port_mix *m, struct port_mix_step const *step, unsigned op, int const of[3])
 {
-	static unsigned char const codes[] = { 0, 0, 0x58, 0x5c, 0x59, 0x5d, 0x5f };
+	static unsigned char const codes[] = {
+		[PORT_MIX_ADD] = 0x58, [PORT_MIX_SUB] = 0x5c, [PORT_MIX_MUL] = 0x59,
+		[PORT_MIX_LEAST] = 0x5d, [PORT_MIX_MOST] = 0x5f
+	};
 	struct port_mix_value was, now;
 	unsigned keep;
 	int x = of[0], y = of[1], first, into, k;
@@ -1049,6 +1144,15 @@ static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, s
 
 #endif
 
+/* Texture modes that affect which components the program needs (port_pixel_run_stage). */
+enum
+{
+	PORT_MIX_PROJECT_2D = 1,
+	PORT_MIX_VOLUME = 2,
+	PORT_MIX_COORDINATES = 4,
+	PORT_MIX_DOT_2D = 9
+};
+
 /* the registers before the first stage, as port_wide8_span sets them. A
    stage's parts are weighed from bytes or shadow comparisons by weights
    of 0 to 1, or are the coordinates bounded so, or 0 off a cube map */
@@ -1058,7 +1162,7 @@ static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 	struct port_pixel_plan const *plan = p->plan;
 	int slot, part;
 	DWORD stage;
-	for (slot = 0; slot < 16; slot++)
+	for (slot = 0; slot < PORT_MIX_REGISTERS; slot++)
 		for (part = 0; part < 4; part++)
 			p->s[slot][part] = 0;
 	for (slot = PORT_REG_V0; slot <= PORT_REG_V1; slot++)
@@ -1075,11 +1179,12 @@ static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 			continue;
 		for (part = 0; part < 4; part++)
 		{
-			int read = modes[stage] != 4 && part && part < t->grey ? 0 : part;
+			int read = modes[stage] != PORT_MIX_COORDINATES && part && part < t->grey ? 0 : part;
 			slot = PORT_REG_T0 + (int)stage;
 			if (plan->alike & (1u << stage))
 				p->s[slot][part] = port_mix_number(m, plan->alike_value[stage][part]);
-			else if (part == 3 && t->alpha_one && (modes[stage] == 1 || modes[stage] == 2 || modes[stage] == 9))
+			else if (part == 3 && t->alpha_one && (modes[stage] == PORT_MIX_PROJECT_2D ||
+				modes[stage] == PORT_MIX_VOLUME || modes[stage] == PORT_MIX_DOT_2D))
 				p->s[slot][part] = port_mix_number(m, 1.0f);
 			else
 				p->s[slot][part] = port_mix_value_of(m, PORT_MIX_INPUT, 4 * slot + read, 0, 0, 0.0f, 0.0f, 1.0f);
@@ -1155,15 +1260,14 @@ static void port_mix_lives(struct port_mix *m, struct port_mix_made *made)
    for four that runs twice */
 enum { PORT_MIX_LIST, PORT_MIX_CODE, PORT_MIX_CODE_TWICE };
 
-/* the draw's program for eight pixels, into REGION; 0 when it is left to the
-   four-pixel way */
-static int port_mix_make(struct port_pixel_plan const *plan, DWORD const *modes, unsigned char *region, size_t bytes,
+/* Write the eight-pixel program into region, leaving made->bytes zero for a four-pixel fallback. */
+static void port_mix_make(struct port_pixel_plan const *plan, DWORD const *modes, unsigned char *region, size_t bytes,
 	struct port_mix_made *made, int form)
 {
 	struct port_mix m;
 	memset(made, 0, sizeof(*made));
 	if (!port_mix_put_down(&m, plan, modes))
-		return 0;
+		return;
 	port_mix_lives(&m, made);
 #if PORT_CODE_HOST
 	if (form != PORT_MIX_LIST)
@@ -1174,7 +1278,6 @@ static int port_mix_make(struct port_pixel_plan const *plan, DWORD const *modes,
 	(void)form;
 	if (!made->bytes)
 		memset(made, 0, sizeof(*made));
-	return made->bytes != 0;
 }
 
 /* Cache compiled programs across draws. The key records the draw's inputs to
@@ -1193,14 +1296,22 @@ static int port_mix_make(struct port_pixel_plan const *plan, DWORD const *modes,
 struct port_mix_kept
 {
 	int busy;
-	unsigned words, used;
+	unsigned words;
 	uint32_t hash;
 	struct port_mix_made made;
 	uint32_t key[PORT_MIX_KEY_WORDS];
 	unsigned char bytes[PORT_MIX_KEPT_BYTES];
 };
 
-static struct port_mix_kept port_mix_kept[PORT_MIX_KEPT_SETS][PORT_MIX_KEPT_WAYS];
+struct port_mix_set
+{
+	struct port_mix_kept entries[PORT_MIX_KEPT_WAYS];
+	/* Replace the entry opposite the last hit or insertion, starting with entry zero.
+	   Threads holding different entries can update this hint concurrently. */
+	unsigned replace;
+};
+
+static struct port_mix_set port_mix_kept[PORT_MIX_KEPT_SETS];
 static unsigned long port_mix_kept_asked, port_mix_kept_found, port_mix_kept_checked, port_mix_kept_different;
 
 struct port_mix_key
@@ -1223,11 +1334,11 @@ static inline __attribute__((always_inline)) void port_mix_key_number(struct por
 }
 
 /* a slot's part: its place, and a constant's value */
-static inline __attribute__((always_inline)) void port_mix_key_slot(struct port_mix_key *k, struct port_pixel_plan const *plan,
-	unsigned slot, unsigned part)
+static inline __attribute__((always_inline)) void port_mix_key_slot(struct port_mix_key *k,
+	struct port_pixel_plan const *plan, unsigned slot, unsigned part)
 {
 	port_mix_key_word(k, slot << 8 | part);
-	if (slot >= 16 && slot < PORT_PLAN_SLOTS && part < 4)
+	if (slot >= PORT_MIX_REGISTERS && slot < PORT_PLAN_SLOTS && part < 4)
 		port_mix_key_number(k, plan->constants[slot][part]);
 }
 
@@ -1319,34 +1430,35 @@ static void port_mix_kept_last_report(void)
    program bytes into region. Returns 1 for a hit and 0 for a miss.
    A hit with made->bytes equal to 0 means the draw needs the four-pixel
    combiners. */
-static int port_mix_find(struct port_mix_kept *set, struct port_mix_key const *key, uint32_t hash, unsigned char *region,
+static int port_mix_find(struct port_mix_set *set, struct port_mix_key const *key, uint32_t hash, unsigned char *region,
 	struct port_mix_made *made)
 {
 	int i, found = 0;
 	for (i = 0; i < PORT_MIX_KEPT_WAYS && key->count < PORT_MIX_KEY_WORDS && !found; i++)
 	{
+		struct port_mix_kept *entry = &set->entries[i];
 		int expected = 0;
-		if (!__atomic_compare_exchange_n(&set[i].busy, &expected, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+		if (!__atomic_compare_exchange_n(&entry->busy, &expected, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
 			continue;
-		if (set[i].words == key->count && set[i].hash == hash &&
-			!memcmp(set[i].key, key->word, key->count * sizeof(key->word[0])))
+		if (entry->words == key->count && entry->hash == hash &&
+			!memcmp(entry->key, key->word, key->count * sizeof(key->word[0])))
 		{
-			*made = set[i].made;
-			memcpy(region, set[i].bytes, made->bytes);
-			set[i].used = 1;
-			set[1 - i].used = 0;
+			*made = entry->made;
+			memcpy(region, entry->bytes, made->bytes);
+			__atomic_store_n(&set->replace, 1 - i, __ATOMIC_RELAXED);
 			found = 1;
 		}
-		__atomic_store_n(&set[i].busy, 0, __ATOMIC_RELEASE);
+		__atomic_store_n(&entry->busy, 0, __ATOMIC_RELEASE);
 	}
 	return found;
 }
 
-/* a program just written kept, in the place that was not used last */
-static void port_mix_remember(struct port_mix_kept *set, struct port_mix_key const *key, uint32_t hash,
+/* Keep the new program if it fits and the replacement entry is free. */
+static void port_mix_remember(struct port_mix_set *set, struct port_mix_key const *key, uint32_t hash,
 	unsigned char const *region, struct port_mix_made const *made)
 {
-	struct port_mix_kept *into = &set[set[0].used ? 1 : 0];
+	unsigned const index = __atomic_load_n(&set->replace, __ATOMIC_RELAXED);
+	struct port_mix_kept *into = &set->entries[index];
 	int expected = 0;
 	if (key->count >= PORT_MIX_KEY_WORDS || made->bytes > PORT_MIX_KEPT_BYTES ||
 		!__atomic_compare_exchange_n(&into->busy, &expected, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
@@ -1356,8 +1468,7 @@ static void port_mix_remember(struct port_mix_kept *set, struct port_mix_key con
 	into->made = *made;
 	memcpy(into->key, key->word, key->count * sizeof(key->word[0]));
 	memcpy(into->bytes, region, made->bytes);
-	into->used = 1;
-	set[into == set].used = 0;
+	__atomic_store_n(&set->replace, 1 - index, __ATOMIC_RELAXED);
 	__atomic_store_n(&into->busy, 0, __ATOMIC_RELEASE);
 }
 
@@ -1404,7 +1515,7 @@ static void port_mix_reads(struct port_pixel_plan *plan, struct port_mix_made co
 static void *port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsigned char *region, size_t bytes, int form)
 {
 	struct port_mix_key key;
-	struct port_mix_kept *set;
+	struct port_mix_set *set;
 	struct port_mix_made made;
 	uint32_t hash = 0;
 	unsigned i;
@@ -1412,7 +1523,7 @@ static void *port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsig
 	for (i = 0; i < key.count; i++)
 		hash = (hash << 5 | hash >> 27) * 0x9e3779b1u + key.word[i];
 	hash ^= hash >> 15;
-	set = port_mix_kept[hash % PORT_MIX_KEPT_SETS];
+	set = &port_mix_kept[hash % PORT_MIX_KEPT_SETS];
 	__atomic_add_fetch(&port_mix_kept_asked, 1, __ATOMIC_RELAXED);
 	if (port_mix_find(set, &key, hash, region, &made))
 	{

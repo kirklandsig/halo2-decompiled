@@ -110,14 +110,20 @@ struct port_code_place
 	long offset;
 };
 
-/* operation xmm, place (a store: place, xmm). An address of its own is
-   given whole (mod 00, r/m 101); an offset is from eax (mod 10, r/m 000) */
-static void port_code_op(struct port_code *c, unsigned op, unsigned xmm, struct port_code_place place)
+/* Emit the optional prefix and the two opcode bytes before the operands. */
+static inline __attribute__((always_inline)) void port_code_opcode(struct port_code *c, unsigned op)
 {
 	if (op > 0xff)
 		port_code_byte(c, op >> 8);
 	port_code_byte(c, 0x0f);
 	port_code_byte(c, op & 0xff);
+}
+
+/* operation xmm, place (a store: place, xmm). An address of its own is
+   given whole (mod 00, r/m 101); an offset is from eax (mod 10, r/m 000) */
+static void port_code_op(struct port_code *c, unsigned op, unsigned xmm, struct port_code_place place)
+{
+	port_code_opcode(c, op);
 	if (place.address)
 	{
 		port_code_byte(c, 0x05 | (xmm << 3));
@@ -133,10 +139,7 @@ static void port_code_op(struct port_code *c, unsigned op, unsigned xmm, struct 
 /* operation xmm, from (two registers) */
 static void port_code_ops(struct port_code *c, unsigned op, unsigned xmm, unsigned from)
 {
-	if (op > 0xff)
-		port_code_byte(c, op >> 8);
-	port_code_byte(c, 0x0f);
-	port_code_byte(c, op & 0xff);
+	port_code_opcode(c, op);
 	port_code_byte(c, 0xc0 | (xmm << 3) | from);
 }
 
@@ -416,6 +419,7 @@ static void port_code_final_input(struct port_code *c, struct port_pixel_plan co
    Returns 1 if the inputs are valid and 0 if the draw needs the C combiners. */
 static int port_code_final(struct port_code *c, struct port_pixel_plan const *plan)
 {
+	enum { E, F, A, B, C, D };  /* order in plan->final */
 	enum { SUM = 0, EF = 1, OUT = 12 };
 	int part;
 	if (plan->g_slot >= PORT_PLAN_SLOTS || plan->g_lane > 3)
@@ -429,8 +433,8 @@ static int port_code_final(struct port_code *c, struct port_pixel_plan const *pl
 		struct port_code_place zero = port_code_at(&port_code_zero), sum = zero, ef = zero;
 		if (plan->needs_ef)
 		{
-			port_code_final_input(c, plan, 0, part, zero, zero, 0, 1);
-			port_code_final_input(c, plan, 1, part, zero, zero, 2, 3);
+			port_code_final_input(c, plan, E, part, zero, zero, 0, 1);
+			port_code_final_input(c, plan, F, part, zero, zero, 2, 3);
 			port_code_ops(c, PORT_CODE_MUL, 0, 2);
 			ef = port_code_work(EF);
 			port_code_op(c, PORT_CODE_STORE, 0, ef);
@@ -456,7 +460,7 @@ static int port_code_final(struct port_code *c, struct port_pixel_plan const *pl
 		   gives them, d + (b * a + (1 - a) * c) and d + abc, since when
 		   both operands are NaNs the first one's sign and payload are
 		   the result's */
-		port_code_final_input(c, plan, 5, part, sum, ef, 6, 7);
+		port_code_final_input(c, plan, D, part, sum, ef, 6, 7);
 		if (plan->abc_known)
 		{
 			port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&plan->span_abc[part]));
@@ -464,9 +468,9 @@ static int port_code_final(struct port_code *c, struct port_pixel_plan const *pl
 		}
 		else
 		{
-			port_code_final_input(c, plan, 2, part, sum, ef, 0, 1);
-			port_code_final_input(c, plan, 3, part, sum, ef, 2, 3);
-			port_code_final_input(c, plan, 4, part, sum, ef, 4, 5);
+			port_code_final_input(c, plan, A, part, sum, ef, 0, 1);
+			port_code_final_input(c, plan, B, part, sum, ef, 2, 3);
+			port_code_final_input(c, plan, C, part, sum, ef, 4, 5);
 			port_code_op(c, PORT_CODE_LOAD, 1, port_code_at(&port_code_one));
 			port_code_ops(c, PORT_CODE_SUB, 1, 0);
 			port_code_ops(c, PORT_CODE_MUL, 1, 4);

@@ -13,28 +13,24 @@
 
 #include "test.h"
 #include "globals.h"
+#include "texture_creation.h"
+#include "bitmap_layout.h"
 #include "surface_resource_pairs.h"
 #include "default_palette.h"
 #include "lightmap_device_palettes.h"
 #include "lightmap_object_lookup.h"
 #include "map_tags_and_load_progress.h"
 
-/* the game's functions under test (texture_creation.cpp, push_buffer_reserve.cpp) */
-bool texture_create_2d(short b, byte a, long width, long height, long levels, long usage_index, D3DTexture **out);
-bool texture_build_cubemap(long edge, short b, long levels, long usage_index, D3DCubeTexture **out);
-bool texture_build_volume(long usage_index, short a, long width, long height, long depth, long levels, D3DVolumeTexture **out);
+/* Game calls without a declaration in texture_creation.h. */
+bool texture_build_cubemap(long edge, short bitmap_format, long levels, long usage_index, D3DCubeTexture **out);
+bool texture_build_volume(long usage_index, short bitmap_format, long width, long height, long depth, long levels,
+	D3DVolumeTexture **out);
 bool device_palette_new(long index, D3DPalette **out);
-void lightmap_palettes_load(void);
-void lightmap_palette_select(long stage, long index);
-dword lightmap_palette_get_color(long index, dword entry);
-void small_render_targets_dispose(void);
-void placeholder_textures_dispose(void);
 bool push_buffer_reserve(dword **out, long count);
 extern D3DResource *g_placeholder_flat_texture;
 extern D3DResource *g_placeholder_volume_texture;
 extern D3DResource *g_placeholder_cube_texture;
 extern long g_lightmap_palette_count;
-extern long g_lightmap_stage_palette_indices[4];
 
 /* the three globals texture_creation.cpp reads that other files define: the
    map's lightmap (g_scenario->structure_references[g_scenario_loaded_structure].lightmap_tag_index) and the
@@ -50,21 +46,24 @@ static unsigned int video_used(void)
 	return used;
 }
 
-/* a shortened version of render_device_create_basic's block */
-static void create_device(void)
+/* Both test runs use the size, colour format and refresh rate of render_device_create_basic. */
+static D3DPRESENT_PARAMETERS basic_parameters(void)
 {
-	void *device = NULL;
-	/* the size, formats and refresh rate from render_device_create_basic */
 	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
+	memset(&parameters, 0, sizeof(parameters));
 	parameters.BackBufferWidth = 640;
 	parameters.BackBufferHeight = 480;
 	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
+	parameters.FullScreen_RefreshRateInHz = 60;
+	return parameters;
+}
+
+static void create_device(void)
+{
+	void *device = NULL;
+	D3DPRESENT_PARAMETERS parameters = basic_parameters();
 	parameters.EnableAutoDepthStencil = true;
 	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.FullScreen_RefreshRateInHz = 60;
 	Direct3D_SetPushBufferSize(0x100000, 0x8000);
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
@@ -94,52 +93,64 @@ static void start_up_palette(void)
 /* small_render_targets_create: the two 64 x 64 render textures and their surfaces */
 static void small_render_targets(void)
 {
-	bool first = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[0].texture);
-	g_surface_resource_pairs.pairs[0].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[0].texture, 0);
-	bool second = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[1].texture);
-	g_surface_resource_pairs.pairs[1].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[1].texture, 0);
-	TEST_CHECK("texture_create_2d", "two 64 x 64 textures (format 11 of row 0)", first && second && g_surface_resource_pairs.pairs[0].texture && g_surface_resource_pairs.pairs[1].texture);
-	TEST_CHECK("texture_create_2d", "level 0 surfaces over them", g_surface_resource_pairs.pairs[0].surface && g_surface_resource_pairs.pairs[1].surface && g_surface_resource_pairs.pairs[0].surface->Data == g_surface_resource_pairs.pairs[0].texture->Data);
+	s_surface_resource_pair *pairs = g_surface_resource_pairs.pairs;
+	bool created[k_small_render_target_count];
+	for (int i = 0; i < k_small_render_target_count; i++)
+	{
+		created[i] = texture_create_2d(_bitmap_format_alpha_8_color_8, _texture_layout_swizzled,
+			64, 64, 0, 1, &pairs[i].texture);
+		pairs[i].surface = D3DTexture_GetSurfaceLevel2(pairs[i].texture, 0);
+	}
+	TEST_CHECK("texture_create_2d", "two 64 x 64 textures (format 11 of row 0)",
+		created[0] && created[1] && pairs[0].texture && pairs[1].texture);
+	TEST_CHECK("texture_create_2d", "level 0 surfaces over them",
+		pairs[0].surface && pairs[1].surface && pairs[0].surface->Data == pairs[0].texture->Data);
 	D3DSURFACE_DESC description;
-	D3DSurface_GetDesc(g_surface_resource_pairs.pairs[0].surface, &description);
+	D3DSurface_GetDesc(pairs[0].surface, &description);
 	TEST_CHECK("texture_create_2d", "the surface reads 64 x 64 of g_texture_hardware_format_table[0][11]",
-		description.Width == 64 && description.Height == 64 && description.Format == 6);
+		description.Width == 64 && description.Height == 64 && description.Format == k_device_format_color);
 	D3DTexture *linear = NULL;
+	DWORD const size_640x480_pitch_2560 = 0x271df27f;
 	TEST_CHECK("texture_create_2d", "a row 1 (linear) format: 0x12 for bitmap format 11",
-		texture_create_2d(11, 1, 640, 480, 0, 1, &linear) && linear && ((linear->Format >> 8) & 0xff) == 0x12 &&
-		linear->Size == 0x271df27f);
+		texture_create_2d(_bitmap_format_alpha_8_color_8, _texture_layout_linear, 640, 480, 0, 1, &linear) &&
+		linear && ((linear->Format >> 8) & 0xff) == k_device_format_color_linear &&
+		linear->Size == size_640x480_pitch_2560);
 	D3DResource_Release(linear);
+}
+
+/* Alternate the two placeholder colours across the entire locked region. */
+static void fill_placeholder(void *bits, long texels)
+{
+	word const colors[2] = { 0x0f00, 0xf0f0 };
+	word *out = (word *)bits;
+	for (long i = 0; i < texels; i++)
+		out[i] = colors[i & 1];
 }
 
 /* placeholder_textures_create: the 4 x 4 texture, volume and cube, filled */
 static void placeholder_textures(void)
 {
-	bool result = texture_create_2d(9, 0, 4, 4, 0, 0, (D3DTexture **)&g_placeholder_flat_texture) &&
-		texture_build_volume(0, 9, 4, 4, 4, 0, (D3DVolumeTexture **)&g_placeholder_volume_texture) &&
-		texture_build_cubemap(4, 9, 0, 0, (D3DCubeTexture **)&g_placeholder_cube_texture);
+	short const format = _bitmap_format_alpha_4_color_4;
+	bool result = texture_create_2d(format, _texture_layout_swizzled, 4, 4, 0, 0, (D3DTexture **)&g_placeholder_flat_texture) &&
+		texture_build_volume(0, format, 4, 4, 4, 0, (D3DVolumeTexture **)&g_placeholder_volume_texture) &&
+		texture_build_cubemap(4, format, 0, 0, (D3DCubeTexture **)&g_placeholder_cube_texture);
 	TEST_CHECK("texture_build_volume", "placeholder_textures_create's 4 x 4 x 4 volume", result && g_placeholder_volume_texture != NULL);
 	TEST_CHECK("texture_build_cubemap", "placeholder_textures_create's 4 x 4 cube", result && g_placeholder_cube_texture != NULL);
-	word colors[2] = { 0x0f00, 0xf0f0 };
 	D3DLOCKED_RECT rectangle;
 	D3DTexture_LockRect((D3DTexture *)g_placeholder_flat_texture, 0, &rectangle, NULL, 0);
-	word *out = (word *)rectangle.pBits;
-	for (long i = 0; i < 16; i++)
-		out[i] = colors[i & 1];
+	fill_placeholder(rectangle.pBits, 16);
 	D3DTexture_UnlockRect((D3DTexture *)g_placeholder_flat_texture, 0);
 	D3DLOCKED_BOX box;
 	D3DVolumeTexture_LockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0, &box, NULL, 0);
-	out = (word *)box.pBits;
-	for (long j = 0; j < 64; j++)
-		out[j] = colors[j & 1];
+	fill_placeholder(box.pBits, 64);
 	D3DVolumeTexture_UnlockBox((D3DVolumeTexture *)g_placeholder_volume_texture, 0);
 	bool faces = true;
 	for (long face = 0; face < 6; face++)
 	{
 		D3DCubeTexture_LockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0, &rectangle, NULL, 0);
-		out = (word *)rectangle.pBits;
-		faces = faces && out != NULL && rectangle.Pitch == 8;
-		for (long k = 0; out && k < 16; k++)
-			out[k] = colors[k & 1];
+		faces = faces && rectangle.pBits != NULL && rectangle.Pitch == 8;
+		if (rectangle.pBits)
+			fill_placeholder(rectangle.pBits, 16);
 		D3DCubeTexture_UnlockRect((D3DCubeTexture *)g_placeholder_cube_texture, (D3DCUBEMAP_FACES)face, 0);
 	}
 	TEST_CHECK("texture_build_cubemap", "six faces of 16 two-byte texels (placeholder_textures_create's fill)", faces);
@@ -152,7 +163,7 @@ static void lightmap_palettes(void)
 {
 	/* three 256-colour palettes in the device's memory (the game's tag
 	   data lives in its physical memory and is read at | 0x80000000) */
-	D3DTexture *store = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, 6, D3DRTYPE_TEXTURE);
+	D3DTexture *store = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, k_device_format_color, D3DRTYPE_TEXTURE);
 	dword base = store->Data | 0x80000000;
 	for (int i = 0; i < 3 * 256; i++)
 		((dword *)base)[i] = 0x10000 * (i / 256) + (i % 256);
@@ -172,7 +183,10 @@ static void lightmap_palettes(void)
 	g_scenario = &globals;
 	g_tag_instances = instances;
 	lightmap_palettes_load();
-	TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_lightmap_palette_count == 3 && g_lightmap_device_palettes.palettes[2].Common == 0x30001);
+	DWORD const palette_type = 3u << 16, initial_references = 1;
+	TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)",
+		g_lightmap_palette_count == 3 &&
+		g_lightmap_device_palettes.palettes[2].Common == (palette_type | initial_references));
 	TEST_CHECK("lightmap_palette_get_color", "palette 1, entry 5, read at data | 0x80000000", lightmap_palette_get_color(1, 5) == 0x10005);
 	TEST_CHECK("lightmap_palette_get_color", "palette 2, entry 255", lightmap_palette_get_color(2, 0x1ff) == 0x200ff);
 	lightmap_palette_select(2, 1);
@@ -244,14 +258,7 @@ static void releases(unsigned int start)
 static void push_recorder(void)
 {
 	void *device = NULL;
-	D3DPRESENT_PARAMETERS parameters;
-	unsigned char *bytes = (unsigned char *)&parameters;
-	for (unsigned i = 0; i < sizeof(parameters); i++)
-		bytes[i] = 0;
-	parameters.BackBufferWidth = 640;
-	parameters.BackBufferHeight = 480;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.FullScreen_RefreshRateInHz = 60;
+	D3DPRESENT_PARAMETERS parameters = basic_parameters();
 	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
 	setenv("HALO2_PORT_PUSH_RECORD", "build/port/graphics/game_record_test.tsv", 1);
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,

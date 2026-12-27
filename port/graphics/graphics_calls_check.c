@@ -31,6 +31,10 @@ static struct port_kept_piece
 static unsigned port_kept_places[PORT_KEPT_PIECES], port_kept_count;
 static unsigned long port_kept_compared, port_kept_changed;
 
+/* Strip the cached or write-combined address bits before checking the game and video memory range. */
+#define PORT_PHYSICAL_MASK 0x0fffffffu
+#define PORT_PHYSICAL_START 0x61000u
+
 /* the memory of the targets set through the queue, by its physical address */
 static struct
 {
@@ -64,7 +68,8 @@ static void port_kept_add(void const *at, size_t bytes, char const *what)
 
 void port_calls_check_target(struct D3DPixelContainer const *target)
 {
-	DWORD const from = target ? target->Data & 0x0fffffffu : 0, bytes = from ? port_container_bytes(target) : 0;
+	DWORD const from = target ? target->Data & PORT_PHYSICAL_MASK : 0;
+	DWORD const bytes = from ? port_container_bytes(target) : 0;
 	unsigned i;
 	for (i = 0; i < port_kept_target_count; i++)
 		if (port_kept_targets[i].from == from && port_kept_targets[i].bytes >= bytes)
@@ -107,7 +112,7 @@ void port_calls_check_done(void)
    extends past the end of physical memory. */
 static void port_keep_physical(unsigned long long from, unsigned long long bytes, char const *what)
 {
-	if (from < 0x61000u || from >= PORT_VIDEO_PHYSICAL_END)
+	if (from < PORT_PHYSICAL_START || from >= PORT_VIDEO_PHYSICAL_END)
 		return;
 	if (bytes > PORT_VIDEO_PHYSICAL_END - from)
 		bytes = PORT_VIDEO_PHYSICAL_END - from;
@@ -117,6 +122,7 @@ static void port_keep_physical(unsigned long long from, unsigned long long bytes
 void port_calls_check_draw(UINT start, UINT count, WORD const *indices)
 {
 	struct port_attribute_entry const *table = port_looked_of[PORT_PIECE_TABLE];
+	enum { PORT_CALL_STREAMS = sizeof(port_looked_streams) / sizeof(port_looked_streams[0]) };
 	unsigned streams = 0, i;
 	UINT first = start, last = start + count - 1;
 	if (port_second_mode() != PORT_SECOND_CHECK)
@@ -126,9 +132,9 @@ void port_calls_check_draw(UINT start, UINT count, WORD const *indices)
 		struct D3DPixelContainer const *texture = port_looked_of[PORT_PIECE_TEXTURE + i];
 		struct D3DPalette const *palette = port_looked_of[PORT_PIECE_PALETTE + i];
 		if (texture && texture->Data)
-			port_keep_physical(texture->Data & 0x0fffffffu, port_container_bytes(texture), "a texture");
+			port_keep_physical(texture->Data & PORT_PHYSICAL_MASK, port_container_bytes(texture), "a texture");
 		if (palette && palette->Data)
-			port_keep_physical(palette->Data & 0x0fffffffu, 256 * sizeof(D3DCOLOR), "a palette");
+			port_keep_physical(palette->Data & PORT_PHYSICAL_MASK, 256 * sizeof(D3DCOLOR), "a palette");
 	}
 	if (!count || !table)
 		return;
@@ -137,15 +143,16 @@ void port_calls_check_draw(UINT start, UINT count, WORD const *indices)
 		first = !i || indices[i] < first ? indices[i] : first;
 		last = !i || indices[i] > last ? indices[i] : last;
 	}
-	for (i = 0; i < 16; i++)
-		if (PORT_ATTRIBUTE_COUNT(table[i].format) && (unsigned)table[i].stream < 16)
+	for (i = 0; i < PORT_VERTEX_REGISTERS; i++)
+		if (PORT_ATTRIBUTE_COUNT(table[i].format) && (unsigned)table[i].stream < PORT_CALL_STREAMS)
 			streams |= 1u << table[i].stream;
-	for (i = 0; i < 16; i++)
+	for (i = 0; i < PORT_CALL_STREAMS; i++)
 	{
 		struct D3DResource const *buffer = port_looked_of[PORT_PIECE_STREAM + i];
 		DWORD const stride = port_looked_streams[i][1];
-		if (buffer && streams >> i & 1)
-			port_keep_physical((buffer->Data & 0x0fffffffu) + port_looked_streams[i][2] + (unsigned long long)first * stride,
+		DWORD const offset = port_looked_streams[i][2];
+		if (buffer && (streams >> i & 1))
+			port_keep_physical((buffer->Data & PORT_PHYSICAL_MASK) + offset + (unsigned long long)first * stride,
 				(unsigned long long)(last - first + 1) * stride, "a vertex buffer");
 	}
 }

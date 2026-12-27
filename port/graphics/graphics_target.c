@@ -398,7 +398,8 @@ int port_target_passed(int clear)
 		port_late_target_asked(&target, frames.drawn);
 	if (!port_frame_left_out)
 		return 0;
-	port_frames_passed(kept ? 2 : clear != 0);
+	port_frames_count_operation(kept ? PORT_FRAME_KEPT_OPERATION :
+		clear ? PORT_FRAME_SKIPPED_CLEAR : PORT_FRAME_SKIPPED_DRAW);
 	return !kept;
 }
 

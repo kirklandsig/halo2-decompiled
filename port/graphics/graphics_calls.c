@@ -81,7 +81,8 @@ static struct
 };
 
 void const *port_looked_of[PORT_PIECES];
-DWORD port_looked_streams[16][3];
+enum { PORT_CALL_STREAMS = sizeof(port_looked_streams) / sizeof(port_looked_streams[0]) };
+DWORD port_looked_streams[PORT_CALL_STREAMS][3];
 /* the pieces as they were sent last */
 static struct port_looked_at port_looked_sent;
 /* the device's: the copies its draws read, and the textures' headers they stand for */
@@ -588,7 +589,7 @@ static void port_run_streams(void const *at)
 void WINAPI port_game_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, UINT count,
 	D3DSTREAM_INPUT *streams)
 {
-	UINT const given = !streams ? 0 : count < 16 ? count : 16;
+	UINT const given = !streams ? 0 : count < PORT_CALL_STREAMS ? count : PORT_CALL_STREAMS;
 	struct port_call_streams *room = port_call_room(port_run_streams, sizeof(*room) + given * sizeof(room->streams[0]));
 	UINT i;
 	if (!room)
@@ -602,7 +603,7 @@ void WINAPI port_game_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFOR
 		memcpy(room->streams, streams, given * sizeof(room->streams[0]));
 	for (i = 0; i < given; i++)
 		port_calls_stream(i, room->streams[i]);
-	for (; given && i < 16; i++)
+	for (; given && i < PORT_CALL_STREAMS; i++)
 		port_looked_of[PORT_PIECE_STREAM + i] = NULL;
 }
 
@@ -775,12 +776,13 @@ static void port_run_indexed_draw(void const *at)
 	port_D3DDevice_DrawIndexedVertices(call->primitive, call->count, call->indices);
 }
 
-static struct port_call_draw *port_game_draw(D3DPRIMITIVETYPE primitive, UINT start, UINT count, WORD const *indices)
+/* Return 1 if the draw was queued, or 0 if the caller must draw it on the game thread. */
+static int port_game_draw(D3DPRIMITIVETYPE primitive, UINT start, UINT count, WORD const *indices)
 {
 	size_t const bytes = indices ? count * sizeof(*indices) : 0;
 	struct port_call_draw *room = port_draw_call_room(indices ? port_run_indexed_draw : port_run_draw, sizeof(*room) + bytes);
 	if (!room)
-		return NULL;
+		return 0;
 	room->primitive = primitive;
 	room->start = start;
 	room->count = count;
@@ -788,7 +790,7 @@ static struct port_call_draw *port_game_draw(D3DPRIMITIVETYPE primitive, UINT st
 		memcpy(room->indices, indices, bytes);
 	port_calls_check_draw(start, count, indices);
 	port_second_go();
-	return room;
+	return 1;
 }
 
 void WINAPI port_game_D3DDevice_DrawVertices(D3DPRIMITIVETYPE primitive, UINT start, UINT count)

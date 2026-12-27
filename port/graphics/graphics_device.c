@@ -291,11 +291,12 @@ static void port_kept_frame(struct port_resource const *r)
    6 in g_texture_hardware_format_table) of the device's own; its reference belongs to the device */
 static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD height)
 {
-	DWORD pitch = (width * (DWORD)port_format_bits(format) / 8 + 63) & ~63u;
+	DWORD const pitch = (width * (DWORD)port_format_bits(format) / 8 + 63) & ~63u;
+	DWORD const size = port_linear_size_word(width, height, pitch);
 	struct port_resource *r;
 	int i;
 	for (i = 0; i < PORT_KEPT_FRAMES; i++)
-		if (port_kept_frames[i] && port_kept_frames[i]->header.surface.Size == port_linear_size_word(width, height, pitch))
+		if (port_kept_frames[i] && port_kept_frames[i]->header.surface.Size == size)
 		{
 			port_resource_free(port_kept_frames[i]);
 			port_kept_frames[i] = NULL;
@@ -305,7 +306,7 @@ static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD 
 	if (!r)
 		return NULL;
 	r->header.surface.Format = (format << 8) | 0x10029;
-	r->header.surface.Size = port_linear_size_word(width, height, pitch);
+	r->header.surface.Size = size;
 	r->header.surface.Parent = PORT_STORE(NULL);
 	return r;
 }
@@ -690,6 +691,16 @@ static struct port_resource *port_frame_buffer_at(int index)
 	return NULL;
 }
 
+/* Store the surface or NULL and add a reference only for a surface returned to the caller. */
+static void port_give_surface(struct port_resource *r, PORT_ADDRESS(struct D3DSurface *) *out)
+{
+	if (!out)
+		return;
+	*out = PORT_STORE(r ? &r->header.surface : NULL);
+	if (r)
+		r->header.surface.Common++;
+}
+
 /* D3DDevice_GetBackBuffer(index, type, out): frame_buffers_create asks for 0
    and -1 into g_frame_buffer_surfaces[0] and [1], tests both for null, reads their data
    words and copies the back buffer's six words; back_buffer_swap reads the
@@ -700,11 +711,7 @@ void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(str
 {
 	struct port_resource *r = port_frame_buffer_at(index);
 	(void)type;
-	if (!out)
-		return;
-	*out = PORT_STORE(r ? &r->header.surface : NULL);
-	if (r)
-		r->header.surface.Common++;
+	port_give_surface(r, out);
 }
 
 /* D3DDevice_GetBackBuffer2(index): screen_overlay_draw asks for 0, reads its
@@ -724,11 +731,7 @@ PORT_GFX_CALL(D3DDevice_GetDepthStencilSurface);
 void WINAPI port_D3DDevice_GetDepthStencilSurface(PORT_ADDRESS(struct D3DSurface *) *out)
 {
 	struct port_resource *r = port_graphics.exists ? port_graphics.depth_buffer : NULL;
-	if (!out)
-		return;
-	*out = PORT_STORE(r ? &r->header.surface : NULL);
-	if (r)
-		r->header.surface.Common++;
+	port_give_surface(r, out);
 }
 
 /* D3DDevice_SetRenderTarget(target, depth) and its fast form (flags 0):
