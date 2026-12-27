@@ -194,6 +194,35 @@ static void test_measured(void)
 	port_time_frame();
 }
 
+/* Record three frames with different draw totals and unchanged or changing backend counts. */
+static void test_frame_counts(void)
+{
+	setenv("HALO2_PORT_GRAPHICS_TIMES", "/dev/stderr", 1);
+	port_target_counts.backend_draws = 3;
+	port_target_counts.software_draws = 2;
+	port_target_counts.triangles = 17;
+	port_time_pass(1);
+	port_time_count(PORT_COUNT_COPIES);
+	port_time_frame();
+	port_target_counts.software_draws++;
+	port_target_counts.triangles += 4;
+	port_time_pass(1);
+	port_time_pass(2);
+	port_time_count(PORT_COUNT_BARRIERS);
+	port_time_frame();
+	port_time_frame();
+}
+
+/* Match the count columns after the frame number, duration and times for each part. */
+static int test_row_counts(char const *text, char const *row, char const *counts)
+{
+	char const *at = strstr(text, row);
+	int column;
+	for (column = 0; at && column < 2 + PORT_TIME_PARTS; column++)
+		at = strchr(at + 1, '\t');
+	return at && !strncmp(at, counts, strlen(counts));
+}
+
 /* Nest untimed parts beyond the timing stack, then check which timed part owns each wait. */
 static void test_nested_waits(void)
 {
@@ -634,6 +663,11 @@ int main(void)
 		"8 ms shaders were put together; 8 ms waited for the card (its commands; first; second; third)") != NULL &&
 		strstr(said, "8 ms shaders, 8 ms waiting for the card") != NULL);
 	test_waits_at_a_checkpoint();
+	said = test_said(test_frame_counts);
+	test_check("each row counts just its own draws, triangles and backend commands",
+		test_row_counts(said, "\n1\t", "\t0\t5\t17\t1\t1\t0\t1\t") &&
+		test_row_counts(said, "\n2\t", "\t0\t1\t4\t2\t1\t1\t0\t") &&
+		test_row_counts(said, "\n3\t", "\t0\t0\t0\t0\t0\t0\t0\t"));
 	test_check("untimed parts beyond the timing stack unwind to the right caller",
 		strstr(test_said(test_nested_waits), "waits 1 1\n") != NULL);
 	test_rare_parts_separate_work_from_sleep();

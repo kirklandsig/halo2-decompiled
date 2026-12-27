@@ -13,12 +13,12 @@
 static uint32_t port_shader_log2(struct port_spirv *s, uint32_t x)
 {
 	uint32_t bits = port_unary(s, OP_BITCAST, s->t_int, x);
-	uint32_t exponent_bits = port_binary(s, OP_BITWISE_AND, s->t_int,
-		port_binary(s, OP_SHIFT_RIGHT_LOGICAL, s->t_int, bits,
+	uint32_t exponent_bits = port_binary_int(s, OP_BITWISE_AND,
+		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, bits,
 		port_const_i(s, 23)), port_const_i(s, 0xff));
-	uint32_t exponent = port_unary(s, OP_CONVERT_S_TO_F, s->t_float, port_binary(s, OP_ISUB, s->t_int, exponent_bits,
+	uint32_t exponent = port_unary(s, OP_CONVERT_S_TO_F, s->t_float, port_binary_int(s, OP_ISUB, exponent_bits,
 		port_const_i(s, 127)));
-	uint32_t mantissa_bits = port_binary(s, OP_BITWISE_OR, s->t_int, port_binary(s, OP_BITWISE_AND, s->t_int, bits,
+	uint32_t mantissa_bits = port_binary_int(s, OP_BITWISE_OR, port_binary_int(s, OP_BITWISE_AND, bits,
 		port_const_i(s, 0x7fffff)), port_const_i(s, 0x3f800000));
 	uint32_t x1 = port_sub(s, port_unary(s, OP_BITCAST, s->t_float, mantissa_bits), port_const_f(s, 1.0f));
 	static float const coefficients[6] = {
@@ -38,7 +38,8 @@ static uint32_t port_shader_stage_lod(struct port_fragment *f, DWORD stage, uint
 	struct port_spirv *s = &f->s;
 	uint32_t n[PORT_LOD_FIELDS], exact, bias_set, not_bias, minified, kept, held, nearest, mip, half = port_const_f(s, 0.5f);
 	int i;
-	for (i = 0; i < PORT_LOD_FIELDS; i++)
+	/* The changes used to compute rho are already scaled to texels. */
+	for (i = PORT_LOD_BIAS; i < PORT_LOD_FIELDS; i++)
 		n[i] = port_shader_lod_number(f, stage, i);
 	exact = port_add(s, half_log, n[PORT_LOD_BIAS]);
 	bias_set = port_relation(s, OP_FNOTEQUAL, n[PORT_LOD_BIAS], port_const_f(s, 0.0f));

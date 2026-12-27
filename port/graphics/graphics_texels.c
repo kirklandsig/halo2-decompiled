@@ -137,6 +137,7 @@ static inline __attribute__((always_inline)) void port_bytes_clipped_blocks(stru
 			for (j = 0; j < 4 && y + j < s->height; j++)
 			{
 				uint32_t *to = out + (size_t)(y + j) * s->width + x;
+				/* Keep the full row a constant-size copy so it compiles to a vector load and store. */
 				if (remaining >= 4)
 					memcpy(to, texels + 4 * j, 4 * sizeof(*to));
 				else

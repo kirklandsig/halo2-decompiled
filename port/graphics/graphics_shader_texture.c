@@ -96,8 +96,8 @@ static void port_shader_place_remainders(struct port_spirv *s, int powers, uint3
 static uint32_t port_shader_held(struct port_spirv *s, uint32_t i, uint32_t n)
 {
 	uint32_t zero = port_const_index(s, 0), one = port_const_index(s, 1);
-	uint32_t below = port_binary(s, OP_SLESS, s->t_bool, i, zero);
-	uint32_t above = port_binary(s, OP_SGREATEREQUAL, s->t_bool, i, n);
+	uint32_t below = port_relation(s, OP_SLESS, i, zero);
+	uint32_t above = port_relation(s, OP_SGREATEREQUAL, i, n);
 	return port_select_int(s, below, zero, port_select_int(s, above, port_binary_int(s, OP_ISUB, n, one), i));
 }
 
@@ -109,7 +109,7 @@ static uint32_t port_shader_address(struct port_spirv *s, uint32_t mode, uint32_
 {
 	uint32_t held = port_shader_held(s, i, n);
 	uint32_t last = port_binary_int(s, OP_ISUB, port_binary_int(s, OP_IADD, n, n), port_const_index(s, 1));
-	uint32_t mirrored = port_select_int(s, port_binary(s, OP_SGREATEREQUAL, s->t_bool, remainders[1], n),
+	uint32_t mirrored = port_select_int(s, port_relation(s, OP_SGREATEREQUAL, remainders[1], n),
 		port_binary_int(s, OP_ISUB, last, remainders[1]), remainders[1]);
 	*inside = port_binary_bool(s, OP_OR, port_relation(s, OP_FNOTEQUAL, mode, port_const_f(s, 4.0f)),
 		port_relation(s, OP_IEQUAL, held, i));
@@ -355,11 +355,11 @@ static uint32_t port_shader_test_powers(struct port_fragment *f, DWORD stage, ui
 	for (k = 0; k < 2; k++)
 	{
 		uint32_t power = port_binary_bool(s, OP_AND,
-			port_binary(s, OP_IEQUAL, s->t_bool,
-			port_binary_int(s, OP_BITWISE_AND, bases[k], port_binary_int(s, OP_ISUB, bases[k], one)),
+			port_relation(s, OP_IEQUAL,
+				port_binary_int(s, OP_BITWISE_AND, bases[k], port_binary_int(s, OP_ISUB, bases[k], one)),
 				port_const_index(s, 0)),
-			port_binary(s, OP_IEQUAL, s->t_bool,
-			port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, bases[k], port_const_index(s, 16)),
+			port_relation(s, OP_IEQUAL,
+				port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, bases[k], port_const_index(s, 16)),
 				port_const_index(s, 0)));
 		powers = powers ? port_binary_bool(s, OP_AND, powers, power) : power;
 	}
@@ -485,7 +485,7 @@ static void port_shader_level_places(struct port_fragment *f, DWORD stage, struc
 static uint32_t port_shader_level_size(struct port_spirv *s, uint32_t size, uint32_t level)
 {
 	size = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, size, level);
-	return port_select_int(s, port_binary(s, OP_SLESS, s->t_bool, size, port_const_index(s, 1)), port_const_index(s, 1),
+	return port_select_int(s, port_relation(s, OP_SLESS, size, port_const_index(s, 1)), port_const_index(s, 1),
 		size);
 }
 
@@ -539,14 +539,9 @@ static void port_shader_level_texels(struct port_fragment *f, DWORD stage, struc
 		uint32_t words = quick ? port_shader_image_fetch(f, read, f->t_ivec4, x[0][0], x[1][0]) : 0;
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
-			{
 				texel[j][i] = quick ? port_shader_texel_of_fours(f, stage, words, 2 * j + i) :
 					port_shader_texel_of_fours(f, stage,
 						port_shader_image_fetch(f, read, f->t_ivec4, x[0][i], x[1][j]), 0);
-				if (!cube && !quick)
-					texel[j][i] = port_texel_select(f, port_binary_bool(s, OP_AND, inside[0][i], inside[1][j]),
-						texel[j][i], border);
-			}
 	}
 	else
 	{
@@ -570,13 +565,14 @@ static void port_shader_level_texels(struct port_fragment *f, DWORD stage, struc
 			{
 				uint32_t value = port_new_id(s);
 				PORT_OP(s, &s->code, OP_PHI, s->t_vec4, value, converted[j][i], convert, raw[j][i], entered);
-				raw[j][i] = value;
+				texel[j][i] = value;
 			}
+	}
+	if (!cube && !quick)
 		for (j = 0; j < 2; j++)
 			for (i = 0; i < 2; i++)
-				texel[j][i] = cube || quick ? raw[j][i] :
-					port_texel_select(f, port_binary_bool(s, OP_AND, inside[0][i], inside[1][j]), raw[j][i], border);
-	}
+				texel[j][i] = port_texel_select(f, port_binary_bool(s, OP_AND, inside[0][i], inside[1][j]),
+					texel[j][i], border);
 }
 
 /* Can both axes use branch-free addressing? Cube faces clamp, other axes must clamp or wrap on powers of two. */
@@ -713,6 +709,15 @@ static uint32_t port_shader_volume_level(struct port_fragment *f, DWORD stage, s
 	return port_shader_mix(s, slices[0], slices[1], weight[2]);
 }
 
+/* Read one mip level. Only a flat or cube read can end in a new block. */
+static inline uint32_t port_shader_read_level(struct port_fragment *f, DWORD stage, struct port_shader_read const *read,
+	int volume, uint32_t const coord[3], uint32_t *block)
+{
+	if (volume)
+		return port_shader_volume_level(f, stage, *read, coord[0], coord[1], coord[2]);
+	return port_shader_level(f, stage, read, coord[0], coord[1], block);
+}
+
 /* Emit a texture read at the stage's level of detail and put the four component
    IDs in out, following port_sample_lod. texture_kind selects a flat texture (0),
    a cube face (1) or a volume (2). All use u and v. face_or_w gives the cube's
@@ -749,6 +754,8 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_ki
 		zero);
 	/* (the number is 0 or a whole one up to the last level) */
 	uint32_t level = f->key->fixed[stage] & PORT_FIXED_SET ? port_to_whole_small(s, number) : port_to_whole(s, number);
+	uint32_t const coord[3] = { u, v, face_or_w };
+	int const volume = texture_kind == 2;
 	struct port_shader_read read = { image, level, 0, linear };
 	uint32_t here = port_new_id(s), blend = port_new_id(s), joined = port_new_id(s), texel, next, weighed, weighs,
 		result;
@@ -760,16 +767,14 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_ki
 	PORT_OP(s, &s->code, OP_BRANCH, here);
 	PORT_OP(s, &s->code, OP_LABEL, here);
 	first_block = here;
-	texel = texture_kind == 2 ? port_shader_volume_level(f, stage, read, u, v, face_or_w) :
-		port_shader_level(f, stage, &read, u, v, &first_block);
+	texel = port_shader_read_level(f, stage, &read, volume, coord, &first_block);
 	weighs = port_relation(s, OP_FGREATER, part, zero);
 	PORT_OP(s, &s->code, OP_MERGE, joined, 0);
 	PORT_OP(s, &s->code, OP_BRANCH_IF, weighs, blend, joined);
 	PORT_OP(s, &s->code, OP_LABEL, blend);
 	second_block = blend;
 	read.level = port_binary_int(s, OP_IADD, level, port_const_index(s, 1));
-	next = texture_kind == 2 ? port_shader_volume_level(f, stage, read, u, v, face_or_w) :
-		port_shader_level(f, stage, &read, u, v, &second_block);
+	next = port_shader_read_level(f, stage, &read, volume, coord, &second_block);
 	weighed = port_shader_mix(s, texel, next, part);
 	PORT_OP(s, &s->code, OP_BRANCH, joined);
 	PORT_OP(s, &s->code, OP_LABEL, joined);

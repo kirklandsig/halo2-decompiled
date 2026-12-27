@@ -183,16 +183,6 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
    may lie far out (the guard lines cut them after the cull). A draw whose
    corners all lie past it is left as it is. */
 
-/* whether every corner has a finite place */
-static int port_triangle_placed(struct port_triangle const *t)
-{
-	int i;
-	for (i = 0; i < 3; i++)
-		if (!isfinite(t->w[i]) || !isfinite(t->x[i]) || !isfinite(t->y[i]) || !isfinite(t->z[i]))
-			return 0;
-	return 1;
-}
-
 /* Checks whether any corner falls short of the eye's plane or has a nonfinite coordinate. */
 int port_eye_cut_needed(struct port_triangle const *triangles, unsigned count)
 {

@@ -257,7 +257,7 @@ static void port_light_loads(struct port_fragment *f)
    bright line across the floor, always at the same distance. So such a program is worked out in full precision. */
 static int port_light_chooses(struct port_shader_key const *key)
 {
-	DWORD const stages = (key->combiners & 0xff) < 8 ? key->combiners & 0xff : 8;
+	DWORD const stages = port_shader_stage_count(key);
 	DWORD k;
 	for (k = 0; k < stages; k++)
 		if ((key->stage_rgb_out[k] | key->stage_alpha_out[k]) & 0x4000)
@@ -282,7 +282,7 @@ static int port_light_mean(DWORD inputs, DWORD outputs)
    grows brighter with each pass. So such a program is worked out in full precision too. */
 static int port_light_averages(struct port_shader_key const *key)
 {
-	DWORD const stages = (key->combiners & 0xff) < 8 ? key->combiners & 0xff : 8;
+	DWORD const stages = port_shader_stage_count(key);
 	DWORD k;
 	for (k = 0; k < stages; k++)
 		if (port_light_mean(key->stage_rgb_in[k], key->stage_rgb_out[k]) ||

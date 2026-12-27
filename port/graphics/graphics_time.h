@@ -32,6 +32,15 @@ enum port_time_part
 	PORT_TIME_PARTS
 };
 
+/* Rare parts can take a long time but occur infrequently enough to time on every frame. */
+static inline __attribute__((always_inline)) int port_time_is_rare(int part)
+{
+	unsigned const rare = 1u << PORT_TIME_TEXTURE | 1u << PORT_TIME_PIPELINE | 1u << PORT_TIME_MEMORY |
+		1u << PORT_TIME_WAIT | 1u << PORT_TIME_PRESENT | 1u << PORT_TIME_CHECK | 1u << PORT_TIME_FILE |
+		1u << PORT_TIME_PACE | 1u << PORT_TIME_SECOND;
+	return part >= 0 && (rare >> part & 1);
+}
+
 enum port_time_counted
 {
 	PORT_COUNT_PASSES,
@@ -55,7 +64,6 @@ struct port_time_totals
 	   render passes begun, framebuffer switches (the first framebuffer
 	   counts), pipeline barriers, copies of buffers and images */
 	unsigned long counts[PORT_COUNT_KINDS];
-	unsigned long counts_at_frame[PORT_COUNT_KINDS];
 };
 
 /* a render pass begun on this framebuffer (a handle's bits), a barrier or
@@ -98,6 +106,8 @@ enum port_slow_counted
 	PORT_SLOW_BROUGHT_BACK,    /* targets' images copied back to the game's memory, a wait each */
 	PORT_SLOW_COUNTS
 };
+#define PORT_SLOW_WHYS 4    /* different reasons for a wait kept for a frame */
+
 struct port_slow_why
 {
 	char const *words;
@@ -117,7 +127,7 @@ struct port_slow_frame
 	int on_card;                         /* the Vulkan backend is on */
 	unsigned long left_out;              /* slow frames before it that got no line */
 	unsigned long counts[PORT_SLOW_COUNTS];
-	struct port_slow_why whys[4];
+	struct port_slow_why whys[PORT_SLOW_WHYS];
 };
 /* what of a frame's time outside the rare parts the game's thread waited for another one, and what it had no
    processor for; the rest is work */

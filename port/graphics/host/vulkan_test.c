@@ -1,5 +1,5 @@
 /* Test the Vulkan backend's tables and draw settings without opening a device.
-   Start with main for the checks on queries, deadlines, texture limits,
+   Start with main for the checks on queue families, queries, deadlines, texture limits,
    image storage, pixel differences, allocation, drawing and shader preparation.
    The Python runner also checks which pixel the stencil report names.
 
@@ -9,6 +9,40 @@
 
 #define TEST_NAME "vulkan"
 #include "host_test.h"
+
+/* Offer one device with more queue families than the backend keeps. */
+static VkResult PORT_VKAPI test_physical_devices(VkInstance instance, uint32_t *count, VkPhysicalDevice *devices)
+{
+	if (devices)
+		devices[0] = NULL;
+	*count = 1;
+	return VK_SUCCESS;
+}
+
+static void PORT_VKAPI test_device_properties(VkPhysicalDevice device, port_vk_physical_device_properties *properties)
+{
+	memset(properties, 0, sizeof(*properties));
+}
+
+/* Only the last family that fits can both draw and compute. */
+enum { TEST_FAMILY_COUNT = 16, TEST_LAST_FAMILY = TEST_FAMILY_COUNT - 1 };
+static void PORT_VKAPI test_queue_families(VkPhysicalDevice device, uint32_t *count, VkQueueFamilyProperties *families)
+{
+	if (!families)
+	{
+		*count = TEST_FAMILY_COUNT + 1;
+		return;
+	}
+	if (*count != TEST_FAMILY_COUNT)
+	{
+		*count = 0;
+		return;
+	}
+	memset(families, 0, *count * sizeof(*families));
+	families[0].queueCount = families[TEST_LAST_FAMILY].queueCount = 1;
+	families[0].queueFlags = VK_QUEUE_GRAPHICS_BIT;
+	families[TEST_LAST_FAMILY].queueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
+}
 
 /* Fill the table with one-byte gaps, then bridge several ranges in one insertion. */
 static void test_ranges(void)
@@ -251,5 +285,10 @@ int main(void)
 	test_draws();
 	test_sampling();
 	test_shapes();
+	vkEnumeratePhysicalDevices = test_physical_devices;
+	vkGetPhysicalDeviceProperties = test_device_properties;
+	vkGetPhysicalDeviceQueueFamilyProperties = test_queue_families;
+	test_check("the queue family list stops at 16 and the last family can still be chosen",
+		port_vulkan_pick() && port_vk_queue_family == TEST_LAST_FAMILY && port_vk_queue_computes);
 	return test_done();
 }

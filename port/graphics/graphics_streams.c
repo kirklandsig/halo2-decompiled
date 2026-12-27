@@ -30,6 +30,9 @@
 #define PORT_STREAM_PHYSICAL_START 0x61000u
 #define PORT_STREAM_COUNT (sizeof(port_graphics.streams) / sizeof(port_graphics.streams[0]))
 
+/* D3DDevice_SetVertexShaderInputDirect supplies three words per stream. */
+enum { PORT_STREAM_BUFFER, PORT_STREAM_STRIDE, PORT_STREAM_OFFSET };
+
 /* where a stream's vertices are: the buffer word is a resource header
    whose data word is the vertices' physical address (decal_vertex_cache_initialize sets
    it to the buffer & 0x0fffffff, decal_vertex_cache_get_vertices reads the vertices at data
@@ -40,7 +43,7 @@ static inline __attribute__((always_inline)) BYTE const *port_stream_base(DWORD 
 	DWORD buffer, data;
 	if (stream >= PORT_STREAM_COUNT || stream >= port_graphics.stream_count)
 		return NULL;
-	buffer = port_graphics.streams[stream][0];
+	buffer = port_graphics.streams[stream][PORT_STREAM_BUFFER];
 	if (buffer < PORT_STREAM_HEADER_MIN)
 		return NULL;
 	header = (struct D3DResource const *)(uintptr_t)buffer;
@@ -48,6 +51,12 @@ static inline __attribute__((always_inline)) BYTE const *port_stream_base(DWORD 
 	if (data < PORT_STREAM_PHYSICAL_START || data >= PORT_VIDEO_PHYSICAL_END)
 		return NULL;
 	return (BYTE const *)port_video_pointer(data);
+}
+
+/* Report a format neither vertex reader can decode. */
+static inline __attribute__((always_inline)) void port_stream_note_unsupported(void)
+{
+	port_graphics_note("graphics: a stream attribute type the device does not read: the draw is not drawn");
 }
 
 /* a vertex's registers from the streams: each register the attribute table gives
@@ -68,10 +77,11 @@ static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTE
 		if (!base)
 			return 0;
 		if (!port_attribute_read(PORT_ATTRIBUTE_TYPE(format), PORT_ATTRIBUTE_COUNT(format),
-			base + port_graphics.streams[stream][2] + (size_t)index * port_graphics.streams[stream][1] +
+			base + port_graphics.streams[stream][PORT_STREAM_OFFSET] +
+			(size_t)index * port_graphics.streams[stream][PORT_STREAM_STRIDE] +
 			(DWORD)port_attributes[r].offset, registers[r]))
 		{
-			port_graphics_note("graphics: a stream attribute type the device does not read: the draw is not drawn");
+			port_stream_note_unsupported();
 			return 0;
 		}
 	}
@@ -146,9 +156,17 @@ static inline __attribute__((always_inline)) struct port_stream_read *port_strea
 
 static int port_stream_plan(void)
 {
-	/* an attribute's bytes by its type, for each of its parts (0: a word
-	   for them all) */
-	static unsigned char const part_bytes[7] = { 0, 2, 4, 0, 1, 2, 0 };
+	/* One entry per four-bit type. Zero means unsupported. A whole word
+	   occupies four bytes regardless of the number of components. */
+	enum { WHOLE_WORD = -1 };
+	static signed char const part_bytes[16] = {
+		[PORT_ATTRIBUTE_COLOR] = WHOLE_WORD,
+		[PORT_ATTRIBUTE_SIGNED] = 2,
+		[PORT_ATTRIBUTE_FLOATS] = 4,
+		[PORT_ATTRIBUTE_BYTES] = 1,
+		[PORT_ATTRIBUTE_SHORTS] = 2,
+		[PORT_ATTRIBUTE_PACKED] = WHOLE_WORD
+	};
 	unsigned r;
 	port_stream_read_count = 0;
 	port_stream_last = 0xffffffffu;
@@ -163,18 +181,19 @@ static int port_stream_plan(void)
 		base = port_stream_base(stream);
 		if (!base)
 			return 0;
-		if (type > PORT_ATTRIBUTE_PACKED || type == 3)
+		if (!part_bytes[type])
 		{
-			port_graphics_note("graphics: a stream attribute type the device does not read: the draw is not drawn");
+			port_stream_note_unsupported();
 			return 0;
 		}
 		read = port_stream_add_read(r,
-			(BYTE const *)((DWORD)base + port_graphics.streams[stream][2] + (DWORD)port_attributes[r].offset),
-			port_graphics.streams[stream][1], type, count);
+			(BYTE const *)((DWORD)base + port_graphics.streams[stream][PORT_STREAM_OFFSET] +
+				(DWORD)port_attributes[r].offset),
+			port_graphics.streams[stream][PORT_STREAM_STRIDE], type, count);
 		{
 			unsigned long long const from = (unsigned long long)port_video_physical(base) +
-				port_graphics.streams[stream][2] + (DWORD)port_attributes[r].offset;
-			DWORD const bytes = part_bytes[type] ? part_bytes[type] * read->count : 4;
+				port_graphics.streams[stream][PORT_STREAM_OFFSET] + (DWORD)port_attributes[r].offset;
+			DWORD const bytes = part_bytes[type] == WHOLE_WORD ? 4 : part_bytes[type] * read->count;
 			unsigned long long last;
 			if (from + bytes > PORT_VIDEO_PHYSICAL_END)
 			{
@@ -360,7 +379,7 @@ void port_stream_rows_counts(unsigned long *blocks, unsigned long *checked, unsi
 	*different = port_stream_rows_different;
 }
 
-static int port_stream_rows_on(void)
+static int port_stream_rows_mode_get(void)
 {
 	if (port_stream_rows_mode < 0)
 		port_stream_rows_mode = port_stream_mode_of(getenv("HALO2_PORT_STREAM_ROWS"));
@@ -814,6 +833,15 @@ static inline __attribute__((always_inline)) void port_stream_record_first(WORD 
 	port_stream_places[index] = position;
 }
 
+/* Run the gathered vertices from stream indices or from the registers already filled. */
+static inline __attribute__((always_inline)) void port_stream_run_gathered(UINT const *at, UINT *from, int count, int filled)
+{
+	if (filled)
+		port_stream_rows_run(at, 0, from, count);
+	else
+		port_stream_block(at, count);
+}
+
 /* The draw's vertices, four or more at once: those to run are gathered a block
    at a time in the draw's order; a reused vertex is copied after all are run,
    as its earlier run may still be gathered. filled: the block's attributes are
@@ -856,17 +884,12 @@ static int port_stream_run_blocks(UINT count, UINT start, WORD const *indices, i
 			port_stream_record_first(indices[i], i);
 		if (pending == block)
 		{
-			if (filled)
-				port_stream_rows_run(at, 0, from, block);
-			else
-				port_stream_block(at, block);
+			port_stream_run_gathered(at, from, block, filled);
 			pending = 0;
 		}
 	}
-	if (pending && filled)
-		port_stream_rows_run(at, 0, from, pending);
-	else if (pending)
-		port_stream_block(at, pending);
+	if (pending)
+		port_stream_run_gathered(at, from, pending, filled);
 	for (k = 0; k < later; k++)
 	{
 		i = port_stream_later[k];
@@ -910,10 +933,45 @@ static void port_stream_settings_read(void)
 	port_stream_plan_mode = port_stream_mode_of(streams);
 }
 
+/* Start a fresh set of index stamps and return 1 when this draw can reuse vertex results. */
+static inline __attribute__((always_inline)) int port_stream_start_reuse(UINT count, WORD const *indices)
+{
+	if (!indices || !port_stream_reuse || count <= 1 || port_program_writes_constants())
+		return 0;
+	if (++port_stream_stamp == 0)
+	{
+		/* the stamps came round: every index is unknown again */
+		memset(port_stream_stamps, 0, sizeof(port_stream_stamps));
+		port_stream_stamp = 1;
+	}
+	return 1;
+}
+
+/* Run the draw's vertices and return 1 on success. Only a named draw sets *used to its distinct vertex count. */
+static inline __attribute__((always_inline)) int port_stream_run_vertices(UINT count, UINT start,
+	WORD const *indices, int passed, UINT *used)
+{
+	int const reuse = port_stream_start_reuse(count, indices);
+	int block, filled;
+	if (count < 4 || !port_program_four_ready() || !port_stream_later_room_for(count))
+		return port_stream_run_each(count, start, indices, reuse);
+
+	/* PORT_PROGRAM_BLOCK, or HALO2_PORT_VERTEX_BLOCK's number */
+	block = port_program_block_lanes();
+	filled = port_stream_plan_mode == PORT_STREAM_ON && port_stream_rows_mode_get() != PORT_STREAM_OFF &&
+		port_program_rows_ready();
+	if (filled && reuse && port_stream_reuse == PORT_STREAM_ON && !passed && port_stream_named_for(count))
+	{
+		*used = port_stream_run_named(count, indices, block);
+		return *used != 0;
+	}
+	return port_stream_run_blocks(count, start, indices, reuse, filled, block);
+}
+
 static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
 {
 	UINT used = 0;                       /* the different vertices, where the triangles name them (port_stream_name) */
-	int reuse, passed, blocks, run = 0;
+	int passed, run;
 	port_push_run();
 	port_graphics.draws++;
 	port_graphics.vertices += count;
@@ -953,29 +1011,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		port_stream_note_past_end();
 		return;
 	}
-	reuse = indices && port_stream_reuse && count > 1 && !port_program_writes_constants();
-	if (reuse && ++port_stream_stamp == 0)
-	{
-		/* the stamps came round: every index is unknown again */
-		memset(port_stream_stamps, 0, sizeof(port_stream_stamps));
-		port_stream_stamp = 1;
-	}
-	blocks = count >= 4 && port_program_four_ready() && port_stream_later_room_for(count);
-	if (blocks)
-	{
-		/* (PORT_PROGRAM_BLOCK, or HALO2_PORT_VERTEX_BLOCK's number) */
-		int const block = port_program_block_lanes();
-		int const filled = port_stream_plan_mode == PORT_STREAM_ON && port_stream_rows_on() && port_program_rows_ready();
-		if (filled && reuse && port_stream_reuse == PORT_STREAM_ON && !passed && port_stream_named_for(count))
-		{
-			used = port_stream_run_named(count, indices, block);
-			run = used != 0;
-		}
-		else
-			run = port_stream_run_blocks(count, start, indices, reuse, filled, block);
-	}
-	else
-		run = port_stream_run_each(count, start, indices, reuse);
+	run = port_stream_run_vertices(count, start, indices, passed, &used);
 	port_time_leave();
 	if (!run)
 	{

@@ -120,18 +120,18 @@ uint32_t *port_shader_vertex(size_t *count)
 	PORT_OP(&s, &s.code, OP_LABEL, port_new_id(&s));
 	/* which triangle and which of its corners this is, and where the corner and the record start */
 	index = port_load(&s, s.t_int, vertex_index);
-	triangle = port_binary(&s, OP_SDIV, s.t_int, index, port_const_index(&s, 3));
-	which = port_binary(&s, OP_ISUB, s.t_int, index,
-		port_binary(&s, OP_IMUL, s.t_int, triangle, port_const_index(&s, 3)));
-	start = port_binary(&s, OP_IMUL, s.t_int, triangle, port_const_i(&s, PORT_PIXEL_TRIANGLE_FLOATS));
-	corner = port_binary(&s, OP_IADD, s.t_int, start,
-		port_binary(&s, OP_IMUL, s.t_int, which, port_const_index(&s, PORT_PIXEL_CORNER_FLOATS)));
-	record = port_binary(&s, OP_IADD, s.t_int, start, port_const_i(&s, PORT_PIXEL_RECORD));
+	triangle = port_binary_int(&s, OP_SDIV, index, port_const_index(&s, 3));
+	which = port_binary_int(&s, OP_ISUB, index,
+		port_binary_int(&s, OP_IMUL, triangle, port_const_index(&s, 3)));
+	start = port_binary_int(&s, OP_IMUL, triangle, port_const_i(&s, PORT_PIXEL_TRIANGLE_FLOATS));
+	corner = port_binary_int(&s, OP_IADD, start,
+		port_binary_int(&s, OP_IMUL, which, port_const_index(&s, PORT_PIXEL_CORNER_FLOATS)));
+	record = port_binary_int(&s, OP_IADD, start, port_const_i(&s, PORT_PIXEL_RECORD));
 
 	/* The fragment shader addresses the buffer in vectors of four floats. */
 	if (record_vector)
 		PORT_OP(&s, &s.code, OP_STORE, record_vector,
-			port_binary(&s, OP_SDIV, s.t_int, record, port_const_index(&s, 4)));
+			port_binary_int(&s, OP_SDIV, record, port_const_index(&s, 4)));
 	for (i = 0; i < PORT_CORNER_VECTORS; i++)
 	{
 		int at = port_corner_row((int)i), c;
@@ -143,7 +143,7 @@ uint32_t *port_shader_vertex(size_t *count)
 		{
 			uint32_t pointer = port_new_id(&s);
 			PORT_OP(&s, &s.code, OP_ACCESS, p_float, pointer, corners, port_const_index(&s, 0),
-				port_binary(&s, OP_IADD, s.t_int, PORT_FLAT_ROW(i) ? record : corner, port_const_index(&s, at + c)));
+				port_binary_int(&s, OP_IADD, PORT_FLAT_ROW(i) ? record : corner, port_const_index(&s, at + c)));
 			part[c] = port_load(&s, s.t_float, pointer);
 		}
 		PORT_OP(&s, &s.code, OP_CONSTRUCT, s.t_vec4, vector, part[0], part[1], part[2], part[3]);

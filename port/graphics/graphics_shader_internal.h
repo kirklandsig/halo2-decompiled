@@ -196,8 +196,15 @@ static inline uint32_t port_sub(struct port_spirv *s, uint32_t a,
 static inline uint32_t port_mul(struct port_spirv *s, uint32_t a,
 	uint32_t b) { return port_uncontracted(s, port_binary(s, OP_FMUL, s->t_float, a, b)); }
 
-static inline uint32_t port_relation(struct port_spirv *s, uint32_t code, uint32_t a,
-	uint32_t b) { return port_binary(s, code, s->t_bool, a, b); }
+static inline uint32_t port_binary_bool(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
+{
+	return port_binary(s, code, s->t_bool, a, b);
+}
+
+static inline uint32_t port_relation(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
+{
+	return port_binary_bool(s, code, a, b);
+}
 
 static inline uint32_t port_negate(struct port_spirv *s, uint32_t a)
 {
@@ -254,11 +261,6 @@ static inline uint32_t port_declare(struct port_spirv *s, uint32_t pointer_type,
 	uint32_t id = port_new_id(s);
 	PORT_OP(s, &s->globals, OP_VARIABLE, pointer_type, id, storage);
 	return id;
-}
-
-static inline uint32_t port_binary_bool(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
-{
-	return port_binary(s, code, s->t_bool, a, b);
 }
 
 static inline uint32_t port_binary_int(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b)
@@ -462,6 +464,15 @@ void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t co
 void port_shader_sample_cube(struct port_fragment *f, DWORD stage, uint32_t const direction[3], uint32_t out[4]);
 
 /* graphics_shader_combine.c */
+
+/* The low byte counts general combiners. Only eight have register settings. */
+static inline __attribute__((always_inline)) DWORD port_shader_stage_count(struct port_shader_key const *key)
+{
+	DWORD const count = key->combiners & 0xff;
+	DWORD const room = sizeof(key->stage_rgb_in) / sizeof(key->stage_rgb_in[0]);
+	return count < room ? count : room;
+}
+
 void port_shader_blend(struct port_fragment *f, uint32_t out[4]);
 void port_fragment_program(struct port_fragment *f, uint32_t out[4]);
 void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha);

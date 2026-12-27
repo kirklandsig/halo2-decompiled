@@ -15,6 +15,24 @@
 
 #include "graphics_stages.h"
 
+enum { PORT_DEPTH_DISABLED = 0, PORT_DEPTH_WINDOW_Z = 1 };
+
+/* whether every corner has a finite place */
+static inline __attribute__((always_inline)) int port_triangle_placed(struct port_triangle const *t)
+{
+	int i;
+	for (i = 0; i < 3; i++)
+		if (!isfinite(t->w[i]) || !isfinite(t->x[i]) || !isfinite(t->y[i]) || !isfinite(t->z[i]))
+			return 0;
+	return 1;
+}
+
+/* A triangle lies wholly in front of the eye only when every w is positive. */
+static inline __attribute__((always_inline)) int port_triangle_in_front(struct port_triangle const *t)
+{
+	return t->w[0] > 0.0f && t->w[1] > 0.0f && t->w[2] > 0.0f;
+}
+
 /* Round window coordinates to the raster grid relative to the pixel centre. */
 static inline __attribute__((always_inline)) __m128 port_corner_stepped(__m128 at)
 {
@@ -27,7 +45,7 @@ static inline __attribute__((always_inline)) __m128 port_corner_stepped(__m128 a
 /* Keep coordinates outside port_snap_with's conversion range, including NaN, unchanged. */
 static inline __attribute__((always_inline)) __m128 port_step_in_range(__m128 at)
 {
-	__m128 const near = _mm_cmplt_ps(_mm_andnot_ps(_mm_set1_ps(-0.0f), at), _mm_set1_ps(1048576.0f));
+	__m128 const near = _mm_cmplt_ps(_mm_andnot_ps(_mm_set1_ps(-0.0f), at), _mm_set1_ps(PORT_RASTER_COORDINATE_LIMIT));
 	return _mm_or_ps(_mm_and_ps(near, port_corner_stepped(at)), _mm_andnot_ps(near, at));
 }
 

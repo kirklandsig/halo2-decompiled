@@ -5,6 +5,7 @@
 
    The checks cover these cases
 
+   - when a stream attribute has an unsupported type;
    - when a draw from the vertex streams names a vertex past the end of
      the console's memory (each such draw in a process of its own, as a
      read there ends it), and when it names the last one before the end;
@@ -244,6 +245,22 @@ static int test_vertex_boundary(long format, DWORD bytes)
 {
 	test_stream(PORT_VIDEO_PHYSICAL_END - bytes, bytes, 0, format);
 	return test_draw_alone(0, 1, NULL) == 1 && test_draw_alone(1, 1, NULL) == 0;
+}
+
+/* Try the hole in the type table and the first and last types beyond the supported range. */
+static void test_unsupported_stream_types(void)
+{
+	static int const types[] = { 3, 7, 15 };
+	unsigned i;
+	int rejected = 1;
+	for (i = 0; i < sizeof(types) / sizeof(types[0]); i++)
+	{
+		test_stream(PORT_VIDEO_PHYSICAL_END - 16, 16, 0, (1 << 4) | types[i]);
+		test_errors_begin();
+		rejected &= test_draw_alone(0, 1, NULL) == 0;
+		rejected &= strstr(test_errors_end(), "a stream attribute type the device does not read: the draw is not drawn") != NULL;
+	}
+	test_check("unsupported stream attributes are reported and the draw is skipped", rejected);
 }
 
 static void test_memory_end(void)
@@ -782,6 +799,7 @@ int main(void)
 	}
 	test_program();
 	test_target_rows();
+	test_unsupported_stream_types();
 	test_memory_end();
 	/* (before test_room, whose draws are so large that the host may have no memory for one: each line is said once) */
 	test_triangles_room();

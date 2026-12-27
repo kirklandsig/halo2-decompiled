@@ -227,17 +227,49 @@ static int port_vulkan_load(void)
 static char const *port_vk_refused(char const *what, VkResult result)
 {
 	static char line[320];
-	char const *means =
-		result == -9 ? "the loader found no driver it can use: the graphics card's driver is missing, too old for "
-			"Vulkan, or has no part for 32-bit programs" :
-		result == -3 ? "the driver could not start; if it comes again after a restart of the PC, install it anew" :
-		result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY ? "no memory for it; end other programs" :
-		result == VK_ERROR_DEVICE_LOST ? "the graphics card was lost" :
-		result == -6 ? "a layer that another program adds to every Vulkan program is not there; install that program "
-			"again or take it out" :
-		result == -7 ? "the driver lacks an extension it named itself" :
-		result == -8 ? "the driver lacks a feature it named itself" :
-		result == -10 ? "the driver has too many devices open; end other programs that draw" : "the driver refused";
+	enum
+	{
+		VK_ERROR_INITIALIZATION_FAILED = -3,
+		VK_ERROR_LAYER_NOT_PRESENT = -6,
+		VK_ERROR_EXTENSION_NOT_PRESENT = -7,
+		VK_ERROR_FEATURE_NOT_PRESENT = -8,
+		VK_ERROR_INCOMPATIBLE_DRIVER = -9,
+		VK_ERROR_TOO_MANY_OBJECTS = -10
+	};
+	char const *means;
+	switch (result)
+	{
+	case VK_ERROR_INCOMPATIBLE_DRIVER:
+		means = "the loader found no driver it can use: the graphics card's driver is missing, too old for "
+			"Vulkan, or has no part for 32-bit programs";
+		break;
+	case VK_ERROR_INITIALIZATION_FAILED:
+		means = "the driver could not start; if it comes again after a restart of the PC, install it anew";
+		break;
+	case VK_ERROR_OUT_OF_HOST_MEMORY:
+	case VK_ERROR_OUT_OF_DEVICE_MEMORY:
+		means = "no memory for it; end other programs";
+		break;
+	case VK_ERROR_DEVICE_LOST:
+		means = "the graphics card was lost";
+		break;
+	case VK_ERROR_LAYER_NOT_PRESENT:
+		means = "a layer that another program adds to every Vulkan program is not there; install that program "
+			"again or take it out";
+		break;
+	case VK_ERROR_EXTENSION_NOT_PRESENT:
+		means = "the driver lacks an extension it named itself";
+		break;
+	case VK_ERROR_FEATURE_NOT_PRESENT:
+		means = "the driver lacks a feature it named itself";
+		break;
+	case VK_ERROR_TOO_MANY_OBJECTS:
+		means = "the driver has too many devices open; end other programs that draw";
+		break;
+	default:
+		means = "the driver refused";
+		break;
+	}
 	snprintf(line, sizeof(line), "%s: %s (the loader's result %d)", what, means, (int)result);
 	return line;
 }
@@ -407,6 +439,7 @@ static int port_vk_few_parts;                    /* it passes no more parts betw
 static int port_vulkan_pick(void)
 {
 	VkQueueFamilyProperties families[16];
+	uint32_t const family_room = sizeof(families) / sizeof(families[0]);
 	uint32_t i, family_count;
 	char const *why;
 	port_vk_place = port_vk_choose(port_vk_instance, port_vk_take, &port_vk_card_first, port_vk_passed, &port_vk_physical,
@@ -449,8 +482,8 @@ static int port_vulkan_pick(void)
 	}
 	family_count = 0;
 	vkGetPhysicalDeviceQueueFamilyProperties(port_vk_physical, &family_count, NULL);
-	if (family_count > 16)
-		family_count = 16;
+	if (family_count > family_room)
+		family_count = family_room;
 	vkGetPhysicalDeviceQueueFamilyProperties(port_vk_physical, &family_count, families);
 	/* one whose queue runs compute shaders too, where there is one (the
 	   specification promises one on one device of the host, not on each):
@@ -563,6 +596,9 @@ static int port_vulkan_start(void)
 
 #include "vulkan/device.h"
 
+/* Leave room for several triangles even when a test limits each part of the vertex buffer. */
+#define PORT_VK_MIN_VERTEX_PART_BYTES 8192u
+
 int port_vulkan_on(void)
 {
 	int state = port_vulkan_state;
@@ -593,7 +629,7 @@ int port_vulkan_on(void)
 				if (parts && *parts)
 				{
 					unsigned long room = strtoul(parts, NULL, 0);
-					port_vk_vertex_room = room < 8192 ? 8192 : room;
+					port_vk_vertex_room = room < PORT_VK_MIN_VERTEX_PART_BYTES ? PORT_VK_MIN_VERTEX_PART_BYTES : room;
 				}
 			}
 			/* the check keeps the software path's close calls (graphics_raster.h) */

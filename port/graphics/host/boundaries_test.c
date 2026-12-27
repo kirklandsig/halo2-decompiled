@@ -1,5 +1,6 @@
 /* port/graphics/host/boundaries_test.c: where a vertex ends, which texture
-   levels fit, and when a queued draw needs a copy of its own inputs. */
+   levels fit, when a queued draw needs a copy of its own inputs,
+   strip winding, nonfinite corners and visibility counts. */
 #define _GNU_SOURCE
 #include <stdlib.h>
 #include <string.h>
@@ -7,10 +8,14 @@
 #include "../graphics_draw_internal.h"
 #include "../graphics_plan.h"
 #include "../graphics_queue.h"
+#include "../graphics_visibility.h"
+#include "../graphics_frames.h"
 
 #define TEST_NAME "boundaries"
 #include "host_test.h"
 
+PORT_GFX_CALL(D3DDevice_EndVisibilityTest);
+PORT_GFX_CALL(D3DDevice_GetVisibilityTestResult);
 PORT_GFX_CALL(D3DDevice_CreateTexture2);
 PORT_GFX_CALL(D3DTexture_GetSurfaceLevel2);
 PORT_GFX_CALL(D3DResource_Release);
@@ -200,6 +205,71 @@ static void queued_inputs(void)
 	test_check("stencil alone needs the depth copy", saved_input(&target, &pixel, 0, 1));
 }
 
+/* Check a group of four strip triangles and its tail, then force a fallback at each coordinate. */
+static void strip_corners(void)
+{
+	struct port_vertex_out vertices[8] = {0};
+	struct port_pixel_state pixel = {0};
+	struct port_named_triangles named;
+	DWORD const rectangle[4] = { 0, 0, 32, 32 };
+	unsigned const expected[][3] = { {0,1,2}, {2,1,3}, {2,3,4}, {4,3,5}, {4,5,6}, {6,5,7} };
+	unsigned i, k;
+	int fallback = 1;
+	pixel.depth = D3DZB_USEW;
+	for (i = 0; i < 8; i++)
+	{
+		vertices[i].x = (float)(i / 2);
+		vertices[i].y = (float)(i % 2);
+		vertices[i].w = 2.0f;
+	}
+	test_check("the strip keeps its winding through the last two triangles",
+		port_assemble_named(D3DPT_TRIANGLESTRIP, vertices, 8, 8, NULL, 8, &pixel, 0, rectangle, &named) &&
+		named.count == 6 && !memcmp(named.corners, expected, sizeof(expected)));
+	for (i = 0; i < 3; i++)
+	{
+		float *parts[] = { &vertices[i].x, &vertices[i].y, &vertices[i].z, &vertices[i].w };
+		for (k = 0; k < 4; k++)
+		{
+			float const saved = *parts[k];
+			*parts[k] = NAN;
+			fallback &= !port_assemble_named(D3DPT_TRIANGLELIST, vertices, 3, 8, NULL, 3, &pixel, 0, rectangle, &named);
+			*parts[k] = saved;
+		}
+	}
+	test_check("a nonfinite coordinate at any corner gives depth on w back to ordinary assembly", fallback);
+}
+
+/* End a counted draw and a skipped one. Read the count and frame independently. */
+static void visibility_results(void)
+{
+	UINT pixels = 0;
+	ULONGLONG frame = 0;
+	port_visibility_enable(1);
+	test_check("no serial before the first clear", !port_visibility_serial());
+	port_visibility_clear(1);
+	port_visibility_enable(1);
+	port_visibility_software(7, 1);
+	port_graphics.swaps = 4;
+	test_check("a drawn test stops counting", port_visibility_serial() &&
+		port_D3DDevice_EndVisibilityTest(0) == S_OK && !port_visibility_serial());
+	port_graphics.swaps++;
+	test_check("the fast reader returns either part of the stored result",
+		port_visibility_counted(0, &pixels, NULL) && pixels == 7 && port_visibility_counted(0, NULL, &frame) && frame == 4);
+	pixels = 0;
+	frame = 0;
+	test_check("the regular reader returns either part of the stored result",
+		port_D3DDevice_GetVisibilityTestResult(0, &pixels, NULL) == S_OK && pixels == 7 &&
+		port_D3DDevice_GetVisibilityTestResult(0, NULL, &frame) == S_OK && frame == 4);
+	port_frame_left_out = 1;
+	port_visibility_clear(1);
+	port_visibility_enable(1);
+	test_check("a skipped test stops counting and uses the same slot's last count with the current frame",
+		port_D3DDevice_EndVisibilityTest(1) == S_OK && !port_visibility_serial() &&
+		!port_visibility_counted(1, &pixels, &frame) &&
+		port_D3DDevice_GetVisibilityTestResult(1, &pixels, &frame) == S_OK && pixels == 7 && frame == 5);
+	port_frame_left_out = 0;
+}
+
 int main(void)
 {
 	setenv("HALO2_PORT_RASTER_THREADS", "2", 1);
@@ -211,6 +281,8 @@ int main(void)
 	dimensions();
 	packed_levels();
 	queued_inputs();
+	strip_corners();
+	visibility_results();
 	printf("boundaries checked %d\n", test_checks);
 	return test_done();
 }

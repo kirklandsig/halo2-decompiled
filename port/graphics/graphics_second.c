@@ -51,9 +51,9 @@ static unsigned port_second_read __attribute__((aligned(64)));       /* run up t
 
 static pthread_mutex_t port_second_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_second_more = PTHREAD_COND_INITIALIZER;   /* for the reader: calls, or the end */
-static pthread_cond_t port_second_run = PTHREAD_COND_INITIALIZER;    /* for the writer: calls have run */
+static pthread_cond_t port_second_progress = PTHREAD_COND_INITIALIZER; /* for the writer: calls have run */
 static int port_second_sleeps;                                       /* the reader sleeps */
-static int port_second_waited;                                       /* the writer sleeps until */
+static int port_second_writer_waiting;                               /* the writer sleeps until */
 static unsigned port_second_until;                                   /* the calls up to here have run */
 
 static pthread_t port_second_thread;
@@ -103,6 +103,13 @@ static void port_second_sleep(unsigned at)
 	pthread_mutex_unlock(&port_second_lock);
 }
 
+/* Has the reader reached TARGET? The positions are at most one ring apart,
+   so the signed difference keeps their order even when the byte count wraps. */
+static inline __attribute__((always_inline)) int port_second_reached(unsigned position, unsigned target)
+{
+	return (int)(position - target) >= 0;
+}
+
 static void *port_second_main(void *unused)
 {
 	unsigned at = __atomic_load_n(&port_second_read, __ATOMIC_ACQUIRE), to;
@@ -125,11 +132,11 @@ static void *port_second_main(void *unused)
 				head->run(head + 1);
 			at += head->bytes;
 			__atomic_store_n(&port_second_read, at, __ATOMIC_SEQ_CST);
-			if (__atomic_load_n(&port_second_waited, __ATOMIC_SEQ_CST) &&
-				(int)(at - __atomic_load_n(&port_second_until, __ATOMIC_RELAXED)) >= 0)
+			if (__atomic_load_n(&port_second_writer_waiting, __ATOMIC_SEQ_CST) &&
+				port_second_reached(at, __atomic_load_n(&port_second_until, __ATOMIC_RELAXED)))
 			{
 				pthread_mutex_lock(&port_second_lock);
-				pthread_cond_signal(&port_second_run);
+				pthread_cond_signal(&port_second_progress);
 				pthread_mutex_unlock(&port_second_lock);
 			}
 		}
@@ -199,7 +206,7 @@ void port_second_go(void)
 
 static int port_second_has_run(unsigned to)
 {
-	return (int)(__atomic_load_n(&port_second_read, __ATOMIC_SEQ_CST) - to) >= 0;
+	return port_second_reached(__atomic_load_n(&port_second_read, __ATOMIC_SEQ_CST), to);
 }
 
 /* Make the queued calls visible and wait until the reader reaches byte position TO.
@@ -218,7 +225,7 @@ static void port_second_run_to(unsigned to)
 		port_stop_begin();
 		pthread_mutex_lock(&port_second_lock);
 		__atomic_store_n(&port_second_until, to, __ATOMIC_RELAXED);
-		__atomic_store_n(&port_second_waited, 1, __ATOMIC_SEQ_CST);
+		__atomic_store_n(&port_second_writer_waiting, 1, __ATOMIC_SEQ_CST);
 		while (!port_second_has_run(to))
 		{
 			struct timespec until;
@@ -229,14 +236,14 @@ static void port_second_run_to(unsigned to)
 				until.tv_nsec -= 1000000000L;
 				until.tv_sec++;
 			}
-			if (pthread_cond_timedwait(&port_second_run, &port_second_lock, &until) == ETIMEDOUT)
+			if (pthread_cond_timedwait(&port_second_progress, &port_second_lock, &until) == ETIMEDOUT)
 			{
 				pthread_mutex_unlock(&port_second_lock);
 				port_target_window_answer();
 				pthread_mutex_lock(&port_second_lock);
 			}
 		}
-		__atomic_store_n(&port_second_waited, 0, __ATOMIC_SEQ_CST);
+		__atomic_store_n(&port_second_writer_waiting, 0, __ATOMIC_SEQ_CST);
 		pthread_mutex_unlock(&port_second_lock);
 		port_stop_end();
 	}

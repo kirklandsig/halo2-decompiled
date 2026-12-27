@@ -49,9 +49,11 @@ static size_t port_shapes_size;          /* a record's bytes */
 static int port_shapes_count;
 static uint32_t port_shapes_run;         /* this run's number */
 
+/* Mix the whole run number in one FNV-1a step, then hash the record byte by byte. */
 static uint32_t port_shapes_hash(uint32_t run, void const *record, size_t size)
 {
-	return port_hash32((PORT_HASH32 ^ run) * 16777619u, record, size);
+	uint32_t const fnv_prime = 16777619u;
+	return port_hash32((PORT_HASH32 ^ run) * fnv_prime, record, size);
 }
 
 int port_shapes_wanted(void)

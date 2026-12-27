@@ -139,7 +139,7 @@ static unsigned port_corner_look(struct port_corner_draw *draw)
 {
 	/* the bounds of x, y, z and w in two compares of four: a number that is
 	   none fails both */
-	float const w_least = draw->depth == 2 && draw->near > PORT_EYE_NEAR ? draw->near : PORT_EYE_NEAR;
+	float const w_least = draw->depth == D3DZB_USEW && draw->near > PORT_EYE_NEAR ? draw->near : PORT_EYE_NEAR;
 	__m128 const from = _mm_setr_ps(-PORT_GUARD, -PORT_GUARD, -FLT_MAX, w_least);
 	__m128 const to = _mm_setr_ps(PORT_GUARD, PORT_GUARD, FLT_MAX, FLT_MAX);
 	__m128 sum = _mm_setzero_ps();
@@ -159,7 +159,7 @@ static unsigned port_corner_look(struct port_corner_draw *draw)
 			port_corner_marks[i] = (unsigned char)port_corner_sides(draw, on);
 		}
 		else
-			port_corner_marks[i] = draw->depth == 2 && v->w < draw->near ? PORT_CORNER_CUT | PORT_CORNER_BEFORE :
+			port_corner_marks[i] = draw->depth == D3DZB_USEW && v->w < draw->near ? PORT_CORNER_CUT | PORT_CORNER_BEFORE :
 				PORT_CORNER_CUT;
 		any |= port_corner_marks[i];
 		port_corner_sum(&sum, v, draw);
@@ -200,19 +200,13 @@ static int port_corner_pieces(struct port_corner_draw const *draw, struct port_t
 	struct port_triangle pieces[8])
 {
 	struct port_triangle between[4];
-	int k, finite = 1, eye = 0;
-	for (k = 0; k < 3; k++)
-	{
-		finite &= isfinite(one->x[k]) && isfinite(one->y[k]) && isfinite(one->z[k]) && isfinite(one->w[k]);
-		eye |= !(one->w[k] > 0.0f);
-	}
-	if (draw->depth == 2)
-		return finite ? (int)port_clip_near(one, 1, pieces, draw->near) : -1;
+	if (draw->depth == D3DZB_USEW)
+		return port_triangle_placed(one) ? (int)port_clip_near(one, 1, pieces, draw->near) : -1;
 	if (draw->z_range)
 		return (int)port_clip_depth_range(one, 1, pieces, between, (float)PORT_DEPTH_MAX);
-	if (draw->depth == 0)
+	if (draw->depth == PORT_DEPTH_DISABLED)
 		return (int)port_clip_eye(one, 1, pieces);
-	if (!finite || eye)
+	if (!port_triangle_placed(one) || !port_triangle_in_front(one))
 		return -1;
 	pieces[0] = *one;
 	return 1;
@@ -373,6 +367,21 @@ static inline __attribute__((always_inline)) void port_corner_kept(struct port_c
 			_mm_setzero_si128()))];
 }
 
+/* Swap the first two corners on odd triangles to preserve the strip's winding. */
+static inline __attribute__((always_inline)) void port_corner_strip_pair(unsigned i, unsigned *a, unsigned *b)
+{
+	*a = i + (i & 1);
+	*b = i + 1 - (i & 1);
+}
+
+/* Process a single strip triangle, returning zero if the draw needs ordinary assembly. */
+static inline __attribute__((always_inline)) int port_corner_strip_one(struct port_corner_draw *draw, unsigned i)
+{
+	unsigned a, b;
+	port_corner_strip_pair(i, &a, &b);
+	return port_corner_one(draw, a, b, i + 2);
+}
+
 /* Processes a triangle strip and returns 1 on success. Returns 0 if the
    caller must use ordinary assembly for the whole draw. Swapping the
    first two corners of every other triangle keeps the winding consistent. */
@@ -394,7 +403,7 @@ static inline __attribute__((always_inline)) int port_corner_strip(struct port_c
 				continue;
 			}
 			for (k = i; k < i + 4; k++)
-				if (!port_corner_one(draw, k + (k & 1), k + 1 - (k & 1), k + 2))
+				if (!port_corner_strip_one(draw, k))
 					return 0;
 			continue;
 		}
@@ -410,12 +419,14 @@ static inline __attribute__((always_inline)) int port_corner_strip(struct port_c
 		port_corner_kept(draw, keep, m0 & m1 & m2);
 		for (k = 0; k < 4; k++, keep >>= 1)
 		{
-			port_corner_put(draw, i + k + (k & 1), i + k + 1 - (k & 1), i + k + 2);
+			unsigned a, b;
+			port_corner_strip_pair(i + k, &a, &b);
+			port_corner_put(draw, a, b, i + k + 2);
 			draw->kept += keep & 1;
 		}
 	}
 	for (; i + 2 < count; i++)
-		if (!port_corner_one(draw, i + (i & 1), i + 1 - (i & 1), i + 2))
+		if (!port_corner_strip_one(draw, i))
 			return 0;
 	return 1;
 }
@@ -496,6 +507,7 @@ static void port_corner_inside_list(struct port_corner_draw *draw)
 static int port_corner_triangles(struct port_corner_draw *draw, D3DPRIMITIVETYPE primitive)
 {
 	unsigned i;
+	/* Pass constant modes so port_corner_four needs no mode tests inside either loop. */
 	switch ((int)primitive)
 	{
 	case D3DPT_TRIANGLESTRIP:
@@ -547,7 +559,7 @@ static void port_corner_begin(struct port_corner_draw *draw, struct port_pixel_s
 	draw->culls = draw->mode == D3DCULL_CW || draw->mode == D3DCULL_CCW;
 	draw->depth = pixel->depth;
 	draw->near = pixel->depth_near > 0.0f ? pixel->depth_near : 1.0f;
-	draw->z_range = draw->depth == 1 && port_depth_culled();
+	draw->z_range = draw->depth == PORT_DEPTH_WINDOW_Z && port_depth_culled();
 	draw->low = _mm_setr_ps((float)rectangle[0] - 1.0f, (float)rectangle[1] - 1.0f, -INFINITY, -INFINITY);
 	draw->high = _mm_setr_ps(INFINITY, INFINITY, (float)rectangle[2] + 1.0f, (float)rectangle[3] + 1.0f);
 	draw->stage_count = 0;
