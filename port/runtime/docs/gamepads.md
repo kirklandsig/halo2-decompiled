@@ -18,9 +18,11 @@ Linux knows it by its number and socket, then by its number alone, and two pads 
 places. Windows tells only which of four places a pad has. One that went alone comes back into its own; of several, the
 first one back may get the lowest free one. If players have changed places, plug all pads in again in the right order.
 
-**Who is player one.** The game remembers the last profile of each of its ports, and the keyboard and a pad come in
-either order. So whoever first presses start or A at the title gets the game's first place, and the one that was there
-takes the other (`input.c`). A press that ends a film does not count, and a gamepad script has an order of its own.
+**Who is player one.** The game remembers the last profile of each of its ports. The keyboard has the first one, since
+the window opens before the game looks for its pads, and a pad comes behind it. So whoever first presses start or A at
+the title gets the game's first place, and the one that was there takes the other (`input.c`). The keyboard keeps a
+place with nobody at it too: of two gamepads the second is then the game's third. A press that ends a film does not
+count, and a gamepad script has an order of its own.
 
 **A gamepad in two halves.** The kernel shows each half of a pair of Nintendo's Joy-Con as a device of its own. A left
 and a right half play as one gamepad: new ones in the order they come, and two that have played together find each

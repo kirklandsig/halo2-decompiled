@@ -572,10 +572,9 @@ static void port_input_register_exit(void)
 /* ---- who is player one ----
 
    The game remembers for each of its ports which profile was played there
-   last, and offers that one first. The keyboard and a gamepad have ports by the
-   order in which they came: a gamepad that was plugged in before the start is
-   first and the keyboard second, and one that is switched on later the other
-   way round. So a player alone would be offered no profile, now and then. On a
+   last, and offers that one first. The window opens before the game looks for its
+   gamepads, so the keyboard has the first port and a gamepad one behind it: a
+   player alone who took up the other of the two would be offered no profile. On a
    console the player chooses the port; here the first press at the title does,
    of start or A, which open it: whoever makes it, the keyboard or a gamepad, is
    the game's first gamepad from then on, and the one that was first takes that
