@@ -29,7 +29,7 @@ enum e_animation_event_type
 	_animation_event_third_transition = 7,
 	_animation_event_fourth_transition = 8,
 	/* other footsteps */
-	_animation_event_other_step_9 = 9,
+	_animation_event_pivot = 9,
 	_animation_event_other_step_10 = 10,
 };
 
@@ -518,7 +518,8 @@ inline s_animation *graph_animation_get(s_graph_tag *graph, long index)
 	return animation;
 }
 
-/* The graph at an index of the inheritance list, or null. The index must not be NONE, which is not caught.
+/* Return the inherited graph at the given index, or NULL past the list or for a missing tag.
+   The caller must supply a nonnegative index. The lookup does not catch NONE.
    animation_graph_lookup_parent calls this helper. The resource walks assume every inherited
    graph is present and pass the result on unchecked, as in the original. */
 inline s_graph_tag *graph_inherited_get(s_graph_tag *graph, long graph_index)
@@ -537,8 +538,8 @@ inline s_graph_tag *graph_inherited_get(s_graph_tag *graph, long graph_index)
 	return result;
 }
 
-/* The frame of an animation's first event of a type, or NONE. animation_find_event_frame does the same
-   search out of line. */
+/* Return the frame of the first event of the given type, or NONE.
+   animation_find_event_frame does the same search out of line. */
 inline short animation_event_frame_get(s_animation const *animation, long type)
 {
 	long i;
@@ -563,7 +564,7 @@ void *__stdcall sorted_array_find_by_key(s_sorted_array *array, long key, long e
 s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *iterator, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type);
 
-/* The animations of exactly this mode, weapon class and weapon type, or null.
+/* Return the weapon type entry that matches the mode, weapon class and weapon type exactly, or NULL.
    animation_graph_find_weapon_type calls this helper. */
 inline void *graph_weapon_type_get(s_graph_tag *graph, long mode, long weapon_class, long weapon_type)
 {
@@ -630,8 +631,9 @@ void *animation_graph_find_weapon_type(s_graph_tag *graph, long mode, long weapo
 /* Return the first node with all requested flags, or NONE. */
 long animation_graph_find_flagged_node(s_graph_tag *graph, long flags);
 
-/* Write the render model's node count and the graph index of each node by name.
-   Mark missing nodes NONE and return false if any are missing. */
+/* Map the render model's nodes to graph nodes by name and return true if every node has a match.
+   Write the model's node count and each matching graph index. Mark missing nodes NONE
+   and return false if any are missing. */
 bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map);
 
 /* Write the first variant or the original ID if unlinked. Return output. */

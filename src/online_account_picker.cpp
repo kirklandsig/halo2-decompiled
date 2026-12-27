@@ -194,9 +194,10 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 	return gamertag;
 }
 
-// Builds the list of sign-in choices. Offers offline play when no player slot has an online user, then lists
-// accounts in storage order, offering the next guest slot when one is available. The last entry offers to
-// create an account.
+// Builds the list of sign-in choices. Offers offline play when no player slot has an online user.
+// Each stored account gets one row, in storage order. If the account is in use and has a free guest
+// number, its row offers to join as that guest. Otherwise the row offers the account itself.
+// The last entry offers to create an account.
 // @retail 0x24af1a
 void c_gamertag_select_list::initialize()
 {

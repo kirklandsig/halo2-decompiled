@@ -53,6 +53,7 @@
 
 #include "slot_handler.h"
 
+// Rounds a duration in seconds to the nearest game tick at the current tick rate.
 static inline long camera_seconds_to_ticks_round(real seconds)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
@@ -291,8 +292,8 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->up, &camera->up);
 				matrix4x3_turn_and_scale_vector(&matrix, (vector3f *)&camera->position, (vector3f *)&camera->position);
 			{
-				/* right directly follows offset in s_camera_point_state. Written this way to match the
-				   original's code. */
+				/* offset + 1 points to camera->point.right, which directly follows offset in
+				   s_camera_point_state. Written this way to match the original's code. */
 				vector3f *offset = &camera->point.offset;
 				vector3f *right;
 

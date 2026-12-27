@@ -94,7 +94,9 @@ public:
 	/* Choose the label from the option stored in the row. The index argument is unused. */
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
-	/* Resume starts one read at a time. A built-in profile needs a name before level selection. */
+	/* Start the chosen campaign action. Resume reads the saved header. The other choices open
+	   level selection or cooperative sign-in. Only one read can run at a time.
+	   A player with a built-in profile must name a new profile before level selection. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_campaign_option_widget_count];
@@ -207,7 +209,8 @@ c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *paramete
    for the same list. */
 c_ui_screen *__stdcall playlist_listing_screen_load_matchmaking(s_screen_parameters *parameters);
 
-/* Poll sign-in and the connection probe. A true result means the caller waits unless completion is true.
+/* Poll sign-in and the connection probe and return true if the caller should wait or the probe has finished.
+   The caller waits only when the result is true and completion is false.
    Once connected, try to start the probe. A finished probe sets completion and still returns true.
    A failed sign-in returns false. */
 bool __fastcall online_logon_update_qos_probe(long task_index, bool *completion);

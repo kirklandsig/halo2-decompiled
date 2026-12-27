@@ -491,7 +491,8 @@ bool s_balance_optimizer::improve()
 	return improved;
 }
 
-// Repeats the best available single swap until none helps. Returns true if any swap improved the solution.
+// Returns true if at least one swap improves the assignment.
+// Repeats the best available single swap until none helps.
 // @retail 0x91b90
 bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 {
@@ -627,9 +628,10 @@ bool balance_teams_by_count(long team_count, long maximum_team_size, bool has_pa
 	return result;
 }
 
-/* Tests whether the extra players fit as one new party, or individually if use_parties is false.
-   Always supply party_indices. A new party needs the next index.
-   Each remaining open slot offsets one player of imbalance before the maximum_imbalance test. */
+/* Returns true if the extra players fit within the team size limit and the adjusted imbalance
+   does not exceed maximum_imbalance. Each remaining open slot offsets one player of imbalance.
+   Adds the extra players as one new party, or individually if use_parties is false.
+   Always supply party_indices. A new party needs the next index. */
 // @retail 0x91f00
 bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_size, bool has_party_teams,
 	long party_team_minimum, long party_team_maximum, bool use_parties, long maximum_imbalance, long player_count,

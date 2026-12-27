@@ -39,7 +39,8 @@ struct s_havok_contact_velocity_bias
 	s_havok_contact_solver_row *terms;
 };
 
-/* The mass callbacks need only the beginning of each body's solver accumulator. */
+/* A solver accumulator holds a body's velocity and mass data for the current step.
+   The mass callbacks need only the beginning of this record. */
 struct s_havok_accumulator_prefix
 {
 	enum { k_accumulator_prefix_float_count = 12 };

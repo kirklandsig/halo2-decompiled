@@ -2,6 +2,8 @@
    IN selects the generated .call file on every processor or the .inc file on 32-bit x86.
    CALLED selects the wrapper for product. Local names must match BLOCKS in x86_in_c_test.py. */
 
+#include "../../include/estimate_instructions.h"  /* names in the blocks: the plain instructions here */
+
 BLOCK long real_to_long(real value)
 {
 	long result;

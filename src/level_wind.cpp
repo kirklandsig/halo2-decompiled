@@ -47,7 +47,7 @@ void level_wind_sample_noise(vector3f *out, real const *position, real scale, re
 /* These fields of the wind tag control noise and damping. */
 struct s_wind_noise_settings
 {
-	real unknown00[4];
+	s_wind_strength_settings strength_settings;
 	real noise_scale;
 	real noise_rate;
 	real damping;
@@ -91,8 +91,8 @@ void level_wind_sample_cell(short cell_index, real const *position, byte flags, 
 		*out = *g_real_math_zero_vector3d;
 }
 
-// Gets the wind at a position from the source that belongs to the cluster of its location. The result is
-// always false.
+// Writes the wind at the given position to out and always returns false.
+// The location's cluster selects the wind source.
 // @retail 0x211b30
 bool level_wind_sample_location(byte const *location, real const *position, byte flags, vector3f *out)
 {

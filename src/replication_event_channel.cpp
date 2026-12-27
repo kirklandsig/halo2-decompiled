@@ -2,7 +2,9 @@
 // Sends queued events to one machine and dispatches received events.
 // The players on that machine supply the viewpoints used to rate outgoing changes (collect_observers).
 // For outgoing events, start at list_candidates. For incoming events, start at read_blocks.
-// The last functions answer for all channels of a packet: whether they have work and how many bits their ends take.
+// The last functions answer for all channels of a packet. They tell whether the channels have work
+// and how many bits their ends take.
+// network_heap_allocate supplies memory for events, simulation entities and network stream fragments.
 
 #include "base_definitions.h"
 #include <string.h>

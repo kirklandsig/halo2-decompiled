@@ -433,10 +433,11 @@ short __stdcall actor_behavior_priority_zero(long actor_index)
 	return k_actor_priority_none;
 }
 
-// Decide whether to continue cover, switch to regroup or end cover.
+// Decide whether to continue cover, request regroup or end cover.
 // Losing the target or pursuing aggressively ends cover. Until ready to regroup,
 // the group requires an enemy target. Once ready, any target suffices.
-// The actor switches to regroup if allowed and ends cover otherwise.
+// Return the regroup behavior if allowed, or NONE to end cover.
+// The actor still has to join or form a group before regroup can start.
 // @retail 0x1b75b0
 short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -494,7 +495,9 @@ bool __stdcall actor_behavior_cover_group_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Chooses a child behavior. When none can run, marks the group ready to regroup and idles.
+// Choose a child behavior by priority. Aggressive pursuit returns NONE immediately.
+// If the priority check chooses no child, mark the group ready to regroup
+// and return the rest behavior.
 // @retail 0x1b76d0
 short __stdcall actor_behavior_cover_group_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

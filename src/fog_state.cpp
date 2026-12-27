@@ -70,7 +70,7 @@ void fog_state_validate_sheets(s_fog_state *fog)
 
 	if (fog->maximum_sheet_amount == 0.0f)
 	{
-		// The vector holds the three color channels after alpha.
+		// The vector holds the three channels of g_color_opaque_black.rgb after alpha.
 		color3f const *black = (color3f const *)&g_color_argb_black->vector;
 
 		fog->sheet_color = *black;
@@ -151,7 +151,8 @@ long fog_state_choose_mode(s_fog_state *fog)
 	return result;
 }
 
-// Returns the RGB components of black without alpha.
+// Returns a pointer to the three channels of g_color_opaque_black.rgb.
+// The shader reads the same channels as a vector.
 static __forceinline color3f const *fog_black(void)
 {
 	return (color3f const *)&g_color_argb_black->vector;

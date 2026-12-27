@@ -141,7 +141,7 @@ public:
 		s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side,
 		s_havok_box_pair_input const *input, long contact_output);
 
-	/* Returns all contact IDs to the manager and deletes the agent. */
+	/* Releases each saved contact ID through the contact manager and deletes the agent. */
 	virtual void havok_box_box_agent_cleanup();
 	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_side, void const *second_side, void const *input)

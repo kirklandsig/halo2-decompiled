@@ -165,7 +165,8 @@ return_validity:
 	return valid;
 }
 
-// Fills the packet's trigger, dry fire and aim target fields from the weapons that a unit holds or mans.
+// Reads trigger activity and dry fires from the weapons a unit holds or mans and fills the packet.
+// A fire request can also send the shared aim target from source.
 // Each hand has a primary trigger at index 0 and a secondary trigger at index 1.
 // Each trigger can report a fire request or a charge. A dry fire is a pull on an empty weapon. Reading one
 // clears the barrel's flag, and all dry fires for one hand share a single bit in the packet.

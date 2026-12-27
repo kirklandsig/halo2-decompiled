@@ -7,11 +7,11 @@
 
 struct s_planar_camera_source;
 
-/* Searches for visible geometry using the camera in source and its projection in view.
+/* Searches for visible geometry using the supplied camera and projection.
    Uses the current view's cluster and ignores cluster_index. object_index is the viewer's unit or NONE.
    Adds that unit if the search missed it and there is room before the list's last slot. */
 void __fastcall visibility_build_for_camera(
-	s_planar_camera_source const *source, byte const *view, long object_index, long cluster_index);
+	s_planar_camera_source const *camera_source, byte const *projection, long object_index, long cluster_index);
 
 /* Lights first-person geometry in the given depth layer (e_depth_layer_mode), skipping empty light lists
    and disabling shadows. Always returns true. */

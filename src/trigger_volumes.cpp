@@ -132,9 +132,11 @@ static inline point3f *trigger_volume_apply_point(transform4x3f const *matrix, p
 	return out;
 }
 
-// Makes a list of objects of the requested types whose centers are inside the trigger volume.
-// The radius search limits the candidates. The list stays empty if the volume cannot be placed or its
-// center has no cluster. If object_list_create fails, a match still passes NONE to object_list_prepend.
+// Returns the index of a new list of objects of the requested types whose centers are inside the volume.
+// The sphere around the box supplies up to 128 candidates before the test against the box.
+// The list stays empty if the volume cannot be placed or its center lies outside the level's
+// regions (clusters). If object_list_create fails, the result is NONE. A match still passes
+// NONE to object_list_prepend.
 // @retail 0x11c5f0
 long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 {

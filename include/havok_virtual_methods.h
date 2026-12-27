@@ -11,7 +11,9 @@
 
 /* The questions that a shape answers: its kind, its bounds, how far it reaches in a direction, whether a ray hits it, and
    its vertices. A shape made at run time has the layout of a shape in the tags and passes them on to the methods of that
-   class (havok_shape_method_bodies.h). vertices is the one method in which a capsule differs from other shapes. */
+   class (havok_shape_method_bodies.h). get_support writes the vertex that lies farthest in a direction, with its byte
+   offset in the fourth number, and gather fetches vertices by such offsets. vertices is the one method in which a capsule
+   differs from other shapes. */
 #define HAVOK_SHAPE_QUERIES(vertices) \
 	virtual long shape_kind() const; \
 	virtual void get_bounds(struct s_havok_shape_transform const &transform, float tolerance, \
@@ -37,17 +39,20 @@
 	virtual void *get_type_descriptor(); \
 	virtual void add_referenced_object(dword object);
 
+/* A sphere has one vertex, its center, for every direction and every offset. */
 #define HAVOK_SPHERE_METHODS(own_class) \
 	HAVOK_NAMED_OBJECT_METHODS(own_class) \
 	HAVOK_SHAPE_QUERIES(__m128 *get_vertices(__m128 *out) const)
+
+/* A capsule gives the block with both end points for every index. Its first vertex is the second end point. */
 #define HAVOK_CAPSULE_METHODS(own_class) \
 	HAVOK_NAMED_OBJECT_METHODS(own_class) \
-	HAVOK_SHAPE_QUERIES(long *get_vertex_storage(long index))
+	HAVOK_SHAPE_QUERIES(long *get_vertex_storage(long unused_index))
 
 /* The capsule that lives on the stack. Its base has the name and the destructor. */
 #define HAVOK_TEMPORARY_CAPSULE_METHODS \
 	virtual void *get_type_descriptor(); \
-	HAVOK_SHAPE_QUERIES(long *get_vertex_storage(long index)) \
+	HAVOK_SHAPE_QUERIES(long *get_vertex_storage(long unused_index)) \
 	static void operator delete(void *block) \
 	{ \
 		g_havok_memory_allocator->release_block((long)block, ((c_sized_reference *)block)->size_and_flags, \
@@ -74,8 +79,9 @@
 
 /* A volume in which the world looks for overlaps. kind tells a box (0) from a placed shape (1), and get_bounds writes the
    lower and the upper corner. add_body puts a body on the list if the overlap listeners take it. With duplicate checks on,
-   one that is there already still reaches the listeners. remove_body tells the listeners even if the body was not on the
-   list. What the world means by the last call is unknown. */
+   one that is there already still reaches the listeners. remove_body tells the listeners whether the body was on the list
+   and takes it off once: a box the first of several entries, a placed shape the last. A placed shape passes over bodies
+   without a shape. What the world means by the last call is unknown. */
 #define HAVOK_QUERY_VOLUME_METHODS \
 	virtual long kind() = 0; \
 	virtual void get_bounds(__m128 *out) const = 0; \
@@ -83,13 +89,17 @@
 	virtual void remove_body(void *body) = 0; \
 	virtual void empty_overlap_callback() {}
 
-/* The same volume seen as a world object. The world passes a bounds record, which begins with the two corners. */
+/* The same volume seen as a world object. The world passes a bounds record, which begins with the lower and the upper
+   corner. */
 #define HAVOK_OVERLAP_VOLUME_METHODS \
 	HAVOK_QUERY_VOLUME_METHODS \
 	void get_bounds(s_havok_query_volume_bounds *out) { get_bounds(&out->minimum); }
 
-/* A volume with a shape. cast_bodies moves it from start to the cast's end, updates its overlaps for the whole way and
-   leaves it at start. The two queries ask the overlapping bodies, the last one first. */
+/* A volume with a shape. It has to be in a world, whose tolerance get_bounds adds. cast_bodies tests the shape along the
+   way from start to the cast's end, gives the hits to collector and the contacts at the start to start_collector, if there
+   is one. It updates the overlaps for the whole way and leaves the volume at start. query_closest_points finds where the
+   shape and each overlapping body come closest, and query_penetrations which of them overlap. Both ask the last body
+   first. */
 #define HAVOK_PLACED_SHAPE_METHODS \
 	virtual void get_bounds(__m128 *out) const { havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out); } \
 	virtual void cast_bodies(__m128 const *start, struct s_havok_volume_cast_request const *cast, \
@@ -98,10 +108,10 @@
 	virtual void query_penetrations(long collector) = 0; \
 	virtual void set_shape(c_havok_query_volume_shape *shape) = 0;
 
-/* An agent compares two bodies, a and b: whether they overlap, where they come closest, what stops a on its way, and
-   which contacts they have now. It gives its contacts back, tells whether it takes the bodies the other way round, and
-   hears of a new collision filter. Agents in other files take the place of these methods with their own, so the types of
-   the parameters have to stay as they are. */
+/* An agent compares two bodies, a and b: whether they overlap, where they come closest, what stops a on its way
+   (start_collector may be missing and gets the contacts at the start), and which contacts they have now. It gives its
+   contacts back, tells whether it takes the bodies the other way round, and hears of a new collision filter. Agents in
+   other files take the place of these methods with their own, so the types of the parameters have to stay as they are. */
 #define HAVOK_AGENT_METHODS \
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector); \
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector); \

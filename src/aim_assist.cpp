@@ -219,9 +219,10 @@ void sphere_find_point_nearest_line(vector3f const *line_direction, point3f *out
 	out->z = out->z - perpendicular.k;
 }
 
-// Orders two aiming candidates for sorting the best first: by the three strengths, then the smaller distance
-// and angle, then an enemy before others, then the object slot. For a weapon that is ready to lock on or
-// tracks in homing mode, a candidate that it cannot track loses 0.5 of its first strength.
+// Orders two aiming candidates best first by primary shot strength, secondary shot strength and turn strength.
+// Ties favor the shorter distance, then the smaller angle, then an enemy, then the lower object slot.
+// When the primary weapon is ready to lock on or is homing, the comparison subtracts 0.5 from the
+// primary score of a candidate the weapon cannot track.
 // @retail 0x1a66f0
 int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element const *b)
 {
@@ -385,10 +386,10 @@ CHECK_SIZE(s_target_marker, sizeof(s_model_target));
 CHECK_OFFSET(s_target_marker, score_scale, 0x10);
 CHECK_OFFSET(s_target_marker, maximum_distance, 0x18);
 
-/* Returns true if the stored aim target resolves to an object and, when specified, its marker.
-   Writes the object and marker indices. A marker supplies its definition and one or two transforms.
-   With marker index NONE, the object itself is the target. The definition, transforms and
-   has_second stay unset. */
+/* Returns true if lookup is allowed and finds the stored object and any specified marker.
+   The k_aim_requires_target flag blocks lookup. Writes the object and marker indices.
+   A marker supplies its definition and one or two transforms. With marker index NONE,
+   the object itself is the target. The definition, transforms and has_second stay unset. */
 // @retail 0x1a6bf0
 bool aim_target_get_marker(s_unit_aim_target const *target, long *object_index,
 	long *marker_index, s_target_marker **definition, transform4x3f *first,
@@ -689,10 +690,9 @@ done:
 	return result;
 }
 
-// Finds the nearest aim point to the line of sight and records its direction, distance and angle.
-// Returns true if the object supplies a usable aim point.
-// One marker defines a sphere. Two markers define the ends of a capsule. Without a marker,
-// only a biped qualifies, using its aim capsule.
+// Returns true if it finds a usable aim point nearest the line of sight and records its direction,
+// distance and angle. One marker defines a sphere. Two markers define the ends of a capsule.
+// Without a marker, only a biped qualifies, using its aim capsule.
 // @retail 0x1a5e40
 bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long marker_index, s_target_marker const *marker,
 	transform4x3f const *first, transform4x3f const *second,
@@ -764,9 +764,11 @@ done:
 	return result;
 }
 
-// Computes the strengths of an aiming candidate from its angle and distance (aim_assist_get_falloff); false
-// when it is out of reach or its marker faces too far away. One that is not hostile keeps strengths of 0 and
-// counts only where the first strength would be full.
+// Scores a candidate and returns true if it qualifies for the target list.
+// Rejects a zero scale, a marker facing too far away or a target that fails an active lock-on test.
+// aim_assist_get_falloff gives the strengths from angle and distance. A hostile target needs
+// at least one nonzero strength. A nonhostile target qualifies only where the primary shot
+// would get full strength, but keeps all three strengths at zero.
 // @retail 0x1a60f0
 bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_weapon_limits const *weights, real scale)
 {
@@ -1254,10 +1256,11 @@ static inline void vector3f_interpolate(vector3f const *start, vector3f const *e
 	result->k = start->k * remaining + end->k * fraction;
 }
 
-// Adjusts the shot direction and returns true for full assistance without seat cone clipping
+// Adjusts the shot direction and returns true for a full weapon score without seat cone clipping
 // or for a stored target point used directly in distributed play.
-// Blend the direction from the shot origin (point) to the hit of a 128-unit view ray toward
-// the target using the primary or secondary weapon score. In distributed simulation modes,
+// Blends the direction from the shot origin (point) to the hit of a 128-unit view ray toward
+// the target using the primary or secondary weapon score. A tracking-only shot in the port
+// can return true without bending toward the target. In distributed simulation modes,
 // a valid stored point sets the direction directly and returns true immediately.
 // A false result can still change the direction.
 // @retail 0x1a4c00

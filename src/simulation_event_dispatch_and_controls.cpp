@@ -47,7 +47,7 @@ c_replication_view_storage::c_replication_view_storage()
 
 // Writes the pending control, motion or both for one control slot. The slot's index comes in the argument that
 // holds an event node for the event channel. If the write would leave fewer than reserved_bits, it is taken back
-// and both parts stay pending.
+// and the pending bits stay unchanged.
 // @retail 0x8b9e0
 void c_control_replicator::write_item(s_replication_event_node *control_slot, long entity_operation, long observers,
 	long key, s_bitstream *stream, long reserved_bits)

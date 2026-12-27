@@ -45,8 +45,8 @@ void __fastcall vehicle_get_ground_location(
 	long vehicle_index, long *surface_index, long *sector_index, point3f *point, long *object_index,
 	long *bsp_key);
 
-/* Returns whether the vehicle goes along when the game moves its player elsewhere. Only the no-drive type stays
-   behind. */
+/* Returns true if the game can try to move the vehicle along with its player. Only the no-drive type
+   is excluded. */
 bool __fastcall vehicle_can_relocate_with_player(long vehicle_index);
 
 /* Returns whether the vehicle can no longer drive because its body is depleted. That holds only for flight and

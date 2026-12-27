@@ -302,7 +302,9 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 	}
 }
 
-// Applies this permutation's animation curves to the unit at the given playback time in seconds.
+// Applies the animation curves for one variation of the sound, called a permutation, to the unit
+// at the given playback time in seconds. The caller must supply a permutation with a valid
+// animation entry and have the sound's animation data available.
 // @retail 0x18ca20
 void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_index,
 	s_sound_permutation const *permutation, real playback_time)

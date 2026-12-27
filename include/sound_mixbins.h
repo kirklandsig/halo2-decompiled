@@ -105,7 +105,8 @@ struct s_decibels : s_decibel_constant
 	}
 };
 
-// What a channel of the sound driver asks the effect sends (c_sound_effects) to add to its list of mix bins.
+// A send routes a copy of a sound to a mix bin at a given level.
+// These parameters tell c_sound_effects which sends to add to a channel's list of mix bins.
 // The channel can supply four individual speaker gains or left and right send gains. If the source already
 // mixes the sound and there are no individual speaker gains, the channel supplies neither set.
 // sound_driver_channel_update builds the flags as a dword (e_sound_send_bit) and copies all four speaker gains

@@ -146,7 +146,8 @@ public:
 	/* Read movement and turn in units and radians per second, both zero without a clip. */
 	void movement_rate_get(vector3f *velocity, real *turn_rate) const;
 
-	/* Apply the aiming screen at yaw and pitch in radians. Do nothing without a screen. */
+	/* Blend poses for the requested yaw and pitch in radians. An aiming screen arranges the clip's
+	   frames in columns of yaw and rows of pitch. Do nothing without a screen. */
 	void sample_aiming(real yaw, real pitch, real weight, dword const *node_mask, long node_count,
 		real_quaternion_transform *transforms);
 	/* Sample from first to last frame (ratio 0 to 1) without moving the channel. */
@@ -180,7 +181,8 @@ public:
 	real frame_position; /* fractional frame, counted from zero */
 };
 
-/* Advance to frame, an absolute frame position. Backward playback stops at frame zero without looping.
+/* Advance to frame, an absolute frame position. Backward playback holds at frame zero without
+   looping or marking the clip as ended.
    Report events from the lower frame up to but excluding the higher frame in either direction.
    At the end it checks again from the old position, so callbacks can repeat. A loop carries the excess
    into the next pass. If a callback replaces the clip, the new clip keeps its position. */

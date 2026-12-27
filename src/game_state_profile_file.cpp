@@ -65,7 +65,8 @@ bool game_state_profile_write(long profile_index, void const *state, long header
 	return succeeded;
 }
 
-// Makes sure that a profile has the file for its game state at full size, so that a later save fits.
+// Reserves space in the profile for a later save and returns true if the file already has
+// enough space or the reservation succeeds. The space includes the state and its signature.
 // @retail 0x124770
 bool game_state_profile_reserve_file(long profile_index)
 {

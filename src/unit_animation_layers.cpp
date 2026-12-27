@@ -604,8 +604,9 @@ void unit_animation_overlay_channels_reset(long object_index)
 	state->has_ride_overlays = 0;
 }
 
-// Gets the requested mode and set while the base channel has an animation, even if paused.
-// The graph may have supplied a different set. Without an animation both names are NONE.
+// Returns true and writes the requested mode and set names if the base channel has an animation,
+// even if it is paused. The graph may have supplied a different set.
+// Without an animation, returns false and writes NONE to both outputs.
 // @retail 0x10f630
 bool unit_animation_get_current_names(long object_index, long *mode_name, long *set_name)
 {

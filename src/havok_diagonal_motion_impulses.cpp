@@ -165,8 +165,9 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_ha
 	angular_velocity.scale(havok_diagonal_motion_splat(angular_scale));
 }
 
-// This path applies the same force and damping step before writing the solver state.
-// It returns the first free record after the body.
+// Updates the body's velocities, writes its solver record and returns the next free record.
+// It applies the same force, gravity, torque and damping as havok_diagonal_motion_integrate_forces.
+// The record gives linear velocity in world coordinates and angular velocity in body coordinates.
 // @retail 0x31b300
 s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_motion_write_solver_record(s_havok_motion_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out)
 {

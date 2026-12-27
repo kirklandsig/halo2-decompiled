@@ -80,8 +80,8 @@ enum
 	_message_send_image_voice_meter = 6
 };
 
-/* Makes the message screen and queues it. to_gamertag sends to a typed name.
-   A rejected window request frees the screen but still returns its address. */
+/* Creates and queues the message screen and returns its address, or null if allocation fails.
+   to_gamertag sends to a typed name. A rejected window request frees the screen but still returns its address. */
 // @retail 0x2b8045
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag)
 {
@@ -106,30 +106,35 @@ c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request(s_scree
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_friend_request, false);
 }
 
+// Returns the message screen for a clan invitation to the selected player.
 // @retail 0x2b80a9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite(s_screen_parameters *parameters)
 {
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_clan_invite, false);
 }
 
+// Returns the message screen for a friend request to a typed gamertag.
 // @retail 0x2b80b9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request_to_gamertag(s_screen_parameters *parameters)
 {
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_friend_request, true);
 }
 
+// Returns the message screen for a clan invitation to a typed gamertag.
 // @retail 0x2b80c9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite_to_gamertag(s_screen_parameters *parameters)
 {
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_clan_invite, true);
 }
 
+// Returns the message screen for a game invitation.
 // @retail 0x2b80d9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_game_invite(s_screen_parameters *parameters)
 {
 	return xbox_live_message_send_screen_new(parameters, _online_message_kind_game_invite, false);
 }
 
+// Returns the message screen for a plain message.
 // @retail 0x2b80e9
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_message(s_screen_parameters *parameters)
 {
@@ -201,37 +206,37 @@ void c_xbox_live_message_send_screen::update_tree()
 	switch (list.type)
 	{
 	case _online_message_kind_friend_request:
-		((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_friend_request);
+		title.widget_text_set_from_screen(_text_send_title_friend_request);
 		break;
 	case _online_message_kind_clan_invite:
-		((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_clan_invite);
+		title.widget_text_set_from_screen(_text_send_title_clan_invite);
 		break;
 	case _online_message_kind_game_invite:
 		if (opener == _message_send_from_friends_options)
 		{
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_game_invite_to_friends);
+			title.widget_text_set_from_screen(_text_send_title_game_invite_to_friends);
 		}
 		else if (opener == _message_send_from_clan_options)
 		{
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_game_invite_to_clan);
+			title.widget_text_set_from_screen(_text_send_title_game_invite_to_clan);
 		}
 		else
 		{
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_game_invite);
+			title.widget_text_set_from_screen(_text_send_title_game_invite);
 		}
 		break;
 	default:
 		if (opener == _message_send_from_friends_options)
 		{
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_message_to_friends);
+			title.widget_text_set_from_screen(_text_send_title_message_to_friends);
 		}
 		else if (opener == _message_send_from_clan_options)
 		{
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_message_to_clan);
+			title.widget_text_set_from_screen(_text_send_title_message_to_clan);
 		}
 		else
 		{
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_message);
+			title.widget_text_set_from_screen(_text_send_title_message);
 		}
 		break;
 	}
@@ -411,7 +416,7 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 		s_voice_record_screen_view *screen;
 
 		parameters.unused0c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+		screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index,
 			_window_channel_dialog, k_window_channel_shared_window, (long)voice_message_record_screen_load);
 		screen = (s_voice_record_screen_view *)parameters.load(&parameters);
 		g_voice_message_size = 0;
@@ -431,9 +436,9 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 }
 
 /* Prepares the draft and tries to start a task that sends it. A typed gamertag takes priority over the
-   recipient list and the selected player. The send routine passes the block to the task or frees it if no
-   task starts. Even a missing block or a task that does not start counts as a send attempt, after which the
-   screen closes. An empty plain message leaves the editor open. */
+   recipient list and the selected player. If the block exists, an empty plain message leaves the editor
+   open without a send attempt. The send routine passes the block to the task or frees it if no task starts.
+   A missing block or a task that does not start still counts as a send attempt. The screen then closes. */
 // @retail 0x2b7e69
 void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 {
@@ -501,6 +506,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 				g_voice_message_length);
 		}
 
+		// Either send routine takes ownership of the draft, even if it cannot start the task.
 		block->message_kind = type;
 		if (!to_gamertag)
 		{

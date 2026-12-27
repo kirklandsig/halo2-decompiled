@@ -73,8 +73,9 @@ struct s_havok_pair_collidable : s_havok_collidable_shape_header, s_havok_broadp
 CHECK_SIZE(s_havok_collidable_shape_header, 0x10);
 CHECK_OFFSET(s_havok_pair_collidable, owner, 0x20);
 
-/* The callbacks append islands here. s_havok_recorded_island_array owns the storage and
-   reads capacity_and_flags as unsigned on release. */
+/* The callbacks append islands here. The recorder starts with space for four island pointers
+   inside the recorder itself. On release, s_havok_recorded_island_array reads capacity_and_flags
+   as unsigned and frees the storage only if the high bit is clear. */
 struct s_havok_affected_island_list
 {
 	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_island_pair_queue *)

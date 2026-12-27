@@ -277,8 +277,10 @@ real s_animation_state::blend_fraction_get()
 	return blend_fraction(movement_blend);
 }
 
-/* Replaces _string_id_current by the state's present name and _string_id_default by the usual one of its kind. Then the
-   class that the graph gives for the weapon type overrides the weapon class, except for dual weapons. */
+/* Resolves the mode, weapon class, weapon type and set for an animation lookup.
+   _string_id_current uses the state's present name and _string_id_default uses the usual name
+   of its kind. After resolving the weapon type, the graph can override the weapon class
+   except for dual weapons. The set is resolved last. */
 // @retail 0x1cc2f0
 void s_animation_state::names_resolve(s_animation_names *names, long mode, long weapon_class, long weapon_type, long set)
 {
@@ -1056,8 +1058,8 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 	return result;
 }
 
-// Sets up the animation state with the graph and tries to start its default animation. Fails only if the
-// graph does not fit the model. NONE skips the model check.
+// Sets up the animation state and returns true if the graph fits the model or model_tag_index is NONE.
+// NONE skips the model check. The state tries to start the default animation but can succeed without it.
 // @retail 0x1cb0d0
 bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, bool use_fixed_seed)
 {
@@ -1506,7 +1508,8 @@ c_animation_in_graph s_animation_state::animation_get(long set, long weapon_clas
 	return result;
 }
 
-// Moves the iterator to the next marker pair for the current mode and weapon class. Returns false after the last.
+// Advances the iterator and returns true if it finds another marker pair for the current mode and weapon class.
+// Returns false after the last pair.
 // @retail 0x1cbce0
 bool s_animation_state::pairs_iterate(s_graph_pair_iterator *iterator)
 {
@@ -1758,7 +1761,10 @@ enum
 	_unit_hit_back = 3,
 };
 
-// Each entry gives the next hit variant or hit side to try. Side order follows unit_object_type.cpp.
+// Each entry gives the next hit variant or hit side to try. The node that takes damage supplies
+// the variant index. An unspecified variant starts at zero. For example, variant 4 falls back
+// to 3, then 1, then 0. The chain 0, 2, 1 repeats, so the search limits the number of tries.
+// Side order follows unit_object_type.cpp.
 short g_animation_index_fallback_table[k_hit_variant_count] =
 {
 	2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9
@@ -1865,8 +1871,9 @@ bool s_animation_state::play_indexed(long set, short hit_side, short hit_variant
 	return result;
 }
 
-// Starts the given clip on the base channel and returns true on success.
-// Only a successful start clears the other channels. Selects the scripted set even if playback fails.
+// Starts the given clip on the base channel and returns true if it starts.
+// First selects the scripted set even if playback later fails. That lookup can itself start
+// an animation and clear the channels. A successful start of the given clip clears both other channels.
 // @retail 0x1ccae0
 bool s_animation_state::play(c_animation_in_graph animation_id, dword channel_flags)
 {

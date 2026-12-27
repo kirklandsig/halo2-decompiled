@@ -21,7 +21,8 @@ enum
 	k_collision_shape_type_count
 };
 
-// Use the same two axes and winding as the stored polygon.
+// Projects a 3D point into the stored polygon's two coordinates. The order of the axes keeps
+// vertices that run counterclockwise around the plane normal counterclockwise in 2D.
 PRIVATE void prism_project(real const *point, short axis, byte side, point2f *out)
 {
 	out->x = point[g_projection_axis_order_table[side + axis * (long)k_prism_projection_side_count][0]];

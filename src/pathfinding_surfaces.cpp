@@ -225,26 +225,39 @@ s_pathfinding_data *pathfinding_get_current_block(void)
 	return result;
 }
 
-/* the sectors of one collision part of an object: the key of the part, and its first and last sector */
+/* Gives the collision part's key and its first and last sectors. The same record appears as
+   s_path_node_sector_range in path_node_bindings.cpp. node_index selects the object node that moves these sectors. */
 struct s_contact_surface_range
 {
 	long key;
 	long first;
 	long last;
-	long unknown0c;
+	short node_index;
+	short unknown0e;
 };
 
-/* an object or a structure instance with sectors of its own: first and last are those of an instance, ranges
-   those of the parts of an object */
+CHECK_SIZE(s_contact_surface_range, 0x10);
+CHECK_OFFSET(s_contact_surface_range, node_index, 0xc);
+
+struct s_path_object_node;
+
+/* Describes the sectors of an object or a structure instance. An instance uses first and last.
+   An object uses one range per collision part. path_node_bindings.cpp reads this record as
+   s_path_object_sectors and uses nodes to tie each range to a moving part of the object. */
 struct s_contact_surface_owner
 {
-	long unknown00;
+	dword has_node_bindings : 1;
+	dword : 31;
 	long first;
 	long last;
 	long range_count;
 	s_contact_surface_range *ranges;
-	byte unknown14[8];
+	long node_count;
+	s_path_object_node *nodes;
 };
+CHECK_SIZE(s_contact_surface_owner, 0x1c);
+CHECK_OFFSET(s_contact_surface_owner, ranges, 0x10);
+CHECK_OFFSET(s_contact_surface_owner, nodes, 0x18);
 
 // Finds the sector at a collision hit, or NONE. The full BSP key identifies the collision part
 // hit on an object and selects its sector range.
@@ -261,6 +274,7 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 		(instance_index != NONE ? _contact_surface_structure_instance : _contact_surface_structure);
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	long table_count = structure->pathfinding_count;
+	// The same pathfinding data holds the owner tables and the structure's 2D trees.
 	s_contact_surface_table *table = NULL;
 	if (table_count > 0)
 		table = (s_contact_surface_table *)structure->pathfinding;

@@ -80,6 +80,7 @@ struct s_saved_game_file_parameters
 
 // The priority of all tasks here and the answers a task gives the worker, the thread that runs tasks.
 // The worker calls a pending task again even when the previous step did no I/O.
+// Each job receives its parameters as untyped bytes in parameters_view.
 enum
 {
 	k_saved_game_file_priority = 2,
@@ -311,7 +312,7 @@ s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long fil
 	memset(file_location->directory, 0, sizeof(file_location->directory[0]));
 	memset(file_location->display_name, 0, sizeof(file_location->display_name[0]));
 	saved_game_file_copy_display_name(file->display_name, display_name);
-	// A record assignment keeps the original copy instructions for this directory.
+	// The record assignment copies the whole directory buffer to id.directory. memcpy changes the copy loop.
 	file->id = *(const s_saved_game_file_id *)(*location_reference)->directory;
 	file->lock_free = lock_free;
 	file->temporary = false;

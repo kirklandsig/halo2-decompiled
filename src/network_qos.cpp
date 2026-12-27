@@ -1,6 +1,9 @@
 // @flags /O2 /Ob1 /Gr
 /* The game probes other machines and the online service to measure quality of service (QoS).
-   One handle in the transport's probe pool tracks all the targets of a lookup. */
+   Start with qos_lookup for machines or qos_service_lookup for the online service.
+   One handle in the transport's probe pool tracks all the targets of a lookup.
+   Use qos_target_status and qos_target_result to check individual targets, even before
+   qos_is_complete reports that the lookup has finished. Call qos_release when done. */
 
 #include "base_definitions.h"
 #include "transport_and_bandwidth.h"
@@ -21,8 +24,9 @@ PRIVATE s_record_pool **qos_handle_array(void)
 	return &g_transport_and_bandwidth_globals.qos_attempts;
 }
 
-// Finds the lookup of a handle, or null if the handle is stale. The caller has already rejected NONE.
-// The salt is checked to reject a handle to a reused slot.
+// Find the lookup for a handle or return null if the handle is stale. The caller has already rejected NONE.
+// The salt in the high 16 bits identifies the current use of the slot. A different salt means
+// the handle refers to an earlier use of that slot.
 static __forceinline s_qos_handle *qos_handle_get(long handle)
 {
 	s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;

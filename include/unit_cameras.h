@@ -47,7 +47,7 @@ struct s_camera_follow_mode_state
 	byte unknown0e[2];
 	real yaw;
 	real pitch;
-	real scale;
+	real camera_offset_scale; /* Multiplies the camera offset. The distance back along the view direction stays unchanged. */
 };
 
 CHECK_OFFSET(s_camera_follow_mode_state, unit_index, 0x8);

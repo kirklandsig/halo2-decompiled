@@ -69,7 +69,8 @@ void c_havok_shape_list_agent::havok_shape_list_agent_penetrations_swapped(long 
 }
 
 // Finds the closest points on the children and the other body and reports them in the caller's order.
-// The collector moves each point to the other body, reverses the normal and keeps the distance.
+// The collector moves each point from the other body to the list child.
+// It reverses the normal and keeps the distance.
 // @retail 0x2edf30
 void c_havok_shape_list_agent::havok_shape_list_agent_closest_points_swapped(long other_body, s_havok_shape_list_side const *list_body, long input, long output_collector)
 {

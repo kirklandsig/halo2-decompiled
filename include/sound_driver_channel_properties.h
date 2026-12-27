@@ -63,9 +63,10 @@ CHECK_OFFSET(s_looping_effect_playback, effect_data_size, 0x41c);
 CHECK_OFFSET(s_looping_effect_playback, interpolation, 4);
 
 /* Updates a channel's gain, routing, pitch and effects. Once both the channel and the driver are initialized,
-   the driver skips stream gain changes below 0.1 dB and pitch changes below 1.5 device steps. It compares
-   the left and right send gains with zero each time. keep_pitch leaves the pitch alone even on the first
-   update. Passing NULL for effects leaves the effects alone. */
+   the driver skips stream gain changes below 0.1 dB and pitch changes below 1.5 device steps.
+   When the source does not mix the sound itself, the test for rebuilding the sends uses zero
+   as the reference for the left and right send gains. keep_pitch leaves the pitch alone even
+   on the first update. Passing NULL for effects leaves the effects alone. */
 void __fastcall sound_driver_channel_update(
 	long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch);

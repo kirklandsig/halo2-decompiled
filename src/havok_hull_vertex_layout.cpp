@@ -34,7 +34,8 @@ s_havok_hull_vertex_layout c_shape_array_members::get_descriptor() const
 }
 
 // Return the largest vertex projection along the direction plus the hull radius.
-// This method and the ones below call the method of the same name in the class that implements it.
+// These methods forward each call to the class that implements it.
+// The method names stay the same except that get_first_vertex calls get.
 float c_shape_array_members::reach(__m128 const *direction) const
 {
 	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);

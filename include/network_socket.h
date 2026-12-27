@@ -58,7 +58,7 @@ struct s_transport_endpoint
 		struct
 		{
 			word connected : 1;
-			word unknown1 : 3;
+			word unidentified_flags : 3;  /* A zero-byte read clears bit 2 of flags. */
 			word blocking : 1;  /* set for a nonzero receive buffer, cleared on switching to nonblocking */
 		};
 	};

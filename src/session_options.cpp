@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The game checks the map, rules and roster before starting a session or loading a saved game.
+/* The game checks the map, simulation settings and roster before starting a session or loading a saved game.
    Start with session_options_are_valid for those checks. session_options_match compares saved
-   options with those of the running game. session_options_add_local_players builds a local
-   roster from up to four controllers. */
+   options with those of the running game, including the rules for multiplayer.
+   session_options_add_local_players builds a local roster from up to four controllers. */
 
 #include "base_definitions.h"
 #include "globals.h"

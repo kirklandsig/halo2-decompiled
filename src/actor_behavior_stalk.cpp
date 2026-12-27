@@ -37,14 +37,10 @@ enum
 // Each participant uses its own prop reference, the record of what it knows about the shared target.
 struct s_stalk_slot
 {
-	s_slot_header header;
-	bool initiated_joint;
-	byte unknown0d[3];
-	long joint_index;
-	byte unknown14[0x1c - 0x14];
+	s_joint_behavior_state joint;
 	long prop_ref_index;
 	long remaining_ticks;
-	byte unknown24[0x40 - 0x24];
+	byte unknown24[sizeof(s_slot) - 0x24];
 };
 
 CHECK_OFFSET(joint_participant, priority, 6);
@@ -64,7 +60,7 @@ void __stdcall actor_behavior_stalk_tick(long actor_index, s_slot *slot, long jo
 
 // Makes the actor crouch, at rest and on the move, and aim at its target.
 // @retail 0x1b8370
-void __stdcall actor_behavior_stalk_sneak_up_crouch(long actor_index, s_slot *slot, s_slot_target_list *list)
+void __stdcall actor_behavior_stalk_sneak_up_crouch(long actor_index, s_slot *slot, s_slot_target_list *joint)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -79,7 +75,7 @@ void __stdcall actor_behavior_stalk_sneak_up_crouch(long actor_index, s_slot *sl
 void __stdcall actor_behavior_stalk_release(long actor_index, s_slot *slot, long object_index)
 {
 	s_stalk_slot *state = (s_stalk_slot *)slot;
-	s_actor_joint_state *joint = joint_state_get(state->joint_index);
+	s_actor_joint_state *joint = joint_state_get(state->joint.joint_index);
 
 	if (joint->target.object_or_leader_index == object_index)
 		joint->target.object_or_leader_index = NONE;
@@ -98,7 +94,7 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 	if (prop_ref_index != NONE)
 		node = prop_node_get(prop_ref_index);
 	s_prop_node_view *target;
-	short priority = 0;
+	short priority = k_actor_priority_none;
 	if (actor_has_joint_invitation(actor_index, _behavior_stalk))
 	{
 		s_slot_entry_iterator iterator;
@@ -140,21 +136,21 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 			priority = k_stalk_priority;
 	}
 	// Check speed and attention on the proposed target, but reachability on the current one.
-	if (priority > 0)
+	if (priority > k_actor_priority_none)
 	{
 		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)target);
 		s_prop_view_fields *view = prop_node_view(target);
-		PORT_RETURN_IF(!view, 0); // a visible target can still have no attention rating
+		PORT_RETURN_IF(!view, k_actor_priority_none); // a visible target can still have no attention rating
 		vector3f velocity;
 		object_root_read_velocities(target->object_index, &velocity, NULL);
 		if (!(target->distance > k_stalk_minimum_distance &&
 			(real)sqrt((double)(velocity.i * velocity.i + velocity.j * velocity.j + velocity.k * velocity.k)) < k_stalk_maximum_speed &&
 			view->enemy_attention < k_stalk_attention_limit && target->distance <= k_stalk_maximum_distance &&
 			!state->is_flying && !prop_is_marked_unreachable(actor->prop_ref_index)))
-			priority = 0;
+			priority = k_actor_priority_none;
 	}
 	else
-		priority = 0;
+		priority = k_actor_priority_none;
 	return priority;
 }
 
@@ -209,7 +205,7 @@ bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long jo
 	bool can_move = actor->can_update_path;
 	if (can_move)
 	{
-		if (((s_stalk_slot *)slot)->initiated_joint)
+		if (((s_stalk_slot *)slot)->joint.is_initiator)
 			can_move = actor_set_prop_goal(actor_index, actor->prop_ref_index, k_stalk_leader_radius, false);
 		else
 			can_move = actor_set_prop_goal(actor_index, actor->prop_ref_index, k_stalk_follower_radius, false);
@@ -230,7 +226,7 @@ PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *c
 		return NULL;
 	*current = *index;
 	s_actor_view *actor = actor_get(*index);
-	*index = actor->next_index;
+	*index = actor->next_clump_actor_index;
 	return actor;
 }
 
@@ -252,7 +248,7 @@ short __stdcall actor_behavior_stalk_gather_candidates(long actor_index, long jo
 		s_actor_view *other;
 		while ((other = actor_stalk_next_member(&index, &other_index)) != NULL)
 		{
-			if (actor != other && joint_add_candidate(joint_index, other_index, k_stalk_priority, 1.0f))
+			if (actor != other && joint_add_candidate(joint_index, other_index, k_stalk_priority, k_joint_default_invitation_score))
 				count++;
 		}
 	}
@@ -278,9 +274,9 @@ s_slot_joint_action_handler g_actor_behavior_stalk =
 };
 static c_slot_mask_initializer actor_stalk_initialize_mask(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
 
-// Accepts an invitation to stalk or starts a joint about the actor's target, with ten seconds to reach it,
-// and returns the index of the joint. An invited actor makes the joint's target its own; when it does not
-// know that object, it leaves the joint again.
+// Joins a stalk or starts one against the actor's target. Returns the joint index on success or NONE on failure.
+// The actor has ten seconds to reach the target. An invited actor adopts the joint's target.
+// If it does not know that object, it leaves the joint and returns NONE.
 // @retail 0x1b8070
 long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 {
@@ -295,7 +291,7 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 	long joint_index = NONE;
 	while ((entry = joint_next_unexpired_invitation(&iterator)) != NULL)
 	{
-		if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
+		if (joint_accept_invitation(actor_index, iterator.reference.entry_index, &state->joint))
 		{
 			joint_index = entry->joint_index;
 			break;
@@ -306,8 +302,8 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 		long created = joint_create(actor_index);
 		if (created != NONE)
 		{
-			state->initiated_joint = true;
-			state->joint_index = created;
+			state->joint.is_initiator = true;
+			state->joint.joint_index = created;
 		}
 		joint_index = created;
 	}
@@ -315,7 +311,7 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 	{
 		s_actor_joint_state *joint = joint_state_get(joint_index);
 		// Share an object index, since prop references belong to individual actors.
-		if (state->initiated_joint)
+		if (state->joint.is_initiator)
 		{
 			joint->target.object_or_leader_index = prop_node_get(actor->prop_ref_index)->object_index;
 			state->prop_ref_index = actor->prop_ref_index;
@@ -339,7 +335,7 @@ done:
 failed:
 	if (joint_index != NONE)
 	{
-		joint_remove_participant((s_joint_behavior_state *)slot);
+		joint_remove_participant(&state->joint);
 		return NONE;
 	}
 	goto done;

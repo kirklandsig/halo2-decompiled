@@ -3,15 +3,17 @@
    the pending file index for each row. */
 
 #include "base_definitions.h"
-#include "globals.h"
 #include "array_fill.h"
 
+enum { k_array_fill_long_count = 16 };
+
+// Sets all sixteen entries to value.
 // @retail 0x1630b0
 void array_fill_sixteen_longs(long *values, long value)
 {
 	long i;
 
-	for (i = 0; i < k_variant_player_limit; i++)
+	for (i = 0; i < k_array_fill_long_count; i++)
 	{
 		values[i] = value;
 	}

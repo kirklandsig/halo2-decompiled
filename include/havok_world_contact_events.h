@@ -22,7 +22,8 @@ void __cdecl havok_world_notify_destruction(s_havok_contact_event_world *world);
 
 HAVOK_GROWABLE_ARRAY(s_havok_world_pointer_list, void *);
 
-/* The boundary volumes and the speed limiter detach when the world is destroyed. */
+/* The listener shared by the six boundary volumes and the speed limiter both detach
+   when the world is destroyed. */
 class c_havok_boundary_world_view
 {
 public:

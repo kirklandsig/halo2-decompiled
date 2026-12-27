@@ -37,7 +37,7 @@ enum e_looping_sound_definition_flag
 	_looping_sound_object_controller_flag = 0x10,	/* the loops of an object share a controller */
 	_looping_sound_synchronized_flag = 0x20,	/* its tracks start together */
 	_looping_sound_not_positional_flag = 0x40,
-	_looping_sound_shared_flag = 0x80,	/* all sources in the world play a single loop */
+	_looping_sound_shared_flag = 0x80,	/* sources positioned in the world or relative to a listener share one loop */
 	k_looping_sound_needs_controller_flags =
 		_looping_sound_object_controller_flag | _looping_sound_synchronized_flag
 };
@@ -208,6 +208,8 @@ void __fastcall looping_sound_feed_voice(
 
 /* Starts, continues or ends a loop and returns true when the source can stop updating it.
    A definition index of NONE always returns true. The definition and source identifier select the loop.
+   For a shared definition, sources positioned in the world or relative to a listener use the marked
+   definition index in place of the source identifier.
    controller_owner_key groups tracks for synchronization. state is an e_looping_sound_request,
    flags are e_looping_sound_request_flag bits and sound_flags are e_sound_flag bits.
    A nonzero fade_duration in seconds replaces the normal ending. */

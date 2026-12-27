@@ -5,6 +5,8 @@
 // The welder calls havok_sphere_triangle_get_contact separately for each triangle
 // so it can discard edge and corner hits that duplicate a contact at the same or a smaller distance.
 #include <xmmintrin.h>
+#include "havok_shuffle_orders.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_transform_agent.h"
 #include "havok_triangle_distance.h"
 #include "havok_sphere_triangle.h"
@@ -34,12 +36,13 @@ struct s_havok_sphere_triangle_test_point
 		return *this;
 	}
 
+	// Places a triangle corner in world space. Each splat repeats one coordinate to scale its axis.
 	void set_transformed(c_query_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
-		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, _MM_SHUFFLE(2, 2, 2, 2))), transform->position);
-		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, _MM_SHUFFLE(1, 1, 1, 1)));
-		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, _MM_SHUFFLE(0, 0, 0, 0)));
+		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, k_shuffle_splat_z)), transform->position);
+		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, k_shuffle_splat_y));
+		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, k_shuffle_splat_x));
 		value = _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
@@ -53,7 +56,8 @@ struct s_havok_sphere_triangle_test_contact
 
 // Finds the point on the rounded triangle and classifies the hit.
 // The test returns 0 when separation reaches or exceeds the tolerance.
-// A contact returns 1 for a projection within the face tolerance or 2 for an edge or corner.
+// A contact returns 1 if all three corner weights of the projected point exceed -0.001.
+// This lets a point just beyond an edge count as a face hit. Other contacts return 2 for an edge or corner.
 // The normal faces the sphere's centre. At zero face distance the corner order sets its direction.
 // @retail 0x2f0f70
 int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body const *sphere_body, s_havok_sphere_triangle_test_body const *triangle_body, s_havok_contact_query_input const *input, float const *terms, s_havok_sphere_triangle_test_contact *contact)
@@ -76,12 +80,12 @@ int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body 
 	if (radii + input->tolerance > closest.distance)
 	{
 		__m128 const single = _mm_set_ss(triangle->radius - closest.distance);
-		__m128 const scale = _mm_shuffle_ps(single, single, _MM_SHUFFLE(0, 0, 0, 0));
+		__m128 const scale = _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 		s_havok_sphere_triangle_test_point point;
 		point = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
 		contact->normal = closest.normal;
 		contact->point = point.value;
-		contact->point.m128_f32[3] = closest.distance - radii;
+		contact->point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = closest.distance - radii;
 		return edge_or_vertex ? _havok_sphere_triangle_edge_or_corner : _havok_sphere_triangle_face;
 	}
 	return _havok_sphere_triangle_miss;

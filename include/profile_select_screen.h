@@ -33,7 +33,7 @@ public:
 	virtual long get_item_count() = 0;
 	/* Returns the cache of s_profile_list_entry records and writes its capacity to count. */
 	virtual void *get_items(long *count) = 0;
-	/* Each row shows a profile's name and appearance or the option to create a profile. */
+	/* Fills the row widget with a profile's name and appearance or the option to create a profile. */
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 	/* Looks up a file index and returns its cached colors, model and emblem, or null. */
 	virtual void *profile_list_get_appearance(long file_index);

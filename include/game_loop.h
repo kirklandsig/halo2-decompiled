@@ -1,5 +1,7 @@
-/* Each frame runs the simulation ticks due, then updates the picture and effects.
-   The game decides which parts of the map stay active and when to revert or end the match. */
+/* Runs the simulation ticks due each frame, then updates the picture and effects.
+   The game decides which parts of the map stay active and when to revert or end the match.
+   This header also covers simulation roles, campaign rules, ragdoll limits and the script
+   named in the launch file. */
 
 #ifndef GAME_LOOP_H
 #define GAME_LOOP_H
@@ -9,7 +11,9 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
-/* The session chooses the simulation mode. The host takes the authority role. */
+/* The session chooses the simulation mode. The host takes the authority role.
+   In synchronous play the host sends the tick update to clients. In distributed play
+   it sends player and actor controls and distributes changes to individual entities. */
 enum
 {
 	_simulation_local = 1,
@@ -28,7 +32,8 @@ enum
 	k_game_difficulty_count = 4
 };
 
-/* A script can keep extra clusters active by choosing a viewpoint. An attached object uses its root's cluster. */
+/* A script can choose a viewpoint to keep extra regions of the map, called clusters, active.
+   An attached object uses its root's cluster. */
 enum e_game_focus
 {
 	_game_focus_none = 0,
@@ -117,7 +122,7 @@ void __fastcall game_revert_countdown_set(bool start);
 /* Starts the seven-second countdown to the end of the match. Further calls leave the deadline alone. */
 void __fastcall game_finish_countdown_start();
 
-/* Whether the countdown to the end of the game has started and run out. */
+/* Returns true if the countdown to the end of the game has started and run out. */
 bool __fastcall game_finish_countdown_done();
 
 /* Keeps clusters visible from the given scenario camera point active. Pass a valid point index or NONE.

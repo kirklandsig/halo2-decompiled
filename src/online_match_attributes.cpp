@@ -24,7 +24,9 @@ const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[k_online_match_
 };
 
 
-/* Shortens the seven 64-bit attributes of a found session to its properties. */
+/* Copies the low 32 bits of each attribute into the seven properties of a found session.
+   The order follows s_property_input in online_attributes.h. The properties are the playlist,
+   average level, available slots, adjusted minimum level, maximum level, session age and party size mask. */
 // @retail 0xb4a40
 void online_match_properties_from_attributes(s_online_match_property_values *properties, const __int64 *attributes)
 {

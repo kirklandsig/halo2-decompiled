@@ -17,7 +17,6 @@ typedef float real;
 typedef unsigned long dword;
 typedef unsigned char byte;
 #define BLOCK __attribute__((noinline)) static
-#include "../../include/estimate_instructions.h"  /* names in the blocks: the plain instructions here */
 
 /* ---- the blocks, and the calls that stand for them ---- */
 

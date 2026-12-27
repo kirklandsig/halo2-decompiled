@@ -169,7 +169,8 @@ inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *
 	return record->second->id < pair->second->id;
 }
 
-// Tests both IDs because the first object can occur in several pairs.
+// Returns true if both object IDs match in the same order.
+// The first object can occur in several pairs.
 inline bool havok_overlap_has_same_objects(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
 	return record->first->id == pair->first->id && record->second->id == pair->second->id;

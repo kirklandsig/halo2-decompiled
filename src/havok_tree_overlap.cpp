@@ -69,7 +69,7 @@ public:
 	virtual void query_box_slot() {}
 	virtual void overlapping_keys(s_havok_relative_bounds const *bounds, void *keys) const {}
 
-	// The collection can build the requested child in the caller's buffer.
+	// Returns the child shape for the given key. The collection can build it in the caller's buffer.
 	virtual c_havok_overlap_shape_view const *part(long key, char *buffer) const { return 0; }
 };
 

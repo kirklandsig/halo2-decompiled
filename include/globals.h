@@ -278,7 +278,10 @@ struct s_current_game
 	short ball_carrier_speed;
 	short ball_marker_mode;
 	byte carrier_damage_mode[sizeof(long)];  /* Flag or bomb carrier damage setting. */
-	long objective_marker_mode;  /* Flag or bomb marker setting, 0 through 3. */
+	long objective_marker_mode;  /* In Capture the Flag, 0 means dropped only, 1 always and 2 away from home.
+	   In Assault, 0 means always, 1 dropped and 2 armed. In both games, 3 means no marker.
+	   These choices govern friendly flags and enemy bombs. Enemy flags and friendly bombs ignore them.
+	   An uncarried neutral item shows for any setting except 3. */
 	long team_mode;  /* 0 for one per team, 1 for a single defender, 2 for a neutral item. */
 	/* Assault uses seconds for both the arming delay and the fuse. */
 	short bomb_arming_time;
@@ -728,7 +731,7 @@ enum { k_player_appearance_word_count = 4 };
 /* The player appearance copied into the postgame report. */
 struct s_game_results_appearance
 {
-	dword v[k_player_appearance_word_count];
+	dword appearance_words[k_player_appearance_word_count];
 };
 
 /* The recorder keeps these entries four bytes before the player views. The first four bytes
@@ -739,9 +742,9 @@ struct s_game_results_player_record
 	byte active;
 	byte machine_identity_and_name[0x54 - 0x05];
 	s_game_results_appearance appearance;
-	byte unknown64[0x2c];
+	byte clan_data[0x2c];  /* Group title and clan ID, as in s_session_player. */
 	char team_index;  /* NONE for an unassigned player. */
-	byte unknown91[0xb];
+	byte handicap_through_rated_playlist[0xb];
 	short adjusted_skill_level;
 	short hopper_skill_level;
 	long rating_points;
@@ -761,7 +764,7 @@ struct s_game_results_player_view
 	byte unknown0e[2];
 	byte configuration[0x8c - 0x10];  /* Name through clan ID, followed by the rest of the settings. */
 	char team_index;
-	byte unknown8d[0x13];
+	byte handicap_through_rating_points[0x13];
 	char standing;  /* Zero for first place, NONE before the player has a standing. */
 	byte spare_result_byte;
 	short score;  /* Low 16 bits of the score. */
@@ -780,7 +783,12 @@ enum
 	k_results_statistic_count = 45,
 	k_results_damage_categories = 45,
 	k_results_category_statistics = 7,
-	k_results_pair_statistics = 2
+	k_results_pair_statistics = 2,
+
+	/* Start of each group of limits in g_game_results_statistic_table. */
+	k_first_damage_range = k_results_statistic_count,
+	k_first_pair_range = k_first_damage_range + k_results_category_statistics,
+	k_first_medal_range = k_first_pair_range + k_results_pair_statistics
 };
 
 /* One recorded statistic. In an update, flag tells the receiver to replace the previous value. */
@@ -1592,7 +1600,8 @@ struct s_draw_string_globals
 	bool shadow;
 	byte unknown21[3];
 	color4f drop_shadow_tint;
-	/* hud_prompt_on_quad_draw adjusts each glyph's four vertices using vertex_proc_parameter. */
+	/* The callback adjusts the four vertices of a glyph and returns true to let the renderer draw it.
+	   hud_prompt_on_quad_draw reads vertex_proc_parameter as the bits of a real flash strength. */
 	bool (__stdcall *vertex_proc)(real *vertices, long flash_bits);
 	long vertex_proc_parameter;
 	short tab_stop_count;
@@ -2006,7 +2015,10 @@ struct s_ai_projectile_event_history
 };
 CHECK_SIZE(s_ai_projectile_event_history, 0x304);
 
-/* The AI keeps its update budgets, projectile alerts and script switches in the saved game. */
+/* The AI keeps its update budgets, projectile alerts and script switches in the saved game.
+   substitution_balance counts character substitutions across all squads minus the sum of their
+   original probabilities. Only random draws count. Forced replacements bypass the draw.
+   The AI uses this balance to adjust the chance of the next substitution. */
 struct s_ai_globals
 {
 	bool enabled;
@@ -2090,7 +2102,9 @@ CHECK_SIZE(s_ai_player, 0x1c);
 
 #include "campaign_ai_players.h"
 
-/* The decal system restores these callbacks and the page cache allocator after loading a game. */
+/* The decal system restores these callbacks and the page cache allocator after loading a game.
+   delete_proc removes the decal group that owns the block, if any. busy_proc returns true when
+   the cache must keep the block because the group's first decal is protected or permanent. */
 struct s_decal_vertex_cache_view
 {
 	byte cache_name[k_page_cache_name_size];
@@ -2101,7 +2115,8 @@ struct s_decal_vertex_cache_view
 };
 
 /* The AI restores the hash and comparison functions that find the actor claiming a firing position.
-   This prefix of hash_table in fixed_hash_table_layout.h takes firing references as longs. */
+   This prefix of hash_table in fixed_hash_table_layout.h takes firing references as longs.
+   compare_proc returns true when the two keys are equal. */
 struct s_firing_position_owner_table
 {
 	byte table_header[0x2c];  /* Name, bucket count, node limit and data size (fixed_hash_table_layout.h). */
@@ -2132,7 +2147,8 @@ public:
 	/* Releases a network heap block. The game passes NONE for size so the allocator
 	   uses the recorded block size. */
 	virtual void release(void *block, long size) {}
-	/* True for a live block. Writes its requested byte count when size_out is supplied. */
+	/* Checks the block and returns true if it is live.
+	   Writes the requested byte count when the caller supplies size_out. */
 	virtual bool get_info(void *block, void *size_out) { return false; }
 	virtual void unused_slot_2() {}
 	virtual void unused_slot_3() {}
@@ -2234,7 +2250,7 @@ struct s_peer_list_globals
 	bool has_cached_membership;
 	byte session_id[k_session_id_bytes];
 	byte unknown0a[2];
-	long membership_value;
+	long membership_version;
 	long presence_state;
 	short presence_minutes;
 	short presence_session_minutes;  /* The lobby always writes zero and never reads it. */
@@ -2350,7 +2366,10 @@ extern s_record_pool *g_havok_components;
 extern long *g_havok_object_count;
 extern bool g_havok_components_enabled;
 
-/* Actors, the groups they belong to and what they know about other objects. */
+/* Actors, the groups they belong to and what they know about other objects.
+   A prop is a record that a group shares for each known object or swarm. Each actor has its own
+   reference to the prop. If the actor tracks it, a separate record holds the remembered position,
+   search direction and time left. */
 extern s_ai_globals *g_ai_shared_state;
 extern AI_PLAYER_RECORDS g_ai_player_records;
 extern s_record_pool *g_actors;

@@ -47,9 +47,10 @@ static inline real game_time_ticks_per_second_as_real(void)
 	return rate;
 }
 
-// Moves a rider by its platform's change in pose and returns true if it moved. This is all of
-// object_move_with_platform, whose comment describes both velocities.
-// Only the root of an attachment chain moves here. What is attached to it follows its parent.
+// Applies the platform's change in pose to a rider and returns true if it applies the change.
+// The change can be zero. This is all of object_move_with_platform, whose comment describes
+// both velocities. Only the root of an attachment chain moves here. What is attached to it
+// follows its parent.
 static __forceinline bool carried_object_motion_apply(long object_index, vector3f *platform_velocity, bool rotate,
 	vector3f *impact_velocity)
 {
@@ -132,8 +133,9 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 	return result;
 }
 
-// Moves an unparented rider along with its platform and returns true if it moved. That also takes the platform's
-// motion out of the rider's velocity. The caller moves the rider by what is left, then adds platform_velocity back.
+// Moves an unparented rider with its platform and returns true if it applies the platform's motion.
+// Even a stationary platform can give a true result. The function takes the platform's motion out of
+// the rider's velocity. The caller moves the rider by what is left, then adds platform_velocity back.
 // The rider turns too if both rotate and the platform's definition allow it. Then platform_velocity is measured
 // at the new position and impact_velocity is the rider's rotated velocity relative to the platform.
 // With facing fixed, platform_velocity is displacement per second and impact_velocity is the rider's
@@ -325,7 +327,8 @@ void platform_update_motion(long object_index, long entry_index)
 		}
 
 		// The two velocities and the center of mass use separate body lookups to match the original's code.
-		// The center, a point, is filled as the vector with the same layout.
+		// Both centers are point3f. The scalar loads copy x, y and z through the vector views.
+		// The fourth number after the source coordinates is the sweep fraction and is never read here.
 		component->rigid_body_matrix_get(body_index, &entry->current_transform);
 		carrier_body_velocity_get(havok_component_rigid_body_get(body_index, component), &entry->linear_velocity);
 		carrier_body_angular_velocity_get(havok_component_rigid_body_get(body_index, component), &entry->angular_velocity);

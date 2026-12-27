@@ -20,6 +20,7 @@ enum
 {
 	k_assault_tick_limit = 5000,
 	k_assault_casualty_threshold = 3,
+	k_unassigned_speaker_byte = 0xff,
 	k_assault_dialogue_priority = 0xe,
 	_dialogue_assault_waiting = 0x10,
 	_dialogue_assault_active = 0x11,
@@ -190,6 +191,7 @@ __forceinline short ai_assault_find_score(real const *scores, real cutoff)
 // Picks eligible actors to announce the start or end of the assault and staggers their calls.
 // Favors nearby targets. At the end of the assault, targets within range that are outside the
 // perceived and just-lost states earn a bonus.
+// Filling the actor indices with 0xff gives every unassigned speaker slot the index NONE.
 // @retail 0x295bd0
 void ai_assault_schedule_dialogue(bool ending_assault)
 {
@@ -198,7 +200,7 @@ void ai_assault_schedule_dialogue(bool ending_assault)
 	real scores[k_assault_speaker_count];
 	memset(scores, 0, sizeof(scores));
 	long actor_indices[k_assault_speaker_count];
-	memset(actor_indices, 0xff, sizeof(actor_indices));
+	memset(actor_indices, k_unassigned_speaker_byte, sizeof(actor_indices));
 
 	// Only active actors with an eligible character and a unit can speak.
 	s_actor_iterator iterator;

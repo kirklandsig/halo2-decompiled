@@ -187,9 +187,10 @@ struct s_garbage_object_list
 	long indices[k_object_capacity];
 };
 
-// Tells whether garbage collection should continue and whether the memory shortage is critical.
-// Script requests run to completion. Automatic collection checks the active garbage count or the space
-// beyond the last block and the header high water mark, according to what started collection.
+// Returns true if garbage collection should continue. Writes whether the shortage is critical to critical_out.
+// Script requests run to completion. Automatic collection checks what started it, either the active
+// garbage count or the remaining space. The space check counts bytes beyond the last block and header
+// slots beyond the last occupied slot. It ignores gaps in both.
 // @retail 0xbf1c0
 bool garbage_collection_must_go_on(long level, bool *critical_out)
 {
@@ -207,9 +208,11 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 				used = (byte *)loop->last + loop->last->size - loop->base;
 			// The thresholds are about 10% for continuing and 2.5% for a critical shortage.
 			long remaining = loop->size - used;
-			long free_headers = g_object_headers->maximum_count - g_object_headers->high_water_index;
-			result = remaining < k_continue_collection_bytes || free_headers < k_continue_collection_headers;
-			critical = remaining < k_critical_bytes || free_headers < k_critical_headers;
+			long headers_after_last_occupied = g_object_headers->maximum_count - g_object_headers->high_water_index;
+			result = remaining < k_continue_collection_bytes ||
+				headers_after_last_occupied < k_continue_collection_headers;
+			critical = remaining < k_critical_bytes ||
+				headers_after_last_occupied < k_critical_headers;
 		}
 		else
 			result = g_object_globals->active_garbage_count > k_stop_active_garbage;
@@ -798,7 +801,8 @@ static __forceinline bool object_relative_has_player(s_object_common_datum *obje
 }
 
 // Checks the object and its descendants for a player-controlled biped or vehicle or an item held
-// by a player. Player-controlled ancestors also count. GAME_BUILD includes roots kept for campaign players.
+// by a player. Player-controlled ancestors also count. The PC version includes roots kept for
+// campaign players.
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)
 {
@@ -907,8 +911,8 @@ void __stdcall object_update_after_physics(long object_index)
 	object->carried_by_platform = false;
 
 	// A change of bounds can already have reconnected the lights.
-	bool moved = object_update_bounding_sphere(object_index);
-	if ((header->flags & k_object_header_in_clusters) && !moved)
+	bool cluster_sphere_updated = object_update_bounding_sphere(object_index);
+	if ((header->flags & k_object_header_in_clusters) && !cluster_sphere_updated)
 		object_relink_attached_lights(object_index, k_remove_attached_lights, k_add_attached_lights, 0, false);
 
 	long child = object->first_child_index;

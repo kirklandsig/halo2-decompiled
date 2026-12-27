@@ -23,7 +23,7 @@
 #include "estimate_instructions.h"
 #include "port_differences.h"
 
-/* the last callback of every codec; it always returns 0 */
+/* Does nothing and always returns 0. This is the last callback of every codec. */
 char __stdcall animation_codec_noop(long unused1, long unused2, long unused3, long unused4);
 
 extern char const g_animation_codec_blend_screen_name[] = "_blend_screen_codec";
@@ -239,8 +239,10 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 
 			byte *static_data = data->data;
 
+			// Per-frame and keyframe tables both start with the codec byte.
 			g_sampling_settings.codec_data = (s_animation_frame_table *)static_data;
-			g_sampling_settings.decompressors = g_animation_codec_table[*static_data].samplers[0];
+			g_sampling_settings.decompressors =
+				g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size;
 			flags_size = NODE_FLAGS_SIZE(data->node_count);
 			g_sampling_settings.translation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size + flags_size;
@@ -263,7 +265,8 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			}
 			animated_data = data->data + data->sizes->static_data_size;
 			g_sampling_settings.codec_data = (s_animation_frame_table *)animated_data;
-			g_sampling_settings.decompressors = g_animation_codec_table[*animated_data].samplers[interpolate ? 1 : 0];
+			g_sampling_settings.decompressors =
+				g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[interpolate ? 1 : 0];
 			g_sampling_settings.rotation_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size +
 				data->sizes->static_node_flags_size;
 			flags_size = NODE_FLAGS_SIZE(data->node_count);
@@ -493,7 +496,9 @@ __declspec(align(16)) real_quaternion_transform g_animation_parent_corrections[k
 		(mask)[(index) >> k_bit_vector_dword_shift] &= ~(1 << ((index) & k_bit_vector_dword_mask)); \
 	}
 
-// Prepares parent corrections and returns true if any child of a selected parent is in range.
+// Prepares parent corrections and returns true if any parent in range has a child in range.
+// The animation lists the parents to check. An inherited parent must have a mapping to a
+// destination node. The destination mask does not affect this test.
 // Each correction makes the children follow the parent's placement in object space instead of its
 // present transform. The parent's flags select which parts of each child receive the correction.
 // A child in range counts even if all three flags are clear.
@@ -1215,11 +1220,13 @@ __forceinline void quaternion_multiply(quaternionf const *left, quaternionf cons
 	}
 }
 
+// Blends from start to end without limiting the fraction to the interval from zero to one.
 __forceinline real interpolate_real(real start, real end, real fraction)
 {
 	return (end - start) * fraction + start;
 }
 
+// Moves only the node's position toward the source position.
 __forceinline void orientation_vector_blend(s_animation_output *destination, s_animation_output const *source,
 	real const &fraction)
 {
@@ -1228,6 +1235,7 @@ __forceinline void orientation_vector_blend(s_animation_output *destination, s_a
 	destination->position.k = (source->position.k - destination->position.k) * fraction + destination->position.k;
 }
 
+// Blends only the node's scale toward the source scale.
 __forceinline void orientation_scale_blend(s_animation_output *destination, s_animation_output const *source,
 	real const &fraction)
 {
@@ -1419,8 +1427,9 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 	}
 }
 
-/* One component's pass over the nodes. A zero byte of bit flags skips eight nodes. The channel indices count
-   only the nodes with their bit set, as the codecs store no others. blend_frames mixes in a second sample.
+/* Decodes one component for the selected nodes and applies it according to the blend method.
+   A zero byte of bit flags skips eight nodes. The channel indices count only the nodes with
+   their bit set, as the codecs store no others. blend_frames mixes in a second sample.
    Interpolation between frames within one sample is up to the decoders in g_sampling_settings. */
 __forceinline void compute_component_orientations(long blend_method, long node_kind, bool destination_mask,
 	bool blend_frames, long component, byte const *&bit_flags, long &node_index, long node_count,
@@ -2010,7 +2019,8 @@ __forceinline void compute_orientations_separate_node_count(long blend_method, l
 		bit_flags, node_index, translation_scale_node_count, g_sampling_settings.inheritance);
 }
 
-// The inheritance mapping is declared __forceinline for the two-frame pose writers to match the original's code.
+// Samples rotation, translation and scale in separate passes using the inheritance map.
+// The declaration uses __forceinline for the two-frame pose writers to match the original's code.
 __forceinline void compute_orientations_inheritance_mapping(long blend_method, long node_kind, bool destination_mask, bool blend_frames);
 
 // Writes the first sample directly to masked nodes. The second sample cannot blend correctly
@@ -2363,7 +2373,8 @@ void animation_weight_inherited_overlay(void)
 	compute_orientations(_animation_blend_method_weighted_overlay, _animation_nodes_inherited, false, false);
 }
 
-// Applies a weighted frame blend to masked mapped rotations, with translation and scale only at the root.
+// Interpolates two overlays and applies the result by weight to masked mapped rotations.
+// Only the root contributes translation and scale.
 // @retail 0x286e40
 void animation_crossfade_masked_restricted_overlays(void)
 {
@@ -2377,7 +2388,8 @@ void animation_weight_masked_restricted_overlay(void)
 	compute_orientations(_animation_blend_method_weighted_overlay, _animation_nodes_inherited_rotations, true, false);
 }
 
-// Applies a weighted frame blend to mapped rotations, with translation and scale only at the root.
+// Interpolates two overlays and applies the result by weight to mapped rotations.
+// Only the root contributes translation and scale.
 // @retail 0x287a30
 void animation_crossfade_restricted_overlays(void)
 {

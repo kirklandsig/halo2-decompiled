@@ -69,7 +69,7 @@ void __stdcall biped_on_remove(long biped_index)
 		g_current_game->active_ragdoll_count--;
 }
 
-// Clear the lunge target before the object slot can be reused.
+// Clears the lunge target if it is the removed object, before its slot can be reused.
 // @retail 0xdc580
 void __stdcall biped_on_object_removed(long biped_index, long removed_object_index)
 {

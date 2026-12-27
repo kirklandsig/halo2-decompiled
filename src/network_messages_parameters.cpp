@@ -614,9 +614,10 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	}
 }
 
-// Reads the changes a peer asks for. Returns true if the stream did not end early and every setting is in range.
-// The request uses zero on the wire for an unset playlist or difficulty. The decoder accepts
-// playlist indices 0 through 15 and difficulty levels 0 through 3 in addition to NONE.
+// Read the changes a peer requests and return true if the stream is complete and the requested settings pass all
+// checks. These include the checks on the summary, game variant and destination when present. The request uses zero on
+// the wire for an unset playlist or difficulty. The decoder accepts playlist indices 0 through 15 and difficulty levels
+// 0 through 3 in addition to NONE.
 // @retail 0xb1c80
 bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size, s_network_message_parameters_request *message)
 {

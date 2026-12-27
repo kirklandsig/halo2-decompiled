@@ -149,7 +149,9 @@ struct s_cache_file_location
 	dword offset;
 };
 
-/* The header is a copy. The tag and BSP pointers refer to data in the map's memory stage. */
+/* The header is a copy. The tag and BSP pointers refer to data in the map's memory stage.
+   A stage is a range of physical memory whose allocations are released together.
+   Releasing the stage invalidates pointers into it. */
 struct s_cache_file_globals
 {
 	bool loaded;

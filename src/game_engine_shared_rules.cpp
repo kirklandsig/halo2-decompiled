@@ -6,6 +6,8 @@
    Start at game_engine_start_game, near the end, for the first round and the match's simulation entities.
    game_engine_prepare_round sets up each round, game_engine_player_death handles a kill and
    game_engine_update_map_items puts new weapons and vehicles on the map.
+   This file also defines g_object_deletion_callback_table. It lists the functions the game calls when
+   it deletes any object, including the function that removes an objective item from the match.
    Most rules run on one machine, the host or the only one of a local game. The others are distributed clients: they
    predict what happens and take the results from the host. The statborg is the table of scores and other statistics
    of the players and teams. A simulation entity holds the state shared across machines for one object,
@@ -458,27 +460,27 @@ void game_engine_clear_map_item_entries(s_netgame_entry_state *entries)
 	}
 }
 
-// Asks the engine about each of the eight team designators and records the ones it can use on this map.
+// Asks the engine about each of the eight bases (team designators) and records the ones it can use on this map.
 // @retail 0x157970
 void game_engine_find_supported_teams(void)
 {
 	if (game_engine_is_team_variant())
 	{
-		word teams = 0;
+		word present_bases = 0;
 
-		for (long team = 0; team < k_variant_team_limit; team++)
+		for (long base = 0; base < k_variant_team_limit; base++)
 		{
 			c_game_engine_interface *engine = game_engine_get();
 
-			if (!engine || engine->can_use_base(team))
+			if (!engine || engine->can_use_base(base))
 			{
-				if (!(teams & (1 << team)))
+				if (!(present_bases & (1 << base)))
 				{
-					teams |= 1 << team;
+					present_bases |= 1 << base;
 				}
 			}
 		}
-		game_engine_multiplayer_state()->present_bases = teams;
+		game_engine_multiplayer_state()->present_bases = present_bases;
 	}
 }
 
@@ -784,16 +786,16 @@ void game_engine_update_teams_with_players(void)
 
 // Starts the local view at full black while map geometry loads and resets the displayed respawn delay.
 // @retail 0x1584c0
-void game_engine_on_local_player_spawned(long index)
+void game_engine_on_local_player_spawned(long user_index)
 {
 	long player_index = NONE;
 
-	if (index != NONE)
+	if (user_index != NONE)
 	{
-		player_index = g_local_player_assignments->entries[index];
+		player_index = g_local_player_assignments->entries[user_index];
 	}
-	game_engine_multiplayer_state()->timers[index] = 1.0f;
-	game_engine_multiplayer_state()->timer_flags |= 1 << index;
+	game_engine_multiplayer_state()->timers[user_index] = 1.0f;
+	game_engine_multiplayer_state()->timer_flags |= 1 << user_index;
 	if (player_index != NONE)
 	{
 		((s_engine_player *)g_player_records->data)[player_index & k_player_slot_mask].respawn_seconds = engine_options()->respawn_delay_time;
@@ -821,7 +823,7 @@ long statborg_get_team_score(long team)
 {
 	long result = NONE;
 
-	if (game_engine_statborg_inline() && game_engine_is_team_variant() && game_engine_team_is_active(team))
+	if (game_engine_statborg_inline() && game_engine_is_team_variant() && game_engine_team_has_participated(team))
 	{
 		result = game_engine_get_statborg()->teams[team].round_score;
 	}
@@ -854,8 +856,9 @@ static inline s_engine_player *engine_player_get(long player_index)
 	return (s_engine_player *)g_player_records->data + (player_index & k_player_slot_mask);
 }
 
-/* Tells whether a team has taken part in the match, even if all its players have left. */
-static inline bool engine_team_is_active(long team)
+/* Tells whether a team has taken part in the match, even if all its players have left.
+   This inline version of game_engine_team_has_participated keeps the test in its callers. */
+static inline bool engine_team_has_participated(long team)
 {
 	bool result = false;
 
@@ -1021,7 +1024,7 @@ long game_engine_count_sides(void)
 	{
 		for (long team = 0; team < k_variant_team_limit; team++)
 		{
-			if (engine_team_is_active(team))
+			if (engine_team_has_participated(team))
 			{
 				count++;
 			}
@@ -1041,8 +1044,10 @@ long game_engine_count_sides(void)
 	return count;
 }
 
-// Counts teams with players who have not left. A team counts as still in play if a player passes
-// game_engine_player_is_in_play or has both low flag bits clear. Stores the last such player, if any.
+// Counts teams with players who have not left and how many of those teams are still in play.
+// A team stays in play if a player passes game_engine_player_is_in_play or has neither the connected
+// flag nor the has-left flag set. Stores the last such player's index, if any.
+// Either count can have a null output pointer.
 // @retail 0x158c00
 void game_engine_count_teams_still_in_play(long *player_index, long *active_count, long *team_count)
 {
@@ -2226,7 +2231,7 @@ void game_engine_get_player_standing(long player_index, bool *leading, bool *tie
 
 		for (long team = 0; team < k_variant_team_limit; team++)
 		{
-			if (team != player->team && game_engine_team_is_active(team))
+			if (team != player->team && game_engine_team_has_participated(team))
 			{
 				long difference = statborg_get_team_score(team) - score;
 
@@ -2367,9 +2372,9 @@ real game_engine_damage_scale_between_players(long attacker_index, long victim_i
 	return result;
 }
 
-// Sets a player's respawn countdown to that of the teammate who returns first, so that both return together.
-// Skips countdowns with less than minimum ticks left and takes maximum ticks if no other is shorter. The search
-// includes the player's own countdown.
+// Sets the player's respawn countdown to the shortest eligible countdown among teammates, including the player.
+// Skips countdowns with fewer than minimum ticks left. Uses maximum ticks if no eligible countdown is shorter.
+// The players can still spawn on different ticks because game_engine_update_player_respawn checks their slots.
 // @retail 0x15d6c0
 void player_join_team_respawn(long player_index, long maximum, long minimum)
 {
@@ -3279,7 +3284,7 @@ static __forceinline void engine_player_scale_mark_dirty(short index)
 				if (pool->slot_table->slots[identifier & k_entity_index_mask].is_locally_owned)
 				{
 					s_simulation_entity *entry = &pool->entries[identifier & k_entity_index_mask];
-					entry->dirty_fields |= (dword)k_player_update_speed_flag;
+					entry->dirty_fields |= (dword)k_player_update_speed_multiplier_flag;
 				}
 			}
 		}
@@ -3674,7 +3679,8 @@ long game_engine_choose_status_message(long player_index)
 	{
 		bool leading;
 
-		// The final standing takes precedence over spawn and clock messages.
+		// During the finish countdown, the current round scores decide the win, draw or loss notice.
+		// This notice takes precedence over spawn and clock messages.
 		if (g_current_game->finish_countdown_started)
 		{
 			game_engine_get_player_standing(*player_reference, &leading, &status.tied);
@@ -3686,7 +3692,7 @@ long game_engine_choose_status_message(long player_index)
 		else
 		{
 			s_engine_player *player = engine_player_get(*player_reference);
-			long countdown = game_engine_multiplayer_state()->round_time;
+			long round_seconds = game_engine_multiplayer_state()->round_time;
 
 			// Explain why the player is waiting for a unit.
 			if (player->unit_index == NONE)
@@ -3720,7 +3726,7 @@ long game_engine_choose_status_message(long player_index)
 
 					if (*elapsed_reference < duration)
 						result = _notice_round_start;
-					else if (countdown != NONE && countdown != 0 && countdown < k_countdown_notice_threshold)
+					else if (round_seconds != NONE && round_seconds != 0 && round_seconds < k_countdown_notice_threshold)
 						result = _notice_countdown;
 					else if (result == NONE)
 					{
@@ -3801,7 +3807,7 @@ long game_engine_apply_weapon_set(long tag_index)
 		long weapon_set = g_current_game->signed_map_pickup_palette;
 		if (weapon_set == k_random_weapon_set)
 		{
-			s_game_id_halves ids = *(s_game_id_halves const *)&g_current_game->game_id_low;
+			s_game_id_halves ids = { g_current_game->game_id_low, g_current_game->game_id_high };
 			dword seed = (ids.game_id_low ^ ids.game_id_high) * k_random_multiplier + k_random_increment;
 			weapon_set = (long)(seed >> k_random_result_shift) % k_random_weapon_set_count + k_first_random_weapon_set;
 		}
@@ -4358,6 +4364,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 
 	// The penalty sets the earliest respawn. The individual delay adds the variant's interval.
 	// Both waits have a one-second minimum. Wave spacing uses the interval unchanged.
+	// The signed timer view preserves the stack layout here. The network view stores unsigned words.
 	s_game_engine_player_info *marker_state = (s_game_engine_player_info *)&game_engine_multiplayer_state()->players[(short)victim_index];
 	long interval = engine_seconds_to_ticks((real)engine_options()->respawn_delay_time);
 	long minimum = engine_seconds_to_ticks(k_minimum_respawn_seconds);
@@ -5066,7 +5073,7 @@ bool game_engine_teams_are_all_tied()
 	bool result = true;
 	for (long team = 0; team < k_variant_team_limit; ++team)
 	{
-		if (engine_team_is_active(team) && game_engine_rank_team(team) > 0)
+		if (engine_team_has_participated(team) && game_engine_rank_team(team) > 0)
 		{
 			result = false;
 			break;
@@ -5106,41 +5113,41 @@ bool game_engine_players_are_all_tied()
 void game_engine_give_starting_equipment(long unit_index)
 {
 	s_unit_record *unit = (s_unit_record *)engine_object_get(unit_index);
-	long first_limit, second_limit;
+	long grenade_0_limit, grenade_1_limit;
 	if (game_engine_multiplayer_state()->flags & k_at_least_nine_players)
 	{
-		first_limit = k_large_game_grenade_limit;
-		second_limit = first_limit;
+		grenade_0_limit = k_large_game_grenade_limit;
+		grenade_1_limit = grenade_0_limit;
 	}
 	else
 	{
-		first_limit = k_default_grenade_limit;
-		second_limit = first_limit;
+		grenade_0_limit = k_default_grenade_limit;
+		grenade_1_limit = grenade_0_limit;
 	}
-	long first_count = first_limit;
-	long second_count = 0;
-	unit_give_starting_weapons(unit_index, &first_count, &second_count);
+	long grenade_0_count = grenade_0_limit;
+	long grenade_1_count = 0;
+	unit_give_starting_weapons(unit_index, &grenade_0_count, &grenade_1_count);
 	if (!((bool)((g_current_game->rule_flags >> _variant_starting_grenades_bit) & 1)))
-		second_count = first_count = 0;
-	// Some weapon sets allow only the second or only the first kind of grenade.
+		grenade_1_count = grenade_0_count = 0;
+	// A set that allows only one type converts the other supply before applying the limit.
 	switch (g_current_game->map_pickup_palette)
 	{
 	case _weapon_set_plasma_pistol_and_slots_7_8:
 	case _weapon_set_slots_6_to_15:
-		second_count += first_count;
-		first_count = 0;
+		grenade_1_count += grenade_0_count;
+		grenade_0_count = 0;
 		break;
 	case _weapon_set_slots_0_to_5:
-		first_count += second_count;
-		second_count = 0;
+		grenade_0_count += grenade_1_count;
+		grenade_1_count = 0;
 		break;
 	}
-	if (first_count > first_limit)
-		first_count = first_limit;
-	if (second_count > second_limit)
-		second_count = second_limit;
-	unit->grenade_counts[0] = (byte)first_count;
-	unit->grenade_counts[1] = (byte)second_count;
+	if (grenade_0_count > grenade_0_limit)
+		grenade_0_count = grenade_0_limit;
+	if (grenade_1_count > grenade_1_limit)
+		grenade_1_count = grenade_1_limit;
+	unit->grenade_counts[0] = (byte)grenade_0_count;
+	unit->grenade_counts[1] = (byte)grenade_1_count;
 	engine_object_mark_dirty(unit_index, k_unit_update_grenades);
 }
 
@@ -5348,6 +5355,7 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 {
 	s_netgame_entry_state *const *entries_reference = &entries;
 	long const *index_reference = &index;
+	// This selects the same placement as g_scenario->equipment[*index_reference].
 	// Keep the byte base here and in the update loop so the compiler scales the index before adding it.
 	s_scenario_netgame_equipment *placement = (s_scenario_netgame_equipment *)
 		(g_scenario->equipment_data + *index_reference * sizeof(s_scenario_netgame_equipment));
@@ -5755,6 +5763,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 	long ticks_per_second = g_game_time_globals->ticks_per_second;
 	for (short i = 0; i < scenario->equipment_count; ++i)
 	{
+		// This is &scenario->equipment[i]. The byte base keeps the compiler's multiply before the addition.
 		s_scenario_netgame_equipment *placement = (s_scenario_netgame_equipment *)
 			(scenario->equipment_data + i * sizeof(s_scenario_netgame_equipment));
 

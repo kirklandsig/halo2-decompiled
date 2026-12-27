@@ -280,8 +280,9 @@ void sound_effects_reload_image(void)
 }
 
 // Loads the effects image into the sound processor and returns true if the download succeeds.
-// On success, saves the settings of the four speaker effects. The allocation and its padding count toward
-// the game state checksum. A failed download returns false but keeps the allocation.
+// On success, saves the settings of the four speaker effects. The static memory pool includes
+// the allocation size, with its padding, in its checksum. A failed download returns false
+// but keeps the allocation.
 // @retail 0x191300
 bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 {

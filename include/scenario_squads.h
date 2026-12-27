@@ -176,7 +176,9 @@ struct s_ai_order_trigger_reference
 	};
 	union
 	{
-		short trigger_index; /* Orders skip NONE. Scenes require a valid trigger index. */
+		short trigger_index; /* NONE never matches an order trigger, even when inverted.
+	                        It still counts toward the total when all triggers must match.
+	                        Scenes require a valid trigger index. */
 		word unsigned_trigger_index;
 	};
 	short unknown06;

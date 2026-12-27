@@ -30,10 +30,11 @@ void c_havok_spring::build(s_havok_solver_input const *input, s_havok_solver_out
 	((c_transformed_point *)&row.point_b)->transform(havok_constraint_get_body_transform(second_body), &pivot_b);
 	__m128 delta = _mm_sub_ps(row.point_a, row.point_b);
 	__m128 squared = _mm_mul_ps(delta, delta);
-	__m128 y = _mm_shuffle_ps(squared, squared, k_havok_splat_y);
-	y = _mm_add_ss(y, squared);
-	__m128 z = _mm_shuffle_ps(squared, squared, k_havok_splat_z);
-	__m128 distance_squared = _mm_add_ss(z, y);
+	__m128 sum_xy_squared = _mm_shuffle_ps(squared, squared, k_havok_splat_y);
+	sum_xy_squared = _mm_add_ss(sum_xy_squared, squared);
+	__m128 z_squared = _mm_shuffle_ps(squared, squared, k_havok_splat_z);
+	__m128 distance_squared = _mm_add_ss(z_squared, sum_xy_squared);
+	// The low lane refines the estimate r to r * (3 - distance_squared * r * r) / 2.
 	__m128 inverse_distance = _mm_rsqrt_ss(distance_squared);
 	__m128 correction = _mm_mul_ss(_mm_mul_ss(distance_squared, inverse_distance), inverse_distance);
 	correction = _mm_sub_ss(_mm_set_ss(3.0f), correction);

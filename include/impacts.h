@@ -69,8 +69,9 @@ enum e_impact_type
 	_impact_sliding = 3
 };
 
-// Playback can lag behind the contact. The three e_impact_type fields record the current
-// motion, the mode still playing and the change waiting for its timer.
+// Playback can lag behind the contact. The type field records the current motion.
+// playback_mode records the mode in use. pending_type records the last requested
+// change between modes and keeps its value after the change takes effect.
 struct s_impact
 {
 	short salt;

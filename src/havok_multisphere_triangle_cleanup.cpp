@@ -25,12 +25,12 @@ public:
 	unsigned short reference_count;
 	c_havok_multisphere_cleanup_owner *owner;
 	float terms[k_havok_triangle_term_count];
-	unsigned short indices[k_havok_multisphere_capacity]; // Contact IDs, one for each sphere.
+	unsigned short contact_ids[k_havok_multisphere_capacity]; // Contact IDs, one for each sphere.
 
 	void havok_multisphere_triangle_agent_cleanup();
 };
 CHECK_LAYOUT(offsetof(c_havok_multisphere_cleanup_view, terms) == offsetof(c_havok_multisphere_triangle_agent, terms));
-CHECK_LAYOUT(offsetof(c_havok_multisphere_cleanup_view, indices) == offsetof(c_havok_multisphere_triangle_agent, indices));
+CHECK_LAYOUT(offsetof(c_havok_multisphere_cleanup_view, contact_ids) == offsetof(c_havok_multisphere_triangle_agent, contact_ids));
 
 // Releases every contact ID the multisphere still holds against the triangle and deletes the agent.
 // @retail 0x2f7ae0
@@ -38,7 +38,7 @@ void c_havok_multisphere_cleanup_view::havok_multisphere_triangle_agent_cleanup(
 {
 	for (int i = 0; i < k_havok_multisphere_capacity; i++)
 	{
-		unsigned short id = indices[i];
+		unsigned short id = contact_ids[i];
 		if (id != k_havok_contact_id_none)
 		{
 			owner->release_id(id);

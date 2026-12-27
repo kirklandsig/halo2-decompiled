@@ -133,7 +133,8 @@ __forceinline void planar_vector_in_forward_frame(vector3f const *vector, vector
 	result->k = 0.0f;
 }
 
-// Flattens a direction onto the ground plane, makes it unit length and returns the length it had there.
+// Flatten the direction onto the ground plane, normalize it and return its original horizontal length.
+// Below 0.0001, leave the horizontal components unscaled and return zero.
 __forceinline real actor_vehicle_normalize_heading(vector3f *heading)
 {
 	heading->k = 0.0f;

@@ -1,7 +1,8 @@
 // @flags /O1 /arch:SSE /Gr
 /* Draws the user interface's sprites, outlines and scrolling bitmaps, and projects widgets from their depth
    onto the screen. Also looks up the strings, sounds, cursors and dialogs that the user interface globals tag
-   names, and starts the campaign map that the player has chosen.
+   names, and starts the campaign map that the player has chosen. A sprite is a bitmap image drawn
+   in a rectangle. A split screen gives each player a separate window for these drawings.
    Start at ui_project_point for how depth moves a widget, at ui_draw_textured_rectangle for the drawing and at
    campaign_start_selected_map for the start of a map. */
 
@@ -76,11 +77,13 @@ void ui_definition_get_string(long string_handle, word *buffer)
 	}
 }
 
-/* Requests every image in a bitmap tag without waiting for it to load.
+/* Requests every image in a bitmap tag without asking the cache to wait.
+   The cache can still force a wait.
    ui_preload_bitmap_group stays out of line to match the original's code. */
 __declspec(noinline) void ui_preload_bitmap_group(long tag_index);
 
-// Requests every image of the bitmap tag without waiting for the textures to load.
+// Requests every image of the bitmap tag without asking the cache to wait.
+// The cache can still force a wait.
 // @retail 0x23625d
 void ui_preload_bitmap_group(long tag_index)
 {
@@ -195,7 +198,10 @@ static __forceinline bool real_is_tiny(real value)
 }
 
 // Projects centered widget coordinates with y increasing upward into window coordinates measured
-// from the top left with y increasing downward. The scale is reference_depth / (reference_depth + z).
+// from the top left with y increasing downward. The window manager stores the near, reference and
+// far depths in the red, green and blue components of depth_range.
+// A reference depth within k_real_epsilon of zero defaults to one.
+// The scale is reference_depth / (reference_depth + z).
 // Distances within one unit of the eye become -1 behind it and 1 otherwise, also changing the returned z.
 // @retail 0x2360c3
 void ui_project_point(point3f *point, short_rectangle2d const *bounds)
@@ -507,34 +513,34 @@ enum { k_rectangle_outline_point_count = 5 };
 void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	short_rectangle2d const *screen, color4f const *color)
 {
-	point3f a, b, c, d;
-	a.x = (real)rectangle->left;
-	a.y = (real)rectangle->top;
-	a.z = depth;
-	b.x = (real)rectangle->right;
-	b.y = (real)rectangle->top;
-	b.z = depth;
-	c.x = (real)rectangle->left;
-	c.y = (real)rectangle->bottom;
-	c.z = depth;
-	d.x = (real)rectangle->right;
-	d.y = (real)rectangle->bottom;
-	d.z = depth;
-	ui_project_point(&a, screen);
-	ui_project_point(&b, screen);
-	ui_project_point(&c, screen);
-	ui_project_point(&d, screen);
+	point3f top_left, top_right, bottom_left, bottom_right;
+	top_left.x = (real)rectangle->left;
+	top_left.y = (real)rectangle->top;
+	top_left.z = depth;
+	top_right.x = (real)rectangle->right;
+	top_right.y = (real)rectangle->top;
+	top_right.z = depth;
+	bottom_left.x = (real)rectangle->left;
+	bottom_left.y = (real)rectangle->bottom;
+	bottom_left.z = depth;
+	bottom_right.x = (real)rectangle->right;
+	bottom_right.y = (real)rectangle->bottom;
+	bottom_right.z = depth;
+	ui_project_point(&top_left, screen);
+	ui_project_point(&top_right, screen);
+	ui_project_point(&bottom_left, screen);
+	ui_project_point(&bottom_right, screen);
 	short_point2d points[k_rectangle_outline_point_count];
-	points[0].x = (short)a.x;
-	points[0].y = (short)a.y;
-	points[1].x = (short)c.x;
-	points[1].y = (short)c.y;
-	points[2].x = (short)d.x;
-	points[2].y = (short)d.y;
-	points[3].x = (short)b.x;
-	points[3].y = (short)b.y;
-	points[4].x = (short)a.x;
-	points[4].y = (short)a.y;
+	points[0].x = (short)top_left.x;
+	points[0].y = (short)top_left.y;
+	points[1].x = (short)bottom_left.x;
+	points[1].y = (short)bottom_left.y;
+	points[2].x = (short)bottom_right.x;
+	points[2].y = (short)bottom_right.y;
+	points[3].x = (short)top_right.x;
+	points[3].y = (short)top_right.y;
+	points[4].x = (short)top_left.x;
+	points[4].y = (short)top_left.y;
 	immediate_draw_begin_screen();
 	immediate_draw_line_strip(color, points, k_rectangle_outline_point_count);
 	immediate_draw_finish();
@@ -546,7 +552,8 @@ struct s_texture_rect
 	real left, top, right, bottom;
 };
 
-/* Draws a part of an image in a rectangle of the screen in screen view, if the image's texture is loaded.
+/* Draws part of an image in a screen rectangle if the cache supplies a texture.
+   The cache can supply a substitute while the requested texture loads.
    The scales are 1, so the texture coordinates are used as they are. */
 // @retail 0x23675a
 void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode,
@@ -623,6 +630,15 @@ void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect 
 	ui_draw_textured_rectangle((s_bitmap_view *)element, &texture, color, (short)mode, to);
 }
 
+enum
+{
+	_scroll_piece_top_left,
+	_scroll_piece_top_right,
+	_scroll_piece_bottom_left,
+	_scroll_piece_bottom_right,
+	k_scroll_piece_count
+};
+
 /* Draws an image that scrolls around in its rectangle. The caller must supply a full s_bitmap_element
    because the texture flags follow the s_sprite_element prefix.
    The image's opposite edges meet at split, which runs from 0 to 1 on each axis.
@@ -642,7 +658,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *des
 	{
 		switch (i)
 		{
-		case 0: /* above and left of the point */
+		case _scroll_piece_top_left:
 			bounds.x0 = destination->x0;
 			bounds.x1 = (destination->x1 - destination->x0) * split->x + destination->x0;
 			bounds.y0 = destination->y0;
@@ -652,7 +668,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *des
 			texture.right = 1.0f;
 			texture.bottom = 1.0f;
 			break;
-		case 1: /* above and right */
+		case _scroll_piece_top_right:
 			bounds.x0 = (destination->x1 - destination->x0) * split->x + destination->x0;
 			bounds.x1 = destination->x1;
 			bounds.y0 = destination->y0;
@@ -662,7 +678,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *des
 			texture.right = 1.0f - split->x;
 			texture.bottom = 1.0f;
 			break;
-		case 2: /* below and left */
+		case _scroll_piece_bottom_left:
 			bounds.x0 = destination->x0;
 			bounds.x1 = (destination->x1 - destination->x0) * split->x + destination->x0;
 			bounds.y0 = (destination->y1 - destination->y0) * split->y + destination->y0;
@@ -672,7 +688,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *des
 			texture.right = 1.0f;
 			texture.bottom = 1.0f - split->y;
 			break;
-		case 3: /* below and right */
+		case _scroll_piece_bottom_right:
 			bounds.x0 = (destination->x1 - destination->x0) * split->x + destination->x0;
 			bounds.x1 = destination->x1;
 			bounds.y0 = (destination->y1 - destination->y0) * split->y + destination->y0;
@@ -699,5 +715,5 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *des
 			ui_draw_textured_rectangle((s_bitmap_view *)element, &texture, color, mode, &bounds);
 		}
 		i++;
-	} while (i < 4);
+	} while (i < (long)k_scroll_piece_count);
 }

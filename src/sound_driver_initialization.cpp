@@ -141,8 +141,8 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				SOUND_DRIVER_GLOBALS->split_effect_levels[_front_level] = 0;
 				SOUND_DRIVER_GLOBALS->split_effect_levels[_rear_level] = k_half_gain_bits;
 				EFFECT_SETTING_BITS(mono_send_level) = k_half_gain_bits;
-				EFFECT_SETTING_BITS(gain) = k_minus_3_decibels_bits;
-				EFFECT_SETTING_BITS(unknown18) = k_half_gain_bits;	// Copied into the mix but never read by the sends.
+				EFFECT_SETTING_BITS(stereo_pair_gain_adjustment) = k_minus_3_decibels_bits;
+				EFFECT_SETTING_BITS(unused_mix_level) = k_half_gain_bits;	// Copied into the mix but never read by the sends.
 				EFFECT_SETTING_BITS(stereo_send_level) = k_half_gain_bits;
 
 				// Each send has a plain buffer and a positional buffer reading the same mix bin.

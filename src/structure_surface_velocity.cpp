@@ -28,17 +28,17 @@ bool structure_get_surface_velocity(long material_index, vector3f *result)
 		if (valid)
 		{
 			u_speed = 0.0f - u_speed;
-			vector3f a, b;
-			a.i = axes->first.i * u_speed;
-			a.j = axes->first.j * u_speed;
-			a.k = axes->first.k * u_speed;
+			vector3f u_velocity, v_velocity;
+			u_velocity.i = axes->first.i * u_speed;
+			u_velocity.j = axes->first.j * u_speed;
+			u_velocity.k = axes->first.k * u_speed;
 			v_speed = 0.0f - v_speed;
-			b.i = axes->second.i * v_speed;
-			b.j = axes->second.j * v_speed;
-			b.k = axes->second.k * v_speed;
-			result->i = b.i + a.i;
-			result->j = b.j + a.j;
-			result->k = b.k + a.k;
+			v_velocity.i = axes->second.i * v_speed;
+			v_velocity.j = axes->second.j * v_speed;
+			v_velocity.k = axes->second.k * v_speed;
+			result->i = v_velocity.i + u_velocity.i;
+			result->j = v_velocity.j + u_velocity.j;
+			result->k = v_velocity.k + u_velocity.k;
 		}
 	}
 	return valid;

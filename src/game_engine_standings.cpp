@@ -418,7 +418,8 @@ long game_engine_get_player_rank(long player, long excluded_team, long mode)
 	return (tied > 0) + 2 * better;
 }
 
-/* Whether a team has had a player in this match, also if all of them have left. */
+/* Returns true if the game uses teams and this team has had a player in the match.
+   The team still counts after all its players leave. */
 PRIVATE inline bool score_team_present(long team)
 {
 	bool result = false;
@@ -591,7 +592,8 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 	}
 }
 
-// Announce a change of leader once, then save the new order for the next score change.
+// Rebuilds the round standings and announces changes in the lead after a score change.
+// Saves the new standings and clears the score change flag so the next tick does not repeat the announcements.
 // @retail 0x23f6e0
 void game_engine_refresh_round_leaders()
 {

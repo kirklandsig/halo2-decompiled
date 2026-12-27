@@ -44,7 +44,8 @@ long __fastcall breakable_surface_is_intact(long instance_index, long bit);
 long __fastcall breakable_surface_get_group_entity(long breakable_index, long instance_index);
 
 /* Assigns network slots to the breakable surfaces of the loaded structure BSP.
-   Numbers the surfaces of the structure first, then those of its instances by cluster.
+   Numbers the surfaces of the structure first, then visits its instances one cluster at a time.
+   A cluster is a region of the level. An instance can belong to several clusters.
    The host requests one entity for each group of up to 32 surfaces. A group can have slots even if
    creation fails. A client waits for the host to supply entity identifiers. */
 void __fastcall breakable_surface_build_groups();

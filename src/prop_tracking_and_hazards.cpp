@@ -338,15 +338,15 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 		}
 		else
 		{
-			s_unit_record *owner = UNIT_RECORD_AT(reference->object_index);
-			if (owner->controlling_player != NONE)
+			s_unit_record *player_unit = UNIT_RECORD_AT(reference->object_index);
+			if (player_unit->controlling_player != NONE)
 			{
 				// Only a direct stare keeps the timer running for later remarks.
 				if (category <= _facing_directly)
 				{
 					actor[offsetof(s_actor_view, watched_by_player)] = true;
 					*(short *)(actor + (long)offsetof(s_actor_view, watching_player_index)) =
-						ai_player_index_get(owner->controlling_player);
+						ai_player_index_get(player_unit->controlling_player);
 				}
 				else
 				{
@@ -873,6 +873,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 					sampled = swarm_sample_nearest_creature(actor_record->swarm_index, &motion.position,
 						&sample);
 				else
+					// The observer sample runs from head_position through velocity.
 					memcpy(&sample, &actor_record->head_position, sizeof(sample));
 				if (sampled)
 				{
@@ -1062,7 +1063,9 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 			view->last_detection_time = now;
 		if (reference->visual_detection_level > _detection_none)
 		{
-			path_find_root_ground_point(reference->object_index, NULL, (s_location_view *)view->last_seen_position);
+			// The ground lookup writes only the path point. The sector has a separate output,
+			// so last_seen_position needs no room for the rest of s_location_view.
+			path_find_root_ground_point(reference->object_index, NULL, (s_location_view *)&view->last_seen_position);
 			view->last_seen_time = now;
 		}
 		view->target_score = actor_score_target(actor_index, prop_ref_index);
@@ -1071,8 +1074,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	prop_state_get_from_ref(reference)->has_perception_update = 1;
 }
 
-// Considers a unit that has just died or is making a melee attack as the actor's hazard.
-// Returns true if it becomes the hazard. The danger radius comes from the observer's vitality settings.
+// Returns true if the actor selects a unit that has just died or is making a melee attack as its hazard.
+// The danger radius comes from the observer's vitality settings.
 // The original never stores the prop reference here. It stays zero, so the actor cannot dive and the
 // next update drops the hazard.
 // @retail 0x265550
@@ -1107,9 +1110,8 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 	return result;
 }
 
-// Considers a vehicle as the actor's hazard, for its pending damage or for its motion.
-// Returns true if it becomes the hazard. A driverless vehicle with pending damage takes precedence
-// over a moving vehicle.
+// Returns true if the actor selects the vehicle as its hazard because of pending damage or motion.
+// A driverless vehicle with pending damage takes precedence over a moving vehicle.
 // @retail 0x265290
 bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_index)
 {

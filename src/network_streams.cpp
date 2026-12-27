@@ -264,7 +264,7 @@ void message_stream_reset(s_network_stream_header *header)
 
 // Tells whether any fragment waits to be sent. It needs a numbered packet so the stream can track its delivery.
 // @retail 0x94df0
-bool c_network_message_stream::has_data(bool *pending)
+bool c_network_message_stream::has_data(bool *reliable)
 {
 	bool result = false;
 	if (sequence_window_count(&m_message_window))
@@ -284,7 +284,7 @@ bool c_network_message_stream::has_data(bool *pending)
 		}
 	}
 	if (result)
-		*pending = true;
+		*reliable = true;
 	return result;
 }
 
@@ -597,7 +597,7 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 // Tells whether receipts or unfinished sends give a reason to send a packet.
 // Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
-bool c_network_acknowledgement_stream::has_data(bool *pending)
+bool c_network_acknowledgement_stream::has_data(bool *reliable)
 {
 	bool result = false;
 	if (m_acknowledgement_window.valid &&
@@ -610,7 +610,7 @@ bool c_network_acknowledgement_stream::has_data(bool *pending)
 	return result;
 }
 
-// The window advances past received packets until it reaches the first gap.
+// Advance the receive window past consecutive received packets. Stop at the first gap.
 // @retail 0x96c50
 void c_network_acknowledgement_stream::advance_acknowledgements()
 {
@@ -1101,8 +1101,9 @@ static __forceinline bool acknowledgement_stream_can_retire_oldest(
 	return result;
 }
 
-// Takes the oldest packet out of the send window if the stream is done with it. Returns true with its sequence
-// and _packet_event_forgotten, or false with _packet_event_none. A delivered packet can go at once.
+// Return true if the stream removes the oldest packet from the send window.
+// On success, give its sequence and _packet_event_forgotten. Otherwise return false with
+// _packet_event_none and leave the sequence alone. A delivered packet can go at once.
 // A lost packet can retire on a late acknowledgement or once its age reaches the current timeout
 // plus the extra retention time.
 // Forced retirement skips the wait but still requires the connection to have processed the packet.
@@ -1127,8 +1128,8 @@ bool __stdcall acknowledgement_stream_retire_oldest(
 	return result;
 }
 
-// A packet's outcome applies to every fragment it carried. Lost fragments go back on the queue.
-// Delivered fragments are freed in order so a gap keeps its place in the window.
+// Mark every fragment the packet carried as delivered or queue it again if the packet was lost.
+// Free delivered fragments in order so a gap keeps its place in the window.
 // @retail 0x95410
 void c_network_message_stream::message_retired(long identifier, bool delivered)
 {

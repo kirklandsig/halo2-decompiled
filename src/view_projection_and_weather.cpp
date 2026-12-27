@@ -4,6 +4,7 @@
    supplies shared math helpers. Start at view_compute_projection_matrices for the camera projection. */
 #include "bitmap_sequences.h"
 #include "view_projection_and_weather.h"
+#include "layout_checks.h"
 #include "random_fraction.h"
 #include "visible_clusters.h"
 #include "structure_geometry.h"
@@ -70,6 +71,7 @@ enum
 
 	_weather_particle_line = 2,
 	k_nearby_weather_volume_limit = 32,
+	k_default_vertex_shader_mode = 0, /* Selects program zero regardless of the variant index. */
 	k_weather_bitmap_stage = 3,
 	k_weather_color_attribute = 1,
 	k_weather_alpha_shift = 24,
@@ -96,6 +98,7 @@ enum
 #define k_ieee_float_mantissa_mask 0x7fffff
 #define k_ieee_float_implicit_bit 0x800000
 #define k_ieee_float_sign_shift 31
+#define k_exponent_sign_shift 31 /* Sign of the integer exponent after removing the bias. */
 
 #define k_random_lcg_multiplier 1664525
 #define k_random_lcg_increment 1013904223
@@ -157,9 +160,10 @@ struct s_render_camera_viewport : s_camera_storage
 {
 };
 
-// Writes the edges of the view in clip space: left, right, bottom and top. Always returns true. The height of
-// safe_area spans -1 to 1 vertically. The viewport aspect sets the horizontal scale. Cropped and offset views and all
-// views in the main menu scenario use the detail override.
+// Writes the left, right, bottom and top edges of the view in clip space and always returns true.
+// The height of safe_area spans -1 to 1 vertically. The viewport aspect sets the horizontal scale.
+// Cropped and offset views and all views in the main menu scenario set the detail override.
+// This favors more detailed materials and textures.
 // @retail 0x2f970
 bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds)
 {
@@ -310,9 +314,9 @@ inline long real_ceiled_to_long(real value)
 	long shift = k_ieee_float_mantissa_bits_bias - exponent;
 	long mantissa = ((bits & k_ieee_float_mantissa_mask) | k_ieee_float_implicit_bit) >> shift;
 	long sign = bits >> k_ieee_float_sign_shift;
-	long result = ((mantissa ^ sign) - sign) & ~((exponent - k_ieee_float_exponent_bias) >> 31);
+	long result = ((mantissa ^ sign) - sign) & ~((exponent - k_ieee_float_exponent_bias) >> k_exponent_sign_shift);
 	long increment;
-	if (!sign && bits && (((exponent - k_ieee_float_exponent_bias) >> 31) ||
+	if (!sign && bits && (((exponent - k_ieee_float_exponent_bias) >> k_exponent_sign_shift) ||
 		(((1 << shift) - 1) & bits & k_ieee_float_mantissa_mask)))
 		increment = 1;
 	else
@@ -449,11 +453,11 @@ void split_screen_choose_grid(long view_count, long layout, s_view_grid_point *g
 {
 	long columns = 1;
 	long rows = 1;
-	bool narrow = layout == _split_screen_rows;
+	bool stack_two_views = layout == _split_screen_rows;
 	while (columns * rows < view_count)
 	{
 		bool add_column;
-		if (narrow)
+		if (stack_two_views)
 			add_column = columns < rows;
 		else
 			add_column = columns <= rows;
@@ -614,6 +618,7 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	byte setup[sizeof(s_view_setup)];
 	camera_view_build_from_axes((s_view_setup *)setup, &matrix->position,
 		&matrix->forward, &matrix->up);
+	// The projection and portal queries use different views of the same camera.
 	s_render_camera_viewport view;
 	view_camera_from_placement((s_view_camera_fields *)&view, (s_camera_placement const *)setup, NULL, NULL);
 	view.top = view.left = 0;
@@ -628,6 +633,7 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	view.center_x = view.center_y = 0.0f;
 	view.has_offset = false;
 	view.offset_x = view.offset_y = 0.0f;
+	// The clip bounds are returned as four consecutive reals.
 	box2f clip;
 	render_camera_get_clip_bounds(&view, (real *)&clip);
 	byte projection[sizeof(s_projection_storage)];
@@ -753,10 +759,10 @@ static __forceinline real weather_sample_between_bounds(real lower, real upper)
 long g_layered_fog_view_index;
 s_layered_fog_state g_layered_fog_view_states[k_layered_fog_view_state_count];
 
-// Updates the wind of the layered fog and writes how far it moved the fog since the last call.
-// If the upper speed limit is positive, the direction and speed move toward their targets.
+// Updates the wind of the layered fog and writes how far it moves the fog since the last call.
+// A zero or negative upper speed limit leaves the direction and speed unchanged.
+// With a positive upper limit, the direction and speed move toward their targets on every call.
 // When the interval ends, the wind picks a random turn, speed and duration for the next interval.
-// Otherwise the wind keeps its direction and speed.
 // @retail 0x28580
 void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 {
@@ -913,7 +919,7 @@ void layered_fog_update(void)
 	real aspect = ((real)(short)g_frame_storage.bottom - (real)(short)g_frame_storage.top) /
 		((real)(short)g_frame_storage.right - (real)(short)g_frame_storage.left);
 	real largest_distance = k_real_epsilon > bounds->hi ? k_real_epsilon : bounds->hi;
-	real radius = (real)(definition->size * 0.5f /
+	real texture_motion_scale = (real)(definition->size * 0.5f /
 		(tan(g_frame_storage.camera.angle * 0.5f) * largest_distance * aspect));
 
 	// The textures turn with the camera. The phase tracks the fraction of a sheet interval.
@@ -1000,8 +1006,10 @@ void layered_fog_update(void)
 		}
 		real dx = relative.up.i * z + relative.left.i * y + relative.forward.i * x + relative.position.x;
 		real dy = relative.up.j * z + relative.left.j * y + relative.forward.j * x + relative.position.y;
-		state->points[index].x -= (dy * sine * g_layered_fog.aspect + dx * cosine) * definition->motion_scale * radius * 0.5f;
-		state->points[index].y -= (dy * cosine * g_layered_fog.aspect - dx * sine) * definition->motion_scale * radius * 0.5f;
+		state->points[index].x -= (dy * sine * g_layered_fog.aspect + dx * cosine) *
+			definition->motion_scale * texture_motion_scale * 0.5f;
+		state->points[index].y -= (dy * cosine * g_layered_fog.aspect - dx * sine) *
+			definition->motion_scale * texture_motion_scale * 0.5f;
 
 		// An animated sheet blends all three channels. Zero frame duration selects only the middle one.
 		if (definition->frame_duration != 0.0f)
@@ -1328,7 +1336,7 @@ bool __stdcall weather_particles_render(void *state_address)
 		s_weather_particle_block *records = volume->blocks;
 		g_render_shader_state_dirty = 1;
 		shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
-		vertex_shader_select_global_variant(0, 0, _global_vertex_shader_weather_particles);
+		vertex_shader_select_global_variant(k_default_vertex_shader_mode, 0, _global_vertex_shader_weather_particles);
 		render_view_set_constants(false, (byte *)&g_frame_storage.camera, g_frame_storage.projection, g_render_main_target_index);
 		result = weather_particles_set_shader(lines);
 

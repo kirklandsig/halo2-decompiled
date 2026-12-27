@@ -279,7 +279,9 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			start_projection = segment->start.m128_f32[0] - segment->start.m128_f32[1] - segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[1] - segment->end.m128_f32[2];
 			goto split_with_byte_offset;
-		// Axis splits with a single shared split coordinate, 16-bit child offsets or an 8-bit second-child offset.
+		// The first form of axis split stores one coordinate. The first child ends one cell unit
+		// beyond the start of the second before the box widens both limits.
+		// The other forms store two limits and either two 16-bit offsets or one 8-bit offset.
 		case _havok_tree_command_split_x_plane:
 		case _havok_tree_command_split_y_plane:
 		case _havok_tree_command_split_z_plane:

@@ -72,7 +72,8 @@ void light_build_projection_constants(
 		right = light_shape->right;
 	}
 
-	// Scale depth by the negative reciprocal of the distance from the light or near plane to the far plane.
+	// Use the negative reciprocal of the distance from the light or near plane to the far plane.
+	// In near-plane mode, a shape without a cone keeps the initial depth scale of -1.
 	switch (LIGHT_DEPTH_MODE(light_definition->projection_mode))
 	{
 	case _light_depth_from_near_plane:
@@ -101,7 +102,8 @@ void light_build_projection_constants(
 	// Build the two axes that give a point its texture coordinates.
 	// A sphere scales its right and up axes by depth. For a cone, the cross products
 	// give the sideways directions. Divide each by the corresponding slope and
-	// subtract it from the forward axis. Parallel lights keep the existing rows.
+	// subtract it from the forward axis. Parallel lights start with the existing rows.
+	// The texture offsets below apply to all three kinds of light.
 	if (light_shape->kind == _light_kind_sphere)
 	{
 		result->texture_u_axis.i = light_shape->right.i * depth_scale;

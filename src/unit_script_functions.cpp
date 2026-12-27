@@ -307,7 +307,8 @@ bool unit_is_spawning_squad(long unit_index)
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 		if (!TEST_FIELD_BIT(unit->body_depleted))
-			result = (UNIT_ACTIONS_GET(unit)->active[1] & k_unit_request_squad_spawn_flag) != 0;
+			result = (UNIT_ACTIONS_GET(unit)->active[_unit_request_squad_spawn >> k_unit_request_word_shift] &
+				k_unit_request_squad_spawn_flag) != 0;
 	}
 	return result;
 }
@@ -354,7 +355,8 @@ inline void unit_iterator_new(s_scripted_unit_iterator *iterator)
 	object_iterator_new(&iterator->iterator, k_object_unit_mask, 0);
 }
 
-// Advances to the next unit and returns false at the end.
+// Advance to the next unit and return true if the iterator now holds its pointer and object index.
+// Return false at the end.
 inline bool unit_iterator_next(s_scripted_unit_iterator *iterator)
 {
 	iterator->unit = (s_unit_record *)object_advance_walk(&iterator->iterator);
@@ -701,9 +703,9 @@ struct s_unit_object_flags_view
 	dword : 30;
 };
 
-// Starts a scripted animation, keeps the unit active throughout playback and returns whether it started.
-// With an attached object, the unit leaves its parent and starts at the origin so that
-// unit_adjust_root_matrix can place it in the attached object's frame.
+// Start a scripted animation and return true if playback starts. Keep the unit active throughout playback.
+// With an attached object, the unit leaves its parent and starts at the origin.
+// unit_adjust_root_matrix then places and turns the unit relative to the attached object.
 // A failed start can still end the previous scripted animation.
 // @retail 0x11b520
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
@@ -895,7 +897,8 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 				}
 			}
 
-			// Undo the root's bind pose to recover the unit's world transform.
+			// Remove the root node's original position and orientation in the model from its
+			// current position and orientation in the world. This gives the unit's world transform.
 			if (releases_on_end && attached_object_index != NONE)
 			{
 				transform4x3f matrix;

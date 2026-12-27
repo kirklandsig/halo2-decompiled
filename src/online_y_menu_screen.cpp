@@ -110,7 +110,7 @@ void c_y_menu_tab_screen::update_tree()
 	long profile_index;
 	s_y_menu_record_view record;
 	s_clan_membership membership;
-	word state[(int)k_ui_text_capacity];
+	word clan_rank_name[(int)k_ui_text_capacity];
 	word format[(int)k_ui_text_capacity];
 
 	c_ui_widget::update_tree();
@@ -130,11 +130,11 @@ void c_y_menu_tab_screen::update_tree()
 	if (shows_clan_rank && player_slot_get_clan_roster_entry(get_controller_index(),
 		(s_player_clan_roster_entry *)&membership))
 	{
-		state[0] = 0;
+		clan_rank_name[0] = 0;
 		format[0] = 0;
-		clan_rank_get_name(membership.rank, state);
+		clan_rank_get_name(membership.rank, clan_rank_name);
 		ui_definition_get_string(_player_text_name_and_clan_rank, format);
-		unicode_string_format(text.text, format, record.name, state);
+		unicode_string_format(text.text, format, record.name, clan_rank_name);
 	}
 	else if (record.group_title[0])
 	{
@@ -193,7 +193,7 @@ void c_y_menu_tab_screen::update_tree()
 	}
 }
 
-/* The tabs initialize themselves and their children. The original has this one function for all three. */
+/* Initializes the tab and its child widgets. The original uses this function for all three tabs. */
 // @retail 0x2312b4
 void c_y_menu_friends_screen::load(void *parameters)
 {
@@ -209,7 +209,7 @@ c_y_menu_friends_screen::c_y_menu_friends_screen(long channel, long window_slot,
 {
 }
 
-/* The original has the same destructors for the friends tab and the clan members tab. */
+/* Destroy the tab and its list. The friends and clan members tabs share these destructors in the original. */
 // @retail 0x2318a0 deleting c_y_menu_friends_screen
 // @retail 0x2318bc destructor c_y_menu_friends_screen
 // @retail 0x2316d0 destructor c_y_menu_friends_list
@@ -323,6 +323,7 @@ c_y_menu_recent_players_screen::c_y_menu_recent_players_screen(long channel, lon
 {
 }
 
+// Destroys the Recent Players tab and its list.
 // @retail 0x2317d2 deleting c_y_menu_recent_players_screen
 // @retail 0x231826 destructor c_y_menu_recent_players_screen
 // @retail 0x2317f0 destructor c_y_menu_recent_players_list

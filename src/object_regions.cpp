@@ -98,8 +98,8 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 					s_region_permutation_choice *change =
 						(s_region_permutation_choice *)(regions + count * k_region_permutation_array_count) + i;
 					change->variant_permutation_index = k_no_permutation_choice;
-					change->damage_state = 0;
-					change->state_flags = 0;
+					change->damage_state = k_default_region_damage_state;
+					change->state_flags = k_region_state_flags_clear;
 					change->effect_index = NONE;
 				}
 			}
@@ -156,7 +156,8 @@ void object_set_variant(long object_index, string_handle name)
 
 // Writes the region count and any requested array addresses. The count output is required.
 // The three arrays hold the current permutations, the permutations saved at creation and the
-// variant choices, with one entry per region. The parameter order matches the original's code.
+// variant choices, with one entry per region. The last two addresses travel as longs.
+// The parameter order matches the original's code.
 // @retail 0xba690
 void object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
 	long *saved_permutations, long *choices)
@@ -200,8 +201,8 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 			permutations[i] = 0;
 			s_region_permutation_choice *choice = &((s_region_permutation_choice *)choices)[i];
 			choice->variant_permutation_index = k_no_permutation_choice;
-			choice->damage_state = 0;
-			choice->state_flags = 0;
+			choice->damage_state = k_default_region_damage_state;
+			choice->state_flags = k_region_state_flags_clear;
 		}
 	}
 	memcpy((void *)saved_permutations, permutations, count);

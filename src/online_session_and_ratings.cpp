@@ -329,7 +329,8 @@ long matchmaking_rating_change_against(long player_standing, long opponent_stand
 	return result;
 }
 
-// Finds the index of the hopper with an identifier; false if there is none.
+// Returns true and writes the hopper's index to index if its identifier matches.
+// Returns false and leaves index untouched if no hopper matches.
 // @retail 0x75790
 bool __stdcall matchmaking_hopper_find_by_identifier(dword identifier, long *index)
 {
@@ -571,7 +572,8 @@ void online_round_end(long reason)
 	}
 }
 
-// Creates the id of a new online round, if signed in; false if it could not.
+// Returns true if Xbox Live supplies a new round ID in created_id.
+// Returns false if this machine is disconnected or the request fails.
 // @retail 0x73ae0
 bool online_round_create_id(unsigned __int64 *created_id)
 {
@@ -638,8 +640,9 @@ long __stdcall online_round_get_status(long game_round_id_low, long game_round_i
 
 long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLONG const *round_key, long seconds);
 
-// Ends any earlier online round and registers a new one for the session. An earlier extension task is
-// forgotten without being closed. A game's results belong to the round when they carry the same game_round_id.
+// Ends any earlier online round and starts registration of a new one for the session.
+// An earlier extension task is forgotten without being closed.
+// A game's results belong to the round when they carry the same game_round_id.
 // @retail 0x73bc0
 void online_round_begin(const s_session_id *session_id, const s_session_id *round_key,
 	__int64 game_round_id, bool teams_enabled)
@@ -1257,7 +1260,8 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 	if (SESSION_STATE_IS_LIVE(session->state))
 		language = session->language;
 	output->language = language;
-	// Joining players need the session key and the host's address.
+	// Joining players need the session key and the host's address. The byte offsets preserve
+	// the original null checks on both destinations.
 	XNKEY *key = (XNKEY *)(bytes + offsetof(s_session_description_payload, session_key));
 	s_session_id *id = (s_session_id *)(bytes + offsetof(s_session_description_payload, session_id));
 	if (session->state && session->has_session_key)
@@ -1305,11 +1309,10 @@ void matchmaking_session_build_description(c_session_listing *listing, s_session
 			output->group_count = group_count;
 			if (group_count > 0)
 			{
-				// A clan's ID, copied as three words.
-				struct s_group_identity { dword words[3]; };
+				// Each row holds one clan ID and its flags in three 32-bit parts.
 				for (long i = 0; i < group_count; i++)
-					((s_group_identity *)(bytes + offsetof(s_session_description_payload, identities)))[i] =
-						((const s_group_identity *)&RATINGS_LONG(ratings, group_identities))[i];
+					((s_message_identity *)output->identities)[i] =
+						((const s_message_identity *)&RATINGS_LONG(ratings, group_identities))[i];
 			}
 		}
 	}
@@ -1448,9 +1451,8 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 				{
 					if (g_matchmaking_statistics.users[local_user_index].hoppers[hopper_index].state ==
 							_hopper_statistics_known &&
-						memcmp((const byte *)&g_matchmaking_statistics.users[local_user_index] +
-							offsetof(s_user_hopper_statistics, owner), RATED_PLAYER_FIELD(player, xuid),
-								sizeof(XUID)) == 0)
+						memcmp(&g_matchmaking_statistics.users[local_user_index].owner,
+							RATED_PLAYER_FIELD(player, xuid), sizeof(XUID)) == 0)
 					{
 						matchmaking_statistics_add_value(local_user_index, hopper_index, _hopper_statistic_rating,
 							change);
@@ -2114,7 +2116,7 @@ void online_round_update(void)
 				else
 				{
 				extension_failed:
-					if (status != _online_task_failed || !online_task_service_unavailable(task))
+					if (status != _online_task_failed || !online_round_extension_unavailable(task))
 						online_round_end(_online_round_end_reason_extending_failed);
 					time = query_time_now();
 				}

@@ -62,7 +62,7 @@ inline __m128 havok_motion_rotate_vector(s_havok_motion_rotation_matrix const &r
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-/* The vector operations act on the existing four lanes in place. */
+/* Return a reference to the same four lanes as a motion vector. Writes change the original vector. */
 inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 {
 	return *(s_havok_motion_vector *)&vector;

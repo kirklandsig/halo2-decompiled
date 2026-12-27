@@ -44,7 +44,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	long *reported_owner, byte *scratch, bool *has_reusable_path_data)
 {
 	// Scoring uses the same request and entries through views that expose the scoring fields.
-	// Each definition starts with the path point used for distance estimates.
+	// entries[i].definition and entries_argument[i].path_position point to the same address.
+	// The distance estimates read the path point at the start of the definition.
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 	s_firing_position_candidate *entries = (s_firing_position_candidate *)entries_argument;
 	s_actor_view *actor = actor_get(actor_index);
@@ -307,7 +308,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	if (!request->uses_flight_paths)
 		return result;
 
-	// The route search starts with the flight points collected during selection, including untested ones.
+	// The route search starts with the flight points collected from squad areas before selection.
+	// The copy includes points that selection never tested.
 	s_path_source source;
 	actor_initialize_path_source(actor_index, &source);
 	path_search_initialize((s_path_search_state *)scratch, NULL, NULL, &source, 0);

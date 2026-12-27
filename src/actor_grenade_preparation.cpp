@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Plans a grenade throw for actor_update_weapon_fire. A clear trajectory gives the actor one
-   second to attempt the throw. Each successful recheck renews that time before the request.
-   Whether a throw is safe and possible at all is decided in actor_plan_grenade_throw.
+/* Plans grenade throws and checks whether a grenade or weapon shot could hurt a friend.
+   Start at actor_plan_grenade_throw to see what makes a throw safe and possible.
+   A clear trajectory gives the actor one second to attempt the throw. Each successful
+   recheck renews that time before actor_update_weapon_fire requests the throw.
    A prop reference identifies an object or swarm known to the actor. */
 
 #include "base_definitions.h"

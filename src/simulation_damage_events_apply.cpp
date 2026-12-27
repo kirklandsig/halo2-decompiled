@@ -280,7 +280,7 @@ bool c_damage_aftermath_event_definition::apply(long entity_count, long const *e
 }
 
 // Shows the pickup or blocked teleporter message to the local user who controls the unit and always returns false.
-// Only that user gets the pickup's sound or flash.
+// The flash goes to the controlling player. Pickup sounds play without a particular user as the listener.
 // @retail 0x9ffa0
 bool c_unit_pickup_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {

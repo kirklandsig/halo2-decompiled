@@ -76,9 +76,9 @@ bool __fastcall collision_trace_instance(
 	long instance_index, dword flags, dword test_flags, point3f const *point, vector3f const *vector,
 	s_collision_test_result *collision);
 
-/* Clears the counts and gathers nearby geometry within extent plus 1/16 world unit.
-   The shapes allow for an upright capsule of the given radius and center separation (height).
-   Returns false if the collection is empty. */
+/* Gathers nearby collision shapes and returns true if the collection contains any shapes.
+   Clears the counts first. The search radius is extent plus 1/16 world unit.
+   The shapes allow for an upright capsule of the given radius and center separation (height). */
 bool __stdcall collision_gather_shapes_in_sphere(
 	dword flags, point3f const *position, real extent, real height, real radius, long ignore_object_index,
 	long other_ignored_object_index, s_collision_shape_collection *shapes);
@@ -95,9 +95,10 @@ bool __stdcall collision_fit_sphere_in_free_space(
 	long flags, point3f const *point, real radius, long ignore_object_index, long other_ignored_object_index,
 	point3f *out, real *out_radius);
 
-/* Tests the sphere at point with the given radius in each selected BSP's node space.
+/* Returns true if the sphere touches any selected BSP, even if the collection is full.
+   Tests the sphere at point with the given radius in each BSP's node space.
    Expands the touched features into world-space shapes for an upright capsule of radius thickness
-   and end-center separation height. Returns true if any BSP had hits, even if the collection was full. */
+   and end-center separation height. */
 bool __stdcall collision_model_gather_sphere_hits(
 	s_collision_model_lookup *lookup, point3f const *point, real radius, real height, real thickness,
 	s_collision_shape_collection *collection);

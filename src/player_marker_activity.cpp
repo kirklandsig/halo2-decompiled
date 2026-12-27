@@ -63,7 +63,7 @@ void player_marker_update(long player_index)
 
 			if (slot != NONE)
 			{
-				simulation_entity_mark_changed(slot, k_player_update_waypoint_flag);
+				simulation_entity_mark_changed(slot, k_player_update_waypoint_action_flag);
 			}
 		}
 	}
@@ -185,7 +185,7 @@ void player_marker_set_activity(long player_index, char state)
 
 			if (slot != NONE)
 			{
-				simulation_entity_mark_changed(slot, k_player_update_waypoint_flag);
+				simulation_entity_mark_changed(slot, k_player_update_waypoint_action_flag);
 			}
 		}
 	}

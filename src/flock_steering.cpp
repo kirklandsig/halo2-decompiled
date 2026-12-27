@@ -30,7 +30,9 @@
 // Adds axis times scale to direction. scenario_flocks.cpp has the body.
 inline void flock_add_direction(vector3f const *axis, real scale, vector3f *direction);
 
-// Clear either end of the wander blend that opposes the correction. This tick's wander is already in the heading.
+// Clears each stored wander direction that opposes the correction.
+// The creature gradually turns from its previous random direction toward its current one.
+// Clearing either direction affects later ticks. This tick's wander is already in the heading.
 PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member *member, vector3f const *direction)
 {
 	vector3f *current = &member->wander_state.current;

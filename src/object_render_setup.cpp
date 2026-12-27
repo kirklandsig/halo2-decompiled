@@ -35,10 +35,11 @@ enum
 #define k_body_depleted_distance_scale 1.7f
 #define k_model_camouflage_strength 0.99f
 
-// Sets the flags, overlays and sort levels of an object's render batch and chooses the detail level. Returns the
-// number of models to draw, or zero for a hidden object or missing model. object_render_batch_prepare then fills
-// the rest of the batch with the models and their sections. Nonzero query_mode (light and shadow queries)
-// skips vertex lighting and all overlays except camouflage.
+// Chooses the detail level and sets the flags and overlays for an object's render batch. It also sets
+// the sort levels that order the transparent parts. Returns the number of models to draw, or zero for
+// a hidden object or missing model. object_render_batch_prepare then fills the rest of the batch with
+// the models and their sections. Nonzero query_mode (light and shadow queries) skips vertex lighting
+// and all overlays except camouflage.
 // @retail 0x4bcc0
 short object_render_batch_setup(byte *batch_storage, long object_index, real distance, long query_mode,
 	bool *uses_first_person_models, bool ignores_first_person, signed char *detail_level)

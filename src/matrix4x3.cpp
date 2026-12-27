@@ -291,7 +291,8 @@ quaternionf *quaternion_from_matrix3x3(
 	matrix3x3 const *matrix,
 	quaternionf *out)
 {
-	// The nine components in one row, forward, left and up, for the lookups by axis number.
+	// Read the nine components as three consecutive axes, forward, left and up.
+	// Each axis has three components, so the diagonal entries are four components apart.
 	real const *elements = (real const *)matrix;
 	real trace = matrix->left.j + matrix->forward.i + matrix->up.k;
 	if (trace > 0.f)
@@ -413,7 +414,9 @@ void __stdcall matrix4x3_from_orientation(
 		addss xmm0, xmm1
 		comiss xmm0, epsilon
 		ja big
-		/* Fall back to the identity 3x3 rotation for a near-zero quaternion. */
+		/* Fall back to the identity 3x3 rotation for a near-zero quaternion.
+		   Forward starts at 4, left at 0x10 and up at 0x1c in the transform.
+		   The register holds 1, 0, 0, 0. Two copies and a final 1 fill the nine components. */
 		movss xmm0, g_math_real_one
 		movlps qword ptr [ecx + 4], xmm0
 		movhps qword ptr [ecx + 0xc], xmm0
@@ -660,6 +663,9 @@ vector3f *matrix4x3_unapply_vector(
 	return out;
 }
 
+// The length test returns true if the squared length differs from 1 by less than 0.001.
+// The equality test returns true if the two values differ by less than 0.001.
+// Both tests reject nonfinite differences.
 // Allow the original compiler to inline the length test but keep the tolerance test out of line.
 inline bool vector3f_is_unit_length(vector3f const *vector);
 __declspec(noinline) bool real_is_nearly_equal(real first, real second);
@@ -703,6 +709,7 @@ bool vector3f_axes_are_orthonormal(
 		real_is_nearly_equal(basis_dot_xzy_vertical(forward, up), 0.f);
 }
 
+// Multiplies a square matrix by a vector.
 // This declaration lets the original compiler inline the product for each band.
 inline void square_matrix_multiply_vector(unsigned long size, real const *matrix, real const *vector, real *out);
 
@@ -981,7 +988,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r1_r0_r7 = r1_r0 * r7;
 		real r3_r1_r4 = r3_r1 * r4;
 		real r0_r0_r0 = r0_r0 * r0;
-		// The products for matrix[34] are split in this order to match the original's code.
+		// Both matrix[34] and matrix[48] use r4_r4_r0.
+		// The calculation is split in this order to match the original's code.
 		real r4_r4_r0 = r4_r4;
 		real r3_r3_r0 = r3_r3 * r0;
 		r4_r4_r0 *= r0;

@@ -344,8 +344,10 @@ PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f 
 	out->z = direction->k * parameter + origin->z;
 }
 
-/* Chooses a fraction along each of two nearly parallel segments for the distance test.
-   Project each segment's endpoints onto the other, clamp the fractions to [0, 1] and average them.
+/* Chooses a fraction along each segment for the distance test when the squared length of the
+   cross product is below 0.0001. This happens for nearly parallel segments and can also happen
+   for short segments at any angle.
+   Projects each segment's endpoints onto the other, clamps the fractions to [0, 1] and averages them.
    A segment of length 0.01 or less uses its start instead.
    The resulting pair of points can be farther apart than the minimum distance. */
 PRIVATE __forceinline void parallel_segments_get_parameters(
@@ -380,7 +382,8 @@ PRIVATE __forceinline void parallel_segments_get_parameters(
 // The cross products locate the closest points on the infinite lines as fractions along the segments.
 // A fraction outside [0, 1] selects an endpoint. Test the other segment against a sphere around that end.
 // Exactly one radius counts except in these sphere tests, which require starting inside or entering the sphere.
-// Nearly parallel segments use averaged projections that can overestimate the distance.
+// Nearly parallel segments and some short segments use averaged projections that can overestimate
+// the distance. See parallel_segments_get_parameters.
 // @retail 0x11ea30
 long segments_are_within_radius(
 	point3f const *first_start, vector3f const *first_vector,
@@ -577,7 +580,8 @@ PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vect
 // Returns the squared distance between two segments. first_start and second_start are their starts, first_vector
 // and second_vector run to their ends. If a closest point on either line lies beyond an end, tests that end
 // against the other segment and takes the lesser distance when both need testing. Nearly parallel segments
-// use averaged projections that can overestimate.
+// and some short segments use averaged projections that can overestimate the distance.
+// See parallel_segments_get_parameters.
 // @retail 0x11e130
 real segment_to_segment_distance_squared(
 	point3f const *first_start, vector3f const *first_vector,

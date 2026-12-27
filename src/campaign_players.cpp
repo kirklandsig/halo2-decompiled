@@ -34,12 +34,14 @@ enum { k_level_player_count = 2 };
 void player_reserve_unit_for_respawn(long player_index, long target_index);
 void players_start_countdown(void);
 
+// Returns true when both the campaign limit and the player count exceed two in campaign play.
 bool campaign_has_extra_players()
 {
 	return g_current_game->game_type == _game_state_campaign && port_campaign_players() > k_level_player_count
-		&& ((s_players_globals *)g_local_player_assignments)->player_count > k_level_player_count;
+		&& g_local_player_assignments->player_count > k_level_player_count;
 }
 
+// Returns how many player slots the AI searches, including empty slots.
 long campaign_ai_player_count()
 {
 	return campaign_has_extra_players() ? MAXIMUM_CAMPAIGN_PLAYERS : k_level_player_count;
@@ -54,6 +56,7 @@ void campaign_reserve_extra_ai_players()
 	g_extra_ai_player_records = end - (MAXIMUM_CAMPAIGN_PLAYERS - k_level_player_count);
 }
 
+// Positions the iterator before the first player slot.
 static void players_iterator_begin(s_data_datum_iterator *iterator)
 {
 	iterator->data = g_player_records;
@@ -61,6 +64,7 @@ static void players_iterator_begin(s_data_datum_iterator *iterator)
 	iterator->datum_index = NONE;
 }
 
+// Returns the next player unit and leaves the iterator on its player, or returns NONE at the end.
 static long next_player_unit(s_data_datum_iterator *iterator)
 {
 	while (data_datum_iterator_next(iterator))
@@ -213,7 +217,7 @@ bool campaign_list_player_units(long list_index)
 	return true;
 }
 
-// Find the extra player paired with one of the two original players.
+// Returns the unit paired with one of the two original players, or NONE if there is no partner.
 long campaign_script_partner(long unit_index)
 {
 	if (unit_index == NONE || !campaign_has_extra_players())
@@ -243,6 +247,7 @@ void campaign_player_follows_to_flag(long follower_unit, long placed_unit, short
 		campaign_retry_placement();
 }
 
+// Hides or shows the extra player paired with this unit.
 void campaign_players_hide_with_unit(long unit_index, bool hidden)
 {
 	long partner = campaign_script_partner(unit_index);
@@ -253,6 +258,7 @@ void campaign_players_hide_with_unit(long unit_index, bool hidden)
 /* ---- players kept back without their unit ----
    The unit is out of sight and out of the player's hands, but it stays the player's own. */
 
+// Returns true if any player has this unit reserved for respawn in a campaign with extra players.
 bool campaign_unit_is_kept(long unit_index)
 {
 	if (unit_index == NONE || !campaign_has_extra_players())
@@ -265,6 +271,7 @@ bool campaign_unit_is_kept(long unit_index)
 	return false;
 }
 
+// Forgets the reserved unit and requests its deletion when the campaign allows extra players.
 void campaign_release_kept_unit(long player_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -286,6 +293,8 @@ bool campaign_player_has_fallen(long player_index)
 		!player->is_initial_spawn;
 }
 
+// Requests another placement without the usual countdown or danger checks.
+// Respawn flags and timers follow the local assignments in s_players_globals.
 void campaign_retry_placement()
 {
 	// As after a BSP switch, wait for the scene to end even on difficulties

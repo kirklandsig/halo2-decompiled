@@ -129,7 +129,9 @@ public:
 	/* Both derived streams return true to request closure when active and in error.
 	   They supply a reason if asked. The base implementation always returns false. */
 	virtual bool should_close(long *reason) { return false; }
-	virtual bool has_data(bool *pending) { return false; }
+	/* A true result asks for a packet. Setting reliable asks for a sequence number
+	   so the sender can track delivery. The base stream requests neither. */
+	virtual bool has_data(bool *reliable) { return false; }
 	virtual long reserve_bits(long capacity, long available) { return 0; }
 	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits)
 	{
@@ -148,9 +150,9 @@ class c_network_message_stream : public c_network_stream
 public:
 	virtual bool should_close(long *reason);
 
-	/* Return true and set pending only when a fragment waits to be sent.
+	/* Returns true and sets reliable only when a fragment waits to be sent.
 	   Queued fragments need a numbered packet. */
-	virtual bool has_data(bool *pending);
+	virtual bool has_data(bool *reliable);
 
 	/* Reserve the two bits that end the fragment list. */
 	virtual long reserve_bits(long capacity, long available);
@@ -187,8 +189,9 @@ public:
 	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
 	virtual bool should_close(long *reason);
 
-	/* Report outstanding packets or receipts without changing pending. */
-	virtual bool has_data(bool *pending);
+	/* Return true if outstanding sends or receipts give the connection a reason to send a packet.
+	   Leave the output unchanged. This stream does not request a new packet number. */
+	virtual bool has_data(bool *reliable);
 
 	/* Advance past received packets and estimate the bits for the header and gaps. The estimate omits
 	   the acknowledged sequence and, with no gaps, the bit reporting an empty peer window. */
@@ -229,8 +232,9 @@ public:
 	/* Applies the peer's report to the send window. sequence gives the low eight bits of the upper bound of the
 	   peer's receive window, which counts as received. The peer can move that bound past packets that never
 	   arrived. Bit 0 of missing_bits marks its predecessor missing. Return _packet_read_rejected for a report
-	   too far behind the send window, otherwise _packet_read_done. A complete report covering the newest send
-	   sets is_send_window_clear if all sends have been processed. */
+	   too far behind the send window, otherwise _packet_read_done.
+	   complete is true when the peer reports no gaps and echoes that our send window was empty.
+	   If that report covers the newest send and all sends have been processed, set is_send_window_clear. */
 	long apply_acknowledgements(long sequence, long bit_count, dword const *missing_bits, bool complete);
 
 	bool m_active;
@@ -285,8 +289,9 @@ void __fastcall acknowledgement_stream_reset(s_network_stream_header *header);
 void __fastcall acknowledgement_stream_set_message_size(
 	c_network_acknowledgement_stream *stream, long sequence, long size);
 
-/* Takes the oldest packet out of the send window if the stream is done with it. Returns true with its sequence
-   and _packet_event_forgotten, or false with _packet_event_none and sequence left alone.
+/* Return true if the stream removes the oldest packet from the send window.
+   On success, give its sequence and _packet_event_forgotten.
+   Otherwise return false with _packet_event_none and leave the sequence alone.
    A lost packet can retire on a late acknowledgement or once its age reaches the current timeout plus the
    extra retention time. Forced retirement skips the wait but still requires the connection to have
    processed the packet. */

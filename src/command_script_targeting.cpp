@@ -128,6 +128,7 @@ void command_script_target_point(bool enable, long point_index)
 	}
 }
 
+// Sets or clears the aim override. A new object target also cancels a separate look target.
 inline void command_script_set_aim_at_object(bool enable, long object_index)
 {
 	long script_index = g_command_script_current_index;
@@ -372,18 +373,18 @@ void __stdcall command_script_set_vehicle_speed(real forward_speed)
 			vehicle->speed = forward_speed;
 			script->has_speed_override = true;
 			script->speed_override = forward_speed;
-			real previous_throttle;
+			real throttle_for_requested_speed;
 			if (fabs(forward_speed) < k_vehicle_throttle_speed_threshold)
-				previous_throttle = 0.0f;
+				throttle_for_requested_speed = 0.0f;
 			else
-				previous_throttle = forward_speed > 0.0f ? 1.0 : -1.0;
+				throttle_for_requested_speed = forward_speed > 0.0f ? 1.0 : -1.0;
 			switch (actor->steering_mode)
 			{
 			case _actor_steer_strafing_vehicle:
-				actor->previous_forward_throttle = previous_throttle;
+				actor->previous_forward_throttle = throttle_for_requested_speed;
 				break;
 			case _actor_steer_by_arc:
-				actor->previous_arc_throttle = previous_throttle;
+				actor->previous_arc_throttle = throttle_for_requested_speed;
 				break;
 			}
 		}

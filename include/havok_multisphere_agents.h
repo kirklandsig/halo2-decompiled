@@ -1,4 +1,5 @@
-/* The factories create multisphere collision agents for either body order. The standalone queries
+/* A multisphere is a shape made of up to eight spheres. Each child agent tests one sphere against the other body.
+   The factories create multisphere collision agents for either body order. The standalone queries
    run without a stored agent. When the multisphere comes second, both the swapped agent and the
    standalone queries put it first for the sphere tests. Query collectors restore the original
    order, and the collision step flips the new contact normals. */
@@ -25,7 +26,7 @@ struct s_havok_collision_input
 struct s_havok_linear_cast_query
 {
 	s_havok_collision_input header;
-	__m128 direction; /* Full displacement of the first body. */
+	__m128 displacement; /* Full displacement of the first body. */
 	long minimum_approach; /* Float bits. The closing distance along the normal must exceed this value. */
 	long extra_tolerance; /* Float bits. The pair cast adds this length to the closest point search tolerance. */
 };
@@ -46,6 +47,7 @@ public:
 	virtual void havok_multisphere_agent_penetrations(
 		s_havok_transform_agent_side const *other_body, s_havok_transform_agent_side const *multisphere_body,
 		void const *input, void *collector);
+	/* Reports closest points and normals in the caller's body order. */
 	virtual void havok_multisphere_agent_closest_points(
 		s_havok_transform_agent_side const *other_body, s_havok_transform_agent_side const *multisphere_body,
 		void const *input, void *collector);
@@ -55,9 +57,10 @@ public:
 	virtual void havok_multisphere_agent_linear_cast(
 		s_havok_transform_agent_side const *other_body, s_havok_transform_agent_side const *multisphere_body,
 		void const *input, void *collector, void *start_collector);
+	/* Appends contacts to the output array and reverses only the normals just added. */
 	virtual void havok_multisphere_agent_collect_contacts(
 		s_havok_transform_agent_side const *other_body, s_havok_transform_agent_side const *multisphere_body,
-		void const *input, void *collector);
+		void const *input, void *collision_output);
 	virtual void is_swapped(bool *result) { *result = true; }
 };
 

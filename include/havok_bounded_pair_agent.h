@@ -1,5 +1,6 @@
 /* A tree collision agent caches its last search box and keeps one agent per candidate child.
-   Children rejected by the collision filter share an empty agent. */
+   Children rejected by the collision filter share an empty agent.
+   Queries report hits to collectors. Collision updates append contacts to a shared list. */
 
 #ifndef HAVOK_BOUNDED_PAIR_AGENT_H
 #define HAVOK_BOUNDED_PAIR_AGENT_H

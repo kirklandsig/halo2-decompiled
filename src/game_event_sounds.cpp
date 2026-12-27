@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Multiplayer events can play sounds immediately or in order through a five-entry queue.
-   Most events suppress duplicate requests while their hash stays in the four-entry history
-   and requests for that event arrive less than 0.9 seconds apart. */
+   Most events suppress duplicate requests while their hash (a number made from the event fields)
+   stays in the four-entry history and requests for that event arrive less than 0.9 seconds apart. */
 
 #include "base_definitions.h"
 #include <string.h>

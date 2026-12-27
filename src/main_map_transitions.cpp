@@ -144,9 +144,10 @@ done:
 }
 #pragma inline_depth(255)
 
-// Starts the loaded map again from its beginning. The restart flag preserves the players and simulation
-// while the game reuses its start options. If the starting BSP is still loaded, the game only ends its use
-// and its data stays in memory. Otherwise the current BSP is unloaded first.
+// Starts the loaded map again from its beginning. The restart flag preserves the players and simulation.
+// The running game keeps a copy of its start options from game_type through the player roster.
+// If the starting BSP is still loaded, the game ends its use but keeps its data in memory.
+// Otherwise the game unloads the current BSP first.
 // If the map does not start again, recovery tries the main menu.
 // @retail 0x18e700
 void main_restart_current_map(void)

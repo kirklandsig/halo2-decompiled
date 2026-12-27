@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-// The party keeps its own session while its players join the match.
+// Matchmaking moves the party's players into a match while keeping the party session alive.
 // The party host tracks the transfer and resumes the search if the match falls through.
+// If it also hosts the match, it can request the start. Each machine enters the game or
+// the postgame screen according to the match's mode.
 
 #include "base_definitions.h"
 #include "session_states.h"

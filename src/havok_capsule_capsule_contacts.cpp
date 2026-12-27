@@ -177,9 +177,13 @@ __forceinline void havok_capsule_segment_normalize(__m128 &vector)
 	vector = _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_splat_x), normal);
 }
 
-// The closest points on the two segments give the first contact. Nearly parallel segments can give
-// two more contacts near their ends. The normal usually points from the supplied segment toward
-// the capsule, placing the contact on the surface around the supplied segment.
+// Finds contacts between the capsule and the supplied segment with its radius.
+// Each slot starts with a separation limit in the fourth component of its point.
+// A closer contact replaces the slot. Otherwise the slot stays unchanged.
+// The closest points on the two segments give the first contact. Only if it improves slot 0
+// can nearly parallel segments give two more contacts near their ends.
+// The normal usually points from the supplied segment toward the capsule, placing the contact
+// on the surface around the supplied segment.
 __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_body const *body, __m128 const *segment, float radius, s_havok_capsule_segment_contact *points)
 {
 	// Transform the capsule endpoints into world space and align the axis with the supplied segment.

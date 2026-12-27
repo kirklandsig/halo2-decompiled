@@ -127,8 +127,8 @@ long unit_animation_get_overlay_name(long unit_index)
 	return name;
 }
 
-/* Moves the base animation to a time in seconds from its start or, with from_end, back from its end. Returns
-   false if there is no base clip. */
+/* Returns true if the unit has an animation graph and a base clip to seek in. Moves to the given time
+   in seconds from the start or, with from_end, back from the end. Returns false without a base clip. */
 // @retail 0x10f930
 bool unit_animation_seek(long unit_index, real time, bool from_end)
 {
@@ -339,12 +339,13 @@ byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_clas
 /* the contents of a tag */
 #define TAG_GET(index) (g_tag_instances[(index) & k_tag_index_mask].bytes)
 
-/* Gets the matrix of the root node at the start of the animation for a mode and set. any_weapon looks it up
-   for the default weapon class instead of the unit's. lookup_flags can allow a fallback to idle.
-   Returns false if the lookup finds no animation. */
+/* Returns true if it finds an animation for the mode and set and fills in the root node's matrix at the
+   start of the animation. use_default_weapon_class selects the default class instead of the unit's.
+   Both searches use the default weapon type. lookup_flags can allow a fallback to idle. Returns false if
+   the lookup finds no animation. */
 // @retail 0x10f9b0
 bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long lookup_flags,
-	transform4x3f *matrix, bool any_weapon)
+	transform4x3f *matrix, bool use_default_weapon_class)
 {
 	s_animated_unit *unit = ANIMATED_UNIT_GET(unit_index);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
@@ -353,7 +354,7 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 	s_animation_names found;
 	s_animation_names names;
 
-	state->animation_lookup(&names, &found, mode, any_weapon ? _string_id_default : _string_id_current,
+	state->animation_lookup(&names, &found, mode, use_default_weapon_class ? _string_id_default : _string_id_current,
 		_string_id_default, set, lookup_flags, &animation_id);
 	if (animation_id.index != NONE)
 	{
@@ -377,6 +378,7 @@ PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 
 // Tells whether the animation state has finished. A frozen state is finished. Otherwise checks
 // whether the transition has stopped, or the base animation if there is no transition.
+// Without either clip, only a frozen state counts as finished.
 // @retail 0x10ee20
 bool unit_animation_state_finished(s_animation_state *state)
 {

@@ -121,8 +121,8 @@ public:
 
 	/* Sweeps the first body past the second. The first collector gets the fraction of the sweep
 	   at impact. The optional second collector gets starting contacts with their signed separations. */
-	virtual void cast_pair(void const *first_body, void const *second_body, void const *input, void *collector,
-		void *second_collector);
+	virtual void cast_pair(void const *first_body, void const *second_body, void const *input, void *hit_collector,
+		void *start_collector);
 
 	/* Offers the candidate to the contact manager, then reports surviving contacts in world space.
 	   Drops points at least 0.001 world units deeper than the candidate. A miss releases all saved IDs. */

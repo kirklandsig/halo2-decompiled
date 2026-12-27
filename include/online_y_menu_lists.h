@@ -1,5 +1,5 @@
-/* The Y menu reads account IDs from the shared friends list and keeps a copy of recent players
-   for its own rows. */
+/* Defines the Y menu's record for a recent player and the lookup that gets a player's
+   flags from the shared friends list by account ID. */
 
 #ifndef ONLINE_Y_MENU_LISTS_H
 #define ONLINE_Y_MENU_LISTS_H

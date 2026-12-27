@@ -5,7 +5,8 @@
 #include "havok_shape_extents.h"
 #include "havok_matrix_compare.h"
 
-// Transposing the axes gives the inverse rotation.
+// Writes the three rows of the rotation from its three axis columns.
+// The axes must be orthonormal for this transpose to give the inverse rotation.
 inline void havok_transform_get_axis_rows(const c_query_transform *t, __m128 &row0, __m128 &row1, __m128 &row2)
 {
 	row0 = t->axes[0];

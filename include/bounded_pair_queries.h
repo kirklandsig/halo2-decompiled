@@ -16,7 +16,8 @@ CHECK_LAYOUT(offsetof(c_havok_bounded_pair_agent, elements) + offsetof(s_havok_c
 	offsetof(c_havok_part_agent_list, children.size));
 CHECK_SIZE(s_havok_child_agent_entry, sizeof(s_havok_part_agent_entry));
 
-/* The pair agent keeps child agents for the tree in the second body. */
+/* The pair agent keeps child agents for the tree in the second body.
+   The query views below read the same child list through the layouts checked above. */
 class __declspec(novtable) c_bounded_pair_queries : public c_havok_bounded_pair_agent
 {
 public:
@@ -137,10 +138,10 @@ class __declspec(novtable) c_reversed_bounded_wrapper : public c_havok_reversed_
 public:
 	c_reversed_bounded_wrapper(long manager) : c_havok_reversed_bounded_agent(manager) {}
 
-	virtual void update_filter(s_havok_tree_body_view const *description, s_havok_tree_type_view **other,
+	virtual void update_filter(s_havok_tree_body_view const *wrapper_body, s_havok_tree_type_view **other_body,
 		s_havok_tree_filter_context const *context)
 	{
-		havok_reversed_welder_update_filter(description, other, context);
+		havok_reversed_welder_update_filter(wrapper_body, other_body, context);
 	}
 };
 

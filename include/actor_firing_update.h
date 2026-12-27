@@ -141,8 +141,10 @@ CHECK_OFFSET(s_actor_combat_view, unit_commands, 0x810);
 CHECK_OFFSET(s_actor_combat_view, primary_weapon_trigger, 0x820);
 CHECK_OFFSET(s_actor_combat_view, offhand_weapon_trigger, 0x824);
 
-/* The character's weapon settings give each difficulty group a pair of blend fractions
-   and the time to go from start to end. */
+/* Each difficulty group sets how the actor mixes the weapon's first two firing patterns.
+   A fraction of zero selects the first pattern and one selects the second.
+   The weapon settings give the starting and ending fractions and the time between them.
+   A weapon with only one pattern always uses it. */
 struct s_combat_ramp
 {
 	real initial_blend;

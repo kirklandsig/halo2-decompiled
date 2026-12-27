@@ -49,7 +49,7 @@ short g_actor_behavior_flee_projectile_done = NONE;
 short g_actor_behavior_flee_projectile_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_flee_projectile_priority(long actor_index);
-short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot);
 bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, s_slot *slot);
@@ -172,8 +172,8 @@ void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slo
 	*flags &= ~k_unit_wander_flag;
 }
 
-// Decides whether the actor goes on fleeing. The flight ends when the timer runs out. Once the last projectile
-// comes loose, the actor runs for at most another half second.
+// Returns continue until the flight timer runs out, then NONE.
+// A unit with no projectile still attached gets at most another half second to run.
 // @retail 0x255570
 short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

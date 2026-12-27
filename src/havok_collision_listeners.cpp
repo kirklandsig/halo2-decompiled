@@ -342,7 +342,7 @@ void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_vie
 
 	for (long i = 0; i < island->item_count; i++)
 	{
-		if (island->items[i]->kind->type() == k_havok_motion_deactivator_kind)
+		if (island->items[i]->deactivator_for_kind_query->type() == k_havok_motion_deactivator_kind)
 			island->items[i]->update(c_havok_shared_deactivator::_havok_deactivator_kind_shared);
 	}
 }
@@ -497,13 +497,13 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 				island->entries[i].agent = NULL;
 				continue;
 			}
-			s_havok_agent_dispatcher *dispatch = island->context->dispatch;
+			s_havok_agent_dispatcher *dispatch = island->context->collision_input;
 			// material_kind selects the collision response. The factory lookup reads each byte
 			// as a signed char. on_contact_added compares the unsigned byte directly.
 			c_havok_pair_agent *owner = dispatch->table->factories[
 				*(char *)&((c_havok_rigid_body *)first_body)->material_kind * k_dispatch_response_count +
 				*(char *)&((c_havok_rigid_body *)second_body)->material_kind]->create(first, second, dispatch);
-			dispatch = island->context->dispatch;
+			dispatch = island->context->collision_input;
 			s_havok_collision_dispatch_table *table = dispatch->table;
 			// The overlap view leaves the shape pointer unnamed. It comes first on each contact side.
 			long first_shape = ((s_havok_contact_shape *)first)->shape->type();
@@ -540,7 +540,7 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 
 	for (long i = 0; i < island->item_count; i++)
 	{
-		if (island->items[i]->kind->type() == c_havok_shared_deactivator::_havok_deactivator_kind_shared)
+		if (island->items[i]->deactivator_for_kind_query->type() == c_havok_shared_deactivator::_havok_deactivator_kind_shared)
 			island->items[i]->update(k_havok_motion_deactivator_kind);
 	}
 }
@@ -730,7 +730,7 @@ CHECK_OFFSET(s_havok_contact_added_event, rejected, 0x20);
 
 void __cdecl havok_contact_set_mass_scales(void *contact_manager, hkEntity *body_a, hkEntity *body_b, real scale_a, real scale_b);
 
-// The rigid body that a side of a contact belongs to, null when it belongs to something else.
+// Follows the shape's parent links and returns the rigid body at the root, or null if the root is not a rigid body.
 PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_body_link *side)
 {
 	while (side->parent)

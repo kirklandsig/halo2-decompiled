@@ -1,5 +1,7 @@
 /* Network games send creation data and later changes for items, projectiles, weapons and devices.
-   Each type tells the simulation which fields to send and how to apply them on the receiving machine. */
+   Start with c_item_type. It describes how to send an item's movement and rest state and apply them
+   on the receiving machine. The projectile, weapon and device classes inherit from it and specify
+   which fields and rules change for each type. */
 
 #ifndef ITEM_AND_DEVICE_ENTITIES_H
 #define ITEM_AND_DEVICE_ENTITIES_H
@@ -58,10 +60,10 @@ public:
 		return k_object_update_field_count + k_item_extra_field_count;
 	}
 
-	/* Reads the common creation fields. Returns false for invalid data or a stream overrun. */
+	/* Reads the common creation fields and returns true if they are valid and the read fits in the stream. */
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 
-	/* A joining machine must receive the item before synchronization can finish. */
+	/* Always returns true because a joining machine must receive the item before synchronization can finish. */
 	virtual bool object_required_for_join(long object_index) { return true; }
 
 	/* Returns true so the writer tries nearby positions if rounding moves the item outside the world.
@@ -87,8 +89,8 @@ public:
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 
-	/* Reads an update into state and records its fields in read_flags. Fails on an invalid or incomplete
-	   update. */
+	/* Reads an update into state and returns true if the common fields are valid and the entire read fits
+	   in the stream. Records the fields present in read_flags. */
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
 	/* Copies requested changes from the object into state and returns the changed field mask. */
@@ -115,7 +117,7 @@ public:
 class c_projectile_type : public c_item_type
 {
 public:
-	/* A joining machine can finish synchronization without receiving the projectile. */
+	/* Always returns false because a joining machine can finish synchronization without receiving the projectile. */
 	virtual bool object_required_for_join(long object_index) { return false; }
 
 	/* Writes the optional firing player and target. Only a target can have a guidance marker.
@@ -152,7 +154,8 @@ public:
 	virtual bool keeps_object(long object_index);
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
 
-	/* Checks the firing player range and stream bounds when reading the creation fields. */
+	/* Reads the projectile's creation data and returns true if the common fields are valid,
+	   any firing player is in range and the entire read fits in the stream. */
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 };
 
@@ -181,7 +184,9 @@ public:
 	   these fields and the smoothing data in both states, even if they differ. */
 	virtual bool compare_states(long first_state, long second_state, long unused);
 
-	/* Updates objective registration. Applies both round counts only if the first magazine can hold them. */
+	/* Applies the received item state, objective registration and ammunition changes in that order.
+	   An ammunition update always sets battery use. It sets both round counts only if the first
+	   magazine exists and can hold them. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
 	/* Writes a weapon update and returns true if the bits that mark which fields are present fit.

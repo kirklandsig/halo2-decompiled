@@ -12,8 +12,8 @@ __declspec(noinline) long bitmap_compute_total_size(
 	short width, short height, short depth, short format, short alignment, long mipmap_count);
 
 /* Linear textures store rows consecutively. The entries follow e_bitmap_format order.
-   NONE means unsupported. The names in the comments are local to texture_creation.cpp,
-   where they appear in the linear row of g_texture_hardware_format_table. */
+   NONE means unsupported. bitmap_layout.h defines the device format names in the comments.
+   They also appear in the linear row of g_texture_hardware_format_table in texture_creation.cpp. */
 PRIVATE const dword g_bink_frame_format_table[k_bitmap_format_count] =
 {
 	31,  // k_device_format_alpha_8_linear

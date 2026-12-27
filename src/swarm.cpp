@@ -222,8 +222,9 @@ void __stdcall swarm_delete(long swarm_handle)
 	record_pool_release(g_swarms, swarm_handle);
 }
 
-/* Takes a creature out of its swarm and, if asked, marks it for deletion. With delete_when_empty, the swarm
-   and its actor go with the last creature. Returns false if the creature is not in the swarm. */
+/* Returns true if it unlinks the creature from the swarm. Returns false if the creature is not in the chain.
+   With remove_from_world, also marks the creature for deletion. With delete_when_empty, removing the last
+   creature also releases the swarm and its actor. */
 // @retail 0x28e390
 bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool remove_from_world, bool delete_when_empty)
 {
@@ -432,8 +433,9 @@ void swarm_reset_orientations(long swarm_handle)
 		swarm_creature_reset_orientation(iterator.index);
 }
 
-/* Finds a target's object, its position and the point a creature aims for when it leaps. Returns false without a
-   target. The aim point is the bounds center for an object, the observed sight point for a prop
+/* Returns true if it supplies the target's object index, position and the point a creature aims for when it leaps.
+   For NONE or an unrecognized target type, sets object_index to NONE, leaves both points alone and returns false.
+   The aim point is the bounds center for an object, the observed sight point for a prop
    and the head position for an actor. */
 // @retail 0x28e4b0
 bool swarm_target_get_location(long target_index, short target_type, long *object_index,

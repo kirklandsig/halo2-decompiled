@@ -314,7 +314,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 
 				// Advance the copy between frames and give the disk thread a turn.
-				PORT_ONLY(bool const asked_for_piece = g_cache_copy_globals.state == _cache_copy_state_copy_piece;)
+				PORT_ONLY(bool const was_in_copy_piece_state = g_cache_copy_globals.state == _cache_copy_state_copy_piece;)
 				if (g_cache_copy_globals.done)
 				{
 					cache_copy_advance();
@@ -326,7 +326,8 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 				else
 				{
-					PORT_OR_CONSOLE(loading_progress_draw_when_due(progress, asked_for_piece, loading_progress_frame_draw),
+					PORT_OR_CONSOLE(
+						loading_progress_draw_when_due(progress, was_in_copy_piece_state, loading_progress_frame_draw),
 						loading_progress_frame_draw(progress));
 				}
 				location = map_location_get(map_name);

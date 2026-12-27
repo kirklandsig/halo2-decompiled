@@ -25,10 +25,11 @@ inline bool port_mouse_aims(long player_index) { return false; }
 inline void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta) {}
 #endif
 
-/* True when a player's shot can track the target but gets no correction of the aim. Either the player uses the mouse
-   on this machine, or flags, the target's aim_flags, came from another machine with k_aim_tracking_only. On receipt,
-   two zero strengths for a target set that flag and restore the primary strength to 1. A shot without a player
-   (NONE) never uses tracking alone. */
+/* Returns true if the shot uses its target for tracking alone and skips aim correction.
+   The player either uses the mouse here or has k_aim_tracking_only in the target's aim_flags
+   from another machine. Receiving a target with two zero strengths sets that flag and restores
+   the primary strength to 1. A shot without a player (NONE) never uses tracking alone.
+   shot_target_is_sent checks separately whether the barrel can track the target. */
 inline bool shot_tracks_only(long player_index, word flags)
 {
 	return player_index != NONE && ((flags & k_aim_tracking_only) || port_mouse_aims(player_index));
@@ -45,9 +46,10 @@ inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_
 			target->primary_aim_strength > 0.0f);
 }
 
-/* Prepares the shot's aim target for sending. The conversion leaves the result unchanged
-   unless an aim strength is positive and the object has a simulation entity.
-   A tracking-only shot then clears both strengths to suppress aim correction for both hands. */
+/* Prepares the shot's aim target for sending. The conversion copies the target only if
+   an aim strength is positive and the object has a simulation entity. Otherwise it leaves
+   the result alone. A tracking-only shot then clears both strengths even if the conversion
+   copied nothing. This suppresses aim correction for both hands. */
 inline void send_shot_target(long player_index, s_object_aim_target *source, s_aim_target_result *result)
 {
 	simulation_aim_target_to_entity(source, result);

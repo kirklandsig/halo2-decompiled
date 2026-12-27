@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A phantom's contact listener reports overlaps. It has no extent of its own and ignores ray casts.
+// A phantom pairs a collision shape with a listener that reports when a body enters or leaves.
+// The listener has no extent of its own and ignores ray casts.
 #include "shape_contact_listener.h"
 #include "shape_bounds_projection.h"
 #include "pair_agent_base.h"

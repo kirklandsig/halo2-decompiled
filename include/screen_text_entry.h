@@ -9,8 +9,10 @@
 /* Selects the rules for the text and what Done does with it. The first four choices create a profile.
    They differ in whether the user takes the profile, edits it or signs in.
    Profile, variant and session names allow up to 16 characters. The keyboard's own clan name field allows 15.
-   No caller opens kinds 8 through 11 or 20. Kinds 8 through 11 require a letter or digit.
-   Kinds 8 and 9 share a prompt, as do 10 and 11. Kind 20 allows empty text.
+   No caller opens entries 8 through 11 or 20. Their intended uses are unknown.
+   The first pair of unused name entries (8 and 9) shares one prompt. The second pair (10 and 11)
+   shares another. All four require at least one letter or digit.
+   Entry 20 has no title or prompt of its own and allows empty text.
    Done leaves the text in the buffer for all five. */
 enum e_virtual_keyboard_type
 {
@@ -22,10 +24,10 @@ enum e_virtual_keyboard_type
 	_virtual_keyboard_new_variant_name,
 	_virtual_keyboard_saved_variant_name,
 	_virtual_keyboard_copied_variant_name,
-	_virtual_keyboard_kind_8,
-	_virtual_keyboard_kind_9,
-	_virtual_keyboard_kind_10,
-	_virtual_keyboard_kind_11,
+	_virtual_keyboard_unused_first_name_pair_a,
+	_virtual_keyboard_unused_first_name_pair_b,
+	_virtual_keyboard_unused_second_name_pair_a,
+	_virtual_keyboard_unused_second_name_pair_b,
 	_virtual_keyboard_friend_gamertag,
 	_virtual_keyboard_clan_invite_gamertag,
 	_virtual_keyboard_message_text,
@@ -34,14 +36,18 @@ enum e_virtual_keyboard_type
 	_virtual_keyboard_clan_description,
 	_virtual_keyboard_clan_motto,
 	_virtual_keyboard_clan_url,
-	_virtual_keyboard_kind_20
+	_virtual_keyboard_unused_without_prompt
 };
 
-/* Opens the shared keyboard for one controller. type is an e_virtual_keyboard_type. The keyboard writes to name
-   until it closes, so the buffer has to live that long.
+/* Opens the shared keyboard for one controller. type is an e_virtual_keyboard_type.
+   For both calls the caller must keep name alive until the keyboard closes. The keyboard edits
+   the text in place. Clan entries switch to fields in the keyboard's own clan record when
+   the screen builds its prompt. A new clan can supply NULL to use its own name field from the start.
    For both calls maximum_count includes the terminating zero. Insertion stops at 16 characters
-   for short names and 149 otherwise, or sooner for a smaller buffer. A new clan can supply NULL
-   to use the keyboard's own name buffer, whose count of 16 includes the terminating zero. */
+   for short names and 149 otherwise, or sooner for a smaller buffer. The keyboard's own clan name
+   field holds 16 words including the terminating zero.
+   Opening the keyboard can shorten a name. Cancel restores only as much of the original text
+   as the current length limit allows. */
 void __fastcall virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
 
 /* Opens the keyboard to name a game variant. type is the e_virtual_keyboard_type of a new, saved or copied

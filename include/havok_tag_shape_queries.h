@@ -69,9 +69,9 @@ public:
 	float radius;
 	__m128 vertices[k_capsule_endpoint_count];
 
-	/* Returns true if segment enters the capsule, writing the hit fraction, outward normal and
-	   part (NONE) to hit. A segment starting inside misses. The side accepts fraction 1 and
-	   tangencies, while the end caps exclude both. */
+	/* Returns true if the segment hits the capsule and writes the hit fraction, outward normal
+	   and part (NONE) to hit. A segment starting inside misses. The side accepts fraction 1
+	   and tangencies. The end caps exclude both. */
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(
 		s_havok_segment const *segment, s_havok_sphere_ray_hit *hit);
 };

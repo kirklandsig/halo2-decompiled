@@ -25,7 +25,7 @@ bool __stdcall actor_prepare_grenade_throw(
 bool __fastcall actor_has_friend_near_point(
 	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count);
 
-/* Plans a throw at the point. Returns true after saving it and starting a one-second attempt timer.
+/* Return true if the actor saves a throw at the point and starts a one-second attempt timer.
    The first 90 percent of the flight time must be clear of obstacles and friendly bipeds. The actor
    needs a clump, a throw animation and a safe blast area. The point must be in range and
    horizontally ahead or to either side. A prop is a shared record of a known object or swarm.

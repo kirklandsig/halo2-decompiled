@@ -392,7 +392,8 @@ void c_slayer_globals_entity_definition::estimate_update_bits(long entity, dword
 	*bits = game_engine_globals_minimum_update_bits(this, flags);
 }
 
-// Writes the shared settings that fit. Returns true if the presence bits and reserved space fit.
+// Writes the shared settings that fit and returns true if the presence bits and reserved space fit.
+// The result can be true even when no settings fit.
 // @retail 0x9a200
 bool c_slayer_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -401,7 +402,7 @@ bool c_slayer_globals_entity_definition::write_update(long is_creation, long req
 		(s_game_engine_globals_update const *)state, (s_bitstream *)output_stream);
 }
 
-// Reads a Slayer match update. An empty update or an invalid team mapping fails.
+// Reads a Slayer match update and returns true if at least one field arrives and any team mapping is valid.
 // flags receives the fields read even on failure.
 // @retail 0x9a230
 bool c_slayer_globals_entity_definition::read_update(long is_creation, dword *flags,
@@ -744,7 +745,8 @@ bool c_king_globals_entity_definition::write_update(long is_creation, long reque
 	return result;
 }
 
-// Reads the hill number and player mask independently. An empty update or invalid team data fails.
+// Reads a King of the Hill update and returns true if at least one field arrives and the shared team data is valid.
+// The hill number and player mask can arrive independently of each other and of the shared settings.
 // @retail 0x9a530
 bool c_king_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -865,8 +867,9 @@ bool c_territories_globals_entity_definition::write_update(long is_creation, lon
 	return result;
 }
 
-// Reads the holders and each player's territory and progress when present. The result is false for
-// an empty update or invalid team data. The PC version also rejects out-of-range territory indices.
+// Reads a Territories update and returns true if at least one field arrives and the update passes validation.
+// The fields are the holders and each player's territory and progress. Invalid shared team data fails
+// validation. The PC version also rejects out-of-range territory indices.
 // @retail 0x9a8d0
 bool c_territories_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -1217,7 +1220,8 @@ static inline long stream_read_signed(s_bitstream *stream, long bit_count)
 	return value;
 }
 
-// Reads the rows of an update. flags gets those that arrived, and the result is false if there are none.
+// Reads the player and team scores and returns true if at least one row arrives.
+// flags receives the mask of rows that arrived.
 // @retail 0x9bd40
 bool c_game_engine_statborg_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)

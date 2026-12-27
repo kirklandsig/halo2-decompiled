@@ -1,7 +1,9 @@
 // @flags /O1 /Oi /Gr
-/* Each controller has a local player slot. Signing in links its profile to a network session user.
-   The slot tracks changes to the profile so they can be saved after play.
-   Start at player_slot_set_profile for sign-in and player_slot_change_profile for changes during play. */
+/* Manages the four local player slots, finds and counts players, and reads their clan records.
+   Signing in links a controller's profile to a network session user. The slot tracks profile
+   changes so they can be saved after play.
+   Start at player_slot_set_profile for sign-in and player_slot_change_profile for changes during play.
+   See player_slot_find_signed_in and player_slot_find_online_user for the two ways to find a player. */
 
 #include "player_slots.h"
 #include "saved_game_storage.h"
@@ -16,10 +18,13 @@
 #include "saved_game_profile_writer.h"
 #include "session_local_users.h"
 
+// This file also uses the storage that follows the four slots.
+#undef g_player_slots
 
+// The full slot view exposes the profile and account behind the controller flags.
 static inline s_player_slot_view *player_slots(void)
 {
-	return (s_player_slot_view *)g_player_slots;
+	return (s_player_slot_view *)g_player_slots.slots;
 }
 
 /* Returns the next slot index, or NONE for the last slot or for NONE.
@@ -336,6 +341,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	{
 		saved_game_forget_profile_index(slot->profile_index);
 	}
+	// The slot and the menu use different views of the same profile bytes.
 	slot->profile = *(s_player_profile *)settings;
 	slot->flags |= _player_slot_flag_signed_in;
 	slot->profile_index = profile_index;
@@ -377,7 +383,7 @@ void player_slots_refresh_profile_indices()
 void player_slots_initialize()
 {
 	// This clears both NONE indices in each pending sign-in, as in the original.
-	memset(g_player_slots, 0, (long)sizeof(s_player_slots_storage));
+	memset(&g_player_slots, 0, (long)sizeof(s_player_slots_storage));
 	long index = 0;
 	do
 	{
@@ -389,13 +395,14 @@ void player_slots_initialize()
 		player_slot_sign_out(index);
 		index = player_slot_iterate_next(index);
 	} while (index != NONE);
-	((s_player_slots_storage *)g_player_slots)->menu_input_blocked = false;
+	g_player_slots.menu_input_blocked = false;
 }
 
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
 
-/* Applies changed settings to a signed-in slot. During play the slot only marks them as unsaved, to be saved
-   later. In the main menu or outside a game it requests the save at once, also for earlier unsaved changes. */
+/* Applies changed settings to a signed-in slot. During play the slot marks them as unsaved for later.
+   In the main menu or outside a game it requests a save at once if the profile has a file index.
+   This also saves earlier unsaved changes. */
 // @retail 0x18fcc4
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index)
 {

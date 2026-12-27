@@ -102,8 +102,9 @@ CHECK_SIZE(s_havok_box_feature_key, 0x6);
 CHECK_OFFSET(s_havok_box_feature_key, corner_or_edge, 0x2);
 CHECK_OFFSET(s_havok_box_feature_key, id, 0x4);
 
-// The search reads the same entries as c_havok_box_feature_set and marks the manifold full
-// when it has enough face contacts or edge coverage.
+// The search reads the same entries as c_havok_box_feature_set.
+// Four face contacts make the manifold full. With at least three contacts,
+// it is also full if no edge of either box has exactly one contact counted against it.
 class c_havok_box_feature_table
 {
 public:

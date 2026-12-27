@@ -39,10 +39,10 @@ void level_lists_invalidate();
 /* Returns the first menu definition matching map_id alone, or NULL. */
 s_campaign_level_entry *__fastcall level_find_campaign_definition(long map_id);
 
-/* The last level has the highest map ID in the campaign. An empty campaign gives NONE. */
+/* Returns the highest map ID in the campaign, or NONE if the campaign is empty. */
 long __fastcall level_last_campaign_map(long campaign_id);
 
-/* The first map has the lowest multiplayer map ID. Free slots are skipped and an empty list gives NONE. */
+/* Returns the lowest multiplayer map ID. Skips free slots and returns NONE for an empty list. */
 long __fastcall level_first_multiplayer_map();
 
 /* Returns the first matching entry, or NULL. A map ID of NONE requests the first free slot. */

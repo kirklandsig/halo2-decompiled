@@ -52,9 +52,10 @@ bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 	local_direction.i = (real)cos(orientation->yaw) * pitch_cosine;
 	local_direction.j = (real)sin(orientation->yaw) * pitch_cosine;
 	local_direction.k = (real)sin(orientation->pitch);
-	return path_node_vector_to_world(orientation->output_index, &local_direction, facing);
+	return path_node_vector_to_world(orientation->binding_index, &local_direction, facing);
 }
 
+// Returns the edge by its index in this pathfinding mesh. The index must already be valid.
 PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfinding_data const *pathfinding, long edge_index)
 {
 	return &pathfinding->edges[edge_index];
@@ -97,7 +98,7 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 			bool facing = true;
 			if (direction)
 			{
-				path_node_vector_from_world(definition->output_index, direction, &local_direction);
+				path_node_vector_from_world(definition->binding_index, direction, &local_direction);
 				if (0.0f > dot3f(&edge_normal, &local_direction))
 					facing = false;
 			}

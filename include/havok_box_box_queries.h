@@ -9,7 +9,8 @@
    the rounding radii. Otherwise it returns an agent that keeps the pair's contacts. */
 void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long collision_input, long contact_manager);
 
-/* Reports one contact if the boxes pass the overlap test and a contact feature is found. */
+/* Reports one contact if the boxes pass the overlap test and the search finds a corner
+   against a face or a pair of edges that supplies a contact. */
 void __cdecl havok_box_box_closest_points(
 	void const *first_side, void const *second_side, void const *collision_input, void *collector);
 

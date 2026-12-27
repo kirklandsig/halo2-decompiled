@@ -88,9 +88,9 @@ enum
 	CHECK_LAYOUT(offsetof(own_class, second) == offsetof(c_physics_capsule_shape, endpoint_b)); \
 	DEFINE_AS_TAG_SHAPE(own_class, c_physics_capsule_shape) \
 	DEFINE_HAVOK_SHAPE_QUERIES(own_class, c_physics_capsule_shape) \
-	long *own_class::get_vertex_storage(long index) \
+	long *own_class::get_vertex_storage(long unused_index) \
 	{ \
-		return as_tag_shape(this)->c_physics_capsule_shape::get_vertex_storage(index); \
+		return as_tag_shape(this)->c_physics_capsule_shape::get_vertex_storage(unused_index); \
 	}
 #define DEFINE_HAVOK_CAPSULE_METHODS(own_class, first, second) \
 	DEFINE_HAVOK_CAPSULE_QUERIES(own_class, first, second) \

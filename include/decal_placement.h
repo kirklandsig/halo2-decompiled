@@ -17,7 +17,7 @@ extern bool g_decal_placement_enabled;
    diameter exceeds 0.2 world units, temporary decals also try nearby instances and, after an
    instance hit, the level itself.
    For a level or instance hit, source must point to a full s_collision_test_result. A null source or
-   an object hit starts a trace along vector. radius_scale multiplies the chosen size. Zero counts as
+   an object hit starts a trace along trace_vector. radius_scale multiplies the chosen size. Zero counts as
    one for projection but stays zero for the nearby search. NONE for sequence_index selects a random
    sequence. Deterministic placement makes permanent decals, seeds the choices from point and restores
    the previous seed afterward.
@@ -26,7 +26,7 @@ extern bool g_decal_placement_enabled;
    If clipping on the initial instance yields any polygons, the points move to world space in place
    even if decal creation fails. */
 void __fastcall decal_place_at_point(
-	point3f const *point, s_effect_source *source, long tag_index, vector3f const *vector, real radius_scale,
+	point3f const *point, s_effect_source *source, long tag_index, vector3f const *trace_vector, real radius_scale,
 	bool deterministic, long sequence_index, long quad_points);
 
 #endif

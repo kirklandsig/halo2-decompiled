@@ -1,5 +1,6 @@
-/* The effects image is the program that the sound processor runs, a set of numbered effects. The game loads it
-   and maps the named components of its sound effects to these effects and to mix bins. */
+/* Loads the effects image and maps named sound components to processor effects and mix bins.
+   The image is the program that the sound processor runs. It contains numbered effects.
+   The driver restores the saved speaker settings when sounds stop using them. */
 
 #ifndef SOUND_EFFECTS_IMAGE_H
 #define SOUND_EFFECTS_IMAGE_H

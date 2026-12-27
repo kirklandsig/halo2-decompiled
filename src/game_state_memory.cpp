@@ -169,9 +169,9 @@ void game_state_write_next_copy(void)
 	g_main_time_last_frame_vblank_count = g_vertical_blank_counts.current;
 }
 
-// Returns the block borrowed by game_state_save_to_profile to the texture cache once no saved game
-// requests remain. The texture cache calls this to reclaim the block. If any request is unfinished,
-// the callback leaves the block in place because the write may still read from it.
+// Gives the texture cache back the block borrowed by game_state_save_to_profile. The cache calls
+// this to reclaim the block. The callback leaves it in place while any saved game request is
+// unfinished because the write may still read from it.
 // @retail 0x124190
 void __stdcall game_state_cache_block_release(void *address, long user_data)
 {
@@ -183,6 +183,7 @@ void __stdcall game_state_cache_block_release(void *address, long user_data)
 
 // A core file holds a whole game state. Its default directory is d:\core.
 
+// Initializes an empty file reference with no location.
 static inline void file_ref_clear(s_file_location *reference)
 {
 	memset(reference, 0, sizeof(*reference));
@@ -201,7 +202,8 @@ static inline void file_ref_set_name(s_file_location *reference, char const *nam
 	reference->flags |= (long)_file_reference_flag_is_file;
 }
 
-// Appends .bin to the name. Only a drive letter followed by a colon and a backslash bypasses d:\core.
+// Builds the file reference for a core file. Appends .bin to the name and uses d:\core unless
+// the name starts with a drive letter followed by a colon and a backslash.
 // @retail 0x124490
 void game_state_core_get_file(char const *name, s_file_location *reference)
 {
@@ -234,7 +236,7 @@ bool game_state_header_fits_build(s_arena_header const *header)
 	{
 		long length = strlen(header->map_name);
 
-		if (length && strchr(header->map_name, '\\') && session_options_are_valid((s_game_options const *)header->session_options))
+		if (length && strchr(header->map_name, '\\') && session_options_are_valid(&header->options))
 		{
 			result = true;
 		}
@@ -253,8 +255,8 @@ bool game_state_headers_match(s_arena_header const *header, s_arena_header const
 	if (game_state_header_fits_build(header) &&
 		!strcmp(other->map_name, header->map_name) &&
 		other->map_identifier == header->map_identifier &&
-		session_options_match((s_game_options const *)other->session_options,
-			(s_game_options const *)header->session_options) &&
+		session_options_match(&other->options,
+			&header->options) &&
 		other->loaded_level_part == header->loaded_level_part)
 	{
 		result = true;
@@ -300,12 +302,13 @@ void game_state_restore_selected_save(dword revert_flags)
 			saved_header = g_game_state_globals.saved_headers[g_game_state_globals.slot];
 			if (game_state_header_fits_build(&saved_header))
 			{
-				/* mark both headers as local without disconnecting the game */
-				((s_game_options *)saved_header.session_options)->simulation_mode = _simulation_local;
-				((s_game_options *)g_game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
+				/* Both headers switch to local play without disconnecting the game.
+				   The running game's copy of s_game_options begins at game_type. */
+				saved_header.options.simulation_mode = _simulation_local;
+				g_game_state_globals.arena->options.simulation_mode = _simulation_local;
 				if (g_current_game && g_current_game->is_running &&
 					session_options_match((s_game_options const *)&g_current_game->game_type,
-						(s_game_options const *)saved_header.session_options) &&
+						&saved_header.options) &&
 					/* loaded_level_part, read this way to match the original's code */
 					structure_change((short)*(long *)&saved_header.loaded_level_part, true) &&
 					game_state_headers_match(&saved_header, g_game_state_globals.arena))
@@ -354,11 +357,11 @@ void game_state_load_from_profile(long profile_index)
 		game_state_header_fits_build(&saved_header))
 	{
 		network_session_manager_reset();
-		((s_game_options *)saved_header.session_options)->simulation_mode = _simulation_local;
-		((s_game_options *)g_game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
+		saved_header.options.simulation_mode = _simulation_local;
+		g_game_state_globals.arena->options.simulation_mode = _simulation_local;
 		if (g_current_game && g_current_game->is_running &&
 			session_options_match((s_game_options const *)&g_current_game->game_type,
-				(s_game_options const *)saved_header.session_options) &&
+				&saved_header.options) &&
 			structure_change(saved_header.loaded_level_part, true) &&
 			game_state_headers_match(&saved_header, g_game_state_globals.arena))
 		{
@@ -384,14 +387,14 @@ void game_state_restore_from_core_file(char const *name)
 	if (game_state_core_read(name, &core_header, sizeof(core_header)) && game_state_header_fits_build(&core_header))
 	{
 		network_session_manager_reset();
-		((s_game_options *)core_header.session_options)->simulation_mode = _simulation_local;
-		((s_game_options *)g_game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
+		core_header.options.simulation_mode = _simulation_local;
+		g_game_state_globals.arena->options.simulation_mode = _simulation_local;
 		if (!g_current_game || !g_current_game->is_running ||
 			!session_options_match((s_game_options const *)&g_current_game->game_type,
-				(s_game_options const *)core_header.session_options))
+				&core_header.options))
 		{
 			needed_map_change = true;
-			if (!main_change_map((s_game_options const *)core_header.session_options))
+			if (!main_change_map(&core_header.options))
 			{
 				main_menu_request(_menu_open_reason_none);
 				return;

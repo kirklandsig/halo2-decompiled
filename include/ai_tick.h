@@ -1,4 +1,5 @@
-/* Updates squads, clumps, actors, dialogue and flocks once per game tick. */
+/* Updates squads, clumps, actors, dialogue and flocks once per game tick.
+   A clump is a group of actors that share a list of targets. */
 
 #ifndef AI_TICK_H
 #define AI_TICK_H

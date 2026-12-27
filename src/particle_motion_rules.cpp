@@ -111,8 +111,10 @@ PRIVATE __forceinline real particle_estimate_distance(real squared)
 #define k_particle_minimum_spacing 0.1f
 #define k_particle_spacing_strength_threshold 0.0001f
 
-// Adds a force to result that pulls the particle toward its neighbor at or beyond the spacing radius and pushes
-// it away inside. The radius is at least 0.1. The push weakens as the gap closes.
+// Adds a force to result that adjusts the distance between the particle and its neighbor.
+// Positive strength pulls them together at or beyond the spacing radius and pushes them apart inside.
+// Negative strength reverses both directions. The radius is at least 0.1. Inside it, the force weakens
+// as the gap closes.
 // @retail 0x2b9750
 void particle_add_spacing_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real radius, real strength, vector3f *result)
@@ -710,7 +712,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 						if (system->find_definition()->location_mode != _effect_location_first_person &&
 							tag_interface->impact_effect_index() != NONE)
 						{
-							long definition_index = system->find_definition()->tag_index;
+							long particle_tag_index = system->find_definition()->tag_index;
 							long tag_index = tag_interface->impact_effect_index();
 							dword group = tag_interface->impact_effect_group();
 							if (tag_index != NONE)
@@ -719,7 +721,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 								{
 								case _tag_code_sound: particle_play_sound(particle, tag_index); break;
 								case _tag_code_material_effects:
-									particle_play_material_effects(particle, &impact, definition_index, tag_index);
+									particle_play_material_effects(particle, &impact, particle_tag_index, tag_index);
 									break;
 								case _tag_code_effect: particle_spawn_effect(particle, &impact, tag_index); break;
 								}

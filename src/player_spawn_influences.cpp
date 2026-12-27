@@ -290,6 +290,7 @@ real spawn_influences_get_weight(s_spawn_influence_list *list, point3f const *po
 	return total;
 }
 
+// This view reads lower_height and upper_height from s_spawn_zone.
 // Keep the height lookup on its own view to preserve register allocation in the zone loop.
 struct s_spawn_settings_view
 {

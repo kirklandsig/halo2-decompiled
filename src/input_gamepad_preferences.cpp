@@ -96,8 +96,8 @@ static inline s_object_common_datum *input_object_get(long object_index)
 	return OBJECT_DATUM_AT(object_index);
 }
 
-/* True if the controller's player has a seat that can steer a hover or flight vehicle. Only then does the
-   setting that inverts pitch in flight apply. */
+/* Returns true if the controller's player can steer a hover or flight vehicle from the current seat.
+   Only then does the flight setting invert pitch. */
 // @retail 0x218510
 bool input_is_using_flight_controls(long controller_index)
 {

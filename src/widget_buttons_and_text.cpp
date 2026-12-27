@@ -44,7 +44,7 @@ c_menu_push_button::c_menu_push_button(short button_index, word user_flags) :
 {
 }
 
-// Destroying a button detaches its handlers and deletes its children.
+// Detaches the button's handlers and children. Only children allocated on the heap are destroyed.
 // The button's destructors have no code of their own.
 // @retail 0x237623 deleting c_menu_push_button
 // @retail 0x19b8b1 destructor c_menu_push_button

@@ -1,7 +1,8 @@
-/* The builders of joints and contacts describe each constraint to the physics solver by rows. A row is one direction
-   in which two bodies act on each other. It tells how fast they move along it, how an impulse along it changes them,
-   and how far they are from where they should be. Beside the rows the builders write a stream of operations, which
-   tell the solver how to use them.
+/* The joint and contact builders describe each constraint to the physics solver as a set of rows.
+   Each row describes one direction in which two bodies act on each other. The solver uses the row
+   and the bodies' velocities to find how fast they move relative to each other along that direction.
+   The row also describes how an impulse changes their motion and how far they are from where they
+   should be. The builders write a stream of operations that tells the solver how to use the rows.
    Start with s_havok_angular_jacobian_row and s_havok_linear_jacobian_row for the two row layouts.
    The operation codes and records follow them. The declarations at the end show which rows each joint
    builder writes. */

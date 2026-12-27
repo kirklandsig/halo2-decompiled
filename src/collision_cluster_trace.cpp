@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Tests a line against the instances of the level's geometry in one cluster. The physics engine casts the
-   line through the cluster's tree of instances and calls back for each candidate it reaches. */
+   line through the cluster's tree of instances and calls back for each candidate it reaches.
+   A cluster groups nearby parts of the level. An instance places a reusable mesh in the level. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -25,8 +26,8 @@ public:
 	virtual ~c_collision_instance_query()
 	{
 	}
-	dword flags;
-	dword test_flags;
+	dword flags;       // Full query flags, including whether any hit ends the search.
+	dword test_flags;  // The six bits packed for the instance's collision tree.
 	point3f const *origin;
 	vector3f const *direction;
 	bool has_hit;
@@ -87,6 +88,8 @@ struct s_havok_ray_body
 };
 
 // Returns true if the line hits a geometry instance in this cluster nearer than the hit already recorded.
+// flags holds the full collision query. test_flags holds the six bits that collision_flags_to_test_flags
+// extracts for the instance's collision tree.
 // The caller advances current_instance_stamp once per line trace, before the first cluster.
 // @retail 0x244980
 bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector,

@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Network games use the vehicle entity definition and these shared object methods to send and receive
    creation data and create the announced objects. The model variant travels by name so the receiving
-   machine can select the same variant. */
+   machine can select the same variant. The shared methods also link an object to its entity and
+   decide whether the object survives removal of the entity. describe_creation reports how much the vehicle
+   matters to the receiving players. */
 
 #include "simulation_types.h"
 #include "model_tag.h"
@@ -24,8 +26,7 @@ enum
 {
 	k_object_creation_bits = 0x85,
 	k_model_variant_name_bits = 0x20,
-	k_no_model_variant = 0xff,
-	k_byte_to_bit_shift = k_bits_per_byte_shift
+	k_no_model_variant = 0xff
 };
 
 c_vehicle_type g_simulation_entity_vehicle;
@@ -102,12 +103,12 @@ void c_object_type_definition::fill_creation_data(long object_index, long data_s
 // Creates the announced object and clears the flags used for placement. Scenario placement can request
 // deletion of the old object even if creation fails. Returns the object index or NONE.
 // @retail 0xa07f0
-long c_object_type_definition::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
+long c_object_type_definition::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state_address)
 {
 	s_object_placement_data creation;
 	long object_index;
 
-	simulation_object_fill_placement(&creation, info, flags, state, this);
+	simulation_object_fill_placement(&creation, info, flags, state_address, this);
 	creation.model_variant_override = info->variant_name;
 	if (info->placement_index != NONE)
 		object_index = simulation_object_create_from_scenario(info);
@@ -130,14 +131,15 @@ void c_object_type_definition::write_creation_data(long data_size, s_entity_info
 	bitstream_write_buffer(stream, &info->variant_name, k_model_variant_name_bits);
 }
 
-// Reads the creation data. Returns false if the shared part is not valid or the stream ended early.
+// Reads the creation data and returns true if the shared fields are valid and the stream
+// contains all 32 bits of the model variant name.
 // @retail 0xa0a60
 bool c_object_type_definition::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
 	bool creation_valid = simulation_object_read_creation(info, stream, this);
 
 	bitstream_read_buffer(stream, &info->variant_name, k_model_variant_name_bits);
-	if (stream->bit_position <= (stream->size_in_bytes << (long)k_byte_to_bit_shift) && creation_valid)
+	if (stream->bit_position <= (stream->size_in_bytes << (long)k_bits_per_byte_shift) && creation_valid)
 	{
 		return true;
 	}

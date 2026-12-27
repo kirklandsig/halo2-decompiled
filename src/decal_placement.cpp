@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Places decals from effects and level placements on the surfaces of the level. The tag decides whether a decal
-   folds over edges and whether another decal is chained to it. Start at decal_place_at_point, at the end. */
+/* Places decals on level surfaces. These are pictures such as marks left by hits. An effect or the level
+   itself supplies the placement. The tag decides whether a decal folds over edges and whether another
+   decal is chained to it. Start at decal_place_at_point, at the end. */
 
 #include "collision_flags.h"
 #include "layout_checks.h"
@@ -35,6 +36,7 @@
 #include "angles.h"
 #include "collision_result.h"
 #include "collision_bsp_queries.h"
+#include "collision_shape_tests.h"
 #include "structure_geometry.h"
 #include "shader_pass_parameters.h"
 #include "decal_frame_geometry.h"
@@ -130,8 +132,8 @@ PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real con
    g_projection_axis_order_table */
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out)
 {
-	point2f_set(out, point[g_projection_axis_order_table[axis * 2 + side][0]],
-		point[g_projection_axis_order_table[axis * 2 + side][1]]);
+	point2f_set(out, point[g_projection_axis_order_table[axis * (int)k_prism_projection_side_count + side][0]],
+		point[g_projection_axis_order_table[axis * (int)k_prism_projection_side_count + side][1]]);
 }
 
 #define k_decal_minimum_edge_squared 0.0001f
@@ -141,7 +143,7 @@ inline void decal_flatten_point(real const *point, short axis, bool side, point2
 // @retail 0x17d9a0
 void decal_quad_build(transform4x3f const *matrix, real const *bounds, s_decal_projection_quad *quad)
 {
-	real point[3];
+	real point[k_real_axis_count];
 	quad->matrix = *matrix;
 	quad->bounds = *(box2f const *)bounds;
 	plane3f_from_normal_and_point(&quad->plane, &matrix->up, &matrix->position);
@@ -490,7 +492,8 @@ PRIVATE __forceinline real decal_angle_between_normals(vector3f const *a, vector
 }
 
 // Rotates a vector without translating it. To pivot about the edge, the caller rotates the offset
-// from its first endpoint to the rectangle's center, then adds the endpoint back.
+// from its first endpoint to the projection origin, then adds the endpoint back.
+// The projection origin is the hit point. A sprite can have its pivot away from its center.
 PRIVATE __forceinline void decal_vector_rotate(transform4x3f const *m,
 	vector3f const *v, vector3f *out)
 {
@@ -811,8 +814,8 @@ PRIVATE __forceinline void decal_vector_to_local(transform4x3f const *matrix,
 	out->k = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 }
 
-/* The list of the latest placements, by its offset to match the original's code. A placement counts toward the nearby
-   limit even if clipping or creation fails later. */
+/* Accesses g_decal_globals->recent_placements by its offset to match the original's code.
+   A placement counts toward the nearby limit even if clipping or creation fails later. */
 #define DECAL_RECENT_PLACEMENTS \
 	((s_decal_recent_placement *)((byte *)g_decal_globals + offsetof(s_decal_globals, recent_placements)))
 
@@ -1077,7 +1080,8 @@ bool g_decal_placement_enabled = true;
 
 // Places a decal chain on a level surface or an instance of level geometry.
 // A supplied level or instance hit must be a full s_collision_test_result. A null source or an object
-// hit starts a trace along vector. Deterministic placement makes permanent decals, seeds the random
+// hit starts a trace along trace_vector. Its length sets the reach of the trace. Only the starting
+// offset uses a unit direction. Deterministic placement makes permanent decals, seeds the random
 // choices from point and restores the previous seed afterward.
 // Temporary decals also try nearby instances if twice the tag's maximum radius exceeds 0.2 world units.
 // An initial instance hit then allows up to six more rays to find the level itself.
@@ -1086,14 +1090,14 @@ bool g_decal_placement_enabled = true;
 // even if the game cannot create the decal.
 // @retail 0x17e670
 void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index,
-	vector3f const *vector, real radius_scale, bool deterministic, long sequence_index, long quad_points)
+	vector3f const *trace_vector, real radius_scale, bool deterministic, long sequence_index, long quad_points)
 {
 	if (!g_decal_placement_enabled)
 		return;
 	s_decal_tag_settings const *definition =
 		(s_decal_tag_settings const *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	dword saved_seed = g_random_seeds->seed;
-	bool world_hit = false;
+	bool initial_level_hit = false;
 	long excluded = NONE;
 	long cluster = NONE;
 	if (deterministic)
@@ -1104,7 +1108,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 	}
 	// The surface that was hit, by the caller or by a trace
 	point3f center;
-	vector3f direction = *vector;
+	vector3f direction = *trace_vector;
 	vector3f_normalize_get_length(&direction);
 	point3f start;
 	point_offset_along_vector(point, &direction, -k_decal_trace_margin, &start);
@@ -1115,7 +1119,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 		bool found = true;
 		if (!placement || placement->type == _collision_hit_object)
 		{
-			found = collision_trace_line(k_collision_decal_mask, &start, vector, NONE, NONE,
+			found = collision_trace_line(k_collision_decal_mask, &start, trace_vector, NONE, NONE,
 				(s_collision_test_result *)&collision);
 		}
 		if (found)
@@ -1125,12 +1129,12 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 			cluster = (short)placement->end_cluster_and_bsp_index;
 			if (placement->type == _collision_hit_level)
 			{
-				world_hit = true;
+				initial_level_hit = true;
 				center = placement->point;
 				g_decal_requested_position = placement->point;
 				g_decal_placement_pass_kind = _decal_pass_level;
 				decal_place_chain((s_decal_mesh_view const *)g_structure_collision_bsp, 0, tag_index,
-					placement, vector, radius_scale, deterministic, sequence_index, quad_points);
+					placement, trace_vector, radius_scale, deterministic, sequence_index, quad_points);
 			}
 			else if (placement->type == _collision_hit_instance)
 			{
@@ -1147,7 +1151,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 				matrix4x3_unapply_point(matrix, &collision.point, &collision.point);
 				matrix4x3_unapply_plane(matrix, &collision.plane, &collision.plane);
 				vector3f local_direction;
-				matrix4x3_unapply_vector(matrix, vector, &local_direction);
+				matrix4x3_unapply_vector(matrix, trace_vector, &local_direction);
 				g_decal_requested_position = center;
 				g_decal_placement_pass_kind = _decal_pass_instance;
 				// Transform the four supplied points back to world space after a successful clip.
@@ -1160,7 +1164,8 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 	}
 	// A large decal that is not permanent also goes onto the instances nearby. After a hit on an instance, rays along the
 	// six axes look for a surface of the level itself.
-	if (definition->maximum_radius * 2.0f > k_decal_minimum_spread_diameter && !deterministic && (world_hit || excluded != NONE))
+	if (definition->maximum_radius * 2.0f > k_decal_minimum_spread_diameter && !deterministic &&
+		(initial_level_hit || excluded != NONE))
 	{
 		// Unlike projection, the nearby search keeps a zero radius scale.
 		real search_radius = radius_scale * definition->maximum_radius * k_decal_search_radius_scale;
@@ -1196,9 +1201,9 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 			}
 		}
 		// From an instance, try up to six rays toward level geometry.
-		if (!world_hit)
+		if (!initial_level_hit)
 		{
-			vector3f axes[6] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+			vector3f axes[2 * k_real_axis_count] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
 			for (long j = 0; j < sizeof(axes) / sizeof(axes[0]); ++j)
 			{
 				s_decal_placement world;

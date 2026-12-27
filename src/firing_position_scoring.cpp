@@ -456,8 +456,8 @@ static __forceinline bool firing_position_cover_side(s_firing_position_search_co
 	*normal = markers[cover_index].matrix.up;
 	if (dot3f(&position->direct_target_direction, normal) > k_cosine_45_degrees)
 	{
-		if (!path_node_point_from_world(position->definition->output_index, &markers[cover_index].matrix.position, point) ||
-			!path_node_vector_from_world(position->definition->output_index, normal, normal))
+		if (!path_node_point_from_world(position->definition->binding_index, &markers[cover_index].matrix.position, point) ||
+			!path_node_vector_from_world(position->definition->binding_index, normal, normal))
 		{
 			return false;
 		}
@@ -572,7 +572,7 @@ void __stdcall firing_position_score_cover_edges(
 				peek_point.z += perpendicular.k * k_cover_peek_side_offset;
 				break;
 			}
-			path_node_point_to_world(position->definition->output_index, &peek_point, &position->position);
+			path_node_point_to_world(position->definition->binding_index, &peek_point, &position->position);
 		}
 	}
 }
@@ -1137,7 +1137,7 @@ void __stdcall firing_position_score_weapon_range(
 			}
 
 			// Matching path node bindings earn 20 points, including when both are NONE.
-			if (position->definition->output_index == context->target_output_index)
+			if (position->definition->binding_index == context->target_output_index)
 			{
 				position->score += 20.f;
 			}
@@ -1827,8 +1827,9 @@ bool firing_position_finalize_candidate(
 	return result;
 }
 
-// The order for sorting: true when the first candidate comes after the second. Valid ones come first, then
-// those without a flag, then those with the higher score. Both indices refer to g_firing_position_candidate_table.
+// Returns true if the first candidate ranks below the second. Valid candidates come first.
+// Among candidates of equal validity, unflagged ones come first. A higher score breaks a tie.
+// Both indices refer to g_firing_position_candidate_table.
 // @retail 0x2600e0
 bool __stdcall firing_position_is_ranked_lower(
 	long first_index,

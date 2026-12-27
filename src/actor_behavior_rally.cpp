@@ -39,11 +39,9 @@ enum
 	_grenade_chance_modifier = 0x17,
 	_grenade_cooldown_modifier = 0x18,
 	_dialogue_vehicle_grenade = 0x1c,
-	k_retreat_wait_fallback_line = 0xd,
-	k_retreat_dialogue_priority = 0xd
+	k_retreat_wait_fallback_line = 0xd
 };
 
-#define k_rally_invitation_score 1.0f
 #define k_rally_invitation_seconds 1.0f
 #define k_rally_retry_seconds 2.0f
 #define k_frequent_infantry_throw_chance 0.5f
@@ -205,7 +203,8 @@ short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *sl
 	return result;
 }
 
-// Accepts a rally invitation if possible or starts a joint and saves its index.
+// Returns the index of the rally group (the joint) the actor joins or starts, or NONE on failure.
+// The actor tries invitations first and saves the joint index in its slot.
 // @retail 0x1add50
 long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 {
@@ -253,7 +252,7 @@ short __stdcall actor_behavior_joint_rally_gather_candidates(long actor_index, l
 		while ((member = clump_next_member(&iterator)) != NULL)
 		{
 			if (actor != member &&
-				joint_add_candidate(joint_index, iterator.index, k_joint_invitation_priority, k_rally_invitation_score))
+				joint_add_candidate(joint_index, iterator.index, k_joint_invitation_priority, k_joint_default_invitation_score))
 				count++;
 		}
 	}
@@ -265,7 +264,7 @@ short __stdcall actor_behavior_joint_rally_gather_candidates(long actor_index, l
 // @retail 0x1ade70
 short __stdcall actor_behavior_retreat_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
-	s_actor_retreat_wait_state *state = (s_actor_retreat_wait_state *)slot->local_variables;
+	s_actor_retreat_wait_state *state = &((s_retreat_wait_slot *)slot)->wait;
 	short result;
 
 	if (actor_get(actor_index)->threat_prop_ref_index == NONE)
@@ -320,7 +319,7 @@ bool __stdcall actor_behavior_retreat_wait_start(long actor_index, s_slot *slot)
 // @retail 0x1ae350
 void __stdcall actor_behavior_forget_watch_point(long actor_index, s_slot *slot)
 {
-	s_actor_retreat_wait_state *state = (s_actor_retreat_wait_state *)slot->local_variables;
+	s_actor_retreat_wait_state *state = &((s_retreat_wait_slot *)slot)->wait;
 
 	state->has_watch_point = false;
 }
@@ -584,7 +583,7 @@ CHECK_OFFSET(s_retreat_path_destination, destination_radius, 0x6c);
 short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_retreat_wait_state *wait_state = (s_actor_retreat_wait_state *)actor->slots[level].local_variables;
+	s_actor_retreat_wait_state *wait_state = &((s_retreat_wait_slot *)&actor->slots[level])->wait;
 	short result = g_actor_behavior_result_none;
 
 	// The initial delay postpones child selection. It counts against the total wait for a rally.
@@ -615,7 +614,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		source.link_penalty = 0.0f;
 		source.has_point = true;
 		source.point = threat_state->path_position;
-		source.start_node_index = threat_state->sector_index;
+		source.start_sector_index = threat_state->sector_index;
 		source.ignored_object_index = actor->unit_index;
 
 		// Use the actor's current sector as the destination.
@@ -660,6 +659,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	{
 		long speaker_index = actor->unit_index;
 		s_unit_record *unit = (s_unit_record *)ai_object_get(speaker_index);
+		// Each unit stores the byte offset of its dialogue state.
 		short dialogue_state_offset = unit->dialogue_offset;
 		if (((s_unit_dialogue_state *)((byte *)unit + dialogue_state_offset))->request.priority > 0)
 			result = _behavior_at_rest;

@@ -219,7 +219,7 @@ struct s_hud_player_status
 	short selected_grenade_type; /* NONE when no type is selected. */
 	short first_grenade_count;
 	short second_grenade_count;
-	short magnification_step; /* NONE when unzoomed, zero at the first zoom step. */
+	short magnification_step; /* With a unit, NONE when unzoomed and zero at the first zoom step. Without a unit, zero. */
 	byte zoomed_with_nonzooming_weapon; /* Zoomed while the primary weapon is present but cannot currently zoom. */
 	byte has_motion_sensor;
 	byte has_shields;

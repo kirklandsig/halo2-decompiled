@@ -12,8 +12,8 @@ long __fastcall unit_dialogue_get_definition(long unit_index);
 /* Returns the name of the unit's dialogue definition, or 0 when it has none. */
 long __fastcall unit_dialogue_get_name(long unit_index);
 
-/* Looks up the sound of an entry in the unit's dialogue definition. Returns true if there is one and it is not on
-   cooldown, the time before it may play again. sound_tag_index is required. Initialize it
+/* Returns true if the unit's dialogue entry has a sound and its cooldown has expired.
+   The cooldown is the time before the sound may play again. sound_tag_index is required. Initialize it
    to NONE or any other nonzero value to receive the tag even on cooldown, or NONE if missing.
    An initial zero suppresses the write. */
 bool __fastcall unit_dialogue_find_sound(long unit_index, short entry_index, long *sound_tag_index);

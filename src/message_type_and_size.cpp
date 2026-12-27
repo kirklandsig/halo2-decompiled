@@ -21,7 +21,7 @@ void network_message_write_header(s_bitstream *stream, long type, long size)
 	stream_write_checked(stream, size, k_message_size_bits);
 }
 
-// Reads the message type and decoded byte count. Returns true only if the stream is valid,
+// Reads the message type and decoded byte count and returns true if the stream is valid,
 // the type is registered and the size is within that type's limits. Both outputs are filled
 // before validation. Callers can use them only if the header passes all checks.
 // @retail 0x93860

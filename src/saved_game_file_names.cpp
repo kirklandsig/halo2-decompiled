@@ -60,7 +60,9 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 	return name[0] != 0;
 }
 
-// Treats any failure to open the formatted save name on the hard disk as evidence that it is free.
+// Returns true if it tries to open the formatted save name on the hard disk and the open fails.
+// Any open error counts as a free name. A null or empty name, a missing cache or an unavailable
+// drive returns false without an open attempt.
 // @retail 0x216120
 bool saved_game_name_is_available(word *display_name, long type)
 {

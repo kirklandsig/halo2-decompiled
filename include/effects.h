@@ -83,7 +83,7 @@ enum
 enum
 {
 	k_effect_location_limit = 32,  /* marker names in the tag */
-	k_effect_event_slot_limit = 16,  /* particle systems of an effect */
+	k_effect_event_slot_limit = 16,  /* slots for systems defined by the effect's own events */
 	k_effect_markers_per_location_limit = 16,
 	k_particle_system_random_count = 2,  /* system random inputs 0 and 1 */
 };
@@ -497,7 +497,8 @@ public:
 	virtual bool dies_at_rest() { return false; }
 	virtual bool dies_on_surface() { return false; }
 	virtual bool dies_on_fog_plane() { return false; }
-	/* No caller asks for this flag of the particle or particle model tag, so its purpose is unknown. */
+	/* Returns true if flag12 is set in the particle or particle model tag.
+	   No caller asks for this flag, so its purpose is unknown. */
 	virtual bool has_flag12() { return false; }
 	virtual bool multiplied() { return false; }
 	virtual bool tinted() { return false; }
@@ -556,7 +557,7 @@ static inline void data_make_valid_inlined(s_record_pool *data)
 	record_pool_release_all(data);
 }
 
-/* Reset empties all four particle pools and marks them valid. Invalidation leaves their data intact. */
+/* Empties all four particle pools and marks them valid. */
 static inline void particle_pools_reset(void)
 {
 	data_make_valid_inlined(g_particle_system_pool);
@@ -565,6 +566,7 @@ static inline void particle_pools_reset(void)
 	data_make_valid_inlined(g_particle_location_pool);
 }
 
+/* Marks all four particle pools invalid and leaves their data intact. */
 static inline void particle_pools_invalidate(void)
 {
 	g_particle_location_pool->valid = false;

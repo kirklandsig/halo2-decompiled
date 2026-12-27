@@ -1,5 +1,6 @@
 /* Create actors, update them each tick and remove them on death.
    Actors start at squad placements or take over existing units.
+   Nearby actors on the same team form a clump and share sightings.
    Search for nearby actors and handle damage, impulses, weapon trades and attached projectiles.
    A death can leave equipment or spawn another actor. */
 
@@ -30,7 +31,7 @@ struct s_actor_spawn_placement
 	s_actor_spawn_placement();
 	volatile long location_name;
 	point3f position;
-	short output_index; /* Path node, or NONE for world coordinates. */
+	short binding_index; /* Identifies the object node for this position, or NONE for world coordinates. */
 	byte unknown12[2];
 	union
 	{
@@ -78,9 +79,9 @@ void __fastcall actor_radius_iterator_initialize(
    Pass a valid direction pointer. Normalize the direction, using world forward for a zero vector. */
 void __fastcall actor_record_impulse(long actor_index, const vector3f *direction, real magnitude);
 
-/* Writes a normalized vector3f to direction_out, along the steering vector while moving or toward
-   the path destination at rest. Returns false for a swarm, a stationary actor without a valid path
-   or a zero-length direction. */
+/* Return true if the actor supplies a nonzero direction and write it to direction_out as a normalized vector3f.
+   Use the steering direction while moving or the direction to the path destination at rest.
+   Return false for a swarm, a stationary actor without a valid path or a zero-length direction. */
 bool __fastcall actor_get_movement_direction(long actor_index, void *direction_out);
 
 /* Return true for a nonzero combat direction when the actor has a target, runs combat behavior

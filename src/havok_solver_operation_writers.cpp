@@ -2,7 +2,7 @@
 // The builders of joints and contacts give the physics solver rows, which describe the constraints, and a
 // stream of operations, which tells how to use the rows. The writers here append joint headers, contact
 // modifiers and callbacks to the stream. The row cursors let the solver walk over the rows apart from it.
-// The spring error writer uses a row cursor to update an earlier row.
+// The spring error writer counts backward from the next free vector to update an earlier linear row.
 // An opcode is the first word of an operation. It packs the rows that the operation uses above bit 15, the
 // size in bytes in bits 8 through 15 and the kind in the low byte. havok_solver_rows.h has the values.
 #include "havok_solver_operation_writers.h"

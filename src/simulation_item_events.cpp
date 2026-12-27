@@ -187,7 +187,7 @@ void c_item_type::estimate_creation_bits(long entity, long observers, long *bits
 // @retail 0xa3d60
 void c_item_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
-	s_item_creation_data *creation = (s_item_creation_data *)creation_data;
+	s_item_creation_data *creation = creation_data;
 	item_creation_data_clear(creation);
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	creation->definition_index = object->definition_index;
@@ -255,6 +255,7 @@ void c_projectile_type::on_identifier_changed(s_simulation_entity *entity)
 // @retail 0xa0b00
 void c_projectile_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
+	// The projectile record starts with the item fields and adds the firing player and target.
 	s_projectile_creation_data *creation = (s_projectile_creation_data *)creation_data;
 	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(object_index);
 	memset(creation, 0, sizeof(s_projectile_creation_data));
@@ -317,7 +318,7 @@ long c_weapon_type::get_creation_update_mask()
 // @retail 0xa1eb0
 void c_weapon_type::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
-	s_item_creation_data *creation = (s_item_creation_data *)creation_data;
+	s_item_creation_data *creation = creation_data;
 	item_creation_data_clear(creation);
 	item_creation_data_clear(creation);
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
@@ -783,7 +784,7 @@ void c_weapon_effect_event::encode(long data_size, void const *payload, s_bitstr
 	simulation_write_position(stream, event->position, k_impact_position_bits, true);
 }
 
-// Reads a bomb effect. The test of the kind always passes, as one bit holds only 0 or 1.
+// Reads the bomb effect and always returns true. The kind takes one bit, so both possible values pass the test.
 // @retail 0xa3660
 bool c_weapon_effect_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -807,8 +808,8 @@ void c_weapon_pickup_event::encode(long data_size, void const *payload, s_bitstr
 	stream_write_checked(stream, event->pickup_mode, k_weapon_pickup_mode_bits);
 }
 
-// Reads a weapon pickup event and rejects invalid hand slots. All pickup modes decode, but apply
-// accepts only those that add or replace a primary or offhand weapon.
+// Reads a weapon pickup and returns true if each hand names a slot from 0 to 3 or NONE.
+// All eight pickup modes decode. apply accepts only those that add or replace a primary or offhand weapon.
 // @retail 0xa33b0
 bool c_weapon_pickup_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -826,8 +827,9 @@ bool c_weapon_pickup_event::decode(long data_size, void *payload, s_bitstream *s
 	return false;
 }
 
-// Reads the nine bits written by scenario_definition_index_encode. Zero or a position
-// outside the scenario's list gives NONE.
+// Returns the definition index at the position sent in the scenario's list.
+// scenario_definition_index_encode writes the position plus one in nine bits.
+// Returns NONE for zero, a missing list or a position outside the list.
 PRIVATE __forceinline long read_event_definition_index(s_bitstream *stream)
 {
 	long result = NONE;
@@ -854,7 +856,8 @@ void c_weapon_object_event::encode(long data_size, void const *payload, s_bitstr
 	scenario_definition_index_encode(event->definition_index, stream);
 }
 
-// Reads which weapon to drop or put away. Returns false for a slot above 3.
+// Reads which weapon to drop or put away and returns true if the hand is 0 or 1 and the slot is 0 to 3.
+// A missing weapon definition gives NONE without failing this test.
 // @retail 0xa3010
 bool c_weapon_object_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -914,6 +917,7 @@ bool c_projectile_attached_event::decode(long data_size, void *payload, s_bitstr
 
 // Rates from 0 to 1 how much an event matters to the players on the receiving machine, by the entities that it refers to.
 // context is the address of the s_replication_observer_set with the viewpoints of those players.
+// The event methods receive the bits of the maximum distance in a long and rate it as a real.
 // @retail 0xa44b0
 real c_event_definition::relevance(long queued_event, long context, long maximum_distance_bits)
 {
@@ -1008,8 +1012,8 @@ bool c_projectile_effect_event::decode(long data_size, void *payload, s_bitstrea
 	return true;
 }
 
-// Plays the projectile effects and sounds requested by the event. Ignores missing definitions
-// and tags outside the projectile group. Always returns true.
+// Plays the requested projectile effects and sounds and always returns true.
+// It ignores missing definitions and tags outside the projectile group.
 // @retail 0xa17d0
 bool c_projectile_effect_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1106,8 +1110,9 @@ void c_game_engine_event::encode(long data_size, void const *payload, s_bitstrea
 		stream_write_checked(stream, event->territory_index + 1, k_event_territory_bits);
 }
 
-// Turns the absolute player indices of the event into full ones and passes it on to
-// game_engine_event_dispatch. The result is false when a named player slot is empty or out of range.
+// Returns true if it passes the event to game_engine_event_dispatch.
+// It restores the full player indices from the recipient, cause and effect slots that the event names.
+// An empty or out-of-range slot stops dispatch and returns false.
 // @retail 0xa5650
 bool c_game_engine_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1185,8 +1190,9 @@ void c_weapon_fire_event::encode(long data_size, void const *payload, s_bitstrea
 	}
 }
 
-// Reads a shot. Returns false unless the slot is 0 to 3 or NONE and the barrel and aim target are valid. For a lock
-// target, target_entity_index stores the index in bits 0 to 9 and the salt in bits 28 to 31.
+// Reads a shot and returns true if the slot is 0 to 3 or NONE and the barrel and aim target are valid.
+// A missing weapon definition does not fail these tests. For a lock target, target_entity_index
+// stores the index in bits 0 to 9 and the salt in bits 28 to 31.
 // @retail 0xa2a80
 bool c_weapon_fire_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1241,7 +1247,7 @@ bool c_weapon_reload_event::apply(long entity_count, long const *entities, long 
 	return result;
 }
 
-// Lets a living unit touch a device. Only controls respond to touch. Always returns false.
+// Lets a living unit touch a device and always returns false. Only controls respond to touch.
 // @retail 0xa4540
 bool c_device_touch_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1295,8 +1301,9 @@ bool c_projectile_attached_event::apply(long entity_count, long const *entities,
 	return result;
 }
 
-// Makes a living unit put away the weapon in one hand, if that hand still holds the weapon that the sender
-// meant: the slot and the weapon's definition must agree. Always returns false.
+// Handles a request to put away a weapon and always returns false.
+// A living unit puts the weapon away only if the hand still selects the specified slot
+// and the weapon in that slot has the specified definition.
 // @retail 0xa31c0
 bool c_weapon_put_away_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1320,8 +1327,8 @@ bool c_weapon_put_away_event::apply(long entity_count, long const *entities, lon
 	return false;
 }
 
-// Requests that a living unit drop the weapon in one hand, with the same test as for putting it away.
-// Ignores the result of the request and always returns false.
+// Requests that a living unit drop a weapon and always returns false, ignoring the result of the request.
+// As when putting a weapon away, the hand must still select the specified slot and the weapon's definition must match.
 // @retail 0xa30b0
 bool c_weapon_drop_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {

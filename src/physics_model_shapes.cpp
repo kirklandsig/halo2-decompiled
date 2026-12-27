@@ -137,8 +137,10 @@ c_shape_reference::~c_shape_reference()
 
 #include "shape_bounds_projection.h"
 
-// The next functions pass a tree's queries on to the classes that hold the code for them. All of these classes
-// describe the same object.
+// Both reach functions return an upper bound on how far the shape extends along direction.
+// They project the farthest corner of its local bounding box onto direction.
+// The three tree searches append candidate child keys for a sphere, a transformed box or
+// an axis-aligned box. Each function passes the query to another view of the same object.
 float c_shape_reference::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
@@ -263,9 +265,9 @@ struct c_material_shape
 
 // Finds the material of a rigid body through the first shape it is made of. Returns the global material key, or zero
 // if the shape's material_index is NONE. The second key in the material entry takes precedence if it names a
-// global material. material_index receives surface_material_index.
+// global material. The surface material index is written even when the shape's material_index is NONE.
 // @retail 0x1eb020
-long physics_model_get_body_material(long tag_index, long body_index, short *material_index)
+long physics_model_get_body_material(long tag_index, long body_index, short *surface_material_index)
 {
 	__m128 buffer[k_shape_collection_child_buffer_vectors];
 	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
@@ -318,7 +320,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 			result = material_entry->key;
 		}
 	}
-	*material_index = shape_materials->surface_material_index;
+	*surface_material_index = shape_materials->surface_material_index;
 	return result;
 }
 

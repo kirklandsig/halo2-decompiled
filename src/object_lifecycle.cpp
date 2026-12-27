@@ -76,8 +76,9 @@ s_cluster_partition g_light_visibility_clusters;
 bool g_object_storage_needs_disposal;
 s_loop_allocator *g_object_memory;
 
-// Dispose of widgets and object types before dropping their storage. The game state
-// owns the usual pools, so only separately allocated pools need to be freed here.
+// Shuts down the object system by disposing of its widgets and object types before
+// releasing their storage. The widgets are antennas, cloth and liquids attached to objects.
+// The game state owns the usual pools, so only separately allocated pools need to be freed here.
 // @retail 0xb68c0
 void objects_system_shut_down(void)
 {
@@ -410,9 +411,10 @@ void objects_finish_tick()
 	objects_collect_garbage();
 }
 
-// Activates registered objects that pass the active cluster test, including those in clusters that stayed active.
-// It deactivates active objects that fail the test or marks them for deletion, except for client copies.
-// Only the current set matters. The previous set and the count are unused callback arguments.
+// Checks each registered object against the current set of active clusters, even if its cluster stayed active.
+// An inactive object that passes becomes active if it has a cluster and no parent.
+// An active object that fails becomes inactive or gets marked for deletion, except for client copies.
+// The previous set and the count are unused callback arguments.
 // @retail 0xb6df0
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count)
 {

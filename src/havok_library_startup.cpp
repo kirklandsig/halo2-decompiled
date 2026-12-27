@@ -18,7 +18,7 @@ static __forceinline void initialize_service_array(s_havok_growable_array *array
 	array->capacity_and_flags = k_havok_array_unowned_flag;
 }
 
-// Starts with no silenced locations or report IDs.
+// Initializes the default error handler with empty lists of silenced locations and report IDs.
 inline c_havok_default_error_handler::c_havok_default_error_handler()
 {
 	initialize_service_array((s_havok_growable_array *)&counts);
@@ -36,7 +36,9 @@ public:
 c_havok_startup_service *g_havok_startup_service;
 void __cdecl havok_registered_services_create();
 
-// The implicit error handler destructor releases the silenced IDs before the location counts.
+// Release the error handler's list of silenced report IDs, then its list of location counts.
+// The compiler supplies the destructor. The deleting destructor can also return the handler's
+// own storage to the physics allocator.
 // @retail 0x2d84e0 deleting c_havok_default_error_handler
 // @retail 0x2d8510 destructor c_havok_default_error_handler
 

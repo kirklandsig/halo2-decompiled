@@ -6,13 +6,13 @@
 
 struct s_havok_departing_volume_body
 {
-	long geometry;
+	long shape;
 };
 
 class c_havok_transform_volume_overlap_list : public c_havok_volume_overlap_list
 {
 public:
-	char unknown44[0xc0 - 0x44];
+	char listener_storage_and_placement[0xc0 - 0x44];
 	s_havok_departing_volume_body **entries;
 	int entry_count;
 
@@ -44,7 +44,7 @@ CHECK_OFFSET(c_havok_transform_volume_overlap_list, entries, 0xc0);
 // @retail 0x30ba20
 void c_havok_transform_volume_overlap_list::havok_transform_volume_remove_body(s_havok_departing_volume_body *entry)
 {
-	if (entry->geometry == 0)
+	if (entry->shape == 0)
 	{
 		return;
 	}
@@ -61,6 +61,7 @@ void c_havok_transform_volume_overlap_list::havok_transform_volume_remove_body(s
 	tell_listeners((long)entry, false);
 }
 
+// Removes a body through the view that exposes both the listeners and the list of body pointers.
 void c_contact_query_transform_volume::remove_body(void *entry)
 {
 	((c_havok_transform_volume_overlap_list *)this)->havok_transform_volume_remove_body((s_havok_departing_volume_body *)entry);

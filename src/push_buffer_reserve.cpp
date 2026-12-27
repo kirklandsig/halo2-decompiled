@@ -26,7 +26,8 @@ enum
 #define k_push_buffer_word_bytes 4
 #define k_push_buffer_request_overhead_bytes 0x208
 
-/* Never inlined, to match the original's code. */
+/* Reserves count dwords in the command buffer and returns true with their address in *out.
+   Never inlined, to match the original's code. */
 __declspec(noinline) bool push_buffer_reserve(dword **out, long count);
 
 // Reserves count dwords in the command buffer and returns true with their address in *out.

@@ -249,8 +249,9 @@ void hud_prompt_set_from_string(long local_player_index, long string_handle, lon
 	hud_prompt_set_text(local_player_index, text, prompt_key, sound_tag_index);
 }
 
-/* Returns the slot of a player's queue that a new message takes: the first one in the scan that is free or holds a
-   matching pickup count. If neither exists, the oldest message gives up its slot. */
+/* Returns the first free slot or the first unexpired counting message with matching text, whichever comes first.
+   The existing count selects which text to compare. Counts above one use the plural form.
+   If neither slot exists, the oldest message gives up its slot. */
 // @retail 0x24ccdb
 s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, word const *plural_text)
 {
@@ -283,8 +284,8 @@ s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, w
 	return oldest;
 }
 
-// Adds a pickup to the message that counts its kind, or queues a new message. Each pickup refreshes the message time.
-// The accumulated total selects the singular or plural text.
+// Adds a count to a matching message or starts a new message. Both pickups and game events use this function.
+// Each addition refreshes the message time. The accumulated total selects the singular or plural text.
 // @retail 0x24caac
 void hud_message_add_count(long local_player_index, word const *text, word const *plural_text, long count)
 {
@@ -461,6 +462,7 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 	{
 		// The text callback receives the four corners of one letter as a flat array.
 		s_interface_quad_vertex *quad = (s_interface_quad_vertex *)vertices;
+		// Opposite corners give the center of the letter.
 		real center_x = (quad[0].position.x + quad[2].position.x) * 0.5f;
 		real center_y = (quad[0].position.y + quad[2].position.y) * 0.5f;
 
@@ -504,6 +506,7 @@ void hud_draw_player_messages(long local_player_index)
 	if (settings && local_player_index != NONE && !cutscene_is_playing() &&
 		game_engine_can_draw_hud(player_get_index(local_player_index)))
 	{
+		// s_local_player_assignments and s_players_globals share the short user_count field at offset 8.
 		// The number of local players is read through s_players_globals to match the original's code.
 		bool split_screen = ((s_players_globals *)g_local_player_assignments)->user_count > 1;
 		long font = split_screen ? k_hud_split_screen_message_font : k_hud_message_font;
@@ -665,7 +668,8 @@ void hud_draw_player_messages(long local_player_index)
 			long message_height = 0;
 			text_set_style(font, NONE, _text_justification_left, 0, &color, &shadow_color);
 
-			/* The text of a pickup message names the count, which parse_text_substitutions reads from the HUD. */
+			/* For a nonzero count, parse_text_substitutions reads the total from the HUD.
+			   A zero count leaves the message text unchanged. */
 			if (message->has_count)
 			{
 				if (message->count)

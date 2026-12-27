@@ -97,6 +97,7 @@ void hill_ring_draw(long material_tag, long group, long stage, long pass, void *
 		material_pass_select(material_tag, group, ((s_sorted_draw_record_view *)sort_record)->variant, stage, pass);
 		long material = material_tag == NONE ? render_globals_get()->default_material.tag_index : material_tag;
 		s_material_shader_data const *reference;
+		// Only this lookup treats the low half of the tag index as signed.
 		dword material_group = g_tag_instances[(short)material].group_tag;
 		if (material_group == _tag_code_particle_model || material_group == _tag_code_particle)
 			reference = (s_material_shader_data const *)particle_get_tag_interface(material)->shader_reference();
@@ -106,7 +107,8 @@ void hill_ring_draw(long material_tag, long group, long stage, long pass, void *
 		long first_stage = tables->groups[group].stage_range & k_shader_range_first_mask;
 
 		// The stage is relative to the group and the pass is relative to that stage.
-		// Byte strides keep the index additions ahead of the table loads.
+		// Byte strides keep the index additions ahead of the table loads to match the original's code.
+		// These read stage_ranges[first_stage + stage] and passes[first_pass + pass].pass_tag.
 		long first_pass = *(word *)((byte *)tables->stage_ranges +
 			(first_stage + stage) * (long)sizeof(word)) & k_shader_range_first_mask;
 		long pass_tag = ((s_shader_pass_entry *)((byte *)tables->passes +

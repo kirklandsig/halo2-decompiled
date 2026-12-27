@@ -68,7 +68,8 @@
 #include "screen_ids.h"
 #include "window_manager_variables.h"
 
-// Only the leader sees Start and Settings. They regain focus when the party is in the lobby,
+// Show Start and Settings to the leader and the waiting message to everyone else.
+// Restore focus to the leader's last button when the party is in the lobby,
 // no local player is choosing a team and the game is not starting.
 // @retail 0x250dae
 void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
@@ -77,9 +78,9 @@ void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
 		return;
 	bool is_leader = network_session_manager_is_leader();
 	bool enabled = network_session_manager_is_leader() && !(byte)session_lobby_screen_any_team_valid(screen) &&
-		!session_lobby_is_starting() && network_session_interface_local_is_lobby_leader();
+		!session_lobby_is_counting_down_starting_or_playing() && network_session_interface_local_is_lobby_leader();
 	c_ui_widget *wait_text = 0;
-	switch (screen->lobby_pane_index)
+	switch (screen->current_pane)
 	{
 	case _lobby_pane_custom_game:
 	case _lobby_pane_matchmaking:
@@ -196,7 +197,7 @@ void c_session_lobby_screen::update_privacy_text()
 {
 	long index;
 
-	switch (lobby_pane_index)
+	switch (current_pane)
 	{
 	case _lobby_pane_custom_game:
 		index = _lobby_label_privacy;
@@ -895,8 +896,8 @@ void session_lobby_clear_leader_in_settings(void)
 	}
 }
 
-/* Tells whether the lobby has a game to start. It needs both a map and variant data. Without a campaign ID, the game
-   type check accepts unused slots too. */
+/* Return true if the lobby has a map, variant data and either a campaign ID or a game type
+   from 1 through 9. The game type check also accepts the unused slots 5 and 6. */
 // @retail 0x2510e1
 bool session_lobby_has_valid_game(void)
 {
@@ -1010,7 +1011,8 @@ void session_lobby_warn_guests_signed_in(long controller)
 		(word)(1 << controller), 0, 0);
 }
 
-// The leader can cancel the countdown. Other players can delay it by setting it back to its full time.
+// Requests a countdown interruption for this controller. The leader can cancel the countdown.
+// Other players can delay it by setting it back to its full time.
 // @retail 0x25122f
 void session_lobby_stop_or_restart_countdown(long controller)
 {
@@ -1025,7 +1027,7 @@ void __stdcall session_lobby_sign_out_done(long controller, bool completed_immed
 	session_lobby_stop_or_restart_countdown(controller);
 }
 
-// Interrupts the countdown and starts leaving the party. Returns true to close the dialog.
+// Interrupt the countdown, start leaving the party and return true to close the dialog.
 // @retail 0x25132e
 bool __stdcall session_lobby_leave_confirmed(long controller)
 {
@@ -1278,20 +1280,26 @@ long matchmaking_screen_get_pane(void)
 	return result;
 }
 
-/* The lobby reads the clan name as wide characters and the levels in s_player_properties as signed values. */
+/* The lobby reads the host's assigned s_player_properties as a row of player details.
+   It treats the clan name as wide characters and the displayed and access levels as signed values. */
 struct s_matchmaking_player
 {
 	word name[k_session_player_name_length];
-	dword appearance[4];
+	dword appearance[sizeof(s_player_appearance) / sizeof(dword)];
 	word group_title[k_clan_name_length];
-	byte unknown70[0x7c - 0x70];
+	long clan_id[sizeof(XUID) / sizeof(long)];
 	char team;
-	byte unknown7d;
+	byte handicap;
 	char displayed_level;
-	byte unknown7f[0x81 - 0x7f];
+	byte highest_level;
+	byte has_reached_betrayal_limit;
 	char access_level;
 };
 CHECK_OFFSET(s_matchmaking_player, group_title, offsetof(s_player_properties, group_title));
+CHECK_OFFSET(s_matchmaking_player, clan_id, offsetof(s_player_properties, clan_id));
+CHECK_OFFSET(s_matchmaking_player, handicap, offsetof(s_player_properties, handicap));
+CHECK_OFFSET(s_matchmaking_player, highest_level, offsetof(s_player_properties, highest_level));
+CHECK_OFFSET(s_matchmaking_player, has_reached_betrayal_limit, offsetof(s_player_properties, has_reached_betrayal_limit));
 CHECK_OFFSET(s_matchmaking_player, displayed_level, offsetof(s_player_properties, displayed_level));
 CHECK_OFFSET(s_matchmaking_player, access_level, offsetof(s_player_properties, access_level));
 
@@ -1348,7 +1356,9 @@ void matchmaking_append_team_names(c_ui_screen *screen, word *buffer)
 	}
 }
 
-/* Players appear in team order, those with the highest level first within each team. */
+/* Compare two match player indices by team, then by displayed level within the team.
+   Return a negative value if the first player comes earlier, zero for a tie or a positive value
+   if the second comes earlier. Lower team numbers and higher levels come first. */
 // @retail 0x251384
 int __cdecl matchmaking_compare_team_and_level(void const *first, void const *second)
 {
@@ -1372,7 +1382,8 @@ int __cdecl matchmaking_compare_team_and_level(void const *first, void const *se
 	return first_player->displayed_level > second_player->displayed_level ? -1 : 0;
 }
 
-// Sorts players by team alone. Players on the same team compare equal.
+// Compares two match players by team number. Returns -1 if the first player's team number is lower,
+// 1 if it is higher and 0 for teammates.
 // @retail 0x2513c9
 int __cdecl matchmaking_compare_team(void const *first, void const *second)
 {
@@ -1388,7 +1399,9 @@ int __cdecl matchmaking_compare_team(void const *first, void const *second)
 	return first_player->team < second_player->team ? -1 : 0;
 }
 
-/* The highest levels appear first. */
+/* Compare two match player indices by displayed level, highest first.
+   Return a negative value if the first player has a higher level, zero for equal levels
+   or a positive value if the second player has a higher level. */
 // @retail 0x2513fc
 int __cdecl matchmaking_compare_level(void const *first, void const *second)
 {
@@ -1692,7 +1705,8 @@ enum
 	_text_matchmaking_title_match_found = 0x16000441
 };
 
-// Return the string ID for the title of the current matchmaking stage, or _string_id_none for an unknown stage.
+// Return the title string ID for the stage stored on the screen, or _string_id_none for an unknown stage.
+// The screen reads the stage when it changes panes and can also mark it inactive.
 // @retail 0x251bff
 long c_matchmaking_screen::get_title()
 {
@@ -1850,7 +1864,7 @@ void game_variant_show_type_icon(byte *variant, c_ui_widget *bitmap)
 // @retail 0x250eb7
 void c_session_lobby_screen::close_settings_screens()
 {
-	if (session_lobby_is_starting() &&
+	if (session_lobby_is_counting_down_starting_or_playing() &&
 		((byte)window_manager_is_current_screen(_window_channel_submenu, k_window_channel_shared_window,
 			_screen_profile_mode) ||
 		(byte)window_manager_is_current_screen(_window_channel_submenu, k_window_channel_shared_window,
@@ -1874,8 +1888,9 @@ void c_session_lobby_screen::close_settings_screens()
 	}
 }
 
-// Opening the team selector copies the player's current team. Confirming sends the choice to the party.
-// Cancelling bypasses this function and discards the choice.
+// Open the team selector or confirm the player's team choice.
+// In a team game, true copies the player's current team and false sends the choice to the party.
+// Canceling bypasses this function and discards the choice.
 // @retail 0x250cda
 void c_session_lobby_screen::set_team_choice_open(long controller, bool open)
 {
@@ -2022,12 +2037,13 @@ void c_session_lobby_screen::show_session_state()
 	}
 }
 
-/* The countdown sounds at each of its last seconds. If the game cannot start any more, the first local player on
-   the party leader's machine tries to stop it. */
+/* Updates the countdown and plays a sound when the displayed value changes to 3, 2, 1 or 0.
+   The party leader tries to stop the countdown through the first local controller with a session user
+   unless the lobby is loading the map, ready to start or counting down. */
 // @retail 0x250a8b
 void c_session_lobby_screen::update_countdown(bool leads_party)
 {
-	if (session_lobby_is_starting())
+	if (session_lobby_is_counting_down_starting_or_playing())
 	{
 		long previous_stage = countdown_stage;
 
@@ -2070,7 +2086,7 @@ void c_session_lobby_screen::update_countdown(bool leads_party)
 // @retail 0x25106c
 void session_lobby_start_countdown(long controller)
 {
-	if (session_lobby_is_starting())
+	if (session_lobby_is_counting_down_starting_or_playing())
 	{
 		session_party_machine_count();
 		session_lobby_advance_countdown(controller, k_countdown_restart_seconds, k_countdown_least_seconds);
@@ -2180,7 +2196,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 						set_team_choice_open(controller, false);
 						result = true;
 					}
-					else if (session_lobby_is_starting())
+					else if (session_lobby_is_counting_down_starting_or_playing())
 					{
 						session_lobby_start_countdown(event->controller_index);
 					}
@@ -2192,7 +2208,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 						teams[event->controller_index].valid = false;
 						teams[event->controller_index].team = NONE;
 					}
-					else if (network_session_manager_is_leader() && session_lobby_is_starting())
+					else if (network_session_manager_is_leader() && session_lobby_is_counting_down_starting_or_playing())
 					{
 						session_lobby_stop_or_restart_countdown(event->controller_index);
 					}
@@ -2212,7 +2228,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 					}
 					else
 					{
-						if (session_lobby_is_starting())
+						if (session_lobby_is_counting_down_starting_or_playing())
 						{
 							session_party_machine_count();
 							if (session_lobby_interrupt_countdown(event->controller_index, k_countdown_restart_seconds))
@@ -2238,7 +2254,7 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 			if (event->type == _widget_event_button && (event->param == _gamepad_button_a ||
 				event->param == _gamepad_button_start))
 			{
-				if (session_party_free_slots() > 0 && !session_lobby_is_starting() &&
+				if (session_party_free_slots() > 0 && !session_lobby_is_counting_down_starting_or_playing() &&
 					session_lobby_get_menu_state() == _session_menu_lobby)
 				{
 					bool online = online_is_logged_on();
@@ -2366,7 +2382,7 @@ void c_session_lobby_screen::update_alone_hint_text()
 {
 	long index;
 
-	switch (lobby_pane_index)
+	switch (current_pane)
 	{
 	case _lobby_pane_custom_game:
 		index = _lobby_label_alone_in_custom_game;
@@ -2609,7 +2625,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 		c_ui_widget *widget;
 
 		local = local_player_find(local_list, players[i]);
-		lobby_slot_widget_indices(screen->lobby_pane_index, i, &team_label, &name_label, &image, &voice_image);
+		lobby_slot_widget_indices(screen->current_pane, i, &team_label, &name_label, &image, &voice_image);
 		if (!is_campaign && variant && TEST_FIELD_BIT(variant->teams_enabled))
 		{
 			char team = player->team;
@@ -2662,7 +2678,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 		short name_label;
 		short image;
 
-		lobby_slot_widget_indices(screen->lobby_pane_index, j, &team_label, &name_label, &image, &voice_image);
+		lobby_slot_widget_indices(screen->current_pane, j, &team_label, &name_label, &image, &voice_image);
 		screen->set_child_visible(_ui_widget_label, team_label, false);
 		screen->set_child_visible(_ui_widget_label, name_label, false);
 		screen->set_child_visible(_ui_widget_image, image, false);
@@ -3107,7 +3123,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
 	long results_index;
 	long i;
 	// Campaign has its own results label and no variant settings.
-	switch (screen->lobby_pane_index)
+	switch (screen->current_pane)
 	{
 	case _lobby_pane_custom_game:
 		for (i = 0; i < k_lobby_setting_count; ++i)
@@ -3225,10 +3241,11 @@ void matchmaking_screen_update_game_info(c_matchmaking_screen *screen)
 	matchmaking_screen_update_map_image(screen);
 }
 
-// Shows the pane for the current stage of matchmaking and updates what is on it.
+// Show the pane for the current stage of matchmaking and update its contents.
 // A pane change restarts the timer for leaving. The screen closes the online menu as the search
-// advances and plays a sound when the game details appear. When the online connection is lost or no local
-// player is active any more, it asks whether to leave.
+// advances and plays a sound when the game details appear. If the online connection drops or no local
+// player remains active, the screen tries to open the leave prompt. The waiting and game panes
+// block the prompt for their first minute.
 // @retail 0x251b39
 void c_matchmaking_screen::update_tree()
 {

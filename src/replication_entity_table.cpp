@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-// Manages the slots of the entities (the things that all machines of a network game know) and the chains that link
-// some of them. The channels of all other machines share this table.
+// Manages slots for entities that machines in a network game can share and the chains that link some of them.
+// The channels of all other machines share this table.
 // A handle combines the slot index with a sequence number so a reused slot
 // can be distinguished from its previous occupant.
 // Start at replication_table_create for a local entity and at replication_table_add_chain for a received chain

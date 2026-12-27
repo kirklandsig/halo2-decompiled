@@ -20,8 +20,9 @@ s_havok_entity_description::s_havok_entity_description()
 	contact_report_delay = k_havok_default_contact_report_delay;
 }
 
-// Destruction reaches listeners in reverse order, then constraints and actions in forward order.
-// Cleared entries stay in the arrays until compaction.
+// Notifies listeners, constraints and actions that the entity is being destroyed.
+// It visits listeners in reverse order, then constraints and actions in forward order.
+// It skips cleared entries and leaves them in the arrays until compaction.
 // @retail 0x315c00
 void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity)
 {

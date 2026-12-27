@@ -322,6 +322,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	}
 
 	// The icon widget uses its first character to select a bitmap.
+	// A copy limit of one writes only the terminator. The icon code replaces it below.
 	if (!hide_ranking)
 	{
 		bounds.left = position[0] + k_place_column_width;
@@ -500,7 +501,8 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	short_point2d row_position = origin;
 	long row_number = 0;
 
-	// The local status message doubles as the title.
+	// The local status message doubles as the title. A zero suppress_score argument
+	// lets the title show when the player leads, ties or trails.
 	word title[k_scoreboard_title_capacity];
 	{
 		color4f title_background = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -623,8 +625,8 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		long place = display.player_ranks[player_row] / 2 + 1;
 		bool dim = false;
 
-		// In a team game the place belongs to the team. Byte offsets from the same player
-		// address locate the team and appearance to match the original's code.
+		// In a team game the place belongs to the team. The reads of player->team and
+		// player->appearance use byte offsets from the same player address to match the original's code.
 		char const &team = *(char *)((byte *)player + offsetof(s_player_datum, team));
 		if (game_engine_is_team_game() && team != NONE)
 		{
@@ -746,7 +748,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 		DRAW_CELL_BACKGROUND(entry->row.score_value);
 		DRAW_CELL_BACKGROUND(entry->row.connection);
 		connection_cell_draw(&entry->row.connection);
-		// The row selection flag is read at a byte offset from the entry base to match the original's code.
+		// The read of entry->selected uses a byte offset from the entry base to match the original's code.
 		if (((byte const *)entry)[offsetof(s_scoreboard_player_entry, selected)])
 			score_panel_draw_row_border((s_engine_border_state const *)entry);
 	}

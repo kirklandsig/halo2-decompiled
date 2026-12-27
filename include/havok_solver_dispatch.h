@@ -28,8 +28,9 @@ struct s_havok_solver_step
 
 #define k_havok_solver_body_size 0x80
 
-/* One body while the solver works on it. It is the record that the body's motion wrote (s_havok_motion_output): when
-   all rows are built, the sums of the velocities take the place of the centre and of the first axis. */
+/* The solver keeps each body's velocities in the record its motion writes (s_havok_motion_output).
+   All motions use k_havok_solver_body_kind. The kind field distinguishes a body from the end of the list.
+   Once all rows are built, the velocity sums take the place of the center and the first axis. */
 struct s_havok_solver_velocity_accumulator
 {
 	signed char kind;

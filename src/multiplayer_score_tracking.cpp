@@ -463,7 +463,8 @@ struct s_score_update_packet
 };
 CHECK_SIZE(s_score_update_packet, 0x1b0);
 
-// Copy the changed columns and tell the caller whether it can omit this row.
+// Copy the changed columns and return true if all columns already matched.
+// The caller can omit an unchanged row from the update.
 PRIVATE __forceinline bool update_player_score_row(short *destination, const short *source)
 {
 	bool same = true;

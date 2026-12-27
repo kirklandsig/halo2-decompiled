@@ -26,8 +26,8 @@ static inline bool stream_has_room(s_bitstream *stream, long bits)
 	return (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= bits;
 }
 
-/* Writes a creation and returns true if the complete message fits while leaving the reserved bits free.
-   It includes the pending fields that the entity type allows at creation.
+/* Writes a creation and returns true if the owner writes all pending fields allowed at creation
+   and the complete message leaves the reserved bits free.
    On failure it takes back the whole message and returns false. The other writers below do the same. */
 // @retail 0x98620
 bool replication_entity_write_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers,
@@ -75,8 +75,8 @@ bool replication_entity_write_deletion(c_replication_entity_channel *self, long 
 	return result;
 }
 
-// Writes one creation message for the chain and returns true if all creations and initial updates
-// fit together while leaving the reserved bits free.
+// Writes one creation message for the chain and returns true if the owner successfully writes
+// every creation and its allowed pending fields and the message leaves the reserved bits free.
 // @retail 0x98750
 bool replication_entity_write_chain_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers,
 	long reserved_bits)

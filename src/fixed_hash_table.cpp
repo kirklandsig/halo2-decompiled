@@ -26,6 +26,7 @@ void hash_table_initialize(hash_table *table)
 	}
 }
 
+// Returns an empty hash table or null if allocation fails.
 // Keep allocation out of line in the original build.
 __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	hash_table_hash_proc hash_proc, hash_table_compare_proc compare_proc,

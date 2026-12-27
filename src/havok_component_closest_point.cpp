@@ -10,11 +10,9 @@
 #include <xmmintrin.h>
 #include "havok_component_closest_point.h"
 #include "game_havok_world.h"
-
-enum
-{
-	k_havok_shape_type_count = 32
-};
+#include "havok_closest_hit_collector.h"
+#include "havok_dispatcher_views.h"
+#include "layout_checks.h"
 
 #define k_inline_contact_count 8
 #define k_sse_exception_status_mask 0x3f
@@ -59,11 +57,11 @@ public:
 class c_havok_query_shape_view
 {
 public:
-	virtual void function_0() {}
-	virtual void function_1() {}
-	virtual void function_2() {}
-	virtual void function_3() {}
-	virtual void function_4() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
 	virtual long shape_kind() { return 0; }
 };
 
@@ -71,32 +69,36 @@ public:
    havok_components.h have the rest. */
 struct s_havok_query_body_view
 {
-	byte field_0[0xc];
+	byte reference_header_and_world[0xc];
 	c_havok_query_shape_view *collision_shape;
-	byte field_10[0x30];
+	byte collidable_properties_and_motion[0x30];
 	byte is_immovable;
 };
 
 struct s_havok_query_body_entry
 {
-	byte field_0[0x40];
+	byte saved_body_state[0x40]; // Position, velocities and conveyor motion.
 	s_havok_query_body_view *rigid_body;
-	byte field_44[0x1c];
+	byte surface_mode_flags_and_model_bodies[0x1c];
 };
 
 struct s_havok_query_component_view
 {
-	long field_0;
+	long identifier_and_unknown02;
 	struct
 	{
-		dword field_0 : 5;
+		dword flags_before_is_in_world : 5;
 		dword is_in_world : 1;
 	} flags;
-	byte field_8[0x68];
+	byte object_state_and_transform[0x68];
 	s_havok_query_body_entry *rigid_bodies;
 	long rigid_body_count;
-	byte field_78[0x28];
+	byte body_capacity_to_query_volumes[0x28];
 };
+
+CHECK_SIZE(s_havok_query_body_entry, 0x60);
+CHECK_SIZE(s_havok_query_component_view, 0xa0);
+CHECK_OFFSET(s_havok_query_component_view, rigid_bodies, 0x70);
 
 struct s_havok_distance_context;
 typedef void (__cdecl *t_havok_shape_distance_query)(void const *, void const *, s_havok_distance_context *, c_query_collector *);
@@ -104,8 +106,9 @@ typedef void (__cdecl *t_havok_shape_distance_query)(void const *, void const *,
 // The function that finds the closest points of two shapes, for each pair of the 32 shape types.
 struct s_havok_distance_dispatch
 {
-	byte field_0[0x218c];
-	t_havok_shape_distance_query closest_point_queries[k_havok_shape_type_count][k_havok_shape_type_count];
+	// Header, factories, masks, creation handlers and penetration queries.
+	byte dispatcher_before_closest_points[offsetof(s_havok_agent_reset_view, closest)];
+	t_havok_shape_distance_query closest_point_queries[k_dispatch_shape_count][k_dispatch_shape_count];
 };
 
 /* The query's own copy of the world's s_havok_collision_input_fields. It keeps the filter and the step
@@ -120,7 +123,7 @@ struct __declspec(align(16)) s_havok_distance_context
 
 struct s_havok_query_world_view
 {
-	byte field_0[0xcc];
+	byte world_before_collision_settings[0xcc];
 	s_havok_distance_context *collision_settings;
 };
 
@@ -192,9 +195,9 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 				s_havok_stored_contact *contacts = (s_havok_stored_contact *)found_contacts.entries.data;
 				for (long contact_index = 0; contact_index < found_contacts.entries.count; ++contact_index)
 				{
-					if (smallest_distance > contacts[contact_index].position.m128_f32[3])
+					if (smallest_distance > contacts[contact_index].position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane])
 					{
-						smallest_distance = contacts[contact_index].position.m128_f32[3];
+						smallest_distance = contacts[contact_index].position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 						real contact_x = contacts[contact_index].position.m128_f32[0];
 						real contact_z = contacts[contact_index].position.m128_f32[2];
 						real contact_y = contacts[contact_index].position.m128_f32[1];

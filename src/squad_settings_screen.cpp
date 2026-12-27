@@ -528,7 +528,8 @@ void c_squad_setting_list::bind_item_row(c_ui_widget *item, long unused)
 	list_item_set_table_text(this, item, table, 0, k_squad_setting_count);
 }
 
-/* Opens the rules for the game type of the session's variant. Without a known type it does nothing. */
+/* Opens the rules for the game type of the session's variant. The session must have a variant.
+   An unrecognized game type opens no screen. */
 // @retail 0x2bb978
 void squad_settings_open_variant_rules(s_controller_reference **controller)
 {

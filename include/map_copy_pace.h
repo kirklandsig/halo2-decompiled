@@ -33,16 +33,18 @@ inline void map_copy_advance_for_picture(void)
 		cache_copy_advance();
 }
 
-/* Draws the progress screen if a picture is due, and otherwise waits for the next piece of the map. asked_for_piece tells
-   whether the copy was asking for one before its last step: without a buffer nothing would end the wait. Other steps,
-   including retries after a read error, still go on once in each picture. */
-inline void loading_progress_draw_when_due(real progress, bool asked_for_piece, void (__fastcall *draw)(real progress))
+/* Draws the progress screen if a picture is due, and otherwise waits for the next piece of the map.
+   was_in_copy_piece_state tells whether the copy was asking for one before its last step: without a buffer nothing would
+   end the wait. Other steps, including retries after a read error, still go on once in each picture. */
+inline void loading_progress_draw_when_due(real progress, bool was_in_copy_piece_state,
+	void (__fastcall *draw)(real progress))
 {
 	enum { k_loading_copy_milliseconds = 12 };
 	static dword last_picture_time;
 	dword const elapsed = GetTickCount() - last_picture_time;
 
-	if (!map_copy_is_in_data() || (asked_for_piece && !g_cache_copy_globals.buffer) || elapsed >= k_loading_copy_milliseconds)
+	if (!map_copy_is_in_data() || (was_in_copy_piece_state && !g_cache_copy_globals.buffer) ||
+		elapsed >= k_loading_copy_milliseconds)
 	{
 		draw(progress);
 		last_picture_time = GetTickCount();

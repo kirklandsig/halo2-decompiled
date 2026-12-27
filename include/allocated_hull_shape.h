@@ -18,7 +18,7 @@ enum
 	_havok_memory_tag_shape = 0x22
 };
 
-/* The shapes below release their storage using the allocation size in the block header. */
+/* Frees a shape's storage if construction fails. The block header supplies the allocation size. */
 void __cdecl havok_shape_block_free(void *block);
 
 /* The hull builds its centre and half extents from the two corners. */
@@ -134,7 +134,7 @@ public:
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return _havok_shape_type_convex; }
 
-	/* Largest vertex projection along direction plus the rounding radius. */
+	/* Returns the largest vertex projection along direction plus the rounding radius. */
 	virtual float reach(__m128 const &direction) const;
 
 	/* Pass a ray hit to the collector with the body it struck. */

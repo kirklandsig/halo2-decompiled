@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The world replaces the filter that selects pairs for a first-contact time search.
-// It consults this filter when adding a pair or rebuilding its collision agent on waking.
+// It consults this filter when adding a pair or rebuilding its collision agent (the handler for that pair) on waking.
 
 #include "havok_reference.h"
 #include "havok_world_view.h"
@@ -8,7 +8,7 @@
 class c_havok_counted_world_filter
 {
 public:
-	// Slot 0 calls the deleting destructor.
+	// Slot 0 calls the deleting destructor. A flag of 1 tells it to free the storage too.
 	virtual void destroy(unsigned int flags) = 0;
 
 	unsigned short size_and_flags;
@@ -33,7 +33,7 @@ void c_havok_world::havok_world_set_pair_filter(unsigned char *filter)
 		}
 		else
 		{
-			old->destroy(1);
+			old->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 	held_pair_filter = replacement;

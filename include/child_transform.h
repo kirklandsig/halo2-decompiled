@@ -60,7 +60,9 @@ public:
 			k_child_transform_block_size, k_child_transform_allocation_tag);
 	}
 
-	/* These queries also serve c_physics_transform_shape, which has the same layout. */
+	/* Returns the type descriptor for a transform shape.
+	   The two classes have the same layout, so these queries can use the implementations
+	   in c_physics_transform_shape. */
 	virtual void *get_type_descriptor()
 	{
 		return ((c_physics_transform_shape *)this)->c_physics_transform_shape::get_type_descriptor();
@@ -93,7 +95,8 @@ public:
 		havok_transform_shape_collect_hits(ray, body, collector);
 	}
 
-	/* Distance along a unit direction in the parent frame, including the child's offset. */
+	/* Returns how far the shape extends along a unit direction in the parent's frame.
+	   This includes the child's offset. */
 	float havok_transform_shape_get_reach(__m128 const &direction) const;
 
 	/* Tests the ray against the child in the child's frame. A nonzero result means the ray hits.

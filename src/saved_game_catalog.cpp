@@ -688,8 +688,9 @@ bool saved_game_get_directory(long file_index, char *path)
 	return result;
 }
 
-// Waits for storage, tries to delete the save from its device and removes its location from the cache.
-// The location goes even if the device is unavailable or the deletion fails. Skips NONE and unknown files.
+// Waits for storage and tries to delete the save from its device.
+// Removes the location from the active cache even if the device is unavailable or deletion fails.
+// Without a cache, a retained profile keeps its location. Skips NONE and unknown files.
 // @retail 0x215e60
 void __stdcall saved_game_file_remove_from_storage(long file_index)
 {
@@ -823,8 +824,8 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 struct s_saved_game_file_task_view;
 
 // Returns true if it queues a read of the auxiliary file's header and body in a save's directory.
-// The file ends in a signature computed from the data, and the task fails if the two do not match.
-// The file's name is misspelled on the disk too.
+// The task computes a signature from both parts. It fails if the signature differs from the one
+// stored immediately after them. The file's name is misspelled on the disk too.
 // @retail 0x2174b0
 bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, long header_size, void *body,
 	long body_size, s_saved_game_file_task_view *task)

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* What all object types share: function values, tint colors, attachment scales, links to network entities,
-   notices that an object or player goes away, and the garbage list, from which cleanup deletes objects.
+   the lookup of named scenario objects, notices that an object or player goes away, and the garbage list
+   from which cleanup deletes objects.
    A function value is a number with a name that drives an object's effects, colors and sounds. For those common to
    all types start at object_query_function_value, and for the colors at object_choose_tint_colors.
    The callback table of the base type, g_object_type_base, stands between them. */
@@ -121,7 +122,6 @@ struct s_base_object_view
 	byte export_flags;
 	byte unknown27[0xad];
 	long replication_entity_index;
-	byte smoothing_flags;
 };
 #undef s_base_object_view
 
@@ -129,9 +129,9 @@ CHECK_OFFSET(s_object, next_garbage_index, 0x1c);
 CHECK_OFFSET(s_object, garbage_time, 0x20);
 CHECK_OFFSET(s_object, emblem_foreground, 0x24);
 CHECK_OFFSET(s_object, replication_entity_index, 0xd4);
-CHECK_OFFSET(s_object, smoothing_flags, 0xd8);
 
-// This view of s_object_header_datum points to the view above.
+// The emblem and cleanup code needs the individual bytes and bits of s_object.
+// This view of s_object_header_datum points to it and exposes the active bit.
 struct s_base_object_header
 {
 	short identifier;
@@ -288,31 +288,35 @@ long object_from_scenario_name(short name_index)
 	return NONE;
 }
 
-// Stores the network entity of an object and tells the object's type of it.
+// Links the object to the simulation entity that shares its state over the network,
+// then calls the object type's attachment callback.
 // @retail 0xbb780
 void object_attach_simulation_entity(long object_index, long entity_index)
 {
-	((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object->replication_entity_index = entity_index;
+	OBJECT_DATUM_AT(object_index)->replication_entity_index = entity_index;
 	object_dispatch_attach_simulation_entity(object_index);
 }
 
+// The separate declaration keeps this call out of line in the original build.
 __declspec(noinline) void object_detach_simulation_entity(long object_index);
 
-// Tells an object's type that its network entity goes away, then clears the link and the smoothing.
+// Tells the object's type that it loses its network entity. Clears the link and the flags that let
+// the game smooth the object's position and orientation between network updates.
 // @retail 0xbb7b0
 void object_detach_simulation_entity(long object_index)
 {
-	s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	object_dispatch_detach_simulation_entity(object_index);
 	object->replication_entity_index = NONE;
 	object->smoothing_flags = 0;
 }
 
-// Tells the object's type that its network entity goes away, then clears the link and the smoothing.
+// Tells the object's type that it loses its network entity. Clears the link and the flags that let
+// the game smooth the object's position and orientation between network updates.
 // This repeats object_detach_simulation_entity to match the original's code.
 PRIVATE __forceinline void object_detach_simulation_entity_inline(long object_index)
 {
-	s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	object_dispatch_detach_simulation_entity(object_index);
 	object->replication_entity_index = NONE;
 	object->smoothing_flags = 0;
@@ -412,7 +416,7 @@ void object_garbage_update(long object_index, bool add, long delay_ticks)
 // @retail 0xbcc20
 bool __stdcall object_query_function_value(long object_index, long name, real *out, bool *active)
 {
-	s_unit_record *object = (s_unit_record *)((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	bool forced_active = false;
 	bool recognized = true;
 	real value = 0.0f;
@@ -489,8 +493,9 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 	// In multiplayer a player may have no shield to deplete.
 	case _object_function_shield_empty:
 		if ((g_current_game->game_type != _game_state_multiplayer || !((1 << object->object_type) & k_object_unit_mask) ||
-			object->controlling_player == NONE ||
-			game_engine_get_maximum_shield(object->controlling_player, k_player_shield_limit) > 0.0f) && object->shield_vitality == 0.0f)
+			((s_unit_record *)object)->controlling_player == NONE ||
+			game_engine_get_maximum_shield(((s_unit_record *)object)->controlling_player, k_player_shield_limit) > 0.0f) &&
+			object->shield_vitality == 0.0f)
 			value = 1.0f;
 		else
 			value = 0.0f;
@@ -606,7 +611,8 @@ struct s_tint_choice
 };
 CHECK_SIZE(s_tint_choice, 0x20);
 
-/* One tint color of an object definition: the ranges it is first picked from and the functions that change it. */
+/* Each entry in the untyped tint_sets block describes one color of an object definition.
+   It holds the initial ranges and the functions that change the color. */
 struct s_tint_set
 {
 	long count;
@@ -625,6 +631,7 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition const *definition = (s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+	// The object stores the base colors and then the current colors in one variable-size block.
 	color3f *output = (color3f *)((byte *)object + object->change_colors_offset);
 	long count = (long)((dword)(long)object->change_colors_size / (long)sizeof(color3f)) / k_object_tint_array_count;
 	for (long i = 0; count > i; ++i)

@@ -13,6 +13,8 @@
 #define k_marker_border_thickness 2.0f
 #define k_marker_border_padding 1.0f
 
+enum { k_border_first_bitmap_index = 0 };
+
 // Draws a frame around the icons of an onscreen marker that requests one.
 // The pointer height sets its bottom edge, and the number of eligible icons sets its width
 // even if an icon's bitmap could not be drawn.
@@ -81,7 +83,7 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 		points[_quad_bottom_left].y = y;
 		// The corner names follow the bitmap. Its four screen points can be reflected.
 		interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
-			kind->border_bitmap, 0, kind->shader_index);
+			kind->border_bitmap, k_border_first_bitmap_index, kind->shader_index);
 	}
 
 	/* The top edge. */
@@ -98,7 +100,7 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	points[_quad_bottom_left].x = rect.x0;
 	points[_quad_bottom_left].y = rect.y0;
 	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
-		kind->border_bitmap, 0, kind->shader_index);
+		kind->border_bitmap, k_border_first_bitmap_index, kind->shader_index);
 
 	/* The right edge. */
 	points[_quad_top_left].x = rect.x1;
@@ -110,7 +112,7 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	points[_quad_bottom_left].x = rect.x1;
 	points[_quad_bottom_left].y = rect.y1;
 	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
-		kind->border_bitmap, 0, kind->shader_index);
+		kind->border_bitmap, k_border_first_bitmap_index, kind->shader_index);
 
 	/* The left edge. */
 	points[_quad_top_left].x = rect.x0;
@@ -122,7 +124,7 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	points[_quad_bottom_left].x = rect.x0;
 	points[_quad_bottom_left].y = rect.y1;
 	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
-		kind->border_bitmap, 0, kind->shader_index);
+		kind->border_bitmap, k_border_first_bitmap_index, kind->shader_index);
 
 	/* The bottom edge leaves a gap one scaled icon wide, less one pixel on the left. */
 	points[_quad_top_left].x = rect.x0;
@@ -136,7 +138,7 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	points[_quad_bottom_left].x = rect.x0;
 	points[_quad_bottom_left].y = rect.y1;
 	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
-		kind->border_bitmap, 0, kind->shader_index);
+		kind->border_bitmap, k_border_first_bitmap_index, kind->shader_index);
 	split = placement->scale * k_marker_icon_half_size + center.x;
 	points[_quad_top_left].x = rect.x1;
 	points[_quad_top_left].y = edge;
@@ -147,5 +149,5 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	points[_quad_bottom_left].x = rect.x1;
 	points[_quad_bottom_left].y = rect.y1;
 	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
-		kind->border_bitmap, 0, kind->shader_index);
+		kind->border_bitmap, k_border_first_bitmap_index, kind->shader_index);
 }

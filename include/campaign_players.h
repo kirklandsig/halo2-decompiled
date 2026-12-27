@@ -62,7 +62,10 @@ bool __fastcall campaign_respawn_must_wait(s_campaign_respawn const *respawn, lo
 bool __fastcall campaign_keep_unit(long player_index, long unit_index, long target_index);
 
 /* Prepends the available units and returns true for a campaign with extra players, even if no units
-   are available. Script slot 1 comes before slot 0, followed by the remaining units.
+   are available. Slot 0 takes the first available unit from players one and three.
+   Slot 1 does the same for players two and four. If one pair has no units, the other pair
+   can fill both slots when it has both units.
+   Script slot 1 comes before slot 0, followed by the remaining units.
    Without extra players, returns false and leaves the list alone. */
 bool __fastcall campaign_list_player_units(long list_index);
 

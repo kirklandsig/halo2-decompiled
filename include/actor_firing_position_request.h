@@ -231,7 +231,8 @@ short __stdcall firing_position_collect_candidates(
 	long actor_index, s_firing_position_candidate_view *entries, long maximum_count,
 	s_firing_position_request *request);
 
-/* Fills in the target and movement limits in the request. Returns the best reference or g_firing_position_none.
+/* Finds the best firing position for the actor and returns its reference or g_firing_position_none.
+   The search fills in the target and movement limits in the request.
    On success the optional reports give the candidate and any other claimant, or NONE. path_found says
    whether scratch holds reusable path data, even if no position won. Swarms leave all outputs untouched. */
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request *request,

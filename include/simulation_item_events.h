@@ -30,8 +30,9 @@ struct s_boot_request
 };
 CHECK_SIZE(s_boot_request, 8);
 
-/* The host sends the bomb's position and effect kind. Each machine selects its own effect tag.
-   The bitstream reads the same bytes as an unsigned kind and three coordinates in s_weapon_effect_payload. */
+/* The host sends the bomb's position and the effect to play, 0 for detonation or 1 for return.
+   Each machine selects its own effect tag. The bitstream reads the same bytes as an unsigned
+   kind and three coordinates in s_weapon_effect_payload. */
 struct s_bomb_effect_event
 {
 	long kind;

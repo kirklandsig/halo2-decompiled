@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Broad phase type 2 identifies a query volume. When two volumes form a pair,
-// each receives the other body in its own overlap callbacks.
+// Notifies each query volume when another body's bounds begin or end an overlap with it.
+// Broad phase type 2 identifies a query volume. If both bodies are volumes, each
+// receives the other body in its own overlap callbacks.
 
 #include "havok_shape_owner.h"
 #include "havok_volume_notifications.h"

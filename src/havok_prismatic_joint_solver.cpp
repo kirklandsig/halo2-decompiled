@@ -4,9 +4,11 @@
 #include "havok_constraint_builders.h"
 #include "havok_joint_solver.h"
 
-// Builds the solver rows for a slider. Each of the three angular rows pairs a desired axis
-// of B with a different current axis of B. Their dot product measures the error because
-// those axes are perpendicular when the frames align.
+// Builds the solver rows for a slider. Each row describes one direction in which
+// the joint controls the relative motion of the two bodies.
+// Each of the three angular rows pairs a desired axis of B with a different current
+// axis of B. Their dot product measures the error because those axes are perpendicular
+// when the frames align.
 // Two linear rows correct only the offset across the slide axis. Travel limits and optional
 // friction act along the axis.
 // @retail 0x314fc0

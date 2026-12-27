@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The map loader reads the tag index from the cache and uses it to find tags by group.
-   It updates the index when it loads a structure BSP and its optional lightmap.
+   It updates the index when it loads a structure BSP, a section of the level, and its optional lightmap.
    Copy progress includes the shared maps a level needs.
    Start at cache_files_load_map for tags or map_load_get_progress near the end for copy progress. */
 
@@ -290,7 +290,7 @@ void *cache_tag_get_in_group(long group_tag, long tag_index)
 		long index = (short)tag_index;
 		if (index < count)
 		{
-			if (tag_index == CACHE_TAG_INSTANCES[index].datum_index)
+			if (tag_index == g_tag_instances[index].datum_index)
 				instance = &CACHE_TAG_INSTANCES[index];
 		}
 	}
@@ -309,12 +309,13 @@ long cache_list_find_next(s_tag_iterator *iterator)
 	long tag_index = NONE;
 	while (iterator->next_index < cache_file_globals.tags->instance_count)
 	{
-		s_cache_tag_instance *instance = &CACHE_TAG_INSTANCES[iterator->next_index++];
-		if (instance && instance->group_tag != NONE && instance->datum_index != NONE)
+		s_tag_instance *instance = &g_tag_instances[iterator->next_index++];
+		// The cache reads the unsigned group code as a long for the NONE test and the group lookup.
+		if (instance && (long)instance->group_tag != NONE && instance->datum_index != NONE)
 		{
 			if (iterator->group_tag != NONE)
 			{
-				s_cache_tag_group *group = cache_tag_group_get(instance->group_tag);
+				s_cache_tag_group *group = cache_tag_group_get((long)instance->group_tag);
 				if (iterator->group_tag != group->group_tag &&
 					iterator->group_tag != group->parent_group_tags[0] &&
 					iterator->group_tag != group->parent_group_tags[1])

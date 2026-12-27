@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// havok_convex_query_penetration measures how far two convex shapes overlap.
+// havok_convex_query_penetration, below the vector helpers, measures how far two convex shapes overlap.
 // A support point is a vertex farthest along a given direction. Each search vertex is the
 // difference between opposing support points expressed in the first shape's frame.
 // The search grows a set of these differences, the simplex, from a point to a segment,
@@ -72,6 +72,7 @@ struct s_havok_projected_support_point_view
 CHECK_SIZE(s_havok_projected_support_point_view, sizeof(s_havok_projected_support_point));
 CHECK_OFFSET(s_havok_projected_support_point_view, distance, 0x30);
 
+// Returns whether the hull can store another vertex. The high capacity bits are flags.
 __forceinline c_havok_simplex_test_result c_havok_penetration_hull_storage::has_vertex_room() const
 {
 	return c_havok_simplex_test_result(vertex_count < (vertex_capacity_and_flags & k_havok_array_capacity_mask));
@@ -121,6 +122,7 @@ __forceinline float havok_penetration_dot3(__m128 const &first, __m128 const &se
 	return result;
 }
 
+// Scales all four lanes by the reciprocal length of xyz, refined by one Newton step.
 __forceinline __m128 havok_penetration_normalize(__m128 const &vector)
 {
 	__m128 const sum = havok_penetration_sum_xyz(_mm_mul_ps(vector, vector));
@@ -187,6 +189,8 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 		int grown_stage = _simplex_stage_none;
 		__m128 normal;
 
+		// The support search reads this query's transform, shapes and simplex through
+		// c_havok_simplex_support_search. The pair query needs only the transform and shapes.
 		// Fall through to grow the simplex. A backward jump discards a vertex and retries
 		// an earlier stage. grown_stage records the last stage that added a vertex this attempt.
 		switch (simplex->count)
@@ -290,8 +294,8 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					__m128 const blend_fraction_vector = _mm_set_ps1(blend_fraction);
 					result->point = _mm_add_ps(
 						_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, blend_fraction_vector),
-							simplex->points[0]),
-						_mm_mul_ps(blend_fraction_vector, simplex->points[1]));
+							simplex->first[0]),
+						_mm_mul_ps(blend_fraction_vector, simplex->first[1]));
 					result->weight = 0.5f;
 					return _penetration_query_ok;
 				}
@@ -308,15 +312,18 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 				normal = havok_penetration_normalize(normal);
 				result->distance = 0.0f;
 				result->direction = normal;
+				// Barycentric weights give each corner's share of the projected origin.
 				float weights[k_triangle_vertex_count];
 				havok_triangle_get_barycentric_weights(&g_havok_zero_vector, &differences[0], &differences[1], &differences[2], weights);
-				result->point = havok_penetration_blend_triangle(simplex->points, weights);
+				result->point = havok_penetration_blend_triangle(simplex->first, weights);
 				result->weight = 0.5f;
 			finished:
 				return _penetration_query_ok;
 			}
 			differences[simplex->count] = _mm_sub_ps(farther_support.support.first, farther_support.support.second_placed);
-			simplex->points[simplex->count] = farther_support.support.first;
+			simplex->first[simplex->count] = farther_support.support.first;
+			// Indexing second directly here changes the generated code. Its points
+			// follow all four slots of first in the flat array.
 			simplex->points[simplex->count + k_simplex_max_vertex_count] = farther_support.support.second;
 			simplex->count++;
 		}
@@ -352,20 +359,21 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			c_havok_penetration_hull hull(&differences[0], &differences[1], &differences[2], &differences[3]);
 			s_havok_hull_support_points first_supports;
 			first_supports.size = k_simplex_max_vertex_count;
-			first_supports.data[0] = simplex->points[0];
-			first_supports.data[1] = simplex->points[1];
-			first_supports.data[2] = simplex->points[2];
-			first_supports.data[3] = simplex->points[3];
+			first_supports.data[0] = simplex->first[0];
+			first_supports.data[1] = simplex->first[1];
+			first_supports.data[2] = simplex->first[2];
+			first_supports.data[3] = simplex->first[3];
 			s_havok_hull_support_points second_supports;
 			second_supports.size = k_simplex_max_vertex_count;
-			second_supports.data[0] = simplex->points[k_simplex_max_vertex_count + 0];
-			second_supports.data[1] = simplex->points[k_simplex_max_vertex_count + 1];
-			second_supports.data[2] = simplex->points[k_simplex_max_vertex_count + 2];
-			second_supports.data[3] = simplex->points[k_simplex_max_vertex_count + 3];
+			second_supports.data[0] = simplex->second[0];
+			second_supports.data[1] = simplex->second[1];
+			second_supports.data[2] = simplex->second[2];
+			second_supports.data[3] = simplex->second[3];
 			long status = _penetration_query_ok;
 			s_havok_penetration_hull_face *face;
 			int failed;
 
+			// The face list view returns the nearest face through the hull's shared list fields.
 			// Expand the nearest face toward a new support point until progress falls under the tolerance.
 			for (;;)
 			{
@@ -439,7 +447,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					__m128 retry_offset;
 					simplex->count = _simplex_stage_empty;
 					((c_havok_random_vector_generator *)this)->havok_penetration_generate_retry_offset(
-						attempts, k_penetration_retry_low, k_penetration_retry_high, (float *)&retry_offset);
+						attempts, k_penetration_retry_low, k_penetration_retry_high, retry_offset.m128_f32);
 					// The generator sets only xyz. As in the original, the addition reads all four lanes.
 					retry_offset = _mm_add_ps(retry_offset, position);
 					position = retry_offset;
@@ -472,16 +480,16 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 
 				// Map the chosen face's vertices back to their shape support pairs and blend the contact.
 				long vertex_index = face->edges[0].vertex - hull.vertices;
-				havok_penetration_copy_point(simplex->points[0], first_supports.data[vertex_index]);
-				havok_penetration_copy_point(simplex->points[k_simplex_max_vertex_count + 0], second_supports.data[vertex_index]);
+				havok_penetration_copy_point(simplex->first[0], first_supports.data[vertex_index]);
+				havok_penetration_copy_point(simplex->second[0], second_supports.data[vertex_index]);
 				vertex_index = face->edges[1].vertex - hull.vertices;
-				havok_penetration_copy_point(simplex->points[1], first_supports.data[vertex_index]);
-				havok_penetration_copy_point(simplex->points[k_simplex_max_vertex_count + 1], second_supports.data[vertex_index]);
+				havok_penetration_copy_point(simplex->first[1], first_supports.data[vertex_index]);
+				havok_penetration_copy_point(simplex->second[1], second_supports.data[vertex_index]);
 				vertex_index = face->edges[2].vertex - hull.vertices;
-				havok_penetration_copy_point(simplex->points[2], first_supports.data[vertex_index]);
-				havok_penetration_copy_point(simplex->points[k_simplex_max_vertex_count + 2], second_supports.data[vertex_index]);
+				havok_penetration_copy_point(simplex->first[2], first_supports.data[vertex_index]);
+				havok_penetration_copy_point(simplex->second[2], second_supports.data[vertex_index]);
 				simplex->count = k_triangle_vertex_count;
-				result->point = havok_penetration_blend_hull_face(simplex->points, weights);
+				result->point = havok_penetration_blend_hull_face(simplex->first, weights);
 				result->distance = -face->distance;
 				result->direction = _mm_xor_ps(face->normal, *(__m128 const *)g_havok_vector_sign_mask);
 			}

@@ -380,7 +380,7 @@ struct s_sound_globals_mix_reference
 // @retail 0x189400
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale)
 {
-	long local_player_index = NONE;
+	long local_player_slot = NONE;
 	bool play_at_position = true;
 
 	if (object_index != NONE)
@@ -389,12 +389,12 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 		if (!(((s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->flags &
 			_sound_definition_stays_positioned_flag))
 		{
-			sound_adjust_local_player_spatialization(object_index, &spatialization, &local_player_index);
+			sound_adjust_local_player_spatialization(object_index, &spatialization, &local_player_slot);
 		}
 
 		play_at_position = spatialization == _sound_spatialization_in_world;
-		if (!play_at_position && local_player_index != NONE)
-			play_at_position = !local_camera_get(local_player_index)->active;
+		if (!play_at_position && local_player_slot != NONE)
+			play_at_position = !local_camera_get(local_player_slot)->active;
 	}
 
 	if (play_at_position)
@@ -404,7 +404,7 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 	s_sound_source_description description;
 
 	description.flags = 0;
-	sound_marker_initialize(NONE, g_real_math_origin3d, (vector3f *)g_real_math_forward3d,
+	sound_marker_initialize(NONE, g_real_math_origin3d, g_real_math_forward3d,
 		tag_index, object_index, &description);
 
 	s_tag_header_globals *globals = g_globals_tag;
@@ -415,9 +415,10 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 	{
 		s_sound_mix_stereo_gains *sides =
 			(s_sound_mix_stereo_gains *)g_tag_instances[sound_mix_index & k_tag_index_mask].bytes;
-		s_local_camera *camera = local_camera_get(local_player_index);
+		s_local_camera *camera = local_camera_get(local_player_slot);
 		plane3f plane;
 
+		// The plane through the camera separates left from right. The dot product uses the position as a vector.
 		plane.n = camera->left;
 		plane.d = dot3f((vector3f const *)&camera->position, &plane.n);
 		real distance = plane_distance_to_point(&plane, &position->position);
@@ -534,13 +535,13 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
 // Written this way to match the original's code.
 #pragma inline_depth(0)
 // @retail 0x1897c0
-bool sound_play_projectile_flyby(long local_player_index, long firing_player_index, long tag_index,
+bool sound_play_projectile_flyby(long local_player_slot, long firing_player_datum_index, long tag_index,
 	s_location const *location, point3f const *origin, vector3f const *displacement)
 {
 	bool requested = false;
 	{
 		// With inlining disabled, the camera lookup is written out here to match the original's code.
-		s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_index];
+		s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_slot];
 
 		if (!camera->active)
 		{
@@ -548,12 +549,12 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 		}
 
 		// Skip the firing player's own shot in views tied to their unit.
-		if ((1 << camera_get_view_type(local_player_index)) & k_camera_own_unit_view_mask)
+		if ((1 << camera_get_view_type(local_player_slot)) & k_camera_own_unit_view_mask)
 		{
 			long local_player_datum_index = NONE;
-			if (local_player_index != NONE)
-				local_player_datum_index = g_local_player_assignments->entries[local_player_index];
-			if (firing_player_index == local_player_datum_index)
+			if (local_player_slot != NONE)
+				local_player_datum_index = g_local_player_assignments->entries[local_player_slot];
+			if (firing_player_datum_index == local_player_datum_index)
 			{
 				goto done;
 			}

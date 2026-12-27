@@ -60,7 +60,7 @@ struct s_driver_evasion_slot
 {
 	s_slot_header header;
 	short clear_ticks;
-	byte unknown0e[0x40 - 0xe];
+	byte unknown0e[sizeof(s_slot) - 0xe];
 };
 
 CHECK_SIZE(s_driver_evasion_slot, 0x40);
@@ -195,7 +195,7 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 	return result;
 }
 
-// Ends avoidance when the hazard is gone or sticks to the actor.
+// Returns NONE when the hazard is gone or sticks to the actor and continue otherwise.
 // @retail 0x1a93c0
 short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -207,8 +207,8 @@ short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Searches for a firing position away from the hazard and sends the actor there.
-// Returns true even if no position is found.
+// Try to move to a firing position away from the hazard and always return true.
+// If the search finds no position, the actor holds still and releases its claim.
 // @retail 0x1a9400
 bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 {
@@ -429,11 +429,11 @@ choose_side:
 		{
 			heading = actor->forward.xy;
 		}
-		bool is_over_drop;
+		bool has_clear_horizontal_trace;
 		s_path_trace_result trace;
 		// The whole dodge must fit on the chosen side. The test writes the low short of side.
 		if (actor_choose_evasion_direction(&heading, actor_index, unit_definition->unit.distance_of_evade_anim, (short *)&side,
-			0.0f, &is_over_drop, &trace))
+			0.0f, &has_clear_horizontal_trace, &trace))
 		{
 			long animation_name = (short)side == _evade_right ? _animation_evade_right : _animation_evade_left;
 			// The animation request takes the two facing coordinates as 32-bit values.
@@ -523,10 +523,11 @@ bool actor_try_dive_animation(long actor_index, point2f const *heading, short si
 	// With inlining off, the actor lookup stays written out to match the original code.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	bool result = false;
-	bool is_over_drop;
+	// A clear horizontal trace through open space can still end above a drop with no landing.
+	bool has_clear_horizontal_trace;
 	s_path_trace_result trace;
 	if (actor->vehicle_index == NONE &&
-		actor_choose_evasion_direction(heading, actor_index, distance, &side, vertical_distance, &is_over_drop, &trace))
+		actor_choose_evasion_direction(heading, actor_index, distance, &side, vertical_distance, &has_clear_horizontal_trace, &trace))
 	{
 		point2f dive_direction;
 		switch (side)

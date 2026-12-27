@@ -64,7 +64,6 @@ enum
 {
 	k_movement_suppress_aim_flag = 2,
 	k_movement_jump_to_goal_flag = 8,
-	k_fire_override_priority = 1,
 	k_path_marker_vault_mask = 3,
 	k_path_marker_climb_mask = 0x1800,
 	k_path_marker_leap_mask = 0xe0,
@@ -102,26 +101,11 @@ enum
 #define k_obstacle_approach_radii 2.0f
 #define k_goal_jump_minimum_distance 2.0f
 
-// Climbs use vertex indices and vertical moves use a mode in the same word.
+// The path link view reads the vertical mode and the climb direction vertex from the same unsigned word.
+// Its two binding indices tell whether a jump starts and ends in the same coordinate frame.
 // For jumps the mask and destination follow the two segments in path_collect_outgoing_links.
-struct s_actor_path_surface
-{
-	short type;
-	short next;
-	word destination_sector_or_takeoff_vertex;
-	word first_vertex;
-	word second_vertex;
-	word vertex_or_vertical_mode;
-	byte transition_flags;
-	signed char jump_type_mask;
-	word destination_node_index;
-	short source_output;
-	short destination_output;
-};
-CHECK_SIZE(s_actor_path_surface, sizeof(s_pathfinding_surface));
-CHECK_OFFSET(s_actor_path_surface, vertex_or_vertical_mode, 0xa);
-CHECK_OFFSET(s_actor_path_surface, jump_type_mask, 0xd);
-CHECK_OFFSET(s_actor_path_surface, source_output, 0x10);
+CHECK_OFFSET(s_path_surface_link_view, jump_type_mask, 0xd);
+CHECK_OFFSET(s_path_surface_link_view, source_binding_index, 0x10);
 
 // Keep the three request layouts flat so the compiler can write each payload directly.
 // The action handlers read the vertical, positioned_pose and prepare_jump members of s_unit_request.
@@ -540,17 +524,17 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				}
 				else if (action->pose_mode == _unit_pose_none)
 				{
-					s_actor_path_surface *surface = (s_actor_path_surface *)
+					s_path_surface_link_view *surface = (s_path_surface_link_view *)
 						pathfinding_get_current_block()->surfaces + surface_index;
 					// A vertical exit counts as reached without starting a climb.
-					if (surface->vertex_or_vertical_mode == _vertical_exit)
+					if (surface->vertical_mode == _vertical_exit)
 					{
 						*reached = true;
 					}
 					else
 					{
 						pathfinding = pathfinding_get_current_block();
-						surface = (s_actor_path_surface *)pathfinding->surfaces + step->surface_index;
+						surface = (s_path_surface_link_view *)pathfinding->surfaces + step->surface_index;
 						point3f const *start = &pathfinding->vertices[surface->first_vertex];
 						point3f const *facing_vertex = &pathfinding->vertices[surface->second_vertex];
 						s_vertical_move_request request;
@@ -956,10 +940,10 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		!maneuver_handled && step->type != NONE)
 	{
 		pathfinding = pathfinding_get_current_block();
-		s_actor_path_surface *surface = NULL;
+		s_path_surface_link_view *surface = NULL;
 		maneuver_handled = true;
 		if (step->surface_index != NONE && pathfinding)
-			surface = (s_actor_path_surface *)pathfinding->surfaces + step->surface_index;
+			surface = (s_path_surface_link_view *)pathfinding->surfaces + step->surface_index;
 
 		bool jump_accepted = false;
 		switch (step->type)
@@ -1001,7 +985,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			point3f point;
 			path_point_get_world_position(&step->point, &point);
 			point3f target = point;
-			bool crosses_outputs = surface && surface->source_output != surface->destination_output;
+			bool crosses_coordinate_frames = surface && surface->source_binding_index != surface->destination_binding_index;
 			/* Align the perch animation vertically without shifting the landing point sideways. */
 			if (step->type == _path_step_perch)
 			{
@@ -1018,12 +1002,12 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			}
 
 			// Only a jump within one coordinate frame can fall back to the default launch speed.
-			jump_accepted = actor_try_jump_to_point(actor_index, surface ? &surface->jump_type_mask : NULL, &target, !crosses_outputs);
+			jump_accepted = actor_try_jump_to_point(actor_index, surface ? &surface->jump_type_mask : NULL, &target, !crosses_coordinate_frames);
 			if (jump_accepted)
 			{
 				*movement_out = *g_real_math_forward3d;
 			}
-			else if (crosses_outputs)
+			else if (crosses_coordinate_frames)
 			{
 				*movement_out = *g_real_math_zero_vector3d;
 				actor->control.movement.state.is_moving = false;
@@ -1057,7 +1041,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						s_obstacle_climb_request request;
 						request.type = _unit_request_climb_obstacle;
 						request.point = *end;
-						point3f const *away = &vertices[surface->vertex_or_vertical_mode];
+						point3f const *away = &vertices[surface->climb_direction_vertex];
 						request.facing.i = away->x * -1.0f;
 						request.facing.j = away->y * -1.0f;
 						request.facing.k = away->z * -1.0f;
@@ -1137,7 +1121,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						approached = true;
 						if (dot3f(&travel_direction, &actor->input.forward) > k_transition_facing_cosine)
 						{
-							// Object size sets the jump mask. The forced jump keeps the character's speed.
+							// Object size sets the jump mask. The forced jump starts at the character's
+							// launch speed and retries just above the minimum speed needed to reach the target.
 							short jump_bit = k_minimum_obstacle_jump_bit;
 							s_object_definition const *definition =
 								(s_object_definition const *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;

@@ -33,10 +33,11 @@ static inline void online_file_request_receive(s_pending_request *request, long 
 	pending_message_request_receive(request, controller, owner, 0);
 }
 
-/* Checks the users and services of a new logon or of a change of users, stores the e_online_logon_status in the task
-   and returns true if all checks passed. A console that is connected can still fail them. On success refreshes the
-   mute lists and presence, starts voice and asks for the user settings. Only a new logon also asks for the three
-   shared files, starts the friends service and checks for new content. */
+/* Checks the users and services after sign-in or a change of users and returns true if all checks pass.
+   Stores the e_online_logon_status in the task. A connected console can still fail the checks.
+   On success, refreshes the mute lists and tells friends that signed-in users who are not guests are
+   in a menu without a session. Starts voice and requests user settings. Only a new sign-in also requests
+   the three shared files, starts the friends service and checks for new content. */
 // @retail 0x6bff0
 bool __stdcall online_logon_finish(s_online_operation_record *task)
 {

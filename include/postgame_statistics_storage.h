@@ -33,7 +33,7 @@ struct s_postgame_player
 	short team_index;
 	/* The row uses default colors when the results list no team for this player. */
 	bool has_no_team;
-	byte unknown75[3];
+	byte unused_before_level[3];
 	/* The player's online level from the final results. It is NONE unless the live party's playlist
 	   limits party size when the report is built (session_hopper_has_party_limits).
 	   A playlist for solo players is one example. */

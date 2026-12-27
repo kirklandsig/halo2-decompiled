@@ -407,7 +407,7 @@ void __stdcall parse_player_gamertag(long text_token, word *buffer)
 // @retail 0x22d730
 void __stdcall parse_countdown(long text_token, word *buffer)
 {
-	if (session_lobby_is_starting())
+	if (session_lobby_is_counting_down_starting_or_playing())
 	{
 		long seconds = session_lobby_countdown_seconds();
 		long minutes = seconds / k_seconds_per_minute;
@@ -1180,6 +1180,7 @@ void __stdcall parse_target_player_clan_name(long text_token, word *buffer)
 	}
 selected:
 	{
+		// The window manager copies clan and membership records as words. The text needs the clan name.
 		s_local_clan_info clan;
 		s_target_clan_member_words membership;
 
@@ -1222,7 +1223,7 @@ void __stdcall parse_target_player_game_title_name(long text_token, word *buffer
 			return;
 		}
 selected:
-		friends_lists_get_user((XUID const *)&target.xuid, &on_friends_list, &on_clan_members_list,
+		friends_lists_get_user(&target.xuid, &on_friends_list, &on_clan_members_list,
 			&status_flags, &title_id, &in_session, 0);
 	}
 	if (title_id)
@@ -1497,8 +1498,9 @@ extern wchar_t const g_parse_new_content_token[] = L"new-content";
 extern wchar_t const g_parse_map_load_percent_token[] = L"map_load_percent";
 extern wchar_t const g_parse_dual_fire_binding_token[] = L"button_dual_fire";
 
-/* Every special character with its name and the procedure that supplies its text.
-   Characters without a procedure stay in the text as glyphs. */
+/* Lists the names and character codes for tokens and fixed glyphs.
+   The parser calls the procedure for a token and leaves characters without a procedure unchanged.
+   Emoticons and stick animations supply their own glyphs. */
 s_text_parse_entry g_ui_text_substitutions_table[] =
 {
 	{ g_parse_ampersand_name, '&', 0 },

@@ -31,7 +31,7 @@ static inline s_actor_view *actor_search_next_clump_member(long &next, long &cur
 	{
 		member = actor_get(next);
 		current = next;
-		next = member->next_index;
+		next = member->next_clump_actor_index;
 	}
 	return member;
 }

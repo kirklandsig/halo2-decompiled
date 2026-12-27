@@ -1,8 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 // Antennas are chains of nodes that hang from an object's marker and swing as it moves.
 // They are one of the widget types in g_object_widget_type_table.
-// Each frame, antennas_chains_advance_all calls antenna_simulate for each swinging chain
-// until its idle count reaches five. Only antenna_catch_up resets the count after creation.
+// On each frame with positive elapsed game time, antennas_chains_advance_all calls
+// antenna_simulate for each swinging chain until its idle count reaches five.
+// Only antenna_catch_up resets the count after creation.
 // The widget table holds that callback, but the widget code never calls it.
 // For drawing, antenna_queue_draw submits the attachment point to the transparent queue.
 // The draw callback is empty, so it draws no antenna.

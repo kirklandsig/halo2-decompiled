@@ -57,7 +57,7 @@ static bool window_shows(long object, long level, real *light = NULL)
 	static point3f const center = {};
 	light_transfer_light_object((s_coefficient_layout const *)&model, level, object,
 		(s_render_model_matrix_set const *)&nodes, 1, &part, NONE, &center);
-	long entry = find_table_entry(object);
+	long entry = find_light_transfer_entry(object);
 	if (light && entry != NONE)
 		memcpy(light, table_entry_data(g_light_transfer_objects[entry].data_handle), k_node_reals * sizeof(real));
 	return light_transfer_get_vertex_stream(object, &model, level == k_near ? k_near_part : k_far_part) != NULL;

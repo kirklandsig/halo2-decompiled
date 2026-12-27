@@ -2,7 +2,7 @@
 /* Creates file and directory references and uses them to work with files on disk.
    Start with file_ref_create to name a path and file_ref_open to open an existing file.
    Seeks, reads and writes maintain the position in the reference.
-   Most failures clear the system error after reading it. Silent opens, seeks and reads skip that step. */
+   Most failures clear the system error after reading it. Silent opens, seeks and reads skip clearing it. */
 
 #include "files.h"
 #include "file_search.h"

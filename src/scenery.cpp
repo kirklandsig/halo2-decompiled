@@ -97,6 +97,7 @@ CHECK_SIZE(s_scenery_scenario_view, 0x60);
 /* The baked lighting of the loaded BSP. */
 s_lightmap_tag_view *g_level_baked_lighting;
 
+// Each object carries its node matrices and animation state at offsets from its own base.
 #define SCENERY_GET(index) ((s_scenery_object_datum *)OBJECT_DATUM_AT(index))
 #define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 

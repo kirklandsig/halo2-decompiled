@@ -501,8 +501,15 @@ struct s_unit_damage_event_view
 	s_damage_owner owner;
 	long owner_object_index;
 	long ignored_object_index;
-	long leaf_index; /* This and the next field are an s_location. */
-	long cluster_and_bsp;
+	union
+	{
+		s_location location;
+		struct
+		{
+			long leaf_index;
+			long cluster_and_bsp;
+		};
+	};
 	point3f position;
 	point3f origin;
 	vector3f direction;
@@ -522,6 +529,7 @@ struct s_unit_damage_event_view
 	t_whole_byte attack_category; /* a kind of damage and two flags: see damage.cpp */
 	byte unknown85[3];
 };
+CHECK_OFFSET(s_unit_damage_event_view, location, 0x1c);
 CHECK_OFFSET(s_unit_damage_event_view, cluster_and_bsp, 0x20);
 #undef s_unit_damage_event_view
 
@@ -858,7 +866,7 @@ short unit_find_empty_weapon_slot(long unit_index)
 	return result;
 }
 
-/* how many grenades of a type the unit has; 0 for the type NONE */
+/* Returns the number of grenades of the given type that the unit carries. Returns zero for NONE. */
 // @retail 0xcdff0
 short unit_grenades_left_of_type(long unit_index, short grenade_type)
 {
@@ -1165,7 +1173,7 @@ real vehicle_get_open_fraction(long vehicle_index)
 	return result;
 }
 
-/* the definition of the seat the unit rides in, or 0 */
+/* Returns a pointer to the definition of the seat the unit occupies, or null if it has no seat on a parent unit. */
 // @retail 0xc8fc0
 s_unit_seat_definition *unit_get_seat_definition(long unit_index)
 {
@@ -1704,8 +1712,9 @@ void unit_empty_weapon_slots(long unit_index)
 	}
 }
 
-/* Counts down stun, the delay before the AI receives the peak damage report (ai_on_unit_damaged)
-   and the delay before death. Returns true if any timer advances. */
+/* Advances the unit's damage timers and returns true if any timer counts down.
+   The timers govern stun, the delay before the AI receives the peak damage report
+   (ai_on_unit_damaged) and the delay before death. */
 // @retail 0xc6740
 bool unit_update_damage_timers(long unit_index)
 {
@@ -2314,8 +2323,9 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement)
 	}
 }
 
-/* Picks up a grenade if the unit has room for one more of its type, and deletes the object. A distributed
-   client only shows the player the hint and returns false. */
+/* Tries to pick up a grenade and returns true if the unit adds it to its inventory.
+   The unit needs room for one more of that type. A successful pickup requests deletion of the object.
+   A distributed client only shows the player the hint and returns false. */
 // @retail 0xccba0
 bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 {
@@ -2360,8 +2370,9 @@ struct s_unit_list_iterator
 	s_object_table_cursor iterator;
 };
 
-/* Finds a unit that throws a grenade, attacks in melee or still plays its death animation, on the ground or in the
-   air. Checkpoints and respawns can wait for that. Returns the first such unit through unit_index_out. */
+/* Returns true if an active unit throws a grenade, attacks in melee or still plays its death animation.
+   Death animations on the ground and in the air both count. Checkpoints and respawns can wait for these actions.
+   On success, writes the first matching unit's index to unit_index_out. On failure, leaves it unchanged. */
 // @retail 0xcc170
 bool __stdcall units_find_attacking_or_dying(long *unit_index_out)
 {
@@ -2681,10 +2692,11 @@ void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, 
 	}
 }
 
-/* Tries to synchronize two turns by shortening the faster turn's acceleration and braking phases and
-   recalculating its coast time. If almost no speed remains, the turn ends. Both use acceleration scale. */
+/* Tries to make the yaw and pitch turns finish together. Both use the same angular acceleration.
+   Shortens the acceleration and braking phases of the turn that would finish first and recalculates
+   how long it moves at constant speed. If almost no speed remains, that turn ends. */
 // @retail 0xc75d0
-void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real scale)
+void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real acceleration)
 {
 	if (!yaw->done && !pitch->done)
 	{
@@ -2711,9 +2723,10 @@ void unit_turn_motion_synchronize(s_unit_motion *yaw, s_unit_motion *pitch, real
 		if (motion)
 		{
 			// Acceleration and braking shorten together to lower the peak speed.
-			real x = (difference + motion->coast_time) * scale;
+			real x = (difference + motion->coast_time) * acceleration;
 			real speed = (real)fabs(motion->ramp_up_duration * motion->acceleration + motion->velocity);
-			real step = ((real)sqrt(x * x - (0.0f - speed * difference) * scale * 4.0f) - x) / (scale + scale);
+			real step = ((real)sqrt(x * x - (0.0f - speed * difference) * acceleration * 4.0f) - x) /
+				(acceleration + acceleration);
 			real limit = motion->ramp_up_duration > motion->braking_duration ? motion->braking_duration :
 				motion->ramp_up_duration;
 
@@ -2866,9 +2879,10 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
 
 #pragma inline_depth()
 
-// Gets the frame, scales and limits for measuring the unit's acceleration. A rider uses the seat marker's
-// axes at the parent's position. Returns false if a named marker is missing. A zero marker name allows
-// the parent's first node as a fallback. An unseated unit supplies its own position, forward and up.
+// Returns true if it supplies the frame, scales and limits for measuring the unit's acceleration.
+// A rider uses the seat marker's axes at the parent's position. A missing named marker gives false.
+// A zero marker name allows the parent's first node as a fallback. An unseated unit supplies its own
+// position, forward and up.
 // @retail 0xd1080
 bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_seat_acceleration *acceleration_settings)
 {
@@ -3148,6 +3162,7 @@ void __stdcall unit_scatter_grenades(long unit_index)
 		{
 			do
 			{
+				// Distributed clients lose the grenade from the count even though they skip the drop.
 				if (g_current_game->simulation_mode != _simulation_distributed_client)
 				{
 					byte placement[sizeof(s_object_placement_data)];
@@ -3499,9 +3514,9 @@ void unit_push_off_parent(long unit_index)
 	}
 }
 
-/* Predicts aim from origin. A living biped on foot uses biped_get_aim_origin. Others shift the eyes, head
-   marker (modes 1 and 2) or barrel (mode 3, falling back to the head) by the change in position. A biped
-   riding a vehicle uses its ground location as the reference when available. */
+/* Predicts the firing point if the unit moves to origin. A living biped on foot uses biped_get_aim_origin.
+   Others shift the eyes, head marker (modes 1 and 2) or barrel (mode 3, falling back to the head) by the
+   change in position. A biped riding a vehicle uses its ground location as the reference when available. */
 // @retail 0xcb500
 void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f const *origin, vector3f const *forward,
 	real const *offsets, point3f *point)
@@ -3520,16 +3535,17 @@ void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f cons
 	}
 	else if (unit->object_type == _object_kind_biped && parent_index != NONE && UNIT_GET(parent_index)->object_type == _object_kind_vehicle)
 	{
-		long location;
+		long ground_surface_index;
 
-		vehicle_get_ground_location(parent_index, &location, 0, &reference, 0, 0);
-		if (location != NONE)
+		vehicle_get_ground_location(parent_index, &ground_surface_index, 0, &reference, 0, 0);
+		if (ground_surface_index != NONE)
 		{
 			goto have_reference;
 		}
 	}
 	object_get_world_position(unit_index, &reference);
 have_reference:
+	// The current muzzle, head or eye position supplies the offset from the reference point.
 	switch (mode)
 	{
 	case _aim_origin_barrel:
@@ -3652,7 +3668,8 @@ bool unit_update_seats(long unit_index)
 	return result;
 }
 
-// Transforms a seated player's look direction into world space unless the seat uses a third-person camera.
+// Returns true if it transforms a seated player's look direction into world space in place.
+// Without a player or seat, or with a third-person camera, it leaves the vector alone and returns false.
 // Uses the parent's up axis with a heading derived from the world axes.
 // The transform uses a pointer to the forward axis to match the original's code.
 // @retail 0xcb810
@@ -4158,14 +4175,15 @@ void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 	}
 }
 
-/* Plans a turn that brings an offset (distance) to 0 at rest: it speeds up, coasts at speed_limit (0 for no
-   limit) and brakes. A turn that has to go the other way is planned mirrored. */
+/* Plans a turn that ends at the target angle with zero speed. The offset is the current angle minus
+   the target angle in radians. The turn speeds up, coasts at speed_limit if needed and brakes.
+   A speed_limit of zero means no limit. A turn in the other direction uses a mirrored plan. */
 // @retail 0xc7300
-void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_limit, real acceleration, s_unit_motion *motion)
+void __stdcall unit_turn_motion_plan(real angle_offset, real velocity, real speed_limit, real acceleration, s_unit_motion *motion)
 {
-	motion->position = distance;
+	motion->position = angle_offset;
 	motion->velocity = velocity;
-	motion->done = (real)fabs(distance) < k_unit_turn_tolerance && (real)fabs(velocity) < k_unit_turn_tolerance;
+	motion->done = (real)fabs(angle_offset) < k_unit_turn_tolerance && (real)fabs(velocity) < k_unit_turn_tolerance;
 	if (motion->done)
 	{
 		motion->acceleration = 0.0f;
@@ -4178,9 +4196,9 @@ void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_li
 	// Choose the direction of the turn using half the braking distance.
 	real stop_time = (real)fabs(velocity) / acceleration;
 	bool moving_away = velocity > 0.0f;
-	if (0.0f > (stop_time * 0.5f) * velocity * 0.5f + distance)
+	if (0.0f > (stop_time * 0.5f) * velocity * 0.5f + angle_offset)
 	{
-		unit_turn_motion_plan(0.0f - distance, 0.0f - velocity, speed_limit, acceleration, motion);
+		unit_turn_motion_plan(0.0f - angle_offset, 0.0f - velocity, speed_limit, acceleration, motion);
 		motion->position *= -1.0f;
 		motion->velocity *= -1.0f;
 		motion->acceleration *= -1.0f;
@@ -4188,10 +4206,10 @@ void __stdcall unit_turn_motion_plan(real distance, real velocity, real speed_li
 		return;
 	}
 	// If normal braking would overshoot, brake just hard enough to stop at the goal.
-	real stop_position = (velocity * 0.5f) * stop_time + distance;
+	real stop_position = (velocity * 0.5f) * stop_time + angle_offset;
 	if (0.0f > stop_position)
 	{
-		real deceleration = velocity * velocity / (distance * 2.0f);
+		real deceleration = velocity * velocity / (angle_offset * 2.0f);
 
 		motion->acceleration = 0.0f;
 		motion->ramp_up_duration = 0.0f;
@@ -4380,8 +4398,8 @@ static __forceinline real unit_vector_pitch(vector3f const *vector)
 	return (real)atan2(vector->k, sqrt(vector->j * vector->j + vector->i * vector->i));
 }
 
-/* Holds a direction within the yaw and pitch limits that the unit's animation sets for its aim or, with
-   looking, for its look relative to the aim. True if it changed the direction. */
+/* Clamps a direction to the animation's yaw and pitch limits and returns true if it changes the direction.
+   Aim is relative to the unit's facing. With looking set, look is relative to the unit's aim. */
 // @retail 0xcba50
 bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bool looking)
 {
@@ -4942,11 +4960,12 @@ void unit_cause_area_damage(long unit_index, short type)
 		damage_definition_index = definition->unit.melee_damage.tag_index;
 		if (unit->actor_index != NONE)
 		{
-			s_unit_weapon_melee_settings *actor_definition = (s_unit_weapon_melee_settings *)actor_get_current_weapon_settings(unit->actor_index);
+			s_unit_weapon_melee_settings *actor_weapon_settings =
+				(s_unit_weapon_melee_settings *)actor_get_current_weapon_settings(unit->actor_index);
 
-			if (actor_definition && actor_definition->melee_damage_index != NONE)
+			if (actor_weapon_settings && actor_weapon_settings->melee_damage_index != NONE)
 			{
-				damage_definition_index = actor_definition->melee_damage_index;
+				damage_definition_index = actor_weapon_settings->melee_damage_index;
 			}
 		}
 		if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
@@ -5019,7 +5038,7 @@ void unit_cause_area_damage(long unit_index, short type)
 
 		damage.material_index = NONE;
 		damage_event_initialize(&damage, damage_definition_index);
-		object_get_root_location(unit_index, (s_location *)&damage.leaf_index);
+		object_get_root_location(unit_index, &damage.location);
 		object_get_damage_owner(unit_index, &damage.owner);
 		damage.position = point;
 		damage.origin = unit->bounds_center;
@@ -5197,8 +5216,9 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	return result;
 }
 
-// Initializes a new unit's fields, animation, dialogue, actions, grenades and eye nodes.
-// Creation needs an animation state. Only failure to append the unit blocks sets out_of_memory.
+// Sets up a new unit and returns true if it has an animation state and all three unit blocks.
+// The base object must already have an animation state. Only failure to allocate the animation control,
+// dialogue or action block sets out_of_memory. On success, also sets up grenades and eye nodes.
 // @retail 0xc4410
 bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out_of_memory)
 {
@@ -5530,9 +5550,10 @@ done:
 	return given;
 }
 
-// Plays a flinch or death animation for the direction of the hit. An unattached biped can turn to fit
-// only if its pose mode is NONE. Death sets the weapon drop delay even without an animation.
-// A missing death animation can also trigger deletion. Always returns false.
+// Tries to play a flinch or death animation for the direction of the hit and always returns false.
+// An unattached biped can turn to fit only if its pose mode is NONE.
+// Death sets the weapon drop delay even without an animation.
+// A missing death animation can also trigger deletion.
 // @retail 0xc98a0
 bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, short variant, point2f const *direction)
 {
@@ -6438,7 +6459,7 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 	return moved;
 }
 
-/* a direction from a yaw and a pitch */
+/* Writes a unit direction vector from yaw and pitch in radians. */
 static void unit_direction_from_angles(vector3f *direction, unrounded_real yaw, unrounded_real pitch)
 {
 	unrounded_real cosine = (unrounded_real)cos(pitch);
@@ -6708,7 +6729,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 				*(byte *)&damage.attack_category = _damage_kind_item_detonation;
 				damage.owner = owner;
 				damage.scale = 1.0f;
-				object_get_root_location(unit_index, (s_location *)&damage.leaf_index);
+				object_get_root_location(unit_index, &damage.location);
 				damage.origin = center;
 				damage.position = center;
 				damage_apply_in_radius(&damage, NONE);

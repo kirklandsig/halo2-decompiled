@@ -52,10 +52,12 @@ struct s_network_address_and_port
    without writing. Other addresses reach the output even when the first octet is nonzero. */
 bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *address, dword *ipv4_address);
 
-/* Require a nonzero address byte. Only this test accepts a length of NONE as IPv4. */
+/* Return true if an IPv4 or IPv6 address has at least one nonzero address byte.
+   Only this test accepts a length of NONE as IPv4. A null pointer or any other length returns false. */
 bool transport_address_is_set(s_network_address_and_port const *address);
 
-/* Require equal positive lengths and matching bytes. Ignore the ports unless compare_ports is set. */
+/* Return true if the addresses have equal positive lengths and matching bytes,
+   and the ports match when compare_ports is set. */
 bool transport_address_is_equal(s_network_address_and_port const *first, s_network_address_and_port const *second,
 	bool compare_ports);
 

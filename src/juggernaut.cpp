@@ -192,7 +192,7 @@ void juggernaut_choose_random(long excluded_player_index)
 		juggernaut_set(candidates[(long)_random(&g_random_seeds->deterministic_seed, __FILE__, __LINE__) % count], true);
 }
 
-// Clears the juggernaut player and team masks for the new map.
+// Clears the juggernaut player and team masks for the new map and returns true.
 // Each game mode uses the same storage for its own round state.
 // @retail 0x1921d0
 bool c_juggernaut_engine::initialize_for_map()
@@ -291,8 +291,9 @@ void c_juggernaut_engine::update_player(long player_index)
 	}
 }
 
-// Each tick, the host clears the bits of players who left and of ready players queued to
-// respawn or out of lives. If the mask is empty, the host tries to fill the role again.
+// Keeps the list of juggernauts current and tries to fill the role if nobody holds it.
+// Each tick the host removes players who left and ready players who are queued to respawn
+// or out of lives. If the mask is empty, the host tries to choose a replacement at random.
 // @retail 0x192530
 void c_juggernaut_engine::update()
 {

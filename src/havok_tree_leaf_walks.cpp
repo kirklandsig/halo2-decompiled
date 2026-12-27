@@ -11,7 +11,9 @@
 #include "havok_tree_commands.h"
 #include "havok_output_streams.h"
 
-// Each walk copies the position on the first write and reuses that copy so the caller's position stays unchanged.
+// Returns a writable copy of the walk's position.
+// On the first write, it copies the position and redirects the pointer to the copy.
+// Later writes reuse that copy, so the caller's original position stays unchanged.
 __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tree_position const *&position, s_havok_tree_position &copy)
 {
 	if (position != &copy)

@@ -31,6 +31,7 @@ long first_person_find_user_of_weapon(long weapon_index)
 	return matching_group_index;
 }
 
+// Returns true if either of the user's slots holds the requested weapon.
 // Effects check weapon ownership in a separate call to match the original's code.
 __declspec(noinline) bool first_person_user_has_weapon(long user_index, long weapon_index);
 

@@ -1,9 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Applies hits and blasts to objects, from armor and shields through body vitality and damage to riders.
-   A region is a part of a model that can take damage in stages. Breaking a constraint (a physics joint)
-   can detach whole groups of regions.
+   A region is a part of a model that can take damage in stages. A stage can change which version
+   of the region is visible (its permutation). Breaking a constraint (a physics joint) can detach
+   whole groups of regions.
    Hits enter at damage_apply_to_object and blasts at damage_apply_in_radius. object_advance_timers
-   handles recharge, delayed destruction and pending deaths. */
+   handles recharge, delayed destruction and pending deaths. object_heal and object_start_shield_overcharge
+   restore health and charge shields. object_get_damage_owner finds who gets credit for a hit. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -329,6 +331,7 @@ struct s_damage_region_accumulator
 	real shield_damage;
 	real other_damage;  /* Counts alongside body damage but stays zero. */
 	real body_damage;
+	// The joint selectors and bit setters treat both shorts as unsigned masks.
 	short constraints_to_break;
 	short constraints_to_loosen;
 	dword flags;
@@ -463,12 +466,12 @@ void object_find_surface_point(long object_index, point3f const *origin, point3f
 bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_event const *event);
 long unit_get_player_index(long unit_index);
 void __stdcall camera_effects_on_damage(long user_index, long definition_index, void *owner, void *direction, long unused,
-	real scale, real priority, bool directional);
+	real scale, real feedback_scale, bool directional);
 bool havok_component_has_fixed_body(s_havok_component const *component);
 
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *event);
 
-real game_get_allegiance_modifier(short kind, short team);
+real game_get_allegiance_modifier(short row, short team);
 bool object_dispatch_parent_destroyed(long object_index);
 void simulation_entity_mark_changed(long index, dword mask);
 void simulation_object_mark_changed(long object_index, dword mask);
@@ -613,8 +616,8 @@ bool object_heal(long object_index)
 	return result;
 }
 
-// Starts to charge a shield to three times its normal strength (object_advance_timers does the rest). Returns
-// false for a shield that is above its normal strength already.
+// Starts charging a shield to three times its normal strength and returns true if charging starts.
+// Returns false if the shield is already above normal strength. object_advance_timers continues the charge.
 // @retail 0xd6af0
 bool object_start_shield_overcharge(long object_index)
 {
@@ -1054,8 +1057,9 @@ long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_
 				}
 				else
 				{
-					s_damage_object *other = (s_damage_object *)object_try_get(object_index, k_object_unit_mask);
-					if (other && other->player_index != NONE)
+					// The second lookup checks the same unit after the blast.
+					s_damage_object *rechecked_unit = (s_damage_object *)object_try_get(object_index, k_object_unit_mask);
+					if (rechecked_unit && rechecked_unit->player_index != NONE)
 						preferred_unit_index = object_index;
 				}
 			}
@@ -1289,6 +1293,7 @@ short *object_lookup_model_material(long object_index, long model_material_index
 }
 
 // Selects every unmasked constraint in the named group.
+// In both selectors, stage points to an s_damage_info_permutation. Its constraint_name names the group.
 // Both selectors need the byte address of constraint_name when the compiler inlines them.
 // @retail 0xdaa50
 void damage_select_constraint_group(s_damage_info const *info, byte const *stage, word excluded, word *selected)
@@ -1391,7 +1396,9 @@ bool damage_decay_recent_amounts(bool reset, real *recent_damage, real *lingerin
 }
 
 /* Adds one unmasked constraint from the named group to the selection.
-   The choice is random, with each constraint's weight determining its share of the chance. */
+   The choice is random, with each constraint's weight determining its share of the chance.
+   As in damage_select_constraint_group, stage points to the whole s_damage_info_permutation.
+   Both passes use the byte offset of constraint_name to match the inlined code. */
 // @retail 0xda860
 void damage_choose_weighted_constraint(s_damage_info const *info, byte const *stage, word excluded, word *selected)
 {
@@ -1576,7 +1583,8 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 	return result;
 }
 
-/* Fully damages a region and runs or schedules its eligible destruction stages at zero vitality.
+/* Forces a region to full damage and runs or schedules eligible stages whose vitality threshold is zero.
+   This skips the intermediate thresholds that damage_advance_region_level handles.
    The region takes full damage even if no stage qualifies. Scheduling a delayed stage first completes
    a different pending stage. object_advance_timers rechecks delayed stages. */
 // @retail 0xdae60
@@ -1645,22 +1653,23 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 	state->damage_level = k_full_damage_level;
 }
 
-/* Returns true if the stage would advance its model region to a later damage state.
-   A stage without a valid model region also returns true. */
+/* Returns true if the stage advances its model region to a later damage state or has no valid model region.
+   A valid region at or beyond the requested state blocks the stage. */
 // @retail 0xd9f70
 bool damage_permutation_can_advance_state(long region_index, long permutation_index, s_damage_info *info, long object_index)
 {
 	s_damage_info_permutation *permutation = &info->regions[region_index].permutations[permutation_index];
-	byte *states;
-	long state_count;
-	long saved_states;
-	long choices;
+	byte *current_permutations;
+	long region_count;
+	long saved_permutations;
+	long region_choices;
 	bool result = true;
 
-	object_get_region_arrays(object_index, &state_count, &states, &saved_states, &choices);
-	if (permutation->affected_part_index >= 0 && permutation->affected_part_index < state_count)
+	object_get_region_arrays(object_index, &region_count, &current_permutations, &saved_permutations, &region_choices);
+	if (permutation->affected_part_index >= 0 && permutation->affected_part_index < region_count)
 	{
-		if ((short)((s_damage_region_choice *)choices)[permutation->affected_part_index].damage_state >= permutation->damage_state)
+		if ((short)((s_damage_region_choice *)region_choices)[permutation->affected_part_index].damage_state >=
+			permutation->damage_state)
 			result = false;
 	}
 	return result;
@@ -2207,7 +2216,7 @@ void damage_destroy_permutation_children(long object_index, long parent_marker_n
 	}
 }
 
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 void object_hide_or_show(long object_index, bool hide);
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force);
 bool object_root_is_in_clusters(long object_index);
@@ -2292,7 +2301,8 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			damage_source);
 	}
 
-	// Copy the combat restrictions and carry the stage selection into later tests.
+	// Copy the combat restrictions. A stage with k_damage_stage_select sets a flag in the accumulator.
+	// Later stages can require that flag or be excluded by it.
 	if (permutation->flags & k_damage_stage_restrict_melee)
 		byte_flags_set(&object->ai_combat_flags, _unit_restrict_melee_bit, true);
 	if (permutation->flags & k_damage_stage_block_firing)
@@ -2535,9 +2545,9 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 		damage_destroy_permutation_children(object_index, parent_marker_name);
 }
 
-struct s_ai_scale_source;
-bool ai_scale_outgoing_damage(long actor_index, real *damage, s_ai_scale_source const *source);
-real game_engine_damage_scale_between_players(long player_index, long other_index);
+bool ai_scale_outgoing_damage(
+	long actor_index, real *damage, s_damage_event const *source);
+real game_engine_damage_scale_between_players(long attacker_index, long victim_index);
 bool bit_vector_has_bit(const dword *flags, long bit);
 
 // Draws a damage value between the bounds from the deterministic random sequence.
@@ -2588,7 +2598,7 @@ real damage_calculate_base_amount(s_damage_event *event, byte const *definition_
 			if (owner->gunner_index != NONE)
 				owner = (s_unit_record *)DAMAGE_OBJECT(owner->gunner_index);
 			if (owner->actor_index != NONE)
-				ai_scale_outgoing_damage(owner->actor_index, &damage, (s_ai_scale_source const *)event);
+				ai_scale_outgoing_damage(owner->actor_index, &damage, event);
 
 			if (g_current_game->game_type == _game_state_campaign)
 			{
@@ -2923,9 +2933,9 @@ enum
 
 /* Splits a fresh damage roll among markers in range whose cones contain the origin, weighted by distance
    falloff. A target radius reduces the distance used for the falloff.
-   The damage argument only passes through recursive calls for vulnerable variant children. */
+   The forwarded_damage argument only passes through recursive calls for vulnerable variant children. */
 // @retail 0xd82e0
-void __stdcall damage_distribute_across_markers(s_damage_event *event, real damage, long object_index,
+void __stdcall damage_distribute_across_markers(s_damage_event *event, real forwarded_damage, long object_index,
 	s_damage_region_accumulator *accumulator)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
@@ -3042,7 +3052,7 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real dama
 			s_damage_report report;
 
 			memset(&child_accumulator, 0, sizeof(child_accumulator));
-			damage_distribute_across_markers(event, damage, child_index, &child_accumulator);
+			damage_distribute_across_markers(event, forwarded_damage, child_index, &child_accumulator);
 			damage_build_object_report(event, &child_accumulator, &report, child_index);
 			if (g_current_game->simulation_mode == _simulation_distributed_client)
 				report.flags &= ~k_damage_report_body_depleted;
@@ -3791,7 +3801,7 @@ void damage_apply_remote_permutation(long region_index, long object_index, long 
 	}
 }
 
-real game_engine_get_maximum_shield(long player_index, long mode);
+real game_engine_get_maximum_shield(long player_index, long limit_type);
 void new_hud_lower_shown_shield(long player_index, real amount);
 bool game_is_distributed_client();
 
@@ -4402,24 +4412,25 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 		havok_component_node_states_get(component, &states);
 		if (break_mask)
 		{
-			char *region_states;
+			char *current_permutations;
 			long region_count;
-			long region_records;
+			long region_choices;
 			long i;
 			long detached_regions = 0;
 
-			object_get_region_arrays(object_index, &region_count, (byte **)&region_states, NULL, &region_records);
+			// The lookup supplies bytes. Here a hidden permutation reads as the signed value NONE.
+			object_get_region_arrays(object_index, &region_count, (byte **)&current_permutations, NULL, &region_choices);
 
 			// Clear the visible permutation and its effect for each detached region.
 			for (i = 0; i < region_count; i++)
 			{
-				if (region_states[i] != NONE)
+				if (current_permutations[i] != NONE)
 				{
 					if (!(attached_regions & (1 << i)))
 					{
-						s_damage_region_choice *region = &((s_damage_region_choice *)region_records)[i];
+						s_damage_region_choice *region = &((s_damage_region_choice *)region_choices)[i];
 
-						region_states[i] = NONE;
+						current_permutations[i] = NONE;
 						region->variant_permutation_index = NONE;
 						region->damage_state = 0;
 						region->state_flags = 0;

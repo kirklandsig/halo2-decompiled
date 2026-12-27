@@ -24,15 +24,15 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-26)
+## Latest whole-game build (2026-12-27)
 
 Run `python tools/game_build.py --stubs --data` with the SDK and retail XBE.
 Run `python tools/game_build.py` without options for unresolved symbols.
 Reachability is measured separately.
 
-- **Named globals.** Of 2769 globals, 2669 match, 92 match apart from an
+- **Named globals.** Of 2767 globals, 2667 match, 92 match apart from an
   unverified pointer and 8 differ. No verified pointer is wrong.
-- **Source files.** The 1877 files include 4 stub files. The build keeps
+- **Source files.** The 1929 files include 4 stub files. The build keeps
   the out-of-line copies of inline functions the game calls.
 - `g_sound_driver_channel_silence` still shows as differing. It holds retail's
   value; the comparison takes in 16 bytes after it.

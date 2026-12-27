@@ -20,10 +20,11 @@ long __fastcall pending_message_request_validate(
    report progress. Returns false and leaves progress untouched if the request has no message. */
 bool __fastcall pending_message_request_get_progress(s_pending_request *request, real *progress);
 
-/* Returns true if the request already has usable data or queues a download for the controller
-   and file owner. A busy request returns false. An idle request saves the e_pending_request_retry_flag
-   bits and skips the download if it has storage and nondefault data. Otherwise the caller must
-   leave room in both the message table and the receiving queue. */
+/* Returns true if the request queues a download for the controller and file owner or its flags
+   allow it to skip the download. A busy request returns false. An idle request saves the
+   e_pending_request_retry_flag bits. It skips the download if it has a storage kind and its
+   flags indicate nondefault data. The data flag can outlast a borrowed buffer. Otherwise the
+   caller must leave room in both the message table and the receiving queue. */
 bool __fastcall pending_message_request_receive(
 	s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags);
 

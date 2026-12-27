@@ -243,7 +243,9 @@ public:
 	void havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit);
 	void havok_box_expand_contact_manifold(c_havok_box_feature_table *table, s_havok_box_feature_key key);
 
+	// Selects a face and corner or two edges and writes their key.
 	// Returns 2 for a new contact, 1 for an existing contact or 0 if no feature qualifies.
+	// An existing contact leaves separation unset. An existing edge pair also leaves normal unset.
 	int havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature);
 };
 

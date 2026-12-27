@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Which player of another machine began to talk last, counted in ticks for each local user. */
+/* Tracks uninterrupted speech from remote players for each local user.
+   Of the players audible for 4 through 32766 ticks in a row, it picks the one who began most recently. */
 
 #include "base_definitions.h"
 #include "player_datum.h"

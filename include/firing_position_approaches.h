@@ -1,4 +1,5 @@
-/* Actors on foot need room to enter cover. Flying actors can use flight points linked to the area. */
+/* Tests whether an actor can reach the start of a cover animation and collects flight points
+   linked to a firing area for the flight path planner. */
 
 #ifndef FIRING_POSITION_APPROACHES_H
 #define FIRING_POSITION_APPROACHES_H

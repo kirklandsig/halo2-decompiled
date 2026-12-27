@@ -4,8 +4,9 @@
 #include "havok_bounds_description.h"
 #include "havok_overlap_listeners.h"
 
-// Listeners run in reverse registration order before removal. They can receive a removal
-// for a body they rejected on entry. The flag says whether the body is in the list.
+// Notifies listeners that a body is leaving the volume. Listeners run in reverse registration
+// order before removal. They can receive a removal for a body they rejected on entry.
+// The flag says whether the body is in the list.
 // @retail 0x30af80
 void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long body, s_havok_overlap_membership_flag was_present)
 {

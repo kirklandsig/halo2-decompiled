@@ -145,6 +145,10 @@ struct s_network_configuration
 	long bandwidth_reserve;
 	long minimum_bandwidth_estimate;
 	long minimum_measurement_time;
+	/* If either measured rate falls below the estimate, the fraction of periods in which
+	   the observer counts the connection as unconstrained must be below this limit.
+	   The observer counts a period as unconstrained when enough active channels meet
+	   their packet rate targets, with a delivery rate test for channels at their budget. */
 	real maximum_over_threshold_fraction;
 	long probe_grace_count; /* number of faster probes to ignore before raising the estimate */
 	long probe_growth_margin;

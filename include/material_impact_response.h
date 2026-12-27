@@ -63,8 +63,9 @@ s_global_material *__fastcall global_material_get_by_index(c_surface_material_in
 
 /* Chooses up to three sounds and three effects for an event between two materials. The primary and secondary ones come
    from a table of responses, the material ones from the variants of the material that was hit.
-   Sounds and effects are chosen independently. Tries the supplied tag unless it is NONE, then the source
-   material and its parents. Each lookup tries the hit material and its parents. Extra tags come from the
+   Sounds and effects are chosen independently. The search starts with the supplied tag unless it is NONE.
+   For each entry still missing, the search tries the source material and then its parents.
+   Each lookup tries the hit material and its parents. Extra tags come from the
    hit material itself. variant selects a slot from 0 to 6, or NONE to skip them. Sliding and rolling use
    fixed slots when enabled. Each output is optional. Missing tags give NONE, as do events beyond every
    local camera's range unless ignore_distance is set. */

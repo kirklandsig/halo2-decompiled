@@ -35,7 +35,7 @@ enum { _vitality_body_depleted_bit = 2 };
 #define k_body_vitality_step 0.007874016f
 #define k_shield_vitality_step 0.011811024f
 
-CHECK_OFFSET(s_region_permutation_choice, damage_state, 1);
+CHECK_OFFSET(s_damage_region_choice, damage_state, 1);
 
 // The object headers are indexed by byte offset to match the original's code.
 #define REPLICATED_OBJECT(index) \
@@ -180,7 +180,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
-	// A change to one region marks the whole set for transmission.
+	// A region is a part of the model. A change to one region marks the whole set for transmission.
 	if (flags & k_object_regions_flag)
 	{
 		s_object_common_datum *current = REPLICATED_OBJECT(object_index);
@@ -191,15 +191,19 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		if (state->region_count == count && count > 0)
 		{
 			byte *saved_damage = state->region_states;
+			// This form stands to match the original's code.
 			// The current and saved permutation arrays precede the per-region damage states.
 			entry += count * (long)k_region_permutation_array_count + (long)offsetof(s_region_permutation_choice, damage_state);
 			for (long n = count; n > 0; n--)
 			{
+				// This form stands to match the original's code.
 				if (*saved_damage != *entry)
 				{
+					// This form stands to match the original's code.
 					*saved_damage = *entry;
 					changed |= (long)k_object_regions_flag;
 				}
+				// This form stands to match the original's code.
 				entry += (long)sizeof(s_region_permutation_choice);
 				saved_damage++;
 			}

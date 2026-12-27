@@ -150,7 +150,6 @@ enum
 	k_material_effect_layers = 3,
 	k_maximum_hits_per_tick = 10,
 	k_flyby_listener_count = 4,
-	k_projectile_wander_curve = 10,
 	k_pitch_phase_ticks = 3,
 	k_yaw_phase_ticks = 7
 };
@@ -167,7 +166,8 @@ enum
 #define k_no_wander_distance 2.0f
 #define k_maximum_wander 0.8f
 #define k_wander_per_unit 0.1f
-#define k_wander_period 3.0f
+// The smooth noise table repeats after 28 curve units.
+#define k_wander_seconds_per_curve_unit 3.0f
 #define k_floor_normal_threshold 0.3f
 #define k_stop_speed_squared 0.09f
 #define k_fog_plane_clearance 0.001f
@@ -370,9 +370,9 @@ bool __stdcall projectile_find_first(long *first_projectile_index)
 	return false;
 }
 
-/* Aims straight at the target: gives the unit direction and, if wanted, the distance, the speed and the flight
-   time. A target less than 0.0001 units away gives zero distance and an upward direction. Speeds at or below
-   0.0001 give zero flight time. Always returns true. */
+/* Aims straight at the target and always returns true. Writes the unit direction and, if requested,
+   the distance, the speed and the flight time. A target less than 0.0001 units away gives zero distance
+   and an upward direction. Speeds at or below 0.0001 give zero flight time. */
 // @retail 0xfa580
 bool projectile_aim_straight(real speed, point3f const *origin, point3f const *target, vector3f *direction,
 	real *distance, real *speed_out, real *time)
@@ -426,8 +426,9 @@ void projectile_update_spin(long projectile_index)
 	}
 }
 
-// Reports lifetime, tracer status, range fraction, acceleration progress or attachment status.
-// A positive value means the function is active. Returns false for an unknown name.
+// Returns true if the name identifies a projectile function and writes its value and active status.
+// The value gives lifetime, tracer status, range fraction, acceleration progress or attachment status.
+// A positive value means the function is active. An unknown name returns false and leaves both outputs untouched.
 // @retail 0xfbe70
 bool __stdcall projectile_get_function_value(long projectile_index, long name, real *value, bool *active)
 {
@@ -1538,10 +1539,11 @@ static inline real projectile_pin_real(real value, real minimum, real maximum)
 	return value < minimum ? minimum : (value > maximum ? maximum : value);
 }
 
-/* Gives the point that a guided shot steers for in this step. It leads the target along its velocity by at
-   most 2 seconds and 2 units.
-   The aim point spirals around that point or, if allowed, wanders by up to 0.8 units. Wander decreases
-   within 10 units of the predicted point and stops within 2 units. */
+/* Gives the point that a guided shot steers toward in this step. To predict the target's motion,
+   it limits the estimated flight time to 2 seconds. It multiplies the distance the target travels
+   in that time by target_lead_factor and limits the lead to 2 units.
+   The aim point spirals around the predicted point or, if allowed, wanders by up to 0.8 units.
+   Wander decreases within 10 units of the predicted point and stops within 2 units. */
 // @retail 0xf87f0
 void projectile_compute_guidance_point(long projectile_index, point3f *aim_point)
 {
@@ -1622,12 +1624,12 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 		long ticks = g_game_time_globals->game_time;
 		real pitch_time = (real)((ticks + (projectile_index >> (long)k_record_pool_salt_shift) * k_pitch_phase_ticks) &
 			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick;
-		real yaw = curve_evaluate_periodic(k_projectile_wander_curve,
+		real yaw = curve_evaluate_periodic(_periodic_curve_noise_smooth,
 			(real)((ticks + (projectile_index >> (long)k_record_pool_salt_shift) * k_yaw_phase_ticks) &
-			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick * (1.0f / k_wander_period)) * k_unit_full_turn;
+			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick * (1.0f / k_wander_seconds_per_curve_unit)) * k_unit_full_turn;
 		s_projectile_aim_angles angles;
-		angles.pitch = k_unit_half_turn - curve_evaluate_periodic(k_projectile_wander_curve,
-			pitch_time * (1.0f / k_wander_period)) * k_half_pi;
+		angles.pitch = k_unit_half_turn - curve_evaluate_periodic(_periodic_curve_noise_smooth,
+			pitch_time * (1.0f / k_wander_seconds_per_curve_unit)) * k_half_pi;
 		angles.yaw = yaw;
 		vector3f wander;
 		projectile_aim_direction_from_angles(&wander, &angles);
@@ -2346,9 +2348,11 @@ PRIVATE inline long projectile_sound_start(s_sound_position const *position, rea
 }
 
 /* Applies impact damage and uses s_projectile_material_response to choose motion, effects and sounds.
-   velocity is the velocity at contact and becomes the velocity after it. bounce_velocity starts as the velocity
-   saved at the start of the tick. A bounce reflects bounce_velocity and adds only the change to velocity, so what
-   guidance and gravity added during the tick is not reflected.
+   velocity is the velocity at contact and becomes the velocity after it. bounce_velocity starts with
+   the velocity at the start of the tick. If a platform turns the shot, it supplies the rotated velocity
+   relative to the platform instead. Each bounce reflects bounce_velocity and saves the result for the
+   next bounce. It adds only the change to velocity, so it does not reflect the motion that guidance
+   and gravity add during the tick.
    A client can use the shield material without applying damage. For network copies that stick
    or detonate, the client waits for the host's impact event. */
 // @retail 0xfaa60
@@ -2808,6 +2812,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		projectile_request_end_action(projectile_index, _projectile_go_off);
 		break;
 	case _response_attach:
+		// The attachment event uses the same leaf, cluster and level section as the collision.
 		if (!projectile_is_replicated_on_client(projectile_index))
 			projectile_attach_at_impact(projectile_index, collision->type == _collision_hit_object ? collision->struck_object_index :
 				NONE, collision->node_index, end_point,

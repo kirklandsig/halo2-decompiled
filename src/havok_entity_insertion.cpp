@@ -21,6 +21,8 @@ void havok_enforce_entity_limit(long component_index);
 // Eviction spares the incoming object's physics component. Only the matching build retries indefinitely if no
 // candidate qualifies. A sleep request is queued only for a body alone in an active, non-fixed simulation island, the
 // group of bodies solved together.
+// Finally, the game checks islands marked for recovery after a change in overflow memory use.
+// Recovery can give selected client copies fixed motion or request deletion of other objects.
 // @retail 0x1c39c0
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* Supplies game variant defaults and checks variants from saved files and network sessions.
-   A failed check resets the entire variant to Slayer defaults. */
+   On failure, game_variant_validate_or_reset replaces the whole variant with Slayer defaults.
+   game_variant_is_valid checks a copy and leaves the caller's variant intact. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"

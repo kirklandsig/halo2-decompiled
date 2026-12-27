@@ -27,7 +27,8 @@ void __cdecl havok_triangle_sphere_penetrations(void const *triangle_body, void 
 	havok_sphere_triangle_penetrations(sphere_body, triangle_body, input, &swapped);
 }
 
-// The collector reports the point on the sphere with its normal facing the triangle.
+// Reports the closest point on the sphere when the gap to the triangle is below the query tolerance.
+// The normal faces the triangle.
 // @retail 0x2f1890
 void c_havok_triangle_sphere_agent::get_closest_points(void const *triangle_body, void const *sphere_body, void const *input, void *collector)
 {

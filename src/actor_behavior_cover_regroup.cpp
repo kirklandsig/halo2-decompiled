@@ -28,19 +28,16 @@ enum
 
 struct s_cover_regroup_slot
 {
-	s_slot_header header;
-	bool is_initiator;
-	byte unknown0d[3];
-	long joint_index;
-	byte unknown14[0x1c - 0x14];
+	s_joint_behavior_state joint;
 	short regroup_wait_ticks;
-	byte unknown1e[0x40 - 0x1e];
+	byte unknown1e[sizeof(s_slot) - 0x1e];
 };
 
 CHECK_SIZE(s_cover_regroup_slot, sizeof(s_slot));
-CHECK_OFFSET(s_cover_regroup_slot, joint_index, 0x10);
+CHECK_OFFSET(s_cover_regroup_slot, joint.joint_index, 0x10);
 CHECK_OFFSET(s_cover_regroup_slot, regroup_wait_ticks, 0x1c);
 
+// Returns the straight-line distance between two points.
 PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f const *target_point)
 {
 	vector3f offset;
@@ -49,10 +46,11 @@ PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f
 	return (real)sqrt(offset.k * offset.k + offset.j * offset.j + offset.i * offset.i);
 }
 
-// Returns true if the ally is less than 4 units away and ready to regroup or has less than
-// 4 seconds left in cover or peeking. Both cases require the ally to be within range.
-// Always report the actual distance when requested. Report k_cover_no_timer outside that range,
-// or when no initialized timer is found. A nearby ally ready to regroup reports zero ticks instead.
+// Returns true if the ally is less than 4 units away and its reported cover or peek timer is below
+// 4 seconds. An ally ready to regroup reports zero ticks. Indefinite cover can leave an old timer
+// value in place, and that value still counts.
+// Always report the actual distance when requested. Report k_cover_no_timer outside that range
+// or when the nearby ally is neither ready to regroup nor using an initialized timer.
 // @retail 0x1be9e0
 bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *distance, short *ticks)
 {
@@ -76,8 +74,8 @@ bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *dista
 	return result;
 }
 
-// Joins the first group it can and declines later invitations. If none succeeds, it tries to form a
-// group. Returns the index of the shared behavior (the joint) or NONE.
+// Returns the index of the shared behavior (the joint) the actor joins or starts, or NONE on failure.
+// The actor joins the first group it can and declines later invitations. If none succeeds, it tries to form a group.
 // @retail 0x1bead0
 long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 {
@@ -93,7 +91,7 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 	{
 		if (result == NONE)
 		{
-			if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
+			if (joint_accept_invitation(actor_index, iterator.reference.entry_index, &state->joint))
 				result = entry->joint_index;
 		}
 		else
@@ -107,21 +105,25 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 
 		if (joint_index != NONE)
 		{
-			state->is_initiator = true;
-			state->joint_index = joint_index;
+			state->joint.is_initiator = true;
+			state->joint.joint_index = joint_index;
 		}
 		result = joint_index;
 	}
 	return result;
 }
 
-/* Stops if the target is missing, visible or a recent attacker.
-   When no replies are pending the actor starts a final 1.5-second wait. */
+/* Returns continue while the actor waits for replies or finishes its final wait, and NONE to stop.
+   A missing target, a target seen even faintly or a recent attacker ends the wait.
+   Drop invitations to allies no longer about to leave cover. While replies are pending, stop if
+   even accepting them all would leave too few participants. When no replies are pending, start
+   a final 1.5-second wait, even if the leader is alone. */
 // @retail 0x1beb70
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_cover_regroup_slot *state = (s_cover_regroup_slot *)slot;
-	joint_state *joint = (joint_state *)joint_state_get(state->joint_index);
+	// The participant view includes each guest's invitation status.
+	joint_state *joint = (joint_state *)joint_state_get(state->joint.joint_index);
 	short pending_invitees = 0;
 	s_actor_view *actor = actor_get(actor_index);
 	/* Written this way to match the original's code. */
@@ -158,7 +160,7 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 							if (actor_ally_is_leaving_cover(actor_index, participant->actor_index, NULL, NULL))
 								pending_invitees++;
 							else
-								joint_reject_participant(state->joint_index, i);
+								joint_reject_participant(state->joint.joint_index, i);
 						}
 						else if (participant->status == _participant_accepted)
 						{
@@ -279,7 +281,7 @@ s_slot_joint_action_handler g_actor_behavior_cover_regroup =
 		},
 		joint_update, joint_tick, joint_update_controls
 	},
-	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_release_true, slot_release_nothing,
+	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_joint_update_continue, slot_release_nothing,
 	actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_gather_candidates,
 	k_regroup_minimum_participants, k_regroup_maximum_participants, k_regroup_invitation_seconds, 0
 };

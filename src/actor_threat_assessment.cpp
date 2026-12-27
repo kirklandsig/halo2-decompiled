@@ -2,7 +2,7 @@
 /* An actor rates what it hears and sees, weighs threats, chooses a target, updates alertness
    and checks for friendly fire. It also reacts to a player staring at it. Friendly vehicle
    occupants watch for a player approaching on foot.
-   A clump is a group of nearby teammates. Its props record objects the group knows about.
+   A clump is a group of nearby teammates. Its props record objects and swarms the group knows about.
    Start at actor_assess_combat_situation, near the end. */
 
 #include "angles.h"
@@ -198,16 +198,17 @@ enum
 // @retail 0x2640c0
 void prop_sample_object_motion(long object_index, s_prop_motion_sample *result)
 {
+	// Here and below, taking an argument's address keeps it on the stack for the original compiler.
 	long const *object_reference = &object_index;
 	s_slot_object_view *object = object_get(object_index);
 	long root_index = NONE;
 	for (long index = object_index; index != NONE; index = object_get(index)->parent_index)
 		root_index = index;
-	s_slot_object_view *root = object_get(root_index);
+	s_object_common_datum *root = (s_object_common_datum *)object_get(root_index);
 	object_get_world_position(object_index, &result->position);
-	result->velocity = root->velocity;
-	result->leaf_index = ((s_object_common_datum *)root)->leaf_index;
-	result->cluster_and_bsp = ((s_object_common_datum *)root)->cluster_and_bsp;
+	result->velocity = root->linear_velocity;
+	result->leaf_index = root->leaf_index;
+	result->cluster_and_bsp = root->cluster_and_bsp;
 	if ((1 << object->type) & k_object_unit_mask)
 	{
 		s_object_marker marker;
@@ -278,7 +279,7 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 		(node->type != _prop_enemy && node->type != _prop_enemy_body))
 		return 0.0f;
 
-	// Swarms and unreachable targets get no range bonus.
+	// A swarm gets no range bonus for any target. Other actors get none for unreachable targets.
 	short state_score = 0;
 	short range_score = 0;
 	real current_bonus = 0.0f;
@@ -373,7 +374,7 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 		vehicle_find_player_rider(actor->vehicle_index, &rider_index);
 		if (rider_index != NONE)
 		{
-			s_slot_object_view *rider = object_get(rider_index);
+			s_unit_record const *rider = (s_unit_record const *)object_get(rider_index);
 			vector3f delta;
 			if (view)
 				delta = view->direction_to_object;
@@ -381,8 +382,8 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 			{
 				vector3d_from_points3d(&actor->position, &state->position, &delta);
 			}
-			rider_bonus = 0.0f > dot3f(&((s_unit_record const *)rider)->facing_goal, &delta) * k_rider_facing_weight ?
-				0.0f : dot3f(&((s_unit_record const *)rider)->facing_goal, &delta) * k_rider_facing_weight;
+			rider_bonus = 0.0f > dot3f(&rider->facing_goal, &delta) * k_rider_facing_weight ?
+				0.0f : dot3f(&rider->facing_goal, &delta) * k_rider_facing_weight;
 		}
 	}
 	return ((real)(range_score + state_score) + (real)priority_bonus + rider_bonus) + distance_bonus + strength_bonus + current_bonus;
@@ -709,7 +710,7 @@ void actor_update_alert_state(long actor_index)
 		}
 		if (actor->vehicle_index == NONE && desired == k_alert_baseline && actor->alert_state == k_alert_inactive)
 			desired = k_alert_inactive;
-		if (actor->hazard_type > 0)
+		if (actor->hazard_type > _hazard_none)
 			hazard_minimum = k_alert_hazard;
 		desired = MAX(desired, MAX(clump_minimum, hazard_minimum));
 	}
@@ -958,12 +959,12 @@ real unit_get_combat_strength(long object_index)
 	real result = 0.0f;
 	if (object_index != NONE)
 	{
-		s_slot_object_view *object = object_get(object_index);
+		s_unit_record *object = (s_unit_record *)object_get(object_index);
 		s_ai_globals_definition *settings = NULL;
 		if (g_globals_tag->ai_globals_count > 0)
 			settings = g_globals_tag->ai_globals;
-		// The common object record holds the damage flags for every unit.
-		if (!((bool)((s_object_common_datum *)object)->body_depleted) && ((1 << object->type) & k_object_unit_mask))
+		// Only the common object fields are valid until the unit type check passes.
+		if (!(bool)object->body_depleted && ((1 << object->object_type) & k_object_unit_mask))
 		{
 			s_actor_view *actor = NULL;
 			long actor_index = object->actor_index;
@@ -977,20 +978,20 @@ real unit_get_combat_strength(long object_index)
 			}
 			else
 			{
-				primary_weapon = unit_inventory_weapon_index(object_index, ((s_unit_record *)object)->current_weapon_index);
-				if (object->player_index != NONE && settings)
+				primary_weapon = unit_inventory_weapon_index(object_index, object->current_weapon_index);
+				if (object->controlling_player != NONE && settings)
 					result = settings->player_combat_strength;
 			}
-			long secondary_weapon = unit_inventory_weapon_index(object_index, ((s_unit_record *)object)->secondary_weapon_index);
+			long secondary_weapon = unit_inventory_weapon_index(object_index, object->secondary_weapon_index);
 			if (object->parent_index != NONE)
 			{
 				s_slot_object_view *parent = object_get(object->parent_index);
-				if (parent->type == _object_kind_vehicle && object->seat_index != NONE)
+				if (parent->type == _object_kind_vehicle && object->parent_seat_index != NONE)
 				{
 					s_unit_definition *tag = (s_unit_definition *)g_tag_instances[
 						parent->tag_index & k_tag_index_mask].bytes;
 					s_unit_seat_definition *seats = (s_unit_seat_definition *)tag->unit.seats.address;
-					result = seats[object->seat_index].combat_strength + result;
+					result = seats[object->parent_seat_index].combat_strength + result;
 				}
 			}
 			if (primary_weapon != NONE)
@@ -1038,7 +1039,8 @@ short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direct
 		*distance = 0.0f;
 	if (offset)
 		*offset = *g_real_math_zero_vector3d;
-	// Optional outputs give horizontal distance from point and, inside the cone, offset toward the line.
+	// The optional outputs give horizontal distance from point and, inside the cone, the offset toward the line.
+	// Both stay zero if the firing direction has no appreciable horizontal component.
 	point2f planar = direction->xy;
 	real magnitude = (real)sqrt(planar.x * planar.x + planar.y * planar.y);
 	if (fabs(magnitude) < k_real_epsilon)
@@ -1514,7 +1516,8 @@ void prop_ref_tick_timers(s_prop_datum *node)
 	}
 }
 
-// Checks for a pending region response on a destroyed object and optionally gives the first one's remaining ticks.
+// Return true if a destroyed object has a body part waiting to enter its next damage stage.
+// If requested, give the ticks remaining for the first such part, or NONE if there is none.
 // @retail 0x2651e0
 bool object_has_pending_region_damage(long object_index, short *remaining_ticks_out)
 {
@@ -1737,7 +1740,7 @@ void actor_assess_combat_situation(long actor_index)
 	byte *actor_bytes = (byte *)actor;
 	short highest_threat = _threat_none;
 	real best_score = 0.0f;
-	// Clear the counters and last tick's threat selection together.
+	// This clears the counters, last tick's threat selection and the four bytes after it.
 	memset(&actor->hostile_prop_count, 0, k_actor_threat_summary_bytes);
 	s_iterator iterator;
 	actor_prop_iterator_begin(actor_index, &iterator);

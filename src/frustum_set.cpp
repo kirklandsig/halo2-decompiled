@@ -15,7 +15,8 @@ bool frustum_set_test_sphere(
 	s_visible_cluster_collection const *set, long cluster_position, point3f const *center, real radius, bool *contained)
 {
 	bool result = false;
-	// Byte addressing keeps the original indexing of both arrays. The first lookup selects clusters[cluster_position].
+	// Byte addressing keeps the original indexing of both arrays. Direct subscripts change the generated code.
+	// The first lookup selects clusters[cluster_position].
 	s_visible_cluster_volumes const *cluster = (s_visible_cluster_volumes const *)((byte const *)set +
 		(long)offsetof(s_visible_cluster_collection, clusters)) + cluster_position;
 	long camera_index;

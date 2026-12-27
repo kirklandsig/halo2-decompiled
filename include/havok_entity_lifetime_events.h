@@ -1,5 +1,6 @@
 /* Entities notify their listeners when they leave the world or are destroyed.
-   Constraints and actions receive the same events through their second base class. */
+   Constraints (joints and contacts) and actions (which act on bodies each step) receive the same
+   events through their second base class. */
 
 #ifndef HAVOK_ENTITY_LIFETIME_EVENTS_H
 #define HAVOK_ENTITY_LIFETIME_EVENTS_H
@@ -9,13 +10,13 @@
 
 class c_havok_entity_listener_view;
 
-/* The entity calls separate listener methods for destruction and removal from the world. slot_0 stands for the
-   virtual destructor that s_havok_constraint_interface in havok_constraint_types.h has in this place.
+/* The entity calls separate listener methods for destruction and removal from the world.
+   destructor_slot stands for the virtual destructor that s_havok_constraint_interface in havok_constraint_types.h has in this place.
    Neither event calls it. */
 class c_havok_entity_lifetime_listener
 {
 public:
-	virtual void slot_0() = 0;
+	virtual void destructor_slot() = 0;
 
 	/* Slot 1 handles destruction. Slot 2 handles removal from the world. */
 	virtual void on_entity_destroyed(c_havok_entity_listener_view *entity) = 0;
@@ -63,7 +64,7 @@ void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity)
 
 /* Notifies listeners, constraints and actions that the entity is leaving the world.
    Uses the same order as destruction. The world's listeners run first.
-   The entity still belongs to its island during these calls. */
+   The entity still belongs to its island, the group of bodies simulated together, during these calls. */
 void __cdecl havok_entity_notify_removed(c_havok_entity_listener_view *entity);
 
 #endif

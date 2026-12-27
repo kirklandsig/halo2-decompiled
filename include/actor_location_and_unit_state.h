@@ -1,5 +1,5 @@
-/* When the loaded section of the level (BSP) changes, actors relocate themselves and their
-   props, the objects and swarms they know about.
+/* Update location records for actors and their props when the loaded section of the level
+   (BSP) changes. Props represent the objects and swarms an actor knows about.
    An actor also tracks combat and can request cloaking or death for its unit. */
 
 #ifndef ACTOR_LOCATION_AND_UNIT_STATE_H
@@ -19,7 +19,8 @@ bool __fastcall actor_is_engaged_in_combat(long actor_index);
    immediately and count it as a casualty. */
 void __fastcall actor_request_death(long actor_index, bool silent, bool keep_actor);
 
-/* Enable camouflage or begin fading it out. Return false if the actor has no unit. */
+/* Return true if the unit receives the request to enable camouflage or begin fading it out.
+   Return false if the actor has no unit. */
 bool __fastcall actor_toggle_unit_cloaking(long actor_index, bool enable);
 
 #endif

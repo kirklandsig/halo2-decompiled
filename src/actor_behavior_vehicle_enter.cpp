@@ -185,8 +185,9 @@ inline void object_seat_unreserve(s_slot_object_view *object, long seat_index)
 		object->reserved_seats &= ~(1 << seat_index);
 }
 
-/* The outermost vehicle that carries the vehicle, or the vehicle itself. NONE if the object is not a
-   vehicle. */
+/* Returns the index of the outermost vehicle in the object's chain of vehicle parents.
+   The search stops at the first parent that is not a vehicle. It returns the vehicle itself
+   if no vehicle carries it, or NONE if the starting object is not a vehicle. */
 // @retail 0x1b8c80
 long vehicle_get_outermost(long object_index)
 {
@@ -384,8 +385,8 @@ bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 	return result;
 }
 
-/* The first player whose biped is attached directly to the vehicle, seated or not, or NONE.
-   rider_index receives that player's unit. */
+/* Returns the index of the first player whose biped is attached directly to the vehicle, seated or not.
+   If supplied, rider_index receives the biped's index. Both indices are NONE if no player qualifies. */
 // @retail 0x1b9190
 long vehicle_find_player_rider(long object_index, long *rider_index)
 {
@@ -481,8 +482,8 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 	return result;
 }
 
-// Drive at alert state 3 or higher, or whenever a player rides in the vehicle. The result is volatile to match the
-// original's code.
+// Returns true if the actor has a reason to drive. Its alert state must be at least 3 or a player
+// must ride in the vehicle. The result is volatile to match the original's code.
 // @retail 0x1b9420
 bool actor_vehicle_should_drive(long actor_index)
 {
@@ -507,7 +508,7 @@ bool actor_vehicle_should_drive(long actor_index)
 	return result;
 }
 
-// Starts to roam the squad's areas by vehicle if it has two or more and there is a reason to drive.
+// Selects the patrol behavior if the driver has a reason to drive and at least two squad areas to visit.
 // @retail 0x1b94c0
 short __stdcall actor_behavior_vehicle_patrol_trigger(long actor_index, s_slot *slot)
 {
@@ -518,7 +519,7 @@ short __stdcall actor_behavior_vehicle_patrol_trigger(long actor_index, s_slot *
 	return result;
 }
 
-// Starts to drive to the squad's area if it has one and there is a reason to drive.
+// Selects the squad area behavior if the driver has a reason to drive and a squad area it can use.
 // @retail 0x1b9500
 short __stdcall actor_behavior_vehicle_area_trigger(long actor_index, s_slot *slot)
 {
@@ -686,7 +687,8 @@ void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *sl
 	actor->requested_animation_mode = _animation_mode_default;
 }
 
-/* The squared distance between two points, summed in the order of the original's code. */
+/* Returns the squared distance between two points in three dimensions.
+   The sum follows the order of the original's code. */
 static inline real actor_vehicle_reach_distance_squared(point3f const *start, point3f const *end)
 {
 	vector3f offset;
@@ -1126,7 +1128,7 @@ short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-/* The distance between two points on the ground plane. */
+/* Returns the horizontal distance between two points. */
 static inline real distance2d(point2f const *start, point2f const *end)
 {
 	point2f offset;

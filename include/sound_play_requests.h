@@ -1,6 +1,7 @@
 /* Starting a sound at a fixed point, on an object or without a position. The play calls returning a long give the
    playing sound index, or NONE if playback fails. A scale of zero selects the lower gain, pitch and skip chance from
-   the playback parameters, and one selects the upper values. */
+   the playback parameters, and one selects the upper values.
+   sound_play_projectile_flyby plays a passing shot for one local listener. */
 
 #ifndef SOUND_PLAY_REQUESTS_H
 #define SOUND_PLAY_REQUESTS_H
@@ -19,7 +20,9 @@ struct s_location;
 
 /* A sound to play with the platform playback settings (filters, oscillators and effects) that a label names.
    On a node, a non-null variant points to the two bytes of s_sound_permutation_choice, pitch range first.
-   Fixed-position and nonspatial playback ignore it. sound_play_at_marker_position uses only the tag and scale. */
+   The choice still applies if the local player's view makes the node sound nonspatial.
+   sound_play_position_with_label and sound_play_nonspatial_with_label ignore the variant.
+   sound_play_at_marker_position uses only the tag and scale. */
 struct s_sound_label_play
 {
 	long label;
@@ -92,12 +95,14 @@ long __fastcall sound_play_at_marker_position(
 	long object_index, s_sound_label_play const *play, long marker_name);
 
 /* Returns true if it requests a projectile flyby sound for a local player's camera, even if playback fails.
+   local_player_slot selects the camera. firing_player_datum_index includes the firing player's
+   slot and the identifier that distinguishes successive players in it.
    displacement is the projectile's movement this tick. The nearest approach must lie on that segment
    (end excluded) and strictly inside the audible radius.
    Skips inactive cameras and the shooter's own first-person or follow view.
    The unnormalized offset places the sound at the square of the nearest distance from the camera. */
 bool __fastcall sound_play_projectile_flyby(
-	long local_player_index, long firing_player_index, long tag_index, s_location const *location,
+	long local_player_slot, long firing_player_datum_index, long tag_index, s_location const *location,
 	point3f const *origin, vector3f const *displacement);
 
 #endif

@@ -34,8 +34,9 @@ void __stdcall sound_classes_fade_by_name(char const *name, long target_bits, re
    An empty string matches every named class. */
 void __fastcall sound_classes_set_ducking(char const *name, bool enable_ducking);
 
-/* Route a standard voice through a 3D buffer to speaker bins 6 through 9 and reverb bin 10.
-   Disable device rolloff and Doppler. Return false if the device cannot create the buffer. */
+/* Create a standard voice's 3D buffer and return true if the device creates it.
+   Route the buffer to speaker bins 6 through 9 and reverb bin 10.
+   Disable device rolloff and Doppler. Return false if creation fails. */
 bool __fastcall sound_driver_voice_create_buffer(long voice_index);
 
 /* Store the game's volume and filter settings and mark each voice for a full update.
@@ -43,9 +44,11 @@ bool __fastcall sound_driver_voice_create_buffer(long voice_index);
    Copy the filter cutoff in hertz and gain in decibels. Update the sends at frame end. */
 void __fastcall sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
 
-/* Send position changes of at least 0.05 world units on any axis. A change of at least 0.001 in
-   either obstruction or occlusion updates both, each at its own rate. A reverb gain change alone does nothing.
-   A forced update or a change in the listener's submerged flag bypasses both rate limits. */
+/* Update a voice's position and how much its surroundings muffle it.
+   Normally a move of at least 0.05 world units on any axis updates the position.
+   A change of at least 0.001 in either obstruction or occlusion updates both, each at its own rate.
+   A reverb gain change alone does nothing. A forced update or a change in the listener's submerged
+   flag bypasses both rate limits. */
 void __fastcall sound_driver_voice_update(long voice_index, s_sound_driver_voice_parameters const *parameters);
 
 #endif

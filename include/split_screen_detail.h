@@ -23,9 +23,9 @@ static long g_split_screen_full_detail = NONE;
 
 /* Returns true while the screen is split and the player asked for full detail. A single view always gives false. Each of
    the two files that include this reads the setting once, at its first call.
-   render_set_split_screen_detail then keeps the detail of walls at the scale of a single view, and
-   light_transfer_light_object lights an object anew where a window shows it at another level of detail than an
-   earlier window did. */
+   render_set_split_screen_detail then keeps the detail of walls at the scale of a single view, but still limits the
+   detail of objects and leaves out the same drawing passes. light_transfer_light_object lights an object anew where a
+   window shows it at another level of detail than an earlier window did. */
 static inline bool split_screen_has_full_detail()
 {
 	if (g_split_screen_full_detail == NONE)

@@ -26,11 +26,13 @@ void c_reference_object::set_name(char const *name)
 	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }
 
+// Returns the type information shared by reference objects.
 void *c_reference_object::get_type_descriptor()
 {
 	return havok_get_base_type_descriptor();
 }
 
+// The base object ignores requests to add another reference.
 void c_reference_object::add_referenced_object(dword unused)
 {
 	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(unused);
@@ -60,7 +62,8 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 			else
 			{
 				// Slot 0 runs the deleting destructor without a null check to match the original's code.
-				((c_havok_releasable_shape *)object)->destroy(1);
+				// A flag of 1 tells it to free the storage too.
+				((c_havok_releasable_shape *)object)->destroy(k_havok_destroy_free_storage_flag);
 			}
 		}
 	}
@@ -78,6 +81,7 @@ CHECK_LAYOUT(offsetof(c_havok_world_object, body) == offsetof(c_havok_world_shap
 CHECK_LAYOUT(offsetof(c_havok_world_object, list) + offsetof(s_havok_world_object_properties, elements) ==
 	offsetof(c_havok_world_shape_owner, collidable) + offsetof(s_havok_world_collidable, elements));
 
+// Both views report the same world object class.
 void *c_havok_world_shape_owner::get_type_descriptor()
 {
 	return havok_world_object_get_class();
@@ -88,6 +92,7 @@ void *c_havok_world_object::get_type_descriptor()
 	return havok_world_object_get_class();
 }
 
+// Releases the shape before the property list destroys its array.
 c_havok_world_object::~c_havok_world_object()
 {
 	if (body.shape)

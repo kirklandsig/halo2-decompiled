@@ -34,10 +34,11 @@ extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_fli
 long __cdecl havok_segment_find_closest_point(
 	__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 
-/* Writes to out the four terms used to compute barycentric weights for a triangle.
+/* Writes to out three terms for the barycentric weights and one for the unit face normal.
    For the edges from corner 1 to corners 0 and 2, the first three floats are their squared
    lengths and dot product, all divided by the squared cross product length.
-   The fourth float is the reciprocal of twice the area. Supply a triangle of nonzero area. */
+   The fourth float is the reciprocal of twice the area. It scales the cross product to unit length.
+   Supply a triangle of nonzero area. */
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
 /* Builds a matrix that converts an offset from corner 0 into four signed distances.

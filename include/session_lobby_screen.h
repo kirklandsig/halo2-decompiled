@@ -9,7 +9,8 @@
 #include "screen_widgets.h"
 #include "lobby_text_buffer.h"
 
-/* c_session_lobby_screen::lobby_pane_index, the pane that the lobby shows. */
+/* c_session_lobby_screen::current_pane selects the layout on screen. The seven session modes
+   in e_lobby_mode share these three layouts. */
 enum e_lobby_pane
 {
 	_lobby_pane_custom_game = 0,
@@ -139,7 +140,7 @@ public:
 	s_lobby_text_buffer text[k_lobby_text_buffer_count]; /* The lobby uses the first five for variant settings. */
 	long countdown_stage;	/* Seconds left, or NONE when idle. */
 	dword countdown_time;	/* The lobby records the time in milliseconds when three seconds remain. */
-	short lobby_pane_index;		/* an e_lobby_pane */
+	short current_pane;		/* an e_lobby_pane */
 	bool settings_invalid;	/* The selected game failed validation on entry. */
 	c_session_choice_handler start_handler;
 	c_session_choice_handler settings_handler;

@@ -294,7 +294,8 @@ struct s_havok_box_contact_output
 class c_havok_box_contact_owner
 {
 public:
-	// Only the removal call is used here. The first two methods mark the manager's
+	// release_id gives the manager back the ID of a discarded contact.
+	// Only this call is used here. The first two methods mark the manager's
 	// destructor and add_contact positions without their full signatures.
 	virtual void destructor_slot() {}
 	virtual void add_contact_slot() {}

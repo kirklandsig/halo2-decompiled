@@ -47,8 +47,9 @@ PRIVATE inline bool event_mode_sends(long mode)
 #define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
 #define EVENT_UNIT(index) ((s_unit_record *)EVENT_OBJECT(index))
 
-/* Returns the player whose machine the host leaves out when it sends the event. That is the unit's controlling
-   player or, if it has none, the player of its gunner. Returns NONE if no machine is left out. */
+/* Returns the player whose machine the host tries to leave out when it sends the event.
+   This is the unit's controlling player or, if it has none, the player of its gunner.
+   Returns NONE if neither supplies a player. The sender still has to find that player's machine. */
 PRIVATE __forceinline long event_player(s_object_header_datum const *headers, long index, long mode)
 {
 	long player = NONE;

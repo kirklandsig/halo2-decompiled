@@ -11,8 +11,9 @@
 /* The answer of a collision filter, defined in havok_matrix_compare.h. */
 struct s_havok_bool_result;
 
-/* The filter decides whether a new pair may start to overlap. Both arguments are collidables. The dispatcher
-   calls accept through c_havok_broadphase_pair_filter in havok_broadphase_pairs.h, which declares the same entry. */
+/* Returns true if the dispatcher may report the new overlap to its listener.
+   Both arguments are collidables. The dispatcher calls accept through c_havok_broadphase_pair_filter
+   in havok_broadphase_pairs.h, which declares the same entry. */
 class c_havok_pair_filter_interface
 {
 public:

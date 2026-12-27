@@ -4,6 +4,7 @@
 #include "havok_matrix_compare.h"
 #include "havok_constraint_builders.h"
 
+// Multiplies one column of the right matrix by the left matrix and stores the result in out.
 // Each splat repeats one coordinate of the right column across all four lanes.
 static inline void havok_rotate_by_matrix_columns(hkVector4 &out, const hkVector4 *left_columns, const __m128 &right_column)
 {

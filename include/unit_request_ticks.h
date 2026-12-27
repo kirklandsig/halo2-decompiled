@@ -100,9 +100,10 @@ CHECK_OFFSET(s_unit_actions, pose_mode, 0x36);
 
 #define UNIT_ACTIONS_GET(unit) ((s_unit_actions *)((byte *)(unit) + (unit)->actions_offset))
 
-/* Advance the unit's active requests by one tick. Visits them in number order, checking each bit after earlier
-   handlers have run. A false update clears its bit without calling finished. Return true if any update asked
-   for another tick. Active requests without an update handler stay set and do not count. */
+/* Advance the unit's active requests by one tick and return true if any update asks for another tick.
+   Visit requests in number order and check each bit after earlier handlers have run.
+   A false update clears its bit without calling finished. Active requests without an update handler
+   stay set and do not count. */
 bool __stdcall unit_action_advance_active_requests(long unit_index);
 
 #endif

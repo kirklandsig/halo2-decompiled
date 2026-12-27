@@ -1,17 +1,18 @@
 // @flags /O2 /GL-
-// The island records bodies, constraints and actions but takes a reference only to constraints. Only bodies and constraints
-// contribute to its solver storage totals. An overlap with another island can wait here
-// until this island runs its broad phase.
+// An island is a group of bodies simulated together. Actions update their bodies once per step.
+// The island records bodies, constraints and actions but takes a reference only to constraints.
+// Only bodies and constraints contribute to its solver storage totals. An overlap with another island can wait here
+// until this island runs its broad phase, the sweep for overlapping bounding boxes.
 #include "havok_simulation_island.h"
 
 class c_havok_member_size_source
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void integrate_slot() {}
+	virtual void apply_accumulated_slot() {}
+	virtual void write_state_slot() {}
+	virtual void read_state_slot() {}
 	virtual long output_size() { return 0; }
 };
 
@@ -28,19 +29,19 @@ struct s_havok_indexed_island_body
 class c_havok_owned_island_constraint
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void runtime_slot() {}
+	virtual void result_count_slot() {}
+	virtual void valid_slot() {}
+	virtual void kind_slot() {}
+	virtual void build_slot() {}
 	virtual void info(s_havok_constraint_info *description) {}
 
-	unsigned short unknown4;
+	unsigned short size_and_flags;
 	unsigned short reference_count;
 	char unknown8[0x14 - 8];
 	c_havok_island_membership *owner;

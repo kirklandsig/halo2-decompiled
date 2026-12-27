@@ -8,11 +8,11 @@
 
 struct s_screen_parameters;
 
-/* Fills in the request for a new screen. open_flags holds e_screen_open_flags or the special
-   k_screen_reload_type while a screen is unloaded. user_flags has one bit per controller.
-   window_slot selects a controller's window or k_window_channel_shared_window.
-   See screen_widgets.h. If saved_focus_out is supplied, its three dwords, an s_screen_focus, receive the
-   request's saved focus. Otherwise the request's saved focus is cleared to NONE. */
+/* Fills in the request for a new screen. The caller must first clear request->unused0c.
+   open_flags holds e_screen_open_flags or the special k_screen_reload_type while a screen is unloaded.
+   user_flags has one bit per controller. window_slot selects a controller's window or
+   k_window_channel_shared_window. See screen_widgets.h. If saved_focus_out is supplied, its three dwords,
+   an s_screen_focus, receive the request's saved focus. Otherwise the request's saved focus is cleared to NONE. */
 void __fastcall screen_parameters_initialize(
 	s_screen_parameters *request, word open_flags, dword *saved_focus_out, short user_flags, long channel, long window_slot,
 	long load_proc);

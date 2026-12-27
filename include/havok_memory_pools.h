@@ -59,7 +59,8 @@ public:
 		}
 	}
 
-	/* Sizes and alignments are in bytes. Release a raw block with its original size and memory class. */
+	/* Allocate ordinary, aligned or raw blocks and release them with the corresponding operation.
+	   Sizes and alignments are in bytes. Release a raw block with its original size and memory class. */
 	virtual void *allocate(long size, long memory_class) = 0;
 	virtual void deallocate(void *address) = 0;
 	virtual void *allocate_aligned(long alignment, long size, long memory_class) = 0;
@@ -126,9 +127,9 @@ public:
 	   An oversized release invokes the pool's error handler. */
 	virtual void release_block(void *address, long size, long memory_class);
 
-	/* The text report says statistics are disabled. get_statistics writes four longs at statistics_out.
-	   They give page bytes including overhead, block bytes from in_use_counts at full class sizes,
-	   then pool_statistics[2] and pool_statistics[3]. */
+	/* print_statistics writes a message saying that statistics are disabled.
+	   get_statistics writes four longs at statistics_out. They give page bytes including overhead,
+	   block bytes from in_use_counts at full class sizes, then pool_statistics[2] and pool_statistics[3]. */
 	virtual void print_statistics(long stream);
 	virtual void get_statistics(long statistics_out);
 

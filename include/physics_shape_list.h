@@ -139,7 +139,8 @@ public:
 			(s_havok_collection_ray_body const *)body, collector);
 	}
 	virtual long child_count() { return children.size; }
-	/* Keys are child indices. The key after the last child is NONE. */
+	/* Returns zero as the first child key, even for an empty list.
+	   Keys are child indices. next_key returns NONE after the last child. */
 	virtual long first_key() const { return 0; }
 	virtual dword next_key(dword index) const { return list().next((int)index); }
 	/* Returns the existing child and leaves storage untouched. */

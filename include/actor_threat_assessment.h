@@ -76,7 +76,8 @@ real __fastcall unit_get_combat_strength(long object_index);
 
 /* Rate position against a shot from point along direction. Return 2 in the line of fire,
    1 nearby or 0 outside, including outside the 30 degree horizontal cone. Optional outputs give
-   horizontal distance from point and the offset toward the line inside the cone. */
+   horizontal distance from point and the offset toward the line inside the cone.
+   Both outputs stay zero if the firing direction has no appreciable horizontal component. */
 short __fastcall ai_rate_firing_line_proximity(
 	point3f const *point, vector3f const *direction, point3f const *position, real *distance,
 	vector3f *offset_to_line);
@@ -108,8 +109,9 @@ bool __fastcall actor_has_powerful_weapon(long actor_index);
 /* Advance the event, death, attacker and sight timers. A hit counts as recent for 1.5 seconds. */
 void __fastcall prop_ref_tick_timers(s_prop_datum *node);
 
-/* Check the first pending region response on a destroyed object. If supplied, remaining_ticks_out
-   receives its remaining ticks or NONE when there is no pending response. */
+/* Return true if a destroyed object has a body part waiting to enter its next damage stage.
+   If supplied, remaining_ticks_out receives the ticks remaining for the first such part,
+   or NONE if there is none. */
 bool __fastcall object_has_pending_region_damage(long object_index, short *remaining_ticks_out);
 
 /* Rate how directly the prop faces the actor. The direction points from the actor to the prop.

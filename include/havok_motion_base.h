@@ -1,5 +1,6 @@
 /* Rigid bodies share a motion layout and an interface for stepping the simulation.
    c_motion_fields holds the state and c_motion_dispatch declares the operations.
+   The sweep records the center and angular travel during a step.
    Each motion type determines how forces, impulses and solver results affect the body. */
 
 #ifndef HAVOK_MOTION_BASE_H
@@ -22,7 +23,8 @@ struct s_havok_block_header;
 /* Release the entire motion block using its recorded size in bytes. */
 void __cdecl havok_motion_free_storage(s_havok_block_header *object);
 
-/* The object records its block size for havok_motion_free_storage. */
+/* The object records its block size for havok_motion_free_storage.
+   Before construction only the common reference header is needed. */
 #define HAVOK_OPERATOR_NEW_ALLOCATE \
 	static __forceinline void *operator new(unsigned int size) \
 	{ \
@@ -208,9 +210,10 @@ public:
 	/* Start at rest at the supplied world position and quaternion, with a unit sweep radius. */
 	c_motion_dispatch(void const *position, void const *orientation);
 
+	/* Returns the motion block to the allocator using the inherited size word. */
 	static void operator delete(void *object)
 	{
-		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->size_and_flags,
+		g_havok_block_allocator->release_block(object, ((c_motion_dispatch *)object)->size_and_flags,
 			k_havok_motion_tag);
 	}
 
@@ -236,7 +239,8 @@ public:
 	virtual long output_size() = 0;
 	virtual long kind() = 0;
 
-	/* The base setter maps zero mass to zero inverse mass. Diagonal motion requires nonzero mass. */
+	/* Store the reciprocal of the supplied mass. The base setter maps zero mass to zero inverse mass.
+	   Diagonal motion requires nonzero mass. */
 	virtual void set_mass(float mass);
 	virtual void havok_motion_set_inverse_mass(float new_inverse_mass);
 
@@ -244,7 +248,8 @@ public:
 	virtual void inertia(__m128 *out) const = 0;
 	virtual void inertia_in_world_space(__m128 *out) const = 0;
 
-	/* Both setters read only the diagonal of the matrix in body coordinates. */
+	/* Set inertia or inverse inertia from the diagonal of the matrix in body coordinates.
+	   Keyframed and fixed motions ignore both setters. */
 	virtual void set_inertia(float const *matrix) = 0;
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix) = 0;
 	virtual void inverse_inertia_local(__m128 *out) const = 0;
@@ -266,7 +271,8 @@ public:
 	/* Write the velocity of a world point, including the contribution from rotation about the centre. */
 	virtual void velocity_at(__m128 const *point, __m128 *out) const;
 
-	/* Impulses change velocity immediately. The point of application is in world space. */
+	/* Apply impulses to change a dynamic body's velocity immediately.
+	   The point of application is in world space. Keyframed and fixed motions ignore impulses. */
 	virtual void push_linear_change(__m128 const &impulse);
 	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point) = 0;
 	virtual void push_angular_change(__m128 const &impulse) = 0;
@@ -276,7 +282,8 @@ public:
 	virtual void add_force(__m128 const &added_force) = 0;
 	virtual void add_torque(__m128 const &added_torque) = 0;
 
-	/* Reconstruct the pose at a fraction of the sweep. Step length is in seconds. */
+	/* Reconstruct a dynamic body's pose at a fraction of the sweep. Step length is in seconds.
+	   Keyframed and fixed motions leave the pose unchanged. */
 	virtual void interpolate(float fraction, float step_length) = 0;
 
 	/* Copy the nine state vectors without changing the destination mass or damping.

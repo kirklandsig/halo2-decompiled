@@ -61,7 +61,7 @@ struct s_havok_part_query_side : s_havok_part_shape_and_key
 // The child's key and parent identify which part of the tree produced each contact.
 // @retail 0x2ea410
 void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
-	void const *other_body, void const *tree_body, void const *input, void *collector)
+	void const *other_body, void const *tree_body, void const *input, void *collision_output)
 {
 	havok_timer_try_append("LtBvTree");
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(other_body, tree_body, input,
@@ -80,7 +80,7 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
 		c_havok_part_container const *shape = container->part(entry->key, buffer);
 		s_havok_part_shape_and_key const geometry = { shape, entry->key };
 		static_cast<s_havok_part_shape_and_key &>(part) = geometry;
-		entry->agent->process_contacts(other_body, &part, input, collector);
+		entry->agent->process_contacts(other_body, &part, input, collision_output);
 	}
 	havok_timer_try_append("lt");
 }

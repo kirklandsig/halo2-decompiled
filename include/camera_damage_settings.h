@@ -1,4 +1,5 @@
-/* Motion of the camera after a hit. */
+/* Describes how the camera moves after a hit. Both fade_curve fields select an e_transition_curve.
+   The shake's wave_curve selects an e_periodic_curve. See curve_tables.h for both sets of curves. */
 
 #ifndef CAMERA_DAMAGE_SETTINGS_H
 #define CAMERA_DAMAGE_SETTINGS_H

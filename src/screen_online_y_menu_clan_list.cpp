@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* The online Y menu lists clan members and players who sent clan invitations. Start with update_tree
-   for assigning rows, bind_item_row for filling one and handle_item for selecting one.
+/* The online Y menu lists clan members, players who invited the user and players the user invited.
+   Start with update_tree for assigning rows, bind_item_row for filling one and handle_item for selecting one.
    The empty row lets the user invite a player or start a clan.
    c_y_menu_tab_bar::handle_event moves focus among visible tabs. */
 
@@ -32,7 +32,7 @@
 
 enum { k_clan_submenu_open_flags = 0 };
 
-// Registers the handler for the selected clan row.
+// Registers the handler for selecting a clan row.
 // @retail 0x2b3f15
 c_y_menu_clan_list::c_y_menu_clan_list(word user_flags) :
 	c_y_menu_list(user_flags),
@@ -42,14 +42,15 @@ c_y_menu_clan_list::c_y_menu_clan_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* The list borrows the online record pool and leaves its lifetime to the owner. */
+/* Initialize the clan list with the shared online roster.
+   The list borrows the record pool and leaves its lifetime to the owner. */
 // @retail 0x2b3f78
 void c_y_menu_clan_list::initialize()
 {
 	data = g_online_player_data.clan_members_list;
 	item_count = NONE;
 	owns_record_pool = false;
-	// The c_widget calls use the list's navigation interface in ui_widget_base.h.
+	// The base routines below take the navigation view of the widget.
 	((c_widget *)this)->c_widget::initialize();
 }
 
@@ -73,7 +74,8 @@ void c_y_menu_clan_list::update_tree()
 	((c_widget *)this)->c_widget::update_tree();
 }
 
-// A player row opens a message from the player if available, otherwise the member menu.
+// Handle the user's selection of a clan list row.
+// A qualifying message opens in place of the member menu. The clan list ignores friend requests.
 // The empty row offers an invitation or a new clan.
 // @retail 0x2b4059
 void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *reference_index)
@@ -111,7 +113,7 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 
 				if (player_slot_get_clan(controller_index, &clan))
 				{
-					// The membership view names the rank in the packed roster entry.
+					// The packed roster entry has the rank at the same offset as s_clan_membership.
 					s_player_clan_roster_entry membership;
 
 					if (player_slot_get_clan_roster_entry(controller_index, &membership) &&

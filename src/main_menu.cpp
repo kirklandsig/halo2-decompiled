@@ -204,7 +204,8 @@ void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-/* Declining opens the dashboard. Accepting continues to the initial screen. */
+/* Handles the player's choice on the legal notice.
+   Decline opens the dashboard. Accept opens the initial screen. */
 // @retail 0x2305d0
 void c_legalese_acceptance_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -461,8 +462,9 @@ void __stdcall main_menu_screen_sign_out_done(long player, bool succeeded_immedi
 
 short player_slot_count_active(void);
 
-/* Returning to the menu ends profile editing, updates the lobby names and restores the last choice.
-   If there is no longer exactly one active player, the menu ends the online logon and reopens the initial screen. */
+/* Sets up the main menu when it loads. Ends profile editing, updates the lobby names and restores
+   the last choice if it is a valid menu row.
+   If the number of active players is not one, the menu ends the online logon and reopens the initial screen. */
 // @retail 0x230b32
 void c_main_menu_screen::on_loaded()
 {
@@ -508,7 +510,8 @@ void c_main_menu_screen::update_tree()
 			s_controller_event press;
 			s_controller_event *reference = &press;
 
-			// The menu handler reads the event type and controller from the start of this simulated A press.
+			// The menu handler reads the controller index from this simulated A press.
+			// Its first two fields have the same layout as s_controller_reference.
 			press.type = _widget_event_button;
 			press.controller_index = controller_index;
 			press.param = _gamepad_button_a;

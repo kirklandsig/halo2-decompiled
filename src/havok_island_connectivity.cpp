@@ -6,13 +6,13 @@
 
 #define k_havok_action_body_inline_capacity 10
 
-// id is the body's current index in the island's body array. The splitter uses it to index parents.
+// The body's index in the island's body array also selects its entry in the splitter's parent table.
 struct s_havok_island_connectivity_body
 {
 	char unknown0[0x40];
 	bool fixed;
 	char unknown41[0x58 - 0x41];
-	long id;
+	long index_in_island;
 };
 
 struct s_havok_linked_body_indices
@@ -23,6 +23,7 @@ struct s_havok_linked_body_indices
 
 HAVOK_GROWABLE_ARRAY(s_havok_body_connection_list, s_havok_linked_body_indices);
 
+// Adds one link and returns the slot for its two body indices.
 inline s_havok_linked_body_indices *havok_island_append_body_link(s_havok_body_connection_list *pairs)
 {
 	long const size = pairs->size;
@@ -61,11 +62,11 @@ struct s_havok_action_body_buffer
 class c_havok_action_body_source
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual void apply_action_slot() {}
 	virtual void list_bodies(s_havok_action_body_buffer *bodies) {}
 };
@@ -119,8 +120,8 @@ void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_bod
 				if (!bodies.data[j]->fixed)
 				{
 					s_havok_linked_body_indices *pair = havok_island_append_body_link(pairs);
-					pair->first = bodies.data[first]->id;
-					pair->second = bodies.at(j)->id;
+					pair->first = bodies.data[first]->index_in_island;
+					pair->second = bodies.at(j)->index_in_island;
 				}
 			}
 		}
@@ -131,8 +132,8 @@ void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_bod
 		if (!constraints[i]->first->fixed && !constraints[i]->second->fixed)
 		{
 			s_havok_linked_body_indices *pair = havok_island_append_body_link(pairs);
-			pair->first = constraints[i]->first->id;
-			pair->second = constraints[i]->second->id;
+			pair->first = constraints[i]->first->index_in_island;
+			pair->second = constraints[i]->second->index_in_island;
 		}
 	}
 	// Overlapping bodies can share an island without a constraint.
@@ -143,8 +144,8 @@ void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_bod
 		if (!first->fixed && !second->fixed)
 		{
 			s_havok_linked_body_indices *pair = havok_island_append_body_link(pairs);
-			pair->first = first->id;
-			pair->second = second->id;
+			pair->first = first->index_in_island;
+			pair->second = second->index_in_island;
 		}
 	}
 }

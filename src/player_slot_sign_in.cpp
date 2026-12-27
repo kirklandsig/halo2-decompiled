@@ -352,18 +352,20 @@ void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 	profile->show_task_text(screen);
 	if (task != NONE && online_task_from_index(task))
 	{
-		bool complete = false;
-		if (!online_logon_update_qos_probe(task, &complete) || complete)
+		bool probe_complete = false;
+		if (!online_logon_update_qos_probe(task, &probe_complete) || probe_complete)
 		{
-			// From here on, complete means the screen must leave the logon running when it closes.
-			complete = online_task_get_type(task) == _online_task_type_logon;
+			// The screen can close a user change task, but the logon serves all signed-in players.
+			// Reusing the probe byte here matches the original store.
+			bool &keep_logon_running = probe_complete;
+			keep_logon_running = online_task_get_type(task) == _online_task_type_logon;
 			long status = online_task_get_logon_status(task);
 			XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 			online_get_logon_users(users);
 			if (status == _online_logon_connected && users[profile->player].xuid.qwUserID &&
 				users[profile->player].szGamertag[0] && users[profile->player].hr >= 0)
 			{
-				if (complete)
+				if (keep_logon_running)
 				{
 					screen->task_index = NONE;
 				}
@@ -380,7 +382,7 @@ void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 				{
 					profile->signed_out();
 				}
-				if (complete)
+				if (keep_logon_running)
 				{
 					screen->task_index = NONE;
 				}

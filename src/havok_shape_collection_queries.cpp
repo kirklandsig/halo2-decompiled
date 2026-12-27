@@ -60,7 +60,9 @@ float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 c
 	return best;
 }
 
-// Each child that passes the optional filter reports hits directly to the same collector.
+// Cast the ray against every child that passes the optional filter.
+// Each child reports hits directly to the same collector.
+// Its body carries the child key and links back to the parent.
 // @retail 0x2fbe90
 void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collection_ray_input const *ray, s_havok_collection_ray_body const *body, void *collector) const
 {

@@ -80,7 +80,8 @@ long __fastcall network_session_interface_get_privacy(void);
 /* Returns the live party's editing flag, or a null pointer without a live party. */
 byte *__fastcall network_session_interface_get_leader_editing_flags(void);
 
-/* Keeps up to 15 characters of the machine name and 31 of the session name. Both are required. */
+/* Sets the names this machine reports to its sessions. Both names are required.
+   The interface keeps up to 15 characters of the machine name and 31 of the session name. */
 void __fastcall network_session_interface_set_local_name(
 	const wchar_t *machine_name, const wchar_t *session_name);
 
@@ -91,11 +92,14 @@ void __fastcall network_session_interface_clear_user(long user_index);
    made from the machine address and slot. */
 long __stdcall network_session_interface_allocate_user(dword *xuid);
 
-/* Copies a local user's XUID, the online ID. Returns false for an unused slot and leaves the output untouched. */
+/* Copies the user's XUID and returns true if the local slot is in use.
+   The ID can come from an online account or from this machine.
+   An unused slot returns false and leaves the output untouched. */
 bool __fastcall network_session_interface_get_user_xuid(long user_index, XUID *xuid);
 
-/* Copies a local user's controller index, settings and voice flags. Returns false for an unused slot. All outputs
-   are optional. The settings fill one s_player_properties. */
+/* Returns true if the local slot is in use and copies the requested controller index, settings and voice flags.
+   All outputs are optional. The settings fill one s_player_properties.
+   An unused slot returns false and leaves all outputs untouched. */
 bool __fastcall network_session_interface_get_user_properties(
 	long user_index, long *controller_index, byte *properties, long *voice_flags);
 
@@ -109,14 +113,16 @@ void __fastcall network_session_interface_set_user_properties(
 /* Saves one s_qos_result with the NAT type, estimated upload rate and player limit. */
 void __fastcall network_session_interface_set_connection_probe(const byte *probe, long nat_type);
 
-/* Copies the saved probe, NAT type and estimated upload rate in bits per second, or NONE for an unknown rate.
+/* Returns true if a saved connection probe is available and copies it with the NAT type, upload estimate
+   and player limit. The estimate is in bits per second, or NONE for an unknown rate.
    The menu shows player_limit as the maximum number of machines. All outputs are required on success.
-   Without a saved probe, returns false and leaves all outputs untouched. */
+   Without a saved probe, the function returns false and leaves all outputs untouched. */
 bool __fastcall network_session_interface_get_connection_probe(
 	byte *probe, long *nat_type, long *estimated_bandwidth, long *player_limit);
 
-/* Returns the active session's IDs and a pointer to its scenario path. A missing map ID or empty path
-   leaves all outputs untouched and returns false. */
+/* Returns true if the active session is live and has a map ID and a nonempty scenario path.
+   On success it supplies the campaign ID, map ID and a pointer to the session's scenario path.
+   Otherwise it returns false and leaves all outputs untouched. */
 bool __fastcall network_session_interface_get_map_selection(long *campaign_id, long *map_id, byte **scenario_path);
 
 /* Returns the active session's multiplayer rules, or a null pointer unless the session is live. */
@@ -134,7 +140,8 @@ long __fastcall network_session_interface_get_countdown_mode(void);
 /* Returns the party slot of the player who delayed the countdown, or NONE if no such player remains. */
 long __fastcall network_session_interface_find_delaying_player(void);
 
-/* Copies the active session's ID and key. Both outputs are optional, but a live session and key are required. */
+/* Returns true if the active session is live and has a key, and copies the requested ID and key.
+   Both outputs are optional. The session needs a key even if the caller asks only for the ID. */
 bool __fastcall network_session_interface_get_id(s_session_id *id, byte *key);
 
 /* Returns the party's e_network_session_type, or NONE without a live party. */
@@ -162,24 +169,27 @@ long __fastcall network_session_interface_get_members_status(long *progress);
    selection or any stage from matchmaking through post-match blocks additions. */
 bool __fastcall network_session_interface_can_add_player(void);
 
-/* Reads a session's roster. Returns false and leaves all outputs untouched unless the session is live.
-   The caller can omit any output. The member and player arrays belong to the session. */
+/* Returns true if the session is live and supplies the requested roster fields.
+   Otherwise it returns false and leaves all outputs untouched. The caller can omit any output.
+   The member and player arrays belong to the session. */
 bool __fastcall network_session_get_membership(
 	c_network_game_session *session, long *membership_version, long *local_member_index, long *host_member_index,
 	long *leader_member_index, long *member_count, s_session_member **members, long *player_count,
 	dword *player_mask, s_network_session_player **players);
 
-/* Passes the party's leadership from this machine to a remote player's. The host and roster stay the same.
-   With a remote host, true means only that the request was made. */
+/* Returns true if this machine passes party leadership to a remote player's machine or asks the host to do so.
+   This machine must be the current leader. The host and the players on the roster stay the same.
+   A request to a remote host does not guarantee the change. */
 bool __fastcall network_session_interface_delegate_leader(long player_index);
 
-/* Asks to remove a remote player's machine from the party. All players on it leave together. Only the leader may ask.
-   True does not guarantee removal: the host may be handing off control or disbanding the session. */
+/* Returns true if the party leader requests removal of a player on another machine.
+   The request covers every player on that machine. Only the leader may ask.
+   True does not guarantee removal. The host may be handing off control or disbanding the session. */
 bool __fastcall network_session_interface_boot_player_machine(long player_index);
 
-/* Requests the party's campaign, map and scenario path if this machine leads it.
-   A leader that hosts the party applies the selection. A leader with a remote host returns true
-   after requesting the change. Other members of a live party return true without changing anything. */
+/* Returns true when the leader sets or requests the party's map selection, and also when another member
+   of a live party calls without changing anything. The selection includes the campaign, map and scenario path.
+   A leader that hosts the party applies the selection. A leader with a remote host only requests the change. */
 bool __fastcall network_session_interface_set_map_selection(long campaign_id, long map_id, const char *scenario_path);
 
 /* Requests a change to the party's purpose (e_party_purpose). Only the lobby leader can.
@@ -196,23 +206,27 @@ bool __fastcall network_session_interface_set_map_selection_and_stop_countdown(
    NONE clears the difficulty. */
 bool __fastcall network_session_interface_set_campaign_difficulty(short difficulty);
 
-/* Requests a playlist for the party as the lobby leader. The interface then refreshes statistics and local players
-   even if the request fails. */
+/* Returns true if the lobby leader sets the party's playlist or asks the host to set it.
+   The leader refreshes statistics and local players even if the request fails.
+   Other machines return false without either refresh. */
 bool __fastcall network_session_interface_set_hopper(long hopper_index);
 
 /* Requests a change to the party's privacy (e_network_session_privacy). Only the leader of a live
    party can. With a remote host, true means only that the request was made. */
 bool __fastcall network_session_interface_set_privacy(long privacy);
 
-/* Reports whether the party leader is editing the settings. Only the party leader can supply
-   this byte. With a remote host, true means only that the request was made. */
+/* Returns true if the party leader records the supplied editing flag or asks the host to record it.
+   The byte tells other players whether the leader is editing the settings. Only the leader can set it.
+   With a remote host, true means only that the request was made. */
 bool __fastcall network_session_interface_set_leader_editing_flags(const byte *leader_edits);
 
-/* Asks for an early end of the party's game as its leader. */
+/* Returns true if the leader requests an early end to the party's current game.
+   The session manager must be in _session_manager_state_in_game. */
 bool __fastcall network_session_interface_request_end(void);
 
-/* Requests a countdown in seconds for a valid local user. Only the leader can start or stop it. Others
-   can request a delay (e_countdown_delay). A true result means the request was made. */
+/* Returns true if this machine requests a countdown change for a valid local user.
+   The countdown is in seconds. Only the leader can start or stop it.
+   Other players can request a delay (e_countdown_delay). */
 bool __fastcall network_session_interface_start_countdown(
 	long user_index, bool start, long countdown, long delay);
 

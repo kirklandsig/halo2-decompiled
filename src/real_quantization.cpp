@@ -6,6 +6,8 @@
 #include "real_quantization.h"
 #include "real_math_types.h"
 
+#define k_byte_quantization_minimum_range 0.0001f
+
 // Encodes a number as a byte. For values in range, rounding down keeps the decoded value
 // at or below the input. Ranges no wider than 0.0001 encode as zero.
 // @retail 0x11f470
@@ -14,7 +16,7 @@ byte real_pack_byte_rounded_down(real lo, real hi, real value)
 	real range = hi - lo;
 	byte result = 0;
 
-	if (range > 0.0001f)
+	if (range > k_byte_quantization_minimum_range)
 	{
 		result = (byte)((value - lo) / range * 255.f);
 		while (result > 0)
@@ -83,7 +85,7 @@ void real3_quantize_in_bounds(
 // code give the high bound exactly.
 // @retail 0x11f580
 void real3_dequantize_in_bounds(
-	real const *ranges,
+	real_bounds const *ranges,
 	long bits,
 	real *out,
 	long const *in)
@@ -94,8 +96,8 @@ void real3_dequantize_in_bounds(
 	do
 	{
 		long code = in[i];
-		real hi = ranges[i * 2 + 1];
-		real lo = ranges[i * 2];
+		real hi = ranges[i].hi;
+		real lo = ranges[i].lo;
 		real value;
 
 		if (code == 0)

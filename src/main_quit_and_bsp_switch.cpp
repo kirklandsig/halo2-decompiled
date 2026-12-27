@@ -86,7 +86,9 @@ static inline c_saved_game_request_group *quit_save_slots_construct(c_saved_game
 	return object;
 }
 
-// Quitting saves changed profiles and, for a solo campaign, the game state after trying to restore the last checkpoint.
+// Starts the saves, pauses play behind the progress screen and requests the campaign lobby
+// for cooperative play or the main menu otherwise. It saves changed profiles. In a solo
+// campaign it first tries to restore the last checkpoint and saves the resulting game state.
 // The menu request can be made immediately because a map load waits for outstanding saves.
 // @retail 0x12bbd0
 void main_perform_quit(void)

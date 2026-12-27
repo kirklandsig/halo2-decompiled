@@ -13,7 +13,8 @@ typedef bool (__stdcall *surface_render_test)(
 typedef void (__stdcall *surface_render_draw)(
 	long tag, long context, long group, long stage, long entry, long handle, void *record);
 
-/* Tests the transparent layers of detail pass 0 in order. Each time fill returns true,
+/* Tests the transparent passes in the material's first group in order.
+   This group gives the highest level of detail. Each time fill returns true,
    it immediately calls submit to draw that layer. submission points to the material tag
    followed by the surface handle. */
 void material_draw_transparent_layers(void *submission, surface_render_test fill, surface_render_draw submit);

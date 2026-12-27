@@ -114,6 +114,7 @@ public:
 	}
 
 	/* Builds a list of agents for children that pass the collision filter.
+	   The parameter other points to the opposing body. Its first word is the shape pointer.
 	   An accepted child is left out if the dispatcher returns no agent. */
 	c_havok_collection_agent(s_havok_list_parent_body const *collection_body, c_havok_child_dispatch_shape **other,
 		s_havok_list_agent_context const *context, long shared_contact_manager);

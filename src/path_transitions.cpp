@@ -51,7 +51,9 @@ enum
 	_marker_climb_2 = 0x10000530
 };
 
-/* Character marker_flags bits and masks for vault, leap and climb markers. */
+/* The character can use vault markers selected by bits 0 and 1, leap markers by bits 5 to 7 and climb
+   markers by bits 11 and 12. Only the low word of s_character_movement_view::marker_flags is needed here.
+   Bit 10 also allows a climb in path_collect_outgoing_links. */
 #define k_vault_marker_0_flag 1
 #define k_vault_marker_1_flag 2
 #define k_vault_marker_flags_mask 3
@@ -67,15 +69,6 @@ enum
 #define k_upright_marker_cosine_threshold 0.95f
 #define k_minimum_segment_length_squared 0.0001f
 #define k_vertical_fallback_trace_distance 0.2f
-
-/* The character can use vault markers selected by bits 0 and 1, leap markers by bits 5 to 7 and climb
-   markers by bits 11 and 12. Only the low word of s_character_movement_view::marker_flags is needed here.
-   Bit 10 also allows a climb in path_collect_outgoing_links. */
-struct s_transition_character
-{
-	byte unknown00[0x1c];
-	word marker_flags;
-};
 
 /* A whole collision result, as path_probe_ground_along_axis reads fields near its end. */
 struct s_transition_collision
@@ -322,6 +315,9 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
 	return true;
 }
 
+/* For all three choices the movement lookup returns an address as a long.
+   The collectors take just the low word of the movement flags. */
+
 // Chooses the upright leap marker whose origin is nearest to the actor. Returns false if none qualifies.
 // Only after choosing does it project the actor onto the span, if a point was requested.
 // @retail 0x26fc80
@@ -329,13 +325,15 @@ bool path_choose_leap_marker(long actor_index, long object_index, real margin, s
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->character_index);
-	if (character)
+	s_character_movement_view const *movement =
+		(s_character_movement_view const *)character_movement_settings_get(actor->character_index);
+	if (movement)
 	{
 		s_object_marker markers[k_maximum_transition_markers];
 		real best_distance_squared = FLT_MAX;
 		short best_marker_index = NONE;
-		short marker_count = path_collect_leap_markers(object_index, markers, k_maximum_transition_markers, character->marker_flags);
+		short marker_count = path_collect_leap_markers(object_index, markers, k_maximum_transition_markers,
+			*(word const *)&movement->marker_flags);
 		for (short marker_index = 0; marker_index < marker_count; marker_index++)
 		{
 			s_object_marker *marker = &markers[marker_index];
@@ -425,13 +423,15 @@ bool path_choose_climb_marker(long actor_index, long object_index, real margin, 
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->character_index);
-	if (character)
+	s_character_movement_view const *movement =
+		(s_character_movement_view const *)character_movement_settings_get(actor->character_index);
+	if (movement)
 	{
 		s_object_marker markers[k_maximum_transition_markers];
 		real best_distance_squared = FLT_MAX;
 		short best_marker_index = NONE;
-		short marker_count = path_collect_climb_markers(object_index, markers, k_maximum_transition_markers, character->marker_flags);
+		short marker_count = path_collect_climb_markers(object_index, markers, k_maximum_transition_markers,
+			*(word const *)&movement->marker_flags);
 		for (short marker_index = 0; marker_index < marker_count; marker_index++)
 		{
 			if (dot3f(&markers[marker_index].matrix.forward, g_real_math_up3d) > k_upright_marker_cosine_threshold)
@@ -468,14 +468,16 @@ bool path_choose_vault_marker(long actor_index, long object_index, real margin, 
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->character_index);
-	if (character)
+	s_character_movement_view const *movement =
+		(s_character_movement_view const *)character_movement_settings_get(actor->character_index);
+	if (movement)
 	{
 		s_object_marker markers[k_maximum_transition_markers];
 		short best_marker_index = NONE;
 		real best_distance = FLT_MAX;
 		point3f best_point;
-		short marker_count = path_collect_vault_markers(object_index, markers, k_maximum_transition_markers, character->marker_flags);
+		short marker_count = path_collect_vault_markers(object_index, markers, k_maximum_transition_markers,
+			*(word const *)&movement->marker_flags);
 		for (short marker_index = 0; marker_index < marker_count; marker_index++)
 		{
 			if (dot3f(&markers[marker_index].matrix.forward, g_real_math_up3d) > k_upright_marker_cosine_threshold)

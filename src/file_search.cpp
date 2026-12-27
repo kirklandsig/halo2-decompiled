@@ -99,8 +99,9 @@ void file_search_end(s_file_search *find)
 	}
 }
 
-// Finds the next file or directory. False when there is none left. time is optional and gets the time of the
-// last write. The pattern must also match the names of the subdirectories that the search goes into.
+// Returns true when it writes the next matching file or directory reference to file.
+// Returns false when none remain. The optional time output gets the time of the last write.
+// The pattern must also match the names of the subdirectories that the search goes into.
 // @retail 0x137000
 bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *time)
 {

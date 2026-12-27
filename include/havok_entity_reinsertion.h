@@ -11,8 +11,9 @@ class c_havok_indexed_island_entity;
 struct s_havok_removable_constraint_list;
 
 /* The world moves constraints and actions between islands when a body changes between fixed and movable motion.
-   A constraint joins two bodies. When a body becomes fixed, the fixed island takes its joints with other
-   fixed bodies. This transfer skips contact constraints. The fixed island also takes actions that involve
+   A constraint joins two bodies. An action acts on a list of bodies at each simulation step.
+   When a body becomes fixed, the fixed island takes its joints with other fixed bodies.
+   This transfer skips contact constraints. The fixed island also takes actions that involve
    no other movable body.
    When the body becomes movable, havok_entity_extract_world_constraints saves its constraints from the
    fixed island in removed. havok_world_reinsert_constrained_entity receives them as added and gives them

@@ -1,4 +1,5 @@
-/* When sign-in changes, tell friends that each connected player is in the menus without a session. */
+/* Resets the online status of signed-in players who are not guests when sign-in changes.
+   While connected, the console tells friends that these players are in the menus without a session. */
 
 #ifndef ONLINE_PRESENCE_CLEAR_H
 #define ONLINE_PRESENCE_CLEAR_H

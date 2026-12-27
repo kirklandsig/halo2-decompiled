@@ -24,9 +24,9 @@ static inline s_unit_record *effect_unit_get(long object_index)
 	return UNIT_RECORD_AT(object_index);
 }
 
-// Adds time to a player's power-up, starting it if needed. Returns false if the unit already has active
-// camouflage and tries to pick up more. Outside multiplayer, a pickup can restore fading camouflage
-// while the player's timer is still running.
+// Adds ticks to a player's power-up and returns true if it adds them. Starts the effect if needed.
+// Returns false without adding time if the unit already has active camouflage and tries to pick up more.
+// Outside multiplayer, a pickup can restore fading camouflage while the player's timer is still running.
 // @retail 0x152000
 bool player_powerup_add_time(long player_index, short effect, short ticks)
 {

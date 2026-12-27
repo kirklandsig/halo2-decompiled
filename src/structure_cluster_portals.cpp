@@ -268,8 +268,9 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	return cluster_count;
 }
 
-/* Returns the distance from a point to a portal, taken as a disk around its center. Straight in front of the disk that is
-   the distance to its plane, elsewhere the distance to its rim. The parts of the dot product are added one by one
+/* Returns the distance from a point to a portal, treated as a disk around its center.
+   If the point projects inside the disk or onto its rim, the distance is the distance to the plane.
+   Otherwise it is the distance to the rim. The parts of the dot product are added one by one
    to match the original's code. */
 // @retail 0x14b240
 real structure_portal_distance_to_point(s_structure_bsp_tag const *owner, s_structure_portal const *disk, point3f const *point)

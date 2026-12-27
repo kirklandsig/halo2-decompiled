@@ -7,8 +7,9 @@
 
 struct s_record_pool;
 
-/* Creates an empty pool with room for maximum_count references.
-   Each reference stores size bytes of payload after an s_data_reference header. */
+/* Creates a pool with room for maximum_count references and returns null if allocation fails.
+   Each reference stores size bytes of payload after an s_data_reference header.
+   Activate the pool before allocating references. record_pool_activate in data_array.h does this. */
 s_record_pool *__fastcall reference_list_create_pool(char const *name, long size, long maximum_count);
 
 /* Copy payload_size bytes to the first matching key. Leave the list alone if the key is absent. */

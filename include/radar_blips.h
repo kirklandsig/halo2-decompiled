@@ -65,10 +65,11 @@ extern bool g_motion_sensor_shows_all_objects;
 /* Reserves game state for all local sensors. */
 void __fastcall motion_sensor_initialize(void);
 
-/* Tests whether the root object moves fast enough for the sensor. Speed is in world units
-   per second. Vertical velocity counts at 0.33 of its value. An object marked at rest
-   counts as stationary. A player's unit must reach 1.05 times the forward crouching speed
-   in the globals tag. Other objects must reach the minimum speed in the HUD tag. */
+/* Returns true if the object meets its speed threshold for the sensor. An object marked
+   at rest counts as stationary. Otherwise the test uses its root object's velocity.
+   Speed is in world units per second. Vertical velocity counts at 0.33 of its value.
+   A player's unit must reach 1.05 times the forward crouching speed in the globals tag.
+   Other objects must reach the minimum speed in the HUD tag. */
 bool __fastcall motion_sensor_object_moving(long object_index);
 
 /* Clears one player's list and samples. Resets the shared timer so the next tick searches

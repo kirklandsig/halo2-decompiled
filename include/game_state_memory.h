@@ -8,6 +8,7 @@
 #include "layout_checks.h"
 #include "data_array.h"
 #include "map_file_path.h"
+#include "game_option_records.h"
 
 /* The header and game data grow from the start of the block. Video allocations grow from the end. */
 enum
@@ -35,12 +36,17 @@ struct s_arena_header
 	char version[k_game_state_version_capacity]; /* game build string */
 	dword map_identifier;
 	dword unknown12c;
-	long session_options[k_saved_game_options_words]; /* s_game_options at map start */
+	union
+	{
+		long session_options[k_saved_game_options_words]; /* copied in full at map start */
+		s_game_options options;
+	};
 	short loaded_level_part; /* structure BSP to load before restoring the state */
 	byte unknown124a[0x1288 - 0x124a];
 };
 CHECK_SIZE(s_arena_header, 0x1288);
 CHECK_OFFSET(s_arena_header, session_options, 0x130);
+CHECK_OFFSET(s_arena_header, options, 0x130);
 CHECK_OFFSET(s_arena_header, loaded_level_part, 0x1248);
 
 /* The game keeps both checkpoint headers and the allocation counters outside the block being saved.

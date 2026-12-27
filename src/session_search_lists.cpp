@@ -84,8 +84,9 @@ bool system_link_search_start(s_session_search_result *entries, long count)
 	return g_network_link_globals.system_link.active;
 }
 
-// Starts an online search and returns true if one is active. A search that is already active keeps its list.
-// A new search clears the list only if the online task starts.
+// Starts an online search and returns true if one is active. The search stays active after the query
+// and probes finish until online_search_stop ends it. Starting an active search keeps its list and
+// sends no new query. A new search clears the list only if the online task starts.
 // @retail 0xb3100
 bool online_search_start(s_session_search_result *entries, long count)
 {

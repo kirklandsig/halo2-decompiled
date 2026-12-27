@@ -121,7 +121,8 @@ inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 
 // Forgets a pair whose bodies no longer overlap and ends its collision agent.
 // Records before the pair are copied to the output and the matching record is left out.
-// If the unread records lack the pair, both pending lists are checked before the selected island's agents.
+// If the unread records lack the pair, search the first body's pending list, then the second body's.
+// Stop at the first match. If neither list has the pair, search the selected island's agent records.
 // @retail 0x316110
 void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key const *pair)
 {

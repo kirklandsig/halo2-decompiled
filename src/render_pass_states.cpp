@@ -44,8 +44,9 @@ byte g_render_shadow_multisample_enabled = 1;
 long g_4c1a14;
 byte g_509416;
 
-// Selects the main render target and turns stippling on before the depth sorted records are drawn. It also
-// has the processor's cache written back if that was asked for.
+// Selects the main render target and turns on stippling before drawing the records sorted by depth.
+// Stippling represents opacity by drawing a pattern of pixels. The processor also writes back its
+// cache if requested.
 // @retail 0x35aa0
 void sorted_records_draw_begin(void)
 {

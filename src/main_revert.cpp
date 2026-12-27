@@ -11,7 +11,8 @@
 #define k_revert_preserve_cinematic_music_flag 2
 
 // Cancels any pending BSP switch and tries to restore the selected checkpoint.
-// Keeping cinematic music also requires keeping revert sounds.
+// The first flag keeps ordinary music and looping sounds whose class uses separate front
+// and rear effect levels. Keeping cinematic music requires both flags.
 // If the checkpoint fails the checks before loading, game_state_restore_selected_save requests a map restart.
 // @retail 0x12ba30
 void main_perform_revert(void)

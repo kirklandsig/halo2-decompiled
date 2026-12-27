@@ -40,10 +40,10 @@ public:
 	/* Copies up to size bytes and returns the full name length. A name that fills the buffer has no
 	   terminator. An unnamed object returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
-	/* The registry keeps a copy of the name. A null name removes the entry. */
+	/* Registers a copy of the object's name. A null name removes the entry. */
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor();
-	/* This base has no additional references to report. */
+	/* Ignores the request because this base has no additional references to report. */
 	virtual void add_referenced_object(dword unused);
 };
 

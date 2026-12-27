@@ -2,7 +2,7 @@
 /* Builds one local player's action for the simulation each frame.
    Start at player_control_build_action. It reads the gamepad and updates the view, weapon,
    grenade and zoom choices. The action carries these choices and the stick, trigger and
-   button inputs to the simulation. */
+   button inputs to the simulation. The port adds mouse movement to the gamepad turn. */
 
 #include "object_kinds.h"
 #include "camera_modes.h"
@@ -45,10 +45,8 @@ enum
 
 #define k_recenter_movement_threshold 0.5f
 #define k_recenter_pitch_threshold 0.0001f
-#define k_full_yaw_turn 6.2831855f
 #define k_pitch_wrap_bias 9.424778f
 #define k_angle_wrap_period 6.2831854820251465
-#define k_pitch_wrap_origin 3.1415927f
 
 CHECK_OFFSET(s_player_slot_head, settings, 0x18 + offsetof(s_player_profile, type_flags));
 CHECK_OFFSET(s_current_game, network_session_type_plus_one, 0xd);
@@ -276,11 +274,11 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			// yaw and pitch together.
 			if ((bool)((biped->biped_flags >> (long)_biped_copy_aim_to_view_bit) & 1))
 			{
-				vector3f_get_yaw_and_pitch((vector2f *)&control_state->facing_yaw, &biped->aim_direction);
-				control_state->facing_yaw = (real)fmod((double)(control_state->facing_yaw + k_full_yaw_turn),
+				vector3f_get_yaw_and_pitch((vector2f *)&control_state->facing, &biped->aim_direction);
+				control_state->facing_yaw = (real)fmod((double)(control_state->facing_yaw + k_unit_full_turn),
 					k_angle_wrap_period);
 				control_state->facing_pitch = (real)fmod((double)(control_state->facing_pitch + k_pitch_wrap_bias),
-					k_angle_wrap_period) - k_pitch_wrap_origin;
+					k_angle_wrap_period) - k_unit_half_turn;
 				biped->biped_flags &= ~(long)k_biped_copy_aim_to_view;
 			}
 		}

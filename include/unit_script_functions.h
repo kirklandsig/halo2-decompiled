@@ -45,9 +45,9 @@ void unit_close(long unit_index);
    A missing or dead unit returns false. */
 bool unit_is_spawning_squad(long unit_index);
 
-/* Blend the unit's aim toward the raised or the lowered weapon pose. An actor can fire with its weapon
-   raised and holds fire with it lowered. Each of the given ticks is 1/30 second. The blend lasts at
-   most 127 game ticks. */
+/* Blend the unit's aim toward the raised or lowered weapon pose. An actor can fire with its weapon
+   raised and holds fire with it lowered. Each input tick is 1/30 second. The blend lasts at most
+   127 game ticks. A lowering time that rounds to one game tick or less leaves the weapon raised. */
 void unit_aim_raise_weapon(long unit_index, short ticks);
 void unit_aim_lower_weapon(long unit_index, short ticks);
 
@@ -91,9 +91,9 @@ void vehicle_set_player_entry_allowed(long unit_index, bool allowed);
    attacking vehicle's team for this test. Damage without a unit owner still gets through. */
 void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team);
 
-/* Starts a scripted animation from the graph and returns true if it plays. The unit stays active and can
-   blend from its old pose. With an attached object other than NONE, the unit leaves its parent and plays
-   in that object's frame. */
+/* Start a scripted animation from the graph and return true if playback starts. The unit stays active
+   and can blend from its old pose. With an attached object other than NONE, the unit leaves its parent
+   and moves and turns relative to that object. A failed start can still end the previous scripted animation. */
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop);
 

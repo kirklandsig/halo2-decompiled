@@ -15,7 +15,8 @@ void __cdecl havok_mopp_query_closest_points_swapped(
 	s_havok_distance_query_input const *input, long point_collector);
 
 /* Finds where the first body meets the second body's tree as it moves along the path in input.
-   The box and its displacement are expressed in the tree body's frame. The grid walker converts them to cell units.
+   The cast computes the box in the tree body's frame and rotates the input displacement into that frame.
+   The grid walker converts both to cell units.
    The tolerance expands the shape bounds and is added again to the half extents.
    The main collector receives sweep hits and the optional start collector receives initial contacts. */
 void __cdecl havok_mopp_query_linear_cast(

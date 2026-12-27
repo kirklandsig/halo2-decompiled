@@ -13,7 +13,7 @@ c_havok_temporary_capsule::c_havok_temporary_capsule(void const *first, void con
 	first_point = *(__m128 const *)first;
 	second_point = *(__m128 const *)second;
 	/* The index stays in a local to match the original's code. */
-	long index = 3;
+	long index = k_havok_matrix_lane_count - 1;
 	first_point.m128_f32[index] = radius;
 	second_point.m128_f32[index] = radius;
 }

@@ -464,9 +464,10 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 				direction.j = directions[side].y;
 				direction.k = 0.0f;
 				path_trace_sectors(pathfinding, &origin, node->sector_index, NONE, &direction, distance, NULL, &sector_trace);
-				// The sector view names the indices packed into the trace result.
+				// The new turn belongs to the sector where the trace ends.
+				// The pointer into the local trace matches the original's code.
 				if (avoidance_add_node(search, (point2f const *)&sector_trace.point, side > 0,
-					((s_sector_trace_result *)&sector_trace)->sector_index, group, obstacle_index,
+					(&sector_trace)->sector_index, group, obstacle_index,
 					node->cost - node->distance + distance, node_index) != NONE)
 				{
 					added++;
@@ -765,7 +766,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			else
 			{
 				start = &state->source.point.point;
-				start_node = state->source.start_node_index;
+				start_node = state->source.start_sector_index;
 			}
 			point3f const *goal = &steps[step_index].point.point;
 			long goal_node = steps[step_index].sector_index;
@@ -1026,7 +1027,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						if (j == 0)
 						{
 							from = &state->source.point.point;
-							sector = state->source.start_node_index;
+							sector = state->source.start_sector_index;
 						}
 						else
 						{

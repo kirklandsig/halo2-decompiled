@@ -132,8 +132,8 @@ void simulation_player_update_encode(s_bitstream *stream, const s_simulation_pla
 	}
 }
 
-// Reads a player update from a bit stream. Returns false if a value is out of range or a player would swap
-// slots with itself. The caller must check for stream overflow.
+// Reads a player update and returns true if its values pass the range and configuration checks
+// and a swap uses two different slots. The caller must check for stream overflow.
 // @retail 0x87ac0
 bool simulation_player_update_decode(s_bitstream *stream, s_simulation_player_update *update)
 {
@@ -203,7 +203,8 @@ static __forceinline void player_action_clear_before_decode(s_player_action *act
 #pragma inline_depth(8)
 
 // Reads a player action and returns whether its values are valid. The caller must check for stream overflow.
-// The aimed player is sent as an index, and the salt comes from this machine's own player records.
+// The sender supplies the slot of the player under the aim. The local player record supplies
+// the salt, the identifier that forms the high half of the player index.
 // @retail 0x874c0
 byte player_action_decode(s_bitstream *stream, s_player_action *action)
 {

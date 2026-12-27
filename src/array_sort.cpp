@@ -162,6 +162,7 @@ void array_quicksort(void *elements, unsigned long count, unsigned long element_
 	}
 }
 
+// Sorts the small partition from lo through hi, including both endpoints.
 // Selection sort moves the largest remaining element to the end until only one is left.
 // @retail 0x13dcd0
 void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwords,

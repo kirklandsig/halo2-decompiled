@@ -2,7 +2,8 @@
 /* Scripts read globals through hs_global_get_value. After a script writes a slot,
    hs_global_commit_value copies the value to the engine if the slot is bound.
    It also marks objects so the game can clear references to them on deletion.
-   Script globals share a pool of eight-byte slots. The first 1,053 are reserved for external globals.
+   Script globals share a pool of eight-byte slots. The first 1,053 are reserved for external globals,
+   which can mirror live engine variables.
    The scenario's globals occupy the slots that follow. */
 
 #include "base_definitions.h"
@@ -216,6 +217,7 @@ done:
 	}
 }
 
+// HS_OBJECT_FLAGS(index) gives the address of OBJECT_DATUM_AT(index)->object_flags.
 // The list walk uses byte offsets for both the object pointer and the object flags to match the original's code.
 #define HS_OBJECT_FLAGS(index) \
 	((dword *)(*(byte **)(g_object_headers->data + ((index) & k_record_pool_index_mask) * \

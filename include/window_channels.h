@@ -151,7 +151,8 @@ class c_menu_background_channel : public c_window_channel
 public:
 	c_menu_background_channel();
 
-	/* Clear and dispose also reset the fade and its two keyframes. */
+	/* Forgets the screens without freeing them and resets the fade state and both keyframes.
+	   dispose frees the screens and resets the same state and keyframes. */
 	virtual void clear();
 	/* Loads the background immediately on the main menu map. */
 	virtual void prepare_for_map();
@@ -631,7 +632,8 @@ public:
 
 extern c_window_manager g_window_manager;
 
-/* True if the window has a current or queued screen. One whose previous screen is still closing counts as empty. */
+/* Returns true if the window has a current or queued screen. A window with only a previous screen
+   still closing counts as empty. */
 bool window_channel_has_screen(c_window_channel *window);
 
 /* Passes an event to the focused widget or its nearest ancestor that takes the user's input, and tells

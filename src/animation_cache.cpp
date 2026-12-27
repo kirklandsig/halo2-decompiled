@@ -507,7 +507,8 @@ long animation_cache_count_pending_loads(void)
 	return count;
 }
 
-// This walk returns the request itself. The shared data_datum_iterator_next_called returns a boolean.
+// Advance to the next occupied slot and return its request, or NULL at the end.
+// The shared data_datum_iterator_next_called returns a boolean.
 static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	s_record_pool *requests = iterator->data;

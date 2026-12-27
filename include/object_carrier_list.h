@@ -1,5 +1,5 @@
-/* The list of moving objects that carry what stands on them, such as platforms, with their motion in the
-   current tick, and the velocity of a point on such an object. */
+/* Stores the last two motion samples for objects that carry riders, such as moving platforms.
+   Some ticks skip sampling. carrier_point_velocity computes the velocity of a point on a carrier. */
 
 #ifndef OBJECT_CARRIER_LIST_H
 #define OBJECT_CARRIER_LIST_H

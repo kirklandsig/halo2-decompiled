@@ -15,7 +15,7 @@ enum e_predicted_resource_mode
 	_predicted_resources_all = 0,
 	/* Skip ordinary and lightmap bitmaps. Use only the first detail level of each model permutation. */
 	_predicted_resources_without_bitmaps = 1,
-	/* Predict ordinary textures instead of requesting them immediately. Other requests still run. */
+	/* Request ordinary textures at full size and raised priority without waiting. Other requests still run. */
 	_predicted_resources_textures_only_predicted = 2,
 	/* Skip structure instance geometry but still request its lighting. */
 	_predicted_resources_without_instances = 3,

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The control state of the local players (g_player_control_globals), including their units, cameras,
    aim, zoom, stick response and the flags by which scripts see and block their actions.
+   Yaw turns the view left or right. Pitch tilts it up or down.
    Start at player_control_apply_look_delta, at the end, for how the game turns and limits the view. */
 
 #include "data_array.h"
@@ -584,7 +585,8 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	}
 }
 
-// Signed turn from the reference heading to the requested heading, wrapping by at most one turn.
+// Returns the signed turn from the reference heading to the requested heading.
+// Adjusts the difference by at most one full turn.
 PRIVATE inline real control_turn_difference(real heading, real reference)
 {
 	real difference = heading - reference;
@@ -760,7 +762,7 @@ real player_control_get_look_pitch(void)
 			long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 			if (unit_index != NONE)
 			{
-				vector3f look_vector = ((s_unit_record *)OBJECT_DATUM_AT(unit_index))->look_vector;
+				vector3f look_vector = UNIT_RECORD_AT(unit_index)->look_vector;
 				real const &i = look_vector.i;
 				real const &j = look_vector.j;
 				real const &k = look_vector.k;

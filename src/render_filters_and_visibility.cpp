@@ -13,6 +13,7 @@
    Smaller parts load what drawing a level needs, read the timed effects, measure the brightness of the picture
    and select the pixel shader of the weather. */
 
+#include <limits.h>
 #include "lightmap_object_lookup.h"
 #include "render_state_cache.h"
 #include "shader_pass_records.h"
@@ -69,8 +70,13 @@
 #define k_visibility_pixel_limit 65535
 #define k_light_sample_search_distance_squared 1048576.0f
 #define k_pixel32_alpha_green_mask 0xff00ff00
+// Packed colors have one byte per channel, with green between red and blue.
+enum { k_line_red_blue_shift = 2 * CHAR_BIT };
 #define k_luminance_weights 0xff4c961c
 #define k_radial_blur_first_weight_scale 0.01666f
+#define k_radial_blur_inner_weight 0.33f
+#define k_depth_blur_mix_exponent 0.33f
+#define k_default_blur_alpha_boost 0.4f
 
 namespace D3D
 {
@@ -566,7 +572,8 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	return index;
 }
 
-// Links slot_index to linked_index, whose visible fraction then multiplies its own. NONE clears the link.
+// Links slot_index to linked_index. When visibility_slot_get_fraction reads slot_index with the link
+// enabled, it multiplies that slot's fraction by the fraction of linked_index. NONE clears the link.
 // @retail 0x20b40
 void visibility_slot_set_link(long linked_index, long slot_index)
 {
@@ -1108,7 +1115,7 @@ void shader_state_apply_samplers(s_render_reset_state const *state, word const *
 #define k_texture3_mode_shift 15
 
 // Selects the pixel shader for weather particles and always returns true.
-// It draws plain lines when lines is set and textured points otherwise.
+// Lines use the vertex color alone. Points multiply it by the color of the texture.
 // @retail 0x39780
 bool weather_particles_set_shader(bool lines)
 {
@@ -1169,7 +1176,8 @@ void immediate_draw_line_strip(color4f const *color, short_point2d const *points
 	dword volatile *push = (dword *)device[_device_push_current];
 	if (push >= (dword *)device[_device_push_limit])
 		push = D3DDevice_MakeSpace();
-	dword swapped = (packed & k_pixel32_alpha_green_mask) | ((packed & 0xff) << 16) | ((packed >> 16) & 0xff);
+	dword swapped = (packed & k_pixel32_alpha_green_mask) | ((packed & UCHAR_MAX) << k_line_red_blue_shift) |
+		((packed >> k_line_red_blue_shift) & UCHAR_MAX);
 	push[0] = D3DPUSH_ENCODE(k_push_four_bytes + k_vertex_attribute_color * 4, 1);
 	push[1] = swapped;
 	device[_device_push_current] = (dword)(push + 2);
@@ -1485,20 +1493,20 @@ PRIVATE __forceinline void configure_filter_textures(long const &source)
 // target that holds it.
 // @retail 0x21360
 long render_filter_radial_blur(long count, long source, real radius, real low, real high, long target,
-	long alternate, long output, bool configure, bool full_surface, real scale)
+	long alternate, long output, bool configure, bool full_surface, real brightness_weight)
 {
 	// Each weight measures a fraction of the distance to the center of the picture.
 	real current_radius = radius * k_radial_blur_first_weight_scale;
 	if (alternate == NONE)
 		alternate = source;
 	if (configure)
-		blur_shader_set(scale, 0.0f);
+		blur_shader_set(brightness_weight, 0.0f);
 	for (long pass = 0; pass < count; ++pass)
 	{
 		real weights[k_texture_stage_count];
 		weights[0] = current_radius;
-		weights[1] = current_radius * 0.33f;
-		weights[2] = current_radius * -0.33f;
+		weights[1] = current_radius * k_radial_blur_inner_weight;
+		weights[2] = current_radius * -k_radial_blur_inner_weight;
 		weights[3] = 0.0f - current_radius;
 		configure_filter_textures(source);
 		screen_grid_draw_radial(target, weights, _blend_mode_off, k_color_write_all, false, false,
@@ -1522,14 +1530,14 @@ long render_filter_radial_blur(long count, long source, real radius, real low, r
 // @retail 0x211a0
 long render_filter_blur(long source, real passes, real distortion, real falloff,
 	long target, long alternate, long output, long configure, long full_surface,
-	real scale, real offset)
+	real brightness_weight, real alpha_boost)
 {
 	(void)&output; // Taking the address keeps the argument on the stack to match the original's code.
 	real pass = 0.0f;
 	if (alternate == NONE)
 		alternate = source;
 	if ((byte)configure)
-		blur_shader_set(scale, offset);
+		blur_shader_set(brightness_weight, alpha_boost);
 	if (passes > 0.0f)
 	{
 		real growth = (1.0f - falloff) + falloff * 2.0f;
@@ -1615,7 +1623,7 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 				1.0f, 0.0f, 1.0f, 1, false, false);
 			long filtered = render_filter_blur(_render_target_half_size_first, near_passes, 1.0f, 0.0f,
 				_render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
-			real amount = PIN(pow(near_passes > 1.0f ? 1.0f : near_passes, 0.33f), 0.0f, 1.0f);
+			real amount = PIN(pow(near_passes > 1.0f ? 1.0f : near_passes, k_depth_blur_mix_exponent), 0.0f, 1.0f);
 			texture_stage_bind_render_target(0, (short)filtered);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
 			// These calls stay out of line.
@@ -1645,7 +1653,7 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 				1.0f, 0.0f, 1.0f, 1, false, false);
 			long filtered = render_filter_blur(_render_target_half_size_first, far_passes, 1.0f, 0.0f,
 				_render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
-			real amount = PIN(pow(far_passes > 1.0f ? 1.0f : far_passes, 0.33f), 0.0f, 1.0f);
+			real amount = PIN(pow(far_passes > 1.0f ? 1.0f : far_passes, k_depth_blur_mix_exponent), 0.0f, 1.0f);
 			texture_stage_bind_render_target(0, (short)filtered);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
 #pragma inline_depth(0)
@@ -1675,17 +1683,18 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 
 bool g_bloom_mask_drawn;
 
-// Blurs color above the brightness threshold and adds it back at the given strength. The glow mask
-// in the view's alpha is scaled by composite_alpha when enabled. Cutscene scripts can override the settings.
-// Blending reduces bloom over bright colors.
+// Blurs color above the brightness threshold to make a glow at the given strength.
+// Adds the glow to the view or replaces the view with it if discard_destination is set.
+// Blending reduces bloom over bright colors. When enabled, the glow mask in the view's alpha
+// is scaled by composite_alpha. Cutscene scripts can override the settings.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,
-	real scale, bool blend, bool discard_destination)
+	real brightness_weight, bool blend, bool discard_destination)
 {
 	real composite_alpha, blur_alpha_boost;
 	color4f color;
 	composite_alpha = 1.0f;
-	blur_alpha_boost = 0.4f;
+	blur_alpha_boost = k_default_blur_alpha_boost;
 	// In a cutscene the settings of the script take the place of those given.
 	if (g_cutscene_globals && g_cutscene_globals->is_playing)
 	{
@@ -1717,7 +1726,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			if (state->falloff != -1.0f)
 				falloff = state->falloff;
 			if (state->blur_scale != -1.0f)
-				scale = state->blur_scale;
+				brightness_weight = state->blur_scale;
 			blend = state->source_blending_enabled;
 			discard_destination = state->discards_destination;
 			if (state->composite_alpha != -1.0f)
@@ -1731,7 +1740,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 	brightness_threshold = PIN(brightness_threshold, 0.0f, 1.0f);
 	strength = PIN(strength, 0.0f, 1.0f);
 	falloff = PIN(falloff, 0.0f, 1.0f);
-	scale = PIN(scale, 0.0f, 1.0f);
+	brightness_weight = PIN(brightness_weight, 0.0f, 1.0f);
 	real unclamped_alpha = composite_alpha;
 	if (unclamped_alpha < 0.0f)
 		composite_alpha = 0.0f;
@@ -1799,7 +1808,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			1.0f, 0.5f, 1.0f, (long)k_texture_stage_count, false, false);
 		// Each blur pass spreads the glow across the smaller picture.
 		long filtered = render_filter_blur(_render_target_quarter_size_first, passes, 1.0f, falloff,
-			_render_target_quarter_size_second, NONE, NONE, 1, 0, scale, blur_alpha_boost);
+			_render_target_quarter_size_second, NONE, NONE, 1, 0, brightness_weight, blur_alpha_boost);
 		// Add the blurred picture to the view or replace the view with it.
 		texture_stage_bind_render_target(0, (short)filtered);
 		texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);

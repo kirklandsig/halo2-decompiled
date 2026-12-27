@@ -26,7 +26,8 @@ class c_havok_broadphase_pair_listener
 public:
 	virtual ~c_havok_broadphase_pair_listener() {}
 
-	/* Always gives back the size of the interface alone, whatever the size of the object is. */
+	/* Returns the block to the physics allocator. It always supplies the size of the
+	   interface alone, whatever the size of the object is. */
 	static void operator delete(void *block)
 	{
 		g_havok_block_allocator->release_block(block, sizeof(c_havok_broadphase_pair_listener),
@@ -60,7 +61,8 @@ struct s_havok_recorded_island_array
 class __declspec(novtable) c_havok_island_recorder_storage : public c_havok_broadphase_pair_listener
 {
 public:
-	void *body; /* The fixed body's collidable, which can be either end of a pair. */
+	void *body;	/* The part of the fixed body that holds its collision shape and pair link.
+	   It can be either end of a pair. */
 	s_havok_recorded_island_array values; /* Islands in order of first encounter, for additions or removals. */
 	s_havok_island_pair_queue *storage[k_inline_island_count];
 

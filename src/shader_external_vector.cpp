@@ -71,9 +71,10 @@ inline PRIVATE real pin_unit(real component)
 	return component;
 }
 
-// Writes the three components of a shader input. The selector is its key in the shader input table.
-// Missing object tints default to white. Without a context (the object that is drawn, g_shader_input_context),
-// the object's lighting vectors default to zero. Biped transparency needs a context.
+// Writes the three components of a shader input. The selector must be a key handled by this function.
+// g_shader_input_context supplies the tints and object lighting. The HUD can supply a context of its own.
+// Missing tints default to white. Without a context, the object's lighting vectors default to zero.
+// Biped transparency needs a context.
 // @retail 0x33980
 void shader_external_vector_get(long selector, vector3f *out)
 {
@@ -109,20 +110,20 @@ void shader_external_vector_get(long selector, vector3f *out)
 		default:
 			__assume(0);
 		}
-		s_shader_input_context *view = g_shader_input_context;
-		if (view && index >= 0 && index < view->tint_count)
-			unpack_color3f(view->tints[index], (color3f *)out);
+		s_shader_input_context *context = g_shader_input_context;
+		if (context && index >= 0 && index < context->tint_count)
+			unpack_color3f(context->tints[index], (color3f *)out);
 		else
 			out->xyz = *g_color_rgb_white;
 		break;
 	}
 
-	// The projected light supplies two RGB triples to the shader.
+	// The projected light's three consecutive color components form one vector per color.
 	case _shader_vector_projected_primary_color:
-		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_shader_input_state.projection_constants)->primary_red);
+		copy_vector(out, (vector3f *)&g_shader_input_state.projection.primary_red);
 		break;
 	case _shader_vector_projected_secondary_color:
-		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_shader_input_state.projection_constants)->secondary_red);
+		copy_vector(out, (vector3f *)&g_shader_input_state.projection.secondary_red);
 		break;
 
 	// Objects without a lighting context contribute no light.

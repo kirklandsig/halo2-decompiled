@@ -35,7 +35,8 @@ extern s_slot_trigger_handler g_actor_behavior_evade_trigger;
 void __fastcall actor_check_threat_path(
 	long actor_index, real extra_clearance, bool *near_point, bool *near_actor, bool *near_segment);
 
-/* Try a dive of the given distance relative to heading and return true if the unit accepts the animation.
+/* Choose a dive or sideways evade and return true if the unit accepts the animation.
+   Test clearance for the given distance relative to heading.
    The side values in actor_path_maneuvers.h select left, right, forward, back or either side.
    A positive vertical_distance allows a drop of that depth.
    Flying actors and actors in vehicles cannot dive. */

@@ -55,9 +55,10 @@ void map_name_from_path(char const *path, char *name)
 	}
 }
 
-// Writes the path of the file that a map name stands for, in lower case and with .map at its end. Only a name that
-// starts with t:\ or w:\ in lower case keeps its folders. Any other loses all up to its last backslash and stands for
-// a file in the disc's maps folder.
+// Writes the lowercase path of the map file into a buffer of k_cache_map_path_capacity bytes.
+// Adds .map, but truncates the result if necessary, even within the extension.
+// Only a name that starts with t:\ or w:\ in lower case keeps its folders. Any other loses all
+// up to its last backslash and stands for a file in the disc's maps folder.
 // @retail 0x214db0
 void s_map_name::map_file_path_get(char *path) const
 {

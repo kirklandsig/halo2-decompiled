@@ -4,8 +4,8 @@
 #ifndef OBJECT_TYPE_LINKING_H
 #define OBJECT_TYPE_LINKING_H
 
-/* Builds g_object_type_list from the table of types and each one's type_hierarchy, then runs the types' setup
-   in list order. Appends each table entry and any handlers whose next pointer is still NULL. */
+/* Builds g_object_type_list and runs the types' setup in list order.
+   Appends each table entry, then each type in its type_hierarchy whose next pointer is still NULL. */
 void __fastcall object_type_list_link(void);
 
 /* Tells each of the object's types that a new structure of the map is in use. */

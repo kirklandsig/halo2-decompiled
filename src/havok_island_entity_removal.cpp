@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// An island groups bodies for the physics solver. A constraint links two bodies, for example at a joint.
 // Removing an entity or constraint updates the simulation island's storage requirements and marks
 // the island for a split check.
 #include "havok_referenced_objects.h"
@@ -9,11 +10,11 @@
 class c_havok_entity_size_provider
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void integrate_slot() {}
+	virtual void apply_accumulated_slot() {}
+	virtual void write_state_slot() {}
+	virtual void read_state_slot() {}
 	virtual long output_size() { return 0; }
 };
 
@@ -21,10 +22,12 @@ public:
 class c_havok_indexed_island_entity_view : public c_havok_referenced_object
 {
 public:
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	// Removal reads only the fields below. No call here identifies the remaining
+	// placeholders, even though the last has the same signature as constraint info.
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
@@ -45,15 +48,15 @@ public:
 class c_havok_indexed_island_constraint : public c_havok_referenced_object
 {
 public:
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void runtime_slot() {}
+	virtual void result_count_slot() {}
+	virtual void valid_slot() {}
+	virtual void kind_slot() {}
+	virtual void build_slot() {}
 	virtual void info(s_havok_constraint_info *amount) {}
 
 	char unknown8[0xc];

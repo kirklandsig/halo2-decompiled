@@ -1,5 +1,6 @@
-/* Players on the local and remote machines, their controls and units, and the checks
-   that decide when they can spawn, return to a teammate or save a checkpoint. */
+/* Manages players on local and remote machines, their controls and their units.
+   Checks when players can spawn, return to a teammate or save a checkpoint.
+   Also supplies appearance values to tags and requests screen flashes for pickups. */
 
 #ifndef PLAYER_LIFECYCLE_H
 #define PLAYER_LIFECYCLE_H
@@ -91,17 +92,19 @@ void players_deactivate_on_map_unload(void);
    Without a player the value is 0 and the result is false. */
 bool __fastcall player_get_function_value(long player_index, long name, real *value);
 
-/* Writes the foreground index divided by 64, the background divided by 32 or an emblem flag value.
+/* Writes the requested appearance value and always returns true.
+   The foreground index is divided by 64 and the background index by 32.
    Bit 0 gives 1 when clear and 0 when set. Bits 1 and 2 give -1 when clear and 1 when set.
-   _hud_function_appearance_one gives 1. Unknown names give 0. Always returns true. */
+   _hud_function_appearance_one gives 1. Unknown names give 0. */
 bool __fastcall player_appearance_get_function_value(
 	long name, s_player_appearance const *appearance, real *value);
 
 /* Clears input and targets and sets the weapon slots, grenade type and zoom level to NONE. */
 void __fastcall player_action_initialize(s_player_action *action);
 
-/* Checks input ranges, slot numbers and target references. Both weapon pressures must be finite, and the main
-   pressure must be between 0 and 1. A nonzero targeting score or weight flag bit 0 needs a target. */
+/* Returns true if the action passes the checks on input ranges, slot numbers and target references.
+   Both weapon pressures must be finite, and the main pressure must be between 0 and 1.
+   A nonzero targeting score or weight flag bit 0 needs a target. */
 bool __fastcall player_action_input_has_valid_values(s_player_action const *action);
 
 /* Returns the first local user slot with a player, or NONE. */
@@ -117,7 +120,8 @@ long __fastcall player_index_from_absolute_index(long slot_index);
 /* Returns the player that controls a unit, or NONE if there is none or the object is not a unit. */
 long __fastcall unit_get_player_index(long unit_index);
 
-/* Writes the first player unit whose depleted shield holds back a checkpoint.
+/* Returns true and writes the first matching unit's index if a player unit has a depleted shield.
+   A depleted shield holds back a checkpoint.
    Both checkpoint tests leave unit_index untouched when they return false. */
 bool __stdcall players_find_shield_depleted_unit(long *unit_index);
 
@@ -146,8 +150,8 @@ void __stdcall player_set_local_user(long player_index, long user_index);
 /* Assigns a controller or releases it for NONE. Updates the controller map and count. */
 void __stdcall player_update_controller_binding(long player_index, long controller_index);
 
-/* Restores a living campaign unit or places a reserved or new unit at a spawn point.
-   Distributed clients can return true while waiting for the host to supply the unit.
+/* Returns true if the player spawns or a distributed client accepts the spawn while waiting for the host
+   to supply the unit. Restores a living campaign unit or places a reserved or new unit at a spawn point.
    Success grants one second of protection. */
 bool __stdcall player_spawn_unit(long player_index);
 
@@ -168,8 +172,9 @@ void __fastcall player_release_slot(long player_index);
    moved player's new index. */
 void __fastcall players_swap_slots(long first_slot_index, long second_slot_index);
 
-/* Copies all 16 addresses. Each set bit in valid_mask selects a machine. Players follow their machine
-   to its new slot by address. Players whose machines disappeared leave the game. */
+/* Replaces the machine list and moves players to their machines' new slots by address.
+   Copies all 16 addresses. Each set bit in valid_mask selects a machine.
+   Players whose machines disappeared leave the game. */
 void __fastcall players_set_machines(dword valid_mask, s_machine_address const *addresses);
 
 /* Keeps the submitted s_player_settings_block and a verified copy. Reports team and handicap changes

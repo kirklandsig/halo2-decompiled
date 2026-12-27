@@ -455,7 +455,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						contact_definition->material, NONE, NONE, *(c_surface_material_index const *)&contact->material_index,
 						&position, &contact->normal, i, NULL);
 
-					/* Each point has its own impact. Points with the same materials share a sound. */
+					/* Each point can have its own impact. Points with the same materials
+				   in the same order can share a sound. */
 					vehicle_update_contact_impact(&state->object_index,
 						&impact_data, &slip_direction, excess_slip_speed, contact->braking || contact->locked);
 					impact_data.is_shared_sound = true;

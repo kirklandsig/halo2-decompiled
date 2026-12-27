@@ -5,9 +5,10 @@
 
 #include "base_definitions.h"
 
-/* Draws the loading label and the percentage of the map copied. The line is centered horizontally
-   in a rectangle starting 200 pixels below the top of the safe area. The percentage comes from
-   the fraction copied (0 to 1), with fractional percentage points dropped. */
+/* Draws the loading label and the reported copy progress as a whole percentage.
+   The line is centered horizontally in a rectangle starting 200 pixels below the top of the safe area.
+   The input ranges from 0 to 1. The display drops fractional percentage points.
+   Cleanup reports 100 percent even after a failed or canceled copy. */
 void __stdcall loading_progress_on_frame_draw(real const *progress);
 
 #endif

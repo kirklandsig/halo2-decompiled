@@ -51,7 +51,8 @@ enum
 
 /* A target of NONE selects the main target except for the shadow casters, which draw into a shadow map.
    Zero clear_flags skip clearing except for the shadow casters, which clear according to the shadow map.
-   The group selects the render queue. The stipple_mode field supplies render_state_set_stipple_mode.
+   The group selects the render queue. Stippling draws a pattern of pixels to represent opacity.
+   The stipple_mode field supplies render_state_set_stipple_mode.
    The pass setup leaves unused14, unknown1a and unknown20 unused. */
 struct s_render_mode_pass
 {

@@ -459,7 +459,7 @@ short __stdcall actor_behavior_priority_minimum(long)
 	return k_actor_priority_minimum;
 }
 
-// Use the same alert stance as combat.
+// Starts the default behavior in the same alert stance as combat and always returns true.
 // @retail 0x1a8380
 bool __stdcall actor_behavior_default_start(long actor_index, s_slot *)
 {
@@ -609,7 +609,8 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot);
 
-// Request takeoff and start at the first point of the circuit even if takeoff fails.
+// Starts the circuit at its first point and always returns true.
+// The actor requests takeoff, but a failed request does not prevent the circuit from starting.
 // @retail 0x1bcee0
 bool __stdcall actor_behavior_point_circuit_start(long actor_index, s_slot *slot)
 {
@@ -705,9 +706,10 @@ s_slot_group_handler g_actor_behavior_wait =
 	actor_behavior_wait_choose, 1, g_actor_behavior_wait_child_table
 };
 
-/* Draws a wait from the character's range. A recent hit or a draw that rounds to less than one tick
-   prevents the wait. Aimed or point-blank fire halves the count after that check, so a one-tick
-   draw can start with zero ticks. */
+/* Returns true if the actor starts a wait drawn from the character's range.
+   A recent hit, a missing range or a nonpositive upper bound prevents the wait.
+   The draw must round to at least one tick. Aimed or point-blank fire halves the count
+   after that check, so a one-tick draw can start with zero ticks. */
 // @retail 0x1bd230
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 {
@@ -793,7 +795,7 @@ bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 	if (!actor->has_valid_path || actor->route_status != k_route_following)
 	{
 		s_firing_position_request request;
-		s_firing_position_candidate_view points[k_behavior_candidate_limit];
+		s_firing_position_candidate_view points[k_maximum_firing_position_candidates];
 		memset(&request, 0, sizeof(request));
 		request.uses_flight_paths = true;
 		short point_count = firing_position_collect_candidates(actor_index, points, (long)NUMBEROF(points), &request);

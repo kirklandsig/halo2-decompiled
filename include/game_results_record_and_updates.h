@@ -73,8 +73,9 @@ bool __fastcall player_get_body_position(long player_index, point3f *position);
 /* Adds teams as they take part. A team stays in the results after its last player leaves. */
 void __fastcall game_results_mark_active_teams(void);
 
-/* Clears the results block. With a multiplayer engine, copies the rules, hopper, roster and machines
-   from the options and starts recording on every machine except distributed clients. */
+/* Clears the results block. With a multiplayer engine, copies the rules, roster and machines from
+   the game options and looks up the matchmaking playlist settings (the hopper).
+   Starts recording on every machine except distributed clients. */
 void __fastcall game_results_start(void);
 
 #endif

@@ -135,7 +135,7 @@ short __stdcall actor_behavior_lone_aggression_trigger(long actor_index, s_slot 
 				break;
 			}
 			other = actor_get(other_index);
-			other_index = other->next_index;
+			other_index = other->next_clump_actor_index;
 		} while (other == actor || other->behavior_class != actor->behavior_class);
 	}
 	return g_actor_behavior_result_none;
@@ -194,8 +194,9 @@ done:
 	return result;
 }
 
-// Renew the approach to the requested distance. If the goal fails, hold position and prevent
-// another path update this tick.
+// Renews the path to the current target with the requested goal radius while the actor is approaching.
+// A failed request clears approaching and sets approach_failed. The actor holds position and
+// skips further path updates this tick.
 // @retail 0x1a9d80
 void actor_melee_update_approach(long actor_index, real distance, bool *approaching, bool *approach_failed)
 {
@@ -278,7 +279,8 @@ void __stdcall actor_behavior_melee_face_target(long actor_index, s_slot *slot)
 		actor->firing_line_crouch_ticks = 0;
 }
 
-// Starts a melee attack if the actor is grounded and enables aggressive pursuit when configured.
+// Tries to start a melee attack and returns true if it starts. The actor must be grounded.
+// A successful start enables aggressive pursuit when the melee settings call for it.
 // @retail 0x1aa990
 bool __stdcall actor_behavior_melee_start(long actor_index, s_slot *slot)
 {

@@ -24,7 +24,7 @@ public:
 	virtual void cast_pair(void const *first_body, void const *second_body,
 		void const *input, void *collector, void *start_collector);
 	virtual void process_contacts(void const *first_body, void const *second_body,
-		void const *input, s_havok_collision_output *collector);
+		void const *input, s_havok_collision_output *output);
 	virtual void cleanup();
 };
 

@@ -188,9 +188,9 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 	return result;
 }
 
-/* Always returns true to suppress a retry at this stage after a failed or rejected download.
-   The menus can still use the saved file. An incomplete transfer may already have queued
-   another attempt. */
+/* Reports that defaults are available after a failed or rejected download. Always returns true,
+   so the request sets its has-data flag and skips a retry at this stage. The menus can still
+   use the saved file. An incomplete transfer may already have queued another attempt. */
 static bool __stdcall message_of_the_day_skip_retry(s_pending_request *request)
 {
 	return true;

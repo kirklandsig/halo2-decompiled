@@ -48,7 +48,7 @@
 void __stdcall player_rejoin(long player_index, s_session_player const *record)
 {
 	player_initialize_from_record(player_index, false, record);
-	++((s_players_globals *)g_local_player_assignments)->player_count;
+	++g_local_player_assignments->player_count;
 	if (g_simulation_initialized && !g_simulation_loading_game_state)
 		simulation_world_add_player((c_simulation_world_state *)g_simulation_shared_game, player_index);
 	game_engine_on_player_rejoined(player_index);
@@ -67,7 +67,7 @@ long player_create(long slot_index, s_session_player const *record)
 		// Test the whole byte supplied with the slot.
 		if (!record->has_left_game)
 		{
-			++((s_players_globals *)g_local_player_assignments)->player_count;
+			++g_local_player_assignments->player_count;
 			if (g_simulation_initialized && !g_simulation_loading_game_state)
 				simulation_world_add_player((c_simulation_world_state *)g_simulation_shared_game, player_handle);
 			ai_player_add(player_handle);
@@ -88,8 +88,9 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 		byte *player = iterator_reference->data->data +
 			iterator_reference->data->size * absolute_index;
 		// The high half of the handle is s_player_datum::identifier, the salt that distinguishes
-		// successive occupants of the same slot. The byte cursor prevents a wider load.
-		long index = (*(short *)player << k_record_pool_salt_shift) | absolute_index;
+		// successive occupants of the same slot. The short read through the byte cursor prevents a wider load.
+		long player_handle = (*(short *)(player + (long)offsetof(s_player_datum, identifier)) << k_record_pool_salt_shift) |
+			absolute_index;
 		iterator_reference->index = absolute_index;
 		if (!(((s_player_datum *)player)->flags & k_player_has_left_flag))
 		{
@@ -103,12 +104,12 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 			record.active = true;
 			/* the settings go from the name to the rating */
 			memcpy(record.name, &datum->submitted_settings, sizeof(datum->submitted_settings));
-			player_leave_game(index);
-			player_initialize_from_record(index, false, &record);
-			++((s_players_globals *)g_local_player_assignments)->player_count;
+			player_leave_game(player_handle);
+			player_initialize_from_record(player_handle, false, &record);
+			++g_local_player_assignments->player_count;
 			if (g_simulation_initialized && !g_simulation_loading_game_state)
-				simulation_world_add_player((c_simulation_world_state *)g_simulation_shared_game, index);
-			game_engine_on_player_rejoined(index);
+				simulation_world_add_player((c_simulation_world_state *)g_simulation_shared_game, player_handle);
+			game_engine_on_player_rejoined(player_handle);
 		}
 		if (!g_simulation_restarting)
 			((s_player_datum *)player)->flags |= k_player_initial_spawn_flag;
@@ -176,18 +177,18 @@ void players_relocate_after_bsp_load()
 			player_walk.index = NONE;
 			while (data_datum_iterator_next_called(&player_walk))
 			{
-				long unit = ((s_player_datum *)player_walk.datum)->unit_index;
-				if (unit != NONE)
+				long object_index = ((s_player_datum *)player_walk.datum)->unit_index;
+				if (object_index != NONE)
 				{
 					s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 					long root;
 					do
 					{
-						root = unit;
-						s_object_common_datum *object = headers[unit & k_object_pool_index_mask].object;
-						unit = object->parent_index;
+						root = object_index;
+						s_object_common_datum *object = headers[object_index & k_object_pool_index_mask].object;
+						object_index = object->parent_index;
 					}
-					while (unit != NONE);
+					while (object_index != NONE);
 					long slot = root & k_object_pool_index_mask;
 
 					if (g_object_search_marks.marks[slot] != g_object_search_marks.stamp)
@@ -206,11 +207,11 @@ void players_relocate_after_bsp_load()
 		}
 
 		// Other players can regroup on foot or bring a vehicle to the alternate flag.
-		if (((s_players_globals *)g_local_player_assignments)->player_count > 1)
+		if (g_local_player_assignments->player_count > 1)
 		{
-			bool have_destination = false;
-			bool have_alternate = false;
-			point3f destination, alternate;
+			bool have_on_foot_position = false;
+			bool have_vehicle_position = false;
+			point3f on_foot_position, vehicle_position;
 			// Each supplied flag must be clear. The collision test reads only the point at the start of a ray.
 			// The console tests a point inside solid ground forever. In the PC version it counts as no flag.
 #define FLAG_IS_IN_SOLID_GROUND(point) \
@@ -221,8 +222,8 @@ void players_relocate_after_bsp_load()
 				s_cutscene_flag *flag = &scenario->cutscene_flags[regroup_flag];
 				point3f point = flag->position;
 				CONSOLE_ONLY(while (FLAG_IS_IN_SOLID_GROUND(point)) {})
-				have_destination = PORT_OR_CONSOLE(!FLAG_IS_IN_SOLID_GROUND(point), true);
-				destination = point;
+				have_on_foot_position = PORT_OR_CONSOLE(!FLAG_IS_IN_SOLID_GROUND(point), true);
+				on_foot_position = point;
 			}
 			short alternate_flag = record->alternate_flag_index;
 			if (alternate_flag != NONE)
@@ -230,9 +231,9 @@ void players_relocate_after_bsp_load()
 				s_cutscene_flag *flag = &scenario->cutscene_flags[alternate_flag];
 				point3f point = flag->position;
 				CONSOLE_ONLY(while (FLAG_IS_IN_SOLID_GROUND(point)) {})
-				have_alternate = PORT_OR_CONSOLE(!FLAG_IS_IN_SOLID_GROUND(point), true);
-				alternate = point;
-				alternate.z += k_vehicle_regroup_lift;
+				have_vehicle_position = PORT_OR_CONSOLE(!FLAG_IS_IN_SOLID_GROUND(point), true);
+				vehicle_position = point;
+				vehicle_position.z += k_vehicle_regroup_lift;
 			}
 #undef FLAG_IS_IN_SOLID_GROUND
 			{
@@ -241,18 +242,18 @@ void players_relocate_after_bsp_load()
 				biped_get_collision_capsule(player->unit_index, &center, &height, &radius);
 				/* Raise a regroup flag by the triggering biped's radius. Without a flag, try the
 				   center of the biped's lower collision sphere if that point is clear. */
-				if (have_destination)
-					destination.z += radius;
+				if (have_on_foot_position)
+					on_foot_position.z += radius;
 				else if (!collision_point_is_inside_solid(k_collision_level_geometry_mask,
 					(s_vehicle_ray const *)&center, NONE, NONE))
 				{
-					destination = center;
-					have_destination = true;
+					on_foot_position = center;
+					have_on_foot_position = true;
 				}
 			}
 
 			// Regroup everyone except the triggering player. The earlier translation applied to all.
-			if (have_destination)
+			if (have_on_foot_position)
 			{
 				s_data_datum_iterator iterator;
 				iterator.data = g_player_records;
@@ -266,8 +267,8 @@ void players_relocate_after_bsp_load()
 						offsetof(s_players_globals, bsp_switch_player_index)))
 					{
 						ai_dismount_other_bsp_riders(iterator.datum_index, g_scenario_loaded_structure);
-						player_relocate_on_bsp_switch(iterator.datum_index, player->unit_index, &destination,
-							have_alternate ? &alternate : NULL);
+						player_relocate_on_bsp_switch(iterator.datum_index, player->unit_index, &on_foot_position,
+							have_vehicle_position ? &vehicle_position : NULL);
 					}
 				}
 			}

@@ -218,7 +218,8 @@ public:
 	virtual s_havok_solver_result *runtime();
 	virtual long result_count() const { return k_result_count; }
 
-	/* Checks four unit axes, a cone cosine in [-1, 1] and ordered plane and twist limits. */
+	/* Returns true if both bodies have unit plane and twist axes, the cone cosine is in
+	   [-1, 1] and neither the plane limits nor the twist limits are reversed. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_constraint_kind_ragdoll; }
 
@@ -287,7 +288,8 @@ public:
 	virtual s_havok_solver_result *runtime();
 	virtual long result_count() const { return k_result_count; }
 
-	/* Checks three unit axes and perpendicular directions on body A. */
+	/* Returns true if the two directions on A are perpendicular and both directions
+	   and the axle on B have unit length. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_constraint_kind_hinge; }
 	void import_description(s_havok_hinge_description const *description);

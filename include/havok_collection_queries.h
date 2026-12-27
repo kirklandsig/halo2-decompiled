@@ -36,7 +36,8 @@ void __cdecl havok_collection_query_linear_cast(
 	s_havok_collection_query_side const *collection_body, s_havok_collection_query_side const *other_body,
 	s_havok_collection_query_input const *input, void *collector, void *start_collector);
 
-/* Tests accepted children until the collector asks to stop or the keys run out. */
+/* Reports pairs in which an accepted child overlaps the other body.
+   Stops when the collector asks to stop or the keys run out. */
 void __cdecl havok_collection_query_penetrations(
 	s_havok_collection_query_side const *collection_body, s_havok_collection_query_side const *other_body,
 	s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);

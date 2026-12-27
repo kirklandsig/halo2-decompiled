@@ -152,8 +152,8 @@ bool __fastcall friends_list_contains(XUID const *xuid);
 /* Tells whether a user is on the clan members list, which holds the senders of clan invitations too. */
 bool __fastcall clan_members_list_contains(XUID const *xuid);
 
-/* Tells whether the controller's user is the only leader of the clan clan_xuid. Requires leader rank and
-   a clan list. The list leaves out the user, so any leader of that clan on it is another one. */
+/* Returns true if the controller's user has leader rank and the clan list exists and shows no other
+   leader of clan_xuid. The list leaves out the user. It can still be incomplete when this test runs. */
 bool __fastcall clan_user_is_only_leader(long controller_index, XUID const *clan_xuid);
 
 /* Writes the localized title, an empty string for a zero ID or "?" on failure.

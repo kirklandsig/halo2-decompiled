@@ -74,7 +74,10 @@ void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, 
 	}
 }
 
-// The pose reader starts at s_unit_animation_periodic_layer::frames and reads both arrays as plain char.
+// The pose reader reads the frame numbers and weights as plain char. This view starts at
+// s_unit_animation_periodic_layer::frames and reaches blend_weights immediately after it.
+// The layer itself declares both arrays as signed char. The separate view keeps frames as
+// the base address for both tables to match the original's code.
 struct s_sound_animation_sample_tables
 {
 	char frames[k_lipsync_sample_count];

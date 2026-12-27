@@ -9,7 +9,7 @@
 enum
 {
 	k_light_sample_several_rays_flag = 1,  /* five rays, 10 units to each side and 40 down */
-	k_light_sample_waits_for_bitmaps_flag = 2,  /* until they are loaded in full size */
+	k_light_sample_waits_for_bitmaps_flag = 2,  /* Wait for full-size lightmap and level material bitmaps. Object material bitmaps ignore this flag. */
 	k_light_sample_supplied_direction_flag = 4,
 
 	/* The bits that ask for several rays, in the flags of an object and in those of its definition */
@@ -62,8 +62,8 @@ long __fastcall object_lighting_sample_environment(long object_index, bool hits_
 void __fastcall object_lighting_build_record(
 	long object_type, s_light_sample const *sample, long takes_several_samples, s_lighting_record *record);
 
-/* Gives the lightmap color at a collision, or black. It always returns false, so its caller, the creation
-   of decals, never uses the color. */
+/* Writes the lightmap color at a collision or black and always returns false.
+   The decal creation code therefore never uses the color. */
 bool __stdcall lightmap_get_collision_color(s_collision_test_result const *hit, color3f *out);
 
 #endif

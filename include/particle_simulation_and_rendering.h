@@ -29,7 +29,8 @@ long __fastcall particle_system_is_in_sky(s_particle_system_datum *particle_syst
 void __stdcall particle_systems_advance_roots(real dt);
 
 /* For each set bit n in mask, store particle input n in values[n]. Other entries stay unchanged.
-   Use only bits in k_particle_inputs_all. The caller supplies room for k_particle_input_count values. */
+   Use only bits in k_particle_inputs_all. The caller supplies room for k_particle_input_count values.
+   Supply a system when requesting either effect scale. Other inputs give zero if their source is missing. */
 void __stdcall particle_evaluate_inputs(
 	dword mask, s_particle_system_datum *system, s_particle_location_datum *location,
 	s_particle_datum const *particle, real *values);

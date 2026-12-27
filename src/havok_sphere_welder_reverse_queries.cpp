@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// The sphere welder handles closest point queries and linear casts with the collection first
-// by querying its child tree with the sphere first.
+// These closest point queries and linear casts handle a wrapped collection followed by a sphere.
+// The sphere welder is the agent that filters out duplicate contacts between neighboring shapes.
+// These queries test the collection's child tree with the sphere first.
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 #include "havok_flip_collectors.h"

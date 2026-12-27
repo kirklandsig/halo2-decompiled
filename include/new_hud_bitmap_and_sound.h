@@ -16,12 +16,13 @@ void __fastcall new_hud_get_widget_bitmap(
 	long local_player_index, s_new_hud_bitmap_widget const *widget, long *bitmap_index, long *width,
 	long *height, box2f *bounds);
 
-/* Starts and stops the warning sounds of the player's HUD style. state holds the active HUD sound flags, and an
-   entry plays while any of its trigger flags is among them. sounds and playing keep the sound index and one bit
-   for each entry between calls.
+/* Updates the warning sounds of the player's HUD style. state holds the active HUD sound flags.
+   An entry requests playback when any of its trigger flags is active. sounds and playing keep
+   the sound index and one bit for each entry between calls.
    Any matching trigger sets the playing bit, even if playback fails. A loop starts only
    without a sound index. A simple sound also restarts if its playing bit was clear.
-   When the trigger clears, an entry with an index drops it, clears the bit and asks any loop to stop. */
+   When the trigger clears, an entry with an index drops it, clears the bit and asks any loop to stop.
+   A simple sound can finish on its own. */
 void __fastcall new_hud_apply_sound_flags(
 	long local_player_index, dword state, s_interface_sound_block const *block, long *sounds,
 	word *playing);

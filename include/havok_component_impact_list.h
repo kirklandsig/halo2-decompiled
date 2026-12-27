@@ -38,8 +38,8 @@ static inline long havok_impact_list_count(long list_index)
 	return list_index == NONE ? 0 : havok_impact_list_get(list_index)->count;
 }
 
-/* Allocates the list on first use and appends without checking capacity.
-   Call havok_component_impact_make_room first. */
+/* Appends an impact index to the component's list. Allocates the list on first use.
+   Call havok_component_impact_make_room first because this function does not check capacity. */
 void __fastcall havok_component_impact_add(s_havok_component *component, long impact_index);
 
 /* Releases one reference to each impact of this friction point with a positive count.

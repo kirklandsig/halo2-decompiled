@@ -24,8 +24,9 @@ struct s_havok_default_triangle_info : s_havok_radius_description
 	}
 };
 
-// The description starts in the caller's storage with all three corners at the origin,
-// a zero user value and the default convex radius of 0.05.
+// Initializes a triangle description in 64 bytes of caller-supplied storage.
+// All three corners start at the origin. The user value starts at zero and the convex radius
+// defaults to 0.05.
 // @retail 0x2fca80
 void __cdecl havok_triangle_type_init_description(void *memory)
 {

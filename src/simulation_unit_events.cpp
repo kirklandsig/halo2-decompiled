@@ -42,6 +42,7 @@
 #include "breakable_surface_state.h"
 #include "breakable_surface_groups.h"
 #include "bitstream_vectors.h"
+#include "bit_vector.h"
 #include "simulation_player_control_encoding.h"
 #include "bitstream_reading_and_writing.h"
 #include "simulation_position_encoding.h"
@@ -91,12 +92,8 @@ enum
 // Breakable surfaces travel in groups of 32, one bit for each slot in g_breakable_surface_slot_tables.
 enum
 {
-	k_surface_group_count = sizeof(g_breakable_surface_slot_tables.slot_identifiers) / sizeof(long),
-	k_surface_group_size = sizeof(dword) * CHAR_BIT,
-	k_surface_slot_count = k_surface_group_count * k_surface_group_size,
 	k_surface_group_index_bits = sizeof(short) * CHAR_BIT,
 	k_surface_group_update_flag = 1,
-	k_surface_mask_word_shift = 5,
 	k_surface_group_byte_shift = 8  // 32 slots of 8 bytes
 };
 CHECK_SIZE(s_breakable_surface_slot, 8);
@@ -218,7 +215,7 @@ static long surface_group_identifier(long slot)
 {
 	long id = NONE;
 
-	if (slot >= 0 && slot < k_surface_group_count)
+	if (slot >= 0 && slot < s_breakable_surface_slot_tables::k_surface_group_count)
 		id = g_breakable_surface_slot_tables.slot_identifiers[slot];
 	return id;
 }
@@ -286,12 +283,15 @@ long c_unit_type::get_creation_update_mask()
 	return k_unit_creation_mask;
 }
 
+// Writes the estimated cost in bits of sending the unit's creation data.
 // @retail 0x9dcf0
 void c_unit_type::estimate_creation_bits(long entity, long observers, long *bits)
 {
 	*bits = k_unit_creation_bits;
 }
 
+// Reports how much this unit matters to the receiving players. A fixed creation weight skips
+// the distance check and leaves the reported relevance at -1.
 // @retail 0x9dd00
 void c_unit_type::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
@@ -388,7 +388,8 @@ bool c_unit_type::object_required_for_join(long object_index)
 	return !TEST_FIELD_BIT(OBJECT(object_index)->body_depleted);
 }
 
-// Clears the controller and seat that the host had assigned, so that the object can be reused. Always succeeds.
+// Clears the controller and seat assigned by the host and always returns true.
+// This lets the game reuse the object.
 // @retail 0x9dc90
 bool c_unit_type::accept_object(long object_index)
 {
@@ -449,6 +450,7 @@ void c_game_engine_player_entity_definition::describe_creation(s_creation_reques
 	string_format_bounded(buffer, buffer_size, "player creation: relevance=%5.3f", relevance);
 }
 
+// Reports the relevance of a player update and the interval in milliseconds, both -1 for fixed priority.
 // @retail 0x9ad20
 void c_game_engine_player_entity_definition::describe_update(long request, dword *update, long buffer_size, char *buffer)
 {
@@ -588,7 +590,8 @@ bool c_game_engine_player_entity_definition::apply_update(s_entity_slot *entity,
 	return result;
 }
 
-// Leaves the player without an entity. Returns false if the entity had no player.
+// Clears the player's entity identifier and returns true if it finds the player's slot.
+// Returns false if no player has this entity.
 // @retail 0x9af00
 bool c_game_engine_player_entity_definition::remove_from_game(s_entity_slot *entity)
 {
@@ -648,6 +651,7 @@ void c_breakable_surface_group_entity_definition::describe_creation(s_creation_r
 	string_format_bounded(buffer, buffer_size, "breakable surface group creation: relevance=%5.3f", relevance);
 }
 
+// Reports the relevance of a surface group update and the interval in milliseconds, both -1 for fixed priority.
 // @retail 0x9ce30
 void c_breakable_surface_group_entity_definition::describe_update(long request, dword *update, long buffer_size, char *buffer)
 {
@@ -660,7 +664,7 @@ void c_breakable_surface_group_entity_definition::describe_update(long request, 
 // @retail 0x9ce20
 void c_breakable_surface_group_entity_definition::estimate_update_bits(long entity, long pending_update, long *bits)
 {
-	*bits = k_surface_group_size + 1;
+	*bits = s_breakable_surface_slot_tables::k_surface_group_size + 1;
 }
 
 // @retail 0x9cfd0
@@ -714,7 +718,7 @@ bool c_breakable_surface_group_entity_definition::is_valid(s_entity_slot *entity
 {
 	long slot = entity->slot;
 
-	if (slot >= 0 && slot < k_surface_group_count)
+	if (slot >= 0 && slot < s_breakable_surface_slot_tables::k_surface_group_count)
 	{
 		if (surface_group_identifier(slot) != NONE)
 			g_breakable_surface_slot_tables.slot_identifiers[slot] = NONE;
@@ -850,8 +854,8 @@ const char *c_unit_exit_vehicle_event_definition::get_event_name()
 	return "unit-exit-vehicle";
 }
 
-// Requests that a unit leave a vehicle, if it still occupies the vehicle and seat named by the sender.
-// Returns true even if the unit refuses the request.
+// Requests that a unit leave a vehicle and returns true once it issues the request.
+// The unit must still occupy the vehicle and seat named by the sender. It can refuse the request.
 // @retail 0x9ee20
 bool c_unit_exit_vehicle_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -959,9 +963,9 @@ bool c_unit_enter_vehicle_event_definition::apply(long entity_count, long const 
 	return result;
 }
 
-// Requests that a unit board a vehicle, which means attacking its rider from a seat on the outside. The unit must
-// occupy the seat named by the event. If necessary, first requests that another occupant leave that seat immediately
-// and the unit enter it. Returns true once boarding is requested, even if it fails.
+// Requests that a unit board a vehicle and returns true once it issues the boarding request, even if boarding fails.
+// Boarding means attacking the rider from a seat on the outside. The unit must occupy the seat named by the event.
+// If necessary, first asks another occupant to leave that seat immediately and the unit to enter it.
 // @retail 0x9efa0
 bool c_unit_board_vehicle_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1059,8 +1063,9 @@ bool c_unit_grenade_initiate_event_definition::apply(long entity_count, long con
 	return result;
 }
 
-// Requests that a living biped release its grenade at once, with the supplied origin and direction.
-// Returns true even if the biped refuses the request. The empty branches match the original's code.
+// Requests immediate grenade release from a living biped and returns true once it issues the request.
+// The request supplies the origin and direction. The biped can refuse it.
+// The empty branches match the original's code.
 // @retail 0x9f460
 bool c_unit_grenade_release_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1198,7 +1203,8 @@ void c_breakable_surface_damage_event_definition::estimate_bits(void *queued_eve
 	*bits = k_surface_damage_bits;
 }
 
-// A surface damage event always has zero relevance.
+// Returns zero for the relevance of every surface damage event.
+// When the sender uses relevance to set priority, zero gives the event its minimum priority.
 // @retail 0xa51e0
 real c_breakable_surface_damage_event_definition::relevance(long queued_event, long context, long maximum_distance_bits)
 {
@@ -1276,7 +1282,7 @@ void c_vehicle_trick_event_definition::encode(long data_size, void const *payloa
 	stream_write_checked(stream, ((s_vehicle_event_data const *)payload)->trick, k_vehicle_trick_bits);
 }
 
-// Reads the two-bit trick number. All four values are accepted.
+// Reads the two-bit trick number and always returns true. All four values are accepted.
 // @retail 0x9fd90
 bool c_vehicle_trick_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1374,7 +1380,7 @@ void c_damage_section_response_event_definition::encode(long data_size, void con
 	stream_write_checked(stream, event->kind, 1);
 }
 
-// Reads the damaged section, response index and response kind. Always returns true.
+// Reads the damaged section, response index and response kind and always returns true.
 // @retail 0x9c8e0
 bool c_damage_section_response_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1422,15 +1428,15 @@ bool c_game_engine_player_entity_definition::write_update(long is_creation, long
 			bitstream_write_buffer(stream, update->death_position, k_death_position_bits);
 		}
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, k_player_speed_field, "speed-multiplier-exists"))
+		if (flags_writer_begin(&writer, k_player_speed_multiplier_field, "speed-multiplier-exists"))
 		{
 			bitstream_write_number(stream, real_to_long(update->speed_scale * k_speed_multiplier_scale), k_speed_multiplier_bits);
 		}
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, k_player_waypoint_field, "waypoint-action-exists"))
+		if (flags_writer_begin(&writer, k_player_waypoint_action_field, "waypoint-action-exists"))
 			stream_write_checked(stream, (char)update->waypoint_action, k_waypoint_action_bits);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, k_player_teleporter_field, "blocking-teleporter-exists"))
+		if (flags_writer_begin(&writer, k_player_teleporter_warning_field, "blocking-teleporter-exists"))
 			bitstream_write_flag(stream, update->has_teleporter_warning);
 		flags_writer_end(&writer);
 
@@ -1476,7 +1482,8 @@ bool c_game_engine_player_entity_definition::write_update(long is_creation, long
 	return result;
 }
 
-// Reads an update and sets the flags of the parts it had. Returns false if it had none.
+// Reads the player update and returns true if at least one field is present.
+// Sets the flags to identify exactly the fields it reads.
 // @retail 0x9b710
 bool c_game_engine_player_entity_definition::read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream)
 {
@@ -1493,17 +1500,17 @@ bool c_game_engine_player_entity_definition::read_update(long is_creation, dword
 	{
 		update->speed_scale = event_dequantize_real(bitstream_read_number(stream, k_speed_multiplier_bits),
 			k_speed_multiplier_maximum, 0.0f, k_maximum_speed_multiplier);
-		update_flags |= 1 << k_player_speed_field;
+		update_flags |= 1 << k_player_speed_multiplier_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
 		update->waypoint_action = (byte)bitstream_read_number(stream, k_waypoint_action_bits);
-		update_flags |= 1 << k_player_waypoint_field;
+		update_flags |= 1 << k_player_waypoint_action_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
 		update->has_teleporter_warning = bitstream_read_flag(stream);
-		update_flags |= 1 << k_player_teleporter_field;
+		update_flags |= 1 << k_player_teleporter_warning_field;
 	}
 	// Omitted samples stay zero in the connection report.
 	if (bitstream_read_flag(stream))
@@ -1570,14 +1577,14 @@ bool c_breakable_surface_group_entity_definition::read_creation_data(long data_s
 {
 	bitstream_read_buffer(stream, group_index, k_surface_group_index_bits);
 	// The loops in collect_state_changes and apply_update let some surface numbers below zero through.
-	PORT_RETURN_IF(*group_index < 0 || *group_index >= k_surface_group_count, false);
+	PORT_RETURN_IF(*group_index < 0 || *group_index >= s_breakable_surface_slot_tables::k_surface_group_count, false);
 	if (stream->bit_position <= stream->size_in_bytes * CHAR_BIT && *group_index != NONE)
 		return true;
 	return false;
 }
 
-// Writes the group's mask of broken surfaces if requested and space permits.
-// Returns true even if only the presence bit fits.
+// Writes the requested mask of broken surfaces if it fits and returns true if the presence bit
+// and the caller's reserved bits fit. The result can be true even when the mask does not fit.
 // @retail 0x9cef0
 bool c_breakable_surface_group_entity_definition::write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -1588,7 +1595,7 @@ bool c_breakable_surface_group_entity_definition::write_update(long is_creation,
 	if (writer.space)
 	{
 		if (flags_writer_begin(&writer, 0, "surface-group-update-exists"))
-			bitstream_write_buffer(stream, (void const *)state, k_surface_group_size);
+			bitstream_write_buffer(stream, (void const *)state, s_breakable_surface_slot_tables::k_surface_group_size);
 		flags_writer_end(&writer);
 		*written_flags |= writer.written;
 		result = true;
@@ -1596,13 +1603,14 @@ bool c_breakable_surface_group_entity_definition::write_update(long is_creation,
 	return result;
 }
 
-// Reads the mask of broken surfaces and sets its flag only if the mask is present. Always returns true.
+// Reads the group's update and always returns true.
+// Reads the mask of broken surfaces and sets its flag only if the mask is present.
 // @retail 0x9cfa0
 bool c_breakable_surface_group_entity_definition::read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream)
 {
 	if (bitstream_read_flag(stream))
 	{
-		bitstream_read_buffer(stream, state, k_surface_group_size);
+		bitstream_read_buffer(stream, state, s_breakable_surface_slot_tables::k_surface_group_size);
 		*flags |= k_surface_group_update_flag;
 	}
 	return true;
@@ -1619,14 +1627,16 @@ bool c_breakable_surface_group_entity_definition::collect_state_changes(s_entity
 		dword old_mask = *mask;
 		long const &group_index = entity->slot;
 		long i = 0;
-		long index = group_index * k_surface_group_size;
-		// The instance precedes the surface number in each pair. The byte stride keeps the two group
-		// offsets separate to match the original's code.
+		long index = group_index * s_breakable_surface_slot_tables::k_surface_group_size;
+		// surface_bit_index points to slot_pairs[index].breakable_index. The preceding long is
+		// slot_pairs[index].instance_index. Each step advances to the next pair.
+		// The byte stride keeps the two group offsets separate to match the original's code.
 		long *surface_bit_index = (long *)((byte *)g_breakable_surface_slot_tables.slot_pairs
 			+ (group_index << k_surface_group_byte_shift) + (long)offsetof(s_breakable_surface_slot, breakable_index));
-		for (; i < k_surface_group_size; i++, surface_bit_index += (long)(sizeof(s_breakable_surface_slot) / sizeof(long)), index++)
+		for (; i < s_breakable_surface_slot_tables::k_surface_group_size;
+			i++, surface_bit_index += (long)(sizeof(s_breakable_surface_slot) / sizeof(long)), index++)
 		{
-			if (index != NONE && index < k_surface_slot_count)
+			if (index != NONE && index < s_breakable_surface_slot_tables::k_surface_slot_count)
 			{
 				long instance_index = surface_bit_index[-1];  // the instance_index of the same slot
 				long surface_bit = *surface_bit_index;
@@ -1657,12 +1667,12 @@ bool c_breakable_surface_group_entity_definition::collect_state_changes(s_entity
 bool c_breakable_surface_group_entity_definition::apply_update(s_entity_slot *entity, long flags, long state_size, long state)
 {
 	dword *mask = (dword *)state;
-	for (long i = 0; i < k_surface_group_size; i++)
+	for (long i = 0; i < s_breakable_surface_slot_tables::k_surface_group_size; i++)
 	{
 		if (*mask & (1 << i))
 		{
-			long index = entity->slot * k_surface_group_size + i;
-			if (index != NONE && index < k_surface_slot_count)
+			long index = entity->slot * s_breakable_surface_slot_tables::k_surface_group_size + i;
+			if (index != NONE && index < s_breakable_surface_slot_tables::k_surface_slot_count)
 			{
 				long instance_index = g_breakable_surface_slot_tables.slot_pairs[index].instance_index;
 				long bit = g_breakable_surface_slot_tables.slot_pairs[index].breakable_index;
@@ -1671,7 +1681,7 @@ bool c_breakable_surface_group_entity_definition::apply_update(s_entity_slot *en
 					if ((byte)breakable_surface_is_intact(instance_index, bit) && *g_breakable_surface_state)
 					{
 						dword *bits = (dword *)breakable_surface_intact_mask(instance_index);
-						bits[bit >> k_surface_mask_word_shift] &= ~(1 << (bit & (k_surface_group_size - 1)));
+						bits[bit >> k_bit_vector_dword_shift] &= ~(1 << (bit & k_bit_vector_dword_mask));
 					}
 				}
 			}

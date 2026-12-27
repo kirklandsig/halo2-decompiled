@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The list agent passes each collision query to the child agents in list order.
 // Each child inherits the parent's placement and links back to the parent.
+// A collector receives hits as each child reports them.
 // The four queries begin at havok_shape_list_agent_collect_contacts.
 // havok_shape_list_agent_update_filter creates, updates or releases agents as the filter changes.
 
@@ -36,7 +37,7 @@ struct s_havok_shape_list_child_side
 class c_havok_list_child_agent
 {
 public:
-	virtual void slot_0() {}
+	virtual void unused_deleting_destructor_slot() {}
 	virtual void get_penetrations(s_havok_shape_list_child_side const *child, long other_body, long input,
 		c_havok_shape_list_stop_collector *collector) {}
 	virtual void get_closest_points(s_havok_shape_list_child_side const *child, long other_body, long input, long collector) {}
@@ -44,23 +45,24 @@ public:
 		long collector, long start) {}
 	virtual void process_contacts(s_havok_shape_list_child_side const *child, long other_body, long input, long hits) {}
 	virtual void release() {}
-	virtual void slot_6() {}
-	virtual void update(s_havok_shape_list_child_side const *child, s_havok_shape_list_other_shape **other,
+	virtual void unused_is_swapped_slot() {}
+	virtual void update(s_havok_shape_list_child_side const *child, s_havok_shape_list_dispatch_shape **other,
 		s_havok_shape_list_query_input const *context) {}
 };
 
-struct s_havok_shape_list_other_shape
+// Both shapes supply a type for the dispatcher to choose the child agent.
+struct s_havok_shape_list_dispatch_shape
 {
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
 	virtual long type() { return 0; }
 };
 
 typedef c_havok_list_child_agent *(__cdecl *t_havok_shape_list_child_factory)(
-	s_havok_shape_list_child_side const *child, s_havok_shape_list_other_shape **other,
+	s_havok_shape_list_child_side const *child, s_havok_shape_list_dispatch_shape **other,
 	s_havok_shape_list_query_input const *context, long shared_contact_manager);
 
 struct s_havok_shape_list_create_table
@@ -89,7 +91,7 @@ class c_havok_shape_list_child_filter
 {
 public:
 	virtual s_havok_shape_list_filter_result accept(s_havok_shape_list_query_input const *context,
-		s_havok_shape_list_other_shape **other, s_havok_shape_list_side const *parent,
+		s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_side const *parent,
 		s_havok_shape_list_view const *shape, long index) = 0;
 };
 
@@ -180,11 +182,12 @@ void c_havok_shape_list_agent::havok_shape_list_agent_penetrations(s_havok_shape
 }
 
 // Checks each child against the current collision filter and updates its agent.
+// The argument other points to the partner body's shape pointer.
 // Newly accepted children get an agent chosen by the two shape types.
 // Newly rejected children release their agents and take the shared empty agent.
 // Children that remain accepted update their agents in place.
 // @retail 0x2edbd0
-void c_havok_shape_list_agent::havok_shape_list_agent_update_filter(s_havok_shape_list_side const *list_body, s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context)
+void c_havok_shape_list_agent::havok_shape_list_agent_update_filter(s_havok_shape_list_side const *list_body, s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_query_input const *context)
 {
 	s_havok_shape_list_child_side child;
 	s_havok_shape_list_view const *shape = list_body->shape;
@@ -203,7 +206,7 @@ void c_havok_shape_list_agent::havok_shape_list_agent_update_filter(s_havok_shap
 				long shared_contact_manager = contact_manager;
 				s_havok_shape_list_create_table *table = context->dispatcher;
 				// The child body stores its shape pointer as a word.
-				long child_type = ((s_havok_shape_list_other_shape *)child.shape)->type();
+				long child_type = ((s_havok_shape_list_dispatch_shape *)child.shape)->type();
 				long other_type = (*other)->type();
 				t_havok_shape_list_child_factory handler = table->handlers[child_type][other_type];
 				c_havok_list_child_agent **slot = &children.data[i];

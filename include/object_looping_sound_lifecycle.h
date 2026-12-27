@@ -11,11 +11,13 @@
 /* Reserves the pool of 1024 loops and the shared sound settings in game state. */
 void object_looping_sounds_initialize(void);
 
-/* Empties the looping sounds and resets the portal scales, impulse slots, gains and filter.
+/* Empties the looping sound pool and resets door obstruction, gains and the filter.
+   Clears the impulse slots that track sounds played once.
    Named sound classes fade in over two seconds in multiplayer. */
 void object_looping_sounds_initialize_for_new_map(void);
 
-/* Invalidates a live pool and clears the sound end and ducking timers. */
+/* Invalidates a live pool and clears the sound end and ducking timers.
+   The ducking timer tells the game how long to lower the volume of other sounds. */
 void object_looping_sounds_dispose_from_old_map(void);
 
 /* Refreshes listener environments and clears door scales if sound settings are allocated. */

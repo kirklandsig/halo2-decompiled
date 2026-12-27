@@ -304,7 +304,10 @@ struct s_shader_value_target
 	};
 	union
 	{
-		byte channels;  /* the channels of a pixel constant in bits 0 to 2, e_shader_value_wave in 3 to 5 */
+		/* Bits 0 to 2 select an entry in g_shader_color_channel_mask_table. In order, the choices
+		   are red, green, blue, alpha, all three colors, red, green and blue.
+		   Bits 3 to 5 select an e_shader_value_wave. */
+		byte channels;
 		byte sampler_state_type;
 	};
 	byte source; /* Index in the source table for this kind of value. */

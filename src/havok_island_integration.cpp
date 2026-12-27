@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// An island groups bodies that advance together. Actions apply per-step effects to bodies.
 // An island runs its actions before advancing its bodies. If the constraint list is empty,
 // the island skips the solver and integrates each body's motion directly.
 #include "havok_timer_marks.h"
@@ -15,11 +16,11 @@ struct s_havok_island_step_input
 class c_havok_integrated_action
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 
 	// Apply the action for the current simulation step.
 	// The island supplies the step timing before any bodies move.
@@ -29,7 +30,7 @@ public:
 class c_havok_integrated_motion
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void integrate(void *step) {}
 	virtual void apply_accumulated(void *step, void *gravity) {}
 };
@@ -37,7 +38,7 @@ public:
 struct s_havok_integrated_entity
 {
 	char unknown0[0x3c];
-	c_havok_integrated_motion *integrated;
+	c_havok_integrated_motion *motion;
 };
 
 struct s_havok_integration_world
@@ -66,7 +67,7 @@ void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input
 		havok_timer_try_append("TtIntegrate");
 		for (int i = body_count - 1; i >= 0; i--)
 		{
-			c_havok_integrated_motion *motion = bodies[i]->integrated;
+			c_havok_integrated_motion *motion = bodies[i]->motion;
 			motion->apply_accumulated(step->step_timing, world->gravity);
 			motion->integrate(step->step_timing);
 		}

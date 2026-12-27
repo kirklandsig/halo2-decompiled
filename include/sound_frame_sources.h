@@ -1,4 +1,5 @@
-/* When game time advances, update the sounds around the listeners, including loops attached to objects. */
+/* Updates listeners, sound environments, effect tracks and object loops when game time advances.
+   Also chooses whether a cutscene or another sound lowers the volume of the other sounds. */
 
 #ifndef SOUND_FRAME_SOURCES_H
 #define SOUND_FRAME_SOURCES_H

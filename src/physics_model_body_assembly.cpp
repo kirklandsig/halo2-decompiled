@@ -10,6 +10,7 @@
 #include "bit_vector.h"
 #include "havok_shape_type_names.h"
 #include "object_kinds.h"
+#include "object_datum.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "render_model_tag.h"
@@ -35,14 +36,19 @@ enum { k_physics_link_mask_words = 128 };
 #define k_havok_component_replacement_active_flag 0x100000
 
 /* A constraint (joint) of a link, named by its type and its index in the block for that type.
-   k_physics_entry_section_holds_body_flag lets it hold the link's nodes together in one body. */
+   k_physics_entry_section_holds_body_flag lets it hold the link's nodes together in one body.
+   Joint creation reads the same record as s_component_joint_override. The last four bytes
+   hold the strength that can override the joint's friction. */
 struct s_physics_entry_section
 {
 	short constraint_type;
 	short constraint_index;
 	byte flags;
-	byte unknown05[0xc - 5];
+	byte unknown05[3];
+	real strength;
 };
+CHECK_SIZE(s_physics_entry_section, 0xc);
+CHECK_OFFSET(s_physics_entry_section, strength, 8);
 
 /* A link between two nodes or a node and the world, with the constraints that make it up. */
 struct s_physics_entry
@@ -64,18 +70,9 @@ struct s_physics_model_owner
 };
 CHECK_OFFSET(s_physics_model_owner, model, 0x44);
 
-/* An object's entry in g_object_headers. */
-struct s_assembled_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	byte *object;
-};
-
-/* Whether damage has loosened the constraint on the component's object. A loosened constraint no longer makes
-   one body of the nodes that it joins. The volatile read is written this way to match the original's code. */
+/* Returns true if damage has loosened this constraint on the component's object.
+   A loosened constraint no longer makes one body of the nodes that it joins.
+   The volatile read is written this way to match the original's code. */
 PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_component const *component, s_physics_entry_section const *section)
 {
 	long owning_object_index = *(volatile long const *)&component->object_index;
@@ -123,7 +120,7 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 long havok_component_select_collision_layer(s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
 	long object_index = component->object_index;
-	long type = ((s_assembled_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].type;
+	long type = ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type;
 	s_physics_rigid_body *rigid_body = &owner->physics_model_data->rigid_bodies[rigid_body_index];
 	long result;
 
@@ -191,7 +188,7 @@ static __forceinline long component_object_index(s_havok_component *component)
 	return component->object_index;
 }
 
-/* Whether at least one constraint of the link is neither loosened nor broken by damage. */
+/* Returns true if the link has at least one constraint that damage has neither loosened nor broken. */
 static __forceinline bool link_has_intact_constraint(s_havok_component *component, s_physics_entry *entry)
 {
 	for (long j = 0; j < entry->section_count; ++j)
@@ -441,7 +438,8 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 &render->nodes[first->node_index].inverse : g_real_math_identity_matrix4x3;
             c_havok_reference_counted *shapes[k_maximum_bodies_per_node];
             shapes[0] = (c_havok_reference_counted *)first->shape;
-            // A movable group uses the child inside a collision tree (MOPP).
+            // If the first body is movable, use the child inside the collision tree (MOPP).
+            // The caller applies any anchor to the world after this choice.
             if (!preserve_wrapper && ((c_physics_shape_view *)shapes[0])->shape_kind() == _havok_shape_type_mopp)
                 shapes[0] = ((c_shape_reference *)shapes[0])->child;
             shapes[0]->reference_count++;

@@ -141,13 +141,14 @@ struct s_pgd_source
 	short score;
 };
 
-// The upload copies these blocks of s_player_profile whole, including the 16-byte gamertag.
+// The upload copies the 16-byte gamertag and the furthest levels at each difficulty.
+// It skips the last campaign level and last playlist between them.
 struct s_ppr_source
 {
 	byte unknown00[8];
 	s_result_name name;
 	s_result_gamertag gamertag;
-	byte unknown58[0xec - 0x58];
+	byte skipped_campaign_and_playlist_settings[0xec - 0x58];
 	s_result_campaign_levels furthest_levels;
 	s_con_source controller_settings;
 	byte unknown104[0x118 - 0x104];
@@ -451,6 +452,7 @@ inline long local_profile_next(long index)
 	return next;
 }
 
+// Writes the empty tagged profile for a controller without a saved profile.
 static inline void packed_ppr_clear(s_packed_ppr *packed)
 {
 	memset(packed, 0, sizeof(s_packed_ppr));
@@ -460,6 +462,7 @@ static inline void packed_ppr_clear(s_packed_ppr *packed)
 	packed->end = 'eppr';
 }
 
+// Returns the profile fields of a player slot in upload order, or null for NONE.
 inline s_result_profile_slot *local_profile_slot_get(long index)
 {
 	s_result_profile_slot *slot = NULL;
@@ -586,6 +589,7 @@ struct s_packed_sta
 
 #pragma pack(pop)
 
+// Copies a run of 16-bit counters and records its length in the upload.
 static inline void packed_shorts_write(long *packed_count, short *packed, short const *source, long count)
 {
 	long i;

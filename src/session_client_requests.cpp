@@ -96,7 +96,7 @@ void __stdcall session_client_update_requests(void *session_client)
 		long host = session->local_member_index;
 		for (long party_index = 0; party_index < current.party_count; party_index++)
 		{
-			if (memcmp(&session->members[host].id, &current.party_session_ids[party_index], sizeof(s_session_id)))
+			if (memcmp(&session->members[host].party_session_id, &current.party_session_ids[party_index], sizeof(s_session_id)))
 			{
 				if (network_session_time_since(current.party_join_times[party_index]) >= g_network_configuration.missing_player_wait_time)
 				{
@@ -134,7 +134,8 @@ void __stdcall session_client_update_requests(void *session_client)
 		request = client->requests;
 		s_session_request *best = NULL;
 		summary = (s_session_summary *)session_get_roster_summary(session);
-		/* Each admission can change which party sizes fit or can fill a missing team.
+		/* The hopper is the matchmaking playlist. Its rules determine which parties can join.
+		   Each admission can change which party sizes fit or can fill a missing team.
 		   Both masks use bit zero for a party of one. */
 		s_matchmaking_ratings ratings;
 		bool valid = matchmaking_session_rate_players(session, &ratings);
