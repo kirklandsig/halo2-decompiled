@@ -17,10 +17,7 @@ static void wait_for_the_clients(const char *directory, const char *what, unsign
 	for (long k = 1; k < members_expected; k++)
 	{
 		char name[48];
-		if (k == 1)
-			sprintf(name, "client-%s", what);
-		else
-			sprintf(name, "client%ld-%s", k, what);
+		client_event_file(name, k, what);
 		while (!file_there(directory, name) && port_link_test_milliseconds() - wait < milliseconds)
 			frames(100, NULL);
 	}
@@ -49,6 +46,15 @@ static bool to_the_lobby(void)
 			who, g_session_lifecycle_state.state);
 	check(g_session_lifecycle_state.state == _session_manager_state_pre_game, "the session's states return to the lobby after the game (the pre-game state, 1)");
 	return g_session_lifecycle_state.state == _session_manager_state_pre_game;
+}
+
+/* Enters game two only if requested and the copy made it back through the menu to the lobby. */
+static bool start_second_game_if_ready(void)
+{
+	if (!port_link_test_setting_number("PORT_TEST_SECOND_GAME", 1) || !back_in_the_menu || !to_the_lobby())
+		return false;
+	game_number = 2;
+	return true;
 }
 
 /* every copy, after the frames in the map: the host ends the game as its pause
@@ -294,10 +300,18 @@ enum
 	LATE_HOST_WALK = 9000	/* the host's stick stops first */
 };
 
-/* whether this copy is the late one */
-static bool late_one(void)
+static bool joins_late;
+
+/* Decide who waits for the invitation before reducing the initial lobby size.
+   The late client expects the full session when it joins. */
+static void set_initial_members(long session_size, bool client, long client_number)
 {
-	return late_asked && this_is_the_last_client();
+	if (session_size < 2 || session_size > 4)
+		session_size = 2;
+	joins_late = late_asked && client && client_number == session_size - 1;
+	members_expected = session_size;
+	if (late_asked && !joins_late)
+		members_expected--;
 }
 
 /* the players with a unit in the last sample */
@@ -380,9 +394,7 @@ static void late_comer_arrives(const char *directory)
 		long own = own_player();
 		own_samples.walker = own;
 		own_samples.walker_on_ground = own != NONE && own < SAMPLED_PLAYERS ? (long)(walked(&own_samples, own, true) * 100.0f) : 0;
-		char file[1024];
-		path(file, directory, "late-samples");
-		check(port_link_test_write(file, &own_samples, samples_size(&own_samples)) == 0, "the host's samples are written for the late client");
+		check(write_samples(directory, "late-samples"), "the host's samples are written for the late client");
 	}
 	samples_by_clock = false;
 }

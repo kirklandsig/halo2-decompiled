@@ -228,8 +228,10 @@ unsigned int PORT_NET_CALL port_voice_captured(int) { return microphone_gave; }
 void PORT_NET_CALL port_voice_heard_anew(unsigned int) {}
 int PORT_NET_CALL port_voice_heard_from(unsigned int, port_voice_heard *heard) { memset(heard, 0, sizeof(*heard)); return 0; }
 unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int) { return 0; }
-int PORT_NET_CALL port_voice_speakers_on(unsigned int) { return 0; }
-unsigned int PORT_NET_CALL port_voice_speakers_held(unsigned int) { return 0; }
+static bool speakers_on;
+static unsigned int speakers_held;
+int PORT_NET_CALL port_voice_speakers_on(unsigned int) { return speakers_on; }
+unsigned int PORT_NET_CALL port_voice_speakers_held(unsigned int) { return speakers_held; }
 
 /* ---- the checks ---- */
 
@@ -282,9 +284,34 @@ static void the_last_client_is_no_host(void)
 	expect(this_is_the_last_client(), "the one client is");
 }
 
+/* Only the final client waits, even when the earlier clients now expect one fewer member. */
+static void late_join_roles(void)
+{
+	late_asked = true;
+	for (long size = 3; size <= 4; size++)
+	{
+		set_initial_members(size, false, size - 1);
+		expect(!joins_late && members_expected == size - 1, "the host waits for the initial clients");
+		set_initial_members(size, true, size - 2);
+		expect(!joins_late && members_expected == size - 1, "the previous client joins before the invitation");
+		set_initial_members(size, true, size - 1);
+		expect(joins_late && members_expected == size, "only the final client waits for the invitation");
+	}
+	set_initial_members(5, true, 1);
+	expect(joins_late && members_expected == 2, "an invalid size defaults to the host and one client");
+	late_asked = false;
+	set_initial_members(2, true, 1);
+	expect(!joins_late && members_expected == 2, "without a late join both members start together");
+}
+
 /* one of the two is not there when they are to talk */
 static void who_is_missing_is_told(void)
 {
+	char name[48];
+	client_event_file(name, 1, "done");
+	expect(!strcmp(name, "client-done"), "client one has no suffix");
+	client_event_file(name, 2, "voice-ready");
+	expect(!strcmp(name, "client2-voice-ready"), "later clients have a suffix");
 	begin_as("(host) ");
 	voice_wait_in_the_lobby("DIR");
 	expect(failures == 1 && strstr(said, "not every copy is ready"), "the host says when a client never came to talk");
@@ -304,7 +331,9 @@ static void a_full_disk_is_told(void)
 	tell("DIR", "hosting");
 	expect(failures == 0 && file_there("DIR", "hosting"), "a copy leaves its word for the others");
 	begin_as("(host) ");
+	expect(write_samples("DIR", "late-samples") && file_there("DIR", "late-samples"), "the first game leaves late samples unnumbered");
 	disk_is_full = true;
+	expect(!write_samples("DIR", "late-samples"), "a full disk refuses the late samples");
 	tell("DIR", "hosting");
 	expect(failures == 1 && strstr(said, "hosting"), "and says so when it cannot");
 }
@@ -398,6 +427,19 @@ static void ground_and_shots(void)
 	g_scenario = &scenario;
 	expect(trigger_volume_extents(1)[2] == 4.0f, "the second box has its own height");
 	g_scenario = NULL;
+
+	s_kill_volume_globals switches = {};
+	g_kill_volume_globals = &switches;
+	switches.bits[0] = 1;
+	short volumes[] = {0, -1, 2, 1, 0};
+	s_kill_volume_list list = {5, volumes, 2};
+	long index = NONE;
+	short volume;
+	expect(next_active_kill_volume(list, index, volume) && index == 3 && volume == 1,
+		"disabled and invalid kill volumes are skipped");
+	expect(next_active_kill_volume(list, index, volume) && index == 4 && volume == 0 &&
+		!next_active_kill_volume(list, index, volume), "the last trigger is visited once");
+	g_kill_volume_globals = NULL;
 }
 
 /* The vehicle nearest on the ground wins, in list order on a tie. */
@@ -418,38 +460,54 @@ static void seat_choices(void)
 	{
 		s_pad_state pad = {};
 		pad_varied(VARIED_SEAT_FROM + t, false, true, &pad);
-		agrees = agrees && seat_try_presses_x(t) == (pad.analog[_gamepad_button_x] != 0);
+		bool pressed = t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
+		agrees = agrees && seat_try_presses_x(t) == pressed && (pad.analog[_gamepad_button_x] != 0) == pressed;
 	}
 	expect(agrees, "the seat counter and the shooter follow the varied gamepad's X press");
+}
+
+struct s_test_units
+{
+	s_unit_record objects[3];
+	s_player_datum players[3];
+	s_object_header_datum headers[3];
+	s_record_pool units, slots;
+};
+
+/* Give each player the unit at the same index. Extra objects can serve as vehicles. */
+static void set_up_players(s_test_units &world, int player_count, int object_count)
+{
+	for (int i = 0; i < object_count; i++)
+	{
+		world.headers[i].identifier = 1;
+		world.headers[i].object = &world.objects[i];
+		world.objects[i].parent_index = NONE;
+	}
+	for (int i = 0; i < player_count; i++)
+	{
+		world.players[i].identifier = 1;
+		world.players[i].unit_index = (1 << 16) + i;
+	}
+	world.units.data = (byte *)world.headers;
+	world.units.size = sizeof(world.headers[0]);
+	world.units.high_water_index = world.units.maximum_count = object_count;
+	world.slots.data = (byte *)world.players;
+	world.slots.size = sizeof(world.players[0]);
+	world.slots.high_water_index = world.slots.maximum_count = player_count;
+	g_object_headers = &world.units;
+	g_player_records = &world.slots;
 }
 
 /* Give one player a vehicle, first empty and then occupied by that player. */
 static void seat_entry(void)
 {
 	const long unit = 1 << 16, vehicle = unit + 1;
-	static s_unit_record objects[2];
-	s_object_header_datum headers[2] = {};
-	static s_player_datum player;
-	s_record_pool players = {}, pool = {};
-	for (int i = 0; i < 2; i++)
-	{
-		headers[i].identifier = 1;
-		headers[i].object = &objects[i];
-		objects[i].parent_index = NONE;
-	}
+	static s_test_units world;
+	set_up_players(world, 1, 2);
+	s_unit_record *objects = world.objects;
 	objects[1].object_type = _object_kind_vehicle;
 	objects[1].up.k = 1;
 	vehicle_positions[1].x = 1;
-	pool.data = (byte *)headers;
-	pool.size = sizeof(headers[0]);
-	pool.high_water_index = pool.maximum_count = 2;
-	g_object_headers = &pool;
-	player.identifier = 1;
-	player.unit_index = unit;
-	players.data = (byte *)&player;
-	players.size = sizeof(player);
-	players.high_water_index = 1;
-	g_player_records = &players;
 
 	s_tag_instance tag = {};
 	static s_unit_definition definition;
@@ -460,7 +518,7 @@ static void seat_entry(void)
 	definition.unit.seats.address = seats;
 	definition.unit.seats.count = 2;
 	const byte *object = (const byte *)&objects[1];
-	expect(!seat_definition(object, -1) && seat_definition(object, 1) == (const byte *)&seats[1] &&
+	expect(!seat_definition(object, -1) && seat_definition(object, 1) == &seats[1] &&
 		!seat_definition(object, 2), "the seat lookup checks both bounds");
 	definition.unit.seats.count = 1;
 	seat.entry_distance = 2;
@@ -487,6 +545,17 @@ static void seat_entry(void)
 	place_by_vehicles(FIRST_FIRE_TRY, 0);
 	expect(placed_count[0] == 1 && placed_try[0] == FIRST_FIRE_TRY, "the host places the shooter once per try");
 	objects[0].parent_index = vehicle;
+	objects[0].parent_seat_index = 0;
+	seat.flags.controls_weapon = true;
+	expect(in_gunner_seat(unit), "the occupied seat controls the weapon");
+	objects[0].parent_seat_index = 1;
+	expect(!in_gunner_seat(unit), "a missing seat cannot control a weapon");
+	long rider, parent;
+	real position[3];
+	expect(player_unit_position(0, position, &rider, &parent) && rider == unit && parent == vehicle,
+		"the position and the seat belong to the same unit");
+	expect(!player_unit_position(1, position, &rider, &parent) && rider == NONE && parent == NONE,
+		"an empty player slot returns neither a unit nor a vehicle");
 	place_by_vehicles(FIRST_FIRE_TRY + 1, 0);
 	expect(placed_count[0] == 1, "the seated shooter stays put");
 	expect(vehicle_rider(vehicle) == 0 && !seat_vehicle_free(vehicle), "a rider in slot zero rules out a seat try");
@@ -494,20 +563,66 @@ static void seat_entry(void)
 	g_object_headers = g_player_records = NULL;
 }
 
+/* Keep a live target, then choose the nearest remaining unit, in slot order on a tie. */
+static void aim_choices(void)
+{
+	static s_test_units world;
+	set_up_players(world, 3, 3);
+	s_unit_record *objects = world.objects;
+	objects[1].position.z = objects[2].position.z = -FIRE_AIM;
+	objects[1].position.x = objects[2].position.y = 4;
+	long target = NONE;
+	aim_at_target(0, 0, &target);
+	expect(target == 1 && player_direction.i == 1, "the earlier slot wins a tie");
+	objects[2].position.y = 2;
+	aim_at_target(0, 0, &target);
+	expect(target == 1 && player_direction.i == 1, "a nearer player cannot displace a live target");
+	world.players[1].unit_index = NONE;
+	aim_at_target(0, 0, &target);
+	expect(target == 2 && player_direction.j == 1, "the shooter finds another target after losing one");
+	world.players[2].unit_index = NONE;
+	aim_at_target(0, 0, &target);
+	expect(target == 2 && player_direction.j == 1, "without another unit the shooter keeps the last direction");
+	g_object_headers = g_player_records = NULL;
+}
+
 /* Exercise turn boundaries, including radio before speech and the quiet tail. */
 static void voice_checks(void)
 {
 	begin_as("(host) ");
+	check_lobby_headset(true);
+	g_voice_xhv.communicator_present[0] = false;
+	check_lobby_headset(false);
+	expect(!failures && checks == 2, "the lobby checks both headset configurations");
+	g_voice_xhv.initialized = false;
+	check_lobby_headset(false);
+	expect(failures == 1, "even speakers need a running voice engine");
+	begin_as("(host) ");
+	long on_frames = 0;
+	unsigned int most = 0;
+	speakers_on = true;
+	speakers_held = 320;
+	observe_speakers(1, on_frames, most);
+	speakers_on = false;
+	speakers_held = 0;
+	observe_speakers(1, on_frames, most);
+	expect(on_frames == 1 && most == 320, "the speaker count and peak queue survive a silent frame");
+
 	s_game_time_globals clock = {};
 	g_game_time_globals = &clock;
-	clock.game_time = VOICE_TURNS_FROM + 4 * 240 + 21;
+	const long turn_ticks = VOICE_TURN * TICKS_A_SECOND / 1000;
+	const long fifth_turn = VOICE_TURNS_FROM + 4 * turn_ticks;
+	const long radio_tick = (VOICE_TALK_FROM - VOICE_RADIO_AROUND) * TICKS_A_SECOND / 1000;
+	const long speech_tick = VOICE_TALK_FROM * TICKS_A_SECOND / 1000;
+	const long quiet_tick = (VOICE_TALK_TO + 1000) * TICKS_A_SECOND / 1000;
+	clock.game_time = fifth_turn + radio_tick;
 	voice_radio = true;
 	voice_frame(0, false);
 	expect(voice_radio_down && !microphone_on && voice_turn_count == 5, "the radio opens before the fifth turn's speech");
-	clock.game_time += 9;
+	clock.game_time = fifth_turn + speech_tick;
 	voice_frame(0, false);
 	expect(microphone_on && voice_turns[4].frames == 1, "the talk starts one second into the turn");
-	clock.game_time += 150;
+	clock.game_time = fifth_turn + quiet_tick;
 	voice_frame(0, false);
 	expect(!voice_radio_down && !microphone_on && voice_turns[4].quiet == 1, "the quiet tail is counted separately");
 	g_game_time_globals = NULL;
@@ -569,6 +684,7 @@ static void clock_after_loss(void)
 
 s_current_game *g_current_game;
 bool session_party_request_game_end(void) { return true; }
+void session_party_return_to_lobby(void) { owner.state = _session_manager_state_pre_game; }
 
 static int frame_number;
 
@@ -631,6 +747,10 @@ static void session_changes(void)
 	expect(!failures && back_in_the_menu && changes == 3 && strstr(said, "finish countdown 2 ticks left"),
 		"initial state, mode and owner changes are reported separately from countdown changes");
 	on_frame = NULL;
+	expect(!start_second_game_if_ready() && game_number == 1, "a lobby timeout keeps the first game number");
+	owner.state = _session_manager_state_pre_game;
+	expect(start_second_game_if_ready() && game_number == 2, "a return to the lobby starts the second game");
+	game_number = 1;
 
 	begin_as("(client) ");
 	members_expected = 3;
@@ -647,6 +767,7 @@ extern "C" int __cdecl parts_test_main(void)
 {
 	the_microphone_goes_off();
 	the_last_client_is_no_host();
+	late_join_roles();
 	who_is_missing_is_told();
 	a_full_disk_is_told();
 	the_end_of_the_samples_is_told();
@@ -654,6 +775,7 @@ extern "C" int __cdecl parts_test_main(void)
 	ground_and_shots();
 	seat_choices();
 	seat_entry();
+	aim_choices();
 	voice_checks();
 	clock_after_loss();
 	session_changes();

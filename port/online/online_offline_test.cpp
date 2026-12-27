@@ -19,13 +19,15 @@
 #include "online_service_calls.h"
 #include "test_checks.h"
 
+enum { RECORD_CAPACITY = 128 };
+
 /* how often the record says the function was called (0: not in it) */
 static unsigned long recorded(const void *function)
 {
-	const void *functions[128];
-	unsigned long counts[128];
-	int count = port_online_offline_calls(functions, counts, 128, 0);
-	for (int i = 0; i < count && i < 128; i++)
+	const void *functions[RECORD_CAPACITY];
+	unsigned long counts[RECORD_CAPACITY];
+	int count = port_online_offline_calls(functions, counts, RECORD_CAPACITY, 0);
+	for (int i = 0; i < count && i < RECORD_CAPACITY; i++)
 		if (functions[i] == function)
 			return counts[i];
 	return 0;
@@ -80,6 +82,8 @@ static void random_bytes(void)
 }
 
 #ifndef PORT_ONLINE_NATIVE
+static const DWORD LOOPBACK_NETWORK_ORDER = 0x0100007f;
+
 /* no address, no key and no connection, and nothing starts */
 static void secure_layer(void)
 {
@@ -95,7 +99,7 @@ static void secure_layer(void)
 	check(result != 0 && all_zero(&kid, sizeof(kid)) && all_zero(&key, sizeof(key)),
 		"XNetCreateKey fails and clears");
 	IN_ADDR in;
-	in.s_addr = 0x0100007f;
+	in.s_addr = LOOPBACK_NETWORK_ORDER;
 	check(XNetConnect(in) != 0, "XNetConnect fails");
 	check(XNetGetConnectStatus(in) != 2, "not connected");
 	check(XNetStartup(NULL) != 0, "XNetStartup fails");
@@ -173,7 +177,7 @@ static void secure_layer_clears(void)
 	XNKID back_kid;
 	memset(&back, 0xff, sizeof(back));
 	memset(&back_kid, 0xff, sizeof(back_kid));
-	in.s_addr = 0x0100007f;
+	in.s_addr = LOOPBACK_NETWORK_ORDER;
 	int result = XNetInAddrToXnAddr(in, &back, &back_kid);
 	check(result != 0 && all_zero(&back, sizeof(back)) && all_zero(&back_kid, sizeof(back_kid)),
 		"XNetInAddrToXnAddr fails and clears");
@@ -438,10 +442,10 @@ static void server_list(void)
    start-up and clean-up are not recorded), each under its own name */
 static void whole_record(void)
 {
-	const void *functions[128];
-	int recorded_count = port_online_offline_calls(functions, NULL, 128, 0);
-	bool known = recorded_count <= 128;
-	for (int i = 0; i < recorded_count && i < 128; i++)
+	const void *functions[RECORD_CAPACITY];
+	int recorded_count = port_online_offline_calls(functions, NULL, RECORD_CAPACITY, 0);
+	bool known = recorded_count <= RECORD_CAPACITY;
+	for (int i = 0; i < recorded_count && i < RECORD_CAPACITY; i++)
 		known = known && port_online_service_call_name(functions[i]) != NULL;
 	check(recorded_count == port_online_service_call_count && port_online_service_call_count == 89 && known,
 		"the record holds all 89 online service stand-ins, each once");

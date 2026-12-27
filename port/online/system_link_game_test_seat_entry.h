@@ -47,21 +47,11 @@ static const long SEAT_LINE_RAY = k_collision_geometry_and_objects_mask | k_coll
 
 enum { SEAT_ENTRY_MARKERS = 4 };	/* as many as vehicle_seat_is_in_reach looks at */
 
-/* a seat's definition in the vehicle's tag (an s_unit_seat_definition), or NULL */
-static const byte *seat_definition(const byte *object, long seat)
-{
-	const s_unit_definition *definition = unit_definition((const s_unit_record *)object);
-	if (!definition || seat < 0 || seat >= definition->unit.seats.count)
-		return NULL;
-	const s_unit_seat_definition *seats = (const s_unit_seat_definition *)definition->unit.seats.address;
-	return seats ? (const byte *)&seats[seat] : NULL;
-}
-
 /* the first rule: whether the seat is open to such a unit at all */
-static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const byte *unit_object)
+static bool seat_offered_to(const byte *vehicle_object, const s_unit_seat_definition *seat, const byte *unit_object)
 {
 	const s_unit_record *vehicle = (const s_unit_record *)vehicle_object, *unit = (const s_unit_record *)unit_object;
-	const s_seat_definition_flags &flags = ((const s_unit_seat_definition *)seat)->flags;
+	const s_seat_definition_flags &flags = seat->flags;
 	bool player = unit->controlling_player != NONE;
 	if (player && ((vehicle->state_flags >> _unit_block_player_entry_bit) & 1))
 		return false;
@@ -76,13 +66,13 @@ static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const 
    the unit to enter this seat in an empty vehicle. It follows
    vehicle_seat_can_take_unit (0xc92c0) with no riders aboard.
    seat_test_at_place checks the clear line to the vehicle separately. */
-static bool seat_open_when_empty(const byte *seat, const byte *unit_object)
+static bool seat_open_when_empty(const s_unit_seat_definition *seat, const byte *unit_object)
 {
 	const s_unit_record *unit = (const s_unit_record *)unit_object;
-	const s_seat_definition_flags &flags = ((const s_unit_seat_definition *)seat)->flags;
+	const s_seat_definition_flags &flags = seat->flags;
 	if (flags.is_boarding_seat)
 	{
-		if (((const s_unit_seat_definition *)seat)->boarding_target_seat != NONE || flags.requires_enemy)
+		if (seat->boarding_target_seat != NONE || flags.requires_enemy)
 			return false;
 	}
 	for (long hand = 0; hand < 2; hand++)
@@ -119,10 +109,9 @@ static real vector_angle(const real *a, const real *b)
 }
 
 /* fills in the test of one marker, for eyes at a point and a facing */
-static void seat_marker_test(const byte *seat, long seat_index, const s_object_marker *marker, const real *eye,
+static void evaluate_seat_marker(const s_unit_seat_definition *seat, long seat_index, const s_object_marker *marker, const real *eye,
 	const real *facing, s_seat_marker_test *test)
 {
-	const s_unit_seat_definition *limits = (const s_unit_seat_definition *)seat;
 	real way[3] = {marker->matrix.position.x - eye[0], marker->matrix.position.y - eye[1], marker->matrix.position.z - eye[2]};
 	real length = (real)sqrt((double)(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]));
 	if (!(fabs(length) < 0.0001f))
@@ -137,11 +126,11 @@ static void seat_marker_test(const byte *seat, long seat_index, const s_object_m
 	const real forward[3] = {marker->matrix.forward.i, marker->matrix.forward.j, marker->matrix.forward.k};
 	test->seat = seat_index;
 	test->distance = length;
-	test->reach = limits->entry_distance;
+	test->reach = seat->entry_distance;
 	test->facing = vector_angle(facing, way);
-	test->facing_limit = limits->maximum_aim_angle;
+	test->facing_limit = seat->maximum_aim_angle;
 	test->cone = 3.1415927f - vector_angle(forward, way);
-	test->cone_limit = limits->maximum_approach_angle;
+	test->cone_limit = seat->maximum_approach_angle;
 	test->failed = 0;
 	test->excess = 0.0f;
 	/* written the game's way round, so that no number at all fails too */
@@ -173,23 +162,23 @@ static bool seat_markers_test(long vehicle, const byte *unit_object, const real 
 	bool passes = false;
 	memset(best, 0, sizeof(*best));
 	best->seat = NONE;
-	best->failed = 4;
 	if (!object || !unit_object)
 		return false;
 	long count = vehicle_seats(object);
 	for (long s = 0; s < count && !passes; s++)
 	{
-		const byte *seat = seat_definition(object, s);
+		const s_unit_seat_definition *seat = seat_definition(object, s);
 		if (!seat || !seat_offered_to(object, seat, unit_object) || (open_only && !seat_open_when_empty(seat, unit_object)))
 			continue;
 		s_object_marker markers[SEAT_ENTRY_MARKERS];
-		short found = object_find_markers(vehicle, ((const s_unit_seat_definition *)seat)->entry_marker_name, markers,
+		short found = object_find_markers(vehicle, seat->entry_marker_name, markers,
 			SEAT_ENTRY_MARKERS, false);
 		for (short m = 0; m < found && !passes; m++)
 		{
 			s_seat_marker_test test;
-			seat_marker_test(seat, s, &markers[m], eye, facing, &test);
-			if (test.failed < best->failed || (test.failed == best->failed && test.excess < best->excess))
+			evaluate_seat_marker(seat, s, &markers[m], eye, facing, &test);
+			if (best->seat == NONE || test.failed < best->failed ||
+				(test.failed == best->failed && test.excess < best->excess))
 				*best = test;
 			passes = test.failed == 0;
 		}
@@ -325,7 +314,6 @@ static short check_seat;
 static long check_object = NONE;
 static real check_eye[3];
 static real check_facing[3];
-static s_seat_marker_test check_nearest;
 static s_seat_marker_test check_open_nearest;
 static real check_max_relative_speed;	/* the most that the unit's and the vehicle's speeds were apart */
 /* and in this game: */
@@ -399,7 +387,8 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	check_eye[1] = eye.y;
 	check_eye[2] = eye.z;
 	memcpy(check_facing, &((const s_unit_record *)unit)->aim_direction, sizeof(check_facing));
-	bool place = seat_markers_test(vehicle, unit, check_eye, check_facing, &check_nearest);
+	s_seat_marker_test nearest;
+	bool place = seat_markers_test(vehicle, unit, check_eye, check_facing, &nearest);
 	if (seat_markers_test(vehicle, unit, check_eye, check_facing, &check_open_nearest, true))
 		check_open++;
 
@@ -408,7 +397,7 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	long count = vehicle_seats(object);
 	for (long s = 0; s < count; s++)
 	{
-		const byte *seat = seat_definition(object, s);
+		const s_unit_seat_definition *seat = seat_definition(object, s);
 		if (!seat || !seat_offered_to(object, seat, unit) || !vehicle_seat_is_in_reach(vehicle, unit_index, (short)s))
 			continue;
 		markers = true;
@@ -461,7 +450,7 @@ static void seat_entries_report(void)
 		long count = vehicle_seats(object);
 		for (long s = 0; s < count; s++)
 		{
-			const s_unit_seat_definition *seat = (const s_unit_seat_definition *)seat_definition(object, s);
+			const s_unit_seat_definition *seat = seat_definition(object, s);
 			if (!seat)
 				continue;
 			s_object_marker markers[SEAT_ENTRY_MARKERS];

@@ -283,13 +283,6 @@ static void close_seat_window(void)
 	memset(window_tries_at, 0, sizeof(window_tries_at));
 }
 
-/* Returns true if t milliseconds into a seat try falls within the time
-   set aside for pressing X. The caller decides whether to press it. */
-static bool seat_try_presses_x(unsigned int t)
-{
-	return t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
-}
-
 struct s_vehicle_facing
 {
 	long vehicle;

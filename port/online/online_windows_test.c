@@ -192,7 +192,8 @@ static int __stdcall fake_send(test_socket s, const char *buffer, int length, in
 #define ENTRY_OWN 4
 #define ENTRY_BROADCAST 28
 #define ENTRY_MASK 52
-#define ADDRESS_BYTES 4		/* where an address's own bytes are, behind its family and port */
+#define IPV4_ADDRESS_SIZE 16
+#define ADDRESS_OFFSET 4		/* where an address's own bytes are, behind its family and port */
 
 struct adapter
 {
@@ -233,11 +234,11 @@ static int __stdcall fake_control(test_socket s, unsigned long code, void *in, u
 		{
 			memcpy(entry, &adapters[i].flags, 4);
 			memcpy(entry + ENTRY_OWN, &family, 2);
-			memcpy(entry + ENTRY_OWN + ADDRESS_BYTES, adapters[i].own, 4);
+			memcpy(entry + ENTRY_OWN + ADDRESS_OFFSET, adapters[i].own, 4);
 			memcpy(entry + ENTRY_BROADCAST, &family, 2);
-			memset(entry + ENTRY_BROADCAST + ADDRESS_BYTES, 0xff, 4);
+			memset(entry + ENTRY_BROADCAST + ADDRESS_OFFSET, 0xff, 4);
 			memcpy(entry + ENTRY_MASK, &family, 2);
-			memcpy(entry + ENTRY_MASK + ADDRESS_BYTES, adapters[i].mask, 4);
+			memcpy(entry + ENTRY_MASK + ADDRESS_OFFSET, adapters[i].mask, 4);
 		}
 		*returned = (unsigned long)adapter_count * ENTRY_SIZE;
 		return 0;
@@ -277,7 +278,7 @@ static int __stdcall fake_connect(test_socket s, const void *address, int length
 {
 	(void)s;
 	(void)length;
-	memcpy(asked, (const char *)address + ADDRESS_BYTES, 4);
+	memcpy(asked, (const char *)address + ADDRESS_OFFSET, 4);
 	set_error(0);
 	if (way_out)
 		return 0;
@@ -290,10 +291,10 @@ static int __stdcall fake_own(test_socket s, void *address, int *length)
 	const unsigned short family = IPV4;
 	(void)s;
 	set_error(0);
-	memset(address, 0, 16);
+	memset(address, 0, IPV4_ADDRESS_SIZE);
 	memcpy(address, &family, 2);
-	memcpy((char *)address + ADDRESS_BYTES, member_way && !memcmp(asked, member, 4) ? member_way : way_out, 4);
-	*length = 16;
+	memcpy((char *)address + ADDRESS_OFFSET, member_way && !memcmp(asked, member, 4) ? member_way : way_out, 4);
+	*length = IPV4_ADDRESS_SIZE;
 	return 0;
 }
 
@@ -461,6 +462,9 @@ static int would_wait(int result)
 	return result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK && port_net_last_detail() == WOULD_WAIT;
 }
 
+/* A nonblocking call must stop before this bound. A blocking read must pass that many notices. */
+enum { NOTICE_FLOOD = 1000000, NONBLOCKING_RETRY_BOUND = 200 };
+
 /* a notice in place of a send's own answer */
 static void test_notices_at_a_send(const struct pair *pair)
 {
@@ -476,9 +480,9 @@ static void test_notices_at_a_send(const struct pair *pair)
 		check(arrives(pair, "still sent"), "and its datagram arrives, once");
 	}
 	fail_with = NOTICE_NOT_DELIVERED;
-	fail_sends = 1000000;
+	fail_sends = NOTICE_FLOOD;
 	sends = 0;
-	check(would_wait(send_there(pair, "never")) && sends > 1 && sends < 200,
+	check(would_wait(send_there(pair, "never")) && sends > 1 && sends < NONBLOCKING_RETRY_BOUND,
 		"a send that gets nothing but notices gives up in the end, as one that would wait");
 	fail_sends = 0;
 }
@@ -498,9 +502,9 @@ static void test_notices_at_a_read(const struct pair *pair)
 		fail_with = i ? NOTICE_PASSED_ON : NOTICE_NOT_DELIVERED;
 		send_there(pair, "after a flood");
 		pause_ms(20);
-		fail_reads = 1000000;
+		fail_reads = NOTICE_FLOOD;
 		reads = 0;
-		check(would_wait(receive_now(pair->b)) && reads > 1 && reads < 200,
+		check(would_wait(receive_now(pair->b)) && reads > 1 && reads < NONBLOCKING_RETRY_BOUND,
 			i ? "a flood of notices of datagrams passed on too often: nothing is there now"
 			: "a flood of notices of datagrams not delivered: nothing is there now");
 		fail_reads = 0;
@@ -508,9 +512,10 @@ static void test_notices_at_a_read(const struct pair *pair)
 	}
 	port_net_set_nonblocking(pair->b, 0);
 	send_there(pair, "waited for");
-	fail_reads = 200;
+	fail_reads = NONBLOCKING_RETRY_BOUND;
 	reads = 0;
-	check(arrives(pair, "waited for") && reads == 201, "a socket that waits reads on through any number of them");
+	check(arrives(pair, "waited for") && reads == NONBLOCKING_RETRY_BOUND + 1,
+		"a socket that waits reads on through any number of them");
 	fail_reads = 0;
 	port_net_set_nonblocking(pair->b, 1);
 }
@@ -903,12 +908,13 @@ static int read_quiet(struct port_voice_device *device, int count)
 	unsigned int start = port_net_milliseconds();
 	short samples[BLOCK];
 	int i, k;
+	enum { QUIET_SAMPLE_LIMIT = 40 };
 	for (i = 0; i < count; i++)
 	{
 		if (port_voice_device_read(device, samples, BLOCK))
 			return -1;
 		for (k = 0; k < BLOCK; k++)
-			if (!samples[k] || samples[k] > 40 || samples[k] < -40)
+			if (!samples[k] || samples[k] > QUIET_SAMPLE_LIMIT || samples[k] < -QUIET_SAMPLE_LIMIT)
 				return -1;
 	}
 	return (int)(port_net_milliseconds() - start);

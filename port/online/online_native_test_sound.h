@@ -6,6 +6,10 @@
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SOUND_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SOUND_H
 
+#include "voice_codec.h"
+
+enum { TEST_WAV_HEADER_BYTES = 44, SAMPLES_PER_MS = PORT_VOICE_CODEC_RATE / 1000 };
+
 /* what a run of the sound headset did */
 struct s_sound_run
 {
@@ -107,6 +111,7 @@ static void sound_from_file_to_file(XHVEngine *engine)
 	XUID five = test_talker(5);
 	int sounding = 0;
 	engine->RegisterRemoteTalker(five);
+	/* Both files are configured. Of the first two ports, only port 0 has a headset. */
 	check(test_headset(engine, 0) && !test_headset(engine, 1), "sound: a microphone alone gives port 0 its headset");
 	s_sound_run run = sound_run(engine, five, 4200, 3700, 0, 0);
 	/* the two words are 1,700 ms of 3,600: 85 frames, and up to 15 after
@@ -118,13 +123,14 @@ static void sound_from_file_to_file(XHVEngine *engine)
 	if (!frame_count_ok || !batch_size_ok)
 		printf("note: %lu frames given, at most %lu together\n", (unsigned long)run.given, (unsigned long)run.most);
 	sound_settings(engine, spoken, NULL);
-	int size = port_test_sound_size(heard, 44, &sounding);
-	bool lengths_match = size >= 4100 * 8 && size <= 4400 * 8 && sounding >= 1600 * 8 && sounding <= 2600 * 8;
+	int size = port_test_sound_size(heard, TEST_WAV_HEADER_BYTES, &sounding);
+	bool lengths_match = size >= 4100 * SAMPLES_PER_MS && size <= 4400 * SAMPLES_PER_MS &&
+		sounding >= 1600 * SAMPLES_PER_MS && sounding <= 2600 * SAMPLES_PER_MS;
 	check(lengths_match, "sound: the earpiece's file is as long as the run, and silent but for the words");
 	if (!lengths_match)
 		printf("note: %d samples, %d of them sound\n", size, sounding);
-	sound_word(spoken, heard, 44, 0, 80, "sound: the first word is heard, its wave like the one spoken");
-	sound_word(spoken, heard, 44, 1, 80, "sound: and the second");
+	sound_word(spoken, heard, TEST_WAV_HEADER_BYTES, 0, 80, "sound: the first word is heard, its wave like the one spoken");
+	sound_word(spoken, heard, TEST_WAV_HEADER_BYTES, 1, 80, "sound: and the second");
 }
 
 /* three frames in a row lost in the first word */
@@ -136,7 +142,7 @@ static void sound_with_frames_lost(XHVEngine *engine)
 	sound_run(engine, five, 4200, 3700, 20, 23);
 	sound_settings(engine, spoken, NULL);
 	check(test_order(5).given_up == 3, "sound: three lost frames are given up");
-	sound_word(spoken, heard, 44, 1, 80, "sound: and the next word is heard whole");
+	sound_word(spoken, heard, TEST_WAV_HEADER_BYTES, 1, 80, "sound: and the next word is heard whole");
 }
 
 /* Checks that the voice mask roughly halves the pitch of the first word
@@ -155,13 +161,13 @@ static void sound_with_a_mask(XHVEngine *engine)
 		check(SUCCEEDED(engine->SetVoiceMask(0, turn ? &none : &anonymous)), "sound: a voice mask is taken");
 		sound_run(engine, five, 2200, 1700, 0, 0);
 		sound_settings(engine, spoken, NULL);
-		(turn ? after : masked) = port_test_pitch(heard, 44);
+		(turn ? after : masked) = port_test_pitch(heard, TEST_WAV_HEADER_BYTES);
 		if (!turn)
-			port_test_sound_size(heard, 44, &masked_sound);
+			port_test_sound_size(heard, TEST_WAV_HEADER_BYTES, &masked_sound);
 	}
 	check(after >= 85 && after <= 150 && masked >= after * 40 / 100 && masked <= after * 68 / 100,
 		"sound: with the game's voice mask the word is heard at half the pitch it has without");
-	check(masked_sound >= 800 * 8 && masked_sound <= 1400 * 8, "sound: and whole");
+	check(masked_sound >= 800 * SAMPLES_PER_MS && masked_sound <= 1400 * SAMPLES_PER_MS, "sound: and whole");
 	printf("note: the voice mask: a voice heard at %d hertz is heard at %d with it\n", after, masked);
 }
 
@@ -186,7 +192,7 @@ static void sound_of_a_crowd(XHVEngine *engine)
 			engine->UnregisterRemoteTalker(crowd_talker(k));
 		sound_crowd = 0;
 		int later = -1, alike = 0, loud = 0;
-		port_test_heard(spoken, heard, 44, 0, &later, &alike, &loud);
+		port_test_heard(spoken, heard, TEST_WAV_HEADER_BYTES, 0, &later, &alike, &loud);
 		printf("note: %lu say the same at once: %d ms later, %d of 100 alike, %d of 100 as loud\n", (unsigned long)crowds[turn] + 1, later,
 			alike, loud);
 		if (!turn)
@@ -212,7 +218,7 @@ static void sound_of_the_second_controller(XHVEngine *engine)
 	check(run.given >= 35 && test_voice.frames[1] - second_port_frames == run.given &&
 			test_voice.frames[0] == first_port_frames,
 		"sound: its microphone's frames are the second controller's");
-	sound_word(spoken, heard, 44, 0, 80, "sound: and its earpiece plays the far talker");
+	sound_word(spoken, heard, TEST_WAV_HEADER_BYTES, 0, 80, "sound: and its earpiece plays the far talker");
 }
 
 /* a talker that the game has off this headset, which the speakers play
@@ -234,8 +240,8 @@ static void sound_of_a_talker_off_the_headset(XHVEngine *engine)
 		check(test_ear(5).frames - before.frames >= 35 && test_ear(5).off[off_port] - before.off[off_port] == test_ear(5).frames - before.frames &&
 			test_ear(5).off[1 - off_port] == before.off[1 - off_port], "sound: its frames come, and are counted as off that one");
 		sound_settings(engine, spoken, NULL);
-		port_test_sound_size(heard, 44, &sounding);
-		check(off_port ? sounding == 0 : sounding >= 800 * 8,
+		port_test_sound_size(heard, TEST_WAV_HEADER_BYTES, &sounding);
+		check(off_port ? sounding == 0 : sounding >= 800 * SAMPLES_PER_MS,
 			off_port ? "sound: a talker off the earpiece's port is not heard there" : "sound: one off another port's headset is");
 		engine->SetPlaybackPriority(five, off_port, 0);
 	}
@@ -278,8 +284,8 @@ static void sound_of_voice_mail(XHVEngine *engine)
 	test_voice.mail_active[0] = SUCCEEDED(engine->VoiceMailPlay(0, message_size, message, FALSE));
 	sound_work_for(engine, 1800);
 	sound_settings(engine, spoken, NULL);
-	port_test_sound_size(heard, 44, &sounding);
-	bool duration_ok = sounding >= 800 * 8 && sounding <= 1400 * 8;
+	port_test_sound_size(heard, TEST_WAV_HEADER_BYTES, &sounding);
+	bool duration_ok = sounding >= 800 * SAMPLES_PER_MS && sounding <= 1400 * SAMPLES_PER_MS;
 	check(!test_voice.mail_active[0] && duration_ok, "sound: and plays on the earpiece");
 	if (!duration_ok)
 		printf("note: %d samples of sound for %lu ms of message\n", sounding, (unsigned long)test_voice.mail_duration);
@@ -308,7 +314,7 @@ static void sound_of_mail_elsewhere(XHVEngine *engine)
 		mail_frames(engine, 40);
 		engine->VoiceMailStop(plays[i].port);
 		sound_settings(engine, spoken, NULL);
-		port_test_sound_size(heard, 44, &sounding);
+		port_test_sound_size(heard, TEST_WAV_HEADER_BYTES, &sounding);
 		check(taken && test_ear(talker).frames - frames >= 20 && (port_voice_speakers_fed(talker) != fed) == (plays[i].speakers != FALSE) &&
 			sounding == 0, plays[i].what);
 	}
@@ -379,7 +385,7 @@ static void sound_with_no_server(XHVEngine *engine)
 /* the parts above, one after another on one engine */
 static void voice_sound(void)
 {
-	check(port_test_speech(spoken, 8000) == 0 && port_test_speech(wrong, 11025) == 0, "sound: two sound files to speak");
+	check(port_test_speech(spoken, PORT_VOICE_CODEC_RATE) == 0 && port_test_speech(wrong, 11025) == 0, "sound: two sound files to speak");
 	sound_settings(NULL, spoken, heard);
 	XHVEngine *engine = test_voice_create(15);
 	check(engine != NULL, "sound: the engine");

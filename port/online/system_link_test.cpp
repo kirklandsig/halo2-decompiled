@@ -70,8 +70,6 @@ void session_search_menu_join(long index);
 void __stdcall network_memory_initialize(long stage);
 extern c_network_game_session *g_network_game_sessions;     /* the three sessions (network_session_initialize's) */
 
-enum { FRAME_MS = 16 };		/* about 60 frames a second */
-
 /* How many milliseconds a frame of the join takes on both copies, from the moment
    the client begins it (it writes "joining" in the shared folder):
    PORT_ONLINE_TEST_JOIN_FRAME_MS, as in a copy of the whole game that draws
@@ -105,6 +103,8 @@ struct test_summary
 #pragma pack(pop)
 typedef char test_summary_size[sizeof(test_summary) == 0x718 ? 1 : -1];
 typedef char test_summary_count[offsetof(test_summary, player_count) == 0xbc ? 1 : -1];
+
+enum { LINK_TEST_PATH_SIZE = 1024 };
 
 /* Builds the path to a shared file. The directory, slash, name and
    terminating zero must fit in the caller's 1,024-byte buffer. */
@@ -149,7 +149,7 @@ static void frames(unsigned int milliseconds) { network_frames(milliseconds, fra
 /* the copy that hosts, to its end */
 static void host(const char *directory)
 {
-	char file[1024];
+	char file[LINK_TEST_PATH_SIZE];
 	static test_summary summary;
 	who = join_mode ? "(host, join) " : "(host) ";
 	start_up();
@@ -177,7 +177,7 @@ static void host(const char *directory)
 
 	/* it answers the client, and with "join" takes it in, until the client is done */
 	path(file, directory, "done");
-	char joining_file[1024];
+	char joining_file[LINK_TEST_PATH_SIZE];
 	path(joining_file, directory, "joining");
 	unsigned int start = port_link_test_milliseconds();
 	unsigned int joining_at = 0, limit = 60000;
@@ -254,7 +254,7 @@ static void join_look(join_view *view)
 static void join(long index, const test_summary *hosted, const char *directory)
 {
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
-	char file[1024];
+	char file[LINK_TEST_PATH_SIZE];
 	int period = join_frame_ms();
 	path(file, directory, "joining");
 	check(port_link_test_write(file, "join", 4) == 0, "the client tells the host that its join begins");
@@ -334,7 +334,7 @@ static void check_discovered_session(long index, const test_summary *hosted, con
 /* the copy that searches, to its end */
 static void client(const char *directory, bool alone)
 {
-	char file[1024];
+	char file[LINK_TEST_PATH_SIZE];
 	static test_summary hosted;
 	who = alone ? "(client, alone) " : join_mode ? "(client, join) " : "(client) ";
 	start_up();

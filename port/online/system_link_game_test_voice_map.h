@@ -29,7 +29,10 @@ enum
 	VOICE_MAIL_RECORD_LIMIT_MS = 15000,
 	VOICE_MAIL_RIFF_HEADER_BYTES = 44,
 	VOICE_MAIL_TALK = 1500,		/* milliseconds */
-	VOICE_MAIL_STOP_AFTER = 300
+	VOICE_MAIL_STOP_AFTER = 300,
+	VOICE_MAIL_RECORD_STOP_TIMEOUT_MS = 1000,
+	VOICE_MAIL_PLAYBACK_EXTRA_MS = 2000,
+	VOICE_MAIL_AFTER_STOP_MS = 200
 };
 
 /* A headset keeps PORT_VOICE_BACKLOG frames for a program that does not ask for
@@ -77,7 +80,7 @@ static void voice_mail_on_the_host(void)
 	unsigned int recorded = port_voice_captured(0) - captured, stalled = voice_stalled;
 	voice_mail_stop_if_present(0);
 	unsigned int waited = port_link_test_milliseconds();
-	while (voice_mail_is_active(0) && port_link_test_milliseconds() - waited < 1000)
+	while (voice_mail_is_active(0) && port_link_test_milliseconds() - waited < VOICE_MAIL_RECORD_STOP_TIMEOUT_MS)
 		voice_do_work();
 	printf("%svoice mail: %u frames recorded, %u at most lost to frames of the game that took too long; the game has %lu ms and %lu bytes, the message %s\n",
 		who, recorded, stalled,
@@ -95,7 +98,7 @@ static void voice_mail_on_the_host(void)
 	unsigned int start = port_link_test_milliseconds();
 	voice_play_voice_mail(0, (const long *)message, (long)size);
 	check(voice_mail_is_active(0), "voice mail: the game plays it (voice_xhv_play_voice_mail 0x554c0 marks the port)");
-	voice_frames_for(duration + 2000, true);
+	voice_frames_for(duration + VOICE_MAIL_PLAYBACK_EXTRA_MS, true);
 	unsigned int took = port_link_test_milliseconds() - start;
 	memset(&after, 0, sizeof(after));
 	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &after);
@@ -111,7 +114,7 @@ static void voice_mail_on_the_host(void)
 	voice_play_voice_mail(0, (const long *)message, (long)size);
 	voice_frames_for(VOICE_MAIL_STOP_AFTER, false);
 	voice_mail_stop(0);
-	voice_frames_for(200, false);
+	voice_frames_for(VOICE_MAIL_AFTER_STOP_MS, false);
 	memset(&after, 0, sizeof(after));
 	port_voice_heard_from(PORT_VOICE_MAIL_EAR, &after);
 	check(!voice_mail_is_active(0) && after.frames > before.frames && after.frames - before.frames < recorded,
@@ -741,10 +744,7 @@ static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
 		if (i == own)
 			continue;
 		speak_map.marked[i] += voice_player_is_speaking(i);
-		speak_map.on_frames[i] += port_voice_speakers_on((unsigned int)i) != 0;
-		unsigned int held = port_voice_speakers_held((unsigned int)i);
-		if (held > speak_map.held_most[i])
-			speak_map.held_most[i] = held;
+		observe_speakers(i, speak_map.on_frames[i], speak_map.held_most[i]);
 	}
 }
 

@@ -167,7 +167,7 @@ static short board_entry_markers(long vehicle, const s_unit_seat_definition *sea
 }
 
 /* a place on the ground where an entry marker of the seat would let a player
-   in who looks at it (seat_marker_test) */
+   in who looks at it (evaluate_seat_marker) */
 static bool board_place(long vehicle, long seat_index, real *place)
 {
 	byte *object = object_data(vehicle);
@@ -201,7 +201,7 @@ static bool board_place(long vehicle, long seat_index, real *place)
 			way[1] /= length;
 			way[2] /= length;
 			s_seat_marker_test test;
-			seat_marker_test((const byte *)seat, seat_index, &markers[m], eye, way, &test);
+			evaluate_seat_marker(seat, seat_index, &markers[m], eye, way, &test);
 			if (test.failed)
 				continue;
 			/* and the clear line that the game asks for (vehicle_seat_can_take_unit, 0xc92c0) */

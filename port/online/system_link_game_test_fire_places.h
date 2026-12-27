@@ -293,7 +293,9 @@ static long place_before_vehicle(long shooter, long vehicle)
 	if (refused.first_volume != NONE)
 		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, refused.first_killing[0],
 			refused.first_killing[1], refused.first_killing[2], refused.first_volume);
-	double nose = asin(vehicle_forward.k < -1.0f ? -1.0 : vehicle_forward.k > 1.0f ? 1.0 : (double)vehicle_forward.k) * 57.29578;
+	const double DEGREES_PER_RADIAN = 57.29578;
+	double vertical = vehicle_forward.k < -1.0f ? -1.0 : vehicle_forward.k > 1.0f ? 1.0 : vehicle_forward.k;
+	double nose = asin(vertical) * DEGREES_PER_RADIAN;
 	printf("%sthe way out from vehicle 0x%lx: %s, at %.0f, %.0f to the side (its nose %.1f degrees up)\n", who, (unsigned long)vehicle,
 		which, way.distance, way.shift, nose);
 	if (!clear)

@@ -27,6 +27,7 @@
    the list empty again, the client's voice output off, and on again. For the
    turns in the map the host is muted once more. */
 
+#include "network_player_limits.h"
 #include "network_voice_state.h"
 
 bool voice_player_is_muted(long listener_player, long talker_player);
@@ -44,6 +45,8 @@ enum
 	MUTE_OUTPUT_ON,
 	MUTE_PARTS,
 
+	MUTE_START_DELAY_MS = 1000,
+	MUTE_START_TIMEOUT_MS = 10000,
 	MUTE_SETTLE = 3000,	/* until every copy has the marks: they come with the players' records, up to two seconds later */
 	MUTE_TALK = 2500,
 	MUTE_LISTEN = 1000,
@@ -93,7 +96,7 @@ static void mute_list_read(long controller = 0)
    is one of bits 0 through 15. Otherwise returns NONE. */
 static long only_bit(dword mask)
 {
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 		if (mask & (1 << i))
 			return mask == (dword)(1 << i) ? i : NONE;
 	return NONE;
@@ -108,11 +111,11 @@ static unsigned int muting_begins(const char *directory)
 	path(file, directory, numbered("mute-from"));
 	if (this_is_the_host())
 	{
-		begin = port_link_test_shared_milliseconds() + 1000;
+		begin = port_link_test_shared_milliseconds() + MUTE_START_DELAY_MS;
 		check(port_link_test_write(file, &begin, sizeof(begin)) == 0, "mute: the host says when");
 	}
 	unsigned int waited = port_link_test_milliseconds();
-	while (!begin && port_link_test_milliseconds() - waited < 10000)
+	while (!begin && port_link_test_milliseconds() - waited < MUTE_START_TIMEOUT_MS)
 	{
 		frame();
 		pace();

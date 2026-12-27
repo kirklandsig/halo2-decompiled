@@ -229,18 +229,22 @@ static long find_vehicles(long *vehicles)
 	return CARS;
 }
 static long vehicle_seats(const byte *) { return 1; }
-static const byte *seat_definition(const byte *, long seat)
+static const s_unit_seat_definition *seat_definition(const byte *, long seat)
 {
 	static s_unit_seat_definition driver;
 	driver.flag_bits = 1 << _seat_steer_bit;
-	return seat == 0 ? (const byte *)&driver : NULL;
+	return seat == 0 ? &driver : NULL;
 }
 static const s_unit_definition *unit_definition(const s_unit_record *) { return NULL; }
 static bool vehicle_barrel_firing(long) { return false; }
 static long driven_by(long player) { return rides_in[player]; }
 static bool ground_at(real, real, real, real *ground) { *ground = 0.0f; return true; }
 static long kill_volume_at(const real *) { return NONE; }
-static void seat_marker_test(const byte *, long, const s_object_marker *, const real *, const real *, s_seat_marker_test *test) { test->failed = 1; }
+static void evaluate_seat_marker(const s_unit_seat_definition *, long, const s_object_marker *, const real *, const real *,
+	s_seat_marker_test *test)
+{
+	test->failed = 1;
+}
 static bool collision_ray(long, const point3f *, const vector3f *, long, long, real *, s_ray_hit *) { return false; }
 static bool unit_vitality(long, real *shield, real *body) { *shield = *body = 1.0f; return true; }
 static bool drawn_place(long player, long *unit, real *place) { *unit = player_unit(player, NULL); return player_unit_position(player, place); }

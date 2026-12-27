@@ -60,10 +60,14 @@ class OnlineTools(unittest.TestCase):
         self.assertEqual((self.folder / "stderr.txt").read_text(), "    3.00 %s\n    3.00 \n    4.00 last\n" % first)
 
     def test_picture_header(self):
-        bmp = bytearray(58)
+        bmp_header, pixel_bytes = 54, 4
+        bmp = bytearray(bmp_header + pixel_bytes)
         bmp[:2] = b"BM"
-        struct.pack_into("<I4xii2xH", bmp, 10, 54, 1, -1, 32)
-        self.assertEqual(struct.unpack_from(">IIBBBBB", png_of_bmp(bmp), 16), (1, 1, 8, 2, 0, 0, 0))
+        struct.pack_into("<I4xii2xH", bmp, 10, bmp_header, 1, -1, pixel_bytes * 8)
+        width, height, depth, rgb = 1, 1, 8, 2
+        compression, filtering, interlace = 0, 0, 0
+        expected = (width, height, depth, rgb, compression, filtering, interlace)
+        self.assertEqual(struct.unpack_from(">IIBBBBB", png_of_bmp(bmp), 16), expected)
         self.assertIsNone(png_of_bmp(bmp[:-1]))
 
     def test_title_steps(self):
@@ -266,10 +270,13 @@ class OnlineTools(unittest.TestCase):
 
     def test_mesh_record_limit(self):
         memory = Mock()
-        memory.get.side_effect = [(199999, 1), (200000, 2), (0, 3), (-1, 4)]
+        plane_count, plane_address = 199999, 1
+        faces, edges, vertices = (200000, 2), (0, 3), (-1, 4)
+        bytes_per_plane = 16
+        memory.get.side_effect = [(plane_count, plane_address), faces, edges, vertices]
         memory.bytes.return_value = None
         self.assertEqual(menu_fight.Mesh.polygons(memory, 0), [])
-        memory.bytes.assert_called_once_with(1, 199999 * 16)
+        memory.bytes.assert_called_once_with(plane_address, plane_count * bytes_per_plane)
 
     def test_mesh_slope_overlap(self):
         mesh = menu_fight.Mesh()
@@ -292,13 +299,13 @@ class OnlineTools(unittest.TestCase):
             struct.pack_into("<I", data, memory.symbols[name], address)
         struct.pack_into("<I", data, pool + menu_fight.POOL_HIGH_WATER, 1)
         struct.pack_into("<I", data, pool + menu_fight.POOL_DATA, players)
-        struct.pack_into("<I", data, local + 0xc, 0x10000)
+        struct.pack_into("<I", data, local + menu_fight.FIRST_LOCAL_PLAYER, 0x10000)
         struct.pack_into("<I", data, objects + menu_fight.POOL_DATA, headers)
         struct.pack_into("<H", data, players, 1)
         struct.pack_into("<I", data, players + menu_fight.PLAYER_UNIT, 0x80010002)
         for slot, address in ((2, unit), (3, weapon)):
-            struct.pack_into("<I", data, headers + slot * 12 + 8, address)
-        struct.pack_into("<f", data, unit + 0xec, 0.75)
+            struct.pack_into("<I", data, headers + slot * menu_fight.HEADER_SIZE + menu_fight.HEADER_OBJECT, address)
+        struct.pack_into("<f", data, unit + menu_fight.OBJECT_BODY, 0.75)
         struct.pack_into("<4i", data, unit + menu_fight.UNIT_WEAPONS, 0x10003, -1, -1, -1)
         struct.pack_into("<2h", data, weapon + menu_fight.WEAPON_ROUNDS, 7, 5)
         fighter = menu_fight.Fighter(self.copy, {}, self.pad, fires=False)
@@ -306,7 +313,7 @@ class OnlineTools(unittest.TestCase):
         memory.file = io.BytesIO(data)
         self.assertTrue(fighter.look_round())
         self.assertEqual((fighter.players[0].body, fighter.rounds), (0.75, 12))
-        memory.file.truncate(unit + 0xf0)  # a partial vitality record
+        memory.file.truncate(unit + menu_fight.OBJECT_BODY + 4)  # a partial vitality record
         self.assertIsNone(fighter.player(0, players).at)
 
         # A missing middle slot must leave the later player's original index intact.

@@ -93,11 +93,16 @@ static long player_unit(long player_index, long *parent)
 
 /* where a player's unit is in the world; false when the player slot is free or
    has no unit. The position a riding unit has of its own is its place in the
-   vehicle, so the game is asked for that one */
-static bool player_unit_position(long player_index, real *position)
+   vehicle, so the game is asked for that one. Optional outputs receive the
+   unit and vehicle indices, or NONE when missing. */
+static bool player_unit_position(long player_index, real *position, long *unit_out = NULL, long *parent_out = NULL)
 {
 	long parent = NONE;
 	long unit_index = player_unit(player_index, &parent);
+	if (unit_out)
+		*unit_out = unit_index;
+	if (parent_out)
+		*parent_out = parent;
 	if (unit_index == NONE)
 		return false;
 	if (parent != NONE && object_data(parent))
@@ -220,12 +225,10 @@ static void sample_players(void)
 	}
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
-		long unit_index = NONE;
-		if (player_unit_position(i, sample->position[i]))
+		long unit_index, parent;
+		if (player_unit_position(i, sample->position[i], &unit_index, &parent))
 		{
-			long parent = NONE;
 			sample->unit_mask |= 1 << i;
-			unit_index = player_unit(i, &parent);
 			if (parent != NONE)
 				sample->seat_mask |= 1 << i;
 			if (unit_index != sampled_units[i])
@@ -462,7 +465,7 @@ static void world_status(const char *label)
 		g_current_game ? (int)g_current_game->simulation_mode : -1,
 		world->state, world->connection_state, world->expected_tick_sequence, world->block_count, world->last_queued_update,
 		world->first_queued_update, world->view_count);
-	for (long i = 0; i < world->view_count && i < 15; i++)
+	for (long i = 0; i < world->view_count && i < k_machine_mask_bits - 1; i++)
 	{
 		c_simulation_view *view = world->views[i];
 		if (view)

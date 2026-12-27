@@ -707,6 +707,15 @@ static DWORD port_fd_members(const fd_set *set)
 	return set->port_count < port_fd_capacity ? set->port_count : port_fd_capacity;
 }
 
+/* Returns the socket's index in the combined wait list, or count if absent. */
+static int port_socket_index(const int *sockets, int count, int socket_number)
+{
+	int i = 0;
+	while (i < count && sockets[i] != socket_number)
+		i++;
+	return i;
+}
+
 /* each set keeps only its ready sockets; the result is how many are left
    in all three, or -1 */
 int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
@@ -726,9 +735,7 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 		for (DWORD i = 0; i < members; i++)
 		{
 			int s = (int)sets[k]->port_sockets[i];
-			int j = 0;
-			while (j < count && sockets[j] != s)
-				j++;
+			int j = port_socket_index(sockets, count, s);
 			if (j == count)
 			{
 				sockets[count] = s;
@@ -752,10 +759,8 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 		for (DWORD i = 0; i < members; i++)
 		{
 			int s = (int)sets[k]->port_sockets[i];
-			int j = 0;
-			while (sockets[j] != s)
-				j++;
-			if (ready[j] & bits[k])
+			int j = port_socket_index(sockets, count, s);
+			if (j < count && (ready[j] & bits[k]))
 				sets[k]->port_sockets[kept++] = s;
 		}
 		sets[k]->port_count = kept;

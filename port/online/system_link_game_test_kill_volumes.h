@@ -62,11 +62,10 @@ static void survey_kill_volumes(const long *vehicles, long vehicle_count)
 	}
 	s_kill_volume_list list = kill_volume_list();
 	long on = 0;
-	for (long index = 0; list.volumes && index < list.count && index < KILL_VOLUMES_MOST; index++)
+	long index = NONE;
+	short volume;
+	while (next_active_kill_volume(list, index, volume))
 	{
-		short volume = list.volumes[index];
-		if (!kill_volume_is_on(&list, index))
-			continue;
 		on++;
 		real centre[3] = {0.0f, 0.0f, 0.0f}, nearest = -1.0f;
 		long nearest_vehicle = NONE;
@@ -230,6 +229,8 @@ static void survey_places(bool armed, long others)
    With no such spot nothing is moved, and nothing is checked */
 #define KILL_EDGE_TICKS 150		/* the game time from which the vehicle may be moved */
 #define KILL_EDGE_STEP 2.0f
+#define KILL_EDGE_MAX_SIDE_SAMPLES 512
+#define KILL_EDGE_VERTICAL_STEP 4.0f
 #define KILL_EDGE_CLIMB 4.0f	/* a unit up or down counts as so many along, favoring spots at the vehicle's height */
 #define KILL_EDGE_LEVEL 0.3f	/* the ground around a level spot is this near its height */
 #define KILL_EDGE_DROP 8.0f
@@ -322,10 +323,10 @@ static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const
 	out[0] /= length;
 	out[1] /= length;
 	long steps = (long)(extents[other_axis] / KILL_EDGE_STEP);
-	for (long n = 0; n <= steps && n < 512; n++)
+	for (long n = 0; n <= steps && n < KILL_EDGE_MAX_SIDE_SAMPLES; n++)
 	{
 		real along = steps ? extents[other_axis] * (real)n / (real)steps : extents[other_axis] * 0.5f;
-		for (real up = extents[2]; up > -4.0f; up -= 4.0f)
+		for (real up = extents[2]; up > -KILL_EDGE_VERTICAL_STEP; up -= KILL_EDGE_VERTICAL_STEP)
 		{
 			real local[3];
 			local[axis] = far_side ? extents[axis] : 0.0f;
@@ -390,11 +391,10 @@ static void kill_edge_move(void)
 	best.move = -1.0f;
 	best.index = best.volume = NONE;
 	long sides = 0;
-	for (long index = 0; list.volumes && index < list.count && index < KILL_VOLUMES_MOST; index++)
+	long index = NONE;
+	short volume;
+	while (next_active_kill_volume(list, index, volume))
 	{
-		short volume = list.volumes[index];
-		if (!kill_volume_is_on(&list, index))
-			continue;
 		transform4x3f matrix;
 		if (!trigger_volume_get_matrix(volume, &matrix) || matrix.scale != 1.0f || matrix.up.k < 0.9f)
 			continue;	/* no matrix, scaled or not upright */

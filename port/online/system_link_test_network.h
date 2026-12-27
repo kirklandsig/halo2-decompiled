@@ -59,6 +59,8 @@ static void network_frame(void)
 	network_send_frame_updates();
 }
 
+enum { FRAME_MS = 16 };		/* about 60 frames a second */
+
 /* frames, about 60 a second, for milliseconds */
 static void network_frames(unsigned int milliseconds, void (*frame)(void) = network_frame)
 {
@@ -66,7 +68,7 @@ static void network_frames(unsigned int milliseconds, void (*frame)(void) = netw
 	while (port_link_test_milliseconds() - start < milliseconds)
 	{
 		frame();
-		port_link_test_sleep(16);
+		port_link_test_sleep(FRAME_MS);
 	}
 }
 

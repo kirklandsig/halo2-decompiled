@@ -327,11 +327,10 @@ static void host(const char *directory, long map_id)
 	session_status("map and variant set");
 	start_host_countdown(directory, "host: the countdown (network_session_interface_start_countdown 0x64900, 5 s)",
 		"the countdown starts");
-	if (port_link_test_setting_number("PORT_TEST_SECOND_GAME", 1) != 0 && back_in_the_menu && to_the_lobby())
+	if (start_second_game_if_ready())
 	{
 		/* a second game on the same map, by the same variant */
 		frames(2000, NULL);
-		game_number = 2;
 		session_status("before the second game");
 		start_host_countdown(directory, "host: the countdown again (network_session_interface_start_countdown 0x64900, 5 s)",
 			"the countdown starts again");
@@ -348,7 +347,7 @@ static void wait_to_join(const char *directory)
 	while (!file_there(directory, "hosting") && port_link_test_milliseconds() - start < 60000)
 		frames(100, NULL);
 	check(file_there(directory, "hosting"), "the host hosts within 60 s");
-	if (late_one())
+	if (joins_late)
 	{
 		/* the others first have all their frames in the map */
 		unsigned int limit = 170000 + (unsigned int)port_link_test_setting_number("PORT_TEST_MAP_SECONDS", 10) * 1000;
@@ -398,7 +397,7 @@ static void join_host_session(const char *directory, long index)
 /* Plays from the lobby or enters a game in progress, then plays a second game if requested. */
 static void play_client_games(const char *directory)
 {
-	if (late_one())
+	if (joins_late)
 	{
 		if (arrive_late(directory) && port_link_test_setting_number("PORT_TEST_END_GAME", 1) != 0 && without_the_vanished(directory))
 			end_of_game(directory);
@@ -410,11 +409,8 @@ static void play_client_games(const char *directory)
 		speak_in_the_lobby(directory);
 		to_the_map(directory, 30000);
 	}
-	if (port_link_test_setting_number("PORT_TEST_SECOND_GAME", 1) != 0 && back_in_the_menu && to_the_lobby())
-	{
-		game_number = 2;
+	if (start_second_game_if_ready())
 		to_the_map(directory, 60000);
-	}
 }
 
 /* Runs one client and always signals completion so the host can stop waiting. */
@@ -450,9 +446,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 		return 2;
 	}
 	port_link_test_report_faults();
-	members_expected = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
-	if (members_expected < 2 || members_expected > 4)
-		members_expected = 2;
+	const long session_size = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
 	voice_asked = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
 	voice_radio = voice_asked && port_link_test_setting_number("PORT_TEST_RADIO", 0) != 0;
 	mute_asked = voice_asked && port_link_test_setting_number("PORT_TEST_MUTE", 0) != 0;
@@ -466,9 +460,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 		sprintf(client_name_buffer, "client%ld", client_number);
 		client_name = client_name_buffer;
 	}
-	/* the copies that are there before the late one expect one member less */
-	if (late_asked && !(strcmp(argv[1], "client") == 0 && client_number == members_expected - 1))
-		members_expected--;
+	set_initial_members(session_size, strcmp(argv[1], "client") == 0, client_number);
 
 	if (strcmp(argv[1], "menu") == 0)
 		menu();

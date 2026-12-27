@@ -74,7 +74,7 @@ def frame_is_the_games(online):
     return False
 
 
-def world_is_told(online, out):
+def failure_tests_pass(online, out):
     """Builds and runs the failure tests with headers from online, using this
     folder for any missing headers. Returns true if the build succeeds and the
     test program exits with status 0."""
@@ -102,8 +102,8 @@ def main():
     args = ap.parse_args()
     online = os.path.abspath(args.online)
     same = frame_is_the_games(online)
-    told = world_is_told(online, os.path.join(ROOT, "build", "port", args.tag))
-    return 0 if same and told else 1
+    failures_tested_ok = failure_tests_pass(online, os.path.join(ROOT, "build", "port", args.tag))
+    return 0 if same and failures_tested_ok else 1
 
 
 if __name__ == "__main__":

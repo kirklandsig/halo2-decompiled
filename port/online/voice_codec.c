@@ -519,6 +519,23 @@ static void follow_far_end(struct port_voice_encoder *encoder, const struct half
 	all_pole(half->far_peaks, made, made, PART, encoder->weighted);
 }
 
+struct search_bounds
+{
+	int lag_low, lag_high;
+	int gain_low, gain_high;
+};
+
+/* Chooses a half frame's pitch, shape and gain, then updates the encoder with what the decoder will hear. */
+static inline __attribute__((always_inline)) void search_half(struct port_voice_encoder *encoder, struct half_frame *half,
+	const float *speech, const float *angles, struct search_bounds bounds)
+{
+	set_target(encoder, speech, angles, half);
+	choose_pitch(encoder, half, bounds.lag_low, bounds.lag_high);
+	choose_shape(half);
+	choose_gain(half, bounds.gain_low, bounds.gain_high);
+	follow_far_end(encoder, half);
+}
+
 void port_voice_encode(struct port_voice_encoder *encoder, const short *samples, unsigned char *frame)
 {
 	struct half_frame halves[2], *first = &halves[0], *second = &halves[1];
@@ -537,22 +554,16 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 	}
 
 	/* the first half's predictor is midway between the last frame's and this one's */
-	set_target(encoder, encoder->speech + PART, between, first);
-	choose_pitch(encoder, first, LAG_MIN, LAG_MAX);
-	choose_shape(first);
-	choose_gain(first, 0, 31);
-	follow_far_end(encoder, first);
+	const struct search_bounds full = { LAG_MIN, LAG_MAX, 0, 31 };
+	search_half(encoder, first, encoder->speech + PART, between, full);
 	put_bits(frame, &at, (unsigned int)(first->lag - LAG_MIN), 7);
 	put_bits(frame, &at, (unsigned int)first->pitch_index, 3);
 	put_bits(frame, &at, (unsigned int)first->gain_index, 5);
 	put_bits(frame, &at, (unsigned int)(first->shape_index << 1 | first->sign), 8);
 
 	/* the second half's period and gain are counted from the first's */
-	set_target(encoder, encoder->speech + 2 * PART, coded, second);
-	choose_pitch(encoder, second, first->lag - 8, first->lag + 7);
-	choose_shape(second);
-	choose_gain(second, first->gain_index - 8, first->gain_index + 7);
-	follow_far_end(encoder, second);
+	const struct search_bounds relative = { first->lag - 8, first->lag + 7, first->gain_index - 8, first->gain_index + 7 };
+	search_half(encoder, second, encoder->speech + 2 * PART, coded, relative);
 	put_bits(frame, &at, (unsigned int)(second->lag - first->lag + 8), 4);
 	put_bits(frame, &at, (unsigned int)second->pitch_index, 3);
 	put_bits(frame, &at, (unsigned int)(second->gain_index - first->gain_index + 8), 4);
