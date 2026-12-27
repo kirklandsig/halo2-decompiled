@@ -326,6 +326,17 @@ def many(source, target, count):
     os.makedirs(os.path.join(target, "t"), exist_ok=True)
 
 
+def free_folder(drive):
+    """The first free number behind the last save folder in DRIVE that has one, as the runtime names a folder: 8 hex digits
+    in capitals. Names in small letters count as taken, since Windows takes both for one."""
+    taken = set(n.upper() for n in os.listdir(drive))
+    number = max([int(n, 16) for n in taken if re.match(r"[0-9A-F]{8}$", n)] or [0])
+    while True:
+        number = number % 0xffffffff + 1
+        if "%08X" % number not in taken:
+            return "%08X" % number
+
+
 def harm(source, target, kind):
     """Copy SOURCE to TARGET and do what KIND says (HARMS) to the save whose folder sorts last by name.
     Except for "unnamed" and "twin", this affects every file beside savename.port."""
@@ -333,7 +344,7 @@ def harm(source, target, kind):
     last_folder = max(saves_in(target))
     at = os.path.join(drive_of(target), last_folder)
     if kind == "twin":
-        shutil.copytree(at, os.path.join(drive_of(target), "%08X" % (int(last_folder, 16) + 1)))
+        shutil.copytree(at, os.path.join(drive_of(target), free_folder(drive_of(target))))
         return
     if kind == "unnamed":
         os.unlink(os.path.join(at, NAME_FILE))

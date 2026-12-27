@@ -195,6 +195,14 @@ def saves_are_copied_and_damaged_for_a_test():
             states = [s for s, _, _ in now.values()]
             assert states == ["whole"] * 29 + [{"gone": "no file", "unnamed": "no name"}.get(kind, "damaged")], (
                     kind, states)
+        # A twin gets a free number beside folders that a player or another system named.
+        for named, free in (("00000001 - Copy", "0000001F"), ("0000001f", "00000020"), ("FFFFFFFF", "00000001")):
+            odd = os.path.join(d, "odd " + free)
+            os.makedirs(os.path.join(odd, "u"))
+            for own in ("00000010", "0000001E", named):
+                shutil.copytree(os.path.join(d, "b", "u", "00000001"), os.path.join(odd, "u", own))
+            harm(odd, odd + " twin", "twin")
+            assert set(saves_in(odd + " twin")) - set(saves_in(odd)) == {free}, (named, saves_in(odd + " twin"))
         # A valid .new or .port-new copy must leave the damaged profile classified as damaged.
         hurt = os.path.join(d, "cut", "u", "%08X" % 30)
         for side in ("profile.port-new", "profile.port-new-0000abcd", "profile.new"):
