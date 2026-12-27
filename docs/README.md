@@ -83,7 +83,8 @@ For a word that is not here, [search the functions](READING_THE_SOURCE.md#where-
 - [ByteMatch](DECOMP_DEV.md) explains how the inventory becomes a progress report.
 - [Post-mortem](POSTMORTEM.md) describes how the last functions came to match.
 
-[Renames](RENAMES.tsv) maps old names to current ones. [Progress](PROGRESS.md) and [scores](scores.csv) record the work.
+[Renames](RENAMES.tsv) maps old names to current ones. [Progress](PROGRESS.md) and [scores](scores.csv) record the matching.
+[The tracker](TRACKER.md) follows readability and the port.
 The [function inventory](../config/functions.csv) has each function's address, size, owner, source file and match status.
 The original [design](history/2026-10-01-project-setup-design.md) and [plan](history/2026-10-01-project-setup-plan.md) describe the first tools.
 

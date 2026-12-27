@@ -1,0 +1,114 @@
+# Where the work stands
+
+Every function of the game matches since 24 December 2026, and
+[PROGRESS.md](PROGRESS.md) is the log of how that went. This page follows what
+came after it: making the source and the port easy to read, and making the
+port play well. Each batch of work that changes a number updates it here.
+
+## At a glance
+
+| | Done | Measured by |
+| --- | --- | --- |
+| The game's functions | 11,326 of 11,326 | the original compiler gives the same bytes |
+| Havok, the physics library | 1,436 of 1,436 | the same |
+| Source files with full marks from the first reader | 3,132 of 3,744 (84%) | [reading them](#how-a-file-is-marked) |
+| Source files with full marks from both readers | 1,070 of 3,744 (29%) | the same |
+| Port files with full marks from the first reader | 342 of 1,720 (20%) | the same |
+| The port | the campaign, split screen and system link are playable | [testers](#the-port) |
+
+## What the percentage means, and what it does not
+
+It is the share of files in which a strict reader, who had never seen the
+project, **would not change a single thing**. One name that made the reader
+stop for a moment is enough to miss it.
+
+- **It does not say how much of the port works.** The port plays the game from
+  its first level to its end; [the table below](#the-port) has the systems.
+- **It does not say that the other files cannot be read.** Most of them have a
+  4: clear, with one obstacle. No file has less than a 3.
+
+| Mark | The game's source | The port |
+| --- | ---: | ---: |
+| 5, nothing to change | 3,132 (84%) | 342 (20%) |
+| 4, one obstacle | 500 (13%) | 813 (47%) |
+| 3, some work to understand | 112 (3%) | 565 (33%) |
+| 2 or 1 | 0 | 0 |
+| **Average** | **4.81 of 5** | **3.87 of 5** |
+
+We set the bar there on purpose. This is meant to be the lasting record of the
+game, so "good enough" is not the goal: the goal is a 5 for every file, and we
+do not lower the bar to get there sooner.
+
+## How a file is marked
+
+A reader who has never seen the project reads the file from its first line to
+its last, as somebody who wants to understand and change it, and gives a mark:
+
+| Mark | Meaning |
+| --- | --- |
+| 5 | the subject was clear at once; I would change nothing |
+| 4 | clear, with one obstacle that cost me a moment |
+| 3 | I understood it, but had to work for it |
+| 2 | I understood parts only |
+| 1 | I did not understand it |
+
+A mark below 5 needs a reason that somebody can act on: the line, what stands
+there and what should stand there. The next batch works on those reasons, and
+then a new reader marks the file again.
+
+**A file is finished when two different readers give it a 5.** The readers are
+AI models, not people: the first is OpenAI's, the second Google's. A file that
+is changed later is read again, so a number here can also go down. Ten files of
+the source and 74 of the port are not in the counts yet.
+
+## The game's source
+
+| Date (UTC) | Files | 5 from the first reader | 5 from both |
+| --- | ---: | ---: | ---: |
+| 2026-12-26, 23:00 | 3,721 | 1,616 (43%) | 1,085 (29%) |
+| 2026-12-27, 08:00 | 3,721 | 2,489 (67%) | 1,082 (29%) |
+| 2026-12-27, 11:30 | 3,744 | 2,910 (78%) | 1,070 (29%) |
+| 2026-12-27, 15:30 | 3,744 | 3,132 (84%) | 1,070 (29%) |
+
+The second reader starts when the first one is through, so its number follows
+later. Every change on the way has to leave each function's bytes as they are.
+
+## The port
+
+The port's own code is marked by the same rule. It began later:
+
+| Date (UTC) | Files | 5 from the first reader | Average mark |
+| --- | ---: | ---: | ---: |
+| 2026-12-27, 01:00 | 1,647 | 243 (15%) | 3.73 |
+| 2026-12-27, 12:30 | 1,720 | 342 (20%) | 3.87 |
+
+What a player gets on each system:
+
+| | Windows | Linux | Android | Mac |
+| --- | --- | --- | --- | --- |
+| Download | [test build](../README.md#play-it) | build it from source | [test build](../README.md#play-it) | [Scarlet-Noble's builds](https://github.com/Scarlet-Noble/halo2-decompiled/releases) |
+| The campaign | played to its end by testers | the port's own test driver plays its levels | played to its end by a tester | early: levels can be played |
+| Split screen | up to 4 | up to 4 | up to 4, with gamepads | early |
+| System link | up to 16 | up to 16, Windows and Linux mixed | not yet | not yet |
+| Map packs you own | yes | yes | yes | early |
+| Films and music | yes | needs decoders | yes | early |
+
+In work now:
+
+- playing straight from the image of your own disc, without unpacking it
+- fewer short stops on slow phones
+- what testers write in
+  [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
+
+[port/README.md](../port/README.md#what-is-not-done) lists what is not done,
+and [how the port differs from the original](../port/README.md#how-it-differs-from-the-original-and-why)
+says which settings change the game and why each is off until you ask.
+
+## Pick a file
+
+[tracker/open_files.tsv](tracker/open_files.tsv) lists every file that is not
+finished, with its mark and what stopped the reader: a name, a comment, a
+number without a meaning, one thing written twice, a function that does too
+much. Take any of them.
+[How to help](../README.md#how-to-help) says how to go on, for the source, the
+port and everything else.

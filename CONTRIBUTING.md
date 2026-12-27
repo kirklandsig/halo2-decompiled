@@ -84,8 +84,9 @@ people can still change the same file without knowing of each other:
    their pull request first. If there is no answer within 48 hours, go ahead.
    Their credit stays.
 
-Good things to take: a file whose workarounds could go, raw offsets that could
-be named fields, a part of the
+Good things to take: a file from [the list of open
+files](docs/tracker/open_files.tsv), which says what stopped its last reader,
+a part of the
 [whole-game build](docs/RECOMPILING.md#what-is-needed-now), or the
 [port](port/README.md). In a fork with functions of its own that don't match
 yet, `python tools/matching/ready.py` lists those whose callees are done.
