@@ -17,23 +17,24 @@
 #include "host_memory.h"
 
 extern "C" int __cdecl fflush(void *stream);
-extern "C" char *__cdecl getenv(const char *name);
+extern "C" unsigned long __cdecl strtoul(const char *text, char **end, int base);
 extern "C" long __cdecl strtol(const char *text, char **end, int base);
 
 /* ---- what the host put there ---- */
+
+enum { HOST_MAPPING_BYTES = 0x10000 };
 
 /* Returns the address the test tries to occupy on this start, or zero for none.
    PORT_TEST_SITS gives the address in hex and the number of starts in decimal,
    counting the first start even though it has no restart count. */
 static DWORD sits_at(const char *setting, const char *again)
 {
-	char *rest;
 	if (!setting)
 		return 0;
-	DWORD address = 0;
-	for (; *setting && *setting != ' '; setting++)
-		address = address * 16 + (*setting <= '9' ? *setting - '0' : *setting - 'a' + 10);
-	return (again ? strtol(again, &rest, 10) : 0) < strtol(setting, &rest, 10) ? address : 0;
+	char *count;
+	const DWORD address = strtoul(setting, &count, 16);
+	const long starts = again ? strtol(again, NULL, 10) : 0;
+	return starts < strtol(count, NULL, 10) ? address : 0;
 }
 
 #ifdef __ELF__
@@ -52,7 +53,7 @@ extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 #define OWN_MEMORY "places_test"
 static void *own_memory(void *address)
 {
-	void *got = mmap(address, 0x10000, HOST_PROT_READ, HOST_MAP_PRIVATE | (address ? HOST_MAP_FIXED_NOREPLACE : 0),
+	void *got = mmap(address, HOST_MAPPING_BYTES, HOST_PROT_READ, HOST_MAP_PRIVATE | (address ? HOST_MAP_FIXED_NOREPLACE : 0),
 		open("/proc/self/exe", 0), 0);
 	return got == (void *)-1 ? NULL : got;
 }
@@ -125,7 +126,7 @@ enum { HOST_MEM_RESERVE = 0x2000, HOST_PAGE_NOACCESS = 1 };
 #define OWN_MEMORY "other memory of the program"
 static void *own_memory(void *address)
 {
-	return VirtualAllocEx(GetCurrentProcess(), address, 0x10000, HOST_MEM_RESERVE, HOST_PAGE_NOACCESS);
+	return VirtualAllocEx(GetCurrentProcess(), address, HOST_MAPPING_BYTES, HOST_MEM_RESERVE, HOST_PAGE_NOACCESS);
 }
 
 extern "C" int __cdecl _write(int file, const void *data, unsigned int size);
@@ -214,6 +215,8 @@ static bool says_who(const char *text)
 /* the graphics memory's two places */
 static BYTE *const g_first_view = (BYTE *)0x83145000, *const g_second_view = (BYTE *)0xf3145000;
 static const DWORD g_view_length = 0x4000000 - 0x3145000;
+/* The smallest range holds one graphics view. Check its length in whole 64 KB units. */
+static const DWORD g_minimum_range = g_view_length & ~0xfffful;
 
 /* Checks that port_host_places lists the game's and graphics memory ranges and says which are held.
    LACKING identifies the graphics range still occupied after the last start, or zero for none. */
@@ -230,7 +233,7 @@ static void check_list(int lacking)
 	for (int i = 0; i < places_count; i++)
 	{
 		held += places[i].held;
-		whole = whole && places[i].what && places[i].length >= 0xeb0000;
+		whole = whole && places[i].what && places[i].length >= g_minimum_range;
 	}
 	/* the game's memory and the first view, with no room between them */
 	whole = whole && (BYTE *)places[0].start + places[0].length == (BYTE *)places[1].start &&
@@ -332,7 +335,7 @@ static void check_holder()
 {
 	char words[96];
 	void *own = own_memory(NULL);
-	port_host_place_holder(own, 0x10000, words, sizeof(words));
+	port_host_place_holder(own, HOST_MAPPING_BYTES, words, sizeof(words));
 	TEST_CHECK("port_host_place_holder", "says what sits in a place", own && test_same(words, OWN_MEMORY " sits there"));
 }
 
@@ -352,8 +355,8 @@ static void check_long_holder()
 		mkdir(path, 0755);
 	}
 	test_copy(path + test_length(path), "/a library.so");
-	void *there = mmap(NULL, 0x10000, HOST_PROT_READ, HOST_MAP_PRIVATE, open(path, 0x42 /* made, to read and write */, 0644), 0);
-	port_host_place_holder(there, 0x10000, words, sizeof(words));
+	void *there = mmap(NULL, HOST_MAPPING_BYTES, HOST_PROT_READ, HOST_MAP_PRIVATE, open(path, 0x42 /* made, to read and write */, 0644), 0);
+	port_host_place_holder(there, HOST_MAPPING_BYTES, words, sizeof(words));
 	TEST_CHECK("port_host_place_holder", "names the file, however long its folders' names are",
 		there != (void *)-1 && test_same(words, "a library.so sits there"));
 }

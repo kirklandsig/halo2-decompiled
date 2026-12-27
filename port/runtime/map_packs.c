@@ -485,8 +485,10 @@ long port_map_pack_start(const char *console_path)
 	return port_package_behind(console_path, &package, &rest) && port_is_patch(rest) ? package.start : 0;
 }
 
-/* A start that only looks at the player's files says what it finds here too. */
-static void __attribute__((constructor(206))) port_packs_check(void)
+/* During the startup check of the player's files, report the packs
+   just after port_drives_check in drives.c (priority 205). */
+#define PORT_PACK_CHECK_PRIORITY 206
+static void __attribute__((constructor(PORT_PACK_CHECK_PRIORITY))) port_packs_check(void)
 {
 	const int saved = errno;
 	if (port_setting("HALO2_PORT_DATA_CHECK"))

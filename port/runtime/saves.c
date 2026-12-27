@@ -82,15 +82,16 @@ static void port_side_name(const char *host_path, char *side, size_t size)
 
 /* ---- the new file in the place of the old one ---- */
 
-/* a file's bytes written over another's: 0, or errno's number */
+/* Copy from the current file positions, returning zero or the first error number.
+   A short write leaves the rest of the block to write. A zero write means a full disk. */
 static int port_file_copy(int from, int to)
 {
-	const size_t size = 0x100000;
-	char *block = (char *)malloc(size);
+	const size_t block_size = 0x100000;
+	char *block = (char *)malloc(block_size);
 	int e = block ? 0 : ENOMEM;
 	while (!e)
 	{
-		ssize_t got = read(from, block, size), at = 0;
+		ssize_t got = read(from, block, block_size), at = 0;
 		if (got == 0)
 			break;
 		if (got < 0 && errno != EINTR)

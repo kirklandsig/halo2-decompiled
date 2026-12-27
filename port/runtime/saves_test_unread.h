@@ -86,7 +86,7 @@ static void an_older_whole_file()
 	copied_save(g_one, 2);
 	signed_file(g_one, g_whole, 1);
 	port_host_path(file_in(g_one, g_whole), host, sizeof(host));
-	host_age(host, 1000000000);
+	host_age(host, OLD_SAVE_TIME);
 }
 
 static void a_first_file_waits()
@@ -232,7 +232,7 @@ static bool same_saves(const char *wanted, const char *got)
 		wanted++;
 		got++;
 	}
-	while (*wanted == '\n' && *got)
+	if (*wanted == '\n' && *got)
 	{
 		int length = 0;
 		for (wanted += 2; *wanted; wanted++)
@@ -293,7 +293,7 @@ static void two_starts(const s_state &state, const char *path, int way, char *te
 		char host[1100];
 		for (int i = 1; i <= 2; i++)
 			if (port_host_path(i == 1 ? g_one.folder : g_two.folder, host, sizeof(host)) == 0)
-				host_age(host, 1000000000);
+				host_age(host, OLD_SAVE_TIME);
 #else
 		Sleep(PAST_MAKING_MS); /* (Windows's C library sets no folder's time) */
 #endif
@@ -347,8 +347,8 @@ static void unread(int row)
 		for (int at = 0; at < count; at++)
 			for (int way = 0; way < WAYS; way++)
 				unlisted[at][way] = may_be_unlisted(paths[at], way);
-		int all[2], now[2];
-		two_starts(g_states[i], "", WAY_NONE, wanted, all);
+		int baseline_counts[2], trial_counts[2];
+		two_starts(g_states[i], "", WAY_NONE, wanted, baseline_counts);
 		if (!strstr(wanted, g_states[i].outcome))
 		{
 			wrong++;
@@ -360,8 +360,9 @@ static void unread(int row)
 				const bool folder = !strstr(paths[at] + 1, "/");
 				if (folder ? way < WAY_UNTOLD : way > WAY_UNTOLD)
 					continue;
-				two_starts(g_states[i], paths[at], way, got, now);
-				const bool hidden = (now[0] < all[0] && !unlisted[at][way]) || now[1] < all[1];
+				two_starts(g_states[i], paths[at], way, got, trial_counts);
+				const bool hidden = (trial_counts[0] < baseline_counts[0] && !unlisted[at][way]) ||
+					trial_counts[1] < baseline_counts[1];
 				tried++;
 				if (!hidden && same_saves(wanted, got))
 					continue;

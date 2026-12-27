@@ -45,6 +45,7 @@ static void port_player_capitalize(char *message)
 #ifndef _WIN32
 
 #define PORT_PLAYER_PATH 1024
+#define PORT_LOG_WAIT_MS 2000 /* Same wait as port_log_settle in log_limit.c. */
 /* the name of the memory the lines are kept in at first, with the system's
    log's descriptor behind it (-1: none): a program that starts itself again
    (places_linux.c) knows both by it */
@@ -241,7 +242,7 @@ void port_player_keep(void)
 	enum port_player_lines before = PORT_LINES_MEMORY;
 	if (!__atomic_compare_exchange_n(&port_player_lines, &before, PORT_LINES_FILE, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
 		return;
-	taken = port_log_take(2000);
+	taken = port_log_take(PORT_LOG_WAIT_MS);
 	moved = port_player_move();
 	if (taken)
 		port_log_give();

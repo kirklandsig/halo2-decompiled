@@ -30,6 +30,10 @@
 #include "memory_pages.h"
 #include "host_player.h"
 
+/* The console aligns addresses to 4 KB even when the host maps larger units. */
+#define PORT_CONSOLE_PAGE_SIZE 0x1000u
+#define PORT_CONSOLE_PAGE_MASK (PORT_CONSOLE_PAGE_SIZE - 1)
+
 /* the console's physical memory is seen at a | 0x80000000 (physical_memory_reserve_game_range,
    physical_memory_malloc_low) */
 #define PORT_PHYSICAL_BASE 0x80000000u
@@ -596,7 +600,7 @@ void WINAPI port_XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection)
 	uintptr_t low = start, high = end;
 	/* A larger host page may also hold a writable neighbor.
 	   The callback still gets the whole range rounded out. */
-	if (page > 4096 && (protection & 0xff) == PAGE_READONLY)
+	if (page > PORT_CONSOLE_PAGE_SIZE && (protection & 0xff) == PAGE_READONLY)
 	{
 		low = ((uintptr_t)address + page - 1) & ~(uintptr_t)(page - 1);
 		high = ((uintptr_t)address + size) & ~(uintptr_t)(page - 1);
@@ -635,7 +639,7 @@ static int port_twin_place(uintptr_t base, size_t size)
 	{
 		uintptr_t start = (uintptr_t)port_places[i].start;
 		if (port_places[i].held && !port_place_in_use[i] && base >= start && base + size <= start + port_places[i].length &&
-			(PORT_HOST_UNIT == 0x1000u || base == start))
+			(PORT_HOST_UNIT == PORT_CONSOLE_PAGE_SIZE || base == start))
 			return i;
 	}
 	return -1;
@@ -728,7 +732,7 @@ static uintptr_t port_twin_lead(uintptr_t address)
 
 static size_t port_twin_size(uintptr_t lead, size_t length)
 {
-	return (size_t)((lead + length + 0xfffu) & ~(uintptr_t)0xfffu);
+	return (size_t)((lead + length + PORT_CONSOLE_PAGE_MASK) & ~(uintptr_t)PORT_CONSOLE_PAGE_MASK);
 }
 
 /* whether the game has memory in the part of the reservation that lies in
@@ -777,7 +781,7 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	const size_t size = port_twin_size(lead, length);
 	uintptr_t lacking = 0; /* the view that something of the host's keeps out */
 	int result, error = 0, first_place, second_place, ours;
-	if (!first || length == 0 || (a & 0xfffu) || (b & 0xfffu) || size < length ||
+	if (!first || length == 0 || (a & PORT_CONSOLE_PAGE_MASK) || (b & PORT_CONSOLE_PAGE_MASK) || size < length ||
 		(second && (port_twin_lead(b) != lead || (a < b + length && b < a + length))))
 	{
 		errno = EINVAL;

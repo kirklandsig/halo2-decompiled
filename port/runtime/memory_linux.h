@@ -8,6 +8,16 @@
 #define MAP_FIXED_NOREPLACE 0x100000
 #endif
 
+/* Return 1 if we discarded a mapping at the wrong address. Older kernels
+   treat the address for MAP_FIXED_NOREPLACE as a hint. */
+static int port_unmap_misplaced(void *result, void *wanted, size_t length)
+{
+	if (result == MAP_FAILED || result == wanted)
+		return 0;
+	munmap(result, length);
+	return 1;
+}
+
 /* the host protection for the game's PAGE_ word (write-combining dropped) */
 static int port_protection(DWORD protection)
 {
@@ -60,9 +70,9 @@ static void *port_pages_in(size_t length, int protection, uintptr_t bottom, uint
 					__atomic_store_n(last, at, __ATOMIC_RELAXED);
 					return result;
 				}
-				if (result != MAP_FAILED)
-					munmap(result, length); /* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
-				else if (errno != EEXIST)
+				if (port_unmap_misplaced(result, (void *)at, length))
+					continue;
+				if (errno != EEXIST)
 					return NULL;
 			}
 		}
@@ -100,17 +110,20 @@ static void *port_pages_new(void *address, size_t length, int protection)
 	result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
 	if (result == MAP_FAILED)
 		return NULL;
-#if defined(__aarch64__)
-	if ((uintptr_t)result > UINT32_MAX || length - 1 > UINT32_MAX - (uintptr_t)result || (address && result != address))
-#else
-	if (address && result != address)
-#endif
+	if (address && port_unmap_misplaced(result, address, length))
 	{
-		/* The last byte is out of range on ARM64, or a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+		errno = ENOMEM;
+		return NULL;
+	}
+#ifdef __aarch64__
+	/* Even the last byte must fit in a game pointer. */
+	if ((uintptr_t)result > UINT32_MAX || length - 1 > UINT32_MAX - (uintptr_t)result)
+	{
 		munmap(result, length);
 		errno = ENOMEM;
 		return NULL;
 	}
+#endif
 	return result;
 }
 
@@ -129,8 +142,7 @@ static int port_pages_reserve(void *address, size_t length)
 	void *result = port_reserve(address, length, MAP_FIXED_NOREPLACE);
 	if (result == address)
 		return 1;
-	if (result != MAP_FAILED)
-		munmap(result, length); /* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+	port_unmap_misplaced(result, address, length);
 	return 0;
 }
 
@@ -198,14 +210,7 @@ static int port_twin_view(int fd, uintptr_t address, size_t size, int held)
 	void *result = mmap(wanted, size, PROT_READ | PROT_WRITE, MAP_SHARED | (held ? MAP_FIXED : MAP_FIXED_NOREPLACE), fd, 0);
 	if (result == MAP_FAILED)
 		return errno == EEXIST ? PORT_HOST_TWIN_TAKEN : -1;
-	if (result != wanted)
-	{
-		/* a kernel without MAP_FIXED_NOREPLACE took it as a hint: the
-		   address is in use */
-		munmap(result, size);
-		return PORT_HOST_TWIN_TAKEN;
-	}
-	return 0;
+	return port_unmap_misplaced(result, wanted, size) ? PORT_HOST_TWIN_TAKEN : 0;
 }
 
 /* a view taken away; in a held place the reservation replaces it in one

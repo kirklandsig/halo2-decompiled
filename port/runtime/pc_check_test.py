@@ -329,7 +329,7 @@ class CaseRun:
             (folder / "settings.txt").write_text(rows + "\n", encoding="utf-8")
             env["PORT_PC_CHECK_REGISTRY"] = windows_path(folder / "settings.txt")
         for key, value in changes.items():
-            if key.isupper() or key.startswith("HALO2"):
+            if key.isupper():
                 env[key] = value.replace("@USER@", user).replace("@COMPUTER@", socket.gethostname()).replace(
                     "@FOLDER@", windows_path(folder))
         if "sits" in changes:
@@ -358,7 +358,9 @@ class CaseRun:
         if by_batch(self.changes):
             self.temporary.mkdir(exist_ok=True)
             # (a batch file of Wine's reads plain letters alone, and hands on what a variable of the host's has)
-            places = [("TEMP", windows_path(self.temporary))] * bool(self.changes.get("temp")) + [("LOCALAPPDATA", "%PORT_PC_CHECK_LOCAL%")]
+            places = [("LOCALAPPDATA", "%PORT_PC_CHECK_LOCAL%")]
+            if self.changes.get("temp"):
+                places.insert(0, ("TEMP", windows_path(self.temporary)))
             start.write_bytes(("%s@\"%s\"%s\r\n@exit /b %%errorlevel%%\r\n" % (
                 "".join("@set \"%s=%s\"\r\n" % place for place in places), program, given)).encode())
             return [wine, "cmd", "/c", windows_path(start)]

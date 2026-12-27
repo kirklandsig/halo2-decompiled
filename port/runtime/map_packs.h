@@ -134,7 +134,7 @@ struct port_packs
 
 /* a new package for the game, of the pack that is looked at; NULL without memory */
 struct port_package *port_package_add(struct port_packs *found, const char *name, const char *folder);
-/* the package whose name is the first LENGTH letters of NAME, or NULL */
+/* Find an exact, case-sensitive match for the first LENGTH bytes of NAME, or return NULL. */
 struct port_package *port_package_named(const struct port_packs *found, const char *name, size_t length);
 
 /* Builds the game's packages from a pack's records and checks the bytes between them (map_pack_records.c).

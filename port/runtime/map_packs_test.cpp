@@ -44,6 +44,7 @@ enum
 	MAP_FOOTER = 0x7fc,
 	MAP_HEADER_BYTES = 0x800,
 	MAP_THIS_VERSION = 8,
+	SHARED_MAP_TIME = 7,
 	LONGER_BYTES = PATCH_BYTES + 320, /* a record as no version is known to have it */
 	BUNDLE_MAP = 70002,
 	FIRST_MAP = 70001, /* 0x11171 */
@@ -80,7 +81,7 @@ static void add_to_file(const char *folder, const char *name, const void *bytes,
 	test_copy(path, folder);
 	test_copy(path + test_length(path), "\\");
 	test_copy(path + test_length(path), name);
-	HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	HANDLE file = test_open(path, GENERIC_WRITE, OPEN_ALWAYS, 0);
 	SetFilePointer(file, 0, NULL, FILE_END);
 	if (!WriteFile(file, bytes, size, &written, NULL) || written != size)
 		TEST_CHECK("WriteFile", "writes a made-up pack", false);
@@ -145,7 +146,7 @@ struct made_map
 
 static made_map usual_map()
 {
-	made_map map = {MAP_THIS_VERSION, MAP_BYTES, "02.09.27.09809", 7, MAP_BYTES};
+	made_map map = {MAP_THIS_VERSION, MAP_BYTES, "02.09.27.09809", SHARED_MAP_TIME, MAP_BYTES};
 	return map;
 }
 
@@ -198,7 +199,7 @@ static void make_packs()
 	made_map map;
 
 	CreateDirectoryA("d:\\maps", NULL);
-	make_map("d:\\maps", "shared.map", usual_map(), 7);
+	make_map("d:\\maps", "shared.map", usual_map(), SHARED_MAP_TIME);
 	CreateDirectoryA("d:\\content", NULL);
 
 	/* unpacked into a folder of its own, beside a folder that is no pack */
@@ -221,7 +222,7 @@ static void make_packs()
 	patch.kind = 3;
 	make_patch("d:\\content\\other kind", patch);
 	map = usual_map();
-	map.needs_shared = 9;
+	map.needs_shared = SHARED_MAP_TIME + 2;
 	make_pack("d:\\content\\other shared", 70014, map);
 	map = usual_map();
 	map.version = MAP_THIS_VERSION + 1;
@@ -250,9 +251,15 @@ static bool plain_name(const char *directory)
 	return true;
 }
 
+/* Open a pack file for reading with the game's sharing mode. */
+static HANDLE open_pack_file(const char *path)
+{
+	return CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+}
+
 static bool opens(const char *path)
 {
-	HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	HANDLE file = open_pack_file(path);
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
 	CloseHandle(file);
@@ -278,6 +285,9 @@ enum
 
 static void test_packs()
 {
+	/* This test leaves room for the map name. A match can send 127 bytes
+	   for the whole path (k_session_scenario_path_length includes the terminator). */
+	const unsigned long directory_limit = 32;
 	long packs = 0, first = 0, bundle = 0;
 	bool plain = true, short_enough = true, named = false;
 	HANDLE find = XFindFirstContent("t:\\", 0, &g_content);
@@ -288,8 +298,7 @@ static void test_packs()
 		{
 			packs++;
 			plain = plain && plain_name(g_content.szContentDirectory);
-			/* a match sends the others 127 letters of the map's path at the most */
-			short_enough = short_enough && test_length(g_content.szContentDirectory) < 32;
+			short_enough = short_enough && test_length(g_content.szContentDirectory) < directory_limit;
 			if (test_same(g_content.szContentDirectory, "t:\\content\\00011171"))
 			{
 				first++;
@@ -421,17 +430,23 @@ static void make_misplaced_packs()
 	make_map("t:\\content", "map_u.map", usual_map(), 1);
 }
 
+/* Build the path the game opens for this package's record. */
+static void patch_path(char *path, const char *directory)
+{
+	test_copy(path, directory);
+	test_copy(path + test_length(path), "\\patch.lvl");
+}
+
 /* Returns true if the first record of patch.lvl matches the expected record byte for byte.
    Like level_load_map_patch, it reads one record and closes the file. */
 static bool gives_record(const char *directory, const made_patch &made)
 {
 	char path[MAX_PATH];
 	DWORD read = 0;
-	test_copy(path, directory);
-	test_copy(path + test_length(path), "\\patch.lvl");
+	patch_path(path, directory);
 	if (GetFileAttributesA(path) == 0xffffffff)
 		return false;
-	HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	HANDLE file = open_pack_file(path);
 	if (file == INVALID_HANDLE_VALUE)
 		return false;
 	test_fill(g_read, 0, sizeof(g_read));
@@ -465,8 +480,7 @@ static void test_later_packs()
 			if (!is_refused(g_content.szContentDirectory))
 				continue;
 			refused++;
-			test_copy(path, g_content.szContentDirectory);
-			test_copy(path + test_length(path), "\\patch.lvl");
+			patch_path(path, g_content.szContentDirectory);
 			opened = opened || opens(path);
 		}
 		while (XFindNextContent(find, &g_content));
