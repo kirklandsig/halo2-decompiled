@@ -50,6 +50,8 @@ static const struct port_library_name port_library_optional[] = {
 	{&port_library.destroy_window, "SDL_DestroyWindow"},
 	{&port_library.size_in_pixels, "SDL_GetWindowSizeInPixels"},
 	{&port_library.mouse_place, "SDL_GetMouseState"},
+	{&port_library.put_pointer, "SDL_WarpMouseInWindow"},
+	{&port_library.forget_events, "SDL_FlushEvent"},
 	{&port_library.stop_text, "SDL_StopTextInput"},
 	{&port_library.usable, "SDL_GetDisplayUsableBounds"},
 	{&port_library.displays, "SDL_GetNumVideoDisplays"},

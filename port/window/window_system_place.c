@@ -466,13 +466,17 @@ static int port_system_full_on(void)
 static void port_system_full_off(void)
 {
 	const struct port_system_rect *outside = &port_system_full.outside;
+	const int width = outside->right - outside->left, height = outside->bottom - outside->top;
 	port_system_full.on = 0;
 	port_system_sizes.tries = 0;
 	port_system_sizes.asking = 1;
+	/* its size before its frame: under Wine, GNOME maximizes a window that gets a frame while it covers the display, and
+	   the window stays that large */
+	port_system.place(port_system_window, NULL, outside->left, outside->top, width, height, PORT_SYSTEM_KEEP_ORDER);
 	port_system.set_long(port_system_window, PORT_SYSTEM_STYLE_INDEX,
 		(int32_t)(PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE));
-	port_system.place(port_system_window, NULL, outside->left, outside->top, outside->right - outside->left,
-		outside->bottom - outside->top, PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
+	port_system.place(port_system_window, NULL, outside->left, outside->top, width, height,
+		PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
 	/* a maximised one is maximised again, and keeps the size and place
 	   it had before that for its restore button; either way it must
 	   be on a display that is still there */
