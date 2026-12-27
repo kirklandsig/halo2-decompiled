@@ -99,6 +99,15 @@ def test_again_and_still_use_the_same_level_pass_count():
     assert "missing or incomplete again record" in wrong[0]
 
 
+def test_the_guide_names_as_many_runs_of_the_levels_as_the_report_counts(tmp_path, monkeypatch):
+    monkeypatch.setattr(shapes, "OUT", tmp_path)
+    monkeypatch.setattr(shapes, "run_levels", lambda exe, name, *job: name)
+    runs = len(shapes.LEVELS_RUNS) + len(shapes.run_levels_with_lists("levels_test"))
+    guide = (Path(ROOT) / "port/graphics/docs/tests.md").read_text()
+    words = {23: "twenty-three", 24: "twenty-four", 25: "twenty-five"}
+    assert "| levels | `levels_test.cpp`, %s runs |" % words[runs] in guide
+
+
 def test_missing_kept_and_reference_picture_are_reported():
     wrong, check = shapes.check_runs({})
     names = ("ahead", "off", "young", "open", "short", "settled", "listed", "halved", "behind",
