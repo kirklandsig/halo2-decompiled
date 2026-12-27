@@ -71,8 +71,12 @@ static int port_report_fit_new(const struct port_report_pad *pad, const struct p
 	return place == port_report_new_halves(pad->half, pad) ? 2 : 0;
 }
 
-/* how well two halves that wait go together, or 0: each has another one that
-   it played with and that is away, or a new one is another's. Table locked */
+/* Rank OTHER as a partner for PAD. Return 0 if they cannot pair.
+   Prefer the previous partner, then a new half that fits the order
+   of the waiting halves. A half with a different previous partner
+   ranks last. It can pair with a new PAD, or with a returning PAD
+   if the player holds L and R on the two halves at once.
+   The caller holds the table lock. */
 static int port_report_fit(const struct port_report_pad *pad, const struct port_report_pad *other)
 {
 	if (other == pad->last_half)
@@ -106,10 +110,10 @@ static struct port_report_pad *port_report_partner(const struct port_report_pad 
 	return best;
 }
 
-/* Looks for the other half of one that waits. Each half is ready when its own
-   thread is, so those of two players that come together, as at the program's
-   start, are ready in any order: all have told which one they are before two go
-   together that have not played together. */
+/* Find a partner for a waiting half. Previous partners can pair at once.
+   Each half has its own reader thread, so several players' halves can
+   report in any order at startup. Before making a new pair, wait for
+   each newly opened half to report its side or run out of time. */
 static void port_report_match(struct port_report_pad *pad)
 {
 	struct port_report_pad *best;

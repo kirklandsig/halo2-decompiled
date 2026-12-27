@@ -77,8 +77,10 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
    first and at second (NULL: one view only). Both addresses are multiples of
    4 KB, and the views must not overlap.
    - 0: the views are in place;
-   - PORT_HOST_TWIN_TAKEN: something sits in the range of one, or on Windows
-     between it and the multiple of 64 KB below. Nothing is mapped;
+   - PORT_HOST_TWIN_TAKEN means that something occupies part of a view.
+     This includes the bytes before the requested address back to the
+     mapping boundary, every 64 KB on Windows and 16 KB on phones.
+     Nothing is mapped.
    - -1 with errno set: EINVAL for the arguments, else the host's reason.
    For two views, the runtime reports what occupies a missing fixed
    address or why the host refuses the mapping. It reports the first

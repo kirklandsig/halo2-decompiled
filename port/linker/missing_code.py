@@ -13,7 +13,10 @@ from .source_index import split_top
 
 
 def registers_text():
-    """(code, data) of the handler's registers line: each of FAULT_REGISTERS from the interrupted context, in hex."""
+    """Return (code, data) for the fault handler's line of register values in hex.
+    The handler finds the interrupted context at 12(%esp). Each FAULT_REGISTERS
+    offset selects a register in that context. port_link_hex8 writes backward
+    from the last of eight digits, seven bytes past the label."""
     code, data = [], ['port_link_regs:\n\t.ascii\t"port link: registers %s 0x"\n' % FAULT_REGISTERS[0][0]]
     for i, (reg, off) in enumerate(FAULT_REGISTERS):
         code.append("\tmovl\t12(%%esp), %%eax\n\tmovl\t%d(%%eax), %%eax\n"

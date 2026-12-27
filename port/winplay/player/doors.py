@@ -36,8 +36,9 @@ STAY_MOST = 300.0               # seconds a "stay" line keeps the unit back from
 DOOR_WAIT, DOOR_BESIDE, DOOR_ACROSS, DOOR_HIGH = 25.0, 0.9, 0.8, 1.0
 DOOR_LEAVE_AFTER, DOOR_LEAVES = 4.0, 16     # seconds in a box before the pushes out of an open door's reach; how many
 DOOR_HUNT_AFTER = 20.0          # seconds in a box before an enemy that holds a door open is gone for,
-DOOR_HUNT_MOST = 90.0           # for so long at most,
-DOOR_HUNT_STILL = 6.0           # and until the hunt has gone so long without a step or a wait for a plan
+DOOR_HUNT_MOST = 90.0           # seconds before the hunt stops seeking enemies or waiting for activity
+                                # A retreat, a walk along a way or a sally can still take the turn.
+DOOR_HUNT_STILL = 6.0           # seconds without a step or a wait for a plan before the hunt ends early
 UNIT_DEAD, UNIT_DEAD_BIT = 0x10a, 2         # the word of a unit's flags that says it is dead
 
 Thing = collections.namedtuple("Thing", "type index centre radius")
@@ -272,8 +273,9 @@ class Doors:
         return True
 
     def held_doors(self, places, u):
-        """The shut doors that open for nobody who comes near, across what the unit at U has before it of the way by PLACES
-        (the file's, in its frame): from its place nearest the unit on, for such a way may begin at the other one's end."""
+        """Return the indices of shut doors ahead that do not open when a unit approaches.
+        PLACES uses the way file's coordinates. Start at the point nearest U within WAY_HIGH of
+        its height, or at the first point if none qualify. One way may start at the end of another."""
         world = [frame_to_world(self.frame, q) for q in places] if self.frame is not None else [list(q) for q in places]
         level = [k for k, q in enumerate(world) if abs(u[2] - q[2]) <= WAY_HIGH]
         world = world[min(level, key=lambda k: flat(u, world[k])) if level else 0:]
@@ -321,8 +323,8 @@ class Doors:
 
     def leave_door(self, view, pad, now, second, r):
         """Move farther into the trigger volume to let a door close while the script still waits.
-        Return True if the unit takes a step or skips a place after two pushes fail to bring it
-        close enough to that place. Return False if this action leaves the turn to the caller."""
+        Return True if the unit takes a step or skips a place after two consecutive pushes
+        each bring it less than 0.1 closer. Return False if this action leaves the turn to the caller."""
         u, went = r["unit centre"], self.leaves.setdefault(self.target, {"pushes": 0, "by": None, "at": 0, "last": None})
         if self.inside_since is None or r["second"] - self.inside_since < DOOR_LEAVE_AFTER or went["pushes"] >= DOOR_LEAVES:
             return False

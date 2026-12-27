@@ -210,9 +210,11 @@ def new_name(host, row):
 
 
 def names_ended(host):
-    """Returns a function that ends the program at each host call of the start that gives the second of two saves of one
-    name another ("plain"), cuts the PC's power there ("power", "power names") or fills the disk from there on
-    ("filled"). The next start says whether both saves are there, each with a name of its own in both places."""
+    """Return a function that tests interruptions while startup gives two saves different names.
+    At each host call, end the program ("plain"), cut the power ("power" or "power names")
+    or fill the disk from that call on ("filled"). With a full disk, both saves may still
+    share a name. The next start must find both saves with distinct names. Each name must
+    agree with the one inside its file."""
     def run(part):
         calls, step, found = None, 0, []
         while calls is None and step < MOST_CALLS:

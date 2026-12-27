@@ -1,11 +1,12 @@
-/* port/longrun/host/pace_test.cpp: the frames' pace while the count of
-   vertical blanks comes round (test.py starts it just below 2^32): frames
-   that take 0 to 60 ms at the game's pace of two blanks a frame, a late one
-   shown at once. A hand-over that never comes back ends the program by its
-   alarm, and one that lasts longer than twice the pace fails, but for the time
-   in which a busy PC had no processor for it or for the blanks' thread. With an argument the program stops itself instead, as a PC's sleep
-   stops the game, and says how many blanks come at once when it goes on.
-   LONGRUN_SEED, for a run by hand, gives the frames other lengths. */
+/* This program checks frame timing as the vertical blank count wraps around.
+   test.py starts the count just below 2^32. Frames take 0 to 60 ms to prepare.
+   The game allows two blanks per frame and shows a late frame at once.
+   The test fails if D3DDevice_Swap takes more than four blanks after subtracting
+   time that either the caller or the vertical blank thread waits for a processor.
+   A 120-second alarm ends the program if the frame loop hangs.
+   With an argument, the program stops itself as a sleeping PC stops the game.
+   It reports how many blanks arrive in the first 0.2 seconds after it resumes.
+   Set LONGRUN_SEED to try other frame lengths in a manual run. */
 #include "test.h"
 
 extern "C" unsigned __cdecl alarm(unsigned);

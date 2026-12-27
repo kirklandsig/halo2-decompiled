@@ -221,13 +221,15 @@ long submission_asked(char const *setting)
 
 /* ---- WATCH_NODRAW: what the driver is not asked ---- */
 
-/* in the place of any call that has nothing to give back: it reads none of its arguments */
+/* Skip a driver call that has no output to fill. Ignore all arguments.
+   Calls that expect a result get VK_SUCCESS. */
 static VkResult driver_not_asked(void)
 {
 	return 0;
 }
 
-/* in the place of any call that makes an object: a name that no other one has */
+/* Give a simulated fence, image, image view, framebuffer or memory allocation
+   a unique handle and return VK_SUCCESS. */
 static VkResult own_handle(VkDevice d, const void *i, const void *a, uint64_t *handle)
 {
 	static uint64_t last;
@@ -401,7 +403,9 @@ EXPORT void watch_ended(void)
    "asked" counts graphics pipeline requests so far and "inside" counts threads now creating pipelines or
    requesting memory.
    "seen" counts buffers bound so far to simulated device memory the CPU can also write (WATCH_SEEN).
-   "silent" tells whether the device still hangs and "unanswered" counts fence waits that time out during a hang.
+   "silent" returns 1 while the simulated hang makes fence waits time out.
+   After WATCH_HANG_MS it returns 0, but the watch still holds back submissions and reports fences as not ready.
+   "unanswered" counts fence waits that time out during a hang.
    "rest" waits for the host driver to finish work it received before the hang, since its compiler can crash at
    exit. It returns the driver's result or 0 if no device is open. */
 EXPORT long watch_ask(char const *what)

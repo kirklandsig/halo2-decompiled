@@ -57,7 +57,8 @@ public class TiltTest {
         System.out.println("PASS no sensor is looked for while the setting is off, and it rests outside a level");
     }
 
-    // The first event after a start tells the time alone, so a turn begins with one at rest.
+    // Check which way the view turns in each display orientation. Turning the phone like a wheel leaves the view still.
+    // The first event after a start only sets the time, so begin with the phone at rest.
     private static void axes(SensorManager phone) {
         turn(phone, 10, 10, 0, 0, 0);
         // Turned a quarter to the left, the phone's top points left and its right edge up.

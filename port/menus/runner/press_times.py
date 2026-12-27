@@ -194,9 +194,11 @@ NON_PART_COLUMNS = ("us", "waits", "draws", "triangles", "passes", "switches", "
 
 
 def frame_rows(samples, first, last, parts):
-    """Summarise intervals between frame counter changes from sample index FIRST to LAST.
-    A row covers several frames if the counter jumps. It gives elapsed and CPU time,
-    the game thread's run and queue times, bytes read, screen movement and graphics timings."""
+    """Summarize the samples from index FIRST through LAST in rows of one or more frames.
+    Each interval ends at the next change in the frame counter or at LAST, whichever comes first.
+    Count at least one frame even if the counter stays the same. A jump can put several frames in one row.
+    Each row gives elapsed and CPU time, the game thread's run and queue times, bytes read,
+    screen movement and graphics timings."""
     got = []
     i = first
     while i < last:

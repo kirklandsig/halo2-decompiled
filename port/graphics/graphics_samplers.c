@@ -202,8 +202,10 @@ static inline __attribute__((always_inline)) int port_next_mip(struct port_mip_l
 	return 1;
 }
 
-/* the chain of a texture with no size word, made the first time its shape
-   is met (the device's thread alone asks); NULL when it has no level 0 */
+/* Return the cached level layout for a texture with no size word.
+   Build it on a cache miss. Return NULL if level 0 is missing or empty.
+   Only the device's thread calls this function. A later lookup that uses
+   the same cache slot can replace the layout. */
 static struct port_level_chain const *port_level_chain_of(struct D3DPixelContainer const *texture, int cube, int own)
 {
 	int key = 1 | (cube ? 2 : 0) | (own ? 4 : 0);

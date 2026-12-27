@@ -531,7 +531,9 @@ static long blanks_of_frames(int frames)
 	return g_vblank_calls - before;
 }
 
-/* whether 6 frames with that interval, after a frame that ends on a blank, take so many blanks */
+/* Returns true if six frames at this interval take at least least and
+   at most most vertical blanks on any try. Each try starts with an
+   extra frame that ends on a blank before counting begins. */
 static bool six_frames_take(DWORD interval, long least, long most)
 {
 	D3DPRESENT_PARAMETERS parameters = wide_parameters();
@@ -606,7 +608,9 @@ static void requested_space(void)
 		device->push < device->limit && test_writable(device->limit, SPARE_BYTES, 5));
 }
 
-/* push_buffer_draw_vertices */
+/* Checks that EndPush advances the push pointer past the words written
+   and that BeginPush keeps finding room as the buffer fills and starts
+   over. The game sends batches this way in push_buffer_draw_vertices. */
 static void push_batches(void)
 {
 	push_fields *device = (push_fields *)D3D__pDevice;

@@ -53,7 +53,8 @@ static int paused;
    refused six (sound_fold_down). */
 static unsigned device_channels;
 
-/* The system writes the state from a thread of its own. */
+/* Returns true when Windows marks the block as done.
+   Read the flag through volatile because Windows updates it on another thread. */
 static int finished(const struct port_wave_block *block)
 {
     return (*(const volatile unsigned long *)&block->flags & PORT_WAVE_DONE) != 0;

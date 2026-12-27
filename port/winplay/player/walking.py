@@ -1,7 +1,8 @@
 """port/winplay/player/walking.py: choose where to join a way, when to leave it and where to go next.
 
-A way comes from the way file or the planner. An "onward" line links one volume to the next.
-If the unit gets stuck or pushed off a way, the planner can find a detour back to it.
+Start with begin_way() to see how the unit joins a way from the file and end_way() to see how it leaves.
+An "onward" line links one volume to the next. The planner can also supply a way.
+If the unit gets stuck or pushed off a way, detour_step() asks the planner for a way back.
 way_walk.py steers the unit along the chosen way."""
 
 import math
@@ -41,7 +42,8 @@ RIDE_UP, RIDE_MAX_GAP, RIDE_FOR, RIDE_NEAR = 0.2, 4.0, 45.0, 8.0
 #   lit, landed                 (second, height, waits) of a unit that may be in the air yet beside a leap's landing; the index
 #                               of a leap that is over before its place: the rest of that leg is walked
 #   chain                       (first, last): the places that the last push went over
-#   run begun, run rest, rest best    whether a run has begun, since when it waits for the shield, and the most it had then
+#   run begun, run rest, rest best    whether the run has begun, when the shield wait began, and the highest combined
+#                                    health and shield reading during the wait
 #   resting, gives way          the number of the rest it is at; True during the one retreat before a run, there after it
 #   press back                  the index of the switch it has gone back for (switches.py)
 #   stay at, staying, stayed    the place of a "stay" line, since when it stays there, and whether a door was still shut as it
@@ -90,7 +92,8 @@ class Walking(WayWalk):
     # ---- a floor that moves
 
     def note_ride(self, u, second):
-        """The unit's place U, for riding()."""
+        """Record the unit's position U and check the last three readings for a moving floor.
+        If both intervals show enough vertical travel in the same direction, save the time and position for riding()."""
         if any(second - at < 0.5 for at, _ in self.rode[-1:]):
             return
         self.rode = [(at, place) for at, place in self.rode if second - at <= 2.0 * RIDE_MAX_GAP][-2:] + [(second, list(u))]
@@ -207,7 +210,9 @@ class Walking(WayWalk):
         return self.go_through(to, count, vol, second, r)
 
     def follow_through(self, view, pad, now, second, r):
-        """One push along a way on that was begun in a box, and at its end on by the next one; False once the last has ended."""
+        """Follow a way begun inside a volume and try the next immediate onward way when this one finishes.
+        Return True if retreating, following the way or joining the next one takes this turn.
+        Return False when the chain ends or the unit cannot continue it."""
         k = self.kept
         if self.retreat_step(view, pad, now, second, r) or self.follow_way(view, pad, now, second, r):
             return True

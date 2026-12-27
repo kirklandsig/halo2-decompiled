@@ -56,9 +56,12 @@ static void port_plan_mapping(struct port_plan_stage *st, int k, int lane, unsig
 	st->bias[k][lane] = addends[mapping];
 }
 
-/* For one pixel, whole is 1 to read a register as it is, 2 to repeat its
-   alpha in all four lanes, 0 to assemble the parts separately. For spans,
-   record the source and mapping of each part. */
+/* Prepare the input for both single pixels and spans.
+   For one pixel, whole selects how to read the input. Use 1 to read
+   a register as it is, 2 to repeat its alpha in all four lanes and
+   0 to assemble the parts separately. Record which clamp and sign
+   operations the reader can skip. For spans, record the source and
+   mapping of each part. */
 static void port_plan_input_steps(struct port_plan_stage *st, int k)
 {
 	struct port_plan_input *in = &st->input[k];
@@ -307,10 +310,11 @@ static int port_plan_final_constant(struct port_plan_final_input in)
 	return in.kind == PORT_PLAN_FINAL_ZERO || (in.kind == PORT_PLAN_FINAL_SLOT && port_plan_constant_slot(in.slot));
 }
 
-/* The inputs are E, F, A, B, C, D in that order. E and F read both
-   special results as zero. Only A through D can require V1 + R0 or
-   E times F. Precompute the constant inputs and, when possible,
-   A * B + (1 - A) * C. */
+/* Precompute the final combiner's constant inputs and, when possible,
+   A * B + (1 - A) * C. Record whether each pixel needs V1 + R0 or
+   E times F.
+   The inputs are E, F, A, B, C, D in that order. E and F read both
+   special results as zero. Only A through D can require them. */
 static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec const *r)
 {
 	port_vec zero = port_vsplat(0.0f);
@@ -365,8 +369,9 @@ static void port_plan_constants_of(struct port_pixel_plan *plan, struct port_pix
 	port_plan_final_known_of(plan, known);
 }
 
-/* the registers (the slots below 16, a bit each) that the program names as an
-   input */
+/* Return a mask of the registers the program names directly as inputs.
+   Each slot below 16 has one bit. A reference to the special sum
+   does not set the bits for V1 and R0. Check needs_sum separately. */
 unsigned port_plan_registers_of(struct port_pixel_plan const *plan)
 {
 	unsigned named = plan->g_slot < 16 ? 1u << plan->g_slot : 0;

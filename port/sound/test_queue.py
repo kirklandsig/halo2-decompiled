@@ -78,7 +78,9 @@ SETTING_FRAMES = 48000
 
 
 def sent_in_order(run, count):
-    """Whether the host took the COUNT numbered frames, each once"""
+    """Return an empty list if the host took all COUNT numbered frames once each in order.
+    Otherwise report the frame count and the first difference.
+    """
     wanted = numbered(count)
     if run.data == wanted:
         return []
@@ -91,7 +93,9 @@ def frame_steps(numbers):
 
 
 def newest_kept(run, kind, total):
-    """Whether the frames taken are in order with the newest last, and just the reported ones are missing"""
+    """Return problems with frame order, the last frame or the reported number of drops.
+    An empty list means the frame numbers increase, the newest frame arrives and the counts add up.
+    """
     numbers, dropped, problems = run.numbers(), run.counts(kind)[1], []
     if any(b <= a for a, b in zip(numbers, numbers[1:])) or numbers[-1:] != [total - 1]:
         problems.append("frames out of order or the newest missing")
@@ -101,7 +105,9 @@ def newest_kept(run, kind, total):
 
 
 def reported(run, kind, dropped="0"):
-    """Whether it said nothing but its counts"""
+    """Return an empty list if the output reports only underrun counts with zero dropped frames, or says nothing.
+    Otherwise return its messages as one problem.
+    """
     return ["said " + " | ".join(run.stderr)] if run.said_more(kind, dropped) else []
 
 
@@ -255,8 +261,11 @@ class Drifted:
 
 
 def drift_owed(ppm, seen):
-    """The frames that must have been repeated or left out (DRIFT_PPM). A dry spell gives a fast device back what it had
-    played too many of"""
+    """Return the minimum number of frames the queue must repeat or leave out for drift at PPM.
+    Allow FOLLOW_AGAIN_FRAMES at the start and after each dry spell or skip before counting drift.
+    A fast device stops gaining time while dry, so subtract the accumulated dry time from each
+    later interval's drift. Require DRIFT_LEAST_SHARE of the remaining drift.
+    """
     breaks = sorted([(spell[1], spell[0] * 48 // 1000 if ppm > 0 else 0) for spell in seen.spells] +
                     [(at, 0) for at, _ in seen.skips] + [(seen.taken, 0)])
     owed = start = given_back = 0
@@ -386,7 +395,10 @@ FOLLOW_BEHIND = 240
 
 
 def follow_check(ppm, seconds, mode, change, text):
-    """One of FOLLOW_CASES by follow_test's lines"""
+    """Check one clock test and return its label and a list of problems.
+    Read the playback delay and its largest measurement error from BEHIND.
+    Use FOLLOW to account for the frames and check how the queue handles drift or a stalled device.
+    """
     found = re.search(r"^BEHIND (\d+) (\d+) (\d+) (\d+)\nFOLLOW (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$", text, re.M)
     if not found:
         return f"followed by the count, {ppm} {mode}", ["no FOLLOW line: " + text[-300:]]

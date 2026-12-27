@@ -426,8 +426,10 @@ int __stdcall port_strict_CreateProcessW(const unsigned short *program, unsigned
 	return CreateProcessW(program, line, process_rules, thread_rules, inherit, flags, environment, folder, start, process);
 }
 
-/* a Windows before 8, where the process that made this one is in a job
-   already (PORT_TEST_ONE_JOB) */
+/* Refuses job assignment when PORT_TEST_ONE_JOB is set.
+   This simulates Windows before 8 when the parent process already belongs
+   to a job. The call returns 0 and sets error 5. Otherwise it passes the
+   request to Windows. */
 int __stdcall port_strict_AssignProcessToJobObject(void *job, void *process)
 {
 	return getenv("PORT_TEST_ONE_JOB") ? strict_refuse(5) : AssignProcessToJobObject(job, process);

@@ -75,8 +75,9 @@ def lies_free(watcher, obj):
 
 
 def blade_kinds(lying, places):
-    """The kinds of the weapons LYING [(kind, index, place)] that a "blade" line's PLACES mean: those that lie at two of them
-    at least, or at the one there is. What an enemy dropped beside a place is of another kind, and lies at one."""
+    """Return weapon kinds found near at least two places on a "blade" line, or near its only place.
+    LYING contains (kind, index, place) triples. Each weapon counts toward every place within CUT_BLADE.
+    With several places, this excludes a different kind of weapon an enemy drops near just one of them."""
     at = {}
     for kind, _, q in lying:
         at.setdefault(kind, set()).update(n for n, p in enumerate(places) if math.dist(q, p) <= CUT_BLADE)

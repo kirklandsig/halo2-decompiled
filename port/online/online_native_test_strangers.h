@@ -174,8 +174,9 @@ static void in_a_members_name(void)
 	read_out(victim.s);
 }
 
-/* the member's console address with another host address: the game knows both
-   by the one name in them */
+/* Returns the member's console address with a different host IPv4 address.
+   Only the first four bytes change. The game identifies the machine by
+   abEnet, which stays the same in both addresses. */
 static XNADDR members_name_at(DWORD host)
 {
 	const XNADDR there = test_console_address(host, 60001);

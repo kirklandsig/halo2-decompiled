@@ -494,8 +494,10 @@ def run_layer_test(objs, log, report):
 
 
 def run_with_light(exe, test, name, settings, folder, log):
-    """one run of run_light_test's: run_built's record, with what the watch reported and whether the log says that the
-    lighter way is taken"""
+    """Run one shading test and return the record from run_built with two extra fields.
+    faults lists reports from the stand-in Vulkan loader. If WATCH_HALF is set,
+    it also lists an error if the loader rounds nothing to half precision.
+    light is true if the program reports that it uses lighter shading."""
     name = re.sub(r"\W", "", name)
     kept = folder / ("%s-%s.log" % (test.split(".")[0], name))
     kept.unlink(missing_ok=True)

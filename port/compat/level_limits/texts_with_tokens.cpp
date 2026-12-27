@@ -1,5 +1,6 @@
-// The texts of a match, such as "#cause_player killed #effect_player". The game puts in what a token stands for, and a
-// level that somebody made can have texts that then come out longer than the 255 letters there is room for.
+// Tests how the game replaces tokens in match messages such as "#cause_player killed #effect_player".
+// A level can supply text that grows past 255 characters when the game inserts a name.
+// The game must cut the result to 255 characters without writing past the buffer.
 // @with src/game_engine_defaults.cpp
 
 #include "../../../src/game_engine_event_responses.cpp"

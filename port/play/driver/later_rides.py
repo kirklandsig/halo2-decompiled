@@ -22,8 +22,8 @@ class LaterRides:
     """Each of these is one sample of a step of the waits."""
 
     def later_spring(self, seconds, tick, reads, pos, fw, goal, place, front, edge):
-        """A jump over a wide gap: from the first place at a run toward the other, the button pressed just before the
-        edge. A run that is not there in time, since somebody stands in the way, begins again."""
+        """Jump across a wide gap. Start at front, run toward place and press the jump button just before edge.
+        Restart the approach if someone blocks the run long enough for it to time out."""
         s, r = self.s, self.s.get("later_spring")
         if r and not 0 <= tick - r["t"] <= (IN_AIR if r["up"] else RUN_UP):
             r = s["later_spring"] = None
@@ -198,8 +198,11 @@ class LaterRides:
             self.later_stop()
 
     def on_car(self, seconds, tick, reads, pos, squads, on):
-        """On the car: a blow every 40 ticks, every other one a grenade after a while, for a tank wants one put into it;
-        off it once actors are read but none of these squads is near."""
+        """Attack from the car at intervals of at least 40 ticks.
+        After 100 ticks aboard, use a grenade instead of a blow in odd 40-tick intervals counted
+        from boarding. A tank needs a grenade placed inside it.
+        After 60 ticks aboard, try to get off if actors are visible in the readings but none
+        of the listed squads is nearby."""
         s = self.s
         if not on:
             on = s["on_car_since"] = tick

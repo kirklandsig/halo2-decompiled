@@ -1,5 +1,7 @@
-// Compares the projection constants for each light mode. The console treats every
-// mode except depth from the near plane as depth from the light.
+// Compares the projection constants for the two named light modes and for modes 0 and 3.
+// The console measures depth from the light for every mode except depth from the near plane.
+// For those modes the test uses the result for depth from the light as the expected answer.
+// For depth from the near plane it compares the two builds alone.
 // @part a agree: a light's view, the two modes that the source names
 // @part b differ: a light's view, any other mode
 

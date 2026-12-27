@@ -7,9 +7,10 @@
    game's own calls and CHECK judges their answers.
 
      mixer_test              all of it, in one recording
-     mixer_test host         only the device, 10 ms of silence and the release: HOST
-                             gives the tries to load PulseAudio's library and
-                             whether an output is open
+     mixer_test host         opens the device, renders 481 silent frames
+                             (10 ms plus one frame) and releases the device.
+                             HOST gives the number of attempts to load
+                             PulseAudio's library and whether an output is open.
      mixer_test cut [samples] the program ends at once with the device there, as
                              if it was ended from outside; with a second word
                              after some sound */

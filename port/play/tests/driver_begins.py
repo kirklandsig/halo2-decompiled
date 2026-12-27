@@ -567,8 +567,10 @@ def set_back(n, shield, **more):
 
 @check
 def set_back_stand():
-    """The first set back to a save stands only until the shield is full, or for 600 ticks; a later one 300 ticks at the
-    least; and a shield falling under 0.7 ends the stand, where one that was lower from the first does not."""
+    """Check how long the driver waits for the shield after a return to a save.
+    On the first return it waits for a full shield for up to 600 ticks. On later returns it normally
+    waits at least 300 ticks. The wait ends early if the shield falls below 0.7 and drops by more
+    than 0.02 from its highest reading during the wait. A low starting value alone does not end it."""
     for n, shield, stands in ((1, 1.0, {5001: False}), (1, 0.8, {5001: True, 5599: True, 5600: False}),
                               (1, 0.5, {5001: True, 5002: True, 5599: True, 5600: False}),
                               (3, 1.0, {5001: True, 5299: True, 5300: False})):
@@ -675,8 +677,9 @@ class Memory:
 
 @check
 def sights_are_read():
-    """How well each actor sees the unit, from the chain of what it knows of: in one read, however long the chains. One
-    that ends without the unit knows nothing of it; one that leads on for ever, or out of the list, tells nothing."""
+    """Check how the driver reads each actor's sight of the unit in one memory read, however long the chains.
+    Each actor has a chain of records for objects it knows about. A chain that ends without the unit
+    gives -1. A chain that loops or points outside the list leaves the actor out of the result."""
     record_size, object_offset = 60, 0x20
     drive, known = load_drive(), bytearray(record_size * 40)
     d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)

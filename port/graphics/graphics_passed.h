@@ -22,8 +22,11 @@ void port_passed_stage_state(DWORD stage, DWORD state, DWORD value);
 void port_passed_draw(D3DPRIMITIVETYPE primitive);
 void port_passed_clear(DWORD flags);
 
-/* Count calls with a nonzero scissor count, either back buffer scale
-   different from 1, or a shader constant mode other than 0x11. */
+/* port_passed_other counts one call of the kind the caller supplies.
+   Check the arguments before calling it. Use PORT_PASSED_SCISSORS for
+   a nonzero scissor count, PORT_PASSED_SCALE if either back buffer scale
+   differs from 1, and PORT_PASSED_CONSTANT_MODE for a shader constant
+   mode other than 0x11. */
 enum
 {
 	PORT_PASSED_SCISSORS,

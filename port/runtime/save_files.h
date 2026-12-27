@@ -44,7 +44,10 @@ struct port_file
 	int no_wait;     /* and how many flushes skip the initial wait (PORT_FLUSH_NO_WAIT) */
 	char *side_target; /* set only while a side file claims this name */
 	char *save_target; /* final path, also for a save written in place */
-	/* what was there before one written in place: a whole file, or one that may be; or none, as the save WAITS beside it */
+	/* What an in-place write replaces. WHOLE includes a file that may be
+	   whole but cannot be checked. WAITING means a complete replacement
+	   still waits beside the file. INCOMPLETE means the file fails the
+	   signature check. ABSENT means there is no file. */
 	enum { PORT_WAS_WHOLE, PORT_WAS_WAITING, PORT_WAS_INCOMPLETE, PORT_WAS_ABSENT } before;
 	int may_have_room; /* the room kept for a full disk is for this file */
 	char *gathered;  /* what one written in place is to hold, until written out; NULL without */
@@ -97,8 +100,10 @@ static inline const char *port_next_name(const char *name)
 	return name + strlen(name) + 1;
 }
 
-/* Writes in the log what stays as it is in a save's folder and why, "the save in the folder 00000001 " and WHAT, once
-   for each folder and reason. Any thread may call it (save_contents.c). */
+/* Log what stays in a save's folder and why. The line starts with
+   "the save in the folder 00000001 " and ends with WHAT. Log up to 64
+   distinct pairs of folder name and message pointer. Any thread may call
+   this function (save_contents.c). */
 void port_save_say(const char *folder, const char *what);
 
 /* ---- what files.c asks the files about the saves ---- */

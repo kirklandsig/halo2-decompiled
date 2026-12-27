@@ -137,7 +137,8 @@ def way_stair():
 
 
 def strip_ways():
-    """strip_level() without its way, and that as a way file's."""
+    """Return the strip_level() settings without the route and a way file for that route.
+    Express each point relative to the starting x and y coordinates. Keep its height unchanged."""
     level = strip_level()
     walked, (x0, y0) = level.pop("way"), level["start"][:2]
     return level, stand_in_ways({7: [[x - x0, y - y0, z] for x, y, z in walked]})

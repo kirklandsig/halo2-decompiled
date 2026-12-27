@@ -1,9 +1,11 @@
-/* port/graphics/host/program_test.c: the vertex stage (graphics_program.c) on random vertex programs: every way it can
-   run a program gives the same bits. The stage itself holds each vertex against the words' interpreter
-   (HALO2_PORT_VERTEX_PLAN=check, set here). This test holds the ways against each other: a vertex alone, four at
-   once, and blocks of 1 to 16, by the loops over the plan and by the program's own code. A rule that all of them had
-   wrong would not show so: for that some programs are written by hand, with the results that the public descriptions of
-   vertex programs give (test_known). */
+/* port/graphics/host/program_test.c checks that every way of running a vertex program in graphics_program.c
+   gives the same bits. Start at main for the test groups. In test_rows, the same inputs run through the
+   plan loops, through generated code when available and one vertex at a time.
+
+   The test sets HALO2_PORT_VERTEX_PLAN=check so the stage compares each vertex with the interpreter
+   that reads the instruction words. The random tests also compare groups of four with blocks of 1 to
+   16 vertices. All these paths could share a mistake. For that reason, test_known checks programs
+   written by hand against results from public descriptions of vertex programs. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -61,9 +63,12 @@ struct test_operand
 {
 	DWORD kind, number, swizzle;
 };
-/* one instruction in the fields graphics_program.c decodes. The vector operation takes A, B and C, the scalar one C.
-   The vector result goes to the temporary RESULT, the scalar one there too, or to temporary 1 beside a vector operation;
-   and one of the two (FROM_SCALAR) to an output. In a mask 8 is x and 1 is w */
+/* Pack one instruction into the four words that graphics_program.c decodes.
+   The vector operation takes A, B and C. The scalar operation takes C.
+   All input operands must name the same register because the instruction has one input number.
+   The vector result goes to temporary RESULT. The scalar result goes there too unless a vector
+   operation runs with it, in which case the scalar result goes to temporary 1.
+   FROM_SCALAR selects which result goes to the output. In a mask, 8 selects x and 1 selects w. */
 static void test_step(DWORD w[4], DWORD vector_op, DWORD scalar_op, DWORD constant, struct test_operand a,
 	struct test_operand b, struct test_operand c, DWORD result, DWORD vector_mask, DWORD scalar_mask, DWORD output,
 	DWORD output_mask, DWORD from_scalar, DWORD flags)
@@ -227,8 +232,10 @@ static void test_known_products(void)
 		}
 		test_check(kind ? "0 times a NaN is 0, in the product, the product with a sum and the three dot products" :
 			"0 times an infinity is 0, in the product, the product with a sum and the three dot products", good);
-		/* the larger of that product and -3: 0, where a NaN gives -3; and
-		   the product and the power of two of a NaN's 0: 1 */
+		/* Check two operations that can hide a NaN from the host's multiplication.
+		   The maximum of a zero product and -3 is 0. A NaN gives -3 instead.
+		   The power operation reads the product's x component. It is zero,
+		   so 2 raised to that power is 1. */
 		test_step(&words[1], MULTIPLY, NO_OPERATION, 20, v0, k, none, 2, 0xf, 0, 0, 0, 0, 0);
 		test_step(&words[5], LARGER, NO_OPERATION, 21, r2, k, none, 0, 0, 0, 0, 0xf, 0, 0);
 		{
@@ -608,9 +615,9 @@ static void test_rows(void)
 	check_row_counts(&before, &totals);
 }
 
-/* programs loaded in turn, each found again by its words after another has
-   run: what each needs beside its code (the rows it starts, the outputs it
-   writes) must come back with it */
+/* Check that three programs loaded in turn give the same results as their plan loops.
+   When the cache finds a program again by its instruction words, it must also restore
+   which rows the program initializes and which outputs it writes. */
 static void test_turns(void)
 {
 	static float inputs[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
@@ -649,8 +656,9 @@ static void test_turns(void)
 	printf("random programs %d, loaded in turn: %lu blocks, different %lu\n", 3 * TEST_TURNS, blocks, different);
 }
 
-/* 16 vertices whose first input's x are the numbers, by the loops and by the program's code: whether each is what the
-   vertex gives alone */
+/* Return true if all 16 vertices match their individual results bit for bit
+   with generated code disabled and then enabled. Each number supplies the
+   x component of the corresponding vertex's first input register. */
 static int test_block_alone(float const numbers[PORT_PROGRAM_BLOCK])
 {
 	static float inputs[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];

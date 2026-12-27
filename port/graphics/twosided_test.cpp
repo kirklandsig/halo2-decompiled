@@ -158,9 +158,9 @@ static void case_ended(D3DSurface *back)
 	D3DResource_Release(back);
 }
 
-/* Checks for differences in triangle positions after a draw loses all its triangles to culling.
-   With HALO2_PORT_PLACES=check, the next draw turns on two-sided lighting and supplies more
-   vertices. The comparison must not use vertices from the first draw. */
+/* Tests the comparison of triangle positions after culling removes every triangle from a draw.
+   The next draw turns on two-sided lighting and supplies more vertices.
+   HALO2_PORT_PLACES=check enables the comparison. It must not use vertices from the first draw. */
 static void places_compared(D3DSurface *depth)
 {
 	unsigned long counts[5];

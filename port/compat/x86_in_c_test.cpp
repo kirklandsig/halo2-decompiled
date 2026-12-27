@@ -51,6 +51,11 @@ namespace call
 
 /* ---- the inputs ---- */
 
+/* The special inputs cover signed zeros, the smallest nonzero magnitudes,
+   the boundary between subnormal and normal floats, and values near half
+   and whole numbers. They also cover the limits of integer conversion,
+   large magnitudes, infinities and several NaN bit patterns. */
+
 static const uint32_t special[] = {
 	0, 0x80000000, 1, 0x80000001, 0x7fffff, 0x800000, 0x80800000, 0x3f800000, 0xbf800000, 0x3f000000, 0xbf000000,
 	0x3effffff, 0x3fc00000, 0x40200000, 0xbfc00000, 0xc0200000, 0x4affffff, 0xcaffffff, 0x4b000001, 0x4effffff,

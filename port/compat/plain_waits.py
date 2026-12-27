@@ -123,8 +123,10 @@ class Code:
     def waits_in(self, nodes):
         found = []
         for part in cycles(nodes, self.following):
-            # A head has an incoming edge from outside the cycle. A phi there can carry a value
-            # between iterations. A phi inside the cycle may belong to an inner loop.
+            # A head is a block that execution can enter from outside the cycle.
+            # An LLVM phi instruction picks a value according to which block ran just before it.
+            # At a head it can pass a value from one iteration to the next.
+            # Elsewhere in the cycle it may belong to an inner loop.
             heads = [block for block in part
                      if any(block in self.following[other] for other in self.blocks if other not in part)]
             reads = self.reads_of_exits(part, heads)

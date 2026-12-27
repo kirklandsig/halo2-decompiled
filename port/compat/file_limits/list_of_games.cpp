@@ -1,5 +1,6 @@
-// The list of the games that a player can search for. It comes from the other side of the network and lies in a file. A
-// game has at most 100 maps to choose from.
+// Check that the host chooses a map for a game with 1 or 100 maps and chooses none for 0 or 101.
+// The list of games a player can search for comes over the network and is saved in a file.
+// Each game can have at most 100 maps.
 
 #include "../../../src/matchmaking_hopper_list.cpp"
 #include "../network_limits/limits.h"

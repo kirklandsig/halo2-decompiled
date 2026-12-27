@@ -1,6 +1,8 @@
 /* port/graphics/record_test.cpp tests the push recorder in graphics_record.c.
-   Check that recording is off by default, then set HALO2_PORT_PUSH_RECORD to the table's file name.
-   Imitate the game's five push buffer writers over three frames and check the recorded counts for each. */
+   Start with main near the end. It checks that recording is off by default, then sets HALO2_PORT_PUSH_RECORD
+   to the table's file name. Recording forces each writer to request space so the recorder can identify it
+   by the return address. The test imitates the game's five push buffer writers over three frames and checks
+   the recorded counts for each. It also checks how the recorder handles an invalid header. */
 
 #include "test_drawing.h"
 #include "graphics_visibility.h"   /* PORT_PUSH_REPORT_CLEAR and graphics_core.h's PORT_PUSH_SLACK_WORDS */
@@ -126,8 +128,10 @@ __declspec(noinline) static void write_odd(void)
 
 /* ---- the recorder's table ---- */
 
-/* One row per writer, method, subchannel and same_method flag. most is the largest number of occurrences
-   in one frame. For one-word methods, bit n of small_values records a value n below 32. */
+/* Each row counts headers with the same writer, starting method, subchannel and same_method flag.
+   When same_method is set, every data word goes to the starting method. Otherwise the method address
+   advances with each word. most is the largest number of occurrences in one frame.
+   For one-word methods, bit n of small_values records a value n below 32. */
 struct row
 {
 	unsigned long writer, method, subchannel, count_min, count_max, frames, most, small_values;

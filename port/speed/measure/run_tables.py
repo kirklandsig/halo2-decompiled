@@ -158,7 +158,10 @@ class MainTable:
         return ["## The graphics device's notes at the last frame written (counts)", ""] + notes + [""]
 
     def make(self, top, span, every):
-        """(the table's lines, what speed.json keeps)."""
+        """Build the report and return its Markdown lines and the data for speed.json.
+        SPAN limits the sample tables, grouped thread activity and queue notes.
+        The queue measures SPAN from its own start. The screen and time windows,
+        individual thread totals, frame notes, drawing checks and census cover the whole run."""
         run, report = self.run, self.run.report()
         settings = report.get("settings", {})
         lines = self.heading(settings)

@@ -24,10 +24,12 @@ READY_COMMENT = "# made by port/menus/run.py when the game is ready for it: "
 
 
 def ready_steps(play, path):
-    """The steps of a script for --ready, in the file's order, and its problems: {line, text (as the runner adds it),
-    level (a level mark), press, pad (from 0), button, screen (the id a press's comment names, or None), row ([row,
-    rows] or None)}. The runner has a clock in seconds and the level's start; a time in the game's reads or ticks is a
-    problem."""
+    """Return the steps for --ready in script order and a list of problems with their line numbers.
+    Each step has its line number and the text the runner uses. The level and press flags identify level marks
+    and button presses. The pad index starts at 0. A press has a button and may name a screen ID and a row
+    in its comment. The row is [row, row count]. An unspecified screen or row is None.
+    The probe field names the requested measurement. The stops flag tells the runner to end the program.
+    The runner knows seconds and the start of the level. Times in game reads or ticks are problems."""
     steps, _ = read_steps(play, path)
     offsets, mark = level_offsets(path)
     out, problems = [], []

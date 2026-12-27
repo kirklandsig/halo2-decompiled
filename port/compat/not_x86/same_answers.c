@@ -456,7 +456,8 @@ static int write_answers(int number, int trials, FILE *out)
 			}
 			trial++;
 		}
-		/* Stop after two trial timeouts or if all five initial trials crash. */
+		/* Stop after two recorded SIGVTALRM timeouts or if all five initial trials crash.
+		   An uncaught child alarm counts as a crash. */
 		if (slow > 1 || (crashes >= 5 && crashes == trial))
 			break;
 	}

@@ -153,9 +153,9 @@ static short tone(unsigned index)
     return (phase < 32 ? phase - 16 : 48 - phase) * 512;
 }
 
-/* The oscillators, by the pitch and by the corner and the level together, over a
-   pause too, and the envelope: a rise, a fall, and a fall in the middle of the
-   rise. */
+/* Test the oscillator that changes pitch and the one that changes filter
+   cutoff and volume together. Check pitch across a pause. Test the volume
+   envelope through attack and release, including release during attack. */
 static void modulation()
 {
     WAVEFORMATEX wave = pcm(1);

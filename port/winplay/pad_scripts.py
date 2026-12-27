@@ -1,9 +1,10 @@
 """port/winplay/pad_scripts.py: the gamepad's scripts, and the copy of one that a run reads.
 
 A script is port/runtime's: a line a step, with its second or "+" and the seconds since the step before, the action and its
-words, and a comment after "#". A run's copy can have every step later (--script-delay), every press held longer
-(--script-hold), the taps that choose a difficulty, and a second script after the first (--then). Every line of the first
-script keeps its number and its comment, so that the report's notes still fit."""
+words, and a comment after "#". A run can delay the first script (--script-delay) and extend its presses
+(--script-hold). The hold applies to lines with "press" immediately after the time. It leaves lines with an
+explicit pad number and the second script's presses unchanged. The copy can also add difficulty taps and a
+second script (--then). Each line of the first script keeps its number and comment so the report's notes still fit."""
 
 import os
 import re
@@ -86,7 +87,8 @@ def moved(words, seconds):
 
 
 def held_longer(words, hold):
-    """WORDS with their press held HOLD seconds or longer."""
+    """Extend a press to at least HOLD seconds when "press" follows the time directly.
+    Leave other lines and hold times that cannot be read as numbers unchanged."""
     if len(words) == 3 and words[1] == "press":
         return words + ["%g" % max(hold, PRESS_DEFAULT_HOLD)]
     if len(words) > 3 and words[1] == "press":
@@ -101,8 +103,10 @@ def held_longer(words, hold):
 # ---- the second script
 
 def then_plan(args, script, steps, delay):
-    """Where the second script (--then) begins, how long it is, and how often it is repeated to the time limit. first_line:
-    its first line in the copy."""
+    """Return the start, duration, round count and first line of the second script (--then).
+    "at" is its start in script seconds before DELAY. For a followed script, "first_end" includes DELAY
+    when the first script has steps. A script shorter than one second runs once. Longer scripts can
+    repeat up to the time limit, with at most THEN_ROUNDS rounds."""
     length, end = script_end(args.then_steps), script_end(steps, args.script_hold)
     at = args.then_at if args.then_at is not None else end + THEN_GAP if steps else 0.0
     rounds, first_line = 1, 1

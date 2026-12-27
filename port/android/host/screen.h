@@ -29,7 +29,8 @@ int port_surface_present(struct ANativeWindow *window, const struct port_frame *
 /* Wait up to the given number of milliseconds for the frames the driver holds.
    Return 0 on timeout and 1 otherwise, including when the driver reports an error. */
 int port_surface_idle(unsigned milliseconds);
-/* Waits for the driver without a limit. Ask port_surface_idle first. */
+/* Release all resources used to show frames in the window.
+   This waits for the driver without a time limit. Ask port_surface_idle first. */
 void port_surface_close(void);
 void port_surface_error(const char *what, int code);
 #endif

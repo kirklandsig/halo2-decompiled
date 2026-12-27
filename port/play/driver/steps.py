@@ -103,8 +103,10 @@ class Steps:
                 return
 
     def dodge(self, f, tick, pos, d, a):
-        """Under fire from an enemy that is not close, a step to the side, square to the way to it, and the next one
-        back over the place it began from. What the feet do from when is kept in f["moves"], for the aim."""
+        """Start a sideways dodge under fire when the enemy is far enough away and there is footing.
+        Step at a right angle to the direction of the enemy. Favor a return toward the starting line
+        when the unit has moved away from it. Store the predicted motion and reversal in f["moves"]
+        so the aim can account for them. The next dodge gets its own check for footing."""
         s = self.s
         home = f.setdefault("home", pos)
         vitality = s.get("vitality")

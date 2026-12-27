@@ -95,7 +95,9 @@ static void held_wipe(void)
 	system_release_dc(test_window, dc);
 }
 
-/* whether the system's loop, or the stand-in's, has the thread of the window now */
+/* Return true if the window or Windows reports a loop in progress,
+   or if the stand-in has started a loop since the hold began.
+   The stand-in's count still shows the loop after it ends. */
 static int held_loop_runs(void)
 {
 	struct port_window_status status;
@@ -103,8 +105,10 @@ static int held_loop_runs(void)
 	return status.looping || held_loop_of(test_window) || held_pc_loops != held.loops_before;
 }
 
-/* compares the window's inside until it is the frame drawn at that scale, for a minute at most: compare_window's answer.
-   (Without a thread of its own the window draws nothing in the hold: one look, which nobody asks about) */
+/* Return the number of pixels that differ from the scaled frame,
+   or -1 if the window cannot be read. With its own thread the window
+   has up to a minute to draw a matching frame. Otherwise it draws
+   nothing during the hold, so check once. The test ignores that result. */
 static int held_drawn(int width, int height, int scale)
 {
 	struct port_window_status status;
@@ -247,7 +251,7 @@ static int held_looping(void)
 	} while (0)
 
 /* Runs the game's frames and reads while held_player holds the title bar or system menu.
-   The work argument selects the action listed in held above. A nonzero pause simulates
+   The work argument selects an action from enum held_action. A nonzero pause simulates
    loading by stopping frames and reads for that many milliseconds during the hold. */
 static void held_run(int menu, unsigned milliseconds, enum held_action work, unsigned pause)
 {
@@ -324,9 +328,10 @@ static intptr_t TEST_SYSTEM_CALL held_pc_default(void *window, uint32_t message,
 	return 0;
 }
 
-/* Wine's move loop checks the thread's keyboard state for the left mouse
-   button. Mark it down for the duration of the call because this desktop
-   refuses the input calls that would press it. */
+/* Run Wine's default window procedure with the left mouse button marked
+   down during a move. Pass other messages through unchanged.
+   Wine's move loop checks the thread's keyboard state for the button.
+   This desktop refuses the input calls that would press it. */
 static intptr_t TEST_SYSTEM_CALL held_wine_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
 	static int (TEST_SYSTEM_CALL *set_keys)(const unsigned char *keys);

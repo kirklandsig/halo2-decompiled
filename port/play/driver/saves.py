@@ -117,9 +117,11 @@ class Saves:
         return False
 
     def shut_in(self, seconds, tick, pos, goal):
-        """Back to the last checkpoint, if that is older than the time there, from a place the unit does not come out
-        of; twice a goal. In the fourth to the seventh level, but for goals where a long stay in a small place is right
-        (NO_PEN). True when it goes."""
+        """Request a checkpoint restore if the unit is trapped. Return True when the request is sent.
+        On levels four through seven, the unit counts as trapped if it stays within a square of side PEN
+        for PEN_TICKS at one volume goal. The checkpoint must predate that stay. Skip planned waits,
+        active fights and NO_PEN goals, where a long stay in a small area is expected.
+        Request at most two restores per goal."""
         s, pen = self.s, self.s.get("pen")
         if not 4 <= self.level <= 7 or not isinstance(goal, int) or goal in levels.NO_PEN or s.get("hold_said"):
             s.pop("pen", None)
@@ -144,6 +146,7 @@ class Saves:
         return True
 
     def back_to_checkpoint(self, seconds):
-        """The pause screen's second item; nothing is sent meanwhile (Goals.waits_for_set_back)."""
+        """Request a return to the last checkpoint through the pause screen's second item.
+        Goals.waits_for_set_back keeps the driver from sending commands while it waits for the restore."""
         self.s["going_back"], self.s["trigger"] = seconds, False
         self.send(LET_GO + BACK_LINES)

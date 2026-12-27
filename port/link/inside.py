@@ -623,9 +623,13 @@ def globals_by_address(tables, load, bases=None):
 
 
 def pairs_inside(variables):
-    """([(a name, an object it lies inside)], {an object: the names that
-    begin inside it and end past its end}), the outermost object of a name
-    first. Pass variables in the order returned by globals_by_address."""
+    """Return pairs of variables and records whose interiors contain their starts.
+    Pass variables in the order returned by globals_by_address.
+    The first result lists (variable, record) pairs, outermost record first.
+    A variable that starts at the record's own address does not qualify.
+    The second result maps each record to the variables in those pairs
+    that extend past its end.
+    """
     pairs, astride = [], collections.defaultdict(list)
     for i, r in enumerate(variables):
         for t in variables[i + 1:]:
@@ -666,7 +670,14 @@ class Planner:
         return obj is not None and obj.constant(t.name)
 
     def rule(self, t, r, off):
-        """(verdict, why) by the objects and the array declarations."""
+        """Return a verdict and its reason before applying the reviewed list.
+        A read-only variable makes the pair constant. Otherwise keep the
+        pair apart if any variable starts inside the record and ends beyond it.
+        Join if the code reaches past the inner variable's starting offset
+        or the record's initial value extends past that offset.
+        Reaching the offset exactly also counts for a record that is not
+        an array. Keep the pair apart if none of these tests supports a join.
+        """
         if self.constant(r) or self.constant(t):
             return CONSTANT, self.constant_words(t, r, off)
         if self.astride[r]:
@@ -750,9 +761,12 @@ class Planner:
         return [use for use in (self.aligned(key, t.name) for key in t.homes) if use]
 
     def row(self, t, r, verdict, why, state, taken):
-        """The Row of a pair. A name inside a record that is itself inside
-        another goes to the outermost one that takes it, and its other joined
-        pairs have nothing more to do (no record_home)."""
+        """Build the Row for a pair and assign each join to one record.
+        Follow nested joins to the outermost record that takes the name.
+        A pair can count as joined even if judged apart when the name
+        reaches that record through another join. Rows that need no
+        separate change have no record_home.
+        """
         home, carry, align = r.homes[0] if r.homes else None, [], 1
         if t in taken and taken[t] is not r and (verdict == JOINED or r in holders(t, taken)):
             words = "with %s, which holds both" if verdict == JOINED else "through %s, which is joined to it"
@@ -848,8 +862,11 @@ def join(rows, copies, read, write, load=Elf, spell=lambda name: name):
 
 
 def joined_tables(rows, tables):
-    """tables as the joined copies have them: the name's own files refer to
-    it, the record's file defines it. Changed in place."""
+    """Update tables in place to reflect which files define the joined names.
+    The original defining files refer to each name and the record's file
+    defines it. Keep the original size even when it is zero and join gives
+    the ELF symbol one byte so nm lists it.
+    """
     letter = {}
     for r in to_join(rows):
         if r.record_home not in letter:

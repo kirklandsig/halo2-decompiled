@@ -1,4 +1,5 @@
-"""--compare TAG: what became of an earlier link's files and missing names (compare.txt)."""
+"""Compare the files that build, missing names, waits and endless loops with an earlier link
+selected by --compare TAG. Write the results to compare.txt."""
 
 import csv
 import json

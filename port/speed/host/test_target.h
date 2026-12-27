@@ -90,8 +90,9 @@ static double test_plane_at(struct test_plane const *p, double x, double y)
 	return p->at + p->across * x + p->down * y;
 }
 
-/* two triangles over the whole target, every corner at one distance: their
-   places alone */
+/* Make two triangles that cover the whole target. Clear both triangles
+   first, then set the corner positions and give every corner a W and
+   a fog factor of 1. */
 static void test_whole_target(struct port_triangle t[2], unsigned width, unsigned height)
 {
 	static unsigned char const right[6] = { 0, 1, 1, 0, 1, 0 }, low[6] = { 0, 0, 1, 0, 1, 1 };

@@ -52,8 +52,9 @@ def side_by_side(tests):
 
 
 def graphics_with(settings):
-    """port/graphics/test.py with SETTINGS (NAME=VALUE, the drawing's) unless a test sets its own.
-    Return its answer. Leave the environment, sys.argv, sys.path and test_settings.without changed."""
+    """Run port/graphics/test.py and return its exit status.
+    Apply the drawing settings in SETTINGS as NAME=VALUE pairs unless a test sets its own.
+    Leave the environment, sys.argv, sys.path and test_settings.without changed."""
     given = dict(setting.partition("=")[::2] for setting in settings)
     wrong = [name for name in given if not name.startswith(("HALO2_PORT_PIXEL_", "HALO2_PORT_RASTER_"))]
     if wrong:

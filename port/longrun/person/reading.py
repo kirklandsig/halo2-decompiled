@@ -49,7 +49,8 @@ def player_window(pad):
 
 
 def symbols(image, names=NAMES):
-    """{name: address} of the globals named above, or of NAMES, from the image's symbol table."""
+    """Return a dictionary of global names and addresses from the image's symbol table.
+    The names to look up default to NAMES."""
     want = set(names)
     got = {}
     for line in subprocess.run(["nm", str(image)], capture_output=True, text=True).stdout.splitlines():

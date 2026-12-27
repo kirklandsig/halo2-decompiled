@@ -147,8 +147,9 @@ class Weapons:
         return now == 0 and not other
 
     def short(self):
-        """Whether both weapons together have no more rounds than the goal asks a trip to the
-        level's own weapons for."""
+        """Return True when the combined round count is low enough to seek a weapon kept by the level.
+        A goal can raise the default threshold. On levels 6 and 7, a nonzero threshold for the goal
+        replaces the default, even when it is lower."""
         now, other = self.s.get("rounds") or (None, None)
         under = levels.ARMS_UNDER.get(self.goal, 0)
         # (there that number alone, for weapons that hold a charge of 100)
@@ -371,7 +372,8 @@ class Weapons:
         return True
 
     def in_vain(self, t):
-        """A trip brought nothing: told of a weapon that the level keeps."""
+        """Count a failed trip to a weapon kept by the level, using its destination as the key.
+        Ignore trips to weapons found on the ground."""
         if t.get("via") is not None:
             vain, last = self.s.setdefault("arms_vain", {}), self.s.get("arms_last")
             vain[last] = vain.get(last, 0) + 1

@@ -1,4 +1,6 @@
 /* Tests the device clock between game calls and after a long pause.
+   It also measures how much CPU time the mixer takes as a room's echo fades.
+   Start at main at the end of the file. It selects play, jump or rooms.
    test_clock.py checks the samples and the figures printed here.
 
    play PAUSES (Linux and Windows) simulates slow game frames on the real

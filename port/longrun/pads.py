@@ -6,8 +6,9 @@ WindowsPads a gamepad library for the Windows one. Each class says what the prog
 
 do() takes the lines of the runtime's gamepad script (port/runtime/docs/gamepad_script.md): "+0 pad 2 tap a-button",
 "+1 press start-button 0.5", "+0 stick left 0 1", "down", "up", "release", "unplug", "plug". A tap is held for TAP or
-STEP seconds, below, and a press for its own; both go on until the game has read them where Pads.read can tell. A press
-comes to the game through the port's own threads, with their delays.
+STEP seconds, below. A press lasts for its own duration. If Pads.read can tell that the game has yet to read the
+button, the player waits up to LONGEST more seconds before releasing it. Otherwise it releases the button on time.
+A press reaches the game through the port's own threads, with their delays.
 """
 
 import heapq
@@ -88,7 +89,7 @@ class Pads:
             self.wake.notify()
 
     def later(self, when, pad, what):
-        """WHAT at the time WHEN; with the queue's lock."""
+        """Queue action WHAT for gamepad PAD at time WHEN. The caller must hold the queue's lock."""
         self.order += 1
         heapq.heappush(self.queue, (when, self.order, pad, what))
 

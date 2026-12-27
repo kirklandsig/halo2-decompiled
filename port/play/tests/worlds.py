@@ -527,7 +527,9 @@ class ToyRide:
         self.seat, self.pos = None, [self.at[0] + 1.2, self.at[1], self.at[2]]
 
     def button_held(self):
-        """Out of the seat; or one on its side is turned back up from near by; or into the seat."""
+        """Apply a held action button to the vehicle.
+        A seated player gets out. A player on foot can turn a nearby tipped vehicle upright
+        or board an available seat from the right position and angle."""
         if self.seat:
             self.out()
         elif self.up < 0.6:

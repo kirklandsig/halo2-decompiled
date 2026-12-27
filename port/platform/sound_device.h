@@ -9,9 +9,10 @@
    flags they take. The decoder's virtual methods are under "the
    in-memory decoder".
 
-   Every field offset, size and value below was read from the game's own
-   compiled code (the matched function named beside it). Fields the game
-   never touches are padding named for their offset. Argument counts follow
+   The field offsets, sizes and values come from the game's compiled code.
+   The comments name the matching functions. The game uses the two flush
+   flags together, so the port chooses which flag gets which bit.
+   Fields the game never touches are padding named for their offset. Argument counts follow
    the game's build, which calls each device call as a C function with the
    object first; the member forms the game also writes (buffer->Play(...))
    forward to those calls, exactly as the build compiles them. Only the

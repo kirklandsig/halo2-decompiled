@@ -1,6 +1,8 @@
-/* port/runtime/save_folders.c: the console's calls that make, find and delete
-   a saved game, and what the game's start does about the saves. The files
-   beside this one are named in save_folders.h.
+/* This file creates, opens and deletes saves by display name. It also
+   prepares the saves at startup and counts their folders and bytes.
+   Start with port_XCreateSaveGame and port_XDeleteSaveGame for the game's
+   calls, or port_saves_start for startup. port_save_find looks up one name.
+   save_search.c lists saves. save_folders.h lists the related files.
 
    Values the game's code shows:
    - XCreateSaveGame: ERROR_SUCCESS (0) on success, anything else a failure

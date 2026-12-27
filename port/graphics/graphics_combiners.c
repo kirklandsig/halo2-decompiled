@@ -20,39 +20,48 @@
 
 /* ---- the plan's combiners as machine code ----
 
-   port_span_combine reads each stage's description at every span: each
-   input part's slot, part, clamp and sign, which products, sums and
-   writes the stage has, each a test. A draw's description does not
-   change while it is drawn, so port_plan_code_of writes, once a draw,
-   the host's own instructions for port_span_combine's steps with every
-   one of those decided: straight-line code that does only the
-   arithmetic. Each step is the same operation on the same values in the
-   same order as port_span_combine's (the packed SSE operations a vector
-   expression compiles to: multiply, add, subtract, exclusive or for the
-   sign, and port_vclamp's two choices, which are exactly the packed
-   minimum with the bound first and then the packed maximum with the
-   bound first, the not-a-number and zero cases included), so the parts
-   it gives are the same bits.
+   port_plan_code_of decides once per draw which instructions to run
+   for every span. The draw's description stays the same throughout
+   the draw. The C function port_span_combine reads it for each span.
+   It checks which slot and part supply each input, whether to clamp
+   or negate it, and which products, sums and writes the stage needs.
+   The generated code goes straight through those steps without
+   repeating the tests.
 
-   The code works on the span's registers (b->s) and keeps its working
-   values right after them (b->span_work), both from the one address it
-   is given; it reads the stage's numbers (factors, addends, scales,
-   known values) where the plan keeps them, at their own addresses (each
-   plan has static storage). Only on a 32-bit x86 host. Elsewhere, where
-   the host gives no memory to run, and for a draw whose stages choose by
-   R0's alpha (the multiplexer) when the plan does not round to the nearest
-   (its lrintf then rounds through the x87 unit's mode), the four-pixel
-   combiners run port_span_combine.
+   To get the same bits as the C code, the compiler uses the same
+   packed SSE operations on the same values in the same order.
+   It multiplies, adds, subtracts and uses exclusive OR to change
+   the sign. For port_vclamp it takes the minimum with the upper
+   bound first, then the maximum with the lower bound first.
+   This operand order preserves the C results for NaNs and zeros.
+
+   The generated code takes one address for the span's registers
+   (b->s) and the working values that follow them (b->span_work).
+   It reads factors, addends, scales and known values directly from
+   the plan. Each plan has static storage, so those addresses stay valid.
+
+   The four-pixel compiler runs only on 32-bit x86. Other hosts use
+   port_span_combine, as does a host that cannot supply executable
+   memory. A draw also uses port_span_combine if a stage chooses
+   between products by R0's alpha and the plan does not round to
+   nearest. That choice is the multiplexer. In this case lrintf
+   uses the x87 unit's rounding mode.
 
    The code for a draw goes into its plan's own region of one mapping, so a
    region is written again only when its plan is given to another draw
    (each draw's bands have all finished before that: port_pixel_plan_end).
 
-   HALO2_PORT_PIXEL_CODE: unset or 1, the code runs; 0, never (four pixels
-   through port_span_combine, eight may use a list of steps); check, each span runs both, from the same
-   registers, takes port_span_combine's parts and counts the spans whose
-   parts differ (a line on the error output at a difference and every
-   500 draws, like the plan's check). */
+   port_pixel_code_mode returns the mode selected by HALO2_PORT_PIXEL_CODE.
+   It reads the setting once.
+
+   0 ("0") disables machine code. Four pixels go through port_span_combine.
+   Eight pixels may use a list of steps.
+   1 (unset, "1" or any other unrecognized value) allows machine code.
+   2 ("check") runs the generated code and port_span_combine from the
+   same registers for each span with generated code. It keeps the C
+   results and counts spans whose results differ. Like the plan's check,
+   it reports differences and prints totals every 500 draws on the
+   error output. */
 
 int port_pixel_code_mode(void)
 {
@@ -414,7 +423,7 @@ static void port_code_final_input(struct port_code *c, struct port_pixel_plan co
 }
 
 /* Emits the final combiner from port_span_combine into working slots 12 to 15.
-   Each color part is D + (A * B + (1 - A) * C). G supplies alpha.
+   Each color part is D + (B * A + (1 - A) * C). G supplies alpha.
    The code clamps all four results to [0, 1].
    Returns 1 if the inputs are valid and 0 if the draw needs the C combiners. */
 static int port_code_final(struct port_code *c, struct port_pixel_plan const *plan)

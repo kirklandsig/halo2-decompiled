@@ -65,11 +65,13 @@ static void use_game_program(void)
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
 }
 
-/* render_view_set_constants's registers -86 and -85 for a window of that size at its
-   corner, the scale 1 (half the width, minus half the height, the 24-bit
-   depth; the centre plus a half), and interface_quad_set_material's five at 81 (the
-   transform, here the identity, and register 85, the first texture
-   coordinates' scale) */
+/* Sets the window and quad constants for the game's vertex program.
+   As in render_view_set_constants, registers -86 and -85 map positions to a
+   window at the origin with scale 1. The scale uses half the width, negative
+   half the height and the 24-bit depth range. The center includes a half-pixel
+   offset. As in interface_quad_set_material, registers 81 through 84 hold the
+   transform, here the identity. Register 85 holds the scale for the first
+   texture coordinates. */
 static void set_window_registers(DWORD width, DWORD height)
 {
 	set_window_constants(width, height, DEPTH_STEPS);
@@ -152,8 +154,10 @@ static inline __attribute__((always_inline)) DWORD next_24_bits(DWORD &state)
 /* Checks 48 random lines against the coverage rule of port_line_triangles, each in an 80 x 80 pixel square.
    Endpoints are in sixteenths of a pixel and widths in eighths. A covered pixel's center lies between the
    perpendiculars through the endpoints and within half the effective width of the line. For the longer and
-   shorter axis spans, that width is width * (long + short / 2) / length. The test accepts either result
-   within 1/64 of a pixel of any edge because the rasterizer rounds corners to 1/256 of a pixel. */
+   shorter axis spans, that width is width * (long + short / 2) / length.
+   The rasterizer rounds corners to 1/256 of a pixel. Within 1/64 of a pixel
+   of any edge, the test copies the drawn pixel into the expected frame
+   without checking its value. */
 static void lines_by_rule(void)
 {
 	static struct { long x[2], y[2], eighths; } lines[48];
@@ -234,8 +238,10 @@ static bool surface_matches(D3DSurface *surface, DWORD const *expected)
 	return same;
 }
 
-/* the front buffer's memory through a lock (the backend's newer pixels come to
-   it first unless the check is on) against the copy of the frame last presented */
+/* Returns true if the locked front buffer matches the expected copy of the
+   last frame presented. Returns false if the front buffer is unavailable.
+   Unless the backend check is on, the lock first brings any newer pixels
+   from the backend into memory. */
 static bool shown_holds_expected(void)
 {
 	D3DSurface *front = NULL;
@@ -593,8 +599,9 @@ static void points_above_the_largest(void)
 		"63 pixels square, and one of 62 pixels at its own", backend_holds_expected() && draws_made(before, 1));
 }
 
-/* the widths and heights public pictures of the console's points have at a whole pixel's corner: an edge that lies on
-   pixels' centres keeps them, but the right and the bottom one of a point one pixel large */
+/* Checks the width and height of points centered at a pixel corner against
+   public pictures of the console's points. A point includes pixel centers
+   on its edges. A one-pixel point excludes those on its right and bottom edges. */
 static void points_at_a_corner(void)
 {
 	static struct { float size; long before, after; } const edges[5] =

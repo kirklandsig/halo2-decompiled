@@ -94,7 +94,7 @@ static struct
 	char name[24];
 	int software; /* it draws on the processor */
 	int targets;  /* it draws into textures, as the sharp filter needs it */
-	int waits;    /* its hand-over waits for the display's refresh */
+	int waits;    /* the renderer accepts the refresh wait, even if it is temporarily off */
 	struct port_library_texture frame, sharp;
 	int frame_linear; /* how the frame's texture is scaled */
 	int lost;         /* the textures are to be made again */
@@ -141,9 +141,11 @@ static void port_library_wait_for_refresh(void)
 		port_library_refresh_wait(0);
 }
 
-/* A Wayland desktop tells no refresh to a window that nobody sees. The library then waits a
-   twentieth of a second at each frame, and the game behind another window would run at
-   18 frames a second: too few for the others in a shared game */
+/* Turns the refresh wait on or off if the renderer accepts it and the
+   library can change it. Wayland sends no refresh signal to a window
+   that nobody sees. The library then waits a twentieth of a second per
+   frame. Behind another window the game would run at 18 frames a second,
+   too slowly for the other players in a shared game. */
 void port_library_refresh_wait(int on)
 {
 	if (port_library_drawing.waits && port_library.refresh_wait)
@@ -219,8 +221,10 @@ void port_library_choose_drawing(void)
 		port_window_note("the window library's renderer cannot draw into a texture; the sharp filter is linear there");
 }
 
-/* A driver that draws on the processor counts as accelerated for the library; its own name tells (Mesa's, which every
-   Linux desktop has, by these three) */
+/* Returns 1 if the renderer appears to draw on the graphics card.
+   The library can call a driver accelerated even when it draws on the
+   processor. For OpenGL, check the driver's name for three known Mesa
+   software renderers. If the name is unavailable, trust the library. */
 #define PORT_LIBRARY_DRIVER_NAME 0x1f01u /* OpenGL's GL_RENDERER */
 int port_library_card_draws(void)
 {
@@ -378,8 +382,10 @@ static int port_library_renderer_failed(const char *what)
 	return port_library_give_way(did);
 }
 
-/* The software renderer of a library made on version 3 misses the first change of the window's size: in full
-   screen the picture would stay as small as it was, in a corner */
+/* Returns 1 if the software renderer's output size differs from the
+   window's size in pixels. Returns 0 if the library cannot report that size.
+   The software renderer of a library built on SDL 3 misses the first resize.
+   In full screen the picture would keep its old size in a corner. */
 static int port_library_missed_size(int width, int height)
 {
 	int now_width = 0, now_height = 0;

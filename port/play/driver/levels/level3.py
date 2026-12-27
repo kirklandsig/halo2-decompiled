@@ -365,9 +365,13 @@ class Level3:
     """What only the third level asks for."""
 
     def script_is_past(self, goal, since):
-        """Words for why a wait of this level counts as over by what its script evaluates now, or None. In a thread's
-        innermost frames f33 is a wait for a player in a volume, f5 with f34 one for every player in it, f18 and f16
-        compare with <= and < respectively, and f13 tests equality. since gives the ticks since the goal before."""
+        """Return a reason the script has passed this goal's wait, or None if there is no evidence yet.
+        since is the number of ticks since the previous goal, or None before the first goal.
+        A thread lists its innermost calls first. An f marks a function number and an s marks a script number.
+        Match the sequence of calls to identify the wait. For example, f6,f21,f0 in script 349 means
+        it now waits for volume 40. Function 21 is the wait function.
+        Function 33 tests for a player in a volume. Functions 5 and 34 together test for every player.
+        Functions 18 and 16 compare with <= and < respectively. Function 13 tests equality."""
         at = lambda n: self.thread(n) or ""
         if goal == 45 and at(341) == "f33,f21,f0":
             return "script 341 waits for volume 16: its waves are over"

@@ -508,8 +508,12 @@ int __stdcall XNetQosListen(const XNKID *kid, const BYTE *data, DWORD size, DWOR
 	return 0;
 }
 
-/* Starts a lookup of so many machines and sends its first probes: 0 with a result
-   that fills in as the answers come, or 1 with none. No probes: the data alone.
+/* Starts a lookup of count machines and sends the first probes. Returns
+   0 with a result that fills in as answers arrive, or 1 with no result.
+   A probe count of zero asks for session data alone. The port repeats
+   the request until it gets an answer other than "later", runs out of
+   attempts or reaches the time limit. A failed first send ends the
+   request for that machine at once.
    Only the key identifiers are used, not the keys. */
 int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID **kids, const XNKEY **keys,
 	DWORD zero4, DWORD zero5, DWORD zero6, DWORD probes, DWORD bits_per_second, DWORD zero9,

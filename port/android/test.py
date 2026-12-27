@@ -88,7 +88,7 @@ def run_surface_test(out, common):
 
 
 def check_exports(tools, base):
-    """Require exactly the ten calls the Android app expects from the game library."""
+    """Require exactly the eleven calls the Android app expects from the game library."""
     exports = subprocess.check_output([tools / "bin/llvm-nm", "-D", "--defined-only", base / "libgame.so"], text=True)
     calls = ("start", "status", "pause", "resume", "stop", "last", "window", "pad", "rumble", "film", "tilt")
     if {line.split()[-1] for line in exports.splitlines()} != {"port_" + name for name in calls}:

@@ -35,8 +35,10 @@ static void port_vk_corners_given(void)
 	port_vk_vertex_used = 0;
 }
 
-/* Allow 1/16 for growth and divide that estimate among the fewest pieces that fit.
-   Only a drawn frame ends the count. Work from skipped frames counts towards the
+/* Saves the drawn frame's counts and sets the corner byte limit for each piece
+   of the next frame. With separate ring parts, if this frame exceeds one part,
+   allow 1/16 for growth and divide the estimate among the fewest pieces that fit.
+   Only a drawn frame ends the count. Work from skipped frames counts toward the
    next drawn frame, so a skipped frame cannot lower the estimate on its own. */
 static void port_vk_corners_frame(void)
 {

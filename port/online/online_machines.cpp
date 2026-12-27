@@ -43,11 +43,13 @@ static int port_key_capacity = port_key_default;
 
 static port_key port_keys[port_key_room];
 
-/* The game has a key registered from the moment it makes or joins a system
-   link lobby until it is back in the main menu, and none in its menus:
-   transport_security_register_key 0x7a920 is called for network_session_host
-   0x59bd0 (not for a session of this machine alone, mode 0), for a join and for
-   an online match. This machine's address then stays (port_net_keep) */
+/* Returns true if at least one session key is registered.
+   The game keeps a key from the moment it makes or joins a system link
+   lobby until it returns to the main menu. It has none in its menus.
+   The game calls transport_security_register_key 0x7a920 when it hosts
+   a network session (network_session_host 0x59bd0), joins one or plays
+   an online match. A local session (mode 0) needs no key.
+   While a key is registered, port_net_keep keeps this machine's address. */
 bool port_key_in_use(void)
 {
 	for (int i = 0; i < port_key_room; i++)
@@ -349,8 +351,11 @@ static bool port_names_host(const XNADDR *address, const unsigned char *host)
 	return false;
 }
 
-/* whether a sender's datagram may come from this host address: not while a
-   peer of its name is heard from another one (above) */
+/* Returns true if the source address passes every recent peer's check.
+   A peer heard within port_association_silence checks the sender if their
+   console addresses match, or if the game asks for that peer and their
+   names match. The source must be the peer's last source address or one
+   of the host addresses in the peer's console address. */
 bool port_source_fits(const XNADDR *sender, const unsigned char *source)
 {
 	unsigned now = port_net_milliseconds();
@@ -663,7 +668,9 @@ int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key)
 	return 0;
 }
 
-/* the last release of a key also drops the associations used under no other */
+/* Releases one registration of the key. Returns 0 on success or 1 if
+   the identifier is missing or unregistered. The last release also
+   drops associations that use no other registered key. */
 int __stdcall XNetUnregisterKey(const XNKID *kid)
 {
 	port_net_trace("XNetUnregisterKey", __builtin_frame_address(0), ++port_keys_unregistered);

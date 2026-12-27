@@ -7,7 +7,9 @@ ENTRY(IDirectSoundBuffer_Release, 4);
 /* sound_driver_begin_frame reloads the effects after a reset. The native mixer has no processor resets. */
 DWORD g_dwDirectSoundDeltaPanicCount;
 
-/* sound_driver_initialize asks for the default device and tests the signed result. */
+/* Starts the mixer and returns a reference to the shared sound device.
+   Returns E_FAIL if the caller supplies no output pointer.
+   sound_driver_initialize asks for the default device and tests the signed result. */
 ENTRY(DirectSoundCreate, 12);
 HRESULT WINAPI DirectSoundCreate(void *device, PORT_ADDRESS(LPDIRECTSOUND) *sound, void *outer)
 {
@@ -21,7 +23,10 @@ HRESULT WINAPI DirectSoundCreate(void *device, PORT_ADDRESS(LPDIRECTSOUND) *soun
     return S_OK;
 }
 
-/* sound_driver_initialize reserves four words and tests success before configuring the listener. */
+/* Fills the capabilities record with zeros and returns S_OK.
+   Returns E_FAIL if the device or record pointer is null.
+   sound_driver_initialize reserves four words and tests success before
+   configuring the listener. */
 ENTRY(IDirectSound_GetCaps, 8);
 HRESULT WINAPI IDirectSound_GetCaps(LPDIRECTSOUND sound, DSCAPS *caps)
 {
@@ -107,17 +112,20 @@ void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, f
     sound_unlock();
 }
 
-/* sound_driver_begin_frame services playback before testing channels out of chunks for their final stop. */
+/* Advances playback and delivers callbacks for completed packets.
+   sound_driver_begin_frame calls this before checking whether channels
+   with no more chunks are ready to stop. */
 ENTRY(DirectSoundDoWork, 0);
 void WINAPI DirectSoundDoWork(void)
 {
     sound_pump();
 }
 
-/* sound_driver_end_frame commits listener and source changes after its environment
-   update, once a frame of the game: the frames between two commits are the
-   game's pace, which a voice's glide goes by when the voice has no pace of
-   its own (routing.c). */
+/* Applies all pending listener and source settings together.
+   sound_driver_end_frame calls this once per game frame after updating
+   the environment. The mixer counts the audio frames between commits.
+   A voice without a pace of its own uses that count to time its gradual
+   changes in gain (routing.c). */
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound)
 {

@@ -162,7 +162,9 @@ static void port_evdev_library_line(const char *line, const char *end)
 		port_evdev_maps_add_line(&port_evdev_known_pads, line, places ? places : end, 0);
 }
 
-/* the lines in one loaded library, when it is SDL */
+/* Collects possible controller mappings from the readable, nonwritable
+   segments of a loaded SDL library. Returns 0 so dl_iterate_phdr continues
+   with the next library. */
 static int port_evdev_library_text(struct dl_phdr_info *library, size_t size, void *unused)
 {
 	int i;
@@ -327,13 +329,14 @@ static const char *port_evdev_find_map(const struct port_evdev_maps *maps, const
 	return best;
 }
 
-/* The kernel has drivers for the pads of a few makers. For all others it only
-   counts: button n is BTN_A + n - 1, whatever is written on it, or
-   BTN_JOYSTICK + n - 1 where the device calls itself a joystick. So a pad with
-   BTN_A may still have its buttons in an order of its own. It shows in the
-   codes it reports: they begin with BTN_A and none is left out. The last of
-   them, or 0 when the kernel's names are right. (A pad with ABS_GAS or
-   ABS_BRAKE follows Android's order, which is the kernel's.) */
+/* Returns the last button code if the codes run from BTN_A without a gap.
+   Returns 0 otherwise. Also returns 0 for a pad with ABS_GAS or ABS_BRAKE.
+   Those pads follow Android's button order, which agrees with the kernel's.
+
+   The kernel has drivers for a few makers' pads. For other pads it simply
+   numbers the buttons. Button n gets BTN_A + n - 1, or BTN_JOYSTICK + n - 1
+   if the device calls itself a joystick. A pad can therefore report BTN_A
+   even when its buttons follow an order of its own. */
 static int port_evdev_last_counted(const struct port_evdev_description *description)
 {
 	const unsigned char *keys = description->keys, *axes = description->axes;
@@ -407,10 +410,14 @@ static const char *port_evdev_likely_map(const struct port_evdev_description *de
 	return NULL;
 }
 
-/* the line a device is read by, or NULL for the kernel's layout. The
-   player's and a launcher's go first (GIVEN: it is one). One for a pad whose buttons are
-   only counted comes from its maker's habit, from the window library's list,
-   or from the order that is most likely */
+/* Returns the mapping to use for this device, or NULL for the kernel's
+   layout. Sets *given to 1 if the mapping comes from the player or a
+   launcher, and to 0 otherwise.
+
+   Try the player's and launcher's mappings first. If none fits, look
+   further only if port_evdev_last_counted finds a run of buttons or the
+   first button code is below BTN_A. Try the maker's layout, the window
+   library's list and finally the most likely layout, in that order. */
 const char *port_evdev_choose_map(const struct port_evdev_description *description, int *given)
 {
 	static pthread_once_t once = PTHREAD_ONCE_INIT;

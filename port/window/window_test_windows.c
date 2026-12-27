@@ -554,7 +554,9 @@ static const struct
 	{"changes", mode_changes}, {"pc", mode_pc}, {"pc-old", mode_pc_old}, {"pc-refused", mode_pc_refused},
 	{"session-end", mode_session_end}};
 
-/* a mode by its name, and the word after it, or NULL: 1, or 0 when there is none of that name */
+/* Run the named test with its optional argument, or NULL if absent.
+   Return 1 if the name is recognized, even if a check fails.
+   Return 0 if no test has that name. */
 static int run_mode(const char *mode, const char *word)
 {
 	size_t i;

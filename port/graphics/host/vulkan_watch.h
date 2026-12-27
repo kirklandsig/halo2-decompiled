@@ -319,8 +319,9 @@ char const *image_name(struct object *o);
 /* a read or write: that it is ordered with those before it */
 void access_check(struct object *o, uint32_t stage, uint32_t access, int write, uint64_t start, uint64_t end,
 	char const *what);
-/* a barrier's effect on what an object was used for; memory: its accesses made
-   available and visible too */
+/* Record which later stages must wait for earlier accesses to this object.
+   If memory is nonzero, also record which writes the barrier makes available
+   and which later accesses can see them. */
 void access_order(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, int memory);
 /* a layout change: a write of its own between the two scopes */
 void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, uint32_t to,

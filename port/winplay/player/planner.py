@@ -23,8 +23,9 @@ class WayPlanner:
         self.proc, self.answers, self.asked, self.problem = None, [], 0, None
 
     def start(self):
-        """Whether the process could be started. It is handed the run's memory opened for reading, which the system lets only
-        the run's parent do."""
+        """Start the planner and return True if the initial request goes through.
+        Open the game's memory for reading here and pass the file descriptor to the planner.
+        The host may allow only the game's parent to open it."""
         w = self.watcher
         if self.problem is not None or w is None or w.mem is None or w.pid is None:
             return False

@@ -173,7 +173,9 @@ def run(args, work, step):
 
 
 def took_the_frame(work):
-    """Whether the joining client says that it took the caller's JOIN_FRAME, where there is one."""
+    """Return True if JOIN_FRAME is empty or unset, or if the joining client
+    reports its exact value. The client prints only a nondefault interval,
+    in milliseconds, after limiting it to the range 1 through 10000."""
     asked = os.environ.get(JOIN_FRAME)
     if asked and "joining with a frame every %s ms" % asked not in whole_game.output_of(os.path.join(work, "join-client")):
         print("the joining client did not take %s=%s" % (JOIN_FRAME, asked))

@@ -43,7 +43,8 @@ class Vehicle:
         return raw is not None and raw[0] == VEHICLE
 
     def now(self):
-        """(the object that stands for the place, the seconds until the next, those this one was left behind)."""
+        """Return the current object index, seconds until replacement and seconds spent abandoned.
+        If the read fails, return (-1, 0, 0)."""
         return struct.unpack("<i2h", read_block(self.mem, self.entry, STATE_SIZE) or b"\xff\xff\xff\xff" + bytes(4))
 
 
@@ -249,7 +250,7 @@ TRIED_LEAST = 3         # how many tries a carrier needs for its staying out to 
 def board_vehicle(probe, times):
     """Give a flag, bomb or ball carrier up to TIMES attempts to drive while keeping the objective.
     With the game's RIDES setting off, the carrier may sit as a passenger but may neither drive nor fire
-    the vehicle's weapon (game_engine_bars_carrier_from_vehicles)."""
+    the vehicle's weapon (game_engine_carrier_barred_from_vehicles)."""
     me, got, began = player_at(probe), read_game(probe.mem, probe.at), probe.tick
     values, engine = settings_of(got)
     lets, had = bool(values.get(RIDES.get(engine))), carries_something(got, me)

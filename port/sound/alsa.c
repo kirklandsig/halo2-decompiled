@@ -42,8 +42,8 @@ static int (*close_stream)(struct alsa_stream *);
 static int (*set_messages)(alsa_message);
 static int (*delay)(struct alsa_stream *, long *);
 
-/* The library prints its own reasons for a failure; the output gives one
-   line of its own instead. */
+/* Suppresses ALSA's error messages so the output can report a failure
+   in one line of its own. */
 static void quiet(const char *file, int line, const char *function, int error, const char *format, ...)
 {
     (void)file;

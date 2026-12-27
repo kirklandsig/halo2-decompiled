@@ -28,9 +28,12 @@
    folder, SAVES the one of the saves */
 void port_report_begin(const char *own, const char *saves);
 
-/* the name of the build a file is of, "" where it has none: the game's program
-   has it in the first line of its log, and play.cmd in the setting the launcher
-   checks (port/runtime/launch_windows.c). NAME has room for PORT_BUILD_NAME_SIZE */
+/* Reads the build name from the file at PATH and puts it in NAME.
+   Pass the game's executable or play.cmd. The executable contains the
+   first line of its log. play.cmd contains the setting the launcher checks
+   (port/runtime/launch_windows.c). NAME must have room for PORT_BUILD_NAME_SIZE
+   bytes. It receives an empty string if the file cannot be read or no build
+   name is found. */
 #define PORT_BUILD_NAME_SIZE 48
 void port_build_named(const char *path, char *name);
 

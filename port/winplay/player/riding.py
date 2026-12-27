@@ -271,13 +271,17 @@ class Riding:
                    "the level: out of the vehicle")
 
     def end_flight(self, why, second):
-        """The unit is out of its vehicle, or its life is over."""
+        """Record when and why an active flight ends, then clear both flight and boarding state.
+        This also cancels boarding if the unit dies before the flight starts."""
         if self.flight is not None:
             self.flight["note"].update({"to": round(second, 1), "ended": why})
         self.flight, self.boarding = None, None
 
     def got_out(self, view, pad, now, second, r):
-        """The unit is on foot again."""
+        """End the flight and prepare to continue on foot.
+        Mark the destination as reached only if the last waypoint is current and the unit
+        is within FLY_AWAY of it horizontally. Clear the walking track because the unit
+        cannot retrace the flight on foot."""
         f, u = self.flight, r["unit centre"]
         there = flat(u, f["way"][-1]) <= FLY_AWAY and f["at"] >= len(f["way"]) - 1
         if there:

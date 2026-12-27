@@ -75,7 +75,8 @@ def game_holds(probe, name):
 
 
 def game_over(probe):
-    """{game near over}: waits until the game is over."""
+    """Wait up to 90 seconds for {game near over}, then check again after one second.
+    Treat the game as over when its finish flag is set or the game can no longer be read."""
     most = probe.now + 90      # (a machine that is gone is missed after 22 s)
 
     def over():

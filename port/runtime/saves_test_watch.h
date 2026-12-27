@@ -113,7 +113,10 @@ static bool tracks_descriptor(int file) { return file >= 0 && file < DESCRIPTOR_
 
 static bool is_of_a_save(int file) { return tracks_descriptor(file) && g_saves_file[file]; }
 
-/* a file is to have room up to END: false on a full disk */
+/* Account for the space the file needs to reach end bytes. Return true
+   if it already has enough space or can get the extra bytes. Once the
+   disk fills, only space freed since then is available. Return false
+   and set HOST_NO_ROOM if that space runs out. */
 static bool takes_room(int file, long end)
 {
 	const long more = end - g_has[file];

@@ -1,7 +1,8 @@
-/* Test the app's window and gamepad slots without Android devices.
+/* Test windows, gamepad slots, tilt aiming and shutdown without Android devices.
+   Start at main for the order of the tests and at tilt_test for aiming.
    A stand-in keeps a frame in flight while the app removes the window.
-   Also check that a failed worker limits how long stop waits and that
-   the game cannot restart until the old game thread exits. */
+   Check that a failed worker limits how long stop waits and that the game
+   cannot restart until the old game thread exits. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "app_calls.h"
@@ -142,7 +143,9 @@ static void window_test(void)
 	puts("PASS window attach, bars, in-flight removal, replace, rotate and detach");
 }
 
-/* A driver that does not answer may not keep the app from giving up its window, and gets no more calls for it. */
+/* Check that the app can detach its window while the driver fails to answer.
+   The presenter sends no more frames to that window. It keeps the window
+   reference until the driver answers and the surface can close. */
 static void late_driver_test(void)
 {
 	struct ANativeWindow first = {0, 6, 4}, second = {0, 6, 4}, third = {0, 6, 4};
@@ -187,7 +190,8 @@ static void start_game(void)
 enum { start_mask = 0x10 };
 enum { pressure_a = 0, pressure_x = 2, pressure_y = 3, left_trigger = 6, right_trigger = 7 };
 
-/* The game's next picture, some milliseconds after the one before: it reads the first pad and asks for the turn. */
+/* Advance the clock by the given milliseconds and read the first pad for the next picture.
+   Return 1 with the turn in radians in right and down, or 0 with both set to zero. */
 static int tilt_picture(HANDLE device, unsigned milliseconds, int may_turn, int zoomed, float *right, float *down)
 {
 	XINPUT_STATE got;
@@ -196,7 +200,8 @@ static int tilt_picture(HANDLE device, unsigned milliseconds, int may_turn, int 
 	return port_gamepad_tilt(0, may_turn, zoomed, right, down);
 }
 
-/* Whether the next picture of a player in a level has this turn, and whether it is given once. */
+/* Return 1 if the next picture in play gets the expected turn, including a turn of zero.
+   Also assert that a second request gets no turn. */
 static int tilt_turns(HANDLE device, int zoomed, float right, float down)
 {
 	float x, y, again_x, again_y;
@@ -216,7 +221,8 @@ static void tilt_settings(HANDLE device, const char *mode, const char *speed, co
 	assert(tilt_turns(device, 0, 0, 0));
 }
 
-/* Each of the player's settings, with the turn handed on in the parts that the sensor's events make of it. */
+/* Check how tilt mode, speed and axis inversion affect the turn.
+   Check that several sensor events add up to one turn and that invalid settings use the defaults. */
 static void tilt_settings_test(HANDLE device)
 {
 	float x, y;

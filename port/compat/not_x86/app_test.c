@@ -252,8 +252,11 @@ static void release_gap_page(uintptr_t at)
 	munmap((void *)at, TEST_PAGE_BYTES);
 }
 
-/* The two starting addresses seen for a 1 GB Java heap. Hold code
-   and scattered pages too, including the image's first choice. */
+/* Reserve the host's memory before loading the game and save the counts
+   of low mappings and open descriptors for the shutdown checks.
+   Use one of two starting addresses seen for a 1 GB Java heap.
+   Reserve space for code and scattered pages, including the image's
+   first choice. One layout leaves no room for the image above 2 GB. */
 static void hold_memory(void)
 {
 	host.low = hold(0x200000, TEST_PAGE_BYTES, PROT_READ | PROT_WRITE);

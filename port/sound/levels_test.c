@@ -1,6 +1,7 @@
-/* The gains that the game moves while a sound plays, other than a placed
-   sound's: for test.py's "gliding levels" (test_levels.py works out every
-   sample that has to come out).
+/* Tests how levels change while a sound plays, including the level a
+   placed sound sends to the rooms. Start at main to see how each mode
+   runs. This is test.py's "gliding levels" test. test_levels.py works
+   out every expected sample.
 
      levels_test levels MODE light|plain
      levels_test centre
@@ -170,7 +171,9 @@ static const LONG restart_levels[3][2] = {{0, -600}, {-1200, -300}, {-300, -1500
 enum { restart_starts = 3, restart_work_ms = 60, restart_glide_ms = 5,
        restart_frames = (restart_work_ms + restart_glide_ms) * (rate / 1000) };
 
-/* One reflection of the room's input at full level after room_delay. */
+/* Sets up one reflection of the room's input at full level after
+   room_delay frames. Returns 1 if the effects image loads and the
+   test sends the room settings to the device. */
 static int room_on(void)
 {
     if (!test_load_effects(room_effect))

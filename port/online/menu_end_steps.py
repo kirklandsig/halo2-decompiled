@@ -143,9 +143,10 @@ class EndSteps:
             self.end_moves += 1
 
     def end_view(self, t, read, reader, what, at):
-        """The pause list or a dialog as the copy's memory holds it, noted when it
-        changed; None, and after CHANGE_WAIT from AT the plan's end, when it
-        cannot be read."""
+        """Return the pause list or dialog read from the copy's memory.
+        Record it when its description changes. Return None if the view,
+        its items or its focus cannot be read. If the read still fails
+        CHANGE_WAIT seconds after at, stop the plan."""
         view = read() if read else None
         if view is None or not view["items"] or view["focus"] is None:
             if t - at >= CHANGE_WAIT:
@@ -296,7 +297,9 @@ class EndSteps:
             self.results = [t, count + 1]
 
     def results_shown(self, t, screens, since, seconds, after_game, any_machine):
-        """Before the step's B: the results screen, up SINCE then or not yet (None)."""
+        """Record when the results appear and press B after the requested wait.
+        The screen first appears at since, or has yet to appear if since is None.
+        Press B only in the post-game state with no dialog open."""
         if since is None:
             return
         if self.results_since != since:

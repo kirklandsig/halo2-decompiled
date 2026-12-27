@@ -120,7 +120,8 @@ void *port_code_read(struct port_code_card const *card, size_t *size)
 	return NULL;
 }
 
-/* the file goes: the next start begins with none */
+/* Try to delete the saved cache so the next run starts without it.
+   Leave the file alone if caching is disabled or its path is unavailable. */
 void port_code_forget(void)
 {
 	char path[PORT_CODE_PATH];
@@ -157,11 +158,14 @@ int port_code_write(struct port_code_card const *card, void const *bytes, size_t
 
 /* ---- the driver's own folder ----
 
-   Before the loader is opened, as a driver reads its settings when it is
-   loaded. Nothing is touched when the player has any word of their own on
-   that store: a folder, a size, or that there is to be none. (Windows: no
-   such driver is met there, and under Wine the host's driver reads the
-   host's own settings, not the program's.) */
+   Set Mesa's cache folder and size limit for this process.
+   Do this before opening the loader because the driver reads its
+   settings when it loads. Leave the settings alone if the player
+   sets a cache folder, a size limit or an option to disable the cache.
+
+   The Windows build skips this step. It encounters no such driver
+   on Windows. Under Wine the host's driver reads the host's settings
+   instead of the program's. */
 #ifndef _WIN32
 extern char **environ;
 

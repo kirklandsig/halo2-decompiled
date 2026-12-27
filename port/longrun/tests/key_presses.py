@@ -139,8 +139,8 @@ def made(folder):
 
 
 def by_the_pad(folder):
-    """A press on the gamepad is told what the game has read, on whichever port, so that a long picture does not lose it
-    (pads.py)."""
+    """Check that a button counts as read even when the game sees it on another port.
+    This lets pads.py delay the release so a slow frame does not lose the press."""
     game, run, asked = Opening(), Asked(folder), []
     game.held = lambda port, button: port == 2
     run.pads = SimpleNamespace(read=None, do=lambda *lines: asked.append((lines, run.pads.read(1, "a-button"))))

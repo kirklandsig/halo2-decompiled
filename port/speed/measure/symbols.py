@@ -110,7 +110,8 @@ class Symbols:
 
 
 def readable(names):
-    """{name: the name as C++ spells it}."""
+    """Map each name to its C++ spelling where possible.
+    Keep the original name if c++filt is unavailable or gives no replacement."""
     mangled = sorted(set(n for n in names if n.startswith("_Z")))
     out = dict((n, n) for n in names)
     if mangled and shutil.which("c++filt"):

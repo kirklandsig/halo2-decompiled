@@ -469,8 +469,8 @@ def second_goes_into_the_volume():
 
 
 def first_waits(d, comes):
-    """The ticks that the first player stands in volume 27 of the ninth level for a second one that comes into it
-    after so many."""
+    """Return how many ticks the first player waits in volume 27 of level 9.
+    The second player enters after comes ticks. Check that the first player waits only once."""
     reads = box_reads({27: (LOW, SIZE)})
     two = d.beside_me()[0]
     assert not d.both(1.0, 1000, reads, ORIGIN), "outside the volume nobody is waited for"
@@ -485,8 +485,9 @@ def first_waits(d, comes):
 
 @check
 def first_stands_for_the_second():
-    """The first one stands in it until the second has been in for some ticks, once; or for so long at most, and
-    not alone."""
+    """Check that the first player waits once in the volume for the second player.
+    The wait ends after both players stay inside for BOTH_FOR ticks or after BOTH_MOST ticks
+    in total. A player alone never waits."""
     assert 6027 in levels.FOR_BOTH
     for comes, most in ((300, 300 + shared_campaign.BOTH_FOR + 8), (10 ** 6, shared_campaign.BOTH_MOST + 8)):
         d = shared_driver()

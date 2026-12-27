@@ -58,8 +58,9 @@ static int port_vk_clear_covers(struct port_vulkan_image const *image, VkClearAt
 		(uint32_t)under->offset.y + under->extent.height <= (uint32_t)rect->offset.y + rect->extent.height;
 }
 
-/* The depth buffer's image as a clear of some of its stencils needs it: they are in it again, or all are cleared and none
-   is wanted. 0 when they could not come back */
+/* Prepares the depth image for a stencil clear. A partial clear needs the old stencil
+   values outside the rectangle, so restore them from the separate image if necessary.
+   A full clear can discard them. Returns 1 if the clear can proceed and 0 if restoration fails. */
 static int port_vk_clear_stencils(struct port_vulkan_image *image, DWORD x, DWORD y, DWORD width, DWORD height)
 {
 	if (x == 0 && y == 0 && width == image->width && height == image->height)

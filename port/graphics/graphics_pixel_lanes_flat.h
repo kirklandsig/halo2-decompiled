@@ -282,7 +282,11 @@ static __attribute__((noinline)) int PORT_W(flat_two)(struct port_pixel_state co
 	return 1;
 }
 
-/* PORT_W(sample_of) for a flat stage; FLAT: the stage's kind of read (t->flat) */
+/* Sample a flat stage at each lane's mip level and blend in the next
+   level where needed. FLAT gives the kind of read from t->flat.
+   Return 1 with the result in OUT. Return 0 if the caller must retry
+   with PORT_W(sample_of). On failure OUT may change but the counts
+   stay unchanged. */
 static inline __attribute__((always_inline)) int PORT_W(flat_of)(struct port_pixel_state const *state,
 	struct port_plan_texture const *t, struct port_sampler const *s, struct port_plan_level const *l,
 	wide_vec u, wide_vec v, wide_vec const *level, int live, unsigned band, DWORD stage, wide_vec out[4],

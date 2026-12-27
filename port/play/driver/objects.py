@@ -173,7 +173,8 @@ class Objects:
         return "; ".join("sort %d %s" % g[1:] for g in sorted(got)[:12]) or "nothing"
 
     def seated(self, reads):
-        """What the unit sits in, as {handle, seat, place, forward, up, speed}, or None on foot."""
+        """Return the vehicle's handle, seat, place, forward direction, up direction and speed in a dictionary.
+        Return None if the unit is on foot or the seat or vehicle readings are missing or invalid."""
         handle, seat = reads.get(watches.RIDE), reads.get(watches.RIDE_SEAT)
         if not isinstance(handle, int) or not isinstance(seat, int):
             return None

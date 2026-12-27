@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""port/link/player_folder_test.py: checks of the folder a player gets (player_folder.py).
+"""port/link/player_folder_test.py checks the folders that player_folder.py makes for players.
+
+Start at main. It runs the checks for folders and game directly.
+PARTS maps each other part to its test function.
 
     python3 port/link/player_folder_test.py [PART ...] [--no-wine]
     python3 port/link/player_folder_test.py game --program FILE --data COPY [--xbe FILE] [--only NAME,NAME]
@@ -516,12 +519,15 @@ NAMED = ("HALO2_PORT_GRAPHICS", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_WINDOW_CO
 WindowsStart = collections.namedtuple("WindowsStart", "name given answers settings how again",
                                       defaults=(None, (), {}, "call", None))
 
-# Exit status, console text, dialog prompts, contents of output.txt and the case's top folder.
+# Each result holds the exit status, console text, dialog prompts, contents of output.txt
+# and the case's top folder. We read output.txt after all starts finish. Starts that share
+# a folder therefore see the last start's output.
 WindowsLeft = collections.namedtuple("WindowsLeft", "status screen asked output top")
 
 WINDOWS_BUILD = "test build 7"
-# PORT_TEST_ENDS gives the stand-in an exit status and a line to print during the copy check.
-# A dash in place of the status makes it print the line and continue.
+# PORT_TEST_ENDS gives the stand-in an exit status and a message that simulates a copy check.
+# The stand-in prints the message before first_start runs. A dash in place of the status
+# makes it print the message and continue.
 LOOKS_ENDED = {"broken off": "1 port link: disc image: half is copied",
                "broken off by hand": "-1073741510 port link: disc image: half is copied",
                "taken": "2 port runtime: a place is taken: the game cannot run without it", "blocked": "-1073741790 nothing",
@@ -1012,7 +1018,8 @@ class PC:
 
 
 def small_program(name):
-    """a program that needs what the game's does"""
+    """Build a 32-bit Linux program and return its bytes.
+    It uses the C and math libraries and creates and joins a thread."""
     (OUT / (name + ".c")).write_text(SMALL)
     subprocess.run(["clang", "--target=i686-linux-gnu", "-O1", "-no-pie", "-pthread", "-o", str(OUT / name), str(OUT / (name + ".c")), "-lm"],
                    check=True)

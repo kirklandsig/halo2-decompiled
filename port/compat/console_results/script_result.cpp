@@ -1,5 +1,6 @@
-// Check the word a script caller receives from a function. A byte result must be zero-extended and a short
-// result sign-extended, regardless of the contents of the stack.
+// Check the word a caller receives from a function or a script. A function's byte result must be
+// zero-extended and its short result sign-extended, regardless of the contents of the stack.
+// A script must pass the whole word through unchanged when the caller requests the same type.
 // @with src/hs_evaluation.cpp
 
 #include "../../../src/hs_script_execution.cpp"
@@ -122,7 +123,8 @@ static void port_check_result_widths(void)
 			hs_thread_return_value(0, words[i]);
 			wrong += port_stored != expected;
 			shorter += port_stored != words[i];
-			/* a script's result was stored by a function before: it is handed on as it is */
+			/* A script passes on a result that a function already stored.
+			   Give the script the original test word so a second extension would show up. */
 			port_script.return_type = type;
 			port_call(0, type, _hs_expression_node_flag_script_call, 0);
 			hs_thread_return_value(0, words[i]);

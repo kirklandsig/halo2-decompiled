@@ -87,7 +87,9 @@ class Flying:
 
     def fly(self, seconds, tick, pos):
         """Handle one sample of flight on levels six and seven. Return True while the unit occupies seat zero
-        at a board6, fly6, scene7 or fly7 goal. Otherwise clear any previous flight and return False."""
+        at goal board6, fly6, 4053, scene7 or fly7. Otherwise clear any previous flight and return False.
+        If the scene puts the unit in the seat before goal 4053 counts as passed, starting the flight
+        completes both 4053 and scene7."""
         s, goal, seat = self.s, self.goal, self.s.get("seat")
         if not seat or seat["seat"] != 0 or goal not in ("board6", "fly6") + level7.IN_FLIGHT:
             self.flight_over(seconds, tick, pos)

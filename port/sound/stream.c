@@ -48,7 +48,8 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
 }
 
 #ifdef PORT_APP
-/* In an app the game's function needs a stack at an address of 4 bytes. */
+/* Calls the game's completion function for one packet.
+   In an app the game needs a stack whose address fits in four bytes. */
 static void port_notify(void *argument)
 {
     struct sound_packet *p = argument;
@@ -210,7 +211,8 @@ void sound_stream_release(LPDIRECTSOUNDSTREAM s)
     free(s);
 }
 
-/* sound_driver_dispose calls slot 1 before forgetting the stream. */
+/* Returns the packets and frees the stream under the device lock.
+   sound_driver_dispose calls this method in slot 1 before it forgets the stream. */
 static void METHOD release(LPDIRECTSOUNDSTREAM s)
 {
     sound_lock_and_mix();

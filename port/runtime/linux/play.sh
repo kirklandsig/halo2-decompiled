@@ -17,9 +17,11 @@
 # choose selects the game copy and sets defaults. The command after
 # trap ':' TERM runs the game. The case below it handles the exit status.
 #
-# The copy: the word it was started with, else HALO2_PORT_DRIVE_D in the
-# environment or the settings file, else this folder when maps is here; else the
-# program takes the one of last time, or asks for one.
+# Use the copy named on the command line first. Otherwise a nonempty
+# HALO2_PORT_DRIVE_D in the environment takes precedence over the settings
+# file unless its value is ask or HALO2_PORT_FILE_FIRST lists it.
+# If neither supplies a copy, try this folder when it contains maps.
+# Otherwise the program uses the last copy or asks for one.
 #
 # COPY on the command line overrides HALO2_PORT_DRIVE_D in the environment
 # and the settings file. For defaults such as the window, graphics card
@@ -53,7 +55,9 @@ read_by_somebody()
 	[ -t 2 ] || [ -p /dev/stderr ] || [ -f /dev/stderr ]
 }
 
-# (apart: a command that the message window is started with, or nothing)
+# Write the message to standard error. If nobody reads it and a display
+# is available, try a message window too. The optional command in apart
+# starts the viewer in a separate group.
 apart=
 say()
 {
@@ -133,17 +137,16 @@ place()
 	printf '%s\n' "$named"
 }
 
-# the file is where the saves are when nothing in it says otherwise
+# Find settings.txt under HALO2_PORT_ROOT from the environment or in
+# the default saves folder. HALO2_PORT_SETTINGS_FILE names another file
+# or disables it with 0. A root set inside the file moves the saves
+# and leaves the settings file where it is.
 find_settings()
 {
 	settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
 	[ "$settings" = 0 ] && settings=
 }
 
-# Find settings.txt under HALO2_PORT_ROOT from the environment or in
-# the default saves folder. HALO2_PORT_SETTINGS_FILE names another file
-# or disables it with 0. A root set inside the file moves the saves
-# and leaves the settings file where it is.
 find_settings
 # (for the step that keeps a log, which port/link/player_folder.py puts in)
 saves=$(place HALO2_PORT_ROOT)

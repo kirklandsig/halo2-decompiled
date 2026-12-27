@@ -81,7 +81,8 @@ static void test_program(void)
 
 static struct port_mix_set program_cache;
 
-/* A busy entry can be skipped, but each hit must return the requested program. */
+/* Look up the requested program repeatedly. Return its key if a hit gives
+   the wrong program, or NULL if no hit does. A busy entry can be skipped. */
 static void *read_program(void *arg)
 {
 	struct port_mix_key const *key = arg;

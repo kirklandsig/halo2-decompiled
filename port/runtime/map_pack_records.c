@@ -1,11 +1,16 @@
 /* port/runtime/map_pack_records.c: what one of a player's map packs holds
    (map_packs.c finds them; port/docs/map_packs.md).
 
-   A pack's patch.lvl, or its patch_v3.lvl, holds a record for each of its maps,
-   and the maps' files lie beside it. A record that is whole becomes a package
-   for the game, whatever is wrong with its map: the game lists that one too, as
-   on the console. The log gets a line for each record and for all that is none,
-   and the player one on the first thing that is wrong.
+   A pack's patch.lvl or patch_v3.lvl holds a record for each of its maps.
+   The map files lie beside it. A valid record can give the game a package
+   even if the map cannot be played, as on the console. A missing map file
+   rules out a record in patch_v3.lvl. A record in patch.lvl alone can
+   still qualify. For each map number, the first record with a map file
+   takes precedence.
+
+   The log describes each record and each stretch of bytes between or
+   outside the records. The player hears about the highest-priority fault
+   in each pack.
 
    Start at port_pack_look. It reads one pack and finds its records.
    port_pack_record decides which records become packages for the game. */
@@ -174,8 +179,9 @@ static int port_say_shared(struct port_packs *found, struct port_line *line, con
 	return fits;
 }
 
-/* what a map's header tells of whether the game can play it. The menu lists
-   the map all the same, as on the console */
+/* Adds the results of checking the map file and its header to the log line.
+   Returns PACK_IS_GOOD if the checks pass or the highest-priority fault
+   otherwise. As on the console, the menu can list an unplayable map. */
 static enum port_pack_fault port_say_map(struct port_packs *found, struct port_line *line, const char *path)
 {
 	unsigned char header[MAP_HEADER_BYTES];
@@ -239,8 +245,9 @@ struct port_pack
 	enum port_pack_fault fault;
 };
 
-/* the game's sum over a record, which counts the sum's own place as 0
-   (map_file_checksum_valid; crc32_add_bytes, src/crc.cpp) */
+/* Returns 1 if the stored checksum matches the game's checksum over
+   LENGTH bytes of the record. The calculation treats the checksum field
+   as zero (map_file_checksum_valid and crc32_add_bytes in src/crc.cpp). */
 static int port_sum_is_right(const unsigned char *record, long length)
 {
 	uint32_t sum = 0xffffffffu;

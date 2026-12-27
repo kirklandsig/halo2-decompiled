@@ -48,9 +48,10 @@ def weapons_are_read():
 
 @check
 def charges_are_read():
-    """An energy weapon has no rounds: what is left of its charge counts in hundredths, once some is spent. A full one
-    counts too where its definition is read to have no magazine, or one that holds no rounds; a dry weapon with a
-    magazine stays dry."""
+    """Check how the driver counts an energy weapon's remaining charge in hundredths.
+    With no rounds, it counts the charge once some is spent and treats 98 percent spent or more as empty.
+    A full charge counts only if the weapon definition shows no magazine or a magazine that holds no rounds.
+    An empty gun with a magazine that holds rounds stays empty."""
     first = 0x24 + 0x6c
     for spent, left in ((0.0, 0), (0.25, 75), (0.97, 3), (0.99, 0), (1.0, 0), (None, 0)):
         for value in (spent, as_read(spent)):
@@ -136,9 +137,10 @@ def what_a_weapon_is():
 
 @check
 def blade_by_need():
-    """With a blade in the hand the other weapon, if that has more than two rounds left; not while the blade is at work.
-    The blade into the hand once the other is dry, but not on the later levels, nor beside one just taken that has not
-    shown its rounds yet. A blade counts as empty in the hand and out of it."""
+    """Check when the driver switches between a blade and a gun.
+    It switches to a gun with more than two rounds unless the unit is using the blade.
+    It switches back when the gun is empty, except on later levels or while a newly picked up gun
+    has yet to report its rounds. A blade counts as empty whether held or carried."""
     there = LyingAbout()
     for held, spare, cutting, away, more in (
             (0, 40, 0, True, {}), (0, 0, 0, False, {}), (0, 40, 990, False, {}), (1, 40, 0, False, {}), (1, 1, 0, False, {}),
@@ -184,8 +186,9 @@ def loaded_in_a_lull():
 
 @check
 def loaded_after_all_else():
-    """The weapon is loaded at the end of every sample of the play, whatever took that: its short press ends a long one of
-    the same button that is sent before or after it, and a sample that sends one has said so by then."""
+    """Check that the driver decides whether to reload after it acts, even when danger takes priority.
+    A short reload press can cut short a long press of the same button in either order.
+    By the time the driver checks whether to reload, it knows if the action uses a long press."""
     for danger in (False, True):
         d, done = fighter([])[0], []
         d.s.update(play=0.0, passed=[], max_tick=1000, moved_once=True, start_facing_settled=True, fixed=None)
@@ -229,9 +232,12 @@ def blade_kept_in_hand():
 
 @check
 def weapon_gone_to():
-    """Both weapons dry: to the nearest that lies about with enough left in it, and the action button held there; taken
-    when the weapon in hand changes or reads rounds. A new one counts as good for 10 bursts though it reads no round.
-    Else three tries, then leave it awhile. With plenty left, or on the later levels, nothing is looked for."""
+    """Check how the driver picks up a weapon when both carried weapons are empty.
+    It goes to the nearest weapon with enough ammunition and holds the action button.
+    A change of weapon or a reading of rounds in hand confirms the pickup.
+    A new weapon counts as usable for 10 bursts even if it reports no rounds.
+    After three failed attempts the driver ignores that weapon for a while.
+    It skips the search on later levels or when it has plenty of ammunition."""
     there = LyingAbout(((1.5, 0.0, 0.0), 0, 4, 0.0, 0), ((3.0, 0.0, 0.0), 0, 40, 0.0, 0),
                        ((-6.0, 0.0, 0.0), 0, 0, 0.0, 1))
     for takes in (True, False):
@@ -315,9 +321,9 @@ def second_weapon_is_changed():
 
 @check
 def weapon_that_bursts_is_changed():
-    """On board of the fifth level's platform the second weapon that bursts is changed for one that lies about, whatever
-    the first one has left, once, and the unit goes back to its stand; elsewhere, or with the one that bursts in hand,
-    nothing is."""
+    """Check that the driver replaces the spare burst weapon once on the fifth level's platform.
+    It picks up a weapon from the ground regardless of how many rounds the first weapon has left.
+    The unit then returns to its stand. The driver skips the swap elsewhere or if it holds the burst weapon."""
     for more, takes in (({}, True), ({"on_deck": None}, False), ({"weapon": 9}, False), ({"bursting": -1}, False)):
         d, sent, log = near_a_weapon((96, 8), **dict({"bursting": 9, "on_deck": 500, "fronts": 3, "fronts_due": 3}, **more))
         assert d.take(1000, BESIDE, AHEAD) == takes and d.s["fronts_due"] == (4 if takes else 3), more

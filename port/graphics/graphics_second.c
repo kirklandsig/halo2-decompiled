@@ -1,5 +1,10 @@
-/* port/graphics/graphics_second.c: the queue between the game's thread and the second one, which runs
-   what is in it (graphics_second.h).
+/* port/graphics/graphics_second.c queues device calls from the game's thread
+   for a second thread to run (graphics_second.h).
+
+   Start with port_second_call, which reserves space for a call.
+   port_second_show makes completed entries visible to port_second_main,
+   which runs them. Follow port_second_run_to to see how the game's thread
+   waits for the reader to reach a given byte position.
 
    One thread writes and one reads. The queue is a ring of bytes: each call is the function that runs
    it, the bytes up to the next one, and its own words. Both ends count bytes without end; the calls up
@@ -197,8 +202,10 @@ static int port_second_has_run(unsigned to)
 	return (int)(__atomic_load_n(&port_second_read, __ATOMIC_SEQ_CST) - to) >= 0;
 }
 
-/* until the calls up to TO have run. As in a long call of the device, the game's blanks past a quarter
-   of a second per picture are held back, and the window, whose events this thread takes, is answered */
+/* Make the queued calls visible and wait until the reader reaches byte position TO.
+   The game's thread handles window events, so it checks for them each time
+   a timed wait expires. As during a long device call, the game holds back
+   vertical blanks beyond a quarter of a second per picture. */
 static void port_second_run_to(unsigned to)
 {
 	int look;

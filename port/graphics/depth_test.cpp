@@ -7,6 +7,8 @@
    does, nor two programs of one card alike, so no depth word may depend on
    a card's division.
 
+   Start at main for the order of the checks. In drawn_then_equal, the
+   first frame shows how many pixels the second pass must cover.
    Each scene checks its own result.
    - Draw slanted rectangles in white, writing depth. Redraw them in red
      with an alpha test and equal depth. Every white pixel must turn red.

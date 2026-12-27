@@ -121,7 +121,9 @@ static void put(const char *variable, const char *name)
 	setenv(variable, path, 1);
 }
 
-/* the start tries whether it can write in a folder: nothing of that stays */
+/* Returns true if the search finds no file from the startup write test
+   or if the search cannot start. Startup tries to write in each folder
+   and must remove the file afterward. */
 static bool is_empty_of_trials(const char *names)
 {
 	WIN32_FIND_DATA found;
@@ -504,7 +506,10 @@ static void only_a_look()
 	TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main leaves the folder free", other_copy_takes("z:\\", &lock));
 }
 
-/* the game's own start */
+/* Checks that startup locks the drive folders, removes its test files
+   and lets the game use its own saves. The default and keep modes also
+   check files from an earlier run. Only the default mode goes on to
+   test drive warnings. */
 static void a_start(const char *mode)
 {
 	const bool keep = test_same(mode, "keep"), after_another = keep || test_same(mode, "");

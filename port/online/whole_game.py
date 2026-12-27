@@ -1,8 +1,12 @@
 """Build and run copies of the game for the online tests.
 
-Each test replaces the port's start-up object with a C++ file from this
+Start with build_program for this host or build_windows_program for Windows.
+Each test replaces the port's startup object with a C++ file from this
 folder and its host code, system_link_test_host.c. The build takes its
 compiler and linker commands from port/link.py's logs.
+
+Use start_copy to launch each copy. At the time limit, end_of stops
+a host copy. Under Wine, wait_windows leaves the Windows copy to stop itself.
 
 Test scripts should call test_settings.own first (port/test_settings.py)."""
 import os
@@ -142,10 +146,12 @@ def rename_as_the_link(out, obj, renamed, step):
 
 
 def build_program(tag, jobs, reuse, source, work, step, link_args=()):
-    """A test as a program for this host, in work, which is made afresh: link.py's
-    build of TAG (unless reuse finds its run image), the test and its host side,
-    and link.py's run-image link with the two in place of the start-up. LINK_ARGS go on
-    to link.py. The program's path, or None after printing why."""
+    """Build the test for this host and return its path, or print why it fails and return None.
+
+    Run link.py for tag with link_args unless reuse finds the game's run image.
+    Once the image is ready, replace work and its contents. Compile the test
+    and its host code there. Repeat the game's link command with these two
+    objects in place of the startup object."""
     out, base = os.path.join(ROOT, "build", "port", tag), os.path.splitext(source)[0]
     if not link_the_game(tag, jobs, reuse, os.path.join(out, "image-run.elf"), False, step, link_args):
         return None
@@ -206,7 +212,10 @@ def windows_link_is_whole(p, exe, image_log):
 
 
 def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt", link_args=()):
-    """Build the Windows test program with the test and its host code in place of the game's start-up.
+    """Build the Windows test program and return its path, or None on failure.
+
+    Once the game's image is ready, replace work and its contents.
+    Link the test and its host code in place of the game's startup object.
     Use windows/link.log for the selected C library DLL. COFF keeps Microsoft's names, so no renaming
     is needed. The host code uses the runtime's stand-in headers.
     By default link.py builds an image for each available C library DLL, so a later run with
@@ -255,8 +264,10 @@ def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt"
 
 
 def build_quietly(args, work, test, source, windows=False):
-    """A test's program by its --tag, --jobs and --reuse, with a word only for steps
-    that fail. Replaces work and its contents. None, and TEST's failure told, when it is not built."""
+    """Build the test and return its path, or report the failure and return None.
+
+    Use --tag, --jobs and --reuse. The build replaces work and its contents.
+    Report only failed steps and save the full build log in work/build.log."""
     step, build = Steps(only_failures=True), build_windows_program if windows else build_program
     program = build(args.tag, args.jobs, args.reuse, source, work, step)
     step.write(work)
@@ -374,5 +385,5 @@ def multiplayer_maps(folder):
 
 
 def first_multiplayer_map(folder):
-    """The first of them, or None."""
+    """Return the first multiplayer map name in filename order, or None if none qualifies."""
     return next(iter(multiplayer_maps(folder)), None)

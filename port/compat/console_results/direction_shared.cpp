@@ -1,5 +1,5 @@
-// Check the shared direction calculation in vector_angles.h. Use the same angles as the tests of the individual
-// callers.
+// Check the shared direction calculation in vector_angles.h. Use the same angles as the tests of the game's
+// separate direction calculations.
 
 #include "../../../src/cluster_decals.cpp"
 #include <string.h>

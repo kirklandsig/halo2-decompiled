@@ -259,9 +259,10 @@ static void test_change(struct test_common *c, enum test_event what, DWORD numbe
 	}
 }
 
-/* Draws the scene from the saved random state. When SHORTER is 1, the queue
-   joins small draws and a random bit selects which draws use vertex indices.
-   Both runs consume the same sequence of random numbers. */
+/* Draws the scene from the saved random state. When the first argument is 1,
+   the test enables joining where the queue permits it. A random bit selects
+   which draws use vertex indices. Both runs consume the same sequence of
+   random numbers. */
 static void test_scene(int shorter, struct test_memory *m, unsigned long long state)
 {
 	static struct port_triangle list[TEST_LARGE];

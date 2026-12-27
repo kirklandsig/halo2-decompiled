@@ -123,8 +123,9 @@ def compile_stand_in(clang, image, text):
 
 
 def not_built(clang, p):
-    """A stand-in clang could not build (P, its run): a reason to skip only where it builds no 32-bit program at all; on
-    a machine where it does, the stand-in is wrong and its check fails."""
+    """Raise Skip if clang cannot build a minimal 32-bit program. Otherwise raise AssertionError.
+    P is the failed compilation of the stand-in. The second compilation distinguishes a missing
+    32-bit build environment from an error in the stand-in."""
     with tempfile.TemporaryDirectory() as d:
         source = "#include <unistd.h>\nint main(void) { return 0; }\n"
         least = compile_stand_in(clang, os.path.join(d, "least"), source)

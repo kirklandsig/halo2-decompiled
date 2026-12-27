@@ -251,7 +251,10 @@ static void check_header(void)
 	sections = inside(header->e_shoff, header->e_shnum * sizeof(*sections));
 }
 
-/* base and limit: the pages from the first segment to the last */
+/* Check the load segments and find the range they occupy at their linked addresses.
+   Set base to the first page address and limit to the address just past the last page.
+   Reject thread-local storage segments, overlapping page ranges and segments that
+   are both writable and executable. */
 static void measure_segments(void)
 {
 	unsigned i;
@@ -274,7 +277,10 @@ static void measure_segments(void)
 		fail("no low image");
 }
 
-/* slide: how far from its linked place the image finds free addresses */
+/* Reserve the entire image range and set slide to the difference between
+   its loaded and linked addresses. The app uses port_find_space.
+   The standalone program starts at the linked address and tries again
+   at 1 MB intervals below FIRST_ALLOC. */
 static void find_place(void)
 {
 #ifdef PORT_APP

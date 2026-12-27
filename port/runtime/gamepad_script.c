@@ -422,7 +422,10 @@ static void port_script_save_clocks(double times[PORT_SCRIPT_CLOCKS], double now
 		times[clock] = port_script_clock_now(clock, now);
 }
 
-/* a step is made, now on each clock: what waits for it counts from here */
+/* Mark the step complete and record the current time on each clock.
+   For a step timed in levels, port_script_make then sets the recorded
+   tick count to the start of the level. A later step that counts ticks
+   from this step starts at the level's tick zero. */
 static void port_script_note_made(struct port_script_step *step, double now)
 {
 	step->made = 1;
@@ -603,9 +606,11 @@ static int port_script_next_is_there(const struct port_script *script, int at, c
 	return 0;
 }
 
-/* The steps that wait for a screen or for players, just before a read of
-   the first pad: one whose line before is made, and that finds what it
-   wants, gets this read for its time. The lock is held. */
+/* Check screen and player waits just before the game reads the first pad.
+   A wait can start once the first step of the preceding script line
+   is complete, if there is one. A press on that line can still be down.
+   When the condition holds, use this read as the step's time.
+   The caller holds the script lock. */
 static void port_script_look_waiting(struct port_script *script)
 {
 	struct port_script_front front;

@@ -121,7 +121,8 @@ def half_rows():
 
 
 def one_colour():
-    """Compare one colour calculation per triangle with one per pixel. The single-column path skips the shortcut."""
+    """Compare shading every pixel with reusing a triangle's color within each band.
+    The single-column path skips the shortcut."""
     what = "one colour a triangle"
     runs = host_test(what, "one_colour_test.c", [(60, form) for form in (
         "as set", "four", "eight by halves", "by halves, each band both ways", "one thread", "no queue", "no level kept",

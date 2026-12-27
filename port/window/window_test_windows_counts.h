@@ -146,9 +146,9 @@ static void answer_early_taps(void)
 		wheel[0] && wheel[1] && !wheel[2] && wheel[3] && wheel[4] && !wheel[5]);
 }
 
-/* how long the window went unanswered, as the window counts
-   it: 0.7 s with no frame, read or answer is one stretch of half a
-   second or more, counted at the next taking */
+/* Check that the next call to port_window_answer records a gap of
+   0.7 seconds without a frame, gamepad read or answer. The gap counts
+   as one interval of at least half a second between checks for messages. */
 static void answer_none_for_long(void)
 {
 	struct port_window_status status;
@@ -478,9 +478,11 @@ static void events_in_rhythm(void)
 	test_line("NOTE", "events", text);
 }
 
-/* each kind handled by the next read: W, D and the left button down
-   (input), the whole client area marked for repainting (the window's
-   own), a message of the program's own (other) */
+/* Check the message counts and gamepad state at the next read.
+   The read handles the messages itself or, in +own modes, waits for
+   the window thread to handle them. W, D and the left button are input.
+   A repaint of the whole client area is a window message. The program's
+   own message counts as other. */
 static void events_at_a_read(void)
 {
 	struct port_window_status a, b;
@@ -514,7 +516,10 @@ static void events_at_a_read(void)
 		test_pad.left_x == 32767 && test_pad.left_y == 32767 && test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
 }
 
-/* let go, handled by the next frame this time, then a read gives nothing held */
+/* Check that the releases reach the window by the next frame and
+   that the following read finds nothing held. The presenting thread
+   handles the releases at the frame. In +own modes the window thread
+   handles them independently. */
 static void events_at_a_frame(void)
 {
 	struct port_window_status a, b;

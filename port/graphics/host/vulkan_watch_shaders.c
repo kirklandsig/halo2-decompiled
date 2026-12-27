@@ -159,8 +159,9 @@ EXPORT VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *si
 }
 
 /* Simulates the driver's pipeline cache and compilation time when WATCH_CODE is set.
-   The cache key covers the shader modules and blend and depth/stencil state. On a miss,
-   it sleeps for WATCH_CODE milliseconds and caches the hash if there is room. */
+   The cache key includes the shader module hashes, the first color attachment's blend
+   settings and the depth and stencil settings, where present. On a miss, the watch
+   sleeps for WATCH_CODE milliseconds and caches the hash if there is room. */
 static void driver_compiles(VkPipelineCache c, const VkGraphicsPipelineCreateInfo *i)
 {
 	struct codes *codes = (struct codes *)(uintptr_t)c;
@@ -241,7 +242,8 @@ static void shader_mark(struct shader_read *s, uint32_t const *word)
 }
 
 /* Report arithmetic whose result can vary from card to card.
-   Check for operations the driver can combine unless the shader has a relaxed precision mark.
+   Unless WATCH_JOINS is set, report operations that lack the NoContraction mark.
+   This mark keeps the driver from combining an operation with another one.
    Also report minimum, maximum and clamp operations that can give different results for NaN,
    and signed remainder operations that can give different results for negative operands. */
 static void shader_step(struct shader_read const *s, uint32_t op, uint32_t const *word)
@@ -521,7 +523,9 @@ static void pipeline_compiled(VkResult r, double took)
 	pthread_mutex_unlock(&watch_lock);
 }
 
-/* the corners' buffers and what is read of them: 16 of each, a stride of 2048 and a place of 2047 on every card */
+/* Check vertex input bindings and attributes against the card's limits.
+   Where a limit is missing, use the minimum every card supports. These are
+   16 bindings, 16 attributes, a stride of 2048 bytes and an offset of 2047 bytes. */
 static void check_pipeline_corners(const VkPipelineVertexInputStateCreateInfo *v)
 {
 	uint32_t const buffers = own_limits.maxVertexInputBindings ? own_limits.maxVertexInputBindings : 16;

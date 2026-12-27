@@ -96,10 +96,11 @@ static struct sound_pair fold(DWORD bin)
     }
 }
 
-/* Adds a block times GAIN to a sum. CH says which channel of IN the two sides
-   take. A side with no gain is left out, as most speaker bins go to one side
-   only. The sum is the same to the bit without it: it starts at plus zero,
-   and adding a zero to it changes nothing. */
+/* Adds a block times GAIN to a sum. CH selects the input channel for
+   each side. Skip a side with zero gain because most speaker bins feed
+   only one side. With SSE2 double arithmetic the sum starts at positive
+   zero and adding zero leaves it unchanged bit for bit. Wider x87
+   registers can change the last bits. */
 void sound_accumulate(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
                       struct sound_pair gain, enum output_side ch)
 {
@@ -297,10 +298,11 @@ static struct sound_pair glide_reached(const struct sound_glide *glide, unsigned
     return (struct sound_pair){glide_gain(from.left, to.left, back), glide_gain(from.right, to.right, back)};
 }
 
-/* PATH's gain in this block, on its way to TO: a glide where TO has moved or
-   the last glide is not over, and TO itself where the block before had no gain
-   for the path (KNOWN has none of it) or there is no GLIDE. Notes the path in
-   ROUTED and gives whether it moved. */
+/* Sets GAIN for PATH in this block. Returns true only when a path
+   known from the previous block gets a new target.
+   With no GLIDE or no previous gain in KNOWN, use TO immediately.
+   Otherwise start a glide to a changed target or continue any
+   unfinished glide. With GLIDE set, record the path in ROUTED. */
 static int glide_path(struct sound_glide *glide, unsigned path, struct sound_pair to, unsigned frames,
                       uint32_t known, uint32_t *routed, struct path_gain *gain)
 {

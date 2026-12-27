@@ -1,5 +1,8 @@
 """Connect game objects built with GCC or clang's Linux target to the port's Microsoft-named definitions.
 
+Start with bridge_names. Bridge.make shows how the link checks names, builds the bridge
+and records its decisions.
+
 The bridge object supplies jumps between names for the same function. A jump leaves arguments and
 results untouched. Where the names alone cannot establish a match, the compiler checks the declaration
 in a game file that uses it.
@@ -344,7 +347,11 @@ class Bridge:
         return line_of
 
     def read_check(self, listing, file, wanted):
-        """The numbers from the compiler's assembly."""
+        """Read the compiler's classification of each candidate from the assembly listing.
+        Return a map from candidate to (file, values). The four values give the calling
+        convention or data code, the argument or variable size in bytes, whether the
+        function returns a class or union, and a final 1. The data entry has 0 in the
+        third position. Use (file, "not classified") if four values cannot be read."""
         got = dict((c, (file, "not classified")) for c in wanted)
         text = listing.read_text(errors="replace")
         for m in re.finditer(r"^port_link_abi_check_(\d+):.*\n(?=((?:.*\n){1,7}))", text, re.M):

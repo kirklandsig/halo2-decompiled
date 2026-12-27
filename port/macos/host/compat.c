@@ -39,7 +39,9 @@ int port_mac_cond_clockwait(pthread_cond_t *c, pthread_mutex_t *m, clockid_t clo
     return pthread_cond_timedwait_relative_np(c, m, &rest);
 }
 
-/* the Mac has no lock with a time limit: it is tried every half millisecond */
+/* Try to acquire the mutex until the deadline on the given clock.
+   Return 0 on success, ETIMEDOUT if the mutex is still busy at the deadline, or another lock error.
+   The Mac has no timed mutex lock, so retry every half millisecond. */
 int port_mac_mutex_clocklock(pthread_mutex_t *m, clockid_t clock, const struct timespec *until)
 {
     for (;;) {

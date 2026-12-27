@@ -14,8 +14,8 @@ from tests.common import AHEAD, ORIGIN, a_driver, box_reads, check, fighter, fra
 
 @check
 def retreat_along_the_trail():
-    """The way back along the trail to where the shield was full, 4 or more from where it fell, and farther back when
-    the body still falls there."""
+    """Check that the unit retraces its trail to a point where its shield was full, at least
+    4 units from where the shield dropped. Further damage at that point sends it farther back."""
     d, out, _ = a_driver()
     for x in range(0, 11):
         d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 1.0)
@@ -357,8 +357,9 @@ def trail_goes_on_in_a_run():
 
 @check
 def run_goes_on():
-    """A run that is on goes on over the goal passed, its time begun again, but not to one that is fought for, nor where
-    those that the unit ran past (ARMOURED) are left behind."""
+    """Check that passing a goal restarts the timer for a run that continues.
+    The run ends if the next goal requires a fight. A timed run past armored enemies also ends
+    when the current goal is in ARMOURED and the next one is outside it."""
     for goal, on in ((1031, True), (1037, False), (1017, True), (1018, False)):
         d, sent, logs = fighter([], face=-1)
         d.s.update({"level": 4, "goal": level4.GOALS.index(goal), "rush": 400, "rush_for": 500,

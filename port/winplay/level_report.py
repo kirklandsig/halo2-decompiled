@@ -104,7 +104,8 @@ def vitality_text(vt):
 
 
 def death_line(d):
-    """Use the latest read within 0.01 of the lowest body vitality before the set back (player/vitals.py)."""
+    """Format one death and the readings that explain it.
+    player/vitals.py selects the latest reading within 0.01 of the lowest body vitality before the level resets."""
     near_lowest, way = d["read near the lowest body"], d.get("way place")
     return "    death at %.1f s (game time %s to %s, %s%s): the last read at %.1f s, body %.2f, shield %.2f at %s; %d hits in " \
         "the 30 s before; enemies within 5, 10, 20: %s; nearest: %s%s" % (

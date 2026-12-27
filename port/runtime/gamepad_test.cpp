@@ -79,7 +79,9 @@ static void made_file(char *path, const char *name, const char *text)
 	*end = 0;
 }
 
-/* a device EVENT, which leads to TARGET, and the lists of its KEYS and AXES in the folder NAMES */
+/* Creates an unreadable device named EVENT and writes its KEYS and AXES
+   in the folder NAMES. On ARM64 the device is a file with mode 000.
+   On other hosts it is a symbolic link to TARGET. */
 static void made_device(const char *root, const char *names, const char *target, const char *event, const char *keys, const char *axes)
 {
 	char path[1024];
@@ -97,8 +99,8 @@ static void made_device(const char *root, const char *names, const char *target,
 	made_file(path, "/abs", axes);
 }
 
-/* forty devices that this user may not read and that are no gamepads, ahead of
-   the others: a PC's keys, lids and sockets for sound are such devices */
+/* Adds forty unreadable devices that are not gamepads. A PC's keyboard,
+   lid switch and audio jacks can appear as such devices. */
 static void made_other_devices(const char *input)
 {
 	char path[1024], target[] = "/dev/tty00";
@@ -151,8 +153,9 @@ static int run_unreadable()
 	return test_failures != 0;
 }
 
-/* the backend's start with room for no more open files: its thread cannot be
-   woken, so there is none */
+/* Checks that the backend refuses a gamepad when it cannot open any
+   more files. It cannot wake a worker thread, so it starts none.
+   Returns 0 if the check passes and 1 if it fails. */
 static int run_no_files()
 {
 	enum { OPEN_FILES = 7 }; /* the system's number for the limit */

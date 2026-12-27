@@ -148,7 +148,8 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
             return None
 
     def rounds_now(self, reads, blade):
-        """watches.rounds, as a method: port/winplay's rule for the weapons has a count of its own in its place."""
+        """Return the total ammunition in hand and the largest count in another weapon, as watches.rounds does.
+        port/winplay overrides this method to correct the readings before it calls this implementation."""
         return rounds(reads, blade)
 
     def sample(self, seconds, tick, reads, scripts=None):

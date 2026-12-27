@@ -91,8 +91,9 @@ class UnitWatcher(LevelWatcher):
 
 def fire_world_run(retreat=True, limit=300.0, fight=False, watcher=None, kind=None, ways=None, boxes=None, read_every=0.5,
                    **world):
-    """The view, device, volume and level answers against a FireWorld whose waits are volumes 9 and 12, the unit of another
-    team beside the middle of the way from one to the other, the watches read READ_EVERY seconds: (world, level answer)."""
+    """Run the view, device, volume and level answers together. Return the world and the level answer.
+    By default, FireWorld waits for volumes 9 and 12. An enemy stands near the middle of the route
+    between them. Read the watches on the first frame and then at least READ_EVERY seconds apart."""
     boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
                       12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
     w = (kind or FireWorld)([0.0, 0.0, 1.6], boxes, (9, 12), scene_end=20.0, **world)

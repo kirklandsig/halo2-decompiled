@@ -4,6 +4,11 @@
    pixel count that the game's own push words clear and turn on, the pixels both paths
    add to it, and the two calls that end a test and read its result.
 
+   Start at port_visibility_clear and port_visibility_enable.
+   Follow the count through port_D3DDevice_EndVisibilityTest to
+   port_D3DDevice_GetVisibilityTestResult. For counts that arrive
+   after the draw, see port_visibility_late.
+
    What the game does (visibility_slots_draw): it has a *slot* for each flare and one for
    the water, and three tests for a slot, one a frame in turn: a test's index is slot * 3
    + frame % 3. For each slot in view it reads the last result of that index, writes the

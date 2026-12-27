@@ -206,7 +206,8 @@ static bool motors_reach(int number, WORD left, WORD right)
 	return g_fake[number].motor_left == left && g_fake[number].motor_right == right;
 }
 
-/* a way's last line and its status */
+/* Prints the final result of this test mode. Returns 0 if all checks
+   pass and 1 if any check fails. */
 static int test_done()
 {
 	printf("done %s\n", test_failures ? "with failures" : "ok");
@@ -427,11 +428,14 @@ static bool buttons_until_read(unsigned short buttons, DWORD milliseconds)
 	return g_fake[TAP_NUMBER].state_calls >= from + 2;
 }
 
-/* Counts short presses of Start and A together between reads that appear
-   on the next read and are gone on the following one, up to the first that is
-   lost. HELD: the library's call that does not come back during a press, else
-   CALL_NONE. A frame of more than a second drops a press (input_presses.h), and a
-   busy PC can make one: such a press is made again. */
+/* Counts consecutive taps of Start and A together that appear on the next
+   game read and disappear on the following read. Stops at the first failure
+   or after TAPS successes. HELD names the library call that stays blocked
+   during a tap, or CALL_NONE.
+   A busy PC can stretch a frame past the one-second limit at which
+   input_presses.h drops queued presses. If the backend sees the tap and
+   the frame exceeds 900 ms, retry it regardless of the result. Allow up
+   to 20 * TAPS retries in all. */
 static int taps_kept(HANDLE pad, int held)
 {
 	static XINPUT_FEEDBACK feedback;
@@ -638,7 +642,10 @@ static void check_buttons()
 	TEST_CHECK("XInputGetState", "all buttons up again", sample_and_read(g_first) && buttons_are(0, -1, 0));
 }
 
-/* triggers (past 30, input.c) and sticks go as they are (up and right positive) */
+/* Checks the full range of both triggers and both sticks. Trigger values
+   through 30 read as zero in input.c. Higher values pass through unchanged.
+   Stick values are positive up and right. Near the edge, input.c extends
+   the stick's reach. */
 static void check_sticks_and_triggers()
 {
 	/* Keep one fixed expectation independent of the reach calculation used in the sweep below. */

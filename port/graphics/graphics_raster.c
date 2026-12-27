@@ -10,8 +10,10 @@
    - A pixel is drawn when its centre is inside the triangle. The game's
      programs put a pixel's centre at its corner plus a half: render_view_set_constants
      adds 0.5 to the window offset it gives the program (register -85).
-   - A corner's place is taken to 1/256 of a pixel (the nearest step,
-     ties to the even one), as the backend's software device does.
+   - A corner's position is rounded to steps of 1/256 of a pixel.
+     The normal rounding mode takes the nearest step with ties to even,
+     as the backend's software device does. The software rasterizer
+     follows the current rounding mode.
    - A centre exactly on an edge is drawn for the triangle whose top or
      left edge it is, so two triangles that share an edge draw each pixel
      along it once.
@@ -153,12 +155,15 @@ static unsigned port_raster_compare_bits(DWORD function)
 
 /* ---- the band walk four or eight columns at a time ----
 
-   port_raster_band's row loop takes a column at a time: its three edge
-   values, its depth and test, its shares, its inputs, and then a span of
-   four goes to the pixel stage. For a draw whose pixel stage takes a
-   span's pixels side by side (graphics_wide.c: port_pixel_plan_wide), the rows written in
-   graphics_raster_lanes.h do the same steps on eight columns at once
-   (together or in two fours), or on four, a column a lane:
+   The plain walk processes one column at a time. It computes the three
+   edge values, tests the depth and works out the corner weights and
+   pixel inputs. It sends pixels to the pixel stage individually or in
+   groups of up to four, called spans.
+
+   When port_pixel_plan_wide in graphics_wide.c allows it, the row loops
+   in graphics_raster_lanes.h do the same work on four or eight columns
+   at once. Each column occupies one lane. Eight lanes run together or
+   in two groups of four. The loops handle these steps:
 
    - the depths of a group's columns, their clip and their test against
      the words there; a group whose columns are all kept is a span at
@@ -385,11 +390,13 @@ size_t port_raster_stage_bytes(struct port_sampler const *sampler)
 	return end;
 }
 
-/* a draw whose stages read bytes of its own target, or of a depth buffer
-   it writes: its spans must hold the pixels the loop of one column's do,
-   unless each pixel reads its own texel alone. (A draw that only tests its
-   depth reads the same bytes in any order: the haze that takes its colour
-   from the depth behind each pixel) */
+/* Disables the wide walk when changing pixel order could change what
+   a texture reads. This happens when a stage reads the draw's own
+   color target or a depth or stencil buffer the draw can change.
+   The plain walk keeps the same pixels together in each span.
+   The wide walk is safe if each pixel reads only its own color texel.
+   A depth test alone also leaves the sampled bytes unchanged, as when
+   the haze takes its color from the depth behind each pixel. */
 void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const *target,
 	struct port_pixel_state const *pixel, struct port_triangle const *triangles, unsigned count)
 {
@@ -1124,9 +1131,12 @@ static inline __attribute__((always_inline)) unsigned long port_wide_check_band(
 	return plain;
 }
 
-/* the draw's triangles on the rows of one band, its spans side by side
-   when its plan takes them so; under HALO2_PORT_PIXEL_WIDE=check both
-   ways, on the same bytes, compared */
+/* Draws the triangles on one band's rows and returns the number of
+   pixels written. It processes several columns at once when the plan
+   and draw state allow it. HALO2_PORT_PIXEL_WIDE=check compares both
+   walks from the same initial bytes when the wide walk is available.
+   The check leaves the plain walk's pixels in place and returns its
+   pixel count. */
 unsigned long port_raster_band(struct port_target const *target, struct port_triangle const *triangles,
 	unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel,
 	struct port_pixel_plan *plan, unsigned band, unsigned bands, struct port_raster_corners const *list)

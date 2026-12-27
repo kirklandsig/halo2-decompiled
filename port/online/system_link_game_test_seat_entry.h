@@ -246,9 +246,11 @@ static void measure_eye_height(void)
 	}
 }
 
-/* whether the game would offer the player a seat of the vehicle from a place on
-   the ground (the rules above); why, of 512 letters, gets the reason when not.
-   With no measure of the eyes yet it says yes */
+/* Predicts whether the game offers the player a seat in the vehicle from
+   this point on the ground. Returns false if a rule above rules out entry
+   and writes the reason in why, a buffer of 512 bytes. Returns true if the
+   place passes or if the test cannot judge because the unit is missing or
+   the eye height is still unknown. */
 static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, char *why, size_t why_size)
 {
 	byte *unit = object_data(unit_index);
@@ -313,9 +315,9 @@ static long check_frames;	/* its frames with X held at a vehicle, and of them th
 static long check_offered;	/* - the game's search offered a seat */
 static long check_markers;	/* - a marker of a seat was in reach (vehicle_seat_is_in_reach) */
 static long check_refused;	/* - but the vehicle took the player into none of those seats (vehicle_seat_can_take_unit) */
-static long check_enterable;	/* - it took the player into some seat */
+static long check_enterable;	/* - the game's reach and entry tests both allow at least one seat */
 static long check_open;		/* - this file's test passed for a seat that is open while nobody rides the vehicle */
-static long check_differs;	/* - this file's test and vehicle_seat_is_in_reach disagreed */
+static long check_differs;	/* - the marker tests disagree, except when only this file's test passes and relative speed is at least 0.05 */
 static bool check_sat;		/* the player got its seat */
 /* and its last such frame: what the search offered, and the player's eyes and facing */
 static short check_priority;

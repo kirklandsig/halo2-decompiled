@@ -328,7 +328,8 @@ class VolumeAnswer(DeviceAnswer):
         self.at, self.goal_best, self.goal_best_at = at, None, second
 
     def act(self, view, pad, now, second, r):
-        """One push along the way."""
+        """Choose the next waypoint and push toward it.
+        After a stall, reset the progress timer and advance if another waypoint remains. Send no push on that poll."""
         p = r["point"]
         for k in range(len(self.way) - 1, self.at, -1):
             if flat(p, self.way[k]) <= VOLUME_CROSS:        # (the way comes by here again: the loop between is left out)

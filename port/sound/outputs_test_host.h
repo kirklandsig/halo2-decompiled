@@ -350,7 +350,9 @@ static int still_gone(void)
     return gone;
 }
 
-/* The frames the device holds that have not played yet. */
+/* Estimates how many frames remain if playback continues at the device's
+   pace. Counts at most one minute of playback. Uses the current time
+   even when the device is paused. */
 static unsigned long ahead(void)
 {
     uint64_t now = port_monotonic_us();
@@ -381,8 +383,11 @@ static unsigned long play_us(unsigned long frames)
     return whole;
 }
 
-/* A device that was given frames and has played them all has run dry:
-   listed as what, how long ago (us) and after how many frames. */
+/* Returns 1 and logs WHAT if playback has started, the device is running
+   and the last frame's finish time has passed. Returns 0 otherwise.
+   The log gives the time without sound, the number of frames taken,
+   the time since the last write and the most playback time left after
+   any of the last ten writes. Times are in microseconds. */
 static int ran_dry(const char *what)
 {
     uint64_t now = port_monotonic_us();
@@ -399,9 +404,11 @@ static int ran_dry(const char *what)
     return 1;
 }
 
-/* Frames play after the ones already taken; a device that waits for room
-   takes them when they fit in its buffer (or it is empty), sleeping until
-   then. In a minute of steady playback this costs the output thread about
+/* Schedules the frames after those already taken and records them if
+   DATA is nonnull and the recording file is open.
+   With ROOM zero it takes the frames at once. Otherwise it sleeps until
+   the frames fit in the buffer or the buffer is empty.
+   In a minute of steady playback this costs the output thread about
    100 wakeups per second, compared with 750 when it polls every millisecond. */
 static void take(const void *data, unsigned frames, unsigned long room)
 {

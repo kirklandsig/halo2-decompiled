@@ -113,8 +113,9 @@ static int has_kept_pace(void *stream)
 	return ((struct stand_in *)stream)->waits && is_ahead((struct stand_in *)stream);
 }
 
-/* until the stream's clock has reached the samples handled, less the ones that a
-   device would hold ahead */
+/* Waits for the stream's clock to catch up with the samples read or written.
+   The device may hold up to ahead samples per channel in advance.
+   Recording passes zero because the samples must already be available. */
 static void keep_pace(struct stand_in *stream, unsigned long ahead)
 {
 	const struct timespec pause = { 0, 2000000 };

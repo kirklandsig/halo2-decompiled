@@ -17,7 +17,9 @@ void port_frames_next(void);
    selects 1 to wait or 0 to use the slot's last known count if still pending.
    By default, wait only when frame skipping is disabled. */
 int port_frames_visibility_waits(void);
-/* The selected capture must be drawn even when the drawing interval would skip it. */
+/* Return the present number requested by HALO2_PORT_FRAME_NUMBER,
+   or zero if no frame is selected. The device must draw the selected
+   frame even when the drawing interval would skip it. */
 unsigned long port_frame_requested_number(void);
 
 enum port_frame_operation

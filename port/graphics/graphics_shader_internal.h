@@ -300,7 +300,10 @@ static inline uint32_t port_texel_scale(struct port_spirv *s, uint32_t vector, u
 	return port_uncontracted(s, port_binary(s, OP_VECTOR_TIMES_SCALAR, s->t_vec4, vector, scalar));
 }
 
-/* ---- steps every card and the processor give the same answer for (graphics_shader_spirv.c) ---- */
+/* ---- Arithmetic and conversion helpers (graphics_shader_spirv.c).
+   The exact path uses these to match the processor's results. port_inverse and
+   port_root correct the card's results when s->steps is set. Otherwise they
+   use the card's own division and square root. ---- */
 
 uint32_t port_inverse(struct port_spirv *s, uint32_t b);
 uint32_t port_root(struct port_spirv *s, uint32_t x);

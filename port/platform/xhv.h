@@ -153,13 +153,16 @@ struct XHVEngine
    voice_xhv_create (matched) then still returns true, so voice is marked
    initialised with no engine, and voice_do_work 0x53580 (from the voice
    update, voice_run_frame 0x53610) then calls DoWork through the null
-   pointer. The stand-in's methods each return S_OK, and:
-   GetLocalTalkerStatus reports XHV_VOICE_COMMUNICATOR_STATUS_REMOVED (no
-   headset, so communicator_present stays false), GetRemoteTalkers a count
-   of 0, IsTalking FALSE, and Release 0. It need never call the game's
-   ITitleXHV callbacks, and for that reason VoiceMailPlay and
-   VoiceMailRecord must return a negative HRESULT instead: on success the
-   game sets voice_mail_active (voice_xhv_play_voice_mail 0x554c0,
+   pointer. The stand-in returns S_OK from its HRESULT methods except
+   VoiceMailPlay and VoiceMailRecord, which return E_FAIL.
+   GetLocalTalkerStatus reports XHV_VOICE_COMMUNICATOR_STATUS_REMOVED
+   because there is no headset, so communicator_present stays false.
+   GetRemoteTalkers reports a count of 0. IsTalking returns FALSE.
+   Release returns 0.
+
+   The stand-in never needs to call the game's ITitleXHV callbacks.
+   That is why both voice mail requests must return a negative HRESULT.
+   On success the game sets voice_mail_active (voice_xhv_play_voice_mail 0x554c0,
    voice_xhv_record_voice_mail 0x55520), which the VoiceMailStopped
    and VoiceMailDataReady callbacks or an explicit stop clear, and the voice message screen
    (c_voice_message_record_screen::update_tree 0x2c93ca) waits for it to clear
@@ -189,17 +192,20 @@ struct XHVEngine
      the far end (voice_channel_read_entries 0x55e10). It makes at most 8 calls a
      port in one DoWork, since a channel's queue holds 15 frames between
      two sends (voice_channel_add_packet 0x55b40).
-   - The 10 bytes are the engine's own: the game copies them whole and
-     sends nothing with them that counts (voice_channel_write_entries 0x55c40). The
-     engine's first byte is its running number for the port; the other
-     nine are the headset's.
-   - SubmitIncomingVoicePacket succeeds for a registered talker's 10
-     bytes and passes the headset's nine on in the talker's order; it
-     fails for any other talker or size (voice_xhv_submit_packet 0x553b0
-     only notes a failure). With three machines or more the game relays
-     some frames through the host, and a few come after later ones; the
-     engine holds a frame that comes early until the ones before it have
-     come or have been given up (voice_engine.cpp says for how long).
+   - The engine puts a sequence number for the port in the first byte
+     of each frame. The headset supplies the other nine bytes. The game
+     copies all 10 bytes without adding a sequence number of its own
+     (voice_channel_write_entries 0x55c40).
+   - SubmitIncomingVoicePacket accepts a 10-byte frame from a registered
+     talker. It returns E_FAIL for an unknown talker, a null data pointer
+     or the wrong size. The game only notes the failure
+     (voice_xhv_submit_packet 0x553b0).
+     With three or more machines the game relays some frames through the
+     host, so frames can arrive out of order. The engine uses the sequence
+     number to put each talker's frames in order for playback. It holds
+     an early frame until the missing frames arrive or it stops waiting
+     (voice_engine.cpp gives the time limit). It can discard a late frame.
+     S_OK means the engine accepts the frame, even if it waits or drops it.
    - IsTalking is TRUE while a registered talker's last frame is no more
      than a quarter of a second old (voice_xhv_is_talking 0x551c0, which
      voice_player_is_speaking 0x53750 asks for the game's talker marks).
@@ -217,15 +223,16 @@ struct XHVEngine
      (0.95 in the one mask that does anything) is not, since nothing in
      the game says what it did, and the last is off in both masks. The
      listener's side needs nothing.
-   - SetMaxPlaybackStreamsCount succeeds and does nothing: a headset plays
-     every talker at once. SetCallbackInterface keeps the callbacks.
-     SetMixBinMapping and SetPlaybackPriority succeed; the next note has what
-     they do.
-   - Port 4 is the speakers. The game turns a talker on them
-     with SetPlaybackPriority 0 and off with -1 (the only two values it
-     gives), and gives the talker's mix bins for them with
-     SetMixBinMapping: a count and a pointer to pairs of a bin and a
-     volume (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590,
+   - SetMaxPlaybackStreamsCount succeeds and ignores the count.
+     A headset can play several talkers at once. SetCallbackInterface
+     keeps the callbacks.
+   - SetPlaybackPriority turns a talker on or off separately for each
+     headset (ports 0 to 3) and the speakers (port 4). The game passes
+     0 for on and -1 for off. These are the only values it uses.
+     SetMixBinMapping supplies the talker's speaker mix. The game passes
+     a count and a pointer to pairs of a sound destination, called a mix
+     bin, and a volume. Both calls succeed
+     (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590,
      voice_talker_set_headset_listeners). The engine passes both on to the sound device's
      voice source, and every frame of the talker's that carries speech
      goes there too, decoded; the voice source plays it only while the

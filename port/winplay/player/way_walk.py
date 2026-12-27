@@ -38,8 +38,8 @@ CROUCH, CROUCH_REACH = 8, 8     # the crouch button's hold in a crouched jump, t
 RUN_UP_UNDER, RUN_UP_OVER, RUN_UP_PUSHES, RUN_UP_SHARE = 0.15, 0.1, 8, 0.4
 EDGE_READS = 6                  # the most reads of a single walking leg on a planned way by edges
 RUN_READS, RUN_LEVEL = 20, 0.35     # a push over several places: so long at most, between places no further apart in height
-RUN_REST = 30.0                 # seconds a run waits for a full shield before it begins,
-REST_FALL = 0.05                # unless it falls by so much more: somebody shoots at the place
+RUN_REST = 30.0                 # maximum seconds to wait for a full shield before a run
+REST_FALL = 0.05                # a larger drop from the best combined health and shield reading signals a hit and ends the wait
 CALM_FAR, CALM_OLD, CALM_WHOLE = 14.0, 3.0, 1.0     # nobody this near, by a read no older; and no less of the unit left
 HELD_AHEAD = 0.4                # what held the unit is taken to stand this far before it
 THINGS_TOLD = 4                 # the things on a leg that a row names
@@ -137,8 +137,10 @@ class WayWalk:
     # ---- the places reached
 
     def in_the_air(self, k, u, second, r):
-        """Whether the unit may still be in the air beside a leap's landing. Once it is not, the leap is over, and the rest
-        of the leg is walked."""
+        """Return True while waiting to see whether the unit has landed near the end of a leap.
+        Return False if the landing check does not apply or the unit is too far from the landing.
+        Once the height settles or the retries run out, mark the leap complete and return False.
+        The unit walks the rest of the leg."""
         at, places = k["at"], k["places"]
         if not 0 < at < len(places) or self.how(k, at) != "leap":
             return False
@@ -258,7 +260,9 @@ class WayWalk:
         k["at"], k["fails"] = j, 0
 
     def dropped_off(self, k, u, ride, second, r):
-        """Whether the unit is under its leg with no nearby place of the way at its height: then the way ends."""
+        """End the way and return True after STUCK_UNDER checks find the unit too far below its leg
+        with no nearby place at its height. Count only when stuck checks are enabled.
+        Riding a moving floor clears the count. Return False while the way continues."""
         places, at = k["places"], k["at"]
         low = min(places[max(0, at - 1)][2], places[at][2])
         if ride or u[2] >= low - STUCK_DROP or any(

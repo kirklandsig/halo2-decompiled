@@ -30,7 +30,7 @@ SEARCH_TO_WAY, SEARCH_JOINS, SEARCH_JOIN_AFTER = 1.5, 2, 8.0
 
 
 class Searching:
-    """The search of the wait gone for now."""
+    """Find a route to the trigger volume the current script wait requires."""
 
     def fresh(self):
         self.search_note, self.searches = None, []      # the search's record; every search's, for the report
@@ -43,7 +43,7 @@ class Searching:
         self.search_joins = {}                  # how often a wait's search ended on the way file's way
 
     def forget_search(self):
-        """No search for the wait gone for now yet."""
+        """Clear both search grids and reset the walk and climb progress for the current wait."""
         self.search, self.no_gain = None, 0     # the wide grid; the walks in a row that gained nothing
         self.fine, self.fine_note = None, None  # the finer grid, and its record
         self.fine_over, self.fine_from = False, None    # whether it has ended for this wait; when it began

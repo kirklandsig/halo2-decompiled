@@ -143,7 +143,8 @@ class DeviceAnswer(Pushes):
         return bool(r) and flat(r["point"], r["flag"]) <= self.near_flag
 
     def usable(self, r):
-        """The game's own tests of whether the control can be used, as far as the reads tell; None where they do not."""
+        """Return True if power is 1.0 and no known flag blocks use.
+        Return None if the power is unknown. Ignore missing flags."""
         if self.power is None:
             return None
         flags = r.get("group flags")
@@ -173,8 +174,10 @@ class DeviceAnswer(Pushes):
         return row
 
     def stand_point(self, r):
-        """The stand point: in front of the control, by its forward vector; toward the flag where that one is not read or
-        points nearly straight up or down."""
+        """Return the next place to stand around the control.
+        Start in front of it, using its forward vector. Use the direction toward the flag if the vector
+        is missing or points nearly straight up or down. Try each distance in DEVICE_STAND before
+        rotating to the next angle in DEVICE_SIDES."""
         side = DEVICE_SIDES[(self.stand // len(DEVICE_STAND)) % len(DEVICE_SIDES)]
         toward = r["flag"]
         f = r.get("forward")

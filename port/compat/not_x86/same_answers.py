@@ -14,10 +14,11 @@ or leaves no record on either side counts as "no answer".
 
 For arm64-32 the calls come from ordinary 64-bit C++ code, so each is also a call from the port's side to the game's.
 
-The summary counts the functions that gave an answer to one trial at least, and of them:
-  equal            every recorded result, change count and checksum agrees with the PC's
-  last places      floats differ by at most 16 steps, or double results by at most one part in a million
+The summary counts each function with at least one trial we can compare.
+When its trials fall into different categories, the last category in this list wins.
+  equal            every comparable result, change count and checksum agrees with the PC's
   sign of no number  all that differs is the sign or the bits of a NaN
+  last places      floats differ by at most 16 steps, or double results by at most one part in a million
   division by zero  a PC stops with SIGFPE and ARM gives an answer
   made up          a difference that otherwise falls under "other" also gives a different answer or no record on the
                    second PC program. That program uses another optimization level and reverses the file order.
@@ -359,7 +360,8 @@ static inline long long whole8(const unsigned *u) { return (long long)((unsigned
                   "-Wl,--no-demangle", "-Wl,--error-limit=20", "@%s" % (self.out / "objects.rsp"), "-lm", "-o", self.program])
 
     def play(self, pool):
-        """Remove the old answers before running this program."""
+        """Run the trials in parallel and save each part's answers in a separate file.
+    Remove the old answers first so the reader sees only this run."""
         env = dict(ENV, HALO2_PORT_RECIPROCAL="table")
         jobs = self.args.jobs
 

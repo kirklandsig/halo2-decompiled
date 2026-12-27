@@ -83,10 +83,17 @@ static int test_depth_differs(void)
 	return memcmp(test_depth_first, test_depth, sizeof(test_depth_first)) != 0;
 }
 
-/* a program that weighs the four texels, the first colour and constants into
-   the colour and the alpha (0); without any texel's alpha (1); the first
-   texel's colour alone, an alpha of 1 (2); the second colour and the texels'
-   alphas (3) */
+/* Build one of four color programs. Way 0 combines the four texels,
+   the first color and constants for both color and alpha. Way 1 uses
+   no texel alpha. Way 2 returns the first texel's color with alpha 1.
+   Way 3 uses the second color and the texels' alphas.
+
+   Each input word holds A, B, C and D from the high byte to the low
+   byte. Registers 1 and 2 are constants, 4 and 5 are the two colors,
+   8 through 11 are texels, and 12 and 13 are R0 and R1. Bit 0x10
+   selects alpha. Input 0x20 supplies 1.
+   The output word names the destinations of C times D in bits 0 to 3,
+   A times B in bits 4 to 7 and their sum in bits 8 to 11. */
 static void test_weighing_program(unsigned way)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;

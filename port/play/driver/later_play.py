@@ -21,8 +21,10 @@ EXACT = ("use", "fall", "leap", "spring")               # steps that lead to one
 
 
 def step_parts(step):
-    """A step of a wait as (what, the place or things it is about, the place it is done from, the edge it
-    goes off, its conditions)."""
+    """Split a wait step into (action, target, front, edge, conditions).
+    The target can be a place, a route or a group of objects or squads.
+    For a control, front gives an offset from its center. For a jump, front gives the starting point.
+    A running jump also gives the edge to jump from. Missing target, front and edge values are None."""
     what, *rest = step
     place = rest.pop(0) if what in WITH_PLACE else None
     front = rest.pop(0) if what in ("use", "leap", "spring") and rest and not isinstance(rest[0][0], str) else None

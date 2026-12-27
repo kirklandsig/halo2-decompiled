@@ -46,7 +46,7 @@ static s_session_member_identity machine_of(byte number)
 	return identity;
 }
 
-/* A game of three machines, of which this one has the place OWN. */
+/* Returns a session with three machines. The caller chooses the session state and the local machine's place. */
 static c_network_game_session *session_of_three(long state, long own)
 {
 	static byte memory[sizeof(c_network_game_session)], observer[sizeof(s_network_observer)];

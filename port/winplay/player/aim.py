@@ -1,9 +1,12 @@
-"""port/winplay/player/aim.py: the aim at one enemy by the game's own rule for the look stick (look.py).
+"""Aim at one enemy and control the trigger using the game's look stick rule (look.py).
 
-Both axes turn at once. At each read of the view the push is made again, for where the enemy will be as it ends, less what
-the push before still turns: what waited of that one in the script is dropped. The trigger goes on meanwhile, held or pulled.
-How long a step takes to be made, and how much the game's aim help slows the view near an enemy, are learnt as it goes. Where
-the rule's settings are not read, the fight aims by one push at a time (fight.py)."""
+Start with Aim.track_step(). Each time the player reads the view, it replaces the pending
+commands. It turns both axes toward the enemy's predicted position at the end of the push.
+It subtracts the turn still due from the previous push and holds or taps the trigger.
+
+Aim.still_turning() uses the timing of earlier commands to estimate the delay before a push
+takes effect. It uses the observed turn to learn how much aim assistance slows the view
+near the enemy. If the player cannot read the rule's settings, fight.py aims one push at a time."""
 
 import math
 
@@ -161,7 +164,9 @@ class Aim:
         return True
 
     def enemy_speed(self, o):
-        """How fast the enemy O moves, from its last places."""
+        """Return the estimated x, y and z velocities of enemy O.
+        Start at zero when the target changes. Keep the previous estimate if the
+        readings are over a second apart or any component reaches ENEMY_FAST in magnitude."""
         f, at = self.fight, self.vital_at
         (index, seen, place), speed = f.get("seen at") or (None, None, None), f.get("speed", (0.0, 0.0, 0.0))
         if index != o["index"]:

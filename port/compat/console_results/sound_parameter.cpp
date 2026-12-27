@@ -15,7 +15,8 @@ static unsigned int port_tags(void)
 	return state[4];
 }
 
-/* Call through a volatile pointer so the test also checks a subsequent floating-point return. */
+/* Return twice the input. The test calls this function through a volatile pointer
+   to check that a later floating-point call still returns the right value. */
 static real port_twice(real x) { return x + x; }
 static real (*volatile port_twice_indirect)(real) = port_twice;
 

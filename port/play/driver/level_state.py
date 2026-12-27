@@ -36,7 +36,9 @@ class LevelState:
         return self.shield_now() >= 0.95
 
     def tell_game_state(self, seconds, tick, reads, pos):
-        """The game's difficulty and its last checkpoint, to the log when they change."""
+        """Log changes in difficulty and record the latest checkpoint tick.
+        Log a checkpoint change only after the first reading and only if the new tick is positive
+        and no later than the current game tick."""
         s = self.s
         difficulty, checkpoint = reads.get(watches.DIFFICULTY), reads.get(watches.CHECKPOINT)
         if tick is None:

@@ -386,8 +386,11 @@ class Program:
                 self.leads[here].add(piece)
 
     def doubles(self, game, port):
-        """{name: (the game object's key, the port object's, whether the port's is a placeholder)} for the names an object
-        of game and one of port both define (sets of keys): what choose asks for."""
+        """Return the names that both the game and the port define for choose.
+        game and port are sets of object keys. Each name maps to the game
+        object's key, the port object's key and a flag. The flag is true
+        when the selected port object has no strong definition of the name.
+        In that case choose treats its definition as a placeholder."""
         got = {}
         for name in set(self.strong) | set(self.weak):
             found = self.strong.get(name, []) + self.weak.get(name, [])

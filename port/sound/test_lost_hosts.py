@@ -72,7 +72,9 @@ class Steps:
             self.problems.append(f"{what} took {ms} ms, not {least} to {most + HOST_LATE_MS}")
 
     def plays_to(self, past_last, first=0, whole=False):
-        """The frames taken end at PAST_LAST - 1 and begin at FIRST or later, WHOLE with none left out between"""
+        """Record a problem if playback starts before FIRST or fails to end at PAST_LAST - 1.
+        If WHOLE is true, also require consecutive frame numbers from the first frame taken to the last.
+        """
         if self.numbers[-1:] != [past_last - 1] or self.numbers[0] < first or whole and set(self.steps) != {1}:
             self.problems.append(f"{len(self.numbers)} frames, from {self.numbers[:1]} to {self.numbers[-1:]} of {past_last}, "
                                  f"steps {sorted(set(self.steps))[:4]}")

@@ -1,6 +1,8 @@
-/* port/graphics/test_drawing.h: what the test programs that draw share (test.h has the checks and the
-   device's own counts): the device they ask for, a vertex program of their own, random numbers, the
-   order of a swizzled texture's texels, and a target's pixels read back. */
+/* port/graphics/test_drawing.h supplies the drawing helpers shared by the graphics tests.
+   Start at present_parameters for device setup and load_own_program for the test vertex program.
+   begin_pixel_count starts a visibility test. The sections below the vertex program cover random
+   numbers, the order of texels in a swizzled texture, reading pixels back and sampling textures.
+   test.h supplies the checks and includes the device's own counts. */
 #ifndef PORT_GRAPHICS_TEST_DRAWING_H
 #define PORT_GRAPHICS_TEST_DRAWING_H
 
@@ -221,7 +223,10 @@ static inline void keep(D3DSurface *surface, DWORD *to, int width, int height)
 /* the formats of a color target and of a depth buffer of 32 bits a pixel in rows */
 enum { COLOR_SURFACE = 0x11229, DEPTH_SURFACE = 0x12e29 };
 
-/* Makes the header of such a surface, WIDE by HIGH pixels, over this place in the device's memory. */
+/* Builds a surface header for wide by high pixels at data in the device's memory.
+   Supply a width that gives a whole number of 64-byte units per row.
+   The size word stores the width and height in pixels and the row pitch in 64-byte units.
+   Each field holds one less than its value. */
 static inline void surface_at(D3DSurface *surface, DWORD data, DWORD format, DWORD wide, DWORD high)
 {
 	memset(surface, 0, sizeof(*surface));

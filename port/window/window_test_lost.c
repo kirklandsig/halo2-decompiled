@@ -9,9 +9,11 @@
 #include <dlfcn.h>
 #include <stdint.h>
 
-/* set and read by the test (window_test_picture.h, mode_lost): the next frames that
-   fail (-1: every one from now on) and those that did; and what the library's flags of
-   the window lack, or have in addition (the keyboard's focus) */
+/* mode_lost in window_test_picture.h controls texture updates and keyboard focus.
+   window_test_lost_frames counts the updates still to fail. Set it to -1
+   to fail every update from now on. window_test_lost_failed counts failures
+   so far. SDL_GetWindowFlags adds the bits in window_test_lost_more_flags,
+   then removes the bits in window_test_lost_flags. */
 int window_test_lost_frames, window_test_lost_failed;
 uint32_t window_test_lost_flags, window_test_lost_more_flags;
 

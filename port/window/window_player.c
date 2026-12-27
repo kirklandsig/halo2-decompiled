@@ -11,8 +11,9 @@
      (port_window_mouse_turn, for mouse_look.cpp);
    - a tap shorter than a frame still reaches one of the game's reads, and the
      second of two after the game sees the key up (port_window_pressed);
-   - in a level, what a read had stays until one of the game's updates has seen it,
-     since a picture may have none (port_window_kept);
+   - while game time runs, a button state stays for two reads and until the
+     update count changes after the second read. A picture may have no update.
+     The wait ends after 0.1 seconds even if no update comes (port_window_kept);
    - on losing the focus the keys and mouse are let go, and no gamepad of the PC
      plays: the player is at another program.
 
@@ -246,7 +247,9 @@ static int port_window_kept(const struct port_window_keep *keep, const struct po
 		ticks->now - keep->since < PORT_WINDOW_KEEP;
 }
 
-/* a read has this now */
+/* Record the first two reads of the same state and the update count at
+   each. Start counting again when the state changes. Keep the time of
+   the first read so port_window_kept can limit the wait. */
 static void port_window_keep_note(struct port_window_keep *keep, int shown, const struct port_window_ticks *ticks)
 {
 	if (!keep->reads || keep->shown != shown)
@@ -322,9 +325,10 @@ static int port_window_show_wheel(int seen, const struct port_window_ticks *tick
 	return wheel;
 }
 
-/* A film has begun, or the loading behind one is over: the presses that were over by
-   then are none (host_input.h, port_gamepad_film), here as in the runtime. A key still
-   held is held */
+/* Discard pending presses and wheel notches when the runtime forgets
+   past input. Keep keys and buttons that the player still holds.
+   The runtime does this when a film starts or the loading behind it ends
+   (host_input.h, port_gamepad_film). */
 static void port_window_forget(void)
 {
 	const unsigned forgotten = port_gamepad_forgotten ? port_gamepad_forgotten() : 0;
@@ -468,9 +472,10 @@ static void port_window_hand_over(const struct port_window_pad *pad)
 		port_gamepad_beside(port, buttons, analog, left_x, left_y, right_x, right_y);
 }
 
-/* The gamepad's state from the keys, the buttons, the wheel and the mouse.
-   from_read: the hand-over is the one just before a read of the game's, which takes
-   the state at once; otherwise it follows a frame's events, and the state stays in the
+/* Build the gamepad state from the keys, buttons, wheel and mouse and
+   send it to the runtime. Each such transfer is a hand-over.
+   If from_read is true, the game reads the state at once. Otherwise
+   the hand-over follows the frame's events and the state stays in the
    runtime until the next hand-over.
 
    A press (port_window_pressed) must reach one read of the game's. What a hand-over

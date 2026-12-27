@@ -137,7 +137,9 @@ class ThreadPlaces:
         self.rows += [("thread", "not read", words, "", "") for words in self.failed]
 
     def read(self, thread, crashed):
-        """One thread's line."""
+        """Append a report row for one thread.
+        For a readable thread, adjust the code addresses to the reported image base.
+        Save a summary for the thread that crashed or, otherwise, for the main thread."""
         number, is_main = int(thread.group(1), 16), bool(thread.group(2))
         label = "0x%08x%s" % (number, " (main)" if is_main else "")
         if thread.group(9) or thread.group(10):             # it could not be opened, or read
@@ -184,10 +186,14 @@ def windows_thread_places(text, code):
 
 
 class WindowsPlaceRequests:
-    """The threads' places of a running Windows program, asked of its start-up. begin() makes the request's file. answer() then
-    says how it stands: None while it is waited for, the newest complete answer (windows_request_lists' form) once the
-    file is gone, or False if it goes without an answer or the wait runs out. ask() does both and waits. off says
-    why no more requests are made. asked, answered and late (answers that came after their wait) count."""
+    """Ask the startup code where the threads of a running Windows program are executing.
+    begin() creates the request file. answer() returns None while the request is pending.
+    Once the file is gone, it returns the newest complete answer in the form windows_request_lists gives.
+    It returns False if there is no pending request, no answer or the wait expires.
+    ask() makes the request and waits for the answer. off says why requests stop.
+    asked counts attempts and answered counts requests that return a list.
+    late counts new complete lists that answer() leaves unused. These include older lists in the
+    same read and lists found when the wait ends with the request file still present."""
 
     def __init__(self, request_file, errs_path, wait=WINDOWS_REQUEST_WAIT):
         self.file, self.errs_path, self.wait = Path(request_file), Path(errs_path), wait

@@ -253,11 +253,12 @@ static void port_dashboard_say(const LD_LAUNCH_DASHBOARD *dashboard)
 	port_player_say_end("port runtime: ", line);
 }
 
-/* Return with ERROR_FILE_NOT_FOUND for a launch by path, or end the program
-   through exit with status 0 for a dashboard request. The port cannot run
-   console programs. The game first tries the demo player or downloader by
-   path. If that call returns, it requests the dashboard with no path
-   (xbox_image_launch.cpp). The port treats this as a normal exit on the host.
+/* For a launch by path, set the last error to ERROR_FILE_NOT_FOUND and
+   return. For a dashboard request, end the program through exit with
+   status 0. The port cannot run console programs. The game first tries
+   the demo player or downloader by path. If that call returns, it requests
+   the dashboard with no path (xbox_image_launch.cpp). The port treats
+   this as a normal exit on the host.
 
    The log says so, with the page and the first words of the launch data (zeros
    after a demo or downloader launch). So a run's log tells this end from others,

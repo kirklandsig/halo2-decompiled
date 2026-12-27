@@ -278,7 +278,10 @@ int PORT_TEST_CALL port_test_setenv(const char *name, const char *value)
 #define PORT_TEST_SECOND "PORT_ONLINE_TEST_SECOND"
 #define PORT_TEST_STATE_ROOM 256       /* the most bytes of state */
 
-/* its id, which is the process's handle here and never 0; -1 when none started */
+/* Start another copy of this program with up to PORT_TEST_STATE_ROOM
+   bytes of state. Return its process handle as a positive int.
+   Return -1 on failure or if the handle falls outside the range
+   from 1 through 0x7ffffffe. */
 int PORT_TEST_CALL port_test_second(const void *state, int size)
 {
 	static const char digits[] = "0123456789abcdef";

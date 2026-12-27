@@ -55,7 +55,7 @@ def must(command, **more):
 
 
 class Linux:
-    """The port's Linux program, with and without its part, at both levels of optimisation."""
+    """Run Linux tests at -O0 and -O2 with the port's checks enabled and disabled by GAME_BUILD."""
     name = ""
 
     def __init__(self, compiler, folder):
@@ -138,8 +138,10 @@ class Arm:
                    ["-Wl,--wrap=pthread_create"] * self.low + ["-lm", "-o", stem])
 
     def put_together(self, objects, stem):
-        """Link the program. What the code that a test never reaches asks for is there too: a library call of the console's
-        that returns at once, and anything else at address 0."""
+        """Link the test program with substitutes for missing symbols in code the test never reaches.
+        Read the undefined symbols from the first link attempt. Give missing console library calls
+        a function that returns immediately. Set the other missing symbols to address 0.
+        Link again with these definitions."""
         lacking = sorted(set(re.findall(r"undefined symbol: (\S+)", self.joined(objects, stem).stderr)))
         source, back = stem + "-lacking.s", "ret" if self.low else "bx lr"
         Path(source).write_text('.section .note.GNU-stack,"",%progbits\n.text\n' + "".join(

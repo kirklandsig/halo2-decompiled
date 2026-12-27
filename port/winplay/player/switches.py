@@ -1,7 +1,9 @@
-"""port/winplay/player/switches.py: operate switches named in the way file.
+"""port/winplay/player/switches.py: operate switches and try alternate routes from the way file.
 
 A "use" line names a switch for the current volume wait. A "press" line names one to operate along the way.
-The unit faces the switch, steps closer if necessary, holds the action button and waits for a response."""
+The unit faces the switch, steps closer if necessary, holds the action button and waits for a response.
+
+If a door stays shut, other_way() tries the next route an "or" line supplies for the same volume."""
 
 import math
 import struct

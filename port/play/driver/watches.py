@@ -23,7 +23,8 @@ def calls_of(thread):
 
 
 def number(v):
-    """A float as link.py gives it, its four bytes, or a number; None when it is neither."""
+    """Return a float from a number or the four bytes that link.py reads for a float.
+    Return None for a missing or invalid reading, including NaN."""
     if isinstance(v, (bytes, bytearray)):
         v = struct.unpack("<f", v)[0] if len(v) == 4 else None
     return float(v) if isinstance(v, (int, float)) and not math.isnan(v) else None

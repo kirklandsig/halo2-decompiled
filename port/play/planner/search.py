@@ -84,7 +84,8 @@ class Grid(menu_fight.Ways):
         return got
 
     def floor_near(self, box, reach=4.0):
-        """Whether any floor of the structure is nearer to a trigger volume than that."""
+        """Return True if any floor is less than reach units from the volume's target area.
+        Use the distance from off_box, which adds the horizontal and vertical distances."""
         left, size, cell, floors = off_box(box), box.extent, menu_fight.CELL, self.mesh.floors
         ends = [[box.corner[k] + box.forward[k] * a * size[0] + box.left[k] * b * size[1] + box.up[k] * c * size[2] for a in (0, 1)
                  for b in (0, 1) for c in (0, 1)]

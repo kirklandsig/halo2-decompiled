@@ -112,9 +112,11 @@ void port_system_player_is_here(void)
 /* Bring the game back to the front if its own text window takes the front
    during startup. A terminal that displays the text can own that window,
    so check the owner too. Leave other programs alone.
-   On a busy PC the text window can appear late. Until the player clicks
-   the game, neither keys nor gamepads reach it (port_window_pads_away in
-   window_player.c). The text window can also appear more than once.
+   On a busy PC the text window can appear late or more than once.
+   If it takes focus from the game, the game loses keyboard input and
+   stops taking input from other gamepad ports until it regains focus.
+   Before the game first gets focus, gamepads still work. See
+   port_window_pads_away in window_player.c.
    Take the front back at most three times in the first 30 seconds.
    Stop at the first key or button press in the game. From then on, assume
    the player brings the text window forward on purpose. */
@@ -336,8 +338,10 @@ static int port_system_register_class(void)
 	return port_system.register_class(&window_class) != 0;
 }
 
-/* the window opened on the thread that calls: its own (port_system_open),
-   or the presenting one */
+/* Open the window on the calling thread and return 1 on success.
+   This can be the window's own thread or the presenting thread.
+   On failure, write the reason in why, release the window library
+   if loaded and return 0. */
 static int port_system_open_here(char *why, size_t room)
 {
 	struct port_system_raw_device mouse = {.usage_page = 1, .usage = 2};
@@ -518,8 +522,10 @@ static void *port_system_run(void *unused)
 	return NULL;
 }
 
-/* the window with a thread of its own, or, with HALO2_PORT_WINDOW_THREAD=0
-   or where no thread can be had, on the presenting thread */
+/* Open the window and return 1 on success or 0 with the reason in why.
+   Use the presenting thread if HALO2_PORT_WINDOW_THREAD=0 or the window's
+   own thread cannot start. If that thread starts but cannot open the
+   window, return its failure. */
 static int port_system_open(char *why, size_t room)
 {
 	const char *asked = port_window_setting("HALO2_PORT_WINDOW_THREAD");

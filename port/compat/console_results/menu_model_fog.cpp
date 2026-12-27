@@ -24,7 +24,8 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 	port_frames++;
 }
 
-/* what an earlier call leaves on the stack (under 4 KB: a larger frame would call the console's stack check) */
+/* Fills part of the stack with value and returns the last word. The next call can find these words
+   where it leaves local variables unset. Keep the frame under 4 KB to avoid the console's stack check. */
 static __declspec(noinline) dword port_fill_stack(dword value)
 {
 	dword volatile words[0x3e0];

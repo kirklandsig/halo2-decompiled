@@ -74,10 +74,11 @@ struct port_voice_mask
 	unsigned int noise;
 };
 
-/* a block of speech as another throat would have said it; out may be in.
-   pitch: what the voice's pitch is multiplied by, 0.25 to 1 (the game's mask has
-   a half). whisper: how much of the voice is breath, 0 to 1. Less than 0, the
-   game's word for "off", leaves either as it is */
+/* Applies the voice mask to one block of speech. out may be in.
+   pitch multiplies the voice's pitch by a factor from 0.25 to 1.
+   The game's mask uses 0.5. whisper sets the share of breath from 0 to 1.
+   The game uses a negative value for "off". A negative pitch gives
+   a factor of 1. A negative whisper adds no breath. */
 void port_voice_mask_block(struct port_voice_mask *mask, float pitch, float whisper, const short *in, short *out);
 
 #endif

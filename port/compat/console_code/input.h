@@ -119,7 +119,8 @@ static void make_input(struct function const *f, unsigned number, struct trial *
 	for (i = 0; f->arguments[i]; i++)
 	{
 		const char kind = f->arguments[i];
-		/* Draw once even for non-floats so the rest of the input keeps the same sequence. */
+		/* Draw a fraction for every argument, even when it goes unused.
+		   Pointers and floats take one draw. Integer arguments take a second draw below. */
 		const float share = random_fraction();
 		const float one = number & 1 ? share * 128.0f - 64.0f : share;
 		if (kind == 'P')
@@ -153,8 +154,10 @@ static int pointer_argument_count(struct function const *f)
 	return count;
 }
 
-/* Global blocks follow the pointer arguments' blocks. Copy them into the selected program
-   before the call and back into the trial afterwards. */
+/* Copy the global variables between the trial and the selected program.
+   Before the call, pass zero for back to copy them into the program.
+   After the call, pass one to copy them back into the trial.
+   The global blocks follow the pointer arguments' blocks. */
 static void copy_globals(struct function const *f, int console, int back)
 {
 	int i, block = pointer_argument_count(f);

@@ -7,12 +7,16 @@ compiler that the flag can change. It also ends three functions with an
 endless loop on purpose. An optimising compiler may read a flag just once,
 or drop an endless loop and let execution run into the next function.
 
-This file looks for two kinds of loop in the compiled code.
+This file looks for two kinds of repeating path in the compiled code.
 
-  wait     A test in the loop depends on a value the loop reads from
-           outside the stack. Another thread can change that value.
-  endless  No test depends on such a read. This includes waits whose
-           flag the compiler reads only once, before the loop.
+  wait     A test on the repeating path depends on a value the path
+           reads from outside the stack. Another thread can change it.
+  endless  No test on the repeating path depends on such a read. This
+           includes waits whose flag the compiler reads only once,
+           before the loop.
+
+The result for a loop is endless if the walk finds any endless path
+from any entry. Otherwise it is wait if the walk finds a waiting path.
 
 The walk starts at each entry to a loop. Each register and memory word
 starts with a distinct unknown value, except for registers known to hold
@@ -161,7 +165,8 @@ class State:
 
 
 def address(state, text):
-    """A memory operand's place as a value, or None when the text is none."""
+    """Return the address of a memory operand using the current register values.
+    Return None for empty text or an operand that does not match MEM_RE."""
     m = MEM_RE.match(text)
     if not m or not text:
         return None
@@ -362,8 +367,9 @@ def constants_before(code, loop):
 
 
 def registers_written(m, ops):
-    """The whole registers an instruction may write (more than it does, for
-    the ones that write none of their operands)."""
+    """Estimate which whole registers to rule out as constants before a loop.
+    This can count an operand that the instruction only reads. It also
+    misses some implicit writes, such as the change to esp on a push."""
     if m.startswith(("cmp", "test", "j", "nop", "push")) or not ops:
         return {"eax", "edx"} if m in ("cltd", "cwtl", "cdq") else set()
     out = set()
@@ -473,7 +479,9 @@ def take(state, mnemonic, ops, yes, reads):
 
 
 def choose(state, cond):
-    """The ways a condition can go here: the test's truth values."""
+    """Return the possible truth values of the underlying test.
+    Use the flags or an earlier choice on this path when possible.
+    The caller applies the condition's sense, so je and jne get the same list."""
     known = outcome(state.flags, cond[0])
     if known is None:
         known = state.went.get((state.flags, cond[0]))

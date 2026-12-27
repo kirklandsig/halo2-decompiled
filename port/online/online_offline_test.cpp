@@ -99,8 +99,9 @@ static void secure_layer(void)
 	check(XNetConnect(in) != 0, "XNetConnect fails");
 	check(XNetGetConnectStatus(in) != 2, "not connected");
 	check(XNetStartup(NULL) != 0, "XNetStartup fails");
-	/* the native service probe answers a probe that reached no one
-	   (online_native_test.cpp checks it) */
+	/* The offline service lookup fails and returns no result.
+	   The native lookup returns a completed probe that contacted no
+	   target. online_native_test.cpp checks that case. */
 	XNQOS *qos = (XNQOS *)1;
 	check(XNetQosServiceLookup(0, 0, &qos) != 0 && qos == NULL, "QoS lookup fails");
 	check(XNetQosRelease(NULL) == 0, "QoS release");
@@ -452,7 +453,9 @@ static void whole_record(void)
 }
 
 #ifndef PORT_ONLINE_NATIVE
-/* voice (with the switch on the engine is native: online_native_test.cpp checks it) */
+/* Checks that the offline voice engine starts, reports no headset or
+   remote talkers, and refuses voice mail. With PORT_ONLINE_NATIVE,
+   online_native_test.cpp checks the native engine. */
 static void voice(void)
 {
 	XHV_RUNTIME_PARAMS parameters;

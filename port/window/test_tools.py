@@ -206,8 +206,10 @@ ONLY_NEEDS = {"keys+own": "keys-dummy", "keys": "keys-dummy"}
 
 
 def asked_for(name, whole=False):
-    """whether the run NAME was asked for; whole: a part of several runs,
-    wanted too when one of its runs was named"""
+    """Return True if the user selects this run or another selected run needs it.
+    With no selection, every run qualifies. With whole=True, a part also
+    qualifies when the user names one of its runs.
+    Record matching selections in ONLY_USED so test.py can report unknown names."""
     if not ONLY:
         return True
     used = [only for only in ONLY if name == only or name.startswith((only + "-", only + "+")) or

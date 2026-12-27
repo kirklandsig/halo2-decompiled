@@ -1,7 +1,9 @@
-"""Who is there: the game's actors, which of them are enemies, and going to those that a script waits for.
+"""Read the game's actors, identify enemies and pursue those a script waits for.
+Start with actors for each reading, foes for the list of enemies and hunt for the walk toward one.
 
-An actor is kept as an Actor: record is its number in the game's list; sight is how well it sees the unit, 0 for not at
-all, -1 where it knows nothing of it; left is its body and shield together. The last two are None where they are not read."""
+Each Actor has a record number in the game's list. sight measures how well it sees the unit.
+A value of 0 means it cannot see the unit. A value of -1 means it knows nothing about the unit.
+left is its remaining body and shield combined. sight and left are None when unread."""
 import collections
 import math
 import struct
@@ -238,8 +240,10 @@ class Enemies:
         return foes
 
     def hunt_way(self, p, pos):
-        """Of the level's planned ways to where enemies stand (HUNTS) the one with a place nearest the unit that comes
-        within 4 of p (a height counting four times), up to that place; None where that is its last."""
+        """Return a planned route toward the enemy at p, or None if no route helps.
+        Cut each route in HUNTS at its nearest waypoint to p. Keep it only if that point is less than
+        4 away, counting height differences four times. Choose the remaining route that comes closest
+        to the unit. Return None if its last waypoint is already the one nearest the unit."""
         hunts = level4.HUNTS if self.level == 4 else ()
         if self.level == 7 and self.goal == "core7":
             hunts = level7.HUNTS

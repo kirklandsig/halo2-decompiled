@@ -38,8 +38,9 @@ class ElfTables(unittest.TestCase):
                 read(data[:46] + bytes(6))
 
     def test_symbol_table_selection(self):
-        # The editor needs exactly one ordinary table. The bounds check
-        # reads the first one it finds and accepts an object without one.
+        # The editor requires exactly one ordinary symbol table and rejects
+        # extended section indices. The bounds check reads the first ordinary
+        # symbol table it finds and accepts an object without one.
         for extra in (whole.ELF_SYMBOLS, inside.ELF_EXTENDED_INDICES):
             data = linux_object(whole.ELF_SYMBOLS, extra)
             self.assertEqual(past.read(data), ({"a\xff": 4}, []))

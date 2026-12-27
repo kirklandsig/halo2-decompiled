@@ -221,8 +221,8 @@ def without_settings(env):
 
 
 def plain_name(name):
-    """A C name as the linker has it, in any form (_Name, _Name@N, an import
-    of one __imp__Name@N), without the form."""
+    """Return the C name without the import prefix, leading underscore or argument byte count.
+    For example, _Name, _Name@12 and __imp__Name@12 all give Name."""
     return re.sub(r"@\d+$", "", re.sub(r"^(__imp_)?_?", "", name))
 
 

@@ -23,8 +23,8 @@ FRAME_RUNS_AT_ONCE = 3  # runs of a frame test side by side
 WINDOW_MODES = ("headless-window", "vulkan-window")
 # Test the background frame writer in graphics_frame_file.c. Run frame_test.cpp without a frame
 # number or a delay between writes. The presenting thread writes the first frame. The writer
-# thread writes every later frame it can take. The final file must match the frame its notes
-# name byte for byte, and that frame must be later than the first.
+# thread writes every later frame it can take. The final picture must match the size and checksum
+# of the frame named in its notes. That frame must be later than the first.
 # The headless runs use copies made in the software queue. EVERY_CHECK_MODE also waits for
 # the queued work and compares each copy with the target's memory.
 EVERY_CHECK_MODE = "headless-every-check"
@@ -244,7 +244,8 @@ class Run:
     def open_window(self, env, name):
         """Configure the run to capture the numbered frame handed to the window.
         The usual frame file would make the run wait for the card to read back that frame.
-        The window's copy must match the test's expected frame and the headless file byte for byte.
+        The window's copy must match the size and checksum of the test's expected frame.
+        Its file must match the headless file byte for byte.
 
         Delete and recreate the run's runtime folder. Use a video driver that shows nothing,
         remove access to the display and keep the gamepad code from reading devices."""
@@ -282,7 +283,7 @@ class Run:
         return self
 
     def said(self, start):
-        """the lines that begin so, without that"""
+        """Return the lines that begin with start, with that prefix removed."""
         return [line[len(start):] for line in self.lines if line.startswith(start)]
 
     def numbers(self, start, count):
@@ -643,7 +644,8 @@ class FrameTest:
         self.same_drawn_frames()
 
     def told(self, fine, title, words, counts):
-        """a line on the numbers of several runs. WORDS makes it, where they are right"""
+        """Report the comparison of counts across runs. Call words() to describe a pass.
+        On failure, show the raw counts instead."""
         self.tell(fine, "%s (%s): %s" % (title, self.test, words() if fine else "FAILS (%r)" % (counts,)))
 
     def vertex_runs(self, counts, checking=VERTEX_MODES[1]):

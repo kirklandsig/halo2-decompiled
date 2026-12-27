@@ -20,8 +20,9 @@ static void METHOD release(struct XMediaObject *decoder)
 }
 
 /* Reads decoded music into the output packet and reports the bytes written.
-   c_wma_codec::get_packet checks the signed result and completed length.
-   A short result ends a chunk. */
+   Request whole stereo frames of four bytes each so a short result means
+   the chunk ends. c_wma_codec::get_packet checks the signed result and
+   completed length. */
 static HRESULT METHOD process(struct XMediaObject *decoder, XMEDIAPACKET *input, XMEDIAPACKET *out)
 {
     if (input || !out || (!PORT_LOAD(LPVOID, out->pvBuffer) && out->dwMaxSize))

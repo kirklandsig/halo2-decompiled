@@ -287,7 +287,8 @@ def crash_words_problems(errors, mode, library):
 
 def check_thread_list(places, count, ended, before, main_error):
     """Return the problems in one thread list and the stack word counts on its valid lines.
-    Request and crash reports use different wording for count and main thread errors."""
+    The caller supplies the words after the first count and the message
+    for a missing or repeated main thread."""
     problems, bad, stack_sizes = [], [], []
     if not count or count != len(places) or ended is None or count != int(ended):
         problems.append("%d said before %s, %d lines, %s said after them" % (count, before, len(places), ended))
@@ -611,16 +612,18 @@ def start_trace_problems(calls, library):
 # ---------------------------------------------------------------------------
 # Started as a player does
 
-# the game's program and the ways it is started (launch_windows.c): the
-# start-up test with that file in it, one run for each of these, by a copy of
-# it with the name given in a folder of its own: (what it is, the copy's name,
-# whether play.cmd is beside it, the settings, whether it has a text window
-# to itself, the mode, what comes of it). "game": it goes on as the game;
-# "player": it plays the game for a player; "told": it does, something went
-# wrong, and the window stays until Enter is pressed; "advised": it does, all
-# is well but something could be better, and the window stays too; "stopped":
-# Ctrl+C ends the game, and it stays as well; "other build": it ends with
-# nothing said
+# Test how launch_windows.c handles each way a player starts the program.
+# Each run gets a copy of the test program in its own folder.
+# Each row gives the description, executable name, whether play.cmd is
+# beside it, settings, whether it has its own text window, test mode and
+# expected outcome.
+#
+# "game" enters the game directly. "player" shows the launcher's greeting
+# and runs the game. Three other outcomes show the greeting and keep the
+# window open until the player presses Enter.
+# "told" reports a failure. "advised" reports something the player can
+# improve after a successful run. "stopped" follows a Ctrl+C that ends
+# the game. "other build" exits without saying anything.
 ALONE_WAIT = "Press Enter to close this window."
 ALONE_SAYS = "Halo 2, the native port."
 ALONE_PLACE = "its folder"  # a setting's value: the folder the copy is in

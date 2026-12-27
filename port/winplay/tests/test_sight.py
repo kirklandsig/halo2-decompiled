@@ -97,7 +97,9 @@ def level_ambush():
 
 
 def sight_run(planner, high=1.0, limit=300.0):
-    """A stand for the end of an enemy HIGH up, with this planner or none."""
+    """Run a fight in which the script waits for the enemy squad to die.
+    Set the enemy's vertical coordinate to high. Pass None to run without a planner.
+    Return the world and the level answer."""
     begin = level.LevelAnswer.__init__
 
     def noted(self, *a, **k):

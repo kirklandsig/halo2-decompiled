@@ -8,7 +8,12 @@
    for bit; a format with no such bytes must say so and write nothing. The two images
    made for the card, texel by texel and in groups of four, must hold these texels.
    The counts follow on a line of their own, with each method's total time for all
-   formats divided by the number of texels in formats that have such bytes. */
+   formats divided by the number of texels in formats that have such bytes.
+
+   Start at main. It checks individual compressed texel reads and how flat and
+   volume reads blend mip levels. Then random_textures calls check_level for
+   each face of each level. The last checks cover changes to a palette or an
+   index and the limits of the two byte readers. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -191,7 +196,10 @@ static void random_texture(struct test_format const *f, struct port_sampler *s)
 	s->bits = memory + (test_next() % (TEST_BYTES - at * faces - 4) & ~3u);
 }
 
-/* a face of a level as values and as bytes, and its two images */
+/* Compare the bytes for one face of one level with the software reader's
+   values and check both images made for the card. For a format without a
+   byte representation, check that both byte readers refuse it and leave
+   the output untouched. Record the results and decoding times in sums. */
 static void check_level(int which, struct port_sampler const *s, DWORD level, DWORD face)
 {
 	struct test_format const *f = &test_formats[which];

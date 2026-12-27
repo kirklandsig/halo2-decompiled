@@ -149,6 +149,8 @@ static inline __attribute__((always_inline)) __m128i PORT_W(row_picks)(__m128i a
 #endif
 
 /* Load the two adjacent texels at each offset and group them by corner.
+   Each load reads four words. The caller must provide readable space
+   for two extra words before or after a pair.
    Keep both rows of offsets in memory so the compiler loads each offset
    directly instead of extracting it from a vector in two steps. */
 PORT_W_INLINE void PORT_W(load_pairs)(uint32_t const *texels, int (*offsets)[2][8], __m256 words[4])
@@ -240,8 +242,9 @@ static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct po
 
 /* Form the column or row part of eight swizzled texel addresses.
    Put the low column bits in even bit positions and the low row bits
-   in odd positions. As in port_wide_spread, a table of 16 entries
-   spreads four bits at a time. Put the remaining bits above them. */
+   in odd positions. A table of 16 entries spreads four bits at a time.
+   This gives the same result as port_wide_spread, which looks up
+   up to 12 bits at once. Put the remaining bits above them. */
 static inline __attribute__((always_inline)) __m256i PORT_W(spread_places)(__m256i v, __m256i mask,
 	__m128i common, int down)
 {
@@ -368,8 +371,10 @@ static inline __attribute__((always_inline)) __m256 PORT_W(kept_one)(struct port
 		(int)t[f[2]], (int)t[f[3]])), _mm_setr_epi32((int)t[f[4]], (int)t[f[5]], (int)t[f[6]], (int)t[f[7]]), 1));
 }
 
-/* eight texels at PLACES (counted in texels) of a swizzled level, as words: 32-bit ones, a palette's or a
-   grey, or, where the caller's level is one of them (PAIRS), pairs */
+/* Return eight texels from a swizzled level as 32-bit words.
+   PLACES gives offsets in texels. If PAIRS is set, repeat each
+   two-byte texel in both halves of its word. Otherwise read 32-bit
+   colors, look up palette entries or expand gray values. */
 static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct port_sampler const *s,
 	int pairs, __m256i places)
 {
@@ -583,11 +588,14 @@ PORT_W_INLINE void PORT_W(places_held)(struct PORT_W(spots) const *spot, int vol
 	}
 }
 
-/* The same in a level with a border along any side. Each corner is held at a safe place for the fetch. CORNER_MASK
-   marks the lanes whose corner lay past a side with a border: PORT_W(border_in) gives them the border's color. It has
-   the four corners of a slice, then those of a volume's second. Return a bit for each lane with such a corner, and in
-   NOTHING one for each lane that needs no texel at all: all its corners are past a border, or its first where no lane
-   filters (WEIGHS_ANY is 0). */
+/* Find safe texel positions in a level with a border and mark the
+   corners that need the border color. CORNER_MASK gives PORT_W(border_in)
+   a mask of lanes for each corner. The first four masks cover the
+   first slice and the next four cover a volume's second slice.
+   Return a bit for each lane with any corner past a border.
+   Set a bit in NOTHING for each lane that needs no texel. This holds
+   when all its corners are past a border, or when its first corner
+   is past a border and no lane filters (WEIGHS_ANY is 0). */
 PORT_W_INLINE int PORT_W(places_bordered)(struct PORT_W(spots) const *spot, int edges, int volume, int weighs_any,
 	struct port_wide_places *at, wide_ivec corner_mask[8], int *nothing)
 {

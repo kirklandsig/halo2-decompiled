@@ -1,4 +1,5 @@
-/* The host and its loaded library each need a private copy of this function. */
+/* This helper deliberately overflows the calling thread's stack.
+   The host and its loaded library each need a private copy. */
 #ifndef PORT_THREADSTACK_TEST_H
 #define PORT_THREADSTACK_TEST_H
 

@@ -350,7 +350,9 @@ class CrateWatcher:
 
 
 def with_planner(stub, go, begun=None):
-    """What GO gives, its level answer with STUB for a planner; BEGUN is called with the answer when it begins."""
+    """Run go with stub as the planner for each new LevelAnswer and return the result of go.
+    If supplied, begun receives each answer just after its planner is set.
+    Restore the original initializer when go finishes or raises an exception."""
     begin = level.LevelAnswer.__init__
 
     def with_stub(self, *args, **kw):
@@ -515,7 +517,8 @@ def round_first_wall(request, number):
 @check
 def level_detour():
     """Check that the player gets around an obstacle and rejoins the route from the way file.
-    The player asks for a route to a point at least DETOUR_ON farther along and clear of the obstacle.
+    The player first asks for a point at least DETOUR_ON[0] units farther along the route and clear of the obstacle.
+    Each further attempt uses the next distance in DETOUR_ON.
     It follows the rest of the file's route from there. With detours disabled it asks only for the volume
     and gets stuck at the second wall on the direct walk."""
     asked, w, lv = detour_run(round_first_wall)
@@ -560,8 +563,11 @@ def level_detour_again():
 
 @check
 def level_search_to_way():
-    """A unit that stood too far from the way file's way to join it searches; once the search brings it to that way the
-    search ends and the way is walked, twice for one wait at most."""
+    """Check when the player stops searching and follows the route in the way file.
+    A player too far away to join the route searches until it reaches the route.
+    It can rejoin the route at most twice for one wait.
+    Also check that removing a goal from the file during a search ends that search and sends the player
+    to the next goal."""
     boxes = {9: ((12.0, 0.5, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
     # (its nearest place 6.3 from the start, round the pocket's corner)
     line = [[3.0, -5.6, 0.0], [5.0, -5.6, 0.0], [7.0, -4.0, 0.0], [9.0, -2.0, 0.0], [11.0, -0.5, 0.0], [12.0, 0.5, 0.0]]

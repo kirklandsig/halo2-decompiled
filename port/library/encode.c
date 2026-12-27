@@ -38,8 +38,9 @@ static void write_bits(struct writer *writer, unsigned value, unsigned width)
 	}
 }
 
-/* Deflate sends codes most significant bit first, other fields lowest
-   bit first. Reverse only the codes before packing them. */
+/* Writes a Huffman code with its most significant bit first.
+   Deflate sends other fields with their least significant bit first,
+   so only the codes need their bits reversed before packing. */
 static void write_code(struct writer *writer, unsigned code, unsigned width)
 {
 	unsigned reversed = 0;

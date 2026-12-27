@@ -1,8 +1,9 @@
-/* port/graphics/vulkan/target_copies.h: a target read as a texture through a copy that the card makes. Three kinds need one:
-   the target that the draw itself draws into, read as it was before the draw, a picture drawn a level at a time, each
-   level of which is a target of its own; and a depth buffer, whose words are read as colours or as depths. The copy lies
-   in the texture table like any texture and is kept for the next time. At the end is the same work for a depth buffer's
-   image that is parked: its words go to the carry buffer.
+/* port/graphics/vulkan/target_copies.h makes copies on the card so a draw can read a target as a texture.
+   Start at port_vk_target_snapshot for the draw's own target as it looks before the draw.
+   port_vk_target_levels combines targets that each hold one mip level.
+   port_vk_depth_colour supplies a depth buffer's words as colors or its depths as floats.
+   The texture table keeps these copies for reuse.
+   port_vk_depth_carry also copies a depth image's words to the carry buffer when the image is parked.
    Part of graphics_vulkan.c. */
 
 static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_texture *texture, uint32_t layout);

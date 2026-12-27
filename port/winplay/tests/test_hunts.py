@@ -26,7 +26,7 @@ def waiting_thread(thread_id, script, condition):
 
 
 def volume_condition(index):
-    """Test whether all players are in the given trigger volume."""
+    """Build a script expression that tests whether all players are in the given trigger volume."""
     player_units = ("call", 28, None, [])
     return ("call", common.LEVEL_VOLUME_TESTS[2], None, [("value", HS_VOLUME, index), player_units])
 
@@ -58,9 +58,10 @@ def hunt_visible():
 
 @check
 def level_hunt():
-    """From LEVEL_HUNT_AFTER seconds of such a stand on the unit walks to the nearest enemy on its floor, the fight does the
-    rest, the wait passes and the next volume is walked to; so with a wait for how much is left of the squad. With the fight
-    off it stands to the end."""
+    """Check that the player hunts enemies when a script waits for a squad to die or its vitality to fall.
+    After standing for LEVEL_HUNT_AFTER seconds, the player walks to the nearest enemy on the same floor.
+    The player fights until the wait ends and then walks to the next volume.
+    With fighting off, the player stands there until the run ends."""
     w, lv, hunted = squad_run()
     assert w.foe_gone is not None and [p[0] for p in w.passed] == [9, 12] and w.deaths == 0, (
         w.foe_gone, w.passed, hunted, last_said(lv))
@@ -324,8 +325,8 @@ def level_kept_door():
 
 @check
 def level_long_way():
-    """Check that fewer remaining waypoints count as progress on a long route with no script wait.
-    A detour replaces part of the route and changes the waypoint numbers. Once the player stops making
+    """Check that fewer remaining waypoints count as progress while the script wait stays the same.
+    A detour replaces part of the long route and changes the waypoint numbers. Once the player stops making
     progress, it counts as stuck after STUCK_AFTER seconds."""
     lv, along, stuck = standing_answer(stand_for=None, target=(40, 9), box={}, stuck_on=True, saving=None, dropped=None,
                                        hop={"volume": 9}), [[2.0 * k, 0.0, 0.0] for k in range(200)], []

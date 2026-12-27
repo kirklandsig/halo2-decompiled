@@ -6,6 +6,10 @@
     python3 port/compat/msvc_runtime_test.py --compiler gcc
     python3 port/compat/msvc_runtime_test.py --target msvc --wine  # as Windows programs, one for each C library
 
+Start at main to see which programs the driver builds and runs.
+RUNS pairs each test with the function that checks its output.
+try_prints compares the results of the number formatting tests.
+
 Compile msvc_runtime_test.cpp with the game's flags and link it with the runtime.
 Run the ordinary checks and each applicable stop test separately. A second build
 with clang's type and stack checks tests the runtime's diagnostic messages.

@@ -8,7 +8,8 @@
 Start at main for test selection and FamilyTests.check for one test.
 Each C++ test is built as game code and uses the port objects from the link.
 The link tests start the game on an empty drive and check its error screen.
---loader checks startup at the preferred address and after relocation.
+--loader checks a normal start and a start with the preferred address
+occupied. Only the second run must report a nonzero relocation.
 --app checks parts of the runtime and compares the library's picture on
 both page sizes with the picture from the fixed link.
 """

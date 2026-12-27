@@ -39,7 +39,8 @@ def load(name, path):
 
 
 def quiet(command):
-    """What a tool printed; the script ends where one fails."""
+    """Run COMMAND from the repository root and return its standard output.
+    On failure, stop the script and show the command and the end of its output and diagnostics."""
     p = subprocess.run([str(c) for c in command], cwd=str(ROOT), capture_output=True, text=True, errors="replace")
     if p.returncode:
         sys.exit("port/longrun: %s\n%s" % (" ".join(map(str, command)), (p.stdout + p.stderr)[-2000:]))

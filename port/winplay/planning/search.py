@@ -25,7 +25,8 @@ CARRIED_LAID = 0.1      # rebuild the grid if a node's position or forward vecto
 
 
 def cut(points, low, high):
-    """The part of the convex POINTS between LOW and HIGH, flat."""
+    """Clip the convex polygon POINTS to the x and y limits in LOW and HIGH.
+    Interpolate the height of each new vertex. The height limits do not apply."""
     for k in (0, 1):
         for at, sign in ((low[k], 1.0), (high[k], -1.0)):
             got, a = [], points[-1] if points else None

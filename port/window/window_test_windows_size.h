@@ -105,7 +105,9 @@ static int open_sized_window(const char *part, unsigned width, unsigned height)
 	return 1;
 }
 
-/* the window, which follows the frames while the player has given it no size: 1, or 0 when there is none */
+/* Opens the window and checks that it follows the frame size until the player resizes it.
+   Returns 1 if the first frame appears and the test finds the window, or 0 otherwise.
+   The style and resize checks report their results separately. */
 static int resize_opens(void)
 {
 	uint32_t style;
@@ -343,7 +345,8 @@ static void place_off_display(const struct test_rect *display)
 		display->bottom - display->top + 60, TEST_KEEP_ORDER | TEST_NO_ACTIVATE);
 }
 
-/* the window against the display as the test read it at the step's start */
+/* Returns true if the window rectangle can be read and exactly matches
+   the display rectangle saved at the start of this step. */
 static int over_rect(const struct test_rect *display)
 {
 	struct test_rect at;
@@ -743,7 +746,10 @@ static void note_place(const char *what)
 /* the places the readings give, the desktop window's own rectangle, and the window's as it opened */
 static struct test_rect display_metrics, display_named, display_desktop, display_before;
 
-/* the window opened with the work area and the desktop window's rectangle failing: 1, or 0 when there is none */
+/* Checks that the opening scale uses the screen metrics when both the work
+   area and the desktop rectangle are unavailable. Returns 1 if the test
+   installs all five stand-ins, shows the first frame and finds the window.
+   Otherwise returns 0. The scale check reports its result separately. */
 static int display_opens(void)
 {
 	struct test_rect frame;

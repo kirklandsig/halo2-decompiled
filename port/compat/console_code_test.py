@@ -50,9 +50,12 @@ Function = collections.namedtuple("Function", "name start port kinds variables s
 
 
 class Signature:
-    """What a decorated name says: the calling convention, the result and the arguments, a letter each: P a pointer, f a
-    float, b a bool or a byte, s a short, i another whole number, v nothing. ValueError for a name with anything else in it,
-    such as a record handed over whole."""
+    """Read the calling convention, result and argument types from a decorated name.
+
+    The convention is A for cdecl, G for stdcall, E for thiscall or I for fastcall.
+    The types are P for a pointer, f for a float, b for a bool or byte, s for a short,
+    i for another integer and v for no value. Raise ValueError for an unsupported
+    type, such as a record passed by value."""
 
     def __init__(self, name):
         method = METHOD.match(name)
@@ -210,7 +213,9 @@ def known_differences():
 
 
 def report(chosen, found, args):
-    """Prints differences and a summary, or each function with --list; the exit status"""
+    """Print the differences and a summary. With --list, report every function.
+    Return 1 if any unexpected difference appears or no functions are compared.
+    Otherwise return 0."""
     compared, bad, without, reasons = 0, 0, collections.Counter(), known_differences()
     for name in sorted({f.name for f in chosen}):
         variety, differ, tried = found.get(name, (0, -4, 0))       # (one that crashed or went on forever said nothing)

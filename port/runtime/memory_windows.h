@@ -118,7 +118,7 @@ static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, i
 static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
 {
 	(void)size; /* a view goes whole */
-	(void)held; /* the caller holds the place again */
+	(void)held; /* the caller tries to reserve the place again after unmapping */
 	return port_host_shared_unmap((void *)address);
 }
 

@@ -15,8 +15,9 @@
                   with its X button, ten tries of 0.9 s
      9 s          the host puts the others on foot before that vehicle, facing
                   it, where a shot can reach them if possible (place_before_vehicle)
-     10 to 16 s   the shooter aims at the nearest of them and holds the right
-                  trigger
+     10 to 16 s   the shooter picks the nearest other player and holds the
+                  right trigger. It keeps aiming at that player until it
+                  loses the player's position, then picks again
      16 to 17 s   the X button, to leave the seat
      17 to 30 s   all still: a player killed comes back
 

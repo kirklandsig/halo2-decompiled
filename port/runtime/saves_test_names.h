@@ -1,8 +1,11 @@
-/* port/runtime/saves_test_names.h: part of the test of the saves
-   (saves_test.cpp): two saves of one name (save_names.c), as a player's own
-   copying leaves them, and saves whose name beside their file is not the one
-   inside. The files are made of the game's own records, and written again by
-   the game's own rule: under the name in the file. */
+/* port/runtime/saves_test_names.h tests how the runtime handles copied
+   saves with the same name and saves whose listed name differs from the
+   name inside the file (save_names.c).
+   Start with names() for the checks in one run of saves_test.cpp.
+   The tests use the game's own records and follow its rule for writing
+   a save again under the name inside the file.
+   names_ended() tests what survives an interruption or a full disk while
+   startup gives two saves different names. */
 
 #include "player_profile_storage.h"
 #include "game_variant_validation.h"
@@ -71,7 +74,8 @@ static wchar_t *name_in(const s_namesake &save, BYTE *bytes)
 	return is_profile(save) ? ((s_player_profile *)bytes)->name : ((s_game_variant *)bytes)->name;
 }
 
-/* The next call but three overwrites the path returned here. */
+/* Return the path of name in the save's folder. The next three calls
+   leave the path intact. The fourth overwrites it. */
 static const char *file_in(const s_namesake &save, const char *name)
 {
 	static char paths[4][300];
@@ -459,7 +463,8 @@ static void names_that_differ()
 	g_held = "/profile";
 	port_saves_start();
 	unwatch();
-	/* The game cannot make a save of the name inside, and deletes what has that name. */
+	/* The game cannot create a save under the name inside the file.
+	   It asks to delete that name. The runtime must keep both saves. */
 	bool good = !changed_by_the_game(g_second, g_second.listed, 3);
 	TEST_CHECK("XDeleteSaveGame", "a new save that could not be made costs no other of its name", good && list() == 2 &&
 		file_agrees(g_first, 1, g_first.listed) && file_agrees(g_second, 2, g_second.copied));
@@ -523,8 +528,12 @@ static bool both_named(const wchar_t *second)
 	return namesakes_listed(saves, 2) && file_agrees(saves[0], 1, saves[0].listed) && file_agrees(saves[1], 2, second);
 }
 
-/* Looks at what the start before left, which ended at a host call: both saves have to be there, each by its name. Then it
-   makes the two again and starts anew, and ends at the host call LAST_CALL as HOST says. */
+/* Check that startup recovers both saves from the previous run with distinct
+   names that agree with the names inside their files. Make the two saves
+   again with the same name and run startup again.
+   At last_call, end the program or cut the power as host specifies.
+   With host "filled", fill the disk instead and let startup finish.
+   Both saves may still share a name if each file agrees with the list. */
 static int names_ended(const char *host, int last_call)
 {
 	const bool filled = host && test_same(host, "filled");

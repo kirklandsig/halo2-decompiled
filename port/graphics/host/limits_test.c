@@ -1,5 +1,9 @@
-/* port/graphics/host/limits_test.c: a host test that test.py runs to check the device at its limits
-   and when the host refuses resources. What the device does
+/* port/graphics/host/limits_test.c checks the device at its limits and when the host refuses resources.
+   test.py runs this test. Start at main for the order of the checks. The recorder test runs before
+   the parent creates a device. The triangle allocation test runs before other draws can use up its
+   one warning.
+
+   The checks cover these cases
 
    - when a draw from the vertex streams names a vertex past the end of
      the console's memory (each such draw in a process of its own, as a
@@ -128,7 +132,8 @@ static void test_errors_begin(void)
 	test_errors_before = dup(2);
 	dup2(fileno(test_errors), 2);
 }
-/* the text, up to the next call */
+/* Restore standard error and return the text captured since test_errors_begin.
+   The text stays valid until the next call to test_errors_end. */
 static char const *test_errors_end(void)
 {
 	static char text[65536];
@@ -378,7 +383,8 @@ static void test_push_order(void)
 static void test_constants_end(void)
 {
 	static float const four[4][4] = { { 1, 2, 3, 4 }, { 5, 6, 7, 8 }, { 9, 10, 11, 12 }, { 13, 14, 15, 16 } };
-	/* it lies behind the constants */
+	/* Save the program address to check that writes past the last constant
+	   leave it intact. It follows the constants in port_graphics. */
 	DWORD const address = port_graphics.vertex_program_address;
 	port_D3DDevice_SetVertexShaderConstantFast(94, four, 4);
 	test_check("of four vertex constants from address 94 on the two past the last one, 95, are left out",
@@ -678,7 +684,8 @@ static void test_record_words(int count)
 	port_D3DDevice_EndPush(push);
 }
 
-/* the bytes of a file; 0 where there is none */
+/* Read up to room bytes from the file into bytes. Return the number
+   of bytes read, or 0 if the file cannot be opened. */
 static size_t test_file(char const *name, char *bytes, size_t room)
 {
 	FILE *file = fopen(name, "rb");

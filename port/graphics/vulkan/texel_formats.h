@@ -46,9 +46,10 @@ static int port_vk_texture_fours_on(void)
 	return port_vk_texture_fours_mode && port_vk_fixed_state;
 }
 
-/* Returns 1 when the lighter path uses rounded bytes for this texture.
-   This applies to volumes, signed channels, formats outside the byte
-   format table and formats that failed exact byte encoding. */
+/* Returns 1 for a volume, signed channels, a format outside the byte
+   format table or a format that failed exact byte encoding.
+   The caller decides whether to use rounded bytes. The lighter path
+   makes an exception for raw shadow depths. */
 static int port_vk_rounds(struct port_sampler const *s)
 {
 	return s->volume || (s->signs & 15) || s->format >= 256 || port_vk_bytes_refused[s->format];

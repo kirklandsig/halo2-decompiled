@@ -82,7 +82,14 @@ struct port_own_row
 #define OWN_BLUE 0x1u
 #define OWN_TRANSITION_OP 0xf006u        /* screen_transition_draw_bitmap sets this operation */
 
-/* ---- the programs ---- */
+/* ---- the programs ----
+
+   Each row holds the packed words of a pixel program. The low byte of
+   count gives the number of combiner stages. Bit 0x100 selects the high
+   bit of the alpha value for the multiplexer. Bits 0x1000 and 0x10000
+   give each stage its own first and second constant, respectively.
+   A clear constant bit makes all stages use stage 0's entry for that
+   constant. See port_combine in graphics_pixel_colour.c. */
 
 enum
 {
@@ -722,7 +729,9 @@ int port_own_count(int most_rank)
 	return count;
 }
 
-/* Record the surface mask and whether every texture has just one level. */
+/* Record which stages read surfaces and whether every texture is known
+   to have just one level. A bitmap's temporary header has one level,
+   but the bitmap the game supplies can have more. */
 static void port_own_record_stages(struct port_own_stage const *stages, struct port_level_pass *told)
 {
 	int stage;

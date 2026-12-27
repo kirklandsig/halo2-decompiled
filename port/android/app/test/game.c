@@ -88,7 +88,8 @@ void port_pad(unsigned slot, const struct port_pad_state *pad)
 	}
 }
 
-/* Takes a turn while the game runs and knows the one that Test.java sends. */
+/* Return true while the game is running. Check that Test.java sends either
+   two zeros to ask whether the game accepts turns or the expected turn. */
 int port_tilt(float right, float down)
 {
 	assert((!right && !down) || (right == .25f && down == -.5f));

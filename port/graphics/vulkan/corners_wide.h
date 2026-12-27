@@ -187,7 +187,7 @@ PORT_VK_WIDE void port_vk_corners_of_places(struct port_vertex_out const *vertic
 	}
 }
 
-/* a corner's colours and places, as they are */
+/* Copies one corner's color, specular color and texture coordinates unchanged. */
 PORT_VK_WIDE void port_vk_corner_carried(struct port_vk_corners const *from, int i, float *corner)
 {
 	_mm_storeu_ps(corner + PORT_PIXEL_CORNER_COLOR, _mm_loadu_ps(from->color[i]));
@@ -344,8 +344,10 @@ PORT_VK_WIDE int port_vk_wide_record(struct port_vk_recording const *draw, struc
 	return !_mm_movemask_ps(bad);
 }
 
-/* whether a stage reads past level 0: the flat planes' changes across a pixel in texels
-   (port_triangle_texture_planes, port_pixel_lods) against the least rho that does */
+/* Returns 1 if any flat texture stage makes this triangle count as reading past
+   level 0. Measure the change in texels across one pixel as port_triangle_texture_planes
+   and port_pixel_lods do. Compare rho with the smallest value that qualifies for
+   that stage, unless a stage always qualifies. */
 PORT_VK_WIDE int port_vk_wide_past(struct port_vk_recording const *draw, struct port_vk_corners const *from,
 	struct port_vk_wide const *t)
 {
@@ -472,8 +474,10 @@ static __attribute__((noinline)) void port_vk_record_places(struct port_vk_recor
 	port_vk_record_each(draw, NULL, vertices, places, count, corners, first_float);
 }
 
-/* Record a draw for host/wide_test.c. A zero wide forces port_vk_record_one.
-   counts[0..2] count triangles past level 0, written wide and written one at a time.
+/* Records a draw for host/wide_test.c. A zero wide forces port_vk_record_one.
+   counts[0] counts triangles that read past level 0.
+   counts[1] counts triangles written by port_vk_record_wide.
+   counts[2] counts triangles written by port_vk_record_one.
    counts[3..4] are the active stage mask and the plane mask for perspective triangles. */
 void port_vulkan_record_test(struct port_pixel_state const *pixel, int wide, struct port_triangle const *triangles,
 	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners,

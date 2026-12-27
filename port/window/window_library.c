@@ -217,7 +217,9 @@ static struct
 	double taken_at;
 } port_library_mouse;
 
-/* whether the library is one made on version 3, on a Wayland desktop: it holds the pointer in its own way */
+/* Returns 1 if the window uses Wayland, the library is built on SDL 3
+   and it can report the pointer's position. This combination needs a
+   different way to detect a loose pointer. */
 static int port_library_wayland_on_3(void)
 {
 	return port_library.mouse_place && port_library_on_wayland() && port_library_made_on_3();
@@ -255,10 +257,13 @@ static int port_library_take_again(void)
 	return port_library.relative_mouse(1) == 0;
 }
 
-/* A library made on version 3 holds the pointer of a mouse that is there at the capture. A mouse that is plugged in later
-   stays loose: no motion of it is told, but its place changes. So the mouse is taken again when its place has changed and
-   no motion was told, or the last try failed. It is not taken again at set times: a pointer that is held would be let go
-   for that, and GNOME 46 can crash, with the player's whole session, when the mouse is unplugged just then. */
+/* Tries to capture a loose mouse again when the pointer changes position
+   and either the library reports no motion or the last attempt fails.
+   A library built on SDL 3 holds the pointer of a mouse present at capture.
+   A mouse plugged in later stays loose. Its position changes without a
+   motion event. Recapturing at fixed intervals would release a pointer
+   that the desktop already holds. If the mouse is unplugged just then,
+   GNOME 46 can crash and end the player's whole session. */
 #define PORT_LIBRARY_LOOSE 0.25 /* seconds between two tries */
 static void port_library_take_loose(double now)
 {
@@ -432,7 +437,7 @@ static void port_library_window_event(int what, uint32_t time, double now)
 	}
 }
 
-/* what an event is to the counts */
+/* Classifies an event for the counts as input, a window event or other. */
 static int port_library_event_kind(uint32_t kind)
 {
 	switch (kind)
@@ -544,7 +549,9 @@ static int port_library_title(const char *text)
 	return 1;
 }
 
-/* the player's close: the window leaves the display at once. It and its renderer are kept until the program ends */
+/* Tries to hide the window immediately when the player closes it.
+   Returns 1 if the library reports that the window is hidden.
+   The window and its renderer stay alive until the program ends. */
 static int port_library_hide(void)
 {
 	if (!port_library_window || !port_library.hide_window)

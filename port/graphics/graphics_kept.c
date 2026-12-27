@@ -484,8 +484,9 @@ static int port_kept_key_of(struct port_plan_level const *l, struct port_kept_le
 	return 1;
 }
 
-/* the level KEY in the table's free place K; 0 when another thread took the
-   place meanwhile, or (CROWDED set too) the table holds its most */
+/* Insert key into slot k under the cache lock. Return 1 on success.
+   Return 0 if another thread takes the slot first or the table reaches
+   its limit. At the limit, also set port_kept_crowded. */
 static int port_kept_add(struct port_kept_level *k, struct port_kept_level const *key)
 {
 	int added = 0;
@@ -536,9 +537,11 @@ static struct port_kept_level *port_kept_find(struct port_kept_level const *key,
 	}
 }
 
-/* the memory for a level worked out the first time: the texels (32 before the
-   first and after the last are inside, for a load that starts or ends off a
-   row), then the bytes and the palette. 0, or why the level is left */
+/* Allocate storage for the first decode once the level has enough reads
+   and the cache has room. Return 0 on success or the reason to read
+   memory directly. The decoded texels come first, followed by the source
+   bytes and any palette. Leave space for 32 texels at each end so a load
+   can start before the first row or end after the last. */
 static enum port_kept_told port_kept_room_for(struct port_kept_level *k)
 {
 	unsigned const row = (((k->width + 3) & ~3u) + 1 + 15) & ~15u;
@@ -638,9 +641,12 @@ static struct port_kept_level const *port_kept_leave_to_memory(struct port_plan_
 	return port_kept_give(l, port_kept_none);
 }
 
-/* Chooses a cached copy or direct memory reads for level l and stores the choice in l->kept.
-   At draw setup, ahead limits the work to known, recently used levels. NULL leaves the choice open.
-   A band that finds another thread checking the level gets NULL and reads memory for this request. */
+/* Choose how the draw reads level l. Return a cached level to use its
+   texels or port_kept_none to read memory directly. Store either choice
+   in l->kept for the rest of the draw.
+   Return NULL to leave the choice open. At draw setup, ahead limits
+   the work to known, recently used levels. A band that finds another
+   thread checking the level gets NULL and reads memory for this request. */
 struct port_kept_level const *port_kept_ask(struct port_plan_level const *l, int ahead)
 {
 	unsigned long const now = __atomic_load_n(&port_kept_now, __ATOMIC_ACQUIRE);
@@ -699,7 +705,10 @@ struct port_kept_level const *port_kept_of(struct port_plan_level const *l)
 	return port_kept_ask(l, 0);
 }
 
-/* a plan just made: the kept levels its stages read */
+/* Check recently used levels in the new draw plan before the bands
+   start drawing. Visit the levels of each fast texture reader and all
+   six faces of a fast cube map reader. Leave any choice that
+   port_kept_ask returns as NULL for the bands to make. */
 void port_kept_ahead(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD u, level, levels, face;

@@ -1,4 +1,6 @@
-"""Check the app's Java calls and constants against its minimum Android API."""
+"""Check the app's Java calls and constants against its minimum Android API.
+Also check that the game surface and touch overlay read the display cutout
+insets and that the game activity sets margins."""
 
 import os
 from pathlib import Path

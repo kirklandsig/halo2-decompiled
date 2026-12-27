@@ -290,14 +290,15 @@ void port_window_on_loop(int begins)
 
 /* ---- the close ---- */
 
-/* The window closed: the run ends as Ctrl+C ends it, by the runtime's port_host_interrupt
-   (host_faults.h). On Linux that is the interrupt signal, whose default action ends the
-   program at once, as neither the port nor the window library sets a handler for it. On
-   Windows the program exits on a thread of its own while the game's threads go on.
+/* Closes the window and asks the runtime to end the run as Ctrl+C does through
+   port_host_interrupt (host_faults.h). On Linux the interrupt signal normally ends
+   the program at once. Neither the port nor the window library installs a handler.
+   On Windows a separate thread exits the program while the game's threads continue.
 
-   So the program may live for a while yet, and the window is done with first: the mouse let
-   go, the window hidden, and its gamepad left plugged in with nothing held, for the game's
-   reads until the end. No event is taken and no frame shown after the close */
+   The program may therefore keep running for a while. First release the mouse,
+   ask the backend to hide the window and leave its gamepad plugged in with nothing
+   held for the game's remaining reads. An event batch already in progress can
+   continue. Later calls to present a frame or answer events return immediately. */
 void port_window_end(void)
 {
 	int hidden, closed;

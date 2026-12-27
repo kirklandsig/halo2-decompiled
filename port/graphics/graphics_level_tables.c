@@ -221,9 +221,10 @@ static int port_level_precision_group(unsigned char const *b)
 	}
 }
 
-/* A particle can cycle through bitmaps with different channel precision.
-   Search the first 256 entries for the first bitmap in a different group
-   from index. Return its index or PORT_LEVEL_NONE if none is found. */
+/* Searches the first 256 bitmaps for the first one whose channel
+   precision group differs from that of the bitmap at index.
+   Returns its index or PORT_LEVEL_NONE if none is found.
+   A particle can cycle through bitmaps with different channel precision. */
 DWORD port_level_other(DWORD tag, DWORD index)
 {
 	struct port_level_table const bitmaps = port_level_bitmap_table(tag);

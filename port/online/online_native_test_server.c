@@ -82,9 +82,10 @@ static void stand_in_log(int number, const char *what, int recording, unsigned l
 }
 
 /* ---- the streams' clock ----
-   It is the PC's until a test takes it over. From then on it stands still, and
-   only stand_in_go_on moves it, which returns when each stream has handled all
-   that is due. So the blocks come at the same moments on a busy PC. */
+   The streams follow the PC's clock until a test takes control.
+   Then only stand_in_go_on advances the clock. It waits for exactly
+   the requested number of streams to finish everything due or for
+   a minute to pass. This lets a test time its blocks even on a busy PC. */
 
 #define STAND_IN_STREAMS 4
 

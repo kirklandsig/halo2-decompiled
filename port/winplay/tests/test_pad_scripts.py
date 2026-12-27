@@ -1,6 +1,6 @@
 """Test how the harness prepares gamepad scripts and decides when to restart a run.
 
-Start with script_delay for delays and press lengths, difficulty_taps for menu choices,
+Start with script_delay for delays, script_hold for press lengths, difficulty_taps for menu choices
 and second_script_copy for a second script. Start with pad_step_forms for runtime records
 and title_frames for the title screen timing that tells the harness when a first press is too early."""
 
@@ -166,8 +166,9 @@ def second_script_copy():
 
 @check
 def second_script_options():
-    """--then by a name of the harness's own scripts; refused: a name that is none, a file with a line that is none, and its
-    options without it."""
+    """Check that --then accepts a built-in script by name.
+    The harness rejects an unknown name or a script with an invalid command.
+    Both --then-repeat and --then-at require --then."""
     play = paths.load_play()
     _, steps, _ = campaign_script(play)
     with Stage() as stage:
@@ -266,9 +267,9 @@ SLOW_START = TITLE_START + [(2.9, 31), (4.7, 32), (10.7, 33), (14.2, 34)]
 
 @check
 def title_frames():
-    """The title screen's time from a run's frame notes: its first frame comes after a pause, which slow frames before it are
-    not, nor one that begins after the second press went down (the menus took that press; their images drew their start with
-    no pause, and the first came in the level's load)."""
+    """Check how the harness finds the first title frame from a pause between frames.
+    Slow startup frames alone do not count. The pause must begin before the second press.
+    If the menus accept that press without a pause, the first pause can come when the level loads."""
     pause = pad_notes.TITLE_PAUSE
     for notes, title in ((TITLE_START + [(4.0, 31), (6.5, 32), (9.0, 33)], (4.0, 31, 1.25)), (SLOW_START, (10.7, 33, 4.7)),
                          (TITLE_START, None), ([(0.5, 1), (3.0, 2), (5.5, 3)], None),       # (in the start's first frames)
@@ -480,7 +481,8 @@ def press_down_too_early():
 
 @check
 def press_down_too_early_started_again():
-    """With the delay left to the harness such a run is started again."""
+    """Check that automatic delay restarts a run when the first press begins too early.
+    The press begins during startup and stays down through the first title frame."""
     with Stage() as stage:
         report, text, runs = title_run(stage, "early-auto", EARLY, 7, "--title-margin", "0", *FRAMES, earlier=0.1)
         again = report["settings"]["restarts"]

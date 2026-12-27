@@ -282,9 +282,11 @@ static bool a_alone_comes(HANDLE pad)
 	return false;
 }
 
-/* plugs a stand-in into port 3 with the key BTN_TRIGGER + held down, reads
-   whether the game's A is down (the line bound 'a' to that button), and
-   takes it out again */
+/* Checks whether the mapping binds button held to the game's A.
+   The stand-in connects to port 3 with key BTN_TRIGGER + held down.
+   The test disconnects it after the read. Returns true if the pad
+   connects to port 3, A reads fully down and the game reports removal
+   from that port alone. */
 static bool a_from(stand_in *pad, int held)
 {
 	DWORD insertions, removals;
@@ -845,8 +847,10 @@ static void test_no_line()
 	device_change(&insertions, &removals);
 }
 
-/* The layouts of the kernel's drivers beside the usual one, on pads with no line: a pad over Bluetooth on the kernel's
-   general driver, the right stick on ABS_Z and ABS_RZ, the triggers on ABS_BRAKE and ABS_GAS */
+/* Checks how the backend reads a pad with no mapping line and the layout
+   of the kernel's general Bluetooth driver. The right stick uses ABS_Z
+   and ABS_RZ. The triggers use ABS_BRAKE and ABS_GAS. The stand-in
+   reports USB as its bus. */
 static void test_radio_pad()
 {
 	stand_in *radio = plain_layout(1, "Radio pad");

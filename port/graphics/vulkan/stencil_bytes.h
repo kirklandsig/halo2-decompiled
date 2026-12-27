@@ -50,7 +50,8 @@ static void port_vk_stencils_forget(struct port_vulkan_image *depth)
 	free(bytes);
 }
 
-/* Makes the image of the depth buffer's stencil bytes, not filled yet. 0 where there is no memory for it. */
+/* Creates an empty image for the depth buffer's stencil bytes, its view and its framebuffer.
+   Returns 1 on success. On failure it releases anything it creates and returns 0. */
 static int port_vk_stencils_make(struct port_vulkan_image *depth)
 {
 	struct port_vulkan_image *bytes = calloc(1, sizeof(*bytes));
@@ -115,8 +116,9 @@ static int port_vk_stencils_part(struct port_vulkan_image *depth)
 	return depth->stencils_apart || ((depth->stencils || port_vk_stencils_make(depth)) && port_vk_stencils_move(depth, 1));
 }
 
-/* the stencils go back to the depth buffer's image, where they are not there. 0 only where the card is lost: this takes
-   no memory, as the buffer they came through is still as large (port_vk_words_room) */
+/* Returns 1 if the stencils are already in the depth buffer's image or the copy back is recorded.
+   The copy needs no larger buffer because port_vk_words_room never shrinks it.
+   Returns 0 if recording fails, including when the card is lost. */
 static int port_vk_stencils_join(struct port_vulkan_image *depth)
 {
 	return !depth->stencils_apart || port_vk_stencils_move(depth, 0);

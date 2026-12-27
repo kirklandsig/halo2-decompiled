@@ -920,8 +920,8 @@ static void test_levels_of_a_cube_map(D3DCubeTexture *faces)
 		"texels a pixel pass each bound", drawn_as_expected("cube map levels at each pixel"));
 }
 
-/* The filters on a cube map: between its levels (the cube map of levels), between its texels (one of 4 x 4 texels), and
-   both on a stage whose mode reads a flat texture */
+/* Tests linear filtering between mip levels of the large cube map and between texels of the 4 x 4 cube map.
+   With point filtering, a stage that reads a flat texture must read texels and mip levels from the first face. */
 static void test_filters_of_a_cube_map(D3DCubeTexture *faces)
 {
 	D3DCubeTexture *small = make_cube_map();
@@ -975,8 +975,10 @@ static void test_filters_of_a_cube_map(D3DCubeTexture *faces)
 		D3DResource_Release(small);
 }
 
-/* The reflection modes with the cube map of seven levels on stages 2 and 3: the vector 0, 0, 1 makes the three
-   products the stages' third coordinates (a direction), the eye their fourth */
+/* Checks that modes 11 and 12 choose a mip level from how far the sample moves across a cube face per pixel.
+   Stage 2 reads the seven-level cube map in the direction given by three dot products. Stage 3 reads it in
+   the reflected eye direction. With the vector (0, 0, 1), the third coordinates give the three dot products.
+   The fourth coordinates give the eye vector. */
 static void test_levels_of_reflections(D3DCubeTexture *faces)
 {
 	D3DDevice_SetTexture(2, (D3DBaseTexture *)faces);

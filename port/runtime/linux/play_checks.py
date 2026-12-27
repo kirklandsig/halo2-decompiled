@@ -74,8 +74,10 @@ class Play:
                 file.unlink()
         env = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.tools, "PORT_TEST_STARTED": str(self.started),
                "PORT_TEST_SHOWN": str(self.shown), "LANG": "C.UTF-8", "DISPLAY": ":port-test"}
-        # the start file has the pipe's one end: at the other the end comes when the last to hold it has gone, the
-        # message window after a game too, for which the start file does not wait
+        # The pipe lets the test wait for the message window even when play.sh
+        # exits without waiting for it. Record whether the window has appeared
+        # when play.sh exits. Then close our write end and wait up to 60 seconds
+        # for the last process that inherits it to close its end.
         open_until, kept_open = os.pipe()
         p = subprocess.run((command or [shutil.which(self.shell), str(self.folder / "play.sh")]) + list(words),
                            env=dict(env, **settings), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
@@ -90,15 +92,23 @@ class Play:
         return self
 
     def plays(self, copy="ask", named=False, **more):
-        """the game was started with these words for the player's copy (port/link/first_start.c) and the settings of every
-        start, and knows which of them the start file chose: the copy too, unless the player NAMED it"""
+        """Return True if the game receives the expected path and settings.
+        COPY is the value for HALO2_PORT_DRIVE_D (port/link/first_start.c).
+        HALO2_PORT_FILE_FIRST lists the settings the launcher supplies.
+        Include the path there unless the player names it on the command
+        line (NAMED) or supplies it in the environment. MORE overrides the
+        expected values.
+        """
         chosen = ([] if named or self.given.get("HALO2_PORT_DRIVE_D") else ["HALO2_PORT_DRIVE_D"]) + [
             name for name in PLAY_SETTINGS if not self.given.get(name)]
         first = ([self.given["HALO2_PORT_FILE_FIRST"]] if self.given.get("HALO2_PORT_FILE_FIRST") else []) + chosen
         return self.settings == dict(dict(PLAY_SETTINGS, HALO2_PORT_DRIVE_D=str(copy), HALO2_PORT_FILE_FIRST=" ".join(first)), **more)
 
     def given_copy(self, copy=None, **more):
-        """the same with a copy behind play.sh, which is the player's own word"""
+        """Return True if the game receives the path passed to play.sh
+        with the ask: prefix and the settings that plays expects for a
+        path the player supplies. The default path is self.copy.
+        """
         return self.plays("ask:%s" % (copy or self.copy), True, **more)
 
     def file(self, text, name=".local/share/halo2-port/settings.txt"):
@@ -118,7 +128,10 @@ class Play:
 
 
 class Checks(list):
-    """[(what, whether it is so)], with what a start left behind where it is not"""
+    """Collect pairs of check descriptions and results.
+    For a failed check, add the exit status, settings and the ends of the
+    error and window messages to the description.
+    """
 
     def __call__(self, what, good, play):
         self.append((what if good else "%s (status %s, settings %s, %r, %r)" % (

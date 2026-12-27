@@ -106,7 +106,9 @@ static void port_copy_begins(void)
 	g_cache_copy_globals.done = true;
 }
 
-/* Count main loop pictures until the map arrives or the test reaches its limit. */
+/* Count main loop pictures until the map arrives or the test reaches its limit.
+   Each main loop picture takes two 16-millisecond intervals here. port_picture advances
+   the clock to the next picture boundary. The extra interval brings the total to 32 milliseconds. */
 static long port_pictures_of_a_copy(short scenario_type)
 {
 	port_copy_begins();

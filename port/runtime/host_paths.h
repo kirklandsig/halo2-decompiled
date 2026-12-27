@@ -25,9 +25,12 @@ extern "C" {
 
 /* Writes the host path for a console path ("d:\launch.txt",
    "z:\preferences.dat", or a name without a drive, which is on d:) into
-   host_path, which has size bytes. docs/files.md has the rules ("Console paths"):
-   the drive's folder under the root and never above it, slashes for
-   backslashes, and the name in another case where the exact one is missing.
+   host_path, which has size bytes. By default each drive has a folder
+   under the root. HALO2_PORT_DRIVE_X can name another folder for drive X.
+   A recognized map pack can supply its own path instead.
+   A ".." component cannot go above the starting folder. The runtime
+   changes backslashes to slashes and looks for a name in another case
+   when the exact name is missing. See "Console paths" in docs/files.md.
    The runtime tries to create the drive's folder and any missing parents.
    It skips this during the data check, for the player's copy named by
    HALO2_PORT_DRIVE_D, and for a folder it has already found at that path.

@@ -402,7 +402,9 @@ static inline __attribute__((always_inline)) int PORT_W(even_move)(struct port_p
 	return 1;
 }
 
-/* eight columns (the UNITth) of one of a stage's rows, weighed along the row */
+/* Filter eight columns along the texture row in cache slot WHICH.
+   UNIT selects the group of eight. Store the results in that slot
+   and mark the group ready. */
 static __attribute__((noinline)) void PORT_W(even_fill)(struct port_even_stage *stage, int which, long unit)
 {
 	int const *words = (int const *)(void const *)(stage->down.bits + (size_t)stage->of[which] * stage->down.pitch);
@@ -450,8 +452,10 @@ static inline void PORT_W(even_row)(struct port_even_stage *stage, int which, lo
 	memset(stage->have[which], 0, sizeof(stage->have[which]));
 }
 
-/* a row of the pass: each stage's two rows of its texture, and the weight
-   between them */
+/* Select the cached texture rows for each stage at screen row ROW.
+   Reuse matching rows and assign slots to any missing rows. Record
+   the slots and the weight between them. A bottom slot of -1 means
+   the top row alone supplies the result. */
 static __attribute__((noinline)) void PORT_W(even_between)(struct port_wide_even *e, long row)
 {
 	int k, n;

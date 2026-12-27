@@ -14,8 +14,10 @@
 extern "C" {
 #endif
 
-/* a gamepad plugged into port 0-3, or taken out (the game sees it as an
-   insertion or removal at its next XGetDeviceChanges) */
+/* Connect or disconnect a gamepad on port 0 through 3. The next
+   XGetDeviceChanges reports the insertion unless a keyboard already
+   shares the port. Disconnecting reports a removal and cancels any
+   pending insertion for that port. */
 void PORT_HOST_CALL port_gamepad_connect(int port);
 void PORT_HOST_CALL port_gamepad_disconnect(int port);
 /* Connect a gamepad to the lowest free port and return its number.
@@ -30,9 +32,10 @@ int PORT_HOST_CALL port_gamepad_claim(void);
    runtime checks for presses at every change of state. A real gamepad's
    sticks also get the reach of the console's (stick_reach.h). */
 void PORT_HOST_CALL port_gamepad_device(int port);
-/* Whether the states to come are of the touch controls on a phone's screen (1)
-   or of a gamepad (0, as after connecting). Both play in one port by turns. A
-   drag is no stick at its edge, so its numbers stay as they are given. */
+/* Select how the runtime treats the next stick positions on this port.
+   Use 1 for touch controls and 0 for a gamepad. A new connection starts
+   at 0. Both sources can take turns on one port. A drag has no physical
+   stick limit, so the runtime leaves its coordinates unchanged. */
 void PORT_HOST_CALL port_gamepad_touch(int port, int touch);
 /* a gamepad's state, in the game's terms (input_read_gamepads reads them):
    buttons, the eight digital buttons' bits (dpad up 0x01, down 0x02, left
@@ -186,15 +189,18 @@ const char *PORT_HOST_CALL port_windows_gamepad_library(void);
    Normal exit uses port_gamepad_stop_rumble. */
 void PORT_HOST_CALL port_windows_gamepads_motors_off(void);
 
-/* The scripted gamepad (gamepad_script.c): with HALO2_PORT_GAMEPAD_SCRIPT
-   naming a plain-text file of timed button presses and stick positions,
-   the game's XInitDevices plugs a gamepad into the first port and replays
-   the file into it, in place of the event-device search (the file's form
-   is in docs/gamepad_script.md). port_gamepad_script_check reads
-   a script without running it and reports each line it cannot read on the
-   standard error: the number of steps it would make (a press is two, its
-   down and its up; a tap one, its release following the game's read), or
-   -1 when the file cannot be read. */
+/* The scripted gamepad (gamepad_script.c) replays timed button presses
+   and stick positions from a plain-text file. docs/gamepad_script.md
+   describes the format.
+   When HALO2_PORT_GAMEPAD_SCRIPT names a file, XInitDevices skips the
+   host's gamepad backend even if the file cannot be read. If the read
+   succeeds, it connects a gamepad to the first port and starts playback.
+
+   port_gamepad_script_check reads the script without running it. It
+   reports each invalid line on standard error and returns the number
+   of steps from valid lines, or -1 if it cannot read the file. A press
+   takes two steps, down and up. A tap takes one because the button
+   comes up after the game reads it. */
 int PORT_HOST_CALL port_gamepad_script_check(const char *path);
 /* The window asks which port to leave for the script before XInitDevices.
    Until the script starts, each call returns 0 if the file named by

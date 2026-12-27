@@ -684,8 +684,9 @@ def check_watch_growth(link, out, image, unlink):
 
 
 def check_windows_watch_growth(link, out):
-    """The same of a Windows run, over a stand-in for its process (WINSAMPLE_CHILD) with the program moved in memory: the file
-    grows once the program's place is known."""
+    """Check that the Windows sampler reads new watches at the program's loaded address.
+    WINSAMPLE_CHILD stands in for the Windows process and loads the program at a different address.
+    After the first sample, the test adds two watches through a pointer and one for a missing global."""
     folder = fresh(out / "watch-growth-windows")
     process = SampledProcess(link, folder)
     listed, log = folder / "windows.txt", folder / link.WATCH_ADDED_FILE
@@ -769,7 +770,9 @@ class ChainRun:
         return self.call_chain(sp, pc, data, read_mem)
 
     def work_faults(self):
-        """When the chains were worked out, and how often."""
+        """Return a list of faults in how the sampler computes call chains.
+        Check when and how often it computes them, how many stack bytes it searches
+        and whether it times every stop."""
         faults, still = [], [work for work in self.worked if work[0] in STOPPED_STATES]
         if still:
             faults.append("%d of %d chains worked out while the run stood still" % (len(still), len(self.worked)))

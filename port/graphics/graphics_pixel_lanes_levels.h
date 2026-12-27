@@ -275,7 +275,9 @@ static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *
 
 /* Use each lane's direction to select a face and a place on it, then
    sample at LOD. Invalid directions give zero and do not count as reads.
-   Return a bit for each lane sampled separately. */
+   Return a bit for each lane whose face coordinates fall outside the
+   vector reader's range at either level. A cube map that always reads
+   lanes separately sets bits only for those exceptions. */
 PORT_W_INLINE int PORT_W(cube)(struct port_pixel_state const *state, struct port_plan_texture const *t,
 	struct port_sampler const *sampler, wide_vec const direction[3], wide_vec const *lod, int live, unsigned band,
 	DWORD stage, wide_vec out[4])
@@ -321,8 +323,10 @@ PORT_W_INLINE void PORT_W(count_lod)(struct port_pixel_state const *state, wide_
 /* Average each lane's samples of a flat texture. HOW holds the count
    and the steps in u and v. Add differences from the first sample so
    identical samples keep their exact value. Ignore further samples
-   once a lane reaches its count. Return a bit for each lane sampled
-   separately on any read. */
+   once a lane reaches its count. Return a bit for each lane whose
+   coordinates fall outside the vector reader's range on any read.
+   A texture that always reads lanes separately sets bits only for
+   those exceptions. */
 static __attribute__((noinline)) int PORT_W(spread)(struct port_pixel_state const *state,
 	struct port_plan_texture const *t,
 	struct port_sampler const *sampler, wide_vec const place[2], wide_vec const *lod, wide_vec const how[3], int live,

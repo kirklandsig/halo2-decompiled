@@ -1,5 +1,6 @@
-// A liquid such as the beam of a weapon: arcs that waver, each a line of segments. The level says how often the first four
-// segments are halved, and there is room for 256 of them.
+// Tests how many segments the game draws in a liquid arc and how many levels of noise it advances.
+// A liquid such as a weapon beam has arcs that waver. The level says how often to halve the four starting segments.
+// There is room for 256 segments. At that limit the game advances eight levels of noise.
 
 #include "../../../src/liquid_draw.cpp"
 #include "../../../src/random_real_between.cpp"
@@ -29,7 +30,8 @@ static long points_of(short exponent, bool reduced)
 	return points[0].position.x == 0.0f && fabs(points[count - 1].position.x - 8.0f) < 0.001f ? count : NONE;
 }
 
-/* The number of noises that go on with time for such an arc, NONE when what stands behind them is changed. */
+/* Returns the number of noise levels whose phase advances by half a cycle in one second.
+   Returns NONE if the update changes any of the test values after the noise record. */
 static long noises_of(short exponent)
 {
 	struct { s_liquid_arc_noise noise; real behind[32]; } record;

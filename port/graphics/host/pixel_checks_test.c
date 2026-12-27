@@ -1,4 +1,5 @@
-/* Standalone host checks of the software renderer's internal decisions.
+/* This standalone host test checks how the software renderer grows the gamma
+   correction buffer, predicts zero alpha and reports pixel comparisons.
    Build on Linux with Clang, -std=gnu99 -O2 -ffunction-sections
    -fdata-sections -Wl,--gc-sections -Iport/platform and -lm. */
 
@@ -46,7 +47,9 @@ static void test_picture(void)
 	test_check("the next growth can succeed", port_gamma_picture(pixels, 2, 2, &pitch, 1) != pixels && attempts == 3);
 }
 
-/* Write one result to alpha. Only the blue sources should follow a zero blue channel. */
+/* Check when a stage result written to alpha is guaranteed to be zero.
+   Each set bit marks a channel known to be zero, from red at bit 0 to alpha
+   at bit 3. A write from blue moves bit 2 into the alpha position. */
 static void test_zero_alpha(void)
 {
 	static struct port_pixel_plan plan;
@@ -84,6 +87,7 @@ static FILE *reports;
 #include "../graphics_plan.c"
 #undef fprintf
 
+/* Select check mode (2) so the report includes generated pixel code comparisons. */
 int port_pixel_code_mode(void)
 {
 	return 2;

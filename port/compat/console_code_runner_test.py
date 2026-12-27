@@ -12,6 +12,9 @@ from pathlib import Path
 
 SOURCE = Path(__file__).parent / "console_code" / "test.c"
 # Supply functions.h directly. Both sides call local functions, so the loader needs just one byte from a file.
+# After the name and two addresses, each row gives the argument types, result type,
+# calling convention, stack words popped, global variables and their count.
+# Each i denotes an integer. G means stdcall.
 FUNCTIONS = r"""
 #define CONSOLE_BASE 0x10000000u
 #define CONSOLE_SIZE 4096u

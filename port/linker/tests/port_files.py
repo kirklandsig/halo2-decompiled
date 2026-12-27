@@ -417,7 +417,9 @@ def check_hostfp(link, out):
 
 
 def check_hostfp_build(link, out):
-    """A port file is built with these flags, and with 'folder' by its folder's own command."""
+    """Check which floating-point flags the compiler gets when it builds a runtime file.
+    In sse mode the command must contain all HOST_FP_FLAGS.
+    In folder mode it must contain all of them only if the folder's own command does."""
     source, faults = "port/runtime/paths.c", []
     own = link.folder_c_command("port/runtime") or []
     for mode, wanted in (("sse", True), ("folder", all(flag in own for flag in link.HOST_FP_FLAGS))):

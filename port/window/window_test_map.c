@@ -1,6 +1,7 @@
 /* port/window/window_test_map.c tests how window_map.c reads a player's
-   key map. The test supplies both settings and collects the log messages.
-   Each case checks the resulting map and what the log says.
+   key map. The test supplies both settings and checks the resulting map
+   and log messages. It also checks which input names the reader accepts
+   and which input each name selects.
 
    Start at main for the groups of tests. changes saves the default map
    in default_map so rest can check which buttons keep their original keys.
@@ -192,7 +193,9 @@ static void write_file(const char *name, const char *text)
 	}
 }
 
-/* the same as an editor saves it that takes 16 bits for a letter, the high half first or last */
+/* Write the ASCII test text as UTF-16 with a byte order mark, as an editor
+   might save it. Write the high byte first if high_first is true and the
+   low byte first otherwise. */
 static void write_wide_file(const char *name, const char *text, int high_first)
 {
 	FILE *file = fopen(name, "wb");
@@ -245,7 +248,10 @@ static void no_key(const char *name)
 		"in a whole map it says what leaving the button out says");
 }
 
-/* a part that cannot be used: what the line says of it */
+/* Check that the reader rejects one invalid pair and logs one message
+   that names the pair and contains the expected advice in right.
+   The valid pair beside it must take effect and all other bindings
+   must stay the same. */
 static void slip(const char *part, const char *right)
 {
 	char line[200], what[300];

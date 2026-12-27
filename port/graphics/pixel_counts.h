@@ -6,8 +6,10 @@
 
 enum port_vulkan_pixel_count
 {
-	/* the draws made; then those left to the software path, by the reason: the
-	   shader or pipeline could not be had, a texture could not be had, the depth test or buffer, any other */
+	/* Count draws Vulkan makes, then draws it leaves to software while
+	   the backend stays on. Group the latter by the reason for the fallback.
+	   The groups cover a missing shader or pipeline, a missing texture,
+	   a problem with the depth test or buffer, and all other reasons. */
 	PORT_VKP_DRAWN, PORT_VKP_SHADER, PORT_VKP_TEXTURE, PORT_VKP_DEPTH, PORT_VKP_OTHER,
 	/* of the draws made, those in the depth buffer's pass alone, as they write
 	   no colour (the light passes' casters among them) */

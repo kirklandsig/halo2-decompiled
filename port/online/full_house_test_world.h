@@ -177,8 +177,8 @@ static byte *switch_find(long *control)
 	return NULL;
 }
 
-/* which way the switch's group is, by the rule of the switch itself
-   (control_activate, 0x11ba50) */
+/* Returns true when the switch's group has a target value above 0.5.
+   The switch itself uses this rule (control_activate, 0x11ba50). */
 static bool switch_is_on(const byte *control)
 {
 	return *(real *)(g_device_groups.groups->data + (*(long *)(control + CONTROL_GROUP) & 0xffff) * GROUP_SIZE + GROUP_VALUE) > 0.5f;

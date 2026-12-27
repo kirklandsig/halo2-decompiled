@@ -84,8 +84,9 @@ class SignIn(Screens):
 
 
 class Lobby(Screens):
-    """The map list stays open for 12 calls to look() after selection.
-    Any directional tap freezes the game clock for five calls. Pressing A too soon cancels the move."""
+    """Simulate a lobby where the map list stays open for 12 calls to look() after selection.
+    When the lobby is in front, a directional tap freezes the game clock for five calls.
+    Pressing A too soon cancels the move."""
 
     def __init__(self):
         super().__init__()

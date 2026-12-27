@@ -1,7 +1,9 @@
 """Write version.txt to identify the build in a player's folder and in support reports.
 
 The file gives the commit, its date and the folder date. It flags changes to tracked
-files under port, src or include. If Git cannot identify the commit, the source is unknown.
+files under port, src or include. It also flags changes if Git identifies the commit
+but the status command exits with an error. If the commit is unknown or either
+command cannot run or times out, the source is unknown.
 """
 
 import pathlib

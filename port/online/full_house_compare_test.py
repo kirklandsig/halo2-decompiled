@@ -273,8 +273,10 @@ def meetings_judged_right(good, text, way="start"):
 
 
 def jumps_counted_right():
-    """Of the host's player 0 the client saw a teleporter's jump, which the
-    host has too, and one that nobody else has: one jump is to be told."""
+    """Return whether the jump counts are correct, along with the printed report.
+    Both copies see the host's player 0 teleport. Only the client sees a second
+    jump. The client should count one jump by another player. The other three
+    counts should be zero."""
     said = io.StringIO()
     with tempfile.TemporaryDirectory() as exchange:
         for name, own, extra in (("host", 1, ""), ("client", 2, "50000 0 0 1.40 0 0 0 1.4 0 0\n")):
@@ -288,9 +290,11 @@ def jumps_counted_right():
 
 
 def hops_counted_right():
-    """The host's player 0 drives. Its vehicle bumps into something, which
-    both see; and on the client's screen alone it stops for a tick and makes up
-    for it in the next, three lines of one hop. One is to be told."""
+    """Return whether the vehicle jump counts are correct, along with the printed report.
+    Both copies see the host's player 0 bump the vehicle into something.
+    Only the client sees it stop for a tick and catch up on the next tick.
+    The client should count those three records as one jump of 0.60, the
+    largest change. The host should count no jumps by its own vehicles."""
     said, bump = io.StringIO(), "%d 0 %d 0.40 0 0 0 0 0 0\n"
     slip = "".join("%d 0 3 %s 5 0 0 5 0 0\n" % (50000 + 33 * i, step) for i, step in enumerate(("0.30", "0.60", "0.30")))
     with tempfile.TemporaryDirectory() as exchange:

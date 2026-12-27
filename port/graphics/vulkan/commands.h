@@ -80,10 +80,13 @@ static VkResult port_vk_wait_fence(int at)
 	return port_vk_wait_fences(1, &port_vk_fences[at]);
 }
 
-/* gives these command buffers (GIVEN of them, or 0) and waits for everything
-   the card was given; *what says what failed. Where the card has no memory
-   to take them, what it was given before is waited for all the same: the
-   caller lets go of what those commands use unless the device already hangs */
+/* Submits the given number of command buffers and waits for the new submission
+   and all pending submissions. The caller may pass zero buffers.
+   Even if the card lacks memory for the new submission, wait for earlier work.
+   The caller releases the resources it uses unless the device hangs.
+   Returns the wait error if the wait fails. Otherwise it returns the result of
+   resetting the fence or submitting the commands. *what describes the operation
+   that failed. A device already marked as hung returns VK_TIMEOUT immediately. */
 static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *commands, char const **what)
 {
 	VkFence fences[PORT_VULKAN_SUBMITS + 1];

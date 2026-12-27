@@ -181,7 +181,10 @@ def names_and_counts_in_lists(link, d):
 
 
 def session_changes_are_logged_once(link, d):
-    """Read a made-up session at the lowest accepted address and check the order of all three kinds of change."""
+    """Check the order of the leadership, lobby state and player reports
+    for a made-up session at the lowest accepted address. Moving between
+    two live states must add no lines. Leaving the live range must end
+    leadership and report no session, each just once."""
     symbols = [(0, "D", menu_screens.SESSION_MANAGER), (256, "D", menu_screens.SLOTS)]
     with mock.patch.object(menu_screens, "image_symbols", return_value=(symbols, 0)):
         session = menu_screens.Session("test")

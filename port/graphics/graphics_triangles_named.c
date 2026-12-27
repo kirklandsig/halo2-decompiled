@@ -190,10 +190,12 @@ static void port_corner_triangle(struct port_corner_draw const *draw, unsigned c
 	}
 }
 
-/* what the cut its depth test asks for leaves of a triangle, into PIECES; how
-   many, -1 where the draw is the long way's: a corner of no finite place with
-   the depth on w, or one of no finite place or at or behind the eye with the
-   depth on z and no cut at its range */
+/* Applies the clipping required by the depth test to one triangle.
+   Writes the surviving triangles to pieces and returns their count.
+   Returns -1 if the caller must use ordinary assembly for the whole draw.
+   With depth tested on w, this happens if any coordinate is nonfinite.
+   With depth tested on z and no depth range cut, it happens if any
+   coordinate is nonfinite or any corner lies at or behind the eye. */
 static int port_corner_pieces(struct port_corner_draw const *draw, struct port_triangle const *one,
 	struct port_triangle pieces[8])
 {

@@ -178,7 +178,9 @@ int PORT_TEST_CALL port_test_server_streams(int streams)
 	return port_test_streams_go_on(0);
 }
 
-/* a pause, as a frame of the game's loop takes */
+/* Pause for the given number of milliseconds, as in the game's frame
+   loop. On the test clock, advance time and wait for any sound streams
+   the test tracks to catch up. On the PC's clock, call nanosleep. */
 void PORT_TEST_CALL port_test_sleep(int milliseconds)
 {
 	struct timespec pause;
@@ -308,13 +310,15 @@ static double port_test_correlation(const short *a, const short *b, int count, d
 	return across / sqrt(own * energy);
 }
 
-/* Find the best match for a spoken word in the heard file after its
-   header of skip bytes. Report the delay in milliseconds, the similarity
-   in hundredths (100 for identical waves) and the loudness in hundredths
-   of the spoken word's loudness. Return -1 if either file cannot open or
-   the spoken file ends before the word does. Otherwise return 0. If no
-   whole word fits in the heard file, set alike to -200 and both later
-   and loud to 0. */
+/* Find the best match for a spoken word at delays from zero to just
+   under 1.5 seconds. Skip the first skip bytes of the heard file.
+   Report the delay in milliseconds, the similarity in hundredths and
+   the loudness in hundredths of the spoken word's loudness. Even
+   identical waves can score 99 because the calculation adds one to
+   the heard energy and drops the fractional part of the score.
+   Return -1 if either file cannot open or the spoken file ends before
+   the word does. Otherwise return 0. If no whole word fits in the
+   heard file, set alike to -200 and both later and loud to 0. */
 int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud)
 {
 	static short a[PORT_TEST_RATE * 8], b[PORT_TEST_RATE * 12];
@@ -394,16 +398,17 @@ void PORT_TEST_CALL port_test_remove(const char *name)
 	remove(name);
 }
 
-/* what the sound headset's threads have for a fault's report.
-   On a POSIX host: the lines the test's stand-in for the sound library
-   wrote to the file (its PORT_TEST_SERVER_STACKS: one for each stream, at
-   its first read or write on the thread voice_sound.c started), counted,
-   with the smallest alternate signal stack of the recording streams' and
-   of the playing streams' threads in bytes (0: a thread had none, or no
-   such stream wrote a line). On Windows there are no signal stacks: the
-   host layer's thread start keeps the room on each thread's own stack
-   when the program has the port's start-up, which the runtime's call
-   says; -1 with it, -2 without. */
+/* Check what stack space the headset threads have to report a fault.
+   On POSIX, return the number of stream records read from the file
+   named by PORT_TEST_SERVER_STACKS. The stand-in sound library writes
+   one per stream on its first read or write on the thread that
+   voice_sound.c starts. Store the smallest alternate signal stack size
+   in bytes for recording and playback separately. Zero means a thread
+   has no such stack or no stream of that kind reports a size.
+   On Windows, set both sizes to zero. Windows has no signal stacks.
+   With the port's startup code, the host layer reserves room on each
+   thread's own stack when it starts the thread. Return -1 if the
+   runtime reports that startup code is in use and -2 otherwise. */
 #ifdef _WIN32
 #include "../runtime/host_faults.h"
 #endif

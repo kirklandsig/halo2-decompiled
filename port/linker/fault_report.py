@@ -83,7 +83,9 @@ def runtime_overflow_words(o, where=None):
 
 
 def fault_access(sig, err, trap):
-    """'read', 'write', 'call' (a jump or call to the address), or None where the report does not say."""
+    """Return 'read', 'write' or 'call' for the access that caused a page fault.
+    Return None when the report does not identify the access.
+    'call' means an instruction fetch. The error code does not say how execution reached that address."""
     if sig not in MEMORY_FAULTS or err is None or trap != PAGE_FAULT_TRAP:
         return None
     if err & INSTRUCTION_FETCH:
@@ -262,7 +264,9 @@ def short_place(place):
 
 
 def memory_operand_address(insn, regs):
-    """The address of an AT&T instruction's memory operand by the registers, {name: value}, or None."""
+    """Compute the memory operand's offset from an instruction in AT&T syntax and a register
+    dictionary mapping names to values. Return None if the offset cannot be computed.
+    A segment prefix is accepted, but the calculation does not add the segment's base address."""
     parts = insn.split(None, 1)
     if len(parts) < 2:
         return None

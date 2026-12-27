@@ -212,7 +212,9 @@ def read_pair(job):
 
 
 def other_calls(name, linux, windows, own):
-    """what only one program's code of a function asks of the host: (names on Linux, names on Windows)"""
+    """Return two sorted lists of external calls unique to this function on Linux and on Windows.
+    Skip calls in WRITTEN_OUT. Also skip a call if the other program makes it inside a function
+    that only the other program calls here. The compiler may have inlined that function."""
     calls = [{own.get(n, n) for n in side[name][1]} for side in (linux, windows)]
     result = []
     for mine, side, other, theirs in ((0, linux, 1, windows), (1, windows, 0, linux)):

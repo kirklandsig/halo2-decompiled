@@ -374,7 +374,9 @@ static void value_text(char *text, size_t size, unsigned long kind, const void *
    Otherwise reads the named value and ignores index.
    Returns 1 on success and 0 on failure or past the last value. When reading by
    index, a value too large for the registry buffer also returns 1 with empty text,
-   so the caller can continue to the next value. */
+   so the caller can continue to the next value.
+   The open key is identified by the key pointer and of_pc. Use a separate
+   string for each key and keep its contents unchanged between calls. */
 int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size)
 {
 	static unsigned char data[SETTING_ROOM * 2];
@@ -436,7 +438,7 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 		answer = calls->each(opened, index, wide, &letters, NULL, &kind, data, &bytes);
 	if (answer == 0)
 		value_text(text, size, kind, data, bytes);
-	/* (234: a value longer than the room is there, and is no rule for the
-	   game's program) */
+	/* Error 234 means the value exists but does not fit. When listing values,
+	   skip its contents so the caller can still reach later firewall rules. */
 	return answer == 0 || (!name && answer == 234);
 }

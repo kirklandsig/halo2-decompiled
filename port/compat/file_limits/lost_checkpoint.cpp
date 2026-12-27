@@ -1,5 +1,6 @@
-// A checkpoint and a core file on their way back into the game, from a disk that fails: the file stops halfway, or brings
-// something else than what was written.
+// Check that the game restores a checkpoint or a core file and retries a checkpoint with the wrong header.
+// A short read or a checkpoint whose header never matches must send the player to the menu
+// and leave the running game's data intact.
 // @with src/game_state_cache.cpp
 
 #include "../../../src/game_state_memory.cpp"

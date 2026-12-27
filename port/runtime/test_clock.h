@@ -35,8 +35,12 @@ extern "C" int __cdecl TEST_CLOCK_SLEEP(__real_)(const test_moment *wait, test_m
 
 enum { TEST_CLOCK_STEADY = 1, TEST_CLOCK_THREADS = 4, TEST_CLOCK_STEP = 5, TEST_CLOCK_FOR_EVER = 1000000000 };
 
-/* When the test took the clock, and the milliseconds since then: 0 while it is the host's. The test's thread; the
-   runtime's threads that sleep by the clock, and until when each does (0 while it is awake) */
+/* The test clock starts one millisecond past the host time saved in
+   g_test_clock_from. Zero means the host still controls the clock.
+   The owner advances it. Each sleeping runtime thread claims a free
+   slot in g_test_clock_until and stores its wake time there. Zero
+   marks a free slot. g_test_clock_threads counts the sleepers the
+   owner expects. */
 static test_moment g_test_clock_from;
 static volatile long g_test_clock, g_test_clock_until[TEST_CLOCK_THREADS];
 static unsigned long g_test_clock_owner;

@@ -277,7 +277,11 @@ static void port_row_code_scalar(__m128 *group, int scalar_op)
 			_mm_setr_ps(result[0][i], result[1][i], result[2][i], result[3][i]);
 }
 
-/* the same where only the exponents are taken: step is the operation and, from its fifth bit on, the parts */
+/* Computes the requested parts of a power or logarithm for four vertices in the scratch rows.
+   The caller must ignore z. A power can still supply its whole power of two and its fraction.
+   A logarithm can supply its exponent and mantissa. Both give 1 in w.
+   If any lane needs the C library, all four use it.
+   The low four bits of step hold the operation. The remaining bits hold the parts mask. */
 static void port_row_code_exponent(__m128 *group, int step)
 {
 	__m128 result[4];
@@ -348,23 +352,25 @@ static void port_rc_whole(struct port_row_writer *c)
 	port_rc_row(c, 0x7f, 1, PORT_ROW_WHOLE);
 }
 
-/* the constant a step reads through the address register, written as
-   the host's own instructions. For each of the group's four lanes: the
-   address row's number made a whole number not above it (the conversion
-   that cuts towards 0, less 1 where that came out above the number:
-   port_floorf's value for every float the conversion can hold;
-   port_rc_whole does this once, where the address register is written,
-   and the lane reads its row), the step's own constant number added, and
-   that constant's four floats read into the lane's register, or zeros
-   where the sum is no constant's number (compared as an unsigned number,
-   so a negative one is none as well). A float the conversion cannot hold
-   (a NaN, a number below -2^31 or one at least 2^31) gives no constant's
-   number either way. The call adds -256, the inline code -2^31, less 1
-   for a number below -2^31. With a constant number of 0 to 255 neither
-   sum lies in 0 to 191. The four lanes are then
-   turned into the four shared rows (first parts, second parts, ...), by
-   moves alone, as the call's transpose does. It uses registers 0 to 5 and
-   eax: nothing of the step is in a register yet. */
+/* Writes code to read one constant per lane through the address register and put
+   the four x values in one row, the four y values in the next, and so on.
+   The code calls port_row_code_indexed when inline reads are off or the step's
+   constant number is outside 0 to 255.
+
+   For inline reads, port_rc_whole rounds each address down once when the step
+   writes the address register. It converts toward zero and subtracts 1 if the
+   result exceeds the address. This matches port_floorf for every float the
+   conversion can hold. Each lane adds the step's constant number to that integer.
+   An unsigned comparison rejects negative indices as well as indices above 191.
+   The lane gets four zeros for a rejected index.
+
+   A NaN, a number below -2^31 or a number at least 2^31 gives zeros either way.
+   The call uses an offset of -256. The inline code uses -2^31 and subtracts 1
+   for a number below -2^31. Adding any constant number from 0 to 255 leaves
+   both results outside 0 to 191.
+
+   The inline code transposes the four lanes with moves alone, as the call does.
+   It uses xmm0 through xmm5 and eax. No register holds a value from this step yet. */
 static void port_rc_indexed(struct port_row_writer *c, int constant)
 {
 	DWORD const whole = (DWORD)PORT_ROW_PLACE(PORT_ROW_WHOLE);
@@ -621,8 +627,11 @@ static void port_rc_look(struct port_row_writer *c)
 		port_rc_registers(c, PORT_RC_MIN, (unsigned)(n >> 1) & 7, (unsigned)(n >> 1) & 7);
 }
 
-/* the plan (port_row_steps, count of them) as code at `at`; 0 where a step is not taken. *end: where the code ends. The
-   caller reserves enough room (PORT_ROW_CODE_STEP). The writer does not check it */
+/* Writes x86 code for count steps of port_row_steps at `at`.
+   Returns 1 if the code can run. Returns 0 if the writer rejects any step.
+   In either case, *end points to the first byte after the code written.
+   The caller must reserve PORT_ROW_CODE_STEP bytes per step and one extra
+   share for entry and exit together. The writer does not check room. */
 static int port_row_code_write(unsigned char *at, size_t room, int count, unsigned char **end)
 {
 	struct port_row_writer c;

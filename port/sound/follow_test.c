@@ -1,5 +1,10 @@
-/* port/sound/follow_test.c: checks that the sound queue (host_output.c) keeps pace with a
-   card that plays a little too fast or too slow. test.py runs it and judges the counts.
+/* Checks that the sound queue (host_output.c) keeps pace with a card that plays
+   a little too fast or too slow. test.py runs it and judges the counts.
+
+   Start at main at the end of the file. In a run with PPM and SECONDS, the main
+   thread supplies frames and advances the clock between writes. It calls settled
+   to wait until the queue's thread sleeps or needs more frames. On that thread,
+   play simulates the card and any hour the PC spends asleep.
 
        follow_test PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]
        follow_test retry

@@ -270,7 +270,8 @@ static void film_poll_stream(struct film *film)
 
 /* Submits the samples in the current slot to the sound device.
    Returns 1 if the device accepts the packet. Failure ends the sound.
-   Keep PORT_STORE in each caller because the app reports its function name on a bad address. */
+   Keep both PORT_STORE calls here so the app names film_sound_send
+   if either address does not fit. */
 static int film_sound_send(struct film *film)
 {
     XMEDIAPACKET packet;
@@ -294,7 +295,9 @@ static int film_sound_send(struct film *film)
     return result == S_OK;
 }
 
-/* Wait for the oldest slot to become free, or for close to stop us. */
+/* Returns the next free slot for the feeder to fill.
+   If the queue is full, waits for the device to finish the oldest slot.
+   Returns NULL if the film is closing. */
 static int16_t *film_wait_for_slot(struct film *film)
 {
     static const struct timespec moment = {0, film_slot_poll_ns};
@@ -340,9 +343,12 @@ static int film_queue_samples(void *context, const int16_t *samples, unsigned fr
     return 1;
 }
 
-/* Decodes a sound packet and queues its samples, filling any shortfall with silence to keep later sound in sync.
-   If the declared length exceeds two seconds of sound, the previous packet's length stands in,
-   or zero for the first packet. */
+/* Decodes a sound packet and queues its samples.
+   Fills any shortfall with silence to keep later sound in sync.
+   If the declared length exceeds two seconds of sound, uses the previous
+   packet's length, or zero for the first packet.
+   Returns 1 when the full length is queued, even if all of it is silence.
+   Returns 0 when the feeder must stop. */
 static int film_feed_packet(struct film *film, uint32_t bytes)
 {
     enum { silence_frames = 256 };
@@ -451,8 +457,10 @@ static void film_apply_outputs(struct film *film, PORT_ADDRESS(DSMIXBINVOLUMEPAI
     IDirectSoundStream_SetMixBins(film->stream, &outputs);
 }
 
-/* Reserve slot space only if both the decoder and the device open.
-   Either failure leaves the film playable without sound. */
+/* Opens the first track's decoder and sound stream and adds the space
+   for the sound queue to *buffer_bytes.
+   If either fails to open, the film plays without sound and the queue
+   takes no space. */
 static void film_sound_make(struct film *film, size_t *buffer_bytes)
 {
     WAVEFORMATEX format;
@@ -634,7 +642,9 @@ static uint8_t film_byte(int value)
     return value < 0 ? 0 : value > 0xffff ? 255 : (uint8_t)(value >> 8);
 }
 
-/* The game has advanced past the last picture and asks for more. */
+/* Resets the decoders, picture count and clock and restarts the sound feeder.
+   This happens only when the game asks for another picture after it
+   advances past the last one. */
 static void film_rewind(struct film *film)
 {
     film_sound_stop(film);
@@ -914,9 +924,12 @@ void __stdcall bink_advance_movie_frame(void *movie)
     film->skipped = 0;
 }
 
-/* Clip to the destination rows and pitch. If decoding fails, leave the
-   last picture on screen or fill with black if none has been copied.
-   Return 1 for a decoded picture even if entirely clipped, 0 otherwise. */
+/* Copies the decoded picture to the destination as 32-bit pixels,
+   with blue, green, red and 255 in that order.
+   Clips the picture to the destination rows and pitch.
+   If decoding fails, leaves the last picture on screen or fills with
+   black if no picture has been copied.
+   Returns 1 for a decoded picture even if entirely clipped, 0 otherwise. */
 int __stdcall bink_copy_decoded_frame(void *movie, void *destination, LONG pitch, LONG height,
                                         LONG x, LONG y, DWORD flags)
     __asm__("?bink_copy_decoded_frame@@Y" PORT_CC("G") "HPAX0JJJJK@Z");

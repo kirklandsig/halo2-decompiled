@@ -85,10 +85,12 @@ struct port_shader_key
 	/* 1: the draw goes through a stipple pattern with a hole in it (port_stipple_rows), and the shader leaves out the
 	   pixels whose bit is 0 */
 	DWORD stipple;
-	/* what the draw settles of each stage's texel reads, in PORT_FIXED_ bits: filters, address modes, the image's kind,
-	   whether it has levels. The shader has them as constants, and the host device's compiler drops the ways the draw
-	   does not take. 0 for a stage that is not read; with HALO2_PORT_VULKAN_FIXED_STATE=0 the shader reads the
-	   uniform block's instead */
+	/* The PORT_FIXED_ bits give each stage's filters, address modes, image kind
+	   and level settings. The shader uses these constants so the device's compiler
+	   can drop the paths the draw does not take. An unread stage has zero here.
+	   With HALO2_PORT_VULKAN_FIXED_STATE=0, the exact shader takes these settings
+	   from the uniform block. The maximum number of reads along the slant
+	   stays in the key as PORT_FIXED_SPREAD. */
 	DWORD fixed[PORT_TEXTURE_STAGES];
 	/* One bit per stage with alpha kill enabled. Discard the pixel if that stage's texel alpha
 	   lies in [-PORT_ALPHA_KILLED, PORT_ALPHA_KILLED). */

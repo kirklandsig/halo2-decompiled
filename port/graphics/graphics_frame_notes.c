@@ -44,7 +44,8 @@ static void port_frame_notes_numbers(struct port_notes *file, char const *what, 
 	PORT_NOTE(file, "%s\n", any ? "" : "none");
 }
 
-/* what went to the backend's images and came back */
+/* Identify the frame and report clears, transfers between memory and
+   backend images, and submissions to the graphics device. */
 static void port_frame_notes_copies(struct port_notes *file, struct port_target const *target)
 {
 	PORT_NOTE(file, "backend\t%s\n", port_backend_name());
@@ -297,8 +298,10 @@ static void port_frame_notes_waits(struct port_notes *file, unsigned long const 
 	}
 }
 
-/* The "frame files written" count includes captures still waiting for pixels or the writer,
-   and captures that requested notes alone. */
+/* Report frame captures, depth clears and comparisons of frames and
+   depth buffers with memory. The "frame files written" count includes
+   captures still waiting for pixels or the writer. It also includes
+   captures that request notes alone. */
 static void port_frame_notes_checks(struct port_notes *file)
 {
 	PORT_NOTE(file, "frame files written\t%lu\n", port_target_counts.frames_written);

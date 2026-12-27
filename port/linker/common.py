@@ -112,8 +112,10 @@ def find_tool(name):
     return None
 
 
-# Exit statuses and the options that allow a link to continue. When several failures apply, report.finish and
-# report.end_status give them this priority, highest first: 130 (Ctrl+C), 3, 4, 6, 7, 8.
+# These are the link's exit statuses and the options that allow it to continue after certain failures.
+# --allow-missing permits missing names. A mismatch in doubled.tsv still fails the link.
+# When several failures apply, report.finish and report.end_status give them the following priority,
+# highest first. Ctrl+C (130) comes first, followed by 3, 4, 6, 7 and 8.
 LEFT_OUT_STATUS, LEFT_OUT_FLAG = 3, "--allow-left-out"      # a port file does not compile, so the program would lack it
 MISSING_STATUS, MISSING_FLAG = 4, "--allow-missing"         # missing names or a mismatch in doubled.tsv
 APART_STATUS, APART_FLAG = 6, "--allow-apart"               # a global that lies in another's record could not be put there

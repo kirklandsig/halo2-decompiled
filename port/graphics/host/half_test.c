@@ -174,8 +174,9 @@ static void check_averaging_programs(void)
 
 /* ---- the game's own passes ---- */
 
-/* what count_pass has counted: all of them, those worked out in full, of these the blurs and those that choose, and the
-   blurs that are not in full */
+/* Count the passes examined and those with no half-precision marks.
+   Of the latter, count the blurs and the passes that choose between results.
+   missed counts passes of either kind that have marks or lack a shader. */
 struct pass_counts { int all, full, blurs, choose, missed; };
 
 /* whether the pass whose states are set blurs a picture: all four stages read one that lies in rows or that the game
@@ -192,7 +193,9 @@ static int pass_blurs(struct port_level_pass const *pass)
 	return 1;
 }
 
-/* Counts one of the game's own passes by the marks of its shader. */
+/* Count a pass by its shader's half-precision marks. Skip the pass if
+   port_pixel_begin_ahead returns 0. Return 1 in either case so that
+   port_own_passes continues to the next pass. */
 static int count_pass(struct port_level_pass const *pass, void *context)
 {
 	struct pass_counts *counts = context;

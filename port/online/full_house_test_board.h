@@ -18,9 +18,11 @@
    (unit_action_complete_boarding_transfer, 0xeb270). Who drives gets out with X
    some seconds later. Nobody shoots meanwhile.
 
-   On each copy every second player to get in drives on, with a push of the stick each second. The
-   attacker is then put beside where the vehicle will pass: X takes the seat only
-   while the two are nearly as fast (vehicle_seat_accepts_approach 0xc9040).
+   On each copy the first player to get in drives on. Players then alternate
+   between staying still and driving on. A moving driver pushes the stick once
+   a second. The host puts the attacker beside the vehicle's predicted path.
+   X takes the seat only when the attacker and vehicle move at nearly the
+   same speed (vehicle_seat_accepts_approach 0xc9040).
 
    Every third time the host lays a free vehicle on its roof instead and puts a
    player beside it, whose X turns it over (player_interaction_flip_vehicle
@@ -189,9 +191,10 @@ static bool board_place(long vehicle, long seat_index, real *place)
 	return false;
 }
 
-/* how far a unit is from a vehicle it wants to turn over, and from how near it
-   can: the game measures between the middles of the balls around the two
-   (player_interaction_consider_vehicle 0x151430) */
+/* Return the distance between the centers of the unit's and vehicle's
+   bounding spheres. Write the distance limit for turning the vehicle
+   upright to *reach. The game uses these centers for the check
+   (player_interaction_consider_vehicle 0x151430). */
 static real board_reach(long unit, long vehicle, real *reach)
 {
 	const s_unit_record *a = unit_data(unit), *b = unit_data(vehicle);
@@ -254,9 +257,10 @@ static void board_turns_over(long player, unsigned int asks, s_pad_state *pad)
 	}
 }
 
-/* a player beside a vehicle turns to the nearest entry marker of a seat and
-   takes it; what the game offers it (board_offers), and how far the marker is
-   from its eyes */
+/* Aim at the nearest usable entry marker and press X when board_presses
+   calls for it. Return the interaction the game offers (board_offers).
+   Write the distance from the player's eyes to *marker, or 100 if no
+   marker qualifies. */
 static short board_takes_seat(long local, long player, long unit, long vehicle, const s_unit_seat_definition *seat,
 	unsigned int asks, s_pad_state *pad, real *marker)
 {
@@ -460,9 +464,10 @@ static bool board_puts_other(void)
 	return objective_put(board_plan.other, place);
 }
 
-/* Returns the number of roof trials so far. It sets the starting vehicle,
-   player and side for this trial. In the mixed test board_turn advances
-   twice between roof trials and would skip every other vehicle. */
+/* Return the number of roof trials so far. Callers use it to choose the
+   starting vehicle, player and side for this trial. In the mixed test
+   board_turn advances twice between roof trials and would skip every
+   other vehicle. */
 static long board_roof_turn(void)
 {
 	return board_roofs_only ? board_rounds : board_rounds / 3;

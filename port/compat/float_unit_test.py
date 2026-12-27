@@ -5,9 +5,10 @@
     python3 port/compat/float_unit_test.py --arm        # and the patterns on both kinds of ARM, in an emulator
     python3 port/compat/float_unit_test.py --results    # the table EXPECTED as this build gives it
 
-1. The patterns of float_unit_test.cpp, compiled as port/link.py compiles a game file, once as a file with SSE and once as
-   one without. The results of 20,000 inputs have to be those of the console's compiler's own code, bit for bit: EXPECTED
-   has a checksum of them for each pattern.
+1. Compile the patterns in float_unit_test.cpp as port/link.py compiles a game file, once with SSE and once without.
+   Compare the checksum of each pattern's results on 20,000 inputs with EXPECTED. The reference checksums come
+   from running the console compiler's code or working through the same steps by hand. A None entry skips
+   that comparison because the game has no matching function for that form.
 2. What the program must leave alone: an object without optimisation, a file that is not the game's, and the vector calls.
 3. float_returns.txt: each name in it is a function of the game that returns a float. What it is for has a test with the
    game's own code, port/compat/console_results/first_shot_delay.cpp.

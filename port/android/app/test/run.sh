@@ -16,7 +16,8 @@ clang -shared -fPIC -DPORT_ANDROID_TEST -Wall -Wextra -Werror -I../../compat/not
 "$JAVA_HOME/bin/java" -ea -Xcheck:jni -Djava.awt.headless=true -Djava.library.path="$out" \
     -Djava.io.tmpdir="$out" -cp "$out" io.github.kirklandsig.halo2port.Test
 
-# Compile the controller and tilt tests separately. They supply their own Bridge and Overlay.
+# Compile the controller and tilt tests separately. Each defines its own Bridge.
+# The controller test also defines an Overlay.
 if test -f "${ANDROID_HOME:-}/platforms/android-35/android.jar"; then
     sdk="$ANDROID_HOME/platforms/android-35/android.jar"
     "$JAVA_HOME/bin/javac" -cp "$sdk" -d "$out/pads" java/Pads.java java/Pad.java java/Slots.java test/pads/*.java

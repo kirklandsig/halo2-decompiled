@@ -73,6 +73,11 @@ static void test_error_bound(void)
 		"the table's words keep the instructions' promise");
 }
 
+/* Check the exact result bits for seven pairs of inputs, in order.
+   The pairs are signed zeros, signed infinities, quiet and signaling NaNs,
+   the smallest positive and largest-magnitude negative subnormals, -1 and 1,
+   the largest and smallest positive normal floats, and 2^126 and 4.
+   The reciprocal of 2^126 rounds down to zero in the table. */
 static void test_special_arguments(void)
 {
 	static const struct { unsigned int argument, root, reciprocal; } special[] =

@@ -253,8 +253,10 @@ struct PORT_W(writing)
 	int bits, adjacent, apart;
 };
 
-/* Discard pixels killed by a texel's zero alpha, then count and discard those that fail the alpha test.
-   If any even column drops out, write the survivors individually. */
+/* Update the mask of lanes to write and return 1 if any survive.
+   First discard pixels killed by a texel's zero alpha. Then count and
+   discard pixels that fail the alpha test. If any lane drops out of a
+   full group of even columns, mark the survivors for individual writes. */
 PORT_W_INLINE int PORT_W(keep_alpha)(struct port_pixel_state *pixel, struct PORT_W(writing) *span, wide_vec const out[4])
 {
 	/* the pixels a texel's alpha of 0 leaves out (PORT_PIXEL_LEFT_OUT) */
@@ -494,9 +496,10 @@ static __attribute__((noinline)) unsigned long PORT_W(out_apart)(struct port_ras
 }
 
 #if PORT_WIDE_LANES == 8
-/* the inputs of the eight pixels from COLUMN of ROW on (OF: the triangle's
-   numbers) as every way that weighs them has them, for the places of a pass's
-   columns and rows (graphics_wide.c's port_even_places) */
+/* Compute the inputs for eight consecutive pixels starting at COLUMN
+   in ROW. OF points to the triangle's raster data. The texture reader
+   calls this through port_even_places in graphics_wide.c when it needs
+   the same rounding as the ordinary pixel calculations. */
 static void PORT_W(even_places)(void const *of, long column, long row, void *inputs)
 {
 	struct port_raster_wide const *w = (struct port_raster_wide const *)of;
@@ -1264,11 +1267,14 @@ PORT_W_INLINE int PORT_W(stencil_passes)(struct port_raster_wide const *w, DWORD
 	return bits;
 }
 
-/* a whole group: its own span at once (its pixels are apart from those that
-   wait, so either order gives the same bytes). Where nothing is asked of a
-   group (FREE), a triangle of one colour and a pass over the screen take
-   the whole groups up to the row's last column END together: *RUN, how
-   many */
+/* Draw a full group and return the number of pixels written. Its pixels
+   occupy different places from the waiting pixels, so either order gives
+   the same bytes.
+   The caller sets *RUN to 1. FREE means there is no stipple pattern,
+   no possible overlap with waiting pixels from earlier triangles and
+   no depth or stencil test. A single-color triangle or a screen pass
+   can then draw several full groups together, up to column END.
+   *RUN gives the number of groups drawn. */
 PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, struct PORT_W(edges) const *e,
 	struct PORT_W(row) const *r, struct PORT_W(waiting) *whole, long column, long row, long end, int apart, int free, int *run)
 {
@@ -1407,8 +1413,10 @@ PORT_W_INLINE int PORT_W(draw_group)(struct port_raster_wide const *w, struct PO
 	}
 }
 
-/* Find the row's columns and prepare the edges and depth plane at the first group.
-   Return zero for skipped rows and rows outside the triangle. */
+/* Find the candidate columns for this row and prepare the edges and
+   depth plane at the first group. Return 0 to skip the row. Return 1
+   to check the candidate groups. When the edges fit in 32 bits,
+   keep_covered can still reject every pixel in the row. */
 PORT_W_INLINE int PORT_W(begin_row)(struct port_raster_wide const *w, struct PORT_W(edges) *e, struct PORT_W(row) *r,
 	struct PORT_W(group) *g, int tested)
 {

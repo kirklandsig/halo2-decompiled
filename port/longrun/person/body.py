@@ -99,7 +99,8 @@ def roof(memory, address):
 
 
 def switched(memory, address):
-    """The marks and the place of the things that a switch turns; None for no thing."""
+    """Return the flags and current value of the switch's device group as raw bytes.
+    Return None if the object has no address, the group handle is missing or invalid, or the bytes cannot be read."""
     group = memory.word(address + TURNS_GROUP) if address else None
     if group in (None, 0xffffffff):
         return None

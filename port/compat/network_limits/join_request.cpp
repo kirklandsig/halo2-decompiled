@@ -5,7 +5,8 @@
 #include "../../../src/join_and_election_messages.cpp"
 #include "limits.h"
 
-/* Writes a request with this many players, reads it back, and tells whether the game takes it. */
+/* Writes a join request and reads it back. Returns true if the game accepts the request and reads back
+   the same player count. */
 static bool takes(long count)
 {
 	static byte packet[4096];

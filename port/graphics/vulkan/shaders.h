@@ -1,7 +1,8 @@
 /* port/graphics/vulkan/shaders.h: Builds a key for each pixel shader shape and keeps one shader per key.
    Start at port_vk_key_of for the draw's state and port_vk_fixed_of for each texture stage.
-   port_vk_shader_of finds or creates the shader. On first use, port_vk_pixel_start makes
-   the shared vertex shader and the layouts for the pixel stage.
+   port_vk_shader_of finds or creates the table entry for a key. port_vk_shader_module makes
+   its fragment shader only when a draw needs to build its own pipeline.
+   On first use, port_vk_pixel_start makes the shared vertex shader and the layouts for the pixel stage.
    Part of graphics_vulkan.c. */
 
 /* ---- the pixel stage's shaders (graphics_shader_*.c) ----
@@ -174,16 +175,21 @@ static void port_vk_key_of(struct port_pixel_state const *state, int color_pass,
    The initial value -1 means the setting has not been read yet. */
 static int port_vk_fixed_state = -1;
 
-/* open shapes alone (port_vk_open_shape): a draw's own shape
-   leaves the levels' numbers to the uniform buffer, and no pipeline is made
-   for each state its bitmaps were in. So where the processor draws, whose
-   driver keeps several megabytes of the program's addresses for a pipeline
-   and does not give all of them back; a card has the shorter shaders.
-   Nor does a settled one take over there once the bitmaps have kept one
-   state for a while: three quarters of the draws had one then, and a frame
-   took 2% less of the processor's time, for a fifth more pipelines. The open
-   one could not go for it, as most were soon needed again.
-   HALO2_PORT_VULKAN_OPEN_SHAPES: 1 and 0, so on either */
+/* port_vk_open_only makes draws use only open shapes (port_vk_open_shape).
+   An open shape reads the texture level settings from the uniform buffer.
+   Changes to those settings then need no new pipeline.
+
+   This is the default when the processor draws. Its driver keeps several
+   megabytes of address space per pipeline and does not return all of it.
+   A graphics card defaults to shorter shaders with the settings in the key.
+
+   On the processor, switching to a fixed shape once the settings stay the
+   same saves 2% of the processor time per frame in a test where three quarters
+   of the draws use a fixed shape. It costs a fifth more pipelines. Most open
+   shapes are needed again soon, so their pipelines have to stay too.
+
+   HALO2_PORT_VULKAN_OPEN_SHAPES overrides either default. 1 requires open
+   shapes and 0 allows fixed shapes. */
 static int port_vk_open_only;
 static void port_vk_fixed_state_read(void)
 {

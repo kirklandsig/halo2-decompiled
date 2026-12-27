@@ -430,8 +430,10 @@ static void product_corner(draw_numbers const &d, corner_of &c)
 		c.sets[1][2] = 4000.0f;
 }
 
-/* a corner's coordinates by the draw's kind. q: its fourth coordinate; along: a coordinate that crosses the texels while
-   the other one stays on its line */
+/* Sets the corner's texture coordinates for this kind of draw.
+   For projected reads, q is the fourth coordinate. For CUBE, q is the
+   magnitude of the largest component of the direction. Some draws use
+   along to cross texels on one axis while another stays on a boundary. */
 static void corner_sets(draw_numbers const &d, float q, float along, corner_of &c)
 {
 	float *s = c.sets[0];

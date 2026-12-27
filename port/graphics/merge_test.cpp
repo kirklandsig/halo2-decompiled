@@ -265,10 +265,10 @@ static inline __attribute__((always_inline)) void paint(D3DTexture *texture, DWO
 	D3DTexture_UnlockRect(texture, 0);
 }
 
-/* Draw count single-colour textures, up to frame per present, into 2 by 2
-   squares of small_texture[target] starting at square first. Large draws
-   keep the host busy. Check the top-left pixel of each square against the
-   texture colour plus ADDED. */
+/* Draw count single-color textures into 2 by 2 squares of small_texture[target].
+   Start at square first and draw up to frame textures per present.
+   Large draws keep the host busy. Return true if the top-left pixel of
+   every square has its texture's color plus ADDED. */
 static bool many_textures(int target, int first, int count, int frame)
 {
 	enum { ACROSS = SMALL / 2 };
@@ -442,11 +442,12 @@ static bool squares_have_transitions(void)
 }
 
 /* Draw 48 squares from a mipmapped texture, 16 from a 7 by 5 texture in
-   rows and 32 from a mipmapped volume. Exercise every pair of U and V
-   address modes and vary the filters, level bias and W address mode.
-   Most squares vary w across the screen so the shader computes the level
-   of detail per pixel. Check colour changes in each square and present
-   the frame for comparison with the software path. */
+   rows and 32 from a mipmapped volume. Return true if every square passes
+   the color change check in squares_have_transitions.
+   Exercise every pair of U and V address modes and vary the filters,
+   level bias and W address mode. Most squares vary w across the screen
+   so the shader computes the level of detail per pixel. Present the frame
+   so the caller can check the comparison with the software path. */
 static bool sampled_squares(void)
 {
 	/* (set_part's first pixel program, with a volume's texture mode) */
@@ -754,7 +755,8 @@ static void make_textures(void)
 	}
 }
 
-/* a sum gone on with the two small textures' pixels */
+/* Extend the visibility count hash with the pixels of both small textures
+   and return the resulting hash. */
 static DWORD small_textures_sum(DWORD sum)
 {
 	for (int t = 0; t < 2; t++)

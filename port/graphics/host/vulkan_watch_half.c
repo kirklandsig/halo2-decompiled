@@ -1,9 +1,11 @@
-/* port/graphics/host/vulkan_watch_half.c: WATCH_HALF, a chip that keeps in 16-bit floats what a shader marks for half
-   precision (RelaxedPrecision).
+/* port/graphics/host/vulkan_watch_half.c simulates a chip that rounds shader results to half precision.
+   RelaxedPrecision allows this rounding. A PC driver can still calculate everything at full precision.
+   The watch inserts instructions that round results to the nearest value a 16-bit float can hold
+   before it sends the shader to the driver.
 
-   The mark only allows it, and a PC's driver works out everything in full. So each marked result is rounded here to
-   the nearest number that a 16-bit float holds before the shader goes to the driver. WATCH_HALF=1 does it to every
-   marked result, WATCH_HALF=texels to the texture reads alone, as a chip may that has the rest in full. */
+   WATCH_HALF=1 selects marked floating-point scalars and vectors, including loads from marked
+   variables. See half_result for the instructions it skips. WATCH_HALF=texels selects only marked
+   results of OP_SAMPLE and OP_SAMPLE_BY, as on a chip that keeps other results at full precision. */
 
 #include "vulkan_watch.h"
 
@@ -56,8 +58,10 @@ static int half_result(uint32_t const *word, unsigned char const *names, uint32_
 	return names[word[2]] & NAME_MARKED || (op == OP_LOAD && word[3] < most && names[word[3]] & NAME_MARKED);
 }
 
-/* A copy of a shader's words with each such result rounded, the caller's to free, and its length in COUNT. NULL without
-   WATCH_HALF, or for a shader with nothing marked. */
+/* Return a copy of the shader with rounding instructions and put its length in words in COUNT.
+   The caller frees the copy. Return NULL if WATCH_HALF is unset, the shader has no eligible
+   results, the ID bound is missing, zero or too large, or allocation fails.
+   On NULL the caller uses the original shader and its original length. */
 uint32_t *half_shader(uint32_t const *words, size_t *count)
 {
 	char const *asked = getenv("WATCH_HALF");
@@ -89,7 +93,8 @@ uint32_t *half_shader(uint32_t const *words, size_t *count)
 		inside |= (words[k] & 0xffff) == OP_FUNCTION;
 		if (inside && half_result(words + k, names, most, texels_alone))
 		{
-			/* the instruction gives a name of its own, and the old name is that rounded */
+			/* Give the original instruction a new result ID. The rounding instruction takes
+			   the original ID so later instructions read the rounded value without any changes. */
 			uint32_t const full = most + (uint32_t)rounded++;
 			out[at + 2] = full;
 			out[at + length] = 4u << 16 | OP_TO_HALF;

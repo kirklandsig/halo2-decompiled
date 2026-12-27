@@ -165,7 +165,9 @@ def each_gamepad_at_one_screen_is_measured_alone():
 
 @check
 def automatic_subtitles_use_the_loaded_maps_language():
-    """Without a scenario or with an unknown language the game uses language zero."""
+    """Check that automatic subtitles appear when the map's spoken language differs from the player's language.
+    The game uses zero for the spoken language when there is no scenario or the language is unknown.
+    The explicit on and off settings apply regardless of language."""
     game = PlayedLevel()
     probe = Probe(None, game.names.get, lambda mem: game.session)
     probe.mem = game
@@ -292,9 +294,9 @@ def a_value_no_menu_offers_is_put_into_the_variant():
 
 @check
 def every_value_put_into_a_variant_is_one_the_game_keeps():
-    """The game checks a variant as it saves and loads it (game_variant_validate_or_reset) and puts its own defaults in
-    place of one with a value out of range. So each {variant puts} in a script gives a setting its type has, and a value
-    in that range."""
+    """Check that each {variant puts} in a script uses a setting for that game type and a value in range.
+    The game calls game_variant_validate_or_reset when it saves and loads a variant.
+    A value outside the allowed range causes the game to replace the variant with its defaults."""
     text = read_file(os.path.join(ROOT, "src", "game_variant_validation.cpp"))
     constants = text + "".join(read_file(os.path.join(ROOT, "include", header)) for header in (
         "saved_game_variant_types.h", "game_variant_validation.h", "globals.h"))

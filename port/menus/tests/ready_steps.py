@@ -1,6 +1,6 @@
 """Check when --ready sends each script step to the game.
 
-Start with ready_pair to build the drivers and ready_drive to run them on a simulated clock.
+Start with ready_drivers to build the drivers and ready_drive to run them on a simulated clock.
 The checks cover waits shared by copies of a game, level starts, pictures, films and measurements.
 They also cover moves the runner makes to restore the focus and steps that stop a program.
 """

@@ -121,7 +121,9 @@ static int __stdcall fake_error(void)
 	return detail ? detail : own;
 }
 
-/* a notice for this call, when several threads are at it */
+/* Returns true when this call gets a simulated notice and sets the
+   calling thread's error to that notice. While injection is on, every
+   third call across all threads gets one. The two notices alternate. */
 static int notice(void)
 {
 	int turn;
@@ -735,7 +737,8 @@ static void give_adapters(const struct adapter *list, int count, const unsigned 
 	way_out = way;
 }
 
-/* the address the port takes among the adapters there are now: 0 with it, or -1 */
+/* Asks the port to choose an address from the current adapters.
+   Returns 0 and stores the choice in address, or -1 if no address qualifies. */
 static int best_address(unsigned char *address)
 {
 	struct port_net_card_list list;
@@ -893,8 +896,8 @@ static int read_until(struct port_voice_device *device, int from_device, unsigne
 	return -1;
 }
 
-/* count blocks read with no device: milliseconds they took, or -1 when a
-   read fails or a block is not a quiet room's */
+/* Reads count blocks with no device and returns the elapsed milliseconds.
+   Returns -1 if a read fails or a sample falls outside the quiet-room limits. */
 static int read_quiet(struct port_voice_device *device, int count)
 {
 	unsigned int start = port_net_milliseconds();

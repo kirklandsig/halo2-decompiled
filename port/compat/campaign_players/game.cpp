@@ -257,7 +257,8 @@ static void game_begin(long game_type, long players, long without_unit)
 	objects.data = headers;
 	g_object_headers = &objects;
 
-	/* Give each player a biped at x = the player's number. The last slot holds the vehicle. */
+	/* Put a biped at x = N in each player slot N and the vehicle in the last slot.
+	   Each player controls the matching biped except the player named by without_unit. */
 	for (long i = 0; i <= MOST_PLAYERS; i++)
 	{
 		s_object_header_datum *header = (s_object_header_datum *)headers + i;

@@ -198,7 +198,9 @@ def numbers(text, kind=int):
 
 
 def check_files(args):
-    """The player's files and the image named are there; their paths are made whole."""
+    """Check the Wine prefix and the requested files. Make the data, executable and image paths absolute.
+    A dry run still checks the maps folder but skips the executable and image existence checks.
+    Keep the executable's path in HIDDEN so reports can hide it."""
     problem = prefix_problem(args.prefix)
     if problem:
         refuse(problem)

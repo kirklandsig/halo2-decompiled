@@ -143,16 +143,18 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 
 enum { PORT_INPUT_ALPHA = 0x10, PORT_FINAL_G_SHIFT = 8 };
 
-/* a stage's alpha kill (D3DTSS_ALPHAKILL 4): a pixel whose texel's alpha is 0
-   is left out, whatever the mode the stage reads it by: 0 as the byte nearest
-   to it, after the filter, so half a step of a byte either way (public tests
-   on the console's hardware draw every texel but the byte 0, and leave out the
-   filtered ones nearest to it). The game's draws with it on that write no
-   colour (the light passes' casters into the shadow map) have no alpha test of
-   their own, so theirs is the test: one combiner whose alpha is the texel's,
-   kept above 0, which every form of the stage runs. For the others,
-   port_pixel_shade answers 0 for the pixel, and the spans and shaders
-   leave it out too */
+/* Mark each active texture stage that reads a texel with alpha kill
+   enabled (D3DTSS_ALPHAKILL 4). Alpha kill discards a pixel when the
+   filtered alpha rounds to byte 0, whatever the texture mode.
+   Public tests on the console's hardware keep every byte except 0
+   and discard filtered values nearest to 0, within half a byte step.
+   If exactly one stage has alpha kill, the draw has no alpha test
+   and color writes are off, replace the kill with an alpha test.
+   The light passes use this case to draw casters into the shadow map.
+   One combiner supplies the texel's alpha. The test keeps values
+   above byte 0. Every form of the pixel stage runs this test.
+   For other draws, port_pixel_shade returns 0 for a discarded pixel.
+   Spans and shaders discard it too. */
 static void port_pixel_begin_kill(struct port_pixel_state *state)
 {
 	DWORD stage;
@@ -595,7 +597,8 @@ void port_pixel_push_numbers(DWORD stage, float numbers[4])
 	memcpy(numbers, words[stage], 4 * sizeof(float));
 }
 
-/* A zero q leaves the texture coordinates unchanged. */
+/* Return 1/q to divide the texture coordinates by q.
+   Return 1 when q is zero so the coordinates stay unchanged. */
 static inline __attribute__((always_inline)) float port_pixel_over_q(float q)
 {
 	return q != 0.0f ? 1.0f / q : 1.0f;

@@ -118,7 +118,9 @@ class Stretches(Rule):
             "take")
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
-        # (a run under way, as past armoured enemies, stops for nobody)
+        # Walk toward the goal once the area is clear. Until then, wait at the
+        # assigned position or hunt nearby enemies. A run already underway,
+        # such as a run past armored enemies, continues without stopping.
         if goal not in CLEAR or cleared(self, tick, pos, goal) or "rush" in self.s:
             super().later_walk(seconds, tick, reads, pos, fw, goal)
             return
@@ -144,7 +146,8 @@ class Stretches(Rule):
         return super().fight(seconds, tick, pos, fw, *more, **named)
 
     def shield(self, seconds, tick, pos, fw):
-        # (the way back leads through the same enemies)
+        # While running, cancel the shield retreat and the return trip.
+        # The way back leads through the same enemies. False lets the driver keep moving.
         return no_way_back(self) if runs(self, tick, pos) else super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):

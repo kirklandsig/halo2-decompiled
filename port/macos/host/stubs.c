@@ -1,6 +1,7 @@
-/* port/macos/host/stubs.c: what the port's C files ask of the runtime's files that do not build for the Mac yet
-   (player.c, memory.c, sse_fixup.c), as little as the game needs. What is for the player goes to the terminal, or to the
-   application's log. */
+/* port/macos/host/stubs.c supplies the calls the Mac build needs from the runtime files it leaves out
+   (player.c, memory.c, sse_fixup.c). Messages for the player go to the terminal or the application's log.
+   This file also supplies the network clock, the write call for msvc_runtime.c and error returns for the
+   game's missing compression calls. */
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +20,8 @@ const char *port_settings_place(void) { return 0; }
 /* whether the log is the port's own file, which log_limit.c may then cut: here it is the shell's, and stays whole */
 int port_log_own(void) { return 0; }
 
-/* HALO2_PORT_WINDOW_NEEDED=1 (the application bundle): a game that nobody can see ends here, with status 4 */
+/* Report why the window failed to open. If HALO2_PORT_WINDOW_NEEDED=1, as in the application bundle,
+   flush the output and exit with status 4 so the game does not run out of sight. */
 void port_host_player_no_window(const char *why)
 {
     const char *needed = getenv("HALO2_PORT_WINDOW_NEEDED");
@@ -70,7 +72,7 @@ void port_pages_unlock(void) { pthread_mutex_unlock(&pages); }
 /* online_host.h's clock */
 unsigned port_net_milliseconds(void) { return (unsigned)(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000); }
 
-/* msvc_runtime.c writes through glibc's other name */
+/* Supply the _write call that msvc_runtime.c uses by calling the Mac's write. */
 long port_mac_write(int file, const void *bytes, unsigned long size) __asm__("__write");
 long port_mac_write(int file, const void *bytes, unsigned long size) { return write(file, bytes, size); }
 

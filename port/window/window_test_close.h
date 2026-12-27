@@ -1,6 +1,11 @@
-/* port/window/window_test_close.h: tests in window_test.cpp for closing
-   the window, handling signals and processing events during a long frame.
-   Also checks what happens when the window is disabled or fails to open. */
+/* port/window/window_test_close.h tests how the window closes, handles
+   signals and processes events during a long frame in window_test.cpp.
+
+   Start with mode_close for a close or quit that ends the program.
+   mode_close_handler checks the window after the interrupt handler returns.
+   mode_signal sends an interrupt or termination signal directly.
+   mode_answer runs the tests for events during a long frame.
+   mode_without and mode_off cover a window that fails to open or is disabled. */
 
 /* Queue either a request to quit the program or a close for this window. */
 static void push_close(bool quit)
@@ -263,8 +268,11 @@ static void answer_long_frame()
 	unsigned long halves = status.unanswered_half_seconds;
 	double longest_turn = 0;
 	double began = host_seconds(HOST_CLOCK_STEADY), turn = began;
-	/* the answer that took the events last, between which two times; the calls that took them less than 50 ms after it,
-	   and those that did not though 50 ms had gone by */
+	/* Count polls that come too early and calls that miss a poll.
+	   The last poll happened between last_from and last_to.
+	   A new poll is early if its call ends less than 50 ms after last_from.
+	   A call misses a poll if it starts at least 50 ms after last_to
+	   and takes no events. */
 	double last_from = 0, last_to = 0;
 	int early = 0, missed = 0;
 	while (host_seconds(HOST_CLOCK_STEADY) - began < 2.5)

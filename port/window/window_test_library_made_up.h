@@ -167,7 +167,8 @@ static void *my_window(const char *title, int x, int y, int width, int height, u
 	library.flags = FLAG_SHOWN | (flags & FLAG_OWN_PIXELS) | (library.no_focus ? 0 : FLAG_FOCUS);
 	return THE_WINDOW;
 }
-/* the display's own pixels for each of the window's units, where the window was asked for in them */
+/* Return the number of display pixels per window unit in each direction.
+   Without FLAG_OWN_PIXELS, one window unit is one pixel. */
 static int density(void)
 {
 	return library.flags & FLAG_OWN_PIXELS ? library.density : 1;

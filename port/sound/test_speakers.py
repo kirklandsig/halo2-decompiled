@@ -105,8 +105,13 @@ def alsa_asked(fewest, most, maps, looked):
     return steps + ["shape free", "close"]
 
 
-# (label, settings, channels taken, the bin at each place in a six-channel frame, the question's steps (None: not asked),
-# what is said, the line of the open)
+# Each case gives the label, settings, channel count, bin at each position in a six-channel frame,
+# query steps (None means no query), expected messages and expected opening call.
+# SOUND_STAND_IN_SPEAKERS uses the host's own numbers. Each pair lists left before right.
+# PulseAudio uses 1,2 for front, 3 for center, 7 for low frequency, 5,6 for rear and 10,11 for sides.
+# ALSA gives the channel range followed by maps separated by slashes. It uses 3,4 for front,
+# 5,6 for rear, 7 for center, 8 for low frequency and 9,10 for sides.
+# Windows gives the channel count and a hexadecimal speaker mask separated by a colon.
 HOST_SPEAKER_CASES = (
     ("pulse: a sink of the six speakers", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
      6, SIX, PULSE_ASKED, [HOST_SPEAKERS_SAID.format("pulse")],

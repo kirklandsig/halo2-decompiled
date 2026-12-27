@@ -148,8 +148,10 @@ def global_sizes(compile_cmd, out, items, jobs):
 
 
 def text_declaration(rel, ident):
-    """(line, text) of the first line of a file that declares ident as a variable (type words, the name, then ';', '[' or
-    '='): a class's static member, which the source index does not record; (0, '') when none."""
+    """Return the starting line and text of the first apparent variable declaration of ident.
+    Look for type words and the name, followed by optional array bounds and ';' or '='.
+    This can find a class's static member that the source index misses.
+    Return (0, '') if the file cannot be read or no declaration matches."""
     try:
         text = strip_source((ROOT / rel).read_text(errors="replace"))
     except OSError:
@@ -205,8 +207,14 @@ def declared_at(link, ident, users, measured_in):
 
 
 def stand_in_size(measured, top, users, tried):
-    """(bytes, how they were found) of one stand-in: measured, global_sizes' answer or Nones; top, the highest constant offset
-    the objects use, or None."""
+    """Return the stand-in's size in bytes and an explanation of the estimate.
+    measured is the result from global_sizes or (None, None, None). Use the whole
+    variable's size when available. Otherwise cover the element at the highest
+    constant offset, or allow UNMEASURED_ACCESS_BYTES there if the element size
+    is unknown. Both estimates reserve at least GLOBAL_FLOOR bytes.
+    top is the highest constant offset or None. Treat a missing offset as zero.
+    users lists the game files that use the variable. tried counts the files
+    tried for a measurement. Both help explain the result."""
     size, how, by = measured
     highest = "highest constant offset %s, at least %d" % ("none" if top is None else top, GLOBAL_FLOOR)
     if how == "whole":
@@ -221,8 +229,9 @@ def stand_in_size(measured, top, users, tried):
 
 def stand_in_globals(link, missing):
     """Write globals.tsv and return (mangled name, bytes) pairs for zero-filled stand-ins.
-    Skip special symbols such as virtual tables. Recognize variables by their Microsoft or Linux
-    mangling, or by a variable declaration in the source index."""
+    The caller must remove function names from missing first. Skip special symbols
+    such as virtual tables. Accept Microsoft data names, remaining Linux names
+    beginning with _Z and names with a variable declaration in the source index."""
     wanted = []
     for mangled in missing:
         plain = link.plain.get(mangled, mangled)

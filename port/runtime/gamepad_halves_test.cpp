@@ -247,8 +247,10 @@ static int single_port_number(DWORD mask)
 	return -1;
 }
 
-/* A program shows the two halves as one gamepad, which plays before they come. Its
-   presses are now the left half's and now the right half's */
+/* Checks that the two halves take over the port of a program's copy
+   once the backend recognizes it. The copy plays first. Then the test
+   alternates presses on the left and right halves and sends a matching
+   press on the copy each time. */
 static void check_copy(void)
 {
 	plug_in(&g_pads[3], &g_whole);

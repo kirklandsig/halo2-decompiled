@@ -40,8 +40,10 @@ public:
 		(void)port; (void)size; (void)data; (void)voice_detected;
 		return E_NOTIMPL;
 	}
-	/* as c_voice_xhv's (0x55640, 0x55680): what was recorded, and the flag
-	   the game sets when a play or a recording begins goes clear */
+	/* VoiceMailDataReady records the duration and size of the recording.
+	   VoiceMailStopped counts playback stops. Both clear the flag the game
+	   sets when recording or playback begins, as in c_voice_xhv
+	   (0x55640, 0x55680). */
 	HRESULT __stdcall VoiceMailDataReady(DWORD port, DWORD duration, DWORD size)
 	{
 		mail++;
@@ -170,7 +172,8 @@ static port_voice_heard test_ear(DWORD talker)
 	return heard;
 }
 
-/* the talker afresh: the engine forgets its order and the ear its run */
+/* Registers the talker again to reset the engine's frame ordering counts.
+   The headset starts a new sequence and keeps its totals. */
 static void test_anew(XHVEngine *engine, XUID talker)
 {
 	engine->UnregisterRemoteTalker(talker);
@@ -218,8 +221,9 @@ static bool within_decoder_allowance(unsigned int frames, unsigned int elapsed_m
 	return frames >= burst && frames <= burst + elapsed_ms / PORT_VOICE_FRAME_MILLISECONDS + 1;
 }
 
-/* frames whose numbers leave 30 out between them: each number that is
-   given up costs the decoder what a frame does */
+/* Checks that each missing frame counts against the decoder's limit
+   just like a received frame. Each pair of successive frames skips
+   30 numbers. */
 static void voice_flood_of_gaps(XHVEngine *engine)
 {
 	XUID talker = test_talker(13);
@@ -272,7 +276,8 @@ static DWORD mail_size;                    /* the message recorded in it */
 static const DWORD mail_grace_ms = 250;
 static DWORD mail_recorded;                /* its frames */
 
-/* so many frames of 16 ms */
+/* Runs count game updates. Waits 16 ms before each call to DoWork.
+   A voice frame lasts 20 ms. */
 static void mail_frames(XHVEngine *engine, int count)
 {
 	for (int i = 0; i < count; i++)
@@ -282,8 +287,9 @@ static void mail_frames(XHVEngine *engine, int count)
 	}
 }
 
-/* frames until a recording ends by itself, 60 at most; ready: how many had ended
-   before it */
+/* Runs up to 60 game updates while waiting for VoiceMailDataReady
+   to report that the recording ends on its own. Pass the number of
+   VoiceMailDataReady calls before the recording starts as ready. */
 static void mail_until_ready(XHVEngine *engine, DWORD ready)
 {
 	for (int i = 0; i < 60 && test_voice.ready == ready; i++)
@@ -370,9 +376,10 @@ static void mail_is_forced(XHVEngine *engine)
 		"voice mail: the part played went to the speakers, and nothing after the stop");
 }
 
-/* on the speakers, a message's frames go to the speakers' voice as the talker
-   PORT_VOICE_MAIL_EAR + the port, which starts on: the scripted headset's
-   frames carry no speech and are not fed; a message of speech is, decoded */
+/* Checks that the speakers receive decoded speech from voice mail.
+   The scripted headset's frames carry no speech, so the speakers receive
+   none of them. Voice mail uses talker PORT_VOICE_MAIL_EAR plus the
+   port number. That talker starts with speaker playback enabled. */
 static void mail_feeds_the_speakers(XHVEngine *engine)
 {
 	static BYTE speech[sizeof(mail_message)];
@@ -809,7 +816,8 @@ static void voice_headset_changes(XHVEngine *engine)
 		"voice: and two put in are reported, one update each");
 }
 
-/* an engine without a headset, one for the rest, and one with a short list */
+/* Runs the voice tests first without a headset, then with a scripted
+   headset. A third engine checks the limit of two remote talkers. */
 static void voice(void)
 {
 	voice_without_a_headset();

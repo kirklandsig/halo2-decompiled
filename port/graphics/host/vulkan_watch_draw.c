@@ -643,7 +643,8 @@ EXPORT void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k)
 VkResult own_counts(VkDevice d, VkQueryPool q, uint32_t f, uint32_t n, size_t size, void *p, VkDeviceSize stride,
 	VkFlags flags)
 {
-	/* (nothing passed; the word after a count, when asked for, says that it is there) */
+	/* WATCH_NODRAW returns zero for every query because no pixels pass.
+	   If the caller requests availability, set the word after each count to 1. */
 	uint32_t k, wide = flags & VK_QUERY_RESULT_64_BIT ? 8 : 4;
 	memset(p, 0, size);
 	for (k = 0; k < n && (flags & VK_QUERY_RESULT_WITH_AVAILABILITY_BIT); k++)

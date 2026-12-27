@@ -6,9 +6,12 @@ WAYS_BACK = {0: "with the first of its side", 1: "in waves", 2: "each for itself
 
 
 def wait_of(d, game, values, teams):
-    """The wait game_engine_player_death gives death D of GAME, in ticks. With teams setting 0x19 says how: 0 with the
-    first of its own side that is to come back (player_join_team_respawn), 1 at the round's next whole number of waits,
-    2 each for itself."""
+    """Return the respawn wait in ticks that game_engine_player_death assigns to death D of GAME.
+    The minimum wait is the longer of one second and the player's penalties.
+    With teams, setting 0x19 selects the rule. At 0, join the earliest teammate due back
+    after at least the minimum wait if that shortens the wait (player_join_team_respawn).
+    At 1, use the first wave that allows the minimum wait. Waves fall on multiples of the
+    base wait from the start of the round. At 2, each player waits independently."""
     base = values[0x11] * TICKS
     more = (values[0x12] * TICKS if d["own"] else 0) + d["owes"]
     least, most, way = max(more, TICKS), max(base + more, TICKS), values.get(0x19, 2) if teams else 2
@@ -70,10 +73,13 @@ def judge_deaths(game, values, teams):
 
 
 def places_of(players, values, teams):
-    """How many players of each side may play at once, {side: number}, where fewer than it has: by setting 0x5a
-    (player_respawn_is_queued: so many, of each side with teams) and 0x6f (player_respawn_is_balance_limited: with teams
-    no side more than the smallest has, and never fewer than two). PLAYERS: [side, player, whether it plays] of each.
-    The side is None without teams."""
+    """Return {side: maximum active players} for sides that cannot field all their players at once.
+    PLAYERS contains [side, player, whether the player is active] for each player.
+    Setting 0x5a limits active players per side, or across all players under the key None
+    without teams (player_respawn_is_queued).
+    With multiple teams, setting 0x6f also limits each team to the size of the smallest team
+    or two players, whichever is larger (player_respawn_is_balance_limited).
+    Use the lower of the limits that apply."""
     sides, caps = [side for side, _, _ in players], {}
     for side in set(sides) if teams else (None,):
         size = sides.count(side) if teams else len(sides)

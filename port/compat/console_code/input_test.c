@@ -21,7 +21,9 @@
 static unsigned global_word;
 static int misses, fail_mapping;
 
-/* Only the console side has a nonzero function address. Make its first few answers differ. */
+/* Simulate a successful call and return 1. The simulated answer is zero
+   except for the first misses calls to the console, which answer one.
+   Only the console side has a nonzero function address. */
 static int answer(struct call *call)
 {
 	call->whole = 0;
@@ -60,7 +62,9 @@ static void check_results(void)
 	assert(!result_of(&f, &call, 0));
 }
 
-/* Float arguments leave the integer registers available to the next argument. */
+/* Check where the port passes arguments for fastcall (I), thiscall (E)
+   and stdcall (G). Float arguments leave the integer registers available
+   to the next argument. */
 static void check_port_way(void)
 {
 	struct function f = {.arguments = "fPifi", .convention = 'I'};

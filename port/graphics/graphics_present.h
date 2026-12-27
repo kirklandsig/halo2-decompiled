@@ -8,7 +8,8 @@
 
 /* ---- the gamma ramp (graphics_present.c) ---- */
 
-/* Return the saved ramp, or NULL for an absent or unchanged ramp.
+/* Return the frame's saved ramp, or NULL if the game sets no ramp or
+   the ramp leaves every channel value unchanged.
    Later frames reuse the 64 slots. Pass 0 for pixels already corrected. */
 D3DGAMMARAMP const *port_gamma_of(unsigned long frame);
 /* a row of 32-bit pixels (blue first) through a ramp */

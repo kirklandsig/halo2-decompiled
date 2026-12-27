@@ -91,7 +91,8 @@ FILE *port_fopen(const char *name, const char *mode)
 }
 
 #ifdef __aarch64__
-/* A negative offset needs sign extension to the host's long. */
+/* Seek from the given origin using the game's 32-bit offset.
+   Convert it to the host's long so negative offsets keep their sign. */
 int port_fseek(FILE *file, int offset, int origin)
 {
 	return fseek(file, offset, origin);

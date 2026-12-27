@@ -207,7 +207,10 @@ void port_library_resize(unsigned width, unsigned height);
 void port_library_size(unsigned *width, unsigned *height);
 /* Switches full screen on or off. Returns 1 if SDL accepts the change.
    Full screen uses the whole display in the desktop's own mode.
-   Turning it off restores the window's previous size and position. */
+   On the way back, SDL restores the window. If the window was not maximized
+   and SDL provides position controls, the port checks its position once
+   its old size returns. It corrects small shifts and leaves larger moves
+   to the desktop. */
 int port_library_fullscreen(int on);
 /* before the events: what the way back from full screen still needs */
 void port_library_place_turn(void);

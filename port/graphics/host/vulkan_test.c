@@ -1,6 +1,10 @@
-/* Tests the Vulkan backend's tables and draw settings without opening a device.
-   Run with python3 -B port/graphics/host/vulkan_test.py. Include the backend here
-   so the tests can supply driver calls and inspect state private to this file. */
+/* Test the Vulkan backend's tables and draw settings without opening a device.
+   Start with main for the checks on queries, deadlines, texture limits,
+   image storage, pixel differences, allocation, drawing and shader preparation.
+   The Python runner also checks which pixel the stencil report names.
+
+   Run with python3 -B port/graphics/host/vulkan_test.py. Include the backend
+   here so the tests can supply driver calls and inspect its private state. */
 #include "../graphics_vulkan.c"
 
 #define TEST_NAME "vulkan"

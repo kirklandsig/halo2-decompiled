@@ -88,7 +88,8 @@ static int port_shapes_order(void const *a, void const *b)
 	return x->at < y->at ? -1 : x->at > y->at;
 }
 
-/* an entry to the file; 0 where it is not written */
+/* Write one entry and flush the file. Return 1 if both operations succeed,
+   or 0 if the write is short or the flush fails. */
 static int port_shapes_put(FILE *file, uint32_t run, void const *record)
 {
 	unsigned char bytes[sizeof(struct port_shapes_entry) + PORT_SHAPES_BYTES];

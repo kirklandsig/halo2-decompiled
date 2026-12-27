@@ -1,8 +1,13 @@
-/* port/compat/float_unit_test.cpp: the patterns float_unit_test.py compiles. Each shows one question of where a float is
-   rounded, in the fewest steps that ask it. The test compiles them as a file with SSE and as one without, runs each on the
-   same 20,000 inputs and compares a checksum of the results with the one that the console's compiler's code gave.
+/* These small functions test where the console rounds floats and in what order it adds products.
+   Start with root_times for rounding and products_of_two_vectors for the order of addition.
+   Each pattern uses the fewest steps that ask its question.
 
-   The parameters say what a pattern gets: o has room for 24 floats, of which the first 8 are 0 and the others input. */
+   float_unit_test.py compiles this file with SSE and without it. It runs each pattern on the
+   same 20,000 inputs. It compares the checksum with a reference from the console compiler's
+   code or a calculation by hand. It skips a comparison when the game has no matching function.
+
+   The parameters specify the inputs. The buffer o holds 24 floats. The first 8 start at zero
+   and the remaining 16 hold input values. */
 
 #include <math.h>
 #include <xmmintrin.h>
@@ -157,7 +162,8 @@ T sum_and_its_root_in_arm(float *o, float a, float b, float c) { o[0] = (a * b +
 T distance_used_four_times(float *o, float a, float b, float c) { float t = (float)fabs(a - b); o[0] = t * b + c; o[1] = t * c; if (t > c) o[2] = t; }
 T larger_of_two_distances(float *o, float a, float b, float c) { float t = (float)fabs(a), u = (float)fabs(b); o[0] = t > u ? t * c : u * c; }
 
-/* a value that a comparison reads on its way: the truth is a branch of its own, and the value is stored before it */
+/* These patterns test when the float unit stores a value that one arm of a branch uses again.
+   When the comparison also uses the value, the float unit stores it before the branch. */
 T root_in_limit_and_arm(float *o, float a, float b, float c, float e) { float t = (float)sqrt(a) * b; if (t * c > e) o[1] = t * b + c; }
 T distance_in_limit_and_arm(float *o, float a, float b, float c, float e) { float t = (float)fabs(a) * b; if (1.0f > (t * 0.5f) * c + e) o[0] = c; else o[1] = t * c + b; }
 T root_in_sum_and_arm(float *o, float a, float b, float c, float e) { float t = (float)sqrt(a) * b; o[2] = (t * 0.5f) * c + e; if (a > c) o[0] = c * t + b; }

@@ -213,7 +213,8 @@ int main(void)
 	}
 	return 0;
 }
-/* PORT_TEST_ENDS contains a status, a space and a message. Print the message before first_start runs.
+/* Simulate a message or an exit before first_start runs for player_folder_test.py.
+   PORT_TEST_ENDS contains a status, a space and a message. Print the message.
    Exit with that status unless it is "-", in which case startup continues. */
 static void __attribute__((constructor(120))) end_early(void)
 {
@@ -806,7 +807,10 @@ def check_wrong(check, image):
 
 
 def check_random(check, checked, rounds=240):
-    """lists of files with bytes changed at random"""
+    """Check how the program handles random changes to a disc's directory tables and root entry.
+    It must accept some images and refuse others. Only success and NO_COPY are valid exit statuses.
+    New files must stay under saves/d or be saves/data-folder.txt.
+    Return the number of successful starts and the number of images tried."""
     folder = OUT / "cases" / "random"
     folder.mkdir()
     files = game_files()
@@ -1112,7 +1116,10 @@ def windows_path(path):
 
 
 def build_windows(port, defines=()):
-    """(the program, wine), or (None, why it is left out). DEFINES: for launch_windows.c, how a folder's program is built"""
+    """Build first.exe with test dialogs and real.exe with system dialogs.
+    Also build ask-test.dll for the test dialogs and player.exe to answer the system dialogs.
+    Pass defines to launch_windows.c to select how the player's program is built.
+    Return (path to first.exe, Wine command) or (None, reason for skipping the build)."""
     probe = load_probe()
     rt, tools = probe.load_runtime_test(), probe.windows_tools()
     dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))

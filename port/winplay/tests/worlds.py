@@ -53,13 +53,21 @@ def stick_response(value):
 
 
 class DeviceWorld:
-    """A stand-in level for the device answer: a player whose turn and up-down angle the right stick moves and whose
-    place the left stick moves, one step for each of the game's reads (a frame every FRAME seconds). A control with a
-    bounding sphere, the flag 0.49 from it, normally in front, and the action button setting the device group when the game
-    would take the control as its target (a segment one unit long from the eyes along the view meets the sphere, from the
-    front). The pad reads the lines the harness adds as port/runtime does: "+0" at the next read, "+Nr" N reads after the
-    line before was made, a press held its reads; each step made is noted by its line. TURN is the turn angle a read of the
-    stick fully right makes (negative: the stick turns the other way); PITCH as much up for the stick up."""
+    """Simulate a level where the harness steers a player to a control and presses the action button to use it.
+
+    Each gamepad read advances the level by FRAME seconds. The left stick moves the player. The right stick
+    turns the view and tilts it up or down. With the stick fully right, one read adds TURN degrees to the
+    player's heading. A negative TURN reverses the turn. With the stick fully up, one read adds PITCH degrees
+    to the player's upward angle.
+
+    The flag is 0.49 units from the control in the horizontal plane, normally in front. The player targets
+    the control when a line one unit long from the eyes along the view enters its bounding sphere from the
+    front. If the control has power and the right object type, the action button sets its group to 1.0.
+
+    The pad follows the script lines the harness adds, as in port/runtime. "+0" starts the first step on
+    the next read. A later "+0" runs on the same read as the preceding step. "+Nr" waits N reads after
+    the preceding step. A press lasts for the specified number of reads. The pad records each step by
+    line number when it starts and records a press again on its last read."""
 
     FRAME = 0.2
 
@@ -188,8 +196,8 @@ class DeviceWorld:
                 self._note(self.held_line)
 
     def values(self):
-        # by device_specs()'s roles: point, direction, flag, type, centre, radius, place, forward, device flags, power
-        # group (a handle: group 151 with a salt), position group, control flags, group flags, group
+        # Return the simulated readings in DEVICE_COLS order. The group handles store the power group
+        # index 151 and the position group index 6 in their low 16 bits. The high bits hold the salts.
         a = self.math.radians(self.front)
         # (the level's control's forward tilts down: laid flat it is 0.71 long)
         forward = [0.71 * self.math.cos(a), 0.71 * self.math.sin(a), -0.71] if self.forward else None

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""port/link/same_objects_test.py: whether a change leaves every game object as it was.
+"""port/link/same_objects_test.py checks whether a change leaves every game object as it was.
+
+Start at compare to see which files it compiles and how it compares the two trees.
+parts selects what to compare in each object. planted checks the test itself.
 
 The port may change the game's source only under GAME_BUILD. Such a change should leave the matching build
 untouched. A change to a comment or a port header may be meant to leave both builds untouched.
@@ -20,8 +23,10 @@ and the order of functions and variables in the two objects.
 
 The test first checks itself against a small game with known changes.
 
-A file needs recompiling if its own text or any direct, indirect or forced include changes. A change to the
-compile command affects every file in that build. Both commands set __LINE__ to 0 so that lines can move.
+The test recompiles a file when its text or a header it finds changes. It follows forced includes and
+nested #include directives with names in quotes or angle brackets, even inside conditional blocks.
+It does not expand macros in include names. A change to the compile command affects every file in
+that build. Both commands set __LINE__ to 0 so that lines can move.
 
 Only the console's compiler can settle whether a function matches. Even a rewrite that produces identical
 bytes on the console can produce different code here. Use tools/check.py to check those functions.

@@ -40,8 +40,9 @@ class SetBacks:
         s["quick"] = s.get("quick", 0) + 1 if lived < QUICK and saves[save] > 1 else 0
 
     def early(self):
-        """Whether repeated short lives call for skipping the minimum wait and fighting from farther away.
-        The usual rules get another try at intervals while the short lives continue."""
+        """Return True to skip the minimum wait and fight from farther away after repeated short lives.
+        Start with the second consecutive short life. Try the usual rules again on the fifth, ninth
+        and every fourth short life after that."""
         n = self.s.get("quick", 0)
         return n >= 2 and n % 4 != 1
 

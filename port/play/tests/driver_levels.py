@@ -92,7 +92,10 @@ def nearest_enemy_is_gone_to():
 
 @check
 def goals_told_by_scripts():
-    """The waits from volume 34 on by their scripts' own frames; a script not read says nothing."""
+    """Check when a script shows that the wait for a goal is over, starting at volume 34.
+    Each entry gives the goal, the script numbers and their call stacks, and the expected result.
+    Frames run from innermost to outermost. f names a function and s names a script.
+    True means the script has passed the wait. A missing script gives no such evidence."""
     d = fighter([])[0]
     for goal, th, said in ((34, {369: "f6,f21,f0"}, True), (34, {369: "f33,f21,f0"}, False),
                              (35, {369: "f6,f21,f0"}, False), (35, {369: "f0,s368,f0"}, True),
@@ -128,8 +131,9 @@ def goals_passed_by_scripts():
 
 @check
 def stand_at_the_stair_head():
-    """Before volume 17 the unit stands at the head of the stair while one of script 346's is by the doorway, for 300
-    ticks without a fight or 2,500 ticks in all."""
+    """Check that the unit holds the top of the stairs before volume 17 while an enemy from
+    script 346's squads 61 or 62 is near the doorway. The wait ends after 300 ticks without
+    a fight or 2,500 ticks in all."""
     foe, head, below = (18.75, -45.7, -4.0), (16.0, -47.7, -4.0), (18.7, -47.1, -5.5)
     for squad, at, holds in ((62, head, True), (63, head, False), (62, below, False)):
         d, _, log = fighter([])
@@ -230,9 +234,10 @@ def kept_weapons_ways():
 
 @check
 def driver_shut_in():
-    """A unit that does not come out of a small place goes back to the game's last checkpoint by the pause
-    screen, once it was there for PEN_TICKS and when that checkpoint is older; not in a fight or a wait, on a way that
-    goes on, in the third level, or a third time before one goal; and nothing is sent while the pause screen is up."""
+    """Check that the driver uses the pause menu to restore an older checkpoint when the unit
+    stays in a small area for PEN_TICKS. It allows at most two restores per goal.
+    It skips the restore during a fight or a wait, while the unit makes progress, and on level 3.
+    It sends no commands while the pause menu is open."""
     drive = load_drive()
 
     def stay(ticks, step=0.0, **more):

@@ -19,7 +19,9 @@
 enum { port_default_cases = 200000, port_first_seed = 258, port_float_seed = 358 };
 static unsigned long long port_seed = port_first_seed;
 
-static double port_random(void) /* in [0, 1) */
+/* Return a random number in [0, 1). Take the upper 53 bits of the
+   64-bit seed and divide by 2 to the power of 53. */
+static double port_random(void)
 {
 	port_seed = port_seed * 6364136223846793005ULL + 1442695040888963407ULL;
 	return (double)(port_seed >> 11) / 9007199254740992.0;

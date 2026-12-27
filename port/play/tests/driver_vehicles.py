@@ -342,8 +342,10 @@ def vehicle_tips_over_a_rock():
 
 
 def let_go(samples, stick=1.0, speed=4.5):
-    """The rule by itself over samples, each the ticks since the last one and the vehicle's upward axis: whether the
-    stick is let go at each, what the rule keeps, and the last tick."""
+    """Apply the tipping rule to a sequence of vehicle readings.
+    Each sample gives the ticks since the previous reading and the vehicle's upward axis.
+    Return the list of decisions, the state the rule keeps and the final tick.
+    True means the driver releases the stick for that sample."""
     d, _, _ = a_driver()
     kept, tick, got = {"back": -1}, 5000, []
     for ticks, up in samples:

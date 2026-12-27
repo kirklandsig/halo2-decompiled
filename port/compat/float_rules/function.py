@@ -93,8 +93,9 @@ class Function:
         return self.block[use] == self.block[i] and kind != "phi" and (kind != "choice" or self.whole)
 
     def part(self):
-        """Behind the branches that clang has folded: a step that serves nothing but a choice (select) stood in an arm of its
-        own in the source. It gets a basic block of its own here, and with it what serves only it."""
+        """Assign separate block numbers to operations from branches that clang folds into a select.
+        An operation used only by selects gets its own block. Operations used only in that block join it.
+        This changes the rounding analysis and leaves the LLVM instructions in place."""
         number = self.block_count
         for i in sorted(self.steps, reverse=True):
             kind, m = self.steps[i]
@@ -128,9 +129,10 @@ class Function:
                    for x in self.operands(i) for d in [self.defined.get(x)] if d in self.steps and self.block[d] == self.block[i])
 
     def sink(self):
-        """Sinks a root, a sine or a step that one other basic block alone uses, once, into that block, as the console does: a
-        step only if a path leads past that block. clang leaves the call where it is. (fmod is a function on the console as
-        well, called at its own place.)"""
+        """Assign an eligible operation to the block of its only use when the console computes it there.
+        For ordinary arithmetic, some path from the original block must bypass the block that uses it.
+        Roots, sines and similar operations do not need that path. Clang leaves the call in its original
+        block. The console also calls fmod in its original block."""
         for i in sorted(self.defined.values(), reverse=True):
             reads = self.reads(i)
             if len(reads) != 1 or self.block[reads[0]] == self.block[i] or "@fmod(" in self.lines[i] or not (
@@ -163,8 +165,10 @@ class Function:
         return self.known[start, to, "past"]
 
     def loops(self, outside, long=True):
-        """The basic blocks on a loop that does not pass through block outside. long: not those of a loop that the console's
-        compiler unrolls, one with a few turns, as many each time."""
+        """Return the blocks on loops that avoid block outside.
+        If long is true, skip loops that the console's compiler appears to unroll because they run a
+        small, fixed number of times. The pass estimates this by looking for a comparison against
+        1 through 8 in the blocks reached while following predecessors."""
         if (outside, long) not in self.known:
             predecessors, found = self.predecessors(), set()
             for b in range(self.block_count):

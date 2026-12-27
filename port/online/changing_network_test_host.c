@@ -168,7 +168,9 @@ void CALL cn_wait(int child)
 		waitpid(child, &status, 0);
 }
 
-/* a plain socket of the test's own: reads what comes back to it */
+/* Opens a nonblocking UDP socket for the test to send datagrams and read
+   replies. Returns the socket bound to address_text and port, or -1 if
+   the bind fails. */
 int CALL cn_socket(const char *address_text, int port)
 {
 	struct sockaddr_in address;

@@ -185,9 +185,10 @@ def members_program(link, folder, compile_cmd, drv, compiler, game, port_built):
 
 
 def check_members(link, compile_cmd, out, drv, asm, compiler, ms_names):
-    """A Linux-named link's objects and members of a class: the port's replacement of an object whose table the game builds by
-    hand (port_replacements), and the members, datum and table the port's C code defines under Microsoft names (Bridge),
-    linked as port/link.py links them and run; then the same link without the replacement, whose hand-built object must fail."""
+    """Check that the port's replacement makes the game's hand-built object work in a link with Linux names.
+    Link and run the program as port/link.py does. port_replacements selects the replacement.
+    Bridge connects the game's class members, static variable and table to their Microsoft names in the port's C code.
+    Without the replacement, the program must fail or give different output."""
     if ms_names:
         return passed("members: no part of a link with Microsoft names")
     if not link.find_tool("llvm-undname"):

@@ -210,8 +210,8 @@ static void *port_again_handle(unsigned long which)
 	return handle;
 }
 
-/* Reserves the fixed ranges in the suspended child. Returns the index
-   of the first range it cannot reserve, or -1 if it reserves them all. */
+/* Reserves the fixed ranges in the suspended child. Returns 1 if it
+   reserves them all and 0 at the first failure. */
 static int port_hold_in(void *process, const struct port_host_place *places, int count)
 {
 	int i;
@@ -258,8 +258,9 @@ static void port_again_stand_by(const struct port_process *made)
 	SetConsoleCtrlHandler(port_again_event, 0);
 }
 
-/* starts the program again; returns only when that did not work, with the
-   starts made */
+/* Starts the program again. Returns only if no child can run.
+   The result counts the children created, including those that the
+   parent ends while they are still suspended. */
 static int port_start_again(const struct port_host_place *places, int count, const char *holder)
 {
 	static port_wide program[PORT_AGAIN_WCHARS], line[PORT_AGAIN_WCHARS];

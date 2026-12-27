@@ -132,7 +132,10 @@ class ReportRun:
         (self.saves / "settings.txt").write_bytes(settings.encode())
 
     def check_file(self, text):
-        """the file's parts by their titles, and its length"""
+        """Record problems with the report's sections and length.
+        Also check that the script leaves no pc-check.txt and never asks
+        for a folder when the player has yet to choose a copy.
+        """
         if (self.own / "pc-check.txt").exists():
             self.wrong.append("pc-check.txt was written too")
         if self.how == "no copy yet" and self.shown.exists():

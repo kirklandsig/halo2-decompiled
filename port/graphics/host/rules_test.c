@@ -550,8 +550,9 @@ static VkQueryPool queries_of(uint32_t count)
 	return queries;
 }
 
-/* a pass of one colour image: kept (loaded) from this layout, with this
-   access of the colour stage before it */
+/* Creates a render pass for one color image and returns the result of vkCreateRenderPass.
+   On success, *pass holds the new handle. The pass loads the image from first_layout.
+   access specifies the preceding access at the color attachment output stage. */
 static VkResult pass_made(uint32_t first_layout, VkFlags access, VkRenderPass *pass)
 {
 	VkAttachmentDescription attachment;
@@ -1064,7 +1065,9 @@ static void rule_stale(int unseen)
 
 /* ---- an image's content, its layouts and its parts ---- */
 
-/* an image copied out of that nothing was written to, or whose content a change of layout gave up */
+/* Tests a copy from an image with no valid contents. With given_up set, the test
+   writes the image and then discards its contents by changing the layout.
+   Otherwise it never writes the image. */
 static void rule_content(int given_up)
 {
 	VkDeviceMemory source_memory = 0, destination_memory = 0, image_memory = 0;
@@ -1122,7 +1125,8 @@ static void rule_access_of_no_stage(int variant)
 		STAGE_TRANSFER, ACCESS_COLOUR_WRITE, STAGE_TRANSFER, ACCESS_TRANSFER_WRITE, 1);
 }
 
-/* the stage of the compute shaders, where the queue runs none */
+/* Tests a barrier that names the compute shader stage. The stand-in must report it
+   when the queue supports only drawing and accept it when the queue also supports compute. */
 static void rule_stage_of_no_queue(int variant)
 {
 	VkMemoryBarrier barrier;
@@ -1233,7 +1237,8 @@ static void rule_byte_image(int past)
 	vkFreeMemory(device, memory, NULL);
 }
 
-/* The unsigned copy size is 2^64 - 16. Adding either offset to it
+/* Tests whether the stand-in catches a buffer copy whose end wraps around.
+   The unsigned copy size is 2^64 - 16. Adding either offset to it
    wraps to 48, which looks like an end inside the buffer. */
 static void rule_buffer_copy_below(int variant)
 {
@@ -1297,6 +1302,8 @@ static void rule_capability(int variant)
 	module_of(1, 1, 1, NO_STEP);
 }
 
+/* Tests a compute workgroup of 16 by 16 invocations.
+   Its 256 invocations exceed the WATCH_LEAST limit of 128. */
 static void rule_group(int variant)
 {
 	module_of(16, 16, 0, NO_STEP);
@@ -1669,7 +1676,8 @@ static void *open_an_instance(void *unused)
 	return NULL;
 }
 
-/* the backend's end said to be over again and again while a thread is in the driver's own vkCreateInstance */
+/* Tests whether the stand-in reports shutdown while another thread is in vkCreateInstance.
+   Call watch_ended repeatedly until the thread finishes. */
 static void rule_ended_inside(int variant)
 {
 	struct timespec const rest = { 0, 200 * NS_PER_MICROSECOND };
@@ -1718,8 +1726,9 @@ static void rule_room_after_hang(int variant)
 		vkFreeMemory(device, memory, NULL);
 }
 
-/* a second device opened with the first still there: that is said, and nothing of the first counts as the second's (its
-   memory live: "result 0") */
+/* Tests whether the stand-in reports opening a second device while the first is still open.
+   The second device must inherit none of the first device's allocations.
+   Its live allocation count must print as "result 0". */
 static void rule_second_device(int variant)
 {
 	long (*const ask)(char const *) = (long (*)(char const *))own_call("watch_ask");

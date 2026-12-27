@@ -81,9 +81,10 @@ def arms_loose():
 
 @check
 def arms_given_up():
-    """A straight walk to one behind a rim is given up once it comes no nearer; one that comes nearer, or is there, goes on.
-    After so many that gave it nothing the unit goes on without one, until it has something in hand again or time has
-    passed."""
+    """Check when the unit gives up walking straight to a weapon and when it stops looking for one.
+    A rim can block the walk. The unit keeps trying while it gets closer or is within reach.
+    After VAIN_MOST unsuccessful pickups, it stops searching until it has ammunition again
+    or enough time passes."""
     field = Field()
     field.lay_ten()
     field.lay_behind_hole()
@@ -151,8 +152,9 @@ def arms_few_rounds():
 
 @check
 def arms_kinds():
-    """What counts of a weapon, by its definition: a blade's charge for nothing, and one that fires from a charge by that
-    alone, for its other count holds what it likes. Nothing in hand pulls no trigger."""
+    """Check how the weapon definition determines the round count and the fraction of charge spent.
+    A blade counts as having zero rounds and all its charge spent. A charged weapon uses only
+    its charge reading because its round count is unreliable. An empty hand releases the trigger."""
     field = Field()
     b, reads = field.unit(), field.reads
     assert b.trigger({}, 100, 0) == [(0, "up right-trigger")] and b.s["trigger"] is False, "pulled with nothing in it"

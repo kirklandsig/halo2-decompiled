@@ -121,7 +121,8 @@ def plain(name):
 
 
 def plain_names():
-    """Check plain() with "@" and with each sign that the link can write in its place."""
+    """Check C++ names with "@" and every character the linker can use in its place.
+    Also check _step@8, _step~8 and the plain name step."""
     names = [name.replace("@", sign) for sign in "@" + LINK_NAME_CHARS for name in ("?step@@YAXXZ", "?step@c_thing@@UAEXXZ")]
     wrong = [name for name in names + ["_step@8", "_step~8", "step"] if plain(name) != "step"]
     print("a function's name with each sign that the link writes for @: %s" % ("FAIL: " + ", ".join(wrong) if wrong else "ok"))

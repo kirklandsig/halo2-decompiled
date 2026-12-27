@@ -33,8 +33,8 @@ void loop_allocator_initialize(s_loop_allocator *, long, const char *, c_memory_
 void *__stdcall loop_allocator_zalloc(void *, long count, long size) { return memory_before_a_wall(count * size); }
 void __stdcall loop_allocator_zfree(void *, void *) {}
 
-/* Builds a packed block that expands to size zero bytes. The size comes first. The block gives 1 to 258
-   zeros directly, then repeats the last zero 258 times at a time until it reaches the requested size. */
+/* Builds a packed block that expands to the requested number of bytes, all zero. The size comes first.
+   The block gives 1 to 258 zeros directly, then repeats the last zero in groups of 258. */
 static unsigned char *packed;
 static long packed_bits;
 
@@ -66,7 +66,7 @@ static long pack_zeros(long size)
 	pack_bits(1 | 1 << 1, 3);           /* the last block, with the codes that are fixed */
 	long left = size;
 	for (long literals = 1 + (size - 1) % 258; literals; literals--, left--)
-		pack_code(0x30, 8);
+		pack_code(0x30, 8);             /* the fixed code for one zero byte */
 	for (; left; left -= 258)
 	{
 		pack_code(0xc5, 8);             /* a length of 258 */
@@ -80,7 +80,8 @@ static long pack_zeros(long size)
 	return packed_bits / 8;
 }
 
-/* Unpacks data of which the last bytes are missing. It lies at the end of the memory that may be read. */
+/* Returns true if the decoder accepts a packed block with its last 100 bytes missing.
+   The remaining data ends at the last byte the decoder may read. */
 static bool unpacks_without_its_end(void)
 {
 	long size = pack_zeros(k_game_state_size) - 100, unpacked;

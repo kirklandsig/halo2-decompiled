@@ -1,15 +1,21 @@
 /* port/graphics/graphics_triangles.c: a draw's vertices become triangles in
    the window, for both ways of drawing.
 
-   The vertex stage (graphics_program.c) leaves each vertex its place in the
-   window and what its corner carries. Here they become the triangles of the
-   draw's kind of primitive, a line or a point two of them (port_assemble),
-   and what faces away is dropped (port_cull). Between the two the device
-   (graphics_target_draw.c) has what reaches behind the eye or out of the depth
-   range cut, and after the cull what reaches far past the window
-   (graphics_triangles_cut.c); then it gives
-   the list to the software drawing (graphics_queue.c) or to the graphics card
-   (graphics_vulkan.c).
+   The vertex stage (graphics_program.c) gives each vertex its window
+   position and the values it carries. Start with port_assemble to see
+   how each kind of primitive becomes triangles. Each line or point
+   becomes two triangles.
+
+   The device (graphics_target_draw.c) first clips triangles that reach
+   behind the eye or outside the depth range. For triangle and quad
+   primitives, port_cull then drops triangles that turn in the direction
+   the cull mode selects. It also removes triangles with two corners at
+   the same position. Lines and points skip this step.
+
+   The device then clips triangles that reach far past the window.
+   Both clipping steps use graphics_triangles_cut.c. The device sends
+   the list to the software drawing code (graphics_queue.c) or to the
+   graphics card (graphics_vulkan.c).
 
    Nearly every draw goes a shorter way to the same list
    (graphics_triangles_named.c). This one is for lines and points and for what

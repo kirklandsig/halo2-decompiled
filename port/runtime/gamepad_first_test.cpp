@@ -1,8 +1,11 @@
-/* port/runtime/gamepad_first_test.cpp: who is player one (input.c). The window's
-   keyboard and a gamepad have ports by the order in which they came; the first
-   press of start or A at the title makes whoever it comes from the game's first gamepad. The
-   test is both of them, and the game that reads its four ports in turn. Each
-   HALO2_PORT_TEST_MODE is a start of its own, since the first press comes once:
+/* port/runtime/gamepad_first_test.cpp tests how input.c chooses player one.
+   The keyboard and gamepad claim ports in the order they arrive. When
+   both are present, the first Start or A press at the title can swap
+   their places in the game's order. If the first port is empty, the
+   keyboard in the second port stays there.
+   The test supplies both devices and reads all four ports as the game
+   does. Each HALO2_PORT_TEST_MODE starts a separate run because the
+   first press can happen only once.
 
      keyboard-first  the keyboard came first, and the gamepad is pressed first
      gamepad-first   the gamepad came first, and a key is tapped first

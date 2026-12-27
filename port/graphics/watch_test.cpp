@@ -455,8 +455,9 @@ static void fresh_part(void)
 
 /* ---- kill ---- */
 
-/* a quad across a texture whose left half has an alpha of 0, but for its
-   upper rows, which have the least there is above it */
+/* Draws a square using the test texture. The left half has an alpha byte of 0
+   except in the top eight rows, where it is 1. The right half has an alpha
+   byte of 255. The second stage swaps the texture coordinates. */
 static void draw_alpha_test_quad(float z)
 {
 	float const xs[4] = { 100, 164, 164, 100 }, ys[4] = { 100, 100, 164, 164 };
@@ -606,10 +607,11 @@ static void full_part(void)
 
 /* ---- lost ---- */
 
-/* The program ends on a thread that is not the game's (as the window's close
-   ends it) while a lost card is asked for: MS milliseconds after the loss.
-   The game's thread goes on drawing for a second after the backend's own end,
-   and nothing may be asked of the driver any more (the stand-in's report) */
+/* Tests shutdown from another thread during recovery from device loss,
+   as when the window closes. The other thread waits MS milliseconds after
+   the loss, shuts down the backend and exits. The game's thread keeps
+   drawing for another second. The stand-in reports any driver call after
+   the backend shuts down. */
 extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes, void *(__cdecl *start)(void *), void *argument);
 extern "C" int __cdecl atexit(void (__cdecl *last)(void));
 extern "C" void *__cdecl dlopen(char const *name, int flags);
@@ -653,10 +655,10 @@ static void ends_part(int ms)
 	TEST_CHECK("watch", "the program ended", 0);
 }
 
-/* a card that opens when it is asked for, and that the backend cannot use:
-   each try stands in the picture's way, so they become rare. MS
-   milliseconds of frames, MOST tries in them at the most (a busy computer
-   comes to fewer, and gets three times as long for the fifth) */
+/* Checks that the backend keeps trying a card that opens but cannot draw.
+   Each attempt delays drawing, so the backend must space out its retries.
+   At most MOST attempts may fail in the first MS milliseconds. A busy
+   computer has three times that long to reach five failed attempts. */
 static void unusable_part(int ms, int most)
 {
 	enum { TRIES = 5 };
@@ -776,8 +778,10 @@ static bool again_right(int n, int once)
 		again_pixel(300, 300) == (again_ground(n) & 0xffffff) && (once <= 0 || again_pixel(260, 40) == 0x5577aa);
 }
 
-/* the test read two frames after it, as the game reads its own: 1 where the count is wrong. unknown: the first frames a
-   device was lost in, a bit each, whose tests may have no count known */
+/* Returns 1 if frame n has the wrong visibility count, or 0 if the count is
+   acceptable. The caller reads the result two frames later, as the game does.
+   Bit n of unknown marks an early frame that loses its device. A zero count
+   is acceptable there because no previous count may be available. */
 static int again_count_wrong(int n, int unknown)
 {
 	UINT pixels = 0;
@@ -955,9 +959,10 @@ static void stop_part(char const *what)
 
 /* ---- slept ---- */
 
-/* the program stopped from outside for some seconds and let go on: the steady
-   clock has gone on, as it does over a PC's sleep on Windows. The words of
-   test.py's stop come between the two lines */
+/* Checks that the game skips missed vertical blanks and resumes at its usual
+   rate. After the program prints "ready", watch_tests.py stops it for several
+   seconds and resumes it. The steady clock keeps running, as it does while
+   a Windows PC sleeps. */
 static void slept_part(void)
 {
 	struct port_stop_counts before, after;
@@ -1304,8 +1309,11 @@ static void work_sums(int op)
 	printf("\n");
 }
 
-/* so many steps in a random order on targets that share memory: targets set, clears, draws that read what others drew,
-   locks that read or write, presents. test.py holds the sums of every path against each other */
+/* Runs a random sequence of operations on targets that share memory.
+   It switches targets, clears them, draws with textures from earlier draws,
+   reads or writes through locks, and presents frames. In watch_tests.py,
+   check_watch_work compares the hash lines with the headless run for the
+   same seed. */
 static void work_part(DWORD first_seed, int ops)
 {
 	seed = first_seed * 2654435761u | 1;

@@ -157,7 +157,9 @@ static void test_make_planes_and_box(struct port_lod_planes *planes, long box[4]
 	box[3] = box[2] + (long)test_next(test_next(3) ? 4 : 40);
 }
 
-/* Find the largest scale accepted by the bound, or return zero if none was found. */
+/* Estimates the largest scale the bound accepts. Returns the accepted
+   end of the search interval after 22 refinements, or zero if the search
+   finds no accepted scale. */
 static float test_largest_scale(struct port_lod_planes const *planes, long const box[4])
 {
 	struct port_lod_planes scaled;

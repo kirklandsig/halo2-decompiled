@@ -13,7 +13,8 @@ from driver.levels import later, level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive
 from tests.worlds import MADE_UP, NoPlanner, made_up_level, one_wait
 
-# A 1 means the step takes a place before any other arguments or conditions.
+# A 1 means the step takes a first argument before any other arguments or conditions.
+# It can be a point, a route, object or squad numbers, or an object number and a distance.
 STEPS = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "leap": 1, "board": 1, "aboard": 1, "take": 1,
          "fly": 1, "land": 1, "spring": 1}
 # the kinds of conditions, with the numbers each has
@@ -324,7 +325,8 @@ SHAFTS = {"name": "made up", "thousand": 90000, "friends": (), "switches": (),
 
 
 def down_the_shaft(looks):
-    """A unit that has gone down the shaft at tick 200, and is so high at these ticks after it: [(tick, height)]."""
+    """Simulate a descent into the shaft at tick 200 and return the driver and its log.
+    Each pair in looks gives a later game tick and the unit's height at that tick."""
     d, _, logs = begun(4, "shaft", HOLE)
     reads = dict(box_reads({0: ((300.0, 0.0, 0.0), (1.0, 1.0, 1.0))}),
                  **{watches.device_specs(n).position: 1.0 for n in (2, 6)})

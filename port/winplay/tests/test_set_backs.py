@@ -37,7 +37,7 @@ class NextWorld(BackWorld):
 def level_next():
     """Check how --answer-level distinguishes a new level from a return to a checkpoint when game time falls.
     A change in the trigger volume count identifies a new level, even if the new count arrives first.
-    The same count means a return to a checkpoint.
+    With the same count and a wait already passed, the player treats the drop as a return to a checkpoint.
 
     A new level clears the previous level's history. The run no longer counts as resumed from a save,
     and the player can revisit structures it left. Check that the player answers the new waits and that

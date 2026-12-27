@@ -7,7 +7,7 @@ from driver.levels import level3
 RUN_FOR, RUN_FOR_NO_BACK = 1200, 1800       # tick limits for ordinary goals and those in NO_BACK
 RUNS_WITH = 0.6                             # the shield that a run needs to begin
 RUN_AGAIN = 100                             # ticks from the end of one to the next
-STRONG_FOR = 900                            # and the limit of one past those whom nothing harms (ARMOURED)
+STRONG_FOR = 900                            # tick limit for a run past enemies that attacks from the front cannot hurt (ARMOURED)
 
 
 class Runs:

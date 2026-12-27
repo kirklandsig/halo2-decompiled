@@ -1,7 +1,11 @@
-/* port: the sound headset's microphone and earpiece on Windows (voice_sound.h,
-   "the host's own sound"): the system's default devices, through the wave calls
-   of its multimedia library. voice_sound.c has the headset itself, and
-   voice_sound_posix.c does the same for a POSIX desktop.
+/* port: This file records and plays headset sound on Windows through
+   the multimedia library's wave calls to the system's default devices
+   (voice_sound.h, "the host's own sound"). voice_sound.c has the headset
+   itself. voice_sound_posix.c handles the devices on a POSIX desktop.
+
+   Start with port_voice_device_read or port_voice_device_write to follow
+   one block of sound. Both use wave_try_open to get the first device
+   and to replace one that fails.
 
    The runtime's host layer loads the library and finds its calls
    (port_host_wave_calls, port/runtime/host_wave.h; the sound device's output
@@ -117,8 +121,10 @@ static int wave_wait(const struct port_wave_block *block, unsigned long mask, un
 	return 0;
 }
 
-/* every block asked back at once and let go, and the device closed. The system
-   may still write to a block that it keeps, so the memory is then left to it */
+/* Asks for all the blocks back at once, releases each prepared block
+   and tries to close the device. If a block times out or the close fails,
+   the whole stream stays allocated. The system may still write to a
+   block it keeps. */
 static void wave_stream_close(struct wave_stream *stream, int record)
 {
 	int i, kept = 0;

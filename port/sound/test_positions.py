@@ -241,7 +241,8 @@ class GlidingVoice:
                    for path in route_paths(route))
 
     def block(self, frame, frames, routes):
-        """Advance the voice by FRAMES starting at FRAME. Return the starting path states, omitting settled silent routes.
+        """Advance the voice by FRAMES starting at FRAME and return the starting path states.
+        Light mode omits silent routes once their gains settle. Plain mode returns every supplied path.
         Each route supplies (route number, bin, level, {path: target gain pair}).
         """
         if not self.light:

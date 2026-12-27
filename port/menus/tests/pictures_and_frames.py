@@ -1,4 +1,7 @@
-"""The pictures two programs drew of one screen, and what the frames of a press were spent on."""
+"""Check how the runner compares pictures of the same screen and measures the time from a press
+to the finished screen.
+Start with pictures_of_the_same_screen_are_compared_by_their_writing for picture comparisons.
+Start with the_frames_of_a_press_are_counted_to_its_finished_screen for frame timing."""
 import os
 import shutil
 import struct

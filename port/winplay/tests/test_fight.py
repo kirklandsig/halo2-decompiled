@@ -38,9 +38,11 @@ def fight_endings():
 
 @check
 def level_vitality():
-    """The level answer reads the body and shield of the player's unit and the units near it (the object headers: a unit of
-    another team, one of its own), and keeps each hit with the nearest units of another team (distance, height, place) and each
-    death (a set back after its reads) with the last read near the lowest body; the report says so in counts and places."""
+    """Check how the player records hits and deaths and how the report gives their counts and locations.
+    The player reads health and shields for its own unit and nearby units through the object headers.
+    This level has one enemy and one ally nearby. Each hit records the nearest enemies' distances, heights
+    and positions. A return to a checkpoint after the readings counts as a death. The death record keeps
+    the last reading near the player's lowest health."""
     w, lv = fire_world_run(retreat=False)
     s = lv.summary()["vitality"]
     assert w.deaths >= 1 and len(s["deaths"]) == w.deaths and s["hits"], (w.deaths, s["deaths"], len(s["hits"]))
@@ -368,8 +370,8 @@ def level_backing():
 def level_throw():
     """Check that grenades shorten a fight against a shielded enemy in view.
     The enemy must be between THROW_NEAR and LEVEL_THROW_FAR away. The player throws at most three grenades
-    per fight, at least 5 seconds apart. It holds fire if a friendly unit is within 3.0 of the target or if
-    the lone enemy has lost its shield."""
+    per fight, at least 5 seconds apart. It throws no grenade if a friendly unit is within 3.0 of the target
+    or if the lone enemy has lost its shield."""
     class ThrowWorld(FightWorld):
         """A grenade takes the shield, or 0.6 of the body, 2 s after its press."""
 
@@ -567,7 +569,7 @@ def level_no_round():
         ride(RiderWatcher, (-1.5, 9.5, 1.0)), ride(RamWatcher, (-1.5, 9.5, 1.0)), ride(RiderWatcher, (0.5, 4.5, 1.0)))
     # (its fights begin only once it is RIDER_NEAR or less away)
     def nearest_distances(answer):
-        """Return the closest approach in each fight."""
+        """Return the distance to the nearest enemy when each fight begins."""
         return [f["nearest"] for f in answer.summary()["vitality"]["fights"]]
 
     riding, walking = nearest_distances(fv), nearest_distances(ov)

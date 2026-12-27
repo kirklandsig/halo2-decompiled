@@ -29,11 +29,12 @@
       3  its share of the excitation a period ago
       4  its shape's gain, 8 steps less to 7 more than the first's
       8  its shape and the shape's sign
-   Any nine bytes decode to some sound, so a damaged frame does no harm.
-   Frames made to do harm can make the excitation grow without end (more than
-   the whole of a period ago, over and over) until no number holds it, and the
-   decoder would be silent ever after. So one that is far louder than any
-   speech starts again (sound_of).
+   The decoder accepts any nine bytes, even in a damaged frame.
+   A malicious sequence can repeatedly add more than the whole excitation
+   of a period ago. The excitation could grow until no number holds it
+   and leave the decoder silent for good. If sound_of finds excessive
+   energy or a NaN, make_half resets the decoder and writes silence
+   for that half frame.
 
    The steps, the ranges and the shapes are the port's own, set by measuring:
    what another codec made does not decode. */
@@ -173,7 +174,9 @@ static void widen(const float *a, float by, float *out)
 		out[i] = a[i] * power;
 }
 
-/* y = x / A; memory is the last ORDER outputs, the latest first */
+/* Rebuilds a signal from its prediction errors (y = x / A).
+   Each prediction uses earlier outputs. memory holds the last ORDER
+   outputs, newest first. */
 static void all_pole(const float *a, const float *in, float *out, int count, float *memory)
 {
 	int i, j;
@@ -189,7 +192,9 @@ static void all_pole(const float *a, const float *in, float *out, int count, flo
 	}
 }
 
-/* y = A x; memory is the last ORDER inputs, the latest first */
+/* Removes the predicted part of a signal to get its errors (y = A x).
+   Each prediction uses earlier inputs. memory holds the last ORDER
+   inputs, newest first. */
 static void all_zero(const float *a, const float *in, float *out, int count, float *memory)
 {
 	int i, j;
@@ -248,7 +253,12 @@ void port_voice_encoder_start(struct port_voice_encoder *encoder)
 	memcpy(encoder->angles, angle_mean, sizeof(angle_mean));
 }
 
-/* the predictor's angles for the samples of a frame and the half before it */
+/* Finds the predictor's angles from one frame and the half before it.
+   The window gives the most weight to samples near the middle of the
+   current frame. r[i] measures how closely the windowed speech matches
+   itself shifted by i samples. Each pass uses those correlations and
+   the remaining prediction error to add one reflection coefficient.
+   Its arc sine gives the next angle. */
 static void analyse(const float *speech, float *angles)
 {
 	enum { WINDOW = PART + SAMPLES };

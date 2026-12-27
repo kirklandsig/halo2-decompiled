@@ -80,9 +80,11 @@ static void part_unplugged_without(void)
 		back_from_full("wayland", 2, 1) == 0 && library.hidden == 0);
 }
 
-/* Simulates SDL 2.30.0 removing a display other than the last in its list.
-   SDL frees each block, reads it and frees it again. With the display watch and memory
-   hook in place, checks that both ends of each block still hold their values at the read. */
+/* Simulate SDL 2.30.0 removing a display other than the last in its list.
+   Return 1 if both ends of every block still hold their values when SDL
+   reads them, or 0 otherwise. SDL asks to free each block, reads it and
+   asks to free it again. The display watch and memory hook keep the
+   blocks available for the read. */
 static int display_goes(int pieces)
 {
 	uint32_t event[EVENT_WORDS] = {[EVENT_KIND] = DISPLAY_EVENT, [EVENT_SUBTYPE] = DISPLAY_DISCONNECTED};
@@ -138,7 +140,9 @@ static void part_display_gone_without(void)
 		give_back == my_give_back);
 }
 
-/* a player who puts the window away and leaves */
+/* Check that losing focus keeps the screen saver off while the window
+   is visible. Minimizing the window allows the screen saver to run.
+   Restoring the window turns it off again. */
 static void part_minimised_rest(void)
 {
 	present();
@@ -240,7 +244,11 @@ static void part_scaled_surface(void)
 	scaled(1, NULL, 1, 2, "and so on the window's surface");
 }
 
-/* A library made on version 3 gives its software renderer where it has no accelerated one. SETTING is the player's. */
+/* Check that the window draws on its surface when SDL 2 running over
+   SDL 3 supplies a software renderer because no accelerated renderer
+   is available. setting is the player's renderer choice, or NULL for
+   the default. lines is the expected number of warnings about the
+   missing accelerated renderer. */
 static void software_only(const char *setting, int lines, const char *what)
 {
 	struct port_window_status status;

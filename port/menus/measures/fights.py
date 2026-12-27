@@ -114,8 +114,9 @@ def points_of_a_strike(values, engine, points, juggernauts, killer, victim):
 
 
 def strike_for_points(probe, times, spites=False):
-    """The player at the step's gamepad takes TIMES lives with strikes, the leader's if another player leads alone,
-    and what it has for them; with SPITES one of the two who are no juggernaut takes the other's."""
+    """Check that the step's player earns the expected points for TIMES kills with strikes.
+    If another player leads alone, attack that player. With SPITES, choose a player who is not
+    a juggernaut to attack another player who is not a juggernaut."""
     got, kept = read_game(probe.mem, probe.at), probe.pad
     values, engine = settings_of(got)
 
@@ -177,9 +178,10 @@ def strike_for_points(probe, times, spites=False):
 
 
 def fire_rounds(probe, seconds):
-    """The player at the step's gamepad fires for so many SECONDS, or until its weapon is loaded again; the rounds left
-    over then go down by those. A juggernaut's do as well with setting 0x46, but weapon_get_reserve_rounds answers with
-    the most its weapon takes, so it goes on until one is loaded with nothing left over."""
+    """Fire for up to SECONDS and check where the rounds for a reload come from.
+    Normally, stop at the first reload and check that the reserve decreases.
+    A juggernaut with setting 0x46 also uses up the reserve, but weapon_get_reserve_rounds
+    reports the weapon's full capacity. Keep firing until the weapon reloads from an empty reserve."""
     fire = button_for(probe, FIRE)
     got, me, level = read_game(probe.mem, probe.at), player_at(probe), Level(probe)
     unit = got["players"][me]["unit"]

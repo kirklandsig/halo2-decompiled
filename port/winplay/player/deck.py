@@ -26,8 +26,10 @@ DECK_OFF = 1.5                  # seconds out of the box until it is off board a
 DECK_AT, DECK_HIGH = 0.45, 0.9  # a place of the lines is come to: this near, flat and in height
 DECK_RATE = 0.22                # the least a read of a push there is taken to move the unit, to avoid running past its place
 DECK_HELD, DECK_LEFT = 3, 7     # pushes that gained nothing: a jump goes with the next ones; the place is passed over
-# a line is joined at the place nearest the unit that is no more than CLIMB over it, and at the one after that only from
-# beside the leg between the two
+# Join a line at the point with the smallest horizontal distance plus twice the height difference.
+# Consider points at most DECK_CLIMB above the unit, or all points if none qualify.
+# Advance to the next eligible point only when the unit is within DECK_BESIDE of the
+# connecting leg and closer to that next point than the full horizontal length of the leg.
 DECK_CLIMB, DECK_BESIDE = 0.75, 0.6
 DECK_DOWN = 6                   # reads at least of a push to a place further down than DECK_HIGH: over the edge, with no jump
 DECK_BACK = 1.1                 # further from the post than this the unit goes back to it
@@ -233,8 +235,10 @@ class Deck:
         return self.vital["shield"] >= LEVEL_SHIELD_FULL or self.vital["max shield"] <= 0.0
 
     def deck_hurt(self, view, pad, now, second, r, at):
-        """The way out of the fire, for a unit just hit with its shield low: from the slope or under it up to the post, with
-        no fight on the way, for nobody below sees the upper floor; from the post up to the roof, or behind the wall."""
+        """Move a recently hit unit with a low shield toward cover.
+        Return True when a retreat takes this step. Otherwise let ordinary deck actions continue.
+        From the slope or below it, climb to the post without fighting because the crew below
+        cannot see the upper floor. From the post, seek the roof or shelter behind the wall."""
         d, v, lines = self.deck, self.vital, self.carrier["lines"]
         hurt = 0.0 < v["max shield"] and v["shield"] < LEVEL_SHIELD_LOW and second - self.last_hit() <= DECK_HIT
         if hurt and d["up"] is None and at[2] < DECK_LOW:
@@ -351,7 +355,10 @@ class Deck:
     # ---- the walks and the looks
 
     def deck_places(self, name, at):
-        """The places of the deck line NAME, for a unit AT a place on board."""
+        """Return the route for deck line NAME from the unit's position AT in deck coordinates.
+        Mirror the roof and hide routes to the chosen side. To reach the post, come off
+        the roof, reverse the route down the slope, or approach from the unit's side.
+        All three approaches end at the same post."""
         lines, side = self.carrier["lines"], 1.0 if at[1] * self.carrier["lines"]["post"][0][1] >= 0.0 else -1.0
         if name in ("roof", "hide"):
             return [[x, y * self.deck.get("side", 1), z] for x, y, z in lines[name]]

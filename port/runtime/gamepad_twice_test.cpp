@@ -114,7 +114,10 @@ static stand_in *make(unsigned short vendor, unsigned short product)
 	return pad;
 }
 
-/* plugs one in by its stream; the port, WAITS, or -1 */
+/* Connects a stand-in through a socket and returns its port number.
+   WAITS means the backend accepts the stream but has no port for it yet.
+   The backend closes an accepted stream when it ends. Only -1 leaves
+   the stream with the caller. */
 static int plug(stand_in *pad)
 {
 	int pair[2];
@@ -314,7 +317,8 @@ static void check_copy(stand_in *pad, stand_in *copy)
 	for (int i = 0; i < 20; i++)
 		both(pad, copy, t + i * 200, 4 + i % 3);
 	TEST_CHECK(g_call, "twenty presses that both have bring no second player", a_in(0, false) && nothing_told());
-	/* (each time until the press could be seen to be the copy's own) */
+	/* Wait long enough after each press for the backend to give the copy
+	   a port if it finds no matching input from the real pad. */
 	t = now() + 1000;
 	send(copy, EV_KEY, BTN_A, 1, t);
 	send(pad, EV_KEY, BTN_A, 1, t + 20);
@@ -364,7 +368,10 @@ static void matching_press(stand_in *pad, stand_in *copy, long start, int round,
 	out |= g_out;
 }
 
-/* two pads that play in the first two ports: friends, or one pad and its copy */
+/* Checks how the backend tells two players from one player with a copy.
+   Both pads start with ports. Varying delays between presses keep them
+   separate. A steady delay identifies the copy. The real pad then takes
+   the copy's port so the player keeps playing there. */
 static void check_distances(stand_in *pad, stand_in *copy)
 {
 	const long t = now() + 3000; /* (ahead, so that no pause of this test makes a press late) */

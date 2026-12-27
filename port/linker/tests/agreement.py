@@ -183,8 +183,9 @@ class NamesFiles:
 
 
 def check_bodies(case, link, ms_names):
-    """bodies.tsv: the names of which two files hold another body, each with the one the link keeps; not a port file's own
-    fallback beside a strong definition. An optimised link and a Linux-named one make no such list, and say why."""
+    """Check that bodies.tsv lists names that files define differently and identifies the definition the linker keeps.
+    A weak fallback in a port file does not count as a conflict with a strong definition.
+    An optimized build or a build with Linux names skips the comparison and says why."""
     files, faults = NamesFiles(case, "bodies"), []
     for optimised in (None, "2"):
         step = small_link(files.folder, files.sources.items(), args=options_with(link, game_opt=optimised), tables=files.tables,
@@ -345,8 +346,9 @@ short port_test_globals(void)
 	port_test_place_set(&port_test_whole);
 	return port_test_own[1];
 }
-// three pointers to a larger type: the first two are only ever read, so what is
-// reached through them is the array's; the third is set again in the other file
+// Each pointer treats an array as a box of six floats. Only port_test_full is large enough.
+// The first two pointers keep their initial values, so the checker can trace reads to their arrays.
+// The other file changes the third pointer before it reads through it.
 struct s_port_test_box { float low[3]; float high[3]; };
 float port_test_flat[4];
 float port_test_full[6];
@@ -597,9 +599,9 @@ def loops_kept(ldir, bad):
 
 
 def check_work_list(link):
-    """platform_work: undefined.tsv's rows of the platform's group, the most referenced first; a weak name is left out when
-    only the port's own code names it, and stays when the game does. And optional_line: the summary names such a name, and has
-    no line when there is none."""
+    """Check that platform_work lists missing platform names in order of decreasing reference count.
+    It skips a weak reference from the port alone and keeps one the game also makes.
+    Check that optional_line names only rows marked OPTIONAL_WHERE and returns None when none have that mark."""
     def row(name, count, weak="", by=link.NAMED_BY_GAME, group="platform"):
         return link.Missing(group, name, name, ["src/made_up.cpp"] * count, "", weak, by)
     rows = [row("two", 2), row("asked", 9, "weak", link.NAMED_BY_PORT), row("host", 9, group="runtime"), row("nine", 9),
@@ -674,7 +676,8 @@ def check_definition_sites(link, out):
 
 
 def check_windows_lacks(link, out):
-    """Report only programs with reachable unaccepted names, preserving program and symbol order."""
+    """Check that the report lists programs with reachable, unaccepted names in program order.
+    Check the wording for one missing name and for two."""
     step = small_link(out)
     missing = SimpleNamespace(name="first", reached=True, known=False, why="")
     accepted = SimpleNamespace(name="ok", reached=True, known=True, why="")

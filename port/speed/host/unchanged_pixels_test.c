@@ -13,12 +13,18 @@
    channels, its depth test and its stencil. Colour, depth and every count must
    be the same.
 
-   Prints "unchanged_pixels: <draws> draws, <dark> with a texel that may
-   answer, <pixels> pixels shaded, <kept> of those draws' left as they were,
-   <wrong> wrong". Argument 2: another row of draws; 3: a fault put in on
-   purpose (1 the channels asked for without the alpha, 2 the blend taken for a
-   plain sum, 3 a texel's alpha that answers for any program, 4 one of two
-   texels that answer only together taken for both). */
+   Prints the number of draws, draws that qualify for the shortcut,
+   pixels shaded, an estimate of pixels left unchanged and wrong draws.
+   A zero in a texel, a pair of texels or a corner color can qualify
+   a draw. For those draws the estimate subtracts the number of target
+   words that change from the number of blends. Several blends can
+   reach the same word.
+
+   Argument 2 selects another sequence of draws. Argument 3 introduces
+   a fault in the shortcut. Fault 1 ignores alpha in the channel mask.
+   Fault 2 sets the destination blend factor to one. Fault 3 treats
+   a texel's zero alpha as sufficient for any program. Fault 4 accepts
+   either of two texels that must both be zero. */
 
 /* (the drawing calls the one below, which counts and puts in the faults) */
 #define port_pixel_plan_dark port_pixel_plan_dark_own
@@ -27,7 +33,7 @@
 #undef port_pixel_plan_dark
 
 static unsigned test_fault;
-static unsigned long test_darks;     /* the draws with a texel that may answer */
+static unsigned long test_darks;     /* Draws whose plan can skip work for a zero texel, two zero texels or a zero corner color. */
 
 void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state const *state, DWORD mask)
 {

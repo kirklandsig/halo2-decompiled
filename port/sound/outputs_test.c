@@ -1,7 +1,11 @@
 /* The driver of test.py's host outputs part: it opens the output the
    environment selects as the mixer does, writes a stream through it in the
    mixer's blocks of at most 256 frames, closes it, and prints what it saw.
-   Built for Linux, Windows and macOS. Its modes:
+   Built for Linux, Windows and macOS. Start at main to see how it selects
+   a mode. steps runs a list of commands. All modes send their frames
+   through put, which times each write.
+
+   Its modes:
      replay FILE [paced]  the frames of a stereo wave file (the mixer's own
                           output), all at once or at the rate they play
      burst FRAMES         numbered frames, all at once
@@ -213,7 +217,8 @@ static void six(unsigned long count)
 }
 
 /* Plays a stereo wave file in test.py's capture format, all at once or at
-   playback speed. */
+   playback speed. Returns 0 if the file fails to open or the header is
+   incomplete. Otherwise it returns 1 even if the output stops. */
 static int replay(const char *path, int paced)
 {
     FILE *file = fopen(path, "rb");

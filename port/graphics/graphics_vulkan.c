@@ -577,8 +577,9 @@ int port_vulkan_on(void)
 			wanted = "vulkan";
 #endif
 		char const *check = getenv("HALO2_PORT_GRAPHICS_CHECK");
-		/* Before memory changes hands, finish queued software draws even with Vulkan off.
-		   With Vulkan on, also discard images that cover that memory (port_vulkan_handed_on). */
+		/* After the game changes the protection of reassigned pages, the callback
+		   finishes queued software draws and clears on those pages even with Vulkan off.
+		   With Vulkan on, it also discards images that cover them (port_vulkan_handed_on). */
 		port_host_physical_protect_call(port_vk_memory_handed_on);
 		if (!wanted || strcmp(wanted, "vulkan") != 0)
 			port_vulkan_state = -1;

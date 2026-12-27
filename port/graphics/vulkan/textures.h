@@ -499,8 +499,12 @@ static struct port_vulkan_texture *port_vk_texture_new(struct port_sampler const
 	return texture;
 }
 
-/* The texture made again of four floats in the same place, as one of its channels is no whole number over its divisor.
-   need: the bytes of its texels in the staging, more from here on. 0 when that cannot be: the texture is gone */
+/* Recreates the texture in the same table slot with four floats per texel.
+   Byte encoding can fail because a channel is not an exact multiple of its
+   divisor's reciprocal or because the decoder runs out of scratch space.
+   Updates *need to the staging size in bytes. A texel of four packed neighbors
+   already takes 16 bytes, so its size stays the same.
+   Returns 1 on success. On failure it returns 0 and the texture is gone. */
 static int port_vk_texture_of_floats(struct port_vulkan_texture *texture, struct port_sampler const *s, uint64_t draw,
 	size_t *need)
 {
@@ -519,8 +523,10 @@ static int port_vk_texture_of_floats(struct port_vulkan_texture *texture, struct
 	return 1;
 }
 
-/* Stage the texels at *offset and describe each copy in regions. A retry with four floats
-   increases upload->need. Return 0 if there is no room or the texture is gone. */
+/* Stages the texels and writes their starting byte offset to *offset.
+   Describes each copy in regions. A retry with four floats recalculates
+   upload->need. Returns 1 on success or 0 if staging cannot proceed.
+   A failed retry can destroy the texture. */
 static int port_vk_texture_staged(struct port_vulkan_texture *texture, struct port_sampler const *s, uint64_t draw,
 	struct port_vk_texture_upload *upload, size_t *offset, VkBufferImageCopy regions[PORT_SAMPLER_LEVELS])
 {

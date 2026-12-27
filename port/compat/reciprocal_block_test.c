@@ -197,6 +197,9 @@ enum
 enum { fixed_flags = 0x202, arithmetic_flags = 0x8d5, direction_flag = 0x400 };
 
 /* Randomize the registers and put the four inputs in xmm0.
+   The first 64 calls cycle through the 16 special inputs four times.
+   Each lane starts five entries after the preceding lane.
+   Later calls alternate arbitrary bits with positive floats from 1/128 up to but excluding 512.
    For a memory operand, set aside the first input for harness to push and randomize lane 0 instead. */
 static void fill(struct registers *in, unsigned int arguments[4], const struct routine *routine, int call)
 {

@@ -135,7 +135,8 @@ def folders(folder):
 
 
 def closed_folder(folder):
-    """The saves' folder read-only for one program alone, whatever that program does to the marks on it, and open again."""
+    """Check that only the child process loses write access to the saves folder.
+    Changing directory permissions must not restore access. Lifting the restriction must restore it."""
     run = a_start(folder, "folder-closed")
     tries = 'while read x; do for f in u/new u/a/save z/new; do chmod 777 "$1/${f%/*}"; (echo x > "$1/$f") && echo 1 || echo 0; done; done'
     p = run.process = subprocess.Popen(["unshare", "-rm", "sh", "-c", tries, "sh", str(run.drives)], stdin=subprocess.PIPE,

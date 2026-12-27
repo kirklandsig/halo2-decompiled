@@ -1,4 +1,9 @@
-"""The saves: every step of one, the damaged copies, and those that go from one path to the next."""
+"""Check how the runner keeps saves between scripts and detects lost or damaged saves.
+
+Start with kept_saves_go_from_one_path_to_the_next for the folders that scripts share.
+every_step_of_a_save_is_judged checks what happens at each disk operation.
+saves_are_copied_and_damaged_for_a_test checks the copies and their recovery.
+"""
 import os
 import re
 import shutil
@@ -176,8 +181,9 @@ def every_step_of_a_save_is_judged():
 
 @check
 def saves_are_copied_and_damaged_for_a_test():
-    """saves.py's folders for a test: as many whole saves as asked for, each with a name of its own, and one save
-    damaged in each way, the others left alone."""
+    """Check that saves.py makes the requested number of whole saves with distinct names.
+    Each damage test changes one save and leaves the others alone. The twin test adds a whole copy instead.
+    Also check which files count during recovery and which folders the next run uses."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         first, name = os.path.join(d, "a", "u", "00000001"), "Kind: somebody"
         os.makedirs(first)

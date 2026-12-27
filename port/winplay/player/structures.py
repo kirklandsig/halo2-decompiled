@@ -1,7 +1,9 @@
 """port/winplay/player/structures.py: find trigger volumes that change which part of a level is loaded.
 
 Some scripts wait for a particular structure index. Each row of the scenario's table gives a trigger volume,
-the current structure and the structure the game loads when the player enters that volume."""
+the current structure and the structure the game loads when the player enters that volume.
+
+Other parts of the player use watch_value() to read game memory and globals_read() to test script flags."""
 
 from winplay.memory import watch_specs
 from winplay.player.common import LEVEL_GO_ON, LEVEL_SLEEP_UNTIL, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT, VOLUME_NONE

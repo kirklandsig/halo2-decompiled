@@ -49,7 +49,9 @@ static struct port_save_pair
 	char next[PORT_PATH_SIZE + 64], old[PORT_PATH_SIZE + 64];
 } port_save_pairs[PORT_SAVE_PAIRS];
 
-/* the host folder of a root in which nothing is left to put right */
+/* Skip another recovery scan of this root while no retry is pending.
+   Active pairs are handled separately. Cleanup can still leave files
+   for the next start. */
 static char port_save_all_right[PORT_PATH_SIZE];
 
 /* Asks the system to flush the folder's entries to disk.
@@ -269,9 +271,11 @@ static int port_save_find_mark(const char *folder, char mark[32])
 	return found;
 }
 
-/* Recovers an interrupted delete or rename recorded in mark.
-   Returns 0 if the caller should try again: restoring the old name fails, or another program holds the replacement, which
-   may be complete. Returns 1 otherwise. */
+/* Recover the delete or rename recorded in mark. Return 0 to retry if
+   the old name cannot be restored or the replacement may be complete
+   but cannot be checked yet. Another program may hold it.
+   Return 1 when this scan needs no retry, even if cleanup leaves files
+   behind. */
 static int port_save_recover_marker(const char *host_root, const char *folder, const char *mark)
 {
 	const char *next_name = mark + sizeof(PORT_SAVE_OLD) - 1;

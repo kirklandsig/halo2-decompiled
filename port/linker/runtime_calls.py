@@ -74,8 +74,9 @@ SOUND_WORK_RE = re.compile(r"^(?!static\b)[^\n;{}#]*?\b(\w+)\s*\(\s*void\s*\)\s*
 
 
 def sound_work_call():
-    """The game's sound work call's name: the one function of SOUND_FOLDER's C files (tests left out) whose whole body is
-    SOUND_PUMP's call, or None."""
+    """Return the name of the function whose whole body calls SOUND_PUMP.
+    Search the C files in SOUND_FOLDER except those ending in _test.c.
+    Return None unless exactly one distinct name matches."""
     found = set()
     for path in sorted((ROOT / SOUND_FOLDER).glob("*.c")):
         if path.name.endswith("_test.c"):

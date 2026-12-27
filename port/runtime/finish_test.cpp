@@ -2,11 +2,12 @@
    being written (files.c, port_files_finish): the player closes the window
    in the middle of a save.
 
-   A thread writes a save the way the game does (signed_file_write_work,
-   saved_game_file_tasks.cpp): opened for writing alone over the old one, its
-   pieces in place, its mark last, then closed; then a new save, whose
-   folder comes first and whose file a moment later. When it is half way
-   through the first, the main thread ends the program.
+   In the window and exit tests, a thread writes a save the way the game
+   does (signed_file_write_work in saved_game_file_tasks.cpp). It opens
+   the old save for writing only. After writing the ninth of 16 pieces,
+   it signals the main thread to begin shutdown. The writer finishes
+   the pieces, writes the mark last and closes the file. It then tries
+   to make a new save, with the folder first and the file a moment later.
    HALO2_PORT_TEST_MODE says how, and what else is going on:
 
    - window: through the program's own interrupt, as the window's close;

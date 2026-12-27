@@ -256,8 +256,10 @@ static void test_random_stage(struct test_draw *d, unsigned k, unsigned slot, un
 		memcpy(&state[D3DTSS_MIPMAPLODBIAS], &bias, sizeof(bias));
 }
 
-/* the target covered by squares of STEP pixels, two triangles each, or by one
-   rectangle (0); the triangles */
+/* Fills TRIANGLES with a mesh that covers the target and returns the
+   triangle count. Each square has sides of STEP pixels and takes two
+   triangles. The last row and column stop at the target's edges.
+   A STEP of zero gives one rectangle of two triangles. */
 static unsigned test_mesh(struct test_draw const *d, struct port_triangle *triangles, unsigned step, unsigned const at[2])
 {
 	unsigned const wide = step ? step : TEST_WIDTH, high = step ? step : TEST_HEIGHT;

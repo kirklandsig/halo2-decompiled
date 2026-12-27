@@ -299,7 +299,10 @@ EXPORT VkResult vkResetFences(VkDevice d, uint32_t n, const VkFence *f)
 	return real_vkResetFences(d, n, f);
 }
 
-/* The watch treats a successful wait as covering every fence. */
+/* Wait for the fences and retire their submissions when the driver returns success.
+   The watch then treats every listed fence as finished, even when the caller asks
+   to wait for any one of them. After WATCH_HANG_MS expires, a simulated wait
+   returns success without retiring submissions. */
 EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool32 all, uint64_t t)
 {
 	VkResult r;

@@ -105,7 +105,9 @@ static int port_frame_picture(struct port_frame_job *job, unsigned char const *p
 	return 1;
 }
 
-/* a whole file with one write, under a temporary name and renamed */
+/* Write the entire file in one call under a temporary name. Return 1
+   only if the write, close and rename all succeed. After opening the
+   temporary file, try to remove it on any failure and return 0. */
 static int port_file_put(char const *path, void const *bytes, size_t count, char const *mode)
 {
 	char temporary[1040];
@@ -400,7 +402,8 @@ static int port_frame_file_queued(struct port_target const *target, size_t bytes
 	return 1;
 }
 
-/* the back buffer as the job's picture, read back where the backend has it */
+/* Read the back buffer from the backend and build the job's BMP in
+   memory. Return 1 if the complete picture is ready to write. */
 static int port_frame_file_picture(struct port_target const *target, size_t bytes)
 {
 	unsigned char *pixels = malloc(bytes);

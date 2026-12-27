@@ -1,7 +1,8 @@
 /* Reads Bink films for movie.c. The header and track tables precede the
    frame index. Each frame holds a length and packet for each sound track,
    then the picture. Numbers are little-endian.
-   Opening requires a complete index and at least one complete frame.
+   Opening checks that the file has room for the whole index.
+   Reading the index checks that at least one frame is complete.
    Playback checks packet lengths as it reads each frame. */
 #ifndef PORT_LIBRARY_FILM_FILE_H
 #define PORT_LIBRARY_FILM_FILE_H

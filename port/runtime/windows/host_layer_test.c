@@ -438,7 +438,9 @@ static void test_open_files(const char *root)
 /* ---- names and tables in use: what several threads, a full table and a
    call that fails half way leave behind ---- */
 
-/* whether a file holds just this text */
+/* Return true if the file contains exactly the expected text.
+   The expected text must be shorter than 64 bytes so the read can
+   detect an extra byte. */
 static int holds(const char *path, const char *text)
 {
 	char bytes[64];
@@ -1042,7 +1044,8 @@ static void *take_items(void *argument)
 	return argument;
 }
 
-/* slow enough that the other threads come while it runs */
+/* Count how many times pthread_once runs this routine. Sleep first
+   so other threads have time to call pthread_once while it runs. */
 static void first_call(void)
 {
 	struct timespec moment = {0, 20 * 1000000L};
@@ -1196,8 +1199,10 @@ static void test_timed_wait(void)
 #endif
 }
 
-/* The steady and real-time clocks are far apart. A wait that confuses
-   them ends at once or waits indefinitely. */
+/* Try to lock the mutex the caller holds. Set the caller's integer
+   to true if the attempt times out and the steady clock has reached
+   the deadline. The steady and real-time clocks are far apart.
+   A wait that confuses them ends at once or waits indefinitely. */
 static void *lock_held(void *argument)
 {
 	struct timespec deadline = wait_deadline(CLOCK_MONOTONIC);
@@ -1339,7 +1344,8 @@ static double message_seconds(const char *text, int seconds)
 	return strict_seconds(from, to);
 }
 
-/* waits until COUNT message windows have been opened, up to 1,000 sleeps of 5 ms */
+/* Wait until at least COUNT message windows have opened, with up to
+   1,000 sleeps of 5 ms. Return true only if exactly COUNT have opened. */
 static int messages_are(int count)
 {
 	const struct timespec moment = {0, 5000000L};
@@ -1483,7 +1489,9 @@ static void test_held_files(const char *root)
 	unlink(path);
 }
 
-/* another program has the file mapped: Windows cuts none then */
+/* Check that open retries when another program briefly maps the file.
+   Windows refuses to shorten a mapped file. If the mapping persists,
+   open and ftruncate must give up and leave the bytes intact. */
 static void test_mapped_files(const char *root)
 {
 	static char path[1100];
@@ -1554,7 +1562,9 @@ static void test_links(const char *root)
 	port_strict_link = 0;
 }
 
-/* which file systems write a longer length out */
+/* Check available space on a network share and identify file systems
+   that must write the added bytes when a file grows. FAT and FAT32
+   require this. NTFS and exFAT can record the new length without it. */
 static void test_disk_kinds(const char *root)
 {
 	struct statvfs disk;
@@ -1659,7 +1669,8 @@ static void test_old_files_aside(const char *root)
 	port_strict_old = 0;
 }
 
-/* a failed delete's marks */
+/* Check that unlink restores the read-only attribute and leaves the
+   file's contents intact when it gives up on a held file. */
 static void test_marks_put_back(const char *root)
 {
 	static char path[1100];
@@ -1780,7 +1791,8 @@ static struct
 } g_message;
 
 /* Count buttons and controls with the expected text ending, including
-   both non-ASCII characters. test_strict_message checks the whole string. */
+   both non-ASCII characters. test_strict_message checks a different
+   message in full. */
 static int __stdcall message_part(void *part, intptr_t unused)
 {
 	static const unsigned short last[] = {' ', '(', 0xe9, ',', ' ', 0x65e5, ')', 0};
@@ -1829,7 +1841,7 @@ static void *message_player(void *unused)
 		parts(window, message_part, 0);
 		nanosleep(&moment, NULL);
 	}
-	post(window, 0x10 /* closed by its sign */, 0, 0);
+	post(window, 0x10 /* WM_CLOSE asks the window to close */, 0, 0);
 	return NULL;
 }
 

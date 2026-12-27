@@ -52,8 +52,12 @@ extern "C" {
 LPVOID WINAPI VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocation_type, DWORD protection);
 BOOL WINAPI VirtualFree(LPVOID address, SIZE_T size, DWORD free_type);
 
-/* physical (contiguous) memory: the game passes its fixed address as an integer.
-   Failure to map it there ends the program. */
+/* XPhysicalAlloc maps contiguous memory at a fixed address. The game
+   passes the physical address as an integer. The runtime sets bit 31
+   to get the address where the game accesses the memory.
+   An invalid request or failure to register the region sets an error
+   and returns. Failure to map the registered region at the required
+   address ends the program. */
 void WINAPI XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWORD protection);
 void WINAPI XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection);
 void WINAPI MmFreeContiguousMemory(PVOID address);

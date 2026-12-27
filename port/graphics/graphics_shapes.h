@@ -73,7 +73,9 @@ struct port_code_card
 #define PORT_CODE_FOLDER_MOST "256M"     /* size limit in the form Mesa expects */
 /* whether the port may use the driver's cache (HALO2_PORT_DRIVER_CODE is not 0) */
 int port_code_wanted(void);
-/* Set Mesa's cache folder and size before opening the loader, unless the player sets a cache option. */
+/* Set Mesa's cache folder and size before opening the loader.
+   Do nothing on Windows, when the driver cache is disabled or when the player
+   sets a cache option. The folder must have an absolute path and be usable. */
 void port_code_folder(void);
 /* Check that the cache fits the file, has a matching driver header and contains data after the header. */
 int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size);

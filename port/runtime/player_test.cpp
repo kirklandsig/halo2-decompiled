@@ -204,8 +204,10 @@ static __declspec(noinline) void call_library()
 	g_never = length(no_text);
 }
 
-/* the same with the register of the frame pointer in use for something else, as in a graphics driver, and with as many
-   frames above it as CALLS */
+/* Cause a fault in strlen with CALLS frames of call_driver on the stack.
+   The last call puts another value in the frame pointer register, as a
+   graphics driver can do. The crash report must still find the caller
+   and the calls above it. */
 static __declspec(noinline) void call_driver(int calls)
 {
 	unsigned int (__cdecl *volatile length)(const char *) = strlen;

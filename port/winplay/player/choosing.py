@@ -108,7 +108,8 @@ class Choosing:
         return Choice(0 if near or self.goals() else 1, w.rank, far is None, far or 0.0, w.script, w.volume, box, w.row)
 
     def left_alone_again(self, wanted, second, r):
-        """With no other wait near, one left alone that the way file has a way to is gone for once more."""
+        """Return a single choice in a list for the first skipped wait that can be retried, or None.
+        The caller tries this when no other wait is near. The wait needs a route in the way file."""
         for w in wanted:
             wait = (w.script, w.volume)
             if wait not in self.left or wait in self.passed or self.again.get(wait, 0) >= WAY_AGAIN or \

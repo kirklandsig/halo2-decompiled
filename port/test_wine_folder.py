@@ -37,8 +37,9 @@ def own_prefix(source, destination):
 
 @contextlib.contextmanager
 def kept_up(wine, env):
-    """Keeps the server of ENV's folder there from the first program to the last. A server that starts anew starts Windows's
-    services with it, and they are programs too"""
+    """Keep the Wine server for the prefix in env running throughout the test.
+    Restarting the server also starts Windows services. These extra programs
+    can change the display readings."""
     with subprocess.Popen([wine, "cmd", "/c", "pause"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as waits:
         waits.stdout.read(1)        # (it asks for a key: the services are there)

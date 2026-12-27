@@ -16,9 +16,13 @@
 
 /* ---- the queue and its thread (graphics_second.c) ---- */
 
-/* the setting: unset or 0, off; 1, on; late (a test), on, and no call runs before the game's thread
-   waits for room or for the calls to run. With check, each piece of the game's memory is summed up
-   when first needed by a queued draw and once more when all have run (graphics_calls_check.c) */
+/* HALO2_PORT_SECOND_THREAD selects when the second thread runs queued calls.
+   Unset or 0 turns it off. 1 turns it on. In late mode, a test, no call runs
+   until the game's thread waits for room or for queued calls to finish.
+   In check mode, graphics_calls_check.c takes a checksum of each recorded
+   memory range when a queued draw first needs it and again when all calls finish.
+   The table holds a limited number of ranges. The check skips reports for
+   ranges that overlap a recorded render target because the device can write there. */
 enum port_second_mode
 {
 	PORT_SECOND_OFF,

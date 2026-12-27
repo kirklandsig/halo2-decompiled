@@ -133,7 +133,8 @@ class Stands:
             s["volume"], why, "" if note["left"] is None else " (%.2f from it)" % note["left"]), r)
 
     def stand_walk(self, view, pad, now, second, r):
-        """One push toward the stand place; False when none was made: the unit is there, or cannot get there."""
+        """Return True if the unit starts a push toward the stand place.
+        Return False if the place or the unit's position is unknown, the unit is there, or it cannot get there."""
         s, u = self.stand_place, r.get("unit centre")
         if s is None or u is None:
             return False

@@ -1,4 +1,7 @@
-"""What a run leaves: its log, the files it opened, its console drives, its picture."""
+"""Prepare the run's console drives and report the files, log and picture it leaves.
+Start with run_root for the drives and traced_files for file open attempts.
+write_run_log saves the output streams. frame_numbers reads the picture.
+remove_run_files cleans up new drive folders and any extra files the caller supplies."""
 
 import collections
 import os

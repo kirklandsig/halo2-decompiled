@@ -43,7 +43,8 @@ CORE_LIFT_SIDE, CORE_LIFT, CORE_LIFT_CONTROL = (-1.9, -4.3, 32.1), (0.0, 0.5, 32
 # (behind the corner at the foot of the last building's ramp before volume 67, and the squads that
 # go up it as the unit comes)
 RAMP_LEE, RAMP_SQUADS = (157.3, -7.9, 28.0), (109, 110)
-# where an enemy is gone to while the goal waits
+# Areas where the unit hunts enemies while waiting at each goal.
+# Each area gives minimum x, maximum x, minimum y and maximum y.
 ROOMS = {"hall7": (-9.0, 9.0, 97.0, 112.4), "yard7": (-8.0, 8.0, 43.4, 68.9), "core7": (-10.6, 10.6, -16.6, 10.6),
           "boss7": (119.0, 152.0, -10.4, 10.4)}
 # from the landing under the core to the last building's hall: low along the south, clear of the beams over the middle
@@ -321,9 +322,12 @@ class Level7:
             self.rest(fw, tick)
 
     def off_the_lip(self, tick, pos, fw, goal):
-        """The shaft's lift has a curb round its plate, and where that is open a sill, 0.3 lower and with nothing beside it.
-        A unit that fights or heals there drops off sooner or later, and a walk slides along the step. So before all
-        that a jump toward the plate's middle, from as near an edge as no step may end. True where it makes one."""
+        """Jump toward the middle of the shaft's lift when the unit is too close to an edge for a safe step.
+        Return True when the unit makes the jump.
+
+        Gaps in the curb around the plate have a sill 0.3 lower, with nothing beside it.
+        A unit that fights or heals there eventually falls off. Walking slides the unit along the step,
+        so the jump takes priority."""
         if goal != "lift7":
             return False
         if not self.in_shaft(pos) or not 23.0 < self.frame(pos)[2] + START[2] < 51.0 or self.tower_footing(pos):
@@ -391,8 +395,9 @@ class Level7:
                                     self.where(pos), 0 <= since < 240)
 
     def press_core_control(self, tick, words, again):
-        """The action button at the core lift's control, which is ahead and answers from 0.95 at most: a step up to
-        it first when it was pressed for nothing just now."""
+        """Press the action button to operate the core lift's control ahead of the unit.
+        The control responds from at most 0.95 away. Set again after a recent unsuccessful press
+        to start a step toward the control before pressing again."""
         self.s["pressed7"] = tick
         self.log("t%d %s" % (tick, words % (", a step nearer" if again else "")))
         self.send((["+0 stick left 0 0.6", "+10t stick left 0 0"] if again else ["+0 stick left 0 0"]) +
@@ -472,7 +477,8 @@ class Level7:
     # ---- where the floor ends
 
     def drop_trail(self):
-        """What the unit walked before is no way back any more."""
+        """Cancel the retreat and clear both the full trail and the trail of places visited while healed.
+        The old route no longer leads back."""
         self.s.pop("retreat", None)
         self.s["trail"], self.s["trail_healed"] = [], []
 

@@ -394,8 +394,9 @@ static volatile unsigned char port_no_code[16] = {0xc3, 0xc3, 0xc3, 0xc3};
 
 static void *volatile port_deep_frame;
 
-/* a call to a library that uses the register of the frame pointer for something else, as a graphics driver does: FILL is
-   the C library's memset, which writes to an address nobody has */
+/* Simulates a crash in a graphics driver that uses the frame pointer register for another purpose.
+   It saves the frame address, puts 16 in the frame pointer register and calls FILL.
+   FILL is the C library's memset. It writes to an invalid address. */
 __attribute__((noinline)) static void port_call_driver(void *(__cdecl *fill)(void *, int, unsigned int))
 {
 	port_deep_frame = __builtin_frame_address(0);
@@ -797,8 +798,9 @@ static int mode_window_hang(void)
 	return port_interrupt_and_wait();
 }
 
-/* A library whose last call says that it runs, as a graphics or sound driver's may that then waits for ever. However the
-   program ends, that call must not be made. */
+/* Loads a test library that prints a message if Windows calls it as the process ends.
+   A graphics or sound driver can wait forever in that call. The program must prevent
+   the call however it ends. */
 static void port_load_library(void)
 {
 	port_check(LoadLibraryA("port_start_library.dll") != 0, "the library is loaded");

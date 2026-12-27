@@ -1,5 +1,7 @@
-/* port/graphics/frames_test.cpp: what a skipped frame still draws and how visibility tests answer with and
-   without a wait (graphics_frames.c and graphics_visibility.c).
+/* port/graphics/frames_test.cpp checks what a skipped frame still draws and how visibility tests
+   answer with and without a wait (graphics_frames.c and graphics_visibility.c).
+   Start at main. It selects the frame file and window tests when HALO2_PORT_DRAW_FRAMES
+   is set. Otherwise it runs the eleven checks below.
 
    watch_tests.py sets HALO2_PORT_DRAW_FRAMES for the frame file and window tests.
    With 5, each frame has one colour. Before drawing a numbered frame, check
@@ -58,10 +60,12 @@ static void use_game_program(void)
 	D3DDevice_SetVertexShaderConstant(81, rows, 5);
 }
 
-/* five instructions of the test's own (outside_test.cpp's four that end a
-   program as the game's do, and one before them): with WRITES the first
-   puts v9 into constant 20, and the colour is v9; without, the first is
-   the same move into temporary 2 and the colour is constant 20 */
+/* Loads a vertex program that writes or reads constant 20 so the test can
+   check whether a value survives a skipped frame.
+   With writes set, the program copies v9 to constant 20 and uses v9 as the color.
+   Otherwise it copies v9 to temporary 2 and uses constant 20 as the color.
+   The program has five instructions. The last four set the color and position
+   as in outside_test.cpp. */
 static void use_own_program(bool writes)
 {
 	static DWORD own[1 + 4 * 5];
@@ -733,7 +737,9 @@ static void visibility_reads(void)
 		after[TESTS_LEFT_OUT], after[READS_FROM_LAST]);
 }
 
-/* every frame drawn, no wait: 0 known, the count not there yet */
+/* Checks that a pending water test returns one pixel and a pending flare
+   test returns zero when the last known count is zero. Both must return
+   their own count once it arrives. Every frame is drawn and reads do not wait. */
 static void water_without_a_wait(void)
 {
 	bool early = true, came = true;

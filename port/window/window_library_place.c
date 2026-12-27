@@ -82,7 +82,7 @@ void port_library_size(unsigned *width, unsigned *height)
 /* ---- the way back from full screen ---- */
 
 #define PORT_LIBRARY_BACK_FROM 0.15 /* seconds: until then the window may still have its size from before the change */
-#define PORT_LIBRARY_BACK_UNTIL 2.0
+#define PORT_LIBRARY_BACK_UNTIL 2.0 /* seconds to wait for the old window size to return */
 
 /* An X window comes back lower by its title bar, since the library puts its inside
    where its frame had been. Once it has its old size, a shift of at most 100 pixels
@@ -178,9 +178,10 @@ int port_library_fullscreen(int on)
    of the display before it does so, and lets a program put its own calls in the place
    of the ones that take and give back memory.
 
-   From that event until the next batch of events starts, the window thread
-   saves each block the library tries to free. It ignores a second request
-   for the same block. Other threads free memory as usual.
+   From that event until the next batch of events starts, the thread that
+   receives the event saves each block the library tries to free on that
+   thread. It ignores a second request for a block still on the list.
+   Other threads free memory as usual.
    The next batch stops this collection. The saved blocks stay in memory,
    a few hundred bytes per display. Once the list is full, each new block
    replaces and frees the oldest one. */

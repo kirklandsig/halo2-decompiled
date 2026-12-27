@@ -58,7 +58,7 @@ class Closer:
         yield from self.wait(2)
 
     def settings_changed(self, written, kept):
-        """Change the look speed. If written is true, also press B to start saving the profile.
+        """Change the look speed. If start_saving is true, also press B to start saving the profile.
         The next run may find either the old settings or the new ones."""
         yield from self.to_controller()
         old = self.words_of(self.game.slots[0])

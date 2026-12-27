@@ -233,8 +233,9 @@ class CodeRuns:
                        "%s: the log on a thread left in the driver: %s" % (name, got["lines"][:6]))
 
     def lost_last(self):
-        """a card that is lost and not opened again, before its first code was written: it is not asked for it (the
-        stand-in reports that), so none is kept"""
+        """Check that the port saves no cache file when it loses the device before the first save.
+        The port does not reopen the device. The simulated driver reports an error
+        if the port asks the lost device for cache data."""
         home = self.root("lost-last")
         got = self.go(home, "lost-last", "once", ("again", 1, 0, 0, 0), WATCH_CARDS="discrete", WATCH_LOST="6",
                       HALO2_PORT_VULKAN_AGAIN="0")

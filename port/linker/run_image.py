@@ -134,7 +134,9 @@ class Run(object):
     After go(), out and err hold the streams and stamps holds (seconds, line) pairs for selected stderr lines.
     progress holds counter readings and maps holds the last memory map.
 
-    status holds the program's own exit status. If the time limit or Ctrl+C stops the run, status stays None.
+    status holds the program's own exit status if it exits during the first wait.
+    If the program fails to start, status stays None, err holds the error and ended stays empty.
+    If the time limit or Ctrl+C stops the run, status also stays None.
     threads and census describe the threads before the signal. ended records the subsequent status, seconds
     after the signal and whether the program was killed. Its interrupted entry gives the time of Ctrl+C from the start.
     Its again entry records whether Ctrl+C cut short the wait for exit."""

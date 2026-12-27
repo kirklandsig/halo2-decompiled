@@ -86,8 +86,11 @@ static DWORD pixel(int x, int y)
    those of the three calls counted apart */
 static unsigned long row[5], totals[6], others[3];
 
-/* whether a state (a render state where STAGE is below 0) has these counts: its
-   sets by their four kinds, and the draws made under a value of the last two */
+/* Return 1 if all five counts for this state match. A negative stage selects
+   a render state. The first four counts cover values the device uses (done),
+   values that match what it does anyway (same), unknown values of states it
+   reads (value), and other settings it ignores (over). The last count covers
+   draws affected by a setting in the value or over group. */
 static int row_is(int stage, DWORD state, unsigned long done, unsigned long same, unsigned long value,
 	unsigned long over, unsigned long draws)
 {

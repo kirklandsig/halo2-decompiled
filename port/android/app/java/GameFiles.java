@@ -143,7 +143,8 @@ final class GameFiles {
             if (inside.get(name).folder)
                 continue;
             map |= name.endsWith(".map");
-            // A packed file beside the folder it was unpacked into has done its work.
+            // Treat an archive as already unpacked if a file or folder beside it
+            // has the same name without the archive extension.
             packed |= name.matches(".*\\.(zip|rar|7z)") && !inside.containsKey(name.substring(0, name.lastIndexOf('.')));
         }
         if (pack)

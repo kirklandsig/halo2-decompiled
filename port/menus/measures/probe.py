@@ -106,8 +106,9 @@ class Probe:
         return self.addresses[name]
 
     def control(self, pad=None):
-        """(unit, yaw, pitch, movement ahead and aside, whether the view can level itself) of the local player
-        at the measured gamepad's slot, or at slot PAD."""
+        """Return the local player's controls at the measured gamepad's slot or at slot PAD.
+        The result is (unit, yaw, pitch, forward movement, sideways movement, whether the view
+        can level itself). Yaw and pitch are in radians. Return None if the read fails."""
         base = read_word(self.mem, self.at(CONTROL))
         raw = read_block(self.mem, base and base + CONTROL_FIRST + (self.pad if pad is None else pad) * CONTROL_SIZE,
                     CONTROL_SIZE)

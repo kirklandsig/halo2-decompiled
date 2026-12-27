@@ -39,8 +39,9 @@ void sound_follow_restart(struct clock_follow *f);
    many QUEUED. Call once per write: this spends the correction. */
 int sound_follow_change(struct clock_follow *f, unsigned queued);
 
-/* After a write of FRAMES: what the queue and the host then held. LEAD is
-   what the queue keeps ahead. */
+/* Records how many frames remain in the queue and the host after a write
+   of FRAMES. At the end of a measurement window it updates the correction
+   for later writes. LEAD is how many frames the queue keeps ahead. */
 void sound_follow_look(struct clock_follow *f, unsigned lead, unsigned queued, unsigned held, unsigned frames);
 
 #endif

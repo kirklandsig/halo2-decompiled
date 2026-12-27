@@ -23,9 +23,9 @@
 
 /* The devices that a search met and the game does not have. A device is known by
    its number and its node's inode: the kernel gives the number of an unplugged
-   device to the next one, and makes the node anew. A search drops those it no
-   longer met, so the list is never longer than the folder. The backend's thread
-   alone uses it. */
+   device to the next one and creates a new node. At the end of each search,
+   the list drops devices the search did not find. It then has at most one
+   record per folder entry. Only the backend's thread uses it. */
 enum port_evdev_met_state
 {
 	PORT_EVDEV_NO_GAMEPAD,  /* it was opened, and needs no other look */
@@ -226,11 +226,14 @@ static int port_evdev_has_controls(const struct port_evdev_controls *pad)
 		port_evdev_has_axis(pad, ABS_HAT0X) || port_evdev_has_key(pad, BTN_DPAD_UP));
 }
 
-/* whether an open event device is a gamepad: it reports BTN_A and a stick or
-   a direction pad, has a line or is half a gamepad, and SDL's device lists do not leave it out.
-   The motion sensor and the touch pad of a gamepad are devices of their own with
-   the gamepad's numbers, so its line fits them too: they have none of a
-   gamepad's buttons */
+/* Returns 1 if the open device qualifies as a gamepad. The device must
+   supply its identity, pass SDL's device lists and report at least one
+   joystick or gamepad button. It must also have a mapping, be half a
+   gamepad or report BTN_A and a stick or direction pad.
+
+   The button test rules out a gamepad's motion sensor and touch pad.
+   Each is a separate device with the gamepad's numbers, so its mapping
+   fits them too. Neither reports gamepad buttons. */
 static int port_evdev_is_gamepad(int fd)
 {
 	struct port_evdev_description description;

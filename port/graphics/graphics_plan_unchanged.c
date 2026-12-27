@@ -120,8 +120,10 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned f
 	return out;
 }
 
-/* whether a draw of STATE leaves the channels MASK as they were where the
-   parts ZERO of its colour are 0 */
+/* Return 1 if blending leaves every selected target channel unchanged.
+   mask selects bytes in the target's packed color. The low four bits of
+   zero mark source channels known to be zero, in red, green, blue and
+   alpha order. */
 static int port_plan_dark_blend(struct port_pixel_state const *state, DWORD mask, unsigned zero)
 {
 	DWORD from = state->source_factor, to = state->destination_factor;

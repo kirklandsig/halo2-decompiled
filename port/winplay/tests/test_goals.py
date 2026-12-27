@@ -56,7 +56,10 @@ def way_goals_lines():
 
 @check
 def goal_rank_limits():
-    """A passed alternative closes earlier once-only goals. Check only requested over rules and keep wait order."""
+    """Check which waits remain after the player passes one alternative in a group.
+    Earlier goals marked "once" are complete. The other alternative remains available.
+    Check the script globals in an "over" rule only for a volume a script requests.
+    Keep the remaining waits in their original order."""
     lv = still_answer()
     lv.ways = {"goals": [[1], [2, 3], [4]], "once": {1, 2, 3}, "overs": {4: {"tests": 4}, 5: {"tests": 5}}}
     checked = []
@@ -149,9 +152,11 @@ def level_goals_structure():
 
 @check
 def level_goal_too_early():
-    """While the next goal is asked for but too early yet there is no stand for the script that goes on, nor for another's
-    volume, and a later goal, asked for meanwhile, is not gone for before it. A goal between, asked for by no script, is done
-    once the unit stands in its box; elsewhere it is waited for."""
+    """Check that the player keeps goals in order when the next goal has to wait.
+    If a script requests that goal before its "after" rule allows it, the player skips no goal to pursue
+    a later request. It does not stop to wait for the previous script or another volume.
+    If no script requests an intermediate goal, the player counts it as complete when already inside
+    its box. Otherwise the player waits for a request."""
     class LongStand(StandWorld):
         def __init__(self, start, boxes, waits, scene_end, also, **kw):
             StandWorld.__init__(self, start, boxes, waits, 170.0, 99.0, scene_end=scene_end, also=also, **kw)
@@ -271,8 +276,9 @@ def level_after_look():
 
 @check
 def level_after_structure():
-    """A row of the structure table that comes after the volume waits is not gone for when its way leads by the wait that is
-    only too early, and is when that way lies behind the unit."""
+    """Check when the player can pursue a structure change while the wait for volume 12 is delayed.
+    The structure change comes after the volume waits. The player postpones the trip to volume 15
+    if its route passes the delayed wait. It can go to 15 first if the route to 12 is behind it."""
     to_12, to_15 = [[3.0, 2.0, 0.0], [1.5, 0.0, 0.0], [0.5, -1.5, 0.0]], [[1.5, -1.8, 0.0], [3.0, -2.0, 0.0]]
     with put_back():
         level.LevelAnswer.structure_waits = lambda self, threads, second: [

@@ -302,8 +302,10 @@ static void print_counts(void)
 		counts[6], counts[7], drawn[PORT_VKP_DRAWN], shader + texture + depth + other, shader, texture, depth, other);
 }
 
-/* the program's word: "mean", the part of that name and FEW frames after it; or a number, so many frames, for a run
-   whose shaders take the driver long */
+/* Runs the random draws and prints a checksum for each frame.
+   The first character of the argument selects the run. An 'm' runs mean_of_reads first,
+   then FEW frames. A digit from 1 through 6 selects that many frames for drivers that
+   take a long time to build the shaders. Otherwise the test draws FRAMES frames. */
 int main(int argc, char **argv)
 {
 	char const word = argc > 1 ? argv[1][0] : 0;

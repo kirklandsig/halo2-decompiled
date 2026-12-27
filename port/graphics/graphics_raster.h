@@ -84,8 +84,10 @@ static inline int port_stipple_rows(DWORD rows[32])
 
 /* Builds triangles from the vertices of a primitive and returns the number
    written to out. It accepts triangle lists, strips and fans, and quad
-   lists and strips. Each line becomes two triangles spanning stroke_width
-   (port_line_triangles). Each point becomes a square of two triangles.
+   lists and strips. port_line_triangles makes two triangles using
+   stroke_width unless the endpoints coincide after rounding down to
+   sixteenths of a pixel. Each point becomes a square of two triangles
+   unless its size is zero, negative or NaN.
    When sprites is set, stage 3's texture coordinates run across the square
    (port_point_triangles). The function writes at most room triangles.
    A list of n vertices makes at most 2n triangles. */
@@ -104,21 +106,27 @@ struct port_named_triangles
 	unsigned count;
 	unsigned before_guard;   /* how many the cull left, before the guard lines cut them */
 	unsigned past;           /* triangles in count with all three corners more than one pixel past the same side */
-	int nowhere;             /* 1 where a coordinate the draw reads is NaN at some vertex */
+	int nowhere;             /* 1 if a texture coordinate on an active stage is NaN or infinite at any vertex */
 };
-/* The same triangles port_assemble makes with two-sided lighting off, after every cut, the cull and the
-   step, from the draw's different vertices and the order it names them in
-   (order NULL: each once, in a row): graphics_triangles_named.c. pixel is
-   the draw's pixel state, pixel_on whether the pixel stage is on, rectangle its
-   left, top, right and bottom. room: how many the vertices' array holds; what the
-   cuts make goes behind the used ones.
+/* Builds the draw's triangles as indices into vertices. With two-sided
+   lighting off, the result matches port_assemble followed by clipping,
+   culling and rounding to steps of 1/256 of a pixel.
 
-   1: out has them, the vertices' places are moved to the step, and what the
-   cuts and the cull dropped is counted. 0: the used vertices and counts are
-   restored, and port_assemble has to make the draw: lines and points, a list
-   with no triangle, a corner of NaN with the depth on w (but in a
-   triangle wholly before the near plane), one of NaN or at or behind
-   the eye with the depth on z and no cut at its range, no room, no memory */
+   order gives the vertex indices in drawing order. NULL uses each vertex
+   once in array order. room is the capacity of vertices. Clipping adds
+   vertices after the first used entries. pixel holds the draw's pixel
+   state. pixel_on says whether the pixel stage runs. rectangle gives
+   the left, top, right and bottom bounds.
+
+   Returns 1 with the triangles in out, the vertex positions rounded to
+   steps and the clipping and culling counts updated.
+   Returns 0 with the original vertices and counts restored. The caller
+   must then use port_assemble. This happens for lines, points, a list
+   with no triangle, insufficient room or a failed allocation. It also
+   happens with depth on w for a NaN corner unless the triangle lies
+   wholly before the near plane. With depth on z and no depth range
+   clipping, a NaN corner or a corner at or behind the eye also requires
+   the fallback. See graphics_triangles_named.c. */
 int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count, struct port_pixel_state const *pixel, int pixel_on, DWORD const rectangle[4],
 	struct port_named_triangles *out);
@@ -172,9 +180,10 @@ unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, 
 
 /* ---- a triangle's numbers (graphics_planes.c) ---- */
 
-/* a triangle's corner to the fixed-point step both rasterisers work in:
-   1/256 of a pixel, the pixel's centre at the whole step (the window's
-   coordinate less a half, to the nearest step) */
+/* Both rasterizers use 256 steps per pixel. Subtract half a pixel from
+   the window coordinate so pixel centers fall at whole pixel positions.
+   Round to a whole step in the current rounding mode, normally to the
+   nearest step with ties to even. */
 #define PORT_RASTER_STEP 256
 /* a triangle's three corners in those steps; a bit for each place that is not
    too far out to have one: 1, 2, 4 the corners' x, 8, 16, 32 their y */
@@ -219,12 +228,14 @@ struct port_triangle_list
 	unsigned const (*corners)[3];
 	unsigned count;
 };
-/* the triangles into the target's memory, within the rectangle x0, y0 to
-   x1, y1 (not included), of the colour word the bytes that mask covers alone.
-   With a pixel stage (not NULL) each pixel goes through it: textures, the
-   pixel program, the alpha test and the blend (graphics_pixel.c). The pixels
-   written, even for a queued draw waited for here; 0 for a draw left in
-   the queue, whose pixels are counted at the next wait for every draw */
+/* Draws the triangles into the target within [x0, x1) by [y0, y1).
+   Only the color bytes covered by mask are written. If pixel is not NULL,
+   the pixel stage handles textures, the pixel program, the alpha test
+   and blending (graphics_pixel.c).
+   Returns the number of pixels written if the draw finishes here,
+   including a queued draw that this call waits for. Returns 0 if the
+   draw stays in the queue. Its pixels count at the next wait for all
+   queued draws. */
 unsigned long port_raster_list(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
 /* Draws an array of triangles into the target's rectangle, writing only the color bytes covered by mask.

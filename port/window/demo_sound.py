@@ -34,9 +34,10 @@ def read_host_output(root):
 
 
 def queue_limits(root):
-    """the least and the most milliseconds the tree's sound takes for its
-    queue (HALO2_PORT_SOUND_QUEUE_MS; port/sound/host_output.c clamps
-    other values to them), or QUEUE_LIMITS when the file cannot be read"""
+    """Return the minimum and maximum sound queue lengths in milliseconds.
+    port/sound/host_output.c limits HALO2_PORT_SOUND_QUEUE_MS to this range.
+    Return QUEUE_LIMITS if the file is unreadable, either limit is missing,
+    or the minimum exceeds the maximum."""
     text = read_host_output(root)
     if text is None:
         return QUEUE_LIMITS

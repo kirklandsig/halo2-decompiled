@@ -184,8 +184,8 @@ static void port_check_surface_rows(unsigned long const (*bodies)[32], int rows,
 	{
 		float in[16], out[16];
 		memcpy(in, bodies[n], sizeof(in));
-		/* The first case varies the material count, whether pushes are disabled
-		   and whether material 1 supplies a velocity. */
+		/* The first case uses bits from the last input to choose how many materials move
+		   and whether to disable pushes. All three materials supply a velocity. */
 		unsigned long const bits = bodies[n][15] >> 3;
 		unsigned const mask = ((bits >> 5) & 7) == 7 ? all_materials & ~material_one : all_materials;
 		port_run_surface_case(in, out, 1 + bits % 3, (bits >> 4) & 1, mask);

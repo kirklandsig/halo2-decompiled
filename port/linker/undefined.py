@@ -13,7 +13,7 @@ from .run_threads import THREAD_REAL, THREAD_WRAP, thread_wrap_on
 # Grouping checks the host, game files, port declarations and functions.csv before falling back to game declarations.
 GROUPS = ("game-not-compiled",          # the source file has no object in this link
           "game-other-signature",       # a built object defines it with another signature or type
-          "game-not-emitted",           # its source is in a built file whose object does not define it
+          "game-not-emitted",           # a built file lacks the definition or emits only another variant
           "game-no-source",             # a game or physics library name with no definition found outside the stubs
           "platform",                   # a name for the port to supply, sometimes optional, including calls the
                                         # host's convention cannot serve

@@ -872,7 +872,11 @@ class Fighter:
         self.steer(3, buttons, left, self.look(yaw, pitch))
 
     def find_way(self, there):
-        """The way to THERE, made again as it moves; False when there is none."""
+        """Return True if self.way holds a route the player can use.
+        Reuse a route up to 45 ticks old if the destination still has
+        a nearby floor and the route ends within 2.5 horizontal units
+        of the destination. Otherwise find a new route and reset the
+        player's position along it. Return False if no route is found."""
         mine, ways, old = self.players[self.me], self.ways, self.way
         goal = ways.place(there)
         if old is not None and self.tick - self.way_made <= 45 and goal is not None and \
@@ -930,8 +934,9 @@ class Fighter:
         self.track, self.way = [], None
 
     def go(self, there, foe=None):
-        """Along the way to THERE; the view on FOE when there is one in
-        sight."""
+        """Steer toward there and aim at a visible foe along the route.
+        Fire when aim permits. If no route is available, steer toward
+        the destination from alternating sides instead."""
         if not self.find_way(there):
             self.seek(there)
             return

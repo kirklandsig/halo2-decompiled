@@ -157,11 +157,14 @@ bool port_came_before(long s, const port_net_frame *frame)
 	return false;
 }
 
-/* Sends one datagram each of the ways: the byte count when one is sent, or
-   the last failure; with no way at all, no route. The number of one that goes
-   several ways is random: whoever could tell the next one would send a
-   datagram with it first, and this machine's own would be dropped as one that
-   came before */
+/* Sends the same datagram over every available route. Returns the byte
+   count if any send succeeds. Otherwise it reports the last failure,
+   or no route if there are none.
+   Copies sent over several routes share a number. The port picks it
+   at random when it can. Someone who predicts the next number could
+   send it first and make the receiver discard this machine's datagram
+   as a duplicate. If the host has no random source, the port adds the
+   clock reading with its low bit set to the previous number. */
 int port_send_ways(int s, port_net_frame *frame, const char *buffer, int length, const port_net_address *ways, int count)
 {
 	int sent = -1, reason = PORT_NET_ERROR_UNREACHABLE, detail = 0;
@@ -504,15 +507,19 @@ int __stdcall recv(long s, char *buffer, int length, int flags)
 	return port_net_receive((int)s, buffer, length);
 }
 
-/* One datagram to a peer's secure address: each of the ways to the peer
-   (port_ways), at the peer's own ports, under the association's key. An
-   address that is no peer's has no route (WSAEHOSTUNREACH:
-   transport_endpoint_send_to 0xb5110 gives -1). A peer's counts as sent
-   even on "no route" while the port has an address of its own: the game ends the
-   connection at the first "no route" (network_link_update_connections
-   0x93090), but then the way there is only gone for a moment (a cable, a
-   wireless network that changes its station). The datagram is lost, as any
-   may be, and the connection's own time limit decides. */
+/* Sends a datagram to a peer's secure address over every route that
+   port_ways finds, using the peer's ports and the association's key.
+   After the game releases the key, port_find_parting can still supply
+   the address and key briefly. The game sends its closing message
+   after it releases the key.
+   If neither lookup finds the peer, the call reports WSAEHOSTUNREACH
+   (transport_endpoint_send_to 0xb5110 returns -1).
+   For a known peer, "no route" counts as a successful send while this
+   machine still has a host address. The game ends the connection at
+   the first "no route" (network_link_update_connections 0x93090).
+   A cable interruption or a change of wireless station can break
+   the route briefly. The port lets the datagram go missing and leaves
+   the decision to the connection's own time limit. */
 static int port_send_to_peer(int s, const char *buffer, int length, const port_net_address *to)
 {
 	port_net_frame frame;

@@ -1,6 +1,10 @@
 """Build test films, play them through movie_film_test.c and check the results.
 
-The films contain pictures of known colours and sound of known tones.
+Start at run_cases for the list of tests. Cases.play runs the test program
+and reads its output. film assembles the header, track tables, frame index
+and frames.
+
+The films contain pictures of known colors and sound of known tones.
 We encode them here from scratch and also test damaged and cut copies.
 
 If the caller supplies a game folder with films, we play each to the end.
@@ -149,7 +153,8 @@ def one_colour(y, u, v):
 
 
 def sound_packet(blocks):
-    """blocks: each a list, one entry a channel, of (coefficient, size) or None for silence"""
+    """Return a sound packet that starts with its decoded length in bytes.
+    Each block lists one (coefficient, size) pair per channel or None for a silent channel."""
     bits = Bits()
     for block in blocks:
         bits.put(0, 2)
@@ -807,7 +812,8 @@ def check_refused_packet_stops_only_sound(cases, plain):
 
 # ---- the picture's place ----
 
-# Compare six pictures with the sums from a film-sized surface and check the surrounding bytes.
+# Return true if there are six pictures and each has the expected sample colors,
+# the checksum from the film-sized surface and intact surrounding bytes.
 def pictures_match_surface(said, whole_pictures):
     return len(said["pictures"]) == 6 and all(
         p["kept"] == "1" and p["pixels"] == scene_pixels(int(p["number"]) - 1) and
@@ -1108,7 +1114,11 @@ def check_mac_hint_gives_install_command(cases, plain, mac):
 # ---- running the checks ----
 
 def real_films(cases, drive):
-    """Play every picture of each available film on the fixture clock and check it against the film's header."""
+    """Play each available film on the test clock and return a report for the test summary.
+    Check every picture count and the film dimensions against the header.
+    Expect one stereo track at 44100 Hz. Compare its length with the decoded
+    sizes in its packets and with the duration of the pictures.
+    If there are no films, return a message saying why the tests skip them."""
     folder = None
     if drive and Path(drive).is_dir():
         folder = next((entry for entry in sorted(Path(drive).iterdir()) if entry.name.lower() == "bink" and entry.is_dir()),

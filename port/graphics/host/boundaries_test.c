@@ -94,7 +94,10 @@ static void packed_levels(void)
 	port_graphics.textures[0] = NULL;
 }
 
-/* A degenerate triangle lets us inspect the saved input without changing a pixel. */
+/* Return 1 if the queue saves the input as expected. It must copy the input
+   exactly when copied is nonzero and preserve both the bytes and the offset
+   within a video memory page. A degenerate triangle lets us inspect the saved
+   input without changing a pixel. */
 static int saved_input(struct port_target const *target, struct port_pixel_state *pixel, DWORD mask, int copied)
 {
 	struct port_triangle triangle = {0};

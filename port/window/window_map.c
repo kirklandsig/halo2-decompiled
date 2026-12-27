@@ -258,8 +258,9 @@ static int port_window_is_for_keys(struct port_window_piece line)
 
 /* ---- the pairs of a line, button:key ---- */
 
-/* a pair's input where its key is the word none: the button is to have no key.
-   Only the pairs of a line hold it, never a map */
+/* Marks a pair whose input is the word none. It removes the button's old
+   bindings. The marker stays in the temporary map of changes and never
+   enters the player's map. */
 #define PORT_WINDOW_NO_KEY 255
 
 static int port_window_element_named(struct port_window_piece name)
@@ -351,7 +352,10 @@ static int port_window_same_input(const struct port_window_binding *a, const str
 	return a->input.kind == b->input.kind && a->input.code == b->input.code;
 }
 
-/* one more binding, once; 0 when the map is full */
+/* Adds a binding and returns 1 if it fits or is already present.
+   Returns 0 only if a new binding needs space in a full map.
+   For the same gamepad element, input kind and code, the first binding
+   wins even if the next one reverses the mouse motion. */
 static int port_window_map_add(struct port_window_map *map, const struct port_window_binding *binding)
 {
 	int i;

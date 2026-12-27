@@ -187,9 +187,11 @@ static void port_evdev_tell_added(const struct port_evdev_pad *pad, const char *
 	}
 }
 
-/* Makes a free entry the gamepad on the stream FD, with what it has down now.
-   It is read by the line MAP (GIVEN: the player's), or by the kernel's names
-   where that is NULL. DESCRIPTION is NULL for a stream that is no device */
+/* Initializes a free entry for the gamepad on fd and reads its current
+   state. Uses map if present and memory is available for the bindings.
+   Otherwise it uses the kernel's names. A nonzero given means the player
+   or a launcher supplies the map. A stream that is not a device has a
+   NULL description. */
 static void port_evdev_set_up(struct port_evdev_pad *pad, int fd, enum port_evdev_half half,
 	const struct port_evdev_description *description, const char *map, int given)
 {

@@ -1,6 +1,7 @@
-/* port/runtime/windows/start_watch.h lets start.c monitor a run through three settings.
-   Start with port_start_watchers for a list of threads on request or a time limit that lists the threads
-   and ends the program. Start with port_seen_threads_start for the log of thread starts and ends. */
+/* port/runtime/windows/start_watch.h lets start.c report thread activity and limit how long the program runs.
+   Start with port_start_watchers for the time limit, the request file and the number of stack words
+   to report per thread. The time limit lists the threads and ends the program.
+   Start with port_seen_threads_start for the fourth setting, which logs thread starts and ends. */
 #ifndef PORT_WINDOWS_START_WATCH_H
 #define PORT_WINDOWS_START_WATCH_H
 
@@ -14,11 +15,12 @@
 /* set by the time limit's thread once it runs, and by its fallback's */
 static volatile int port_watchdog_running, port_fallback_running;
 
-/* the fallback, started before the places are read: should the places
-   not be done in PORT_PLACES_SECONDS (a thread held still that never
-   gives its registers), or the exit-time functions after them not in
-   PORT_TIME_FALLBACK_SECONDS, the process ends at once with the time
-   limit's status, saying which */
+/* Ends a timed run if the thread report or the exit handlers take too long.
+   This thread starts before the report and allows PORT_PLACES_SECONDS
+   for it to finish. A suspended thread may never supply its registers.
+   Once the report finishes, the exit handlers have PORT_TIME_FALLBACK_SECONDS.
+   If either limit expires, this thread reports which one and ends the
+   process immediately with the time limit's status. */
 static void __cdecl port_time_fallback(void *unused)
 {
 	char text[160], *at = text;

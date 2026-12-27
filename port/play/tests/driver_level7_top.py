@@ -21,8 +21,9 @@ class Objects:
     POOL, FIRST, SIZE, NODES = 0x10000, 0x40000, 0x1000, 0x118
 
     def __init__(self, *numbers):
-        """An object for each of (its script object number, its salt in the pool, or 0 for a free place, its flags: 1
-        where it hangs on nothing)."""
+        """Build one pool entry for each tuple of script object number, salt and flags.
+        The salt identifies the occupant of a slot. Zero marks a free slot.
+        Use flag 1 for an unattached object and 0 for an attached object."""
         self.held, entries = {}, bytearray(12 * watches.POOL_SIZE)
         for i, (number, salt, flags) in enumerate(numbers):
             struct.pack_into("<HBBII", entries, 12 * i, salt, flags, 0, 0, self.FIRST + self.SIZE * i)
@@ -431,8 +432,9 @@ def last_room():
 
 @check
 def one_of_three_that_counts():
-    """Of three as strong as each other the one that the room's script waits for, though the others are nearer; the
-    others once it is gone; and all alike before any other goal."""
+    """Check that the driver hunts and fights the enemy in squad 135 first in the last room.
+    The room's script waits for that enemy, even when two equally strong enemies are closer.
+    The driver considers the others once that enemy is gone. At other goals all three are eligible."""
     three = [Actor(1, 137, 6, (127.0, 0.1, 40.0), 3, 2.0), Actor(2, 136, 6, (128.0, 0.1, 40.0), 3, 2.0),
              Actor(3, 135, 6, (131.0, 0.1, 43.0), 3, 2.0)]
     at = (126.0, 0.1, 40.0)

@@ -177,8 +177,11 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
                      sound_le16(wave) == music_kind && sound_le16(wave + 16) >= music_settings_bytes &&
                      m->form.rate == music_rate && (m->form.channels == 1 || m->form.channels == 2) &&
                      m->form.block && m->form.bytes_a_second &&
-                     /* Reject a spread span above 1. Ordinary block fragments
-                        across packets are handled separately by block_part. */
+                     /* SPREAD gives the byte count of the correction data
+                        after the wave format. Its first byte gives the number
+                        of packets over which the audio is spread. Reject
+                        values above 1. block_part handles ordinary fragments
+                        of a block that crosses a packet boundary. */
                      (!spread || (spread <= length - stream_prefix_bytes - wave_bytes && wave[wave_bytes] <= 1));
         }
         at += object_head + length;
@@ -299,10 +302,10 @@ static unsigned long field(struct cursor *c, unsigned width)
     return value;
 }
 
-/* Read one payload and skip its data if it belongs to another stream.
-   COPIED counts the extra header bytes. A single byte signals a group
-   of small blocks. Only packets with several payloads give each length
-   explicitly, using LENGTH_WIDTH. */
+/* Reads one payload and skips its data if it belongs to another stream.
+   EXTRA_HEADER_BYTES gives the length of the extra header. A length of
+   one byte signals a group of small blocks. Only packets with several
+   payloads give each length explicitly, using LENGTH_WIDTH. */
 static void payload(struct sound_music *m, struct cursor *c, unsigned widths, int several, unsigned length_width)
 {
     unsigned stream = (unsigned)field(c, 1) & 127, number = (unsigned)field(c, widths >> 4);

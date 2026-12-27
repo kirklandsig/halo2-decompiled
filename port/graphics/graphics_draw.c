@@ -1,7 +1,10 @@
-/* port/graphics/graphics_draw.c: the immediate drawing calls: begin, the vertex data registers, end.
-   Each vertex goes through the loaded vertex program once it ends, or a block of them together
-   (graphics_program.c), and at the end the vertices go to the target layer as triangles
-   (graphics_target_draw.c). Each call says above it what its callers rely on: none reads a result. */
+/* port/graphics/graphics_draw.c handles immediate drawing. The game
+   begins a primitive, writes vertex registers and ends the primitive.
+   The loaded vertex program processes completed vertices one at a time
+   or in blocks (graphics_program.c). For a normal draw, the target layer
+   receives the primitive type and processed vertices and assembles the
+   triangles (graphics_target_draw.c). The game reads no result from
+   these calls. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -121,15 +124,17 @@ void port_draw_end(void)
 	port_graphics.in_begin = 0;
 }
 
-/* D3DDevice_Begin(primitive) and D3DDevice_End(): ten and nine game files wrap
-   vertex data calls in them (immediate_primitive_begin's lines, the menus' quads);
-   begin and end pair up.
+/* D3DDevice_Begin starts a primitive. Its matching D3DDevice_End finishes
+   the pending vertices and submits a normal draw to the target layer.
+   Ten game files call Begin and nine call End. Examples include
+   immediate_primitive_begin's lines and the menus' quads.
 
-   The game may write words of its own between the two, which the graphics unit
-   takes in their place: immediate_draw_line_strip, the outline of a rectangle,
-   begins a strip of lines, writes its colour into the push buffer (register 9 as
-   four bytes) and gives the corners by vertex data calls. So a vertex data call and
-   the end read what the buffer holds first. */
+   The game can mix push buffer commands with vertex data calls between
+   Begin and End. Each vertex data call and End must process earlier
+   commands first. For example, immediate_draw_line_strip outlines a
+   rectangle by starting a line strip, writing four color bytes to
+   register 9 through the push buffer and supplying the corners through
+   vertex data calls. */
 
 PORT_GFX_CALL(D3DDevice_Begin);
 void WINAPI port_D3DDevice_Begin(D3DPRIMITIVETYPE primitive)

@@ -219,14 +219,17 @@ def build_runtime(log):
 
 
 def build_host_test(source, runtime, log):
-    """A test in plain host C. On Linux the calls it makes are the system's own, so it goes without the runtime, but for
-    the ones in linux/."""
+    """Compile a host C test and return its linker inputs and linker options.
+    On Linux these tests use the system's own calls. Only tests in linux/
+    also link with the runtime."""
     obj = compile_object(RUNTIME_CC, source.relative_to(ROOT), tools.OUT / (source.stem + ".o"), log)
     return [obj, *(runtime if source.parent.name == "linux" else ()), "-ldl"], []
 
 
 def build_game_test(source, runtime, log):
-    """A test made as a game object is, with the game's files it needs."""
+    """Compile a test like a game object, along with any game files it needs.
+    Return the linker inputs and the options that redirect calls to the
+    test's replacements."""
     test, stem = source.name, source.stem
     objects = [compile_object(tools.game_cxx(), unit, tools.OUT / ("%s_game_%s.o" % (stem, pathlib.Path(name).stem)), log)
                for name, unit in tools.game_units(test, tools.OUT)]
@@ -422,9 +425,11 @@ MIN_LOG_FRAGMENTS = 9
 
 
 def log_words_faults():
-    """the lines of the game's log by which its other programs know how a game went (windows/log_words.h, and the patterns in
-    linux/check-pc.sh and linux/play.sh): each has to be in the source of the game's program, which writes it. Returns the
-    faults."""
+    """Return problems with the log text that other programs look for.
+    Extract literal fragments from windows/log_words.h and the patterns
+    in linux/check-pc.sh and linux/play.sh. Look for each fragment in
+    the source that writes the log. The fragments can occur separately.
+    Too few fragments suggest that the search missed part of a reader."""
     folder = tools.ROOT / "port/runtime"
     defines = re.findall(r"^#define LOG_\w+ (.*)", (folder / "windows/log_words.h").read_text(), re.M)
     words = {"windows/log_words.h": [word for line in defines for word in re.findall(r'"((?:[^"\\]|\\.)*)"', line)]}

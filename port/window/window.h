@@ -39,7 +39,9 @@ extern "C" {
    Closing ends the run as Ctrl+C does (docs/closing.md).
 
    The largest picture that fits keeps the frame's shape, a third wider with HALO2_PORT_WIDESCREEN=1, and sits
-   centered between black bars. HALO2_PORT_WINDOW_FIT=whole takes the largest whole multiple of the frame.
+   centered between black bars. With HALO2_PORT_WINDOW_FIT=whole, the height is the largest whole multiple
+   of the frame height that fits at that shape. The width rounds to the nearest pixel. If no whole
+   multiple fits, the picture uses the largest size that fits.
    A change in frame size resizes the window only while it still has the size the frames gave it and
    is out of full screen.
 
@@ -70,17 +72,23 @@ int PORT_WINDOW_CALL port_window_wanted(void);
    (under Wine that costs a few milliseconds). Cheap. */
 int PORT_WINDOW_CALL port_window_answer(void);
 
-/* Aiming with the mouse itself (HALO2_PORT_WINDOW_MOUSE_AIM=1; docs/mouse_aim.md),
-   for mouse_look.cpp: whether the player of a gamepad port does so, and what the
-   mouse's motion between the game's last two reads of that port turns the view by,
-   in radians, right and down positive. A read's turn is given once, and is gone
-   when the next read comes. */
+/* port_window_mouse_aims returns 1 if the player at the game's controller
+   number PORT aims with the mouse (HALO2_PORT_WINDOW_MOUSE_AIM=1,
+   docs/mouse_aim.md). Use the controller number that mouse_look.cpp gets
+   from the game. It can differ from the port the window claims.
+   port_window_mouse_turn gives the turn from mouse motion between the game's
+   last two reads of that controller, in radians, right and down positive.
+   Each read's turn is available once and expires at the next read. */
 int PORT_WINDOW_CALL port_window_mouse_aims(int port);
 void PORT_WINDOW_CALL port_window_mouse_turn(float *right, float *down);
 
-/* The room for addresses (window_room.c; docs/closing.md, "When the addresses run
-   out"). Once a second port_window_present asks whether one more piece would fit.
-   Where none does, the player is told and the game ended where nothing is lost. */
+/* port_window_room returns the state of the window's check for free address
+   space (window_room.c, docs/closing.md, "When the addresses run out").
+   The check is off in a 64-bit program or with HALO2_PORT_WINDOW_ROOM=0.
+   When enabled, port_window_present normally checks once a second whether
+   another block fits. If space runs short, the window releases its reserve
+   and tries to end the game safely. It tells the player before it exits.
+   A campaign can end without a save if the level takes too long to close. */
 enum
 {
 	PORT_WINDOW_ROOM_ENOUGH = 0,
@@ -176,7 +184,7 @@ struct port_window_status
 	/* ---- counts, and what the window costs, so that a measurement of the frame
 	   rate can leave it out ---- */
 	unsigned long frames;  /* frames shown */
-	unsigned long events;  /* the library's events handled */
+	unsigned long events;  /* events the window backend handles */
 	unsigned long reads;   /* states given at the game's reads of the port */
 	unsigned window_id;    /* the library's number for the window (0 with the system's own calls) */
 	unsigned long open_microseconds;        /* opening: the library loaded and started, the window, the map */

@@ -1,8 +1,10 @@
 /* port/graphics/pixel_test_memory.h tests what draws see when targets share memory or the game changes a texture
-   between draws. Start in pixel_test.cpp's main at test_target_read_as_texture for reads from color and depth
-   targets, overlapping targets, waits, busy tests and locks.
-   For swizzled targets and two targets with different row lengths over the same memory, start in
-   pixel_test_stages.h's draw_stage_frame at test_fans_into_a_swizzled_target. */
+   between draws. It also tests how repeated averaging rounds pixel values.
+   Start in pixel_test.cpp's main at test_target_read_as_texture for reads from color and depth targets,
+   overlapping targets, waits, busy tests and locks.
+   In pixel_test_stages.h's draw_stage_frame, start at test_fans_into_a_swizzled_target for swizzled targets
+   and targets with different row lengths over the same memory. The next call, test_picture_averaged_often,
+   checks rounding as two targets take turns holding the picture. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_MEMORY_H
 #define PORT_GRAPHICS_PIXEL_TEST_MEMORY_H
 
@@ -981,7 +983,8 @@ static bool read_edited_swizzled_target(D3DTexture *read, D3DSurface *read_level
 	return swizzled_rows_match(250, true, "a swizzled target written by the game, drawn again and read");
 }
 
-/* Copies the two draws into the expected frame so that a fault here fails only the swizzled target checks. */
+/* Copies the rectangle containing both draws and the gap between them into the expected frame.
+   This keeps a fault in that rectangle from failing later frame checks. */
 static void keep_swizzled_draws_in_expected_frame(void)
 {
 	if (port_backend_read_back_buffer(g_read, g_width * g_height * 4) == g_width * g_height * 4)

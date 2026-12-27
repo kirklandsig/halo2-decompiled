@@ -386,7 +386,9 @@ enum
 
 /* Truncates a float toward zero as cvttss2si does, using only the float's bits.
    Values outside the signed integer range, infinities and NaNs give 0x80000000.
-   Both shift counts are masked because the shader evaluates both shifts. The selected shift uses the full count. */
+   Both shift counts are masked because the shader evaluates both shifts.
+   The mask preserves the count whenever the shifted value contributes to the result.
+   Magnitudes below 1 give zero. Magnitudes of 2^31 or more give 0x80000000. */
 uint32_t port_to_whole(struct port_spirv *s, uint32_t x)
 {
 	uint32_t bits, e, m, up, down, size, sized, out_of_range, unshifted;

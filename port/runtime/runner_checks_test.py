@@ -1,4 +1,8 @@
-"""Check the runtime test runners' failure reports without starting a 32-bit program.
+"""Check the runtime test runners and their failure reports without starting a 32-bit program.
+
+The Windows tests also check that launches have separate settings.
+The Linux tests check the C library version limit and that the launcher
+writer refuses to overwrite its source or write to a named pipe.
 
     python3 -B port/runtime/runner_checks_test.py
 """

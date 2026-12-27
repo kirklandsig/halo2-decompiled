@@ -214,7 +214,7 @@ class Case:
     def for_linker(self, folder, objects):
         """Return objects ready to link. For Microsoft names, replace '@' because the linker reads it as a version marker.
         Choose one replacement character unused across all the objects' symbol tables.
-        Renaming removes and recreates folder and all its contents."""
+        Renaming deletes folder and everything in it, then creates an empty folder for the new copies."""
         keys = [rel(obj) for obj in objects]
         tables = dict((key, self.link.read_symbols(ROOT / key)) for key in keys)
         names = self.link.link_name_map(tables)[0] if self.ms_names else {}

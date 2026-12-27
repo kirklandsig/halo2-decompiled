@@ -24,7 +24,7 @@ def heading(a, b):
 
 
 def bearing(a, b):
-    """The same in degrees."""
+    """Return the direction from a to b in degrees, measured from the positive x axis."""
     return math.degrees(heading(a, b))
 
 

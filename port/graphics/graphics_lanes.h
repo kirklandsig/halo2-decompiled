@@ -13,7 +13,12 @@
 
    PORT_W(name) names a function or type specific to this form.
    PORT_M(name) selects an _mm_ or _mm256_ operation, or its
-   port_halves_ implementation when PORT_WIDE_HALVES is set. */
+   port_halves_ implementation when PORT_WIDE_HALVES is set.
+
+   port_w_select(take, a, b) selects a where the mask lane is all
+   ones and b where it is zero. Callers must use these two masks.
+   The four-lane form uses every bit of the mask. The eight-lane
+   forms use only the sign bit. */
 
 #undef PORT_W
 #undef PORT_M

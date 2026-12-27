@@ -12,8 +12,10 @@
    every draw that read the texture. Later submissions may still be running.
    A draw can span submissions, so the draw count at submission must be
    greater than the number of the last draw that read the texture.
-   HALO2_PORT_VULKAN_TEXTURE_UNREAD=0 always returns 0. The caller then
-   waits for pending work too, which can take most of a frame on a card
+   With HALO2_PORT_VULKAN_TEXTURE_UNREAD=0 this function always returns 0.
+   The caller then looks for the earliest pending submission whose draw
+   count exceeds the texture's last draw. If it finds none, it can still
+   skip the wait. Otherwise the wait can take most of a frame on a card
    with a full frame to draw. */
 static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
 {

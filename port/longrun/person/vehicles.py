@@ -1,4 +1,5 @@
-"""The vehicles near by: each kind of seat, and one that lies on its back."""
+"""Test the driver's seat, the passenger seat and the mounted gun of nearby vehicles.
+Overturn a vehicle and test whether the player can set it upright."""
 
 import math
 import struct
@@ -109,8 +110,9 @@ class Vehicles:
         yield from self.one_by_one(UPRIGHT)
 
     def turned_over(self, vehicle):
-        """Push the moving vehicle upwards and spin it about its forward axis. A body at rest ignores the push.
-        Return True if the vehicle stays upside down for 1.5 game seconds."""
+        """Push the vehicle upward and spin it about its forward axis.
+        Wait up to eight seconds for motion before each push. Try the push even if the wait expires.
+        A body at rest ignores the push. Return True if the vehicle stays upside down for 1.5 game seconds."""
         m = self.game.memory
 
         def moving():
@@ -133,8 +135,9 @@ class Vehicles:
         return False
 
     def to_the_overturned(self, vehicle):
-        """Approach the overturned vehicle and wait for the offer to flip it.
-        Retry from the new position if the vehicle lands on the player and kills them."""
+        """Approach the overturned vehicle and wait for a steady offer to flip it.
+        Try up to three times. Read the vehicle's position again on each try because it may land on the player
+        and kill them."""
         def offers(at):
             return at.there and at.offer == TURN_OVER
 

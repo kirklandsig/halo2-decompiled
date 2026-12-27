@@ -258,9 +258,9 @@ long long __cdecl _lseeki64(int handle, long long offset, int origin);
 int __cdecl _commit(int handle);
 unsigned long *__cdecl __doserrno(void); /* the system's error behind the last errno */
 int port_host_ftruncate(int handle, long long size);
-/* whether the open file's disk writes the room of a longer length out, by
-   its file system's name: FAT and FAT32 note no length without its bytes
-   (NTFS and exFAT do) */
+/* Return 1 if extending the open file requires writing the added bytes.
+   The test uses the file system's name. FAT and FAT32 require those
+   writes. NTFS and exFAT can record the new length without them. */
 int port_host_disk_fills_room(int handle);
 /* a folder for this program alone, among programs that ask the same, until
    it is let go: 1 with its lock, 0 when another has it now, -1 when it
@@ -682,8 +682,9 @@ static inline float port_host_floorf(float x) { return (float)floor(x); }
 static inline float port_host_ceilf(float x) { return (float)ceil(x); }
 static inline float port_host_fabsf(float x) { return __builtin_fabsf(x); }
 static inline float port_host_sqrtf(float x) { return (float)sqrt(x); }
-/* (not inline: with 2 for x the compiler would make a call of the C
-   library's exp2 of it, and msvcrt.dll has none; host_windows.c) */
+/* Return x raised to the power y as a float. The definition stays in
+   host_windows.c so the compiler cannot see a constant base of 2 and
+   replace pow with exp2, which msvcrt.dll lacks. */
 float port_host_powf(float x, float y);
 static inline float port_host_expf(float x) { return (float)exp(x); }
 static inline float port_host_logf(float x) { return (float)log(x); }

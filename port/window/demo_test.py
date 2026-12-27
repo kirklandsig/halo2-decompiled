@@ -465,7 +465,8 @@ def demo_card_drivers(base):
 
 
 def demo_card_advice():
-    """what such a player is told to install"""
+    """Check which drivers demo.py recommends when a graphics card cannot draw.
+    Also check the advice for a second NVIDIA card that lacks its 32-bit driver."""
     checks = []
     nvidia = demo_cards.card_advice([("NVIDIA", "nvidia"), (None, "vmwgfx")], ["libGLX_nvidia.so.0"], "550.163.01")
     unknown = demo_cards.card_advice([("NVIDIA", "nvidia")], [])
@@ -609,11 +610,12 @@ def demo_queue(*given):
 
 
 def demo_sound_runs(log, env):
-    """demo.py's sound: off with --no-sound or in a check that shows
-    nothing unless asked for (--driver dummy, or a display that is not
-    there for the checks of a player's run); the host output
-    (HALO2_PORT_SOUND_OUTPUT) and its queue, within the limits the tree's
-    sound takes (tree_sound). Dry runs only: nothing plays"""
+    """Check how demo.py chooses the sound output and queue length.
+    The dummy driver defaults to silence unless the player asks for sound.
+    A display name that points nowhere stands in for a player's display.
+    That run defaults to sound. --no-sound turns it off.
+    Check HALO2_PORT_SOUND_OUTPUT and the queue limits that tree_sound reads.
+    These are dry runs. Nothing plays."""
     data = OUT / "demo-sound-data"
     (data / "maps").mkdir(parents=True, exist_ok=True)
     dry = dummy_dry_run(data)
@@ -800,7 +802,9 @@ def check_queue_source():
 
 
 def recognises_measured_queue():
-    """Check the marker with and without a number, a similar name and a missing source file."""
+    """Return True if demo.py recognizes the whole_game_queue_ms declaration correctly.
+    With that name present, it returns the value of default_queue_ms or 0 if the
+    number is missing. A similar name or a missing source file gives None."""
     whole = OUT / "demo-sound-whole-tree"
     shutil.rmtree(whole, ignore_errors=True)
     source = whole / "port" / "sound" / "host_output.c"

@@ -195,7 +195,8 @@ def check_samples(args):
 
 
 def check_runs(args):
-    """The folder and the limits of a run."""
+    """Validate the run folder, the Linux stack limit and the Wine desktop size.
+    A stack limit requires --run. A desktop size requires both --windows and --windows-run."""
     root = args.port_root
     stop_unless(root is None or root and (os.path.isdir(root) or not os.path.exists(root)),
                 "--port-root: %s (it names the folder the run's console drives map to)" % (

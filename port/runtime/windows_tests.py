@@ -63,8 +63,10 @@ FAMILIES = [
 # ---------------------------------------------------------------------------
 # The runs of a test that has several
 
-# lines a player has: for the pad nobody knows, and behind that one, since the last that fits counts, a line for another
-# system, one for another way to read pads and one whose condition does not hold; and for a pad the port has a list for
+# The last matching mapping wins. For an unknown pad, the first mapping must
+# win because the next three are for another system, use another way to read
+# the pad or have a condition that fails. The final mapping is for a pad
+# that the port already knows.
 JOYPAD_MAPS = "\n".join([
     "# a remark",
     "03000000341200000300000000000000,Pad,a:b6,b:b1,lefttrigger:+a2,righttrigger:-a2,leftx:a0,lefty:a1~,dpup:-a3,dpdown:+a3,"
@@ -259,7 +261,10 @@ def import_library(llvm, dlls, name, sizes, out, log):
 
 
 def call_sizes(objects, defined, prefix):
-    """{a system call's name: the bytes of its arguments} of what objects define or need"""
+    """Return each system call's name and argument size in bytes.
+    Read symbols the objects define if defined is true, or symbols they need
+    otherwise. Match names that start with prefix and end in @ followed by
+    the argument size. Leave both parts out of the returned names."""
     found = {}
     for obj in objects:
         for name in tools.symbols(str(obj), defined):
@@ -360,7 +365,7 @@ class WindowsBuild:
         return launch + self.host_layer + [self.compiler_runtime] * (library == "ucrtbase")
 
     def try_link(self, objects, program, extra=(), library=None, log=None):
-        """lld-link's own answer"""
+        """Run lld-link and return its process result even if the link fails."""
         return tools.run([self.llvm["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + WINDOWS_ENTRY,
                           "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/MAP:%s" % program.with_suffix(".map"),
                           "/OUT:%s" % program, *extra, *objects, self.c_libraries[library or self.library], *self.system],

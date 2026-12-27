@@ -137,10 +137,10 @@ static void drop_oldest(unsigned frames)
     frames_gave_way = 1;
 }
 
-/* Takes in frames from the head of the queue into chunk as out frames:
-   the same, or with in - out of them left out, or out - in repeated,
-   spread evenly through them (under the lock). in is more than the
-   frames changed. */
+/* Removes IN frames from the head of the queue and writes OUT frames
+   to CHUNK. The caller holds the lock and must supply more input frames
+   than the absolute difference between IN and OUT.
+   If the counts differ, skip or repeat frames at even intervals. */
 static void gather(int16_t *chunk, unsigned in, unsigned out)
 {
     int16_t from[sound_output_most * (sound_host_period + follow_most_per_write)];
@@ -409,12 +409,15 @@ static void clear_output(void)
     host = NULL;
 }
 
-/* The thread: each call into a host and each output in turn, waiting in
-   between. It never ends. A host's call that it was given up on in may
-   come back later: it then gives back what it holds, and is there again.
-   It takes the runtime's alternate signal stack first (Linux), so a stack
-   overflow on it, in a host library's write for one, is reported and not
-   only ends the run. */
+/* Runs host calls and serves outputs one at a time. The thread waits
+   between jobs and never exits.
+   If a call returns late and the mixer still has a queue, serve handles
+   the output it opens. If the call opens nothing, the next mixer write
+   ends that queue. If the game abandons the thread, the thread releases
+   what it holds when it returns and can take another job.
+   On Linux the thread first installs the runtime's alternate signal
+   stack. This lets the runtime report a stack overflow, for example
+   during a host library's write, before the program ends. */
 static void *feed(void *unused)
 {
     unsigned served = 0;
@@ -535,7 +538,9 @@ int sound_host_call(void (*function)(const char *), const char *name, unsigned c
     return came;
 }
 
-/* The mixer's write: a copy into the queue under a short lock. */
+/* Copies the mixer's frames into the queue under a short lock.
+   Returns 1 even if overflow forces the queue to discard older frames.
+   Returns 0 when the output has failed and the mixer must close it. */
 static int queue_write(const int16_t *samples, unsigned frames)
 {
     pthread_mutex_lock(&lock);

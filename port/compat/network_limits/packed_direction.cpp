@@ -36,7 +36,7 @@ static bool reads(dword index, vector3f *direction, vector3f *velocity)
 	memset(packet, 0, sizeof(packet));
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	stream.mode = _bitstream_mode_writing;
-	bitstream_write_number(&stream, 0, 1);
+	bitstream_write_number(&stream, 0, 1);             /* a direction and length follow */
 	bitstream_write_number(&stream, index, k_direction_bits);
 	bitstream_write_number(&stream, 0xff, 8);           /* the greatest length, here 1 */
 	bitstream_begin_reading(&stream);

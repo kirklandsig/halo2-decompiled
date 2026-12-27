@@ -264,8 +264,9 @@ class Flight:
 
 @check
 def flight_of_the_sixth_level():
-    """From the last room's seat place by place, first a dip and back until global 27 is set, then to the landing, where
-    the seat is left; under the box that kills over the way out."""
+    """Check both flights from the last room. The first enters volume 80 and returns to the room.
+    The unit leaves the vehicle and waits on foot until global 27 is set. It then flies to the landing
+    and gets out. Both flights must stay below the kill volume on the way out."""
     w = Waits("board6")
     d, sky = w.d, Flight(w)
     d.s["globals"][27] = 0

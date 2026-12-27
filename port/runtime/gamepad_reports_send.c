@@ -1,5 +1,7 @@
-/* port/runtime/gamepad_reports_send.c: what the pads of gamepad_reports.c are
-   sent: their motors' speeds, their start-up and their lamps.
+/* port/runtime/gamepad_reports_send.c sends motor speeds, startup commands
+   and lamp settings to the pads that gamepad_reports.c reads.
+   Start at port_report_pads_send for normal play, port_report_pads_off
+   for program shutdown and port_report_send_no_more for a pad that leaves.
 
    It goes through a second opening of the pad, for writing: a write through the
    one that waits in a read would wait for the read. One thread sends to every
@@ -150,8 +152,11 @@ static int port_report_begin(struct port_report_pad *pad, int port, long long no
 	return length >= 0;
 }
 
-/* what became of a pad's last report; 0 while the pad is busy with it. The
-   sending lock held */
+/* Check the last write and return 1 if no write remains pending, even
+   if the write failed. A failed motor write restores the previous speeds
+   in the record and counts as a refusal. While a write is pending,
+   request cancellation if the pad is silent or the write takes too long.
+   Return 0 while it remains pending. The caller holds the sending lock. */
 static int port_report_settled(struct port_report_pad *pad, int silent, long long now)
 {
 	const int waited = pad->waits;

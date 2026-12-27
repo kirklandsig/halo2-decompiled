@@ -15,7 +15,10 @@
    again. One mode a run, the first argument (README.md, "Tests", has a table of
    them); each check prints "PASS <part> <what>" or "FAIL <part> <what>".
 
-   What every mode needs is here; the modes are in the parts included below. */
+   Start at main. It handles the library checks and the tests that need
+   no working window. It passes the other modes to run_mode, which finds
+   each test by name. The six headers under "the modes" contain the tests.
+   This file provides the helpers they share. */
 
 #include "test.h"
 #include "host_input.h"
@@ -350,7 +353,9 @@ static int present_test_frame()
 	return port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
-/* the window open and its gamepad opened for the game */
+/* Present a frame to open the window and open its gamepad for the game.
+   Return true if the frame is shown and the gamepad opens. Check separately
+   that the game sees the gamepad arrive on the expected port. */
 static bool open_window_and_pad(int expect_port)
 {
 	DWORD insertions = 0, removals = 0;

@@ -32,7 +32,8 @@ const int port_voice_frames_a_call = 8;
    The queue has room for a frame up to 15 numbers ahead of the next one.
    The game's own queue holds at most 15 frames. */
 const int port_voice_hold = 16;
-/* A frame waits at most this long for an earlier frame.
+/* Once a frame waits this long for an earlier frame, the engine skips
+   the gap at its next check. It checks when a frame arrives and in DoWork.
    The game sends about twice in that time. */
 const unsigned int port_voice_wait_milliseconds = 200;
 /* Stop waiting sooner if the active talk has fewer than this many
@@ -96,7 +97,7 @@ struct port_voice_remote
 {
 	bool used;
 	bool heard;                /* a frame has come since it was registered */
-	bool running;              /* next is the number the headset plays next */
+	bool running;              /* next is the number the engine expects */
 	unsigned char next;
 	XUID xuid;
 	unsigned int last_frame;   /* the host's clock at its last frame */
@@ -208,9 +209,10 @@ static void port_voice_drain(port_voice_remote *entry)
 		port_voice_skip(entry);
 }
 
-/* frames that have waited long enough for a missing one stop waiting: before
-   the talk's sound runs out, so that a lost frame makes no pause, and in any case
-   after the fixed time */
+/* Skips gaps and sends the waiting frames that follow each gap in order.
+   It skips a gap when playback runs low or runs dry in a word, to avoid
+   a pause. Even while playback is idle, it skips a gap once any frame
+   has waited port_voice_wait_milliseconds. */
 static void port_voice_wait_out(port_voice_remote *entry, unsigned int now)
 {
 	while (entry->held > 0)

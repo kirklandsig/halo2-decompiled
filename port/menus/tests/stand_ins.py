@@ -525,7 +525,8 @@ WHOLE_SCRIPT = textwrap.dedent("""\
 
 
 def build_game(d, text, tags=("menus",), defines=()):
-    """TEXT built as each tag's run image under D/port; the first image."""
+    """Compile the C source in TEXT and return the path to the first tag's executable under D/port.
+    Copy that executable into each remaining tag's directory."""
     clang = shutil.which("clang")
     if not clang:
         raise Skip("no clang")

@@ -128,7 +128,8 @@ static int port_file_work_of(const struct port_file *file, const char *path)
 		PORT_WORK_FILE;
 }
 
-/* before a write or a flush. A map is written only as a copy */
+/* Starts counting file work for a write, flush or close. Count work on
+   a level file as copying because the game writes maps only as copies. */
 static void port_file_write_begin(const struct port_file *file)
 {
 	port_work_begin(file->work == PORT_WORK_LEVEL ? PORT_WORK_COPY : file->work);
@@ -340,9 +341,10 @@ static int port_open_descriptor(struct port_file *file, const char *host_path, i
 	file->descriptor = descriptor;
 	if (file->unbuffered && (open_flags & (O_WRONLY | O_RDWR)))
 #ifdef _WIN32
-		/* Windows does one call at a time on an opened file: the write
-		   would wait for the flush. So the flushes have an opening of
-		   their own, and are the writes' again where there is none */
+		/* Open the file again for background flushes. Windows handles one
+		   call at a time on an open file, so a write would otherwise wait
+		   for the flush. If this open fails, the writer handles flushes
+		   itself when enough bytes accumulate (map_copies.c). */
 		file->beside = open(host_path, O_RDWR | O_CLOEXEC);
 #else
 		file->beside = descriptor;
@@ -475,8 +477,9 @@ static BOOL port_write_fails(struct port_file *file)
 	return FALSE;
 }
 
-/* Checks for a failed flush since the file's last write. Reports the failure
-   as this write's error and clears it from map_copies.c. */
+/* Returns TRUE if no flush has failed since the file's last write.
+   Otherwise reports the failure as this write's error, clears it from
+   map_copies.c and returns FALSE. */
 static BOOL port_write_owes_nothing(struct port_file *file)
 {
 	const int owed = port_behind_owed(file);
@@ -670,8 +673,9 @@ DWORD WINAPI port_GetFileSize(HANDLE handle, DWORD *size_high)
 	return (DWORD)(uint64_t)status.st_size;
 }
 
-/* the game flushes a saved file after writing it (async_file_tasks.cpp).
-   Bytes gathered in memory still wait for close. */
+/* Flushes the host file and waits for any background flush of it.
+   Bytes gathered in memory still wait for close. The game calls this
+   after writing a saved file (async_file_tasks.cpp). */
 PORT_EXPORT(FlushFileBuffers, "_FlushFileBuffers@4");
 void WINAPI port_FlushFileBuffers(HANDLE handle)
 {
@@ -738,9 +742,8 @@ DWORD WINAPI port_GetFileAttributesA(const char *path)
 	return port_attributes_of(S_ISDIR(status.st_mode));
 }
 
-/* the game only sets NORMAL, before a delete (file_ref_delete); the host's
-   permissions stay as they are, and the call succeeds for any name that
-   exists */
+/* Returns TRUE if the name exists and leaves the host's permissions
+   unchanged. The game only sets NORMAL before a delete (file_ref_delete). */
 PORT_EXPORT(SetFileAttributesA, "_SetFileAttributesA@8");
 BOOL WINAPI port_SetFileAttributesA(const char *path, DWORD attributes)
 {

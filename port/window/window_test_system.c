@@ -18,15 +18,20 @@
 
        window_test_system all|no-placement|refused|busy 0|1
 
-   all           every check
+   all           the regular checks, including both displays, with working
+                 calls to read and set the window's placement
    no-placement  the system does not say a window's placement
    refused       the system does not set one
    busy          frames, titles and full screen on this thread, the player's
                  messages on another, for the compiler's race detector
 
    The number is HALO2_PORT_WINDOW_THREAD. With 1 the window has a thread of its
-   own, and an answer from it that does not come in time fails a check. It prints
-   "PASS <part> <what>" or "FAIL <part> <what>" (test.py runs it). */
+   own. A late answer fails the timing check. The shutdown checks run after
+   that check. One deliberately blocks the window thread to see how soon the
+   game can quit without an answer.
+
+   test.py runs this program. It prints "PASS <part> <what>" or
+   "FAIL <part> <what>". */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -848,9 +853,10 @@ static void shortcut_checks(void)
 	made_up.start_menus = 0;
 }
 
-/* Both shift keys, the right one down since before the window got the keys: since before the
-   focus came, or since before the window was held by its title bar (loop). Of the left one's
-   release the system tells by the state of the keys alone. */
+/* Check that the backend detects the release of left Shift while right Shift
+   stays down. The system reports the release only through the keyboard state.
+   In one case the player holds right Shift before the window gains focus.
+   In the other the player holds it before and during a drag by the title bar. */
 static void shift_checks(void)
 {
 	unsigned long downs, ups;
@@ -883,9 +889,13 @@ static void shift_checks(void)
 	go(0);
 }
 
-/* Full screen on a second display of another scale, which is unplugged (a notebook taken from
-   its dock) before the player leaves full screen. Four times: the window near the middle of that
-   display, and partly on the first; each time not maximised, and maximised. */
+/* Check where the window returns after full screen on a second display with
+   a different pixel density. If the display stays connected, the window keeps
+   its old size and position. If the player unplugs it, as when undocking a
+   laptop, the window keeps its apparent size and moves to the center of the
+   remaining work area.
+   Try a window near the middle of the second display and one that extends
+   onto the first. Test each both maximized and at its normal size. */
 static void display_checks(int bar_on_top)
 {
 	const struct port_window_backend *window = &port_window_system_backend;

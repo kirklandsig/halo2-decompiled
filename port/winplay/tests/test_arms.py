@@ -188,8 +188,9 @@ class ChargeWatcher(ArmsWatcher):
 
 
 def charge_run(left=60, foe=(30.0, 30.0, 1.0), **weapon):
-    """A unit with next to nothing in hand passes a weapon with LEFT of its charge. WEAPON: ChargeWatcher's words for it:
-    (the world, the answer, the weapons gone to)."""
+    """Run a unit low on ammunition past a weapon whose remaining charge equals LEFT rounds.
+    The keyword arguments set attributes on a subclass of ChargeWatcher.
+    Return the world, the level answer and the list of weapons the unit approaches."""
     watcher = type("OneCharge", (ChargeWatcher,), dict({"flags": 2}, **weapon))
     w, lv = fire_world_run(watcher=watcher, kind=ArmsWorld, foe_until=1e9, fight=True, lying=[[2.0, 4.5, 1.0], [left, 0]],
                            rounds=((2, 0), (1, 0)), foe=foe)

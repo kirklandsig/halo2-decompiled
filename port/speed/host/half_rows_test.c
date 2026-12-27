@@ -8,9 +8,11 @@
    target of 400 rows, the least the setting works on. They are queued: a group
    with the setting off, then the same group with it on.
 
-   With it on, a draw with a depth test must leave the even rows as the first
-   one does, colour, depth and stencil, and every odd row as the even one above
-   it. Any other draw must leave every row as the first one does.
+   The setting applies to draws with a pixel stage and a depth test unless
+   the run uses "whole". In row mode the even rows must match the first draw
+   in color, depth and stencil. Each odd row must match the even row above it.
+   With "columns" the same rule also applies to pairs of columns.
+   Draws outside these modes must match the first draw everywhere.
 
    Argument 1: how many draws. Behind it, one of
      whole    for a run whose other settings ask for a form of drawing that this

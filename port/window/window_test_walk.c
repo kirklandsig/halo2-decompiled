@@ -798,8 +798,10 @@ static int broken(const char *rule)
 	return 0;
 }
 
-/* the game has what is held, and nothing else. (Its stick goes to 32767, and the walk key pushes
-   it a part of the way) */
+/* Return 1 if the gamepad matches the input the game should see.
+   Losing focus or starting a move or resize clears the expected input,
+   even for keys still down. The stick goes to 32767. The walk key
+   pushes it only part of the way. */
 static int input_rules(void)
 {
 	if ((pad.left_y > 0) != want[WALK_ON])

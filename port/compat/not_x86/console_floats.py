@@ -80,7 +80,9 @@ def optimised(code):
 
 
 def returned_as_doubles(code):
-    """The text with a double in the place of each float that a C++ function returns, and nothing else changed."""
+    """Rewrite C++ functions and their calls to return a double in place of a float.
+    Widen float results on return and convert them back to float at the call site.
+    A musttail call passes the double straight through because its return must follow it immediately."""
     out, in_cpp_function, musttail_result = [], False, None
     for number, line in enumerate(code.split("\n")):
         call, back = CALL.match(line), RETURN.match(line)

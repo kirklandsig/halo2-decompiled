@@ -1,7 +1,12 @@
-/* port: the sound headset (voice_sound.h): a microphone and an earpiece for
-   the voice engine, each either the host's own sound or a sound file.
-   Host code, written against C's library and POSIX's threads, which a
-   Windows build gets from the runtime's host layer (port/runtime/windows).
+/* port: This file gives the voice engine a microphone and an earpiece
+   (voice_sound.h). Each uses either the host's own sound or a sound file.
+   This host code uses the C library and POSIX threads. On Windows the
+   runtime's host layer supplies them (port/runtime/windows).
+
+   Start with port_voice_sound_settings to see how the headset starts.
+   Follow port_voice_sound_capture for outgoing frames and
+   port_voice_sound_play for incoming frames. The sound processing is
+   in microphone_block and earpiece_block.
 
    - The microphone gives blocks of 20 ms at 8,000 samples a second. A block is
      sent only while somebody speaks: while it is well above the quiet of the
@@ -159,7 +164,7 @@ struct port_voice_ear
 	int used;                    /* the decoder has been started */
 	int playing;
 	int lead;                    /* blocks to wait for before a talk begins to play */
-	int loud;                    /* the last block played was about as loud as the talk gets */
+	int loud;                    /* the last block's mean absolute sample value exceeds both the minimum and a quarter of the recent peak */
 	int peak;                    /* how loud the talk got lately (a block's mean size) */
 	int waited;                  /* blocks since the first one that waits came */
 	int broke;                   /* blocks of silence, from 1, since it ran dry in the middle of a word; 0: it did not */
@@ -195,7 +200,11 @@ static void ear_block(struct port_voice_ear *ear, const unsigned char *frame)
 	ear->count++;
 }
 
-/* the next block of everything that plays */
+/* Mixes one block of sound from all the talkers into the earpiece.
+   Each talker waits for enough sound to start. When the queue runs dry,
+   the last block fades out and its loudness determines how much sound
+   to wait for next time. A long queue loses extra blocks, preferably
+   during a pause. */
 static void earpiece_block(short *samples)
 {
 	int sum[BLOCK], i, ear_index;

@@ -2,6 +2,8 @@
 // The wall gets full detail above a fraction of the window height. In split screen the console
 // counts the wall as smaller, so it looks flatter and paler at a distance. With HALO2_PORT_SPLIT_SCREEN_DETAIL
 // on, render_set_split_screen_detail uses the single-player scale. With it off, the console's scale applies.
+// Check that the game reads the setting once and keeps the console's settings for shadows,
+// glow, object size and object detail.
 // @with src/render_queue.cpp src/render_pass_states.cpp
 //
 // The material is made up; its two limits are the most frequent ones of a canyon in the campaign.

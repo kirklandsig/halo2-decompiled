@@ -99,8 +99,9 @@ int port_iswspace(unsigned short c)
 	return c == ' ' || (c >= 0x09 && c <= 0x0d);
 }
 
-/* Accept the virtual keyboard's accented letters, excluding the
-   multiplication and division signs in the middle of that range. */
+/* Return true for ASCII digits and letters and for the virtual
+   keyboard's accented letters. Exclude the multiplication and
+   division signs in the middle of the accented letter range. */
 int port_iswalnum(unsigned short c)
 {
 	return (c >= '0' && c <= '9') || port_lower(c) - 'a' < 26u ||

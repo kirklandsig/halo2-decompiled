@@ -492,8 +492,10 @@ def run_division_test(objs, log, report):
 
 
 def run_water_test(objs, log, report):
-    """water_test.cpp in each of WATER_MODES, at the same time; returns 0 when its checks pass, the three make the same
-    pictures and no frame of the run with the check differed"""
+    """Run water_test.cpp in all three modes at once. Skip unavailable Vulkan modes.
+    Return 0 if the remaining runs pass their checks and match the headless pictures.
+    The checked Vulkan run must compare WATER_FRAMES frames and find no differences.
+    Only that run may copy images back to the CPU."""
     status, pictures = 0, {}
     exe = build_test(WATER_TEST, objs, log)
     if exe is None:
@@ -538,8 +540,9 @@ def run_water_test(objs, log, report):
 def run_merge_test(objs, log, report):
     """Run merge_test.cpp in each of MERGE_MODES and return 0 if all checks pass.
     Each run with the backend's check must compare exactly MERGE_FRAMES frames
-    and find no differences. The unchecked run must report zero comparisons
-    and zero differences. Return 0 also if all runs skip for lack of Vulkan."""
+    and find no differences. For the unchecked run, accept zero comparisons
+    and zero differences or a missing counts line. Return 0 also if all runs
+    skip for lack of Vulkan."""
     status = 0
     exe = build_test(MERGE_TEST, objs, log)
     if exe is None:

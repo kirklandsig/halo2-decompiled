@@ -146,7 +146,11 @@ static inline __attribute__((always_inline)) uint32_t port_shader_alpha_byte(str
 #define PORT_AB_BLUE_TO_ALPHA 0x80000u
 #define PORT_CD_BLUE_TO_ALPHA 0x40000u
 
-/* one general combiner stage's half (port_combiner_half), into next */
+/* Emit the color or alpha half of a general combiner stage (port_combiner_half).
+   Form the products AB and CD. Each color product can be a dot product.
+   The third result is their sum or one product chosen by a bit of R0's alpha.
+   Apply the output mapping to all three results and write the selected registers
+   in next. A destination of zero discards that result. */
 static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16][4], DWORD inputs, DWORD outputs,
 	int alpha_portion,
 	int mux_msb)

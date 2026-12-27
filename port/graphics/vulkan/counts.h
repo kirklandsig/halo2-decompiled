@@ -163,10 +163,12 @@ unsigned long port_vulkan_depth_carried(void)
 	return count;
 }
 
-/* shadow maps' raw depths made on the host device, such reads
-   left to the way through the memory, reads of raw depths made at an
-   earlier draw (the map unchanged since), and reads of a depth buffer's
-   words made at an earlier draw */
+/* Reports how the backend supplies depth textures.
+   counts[0] counts conversions to raw shadow map depths on the host device.
+   counts[1] counts raw depth reads that go through video memory.
+   counts[2] counts reads that reuse raw depths from an earlier draw because
+   the shadow map is unchanged.
+   counts[3] counts reads that reuse depth buffer words from an earlier draw. */
 void port_vulkan_shadow_raw_counts(unsigned long counts[4])
 {
 	pthread_mutex_lock(&port_vulkan_lock);

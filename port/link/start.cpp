@@ -61,8 +61,10 @@ extern "C" void __cdecl port_link_time_ready(void) __asm__("port_link_time_ready
 extern "C" void __cdecl port_link_signal_end(void) __asm__("port_link_signal_end") __attribute__((weak));
 /* thread_start.c: writes the main thread into the threads' table */
 extern "C" void __cdecl port_link_thread_main(void) __asm__("port_link_thread_main") __attribute__((weak));
-/* the runtime's count of the misaligned moves it made for the game (host_faults.h).
-   The line about it goes out by write: the game's headers have no standard error */
+/* Return the number of SSE instructions the runtime completes for the game,
+   including moves and packed arithmetic (host_faults.h). Store the number of
+   distinct instruction addresses in *places, up to 64.
+   Use write for the report because the game's headers have no standard error. */
 extern "C" unsigned long __cdecl port_link_fixup_count(unsigned long *places) __asm__("port_sse_fixup_count")
 	__attribute__((weak));
 extern "C" int __cdecl write(int fd, const void *data, unsigned long size);

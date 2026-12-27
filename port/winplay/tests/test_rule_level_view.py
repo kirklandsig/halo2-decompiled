@@ -18,7 +18,8 @@ SAMPLES = 200                   # some 27 seconds of play, more than a unit live
 
 
 def even_look(look):
-    """The driver's rule for the look stick without a curve or a ramp. It keeps the turn asked for last, the one that is made."""
+    """Return the driver's look control without a curve or a ramp.
+    It records the last pitch change requested. The caller limits that change to TURN degrees per sample."""
     class Even(look.Look):
         up = 0.0
 

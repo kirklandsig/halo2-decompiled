@@ -1,11 +1,14 @@
-/* port/graphics/graphics_push.c: the push buffer: the device pointer the game writes through, the
-   buffer's size and segment size, the space requests, fences, callbacks and kicks.
+/* port/graphics/graphics_push.c manages the push buffer and reads the commands the game writes into it.
+   It also handles the device pointer, buffer and segment sizes, fences, callbacks and kicks.
 
-   Before each space request the words the game wrote are run or queued (port_push_run: those that draw, and the
-   visibility tests' pixel count), and the reading goes on from the room handed out. What is not run is
-   dropped when the buffer wraps, as if the graphics unit had read it at once. With the push recorder on
-   (graphics_record.c, HALO2_PORT_PUSH_RECORD) the three space requests go through it instead, with the
-   address the game called from. Each call says above it what its callers rely on. */
+   Start at port_push_request for the three ways the game asks for space. Before each request,
+   port_push_run runs or queues the words already written. Reading resumes at the space handed out.
+   When the buffer wraps, it drops any remaining contents as if the graphics unit had read them at once.
+   With HALO2_PORT_PUSH_RECORD on, all three requests go through the recorder in graphics_record.c
+   with the address the game calls from. The comments above the calls describe what their callers rely on.
+
+   Start at port_push_words to see how the reader decodes drawing commands and the commands
+   that control the pixel count for visibility tests. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -154,9 +157,9 @@ DWORD *WINAPI port_D3DDevice_BeginPush(DWORD count)
 	return port_push_request(count, __builtin_return_address(0));
 }
 
-/* D3DDevice_EndPush(pointer): the pointer past the words written since
-   D3DDevice_BeginPush (push_buffer_draw_vertices; effect_sprite_draw_quad after its own
-   space check). */
+/* D3DDevice_EndPush sets the device's push pointer and runs or queues the completed block.
+   The caller passes the pointer just past the words it writes. push_buffer_draw_vertices
+   gets the space from D3DDevice_BeginPush. effect_sprite_draw_quad checks for space itself. */
 PORT_GFX_EXPORT(D3DDevice_EndPush, "_D3DDevice_EndPush@4");
 void WINAPI port_D3DDevice_EndPush(DWORD *push)
 {
@@ -209,12 +212,13 @@ void WINAPI port_D3DDevice_FlushVertexCache(void)
 {
 }
 
-/* D3DDevice_InsertCallback(type, callback, context): exposure_update
-   queues exposure_histogram_read_back (a C call that reads the histogram texture back,
-   with the floating-point state saved as in an interrupt's deferred call)
-   to run when the graphics unit reaches that point of the push buffer.
-   This device waits for the queued draws, then runs the callback on the
-   caller's thread, with the context it was given. */
+/* D3DDevice_InsertCallback waits for queued draws before calling a supplied callback
+   on the caller's thread with the supplied context. In an app, port_app_callback can
+   skip the call during shutdown or if it cannot allocate a callback stack.
+
+   exposure_update requests exposure_histogram_read_back when the graphics unit reaches
+   this point in the push buffer. This C callback reads back the histogram texture
+   with the floating-point state saved as in an interrupt's deferred call. */
 PORT_GFX_CALL(D3DDevice_InsertCallback);
 #ifdef PORT_APP
 struct port_insert

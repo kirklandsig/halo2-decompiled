@@ -153,7 +153,7 @@ class WindowsSampler(WatchList):
         return now - self.last >= self.every
 
     def take(self, read_mem, seconds, pid=None):
-        """Record one sample. The Windows play driver also passes its process ID here."""
+        """Record one sample. If a request for thread locations starts, poll() fills them in later."""
         self.last = time.monotonic() if self.now is None else self.now
         self.look_for_watches(seconds)
         rows = []

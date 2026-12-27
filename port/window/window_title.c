@@ -4,9 +4,11 @@
    the frame rate, new once a second. (docs/picture.md, "While the game loads" and "The frame
    rate in the title"; docs/closing.md)
 
-   All of it runs on the thread that presents: after a frame's events, and after an answer
-   within a long frame. A status may be read on any thread, so what it tells is written under
-   the lock. */
+   The presenting thread updates the title after a frame's events and
+   after an answer within a long frame. Any thread can read the status.
+   The first status request can also read the frame rate setting under
+   window.c's lock. The title lock protects later changes to the values
+   that a status request reads. */
 
 #include <pthread.h>
 #include <stdio.h>

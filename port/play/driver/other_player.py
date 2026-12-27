@@ -1,9 +1,12 @@
-"""A player after the first in a campaign on one copy: the second, the third or the fourth, beside the driver's own.
+"""Control the second, third or fourth player in a split-screen campaign.
 
-It walks after the first player on a gamepad of its own, over the places that one has walked, comes right up to it
-where it stands, goes with it into a volume that waits for both players, and takes a seat beside it in a vehicle. It
-never shoots and takes no weapon: a run shows what the game does with a player who is only there. shared_campaign.py
-calls look() at each sample; the lines it sends go into the run's script."""
+Start with look(), which shared_campaign.py calls at each sample. It sends commands for the follower's
+gamepad to the run's script. The follower walks the first player's trail, catches up when the first player
+stops, enters volumes that require both players and tries to ride with the first player.
+
+If the first player flies, fly() follows in a separate vehicle. Without a vehicle, stays_behind() keeps
+the follower from walking over an edge. The follower never shoots or takes a weapon. This lets a run
+show what the game does with an extra player who takes no part in combat."""
 import collections
 import math
 

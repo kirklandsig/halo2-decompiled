@@ -337,7 +337,10 @@ static void walk_window_registers_port_zero(void)
 		test_window != NULL && status.port == 0 && test_pad.before_read != NULL);
 }
 
-/* Open and focus the window, then read the gamepad once before pressing any keys. */
+/* Open and focus the window, then read the gamepad once before pressing any keys.
+   Return 1 if the first frame is shown, the test finds the window and the
+   window registers its call before a read. Otherwise return 0.
+   Report high as the expected positive stick value while walking. */
 static int prepare_walk(int high)
 {
 	char text[200];
@@ -545,9 +548,10 @@ static void mode_walk(const char *value_text)
 	releasing_w_leaves_pad_idle();
 }
 
-/* CHANGES in test_tools.py binds F to the left trigger, V to White and
-   the right mouse button to the right stick press. Check that Space
-   and W retain their default bindings. */
+/* Check that the custom bindings take effect and that Space and W
+   keep their default bindings. CHANGES in test_tools.py binds F to
+   the left trigger, V to White and the right mouse button to the
+   right stick press. */
 static void mode_changes(void)
 {
 	if (!present_test_frame() || !(test_window = find_test_window()))

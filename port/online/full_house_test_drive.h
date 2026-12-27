@@ -99,7 +99,9 @@ static long drive_target(long player, const real *at, real farther, long skip)
 	return best;
 }
 
-/* the driver looks at its target, where the vehicle then goes; false without one */
+/* Aim the driver's view toward the target to steer the vehicle.
+   Return true when the view is set. Return false if there is no target,
+   its position is unavailable or the aim vector is shorter than 0.05. */
 static bool drive_looks_at(long local, const real *at, long target)
 {
 	real there[3];
@@ -238,9 +240,10 @@ static long drive_vehicle_slot(long vehicle, const long *filled, const unsigned 
 	return oldest;
 }
 
-/* the host: the next player on foot, beside the next vehicle that nobody drives,
-   and before the others one that flies: there are few, and not every one stands
-   where somebody can be put beside it */
+/* The host tries to put the next player on foot beside an empty, upright
+   vehicle that moves slowly enough to enter. It tries flying vehicles
+   first because there are few of them and some have no suitable place
+   for a player to stand beside them. */
 static void drive_host_frame(void)
 {
 	static unsigned int last, put_at[PLAYERS], filled_at[MAXIMUM_VEHICLES];

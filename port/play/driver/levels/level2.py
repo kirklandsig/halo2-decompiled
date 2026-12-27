@@ -257,10 +257,10 @@ class Level2:
             self.give_back(tick, "inside volume 0 at %s, %.2f from its middle" % (self.where(pos), flat(pos, c)))
 
     def lines_are_made(self, tick, pos):
-        """Why the lines given back at volume 5 count as made, for a unit that stands, or None: by the runtime's own
-        count of them, or without it when the unit has stood for five samples and the thread is in script 72.
-        What is left 20 ticks
-        into script 72 is dropped: the device test is over."""
+        """Return the reason the driver can leave the device test, or None to keep waiting.
+        The unit must be still. The runtime's line count shows when the returned commands are complete.
+        Without that count, accept five still samples while the thread is in script 72.
+        After 20 ticks in script 72, drop any unfinished commands because the device test is over."""
         s, l2 = self.s, self.s["l2"]
         last, l2["last0"], over = l2.get("last0"), pos, s.get("l2_script") == LIFT_WAIT
         l2["still"] = l2["still"] + 1 if last is not None and flat(pos, last) <= 0.05 else 0

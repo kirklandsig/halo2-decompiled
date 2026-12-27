@@ -599,7 +599,10 @@ static void past_a_files_end(HANDLE file)
 	TEST_CHECK("SetFilePointer", "a move before the start fails and moves nothing", end);
 }
 
-/* z:\edges.bin opened for the one and used for the other: a count of 0, a failure and an error */
+/* Checks that reading a write-only file and writing a read-only file
+   both fail, transfer zero bytes and set an error. Also checks that a
+   read-only file keeps its size, a file handle cannot continue a search,
+   and a closed handle cannot give the file size. */
 static void the_wrong_way()
 {
 	HANDLE file = create("z:\\edges.bin", GENERIC_WRITE, OPEN_EXISTING);
@@ -716,7 +719,9 @@ static void names()
 	TEST_CHECK("RemoveDirectoryA", "an empty name removes nothing",
 		!RemoveDirectoryA("") && GetFileAttributesA("d:\\") != INVALID_ATTRIBUTES);
 
-	/* case, at every level, and the exact name first */
+	/* Check that names match regardless of case at every level. An exact
+	   match takes priority. The search finds three entries, including
+	   "." and ".." alongside File.Bin. */
 	CreateDirectoryA("z:\\Names", NULL);
 	CreateDirectoryA("z:\\Names\\Inner", NULL);
 	make("z:\\nAMES\\iNNER\\File.Bin");
@@ -820,7 +825,9 @@ static void clocks()
 	bool right = FileTimeToSystemTime(&time, &parts) && parts.wYear == 2004 && parts.wMonth == 11 && parts.wDay == 9 &&
 		parts.wHour == 0 && parts.wMinute == 0 && parts.wSecond == 0;
 	TEST_CHECK("FileTimeToSystemTime", "the parts of a known time", right);
-	/* (a day is 201 of the high word) */
+	/* A day is about 201 units of the high word. Adding 202 before the
+	   unsigned comparison accepts differences from -202 through 201,
+	   so local time can fall on either side of UTC. */
 	TEST_CHECK("FileTimeToLocalFileTime", "within a day of the time itself", FileTimeToLocalFileTime(&time, &local) &&
 		local.dwHighDateTime - time.dwHighDateTime + 202 < 404);
 }

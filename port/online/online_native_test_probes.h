@@ -21,8 +21,10 @@ static long qos_status(const XNQOS *qos, long index)
 	return info->cProbesXmit > 0;
 }
 
-/* polls the link as transport_update does, with 10 ms between calls, until
-   nothing is pending (qos_is_complete 0x7b6c0) or the time is up */
+/* Returns true if all targets finish before the wait ends, even if some
+   never answer. Returns false for a null result or a timeout.
+   Polls the link as transport_update does, with 10 ms between calls.
+   The game checks for completion in qos_is_complete 0x7b6c0. */
 static bool qos_wait(const XNQOS *qos, int milliseconds)
 {
 	for (int waited = 0; qos && waited <= milliseconds; waited += 10)
@@ -132,12 +134,14 @@ static XNQOS *qos_data_only(void)
 	return data_only;
 }
 
-/* the online service's probe (qos_service_lookup 0x7b5e0, which
-   online_logon_update_qos_probe 0x2bb04e starts while a sign-in task's
-   status is 1): no service, so a result complete at once, its one target
-   not contacted; the game counts it as done, takes no measurement from it
-   and releases it (online_logon_finish_qos_probe 0x2bb0e9), so it does not
-   start a new probe the next frame */
+/* Checks that a probe of the absent online service finishes immediately
+   without contacting its one target. Each call gives a separate result
+   that the caller can release once.
+   While a sign-in task has status 1, online_logon_update_qos_probe
+   0x2bb04e starts the probe through qos_service_lookup 0x7b5e0.
+   The game counts it as done and takes no measurement from it.
+   online_logon_finish_qos_probe 0x2bb0e9 releases the result, so the
+   game does not start another probe on the next frame. */
 static void qos_of_the_service(void)
 {
 	XNQOS *service = NULL, *service_again = NULL;

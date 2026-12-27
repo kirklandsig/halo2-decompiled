@@ -6,7 +6,8 @@
 
 enum { PLACES = k_maximum_swept_list_children };
 
-/* A shape that the body is made of, and one that the game makes for it. The key of a list's shape is its number. */
+/* The test uses one sphere for all the original children and another for all the shapes
+   the game makes for the sweep. Each child's key is its position in the list, starting at zero. */
 class c_test_shape : public c_extent_shape
 {
 public:

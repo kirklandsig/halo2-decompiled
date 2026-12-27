@@ -104,9 +104,10 @@ static long long port_log_beginning(char *part)
 	return kept;
 }
 
-/* writes SIZE bytes where the log's position stands and cuts off what lies
-   past them: whether both went whole. The position then stands at the log's
-   end, whatever became of it */
+/* Writes size bytes at the current log position and truncates the log
+   there. Returns 1 if both operations succeed. The new end must be at
+   or beyond beginning, the size of the part kept at the start.
+   On failure, tries to move the write position to the end and returns 0. */
 static int port_log_write_last(const char *bytes, size_t size, long long beginning)
 {
 	long long end;

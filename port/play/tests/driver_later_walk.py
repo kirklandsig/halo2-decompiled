@@ -186,8 +186,8 @@ def later_column():
 
 @check
 def later_wide_turn():
-    """A wide turn of the view is waited for, but only so long. One that turns to and fro and comes no nearer counts as
-    held all the same."""
+    """Check that the driver starts walking after 12 samples of a wide turn.
+    If the view swings back and forth without progress, the driver eventually reports a blocked route."""
     with made_up_level(UP):
         one = OneWay()
         first_moving_sample = next(k for k in range(20)
@@ -252,8 +252,9 @@ def later_back_onto_the_line():
 
 @check
 def later_held():
-    """Held on its way: two jumps, then a step to each side; but while the floor round the unit is not told yet only
-    over places it has stood on."""
+    """Check how the driver gets past an obstacle. On open ground it tries two jumps and a step to each side.
+    Without a floor map it tries only moves over known ground. A straight trail allows the jumps but no
+    sidesteps. Without a trail it tries neither."""
     walked = [(2.0 + 0.3 * k, 0.0, 0.0) for k in range(-9, 9)]
     for floor, trail, wanted in ((ground("." * 30), (), ["crouched"] * 2 + [None] * 2), (None, (), []),
                                  (None, walked, ["crouched"] * 2)):

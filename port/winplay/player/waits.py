@@ -36,7 +36,8 @@ class Waits:
 
     def fresh(self):
         self.waits, self.wait_keys = [], set()  # each distinct wait as first read, for the report
-        self.endless = {}                       # a script: the volumes of a wait of its own that never ends
+        self.endless = {}                       # each script's volumes for a condition that is always false
+                                                # a timeout can still end the wait
         self.carried = {}                       # the boxes on an object: where each was read, and whether it stands
         self.volume_scripts = {}                # a script: the game time it was first seen at a volume's wait
         self.volume_seen = {}                   # and last
@@ -108,7 +109,9 @@ class Waits:
         return note
 
     def note_waits(self, threads, second):
-        """The volume waits of the newest read, in the threads' order; the first WAITS_KEPT distinct waits go to the report."""
+        """Return the latest volume waits in thread order. Record the first WAITS_KEPT distinct waits in the report.
+        Skip a condition that is always false. Also skip the same volume list for that script when a later
+        reading shows only an inner expression and hides the enclosing condition."""
         got, self.waiting_now = [], {}
         for _, script, function, expr, sleep, chain in threads:
             waits = LEVEL_SLEEP_UNTIL in chain
@@ -119,7 +122,7 @@ class Waits:
                 self.endless.setdefault(script, volumes)
                 continue
             if not waits or script in self.endless and self.endless[script] == volumes:
-                continue            # An inner expression can show the same volumes without the enclosing endless wait.
+                continue            # An inner expression can hide the condition that is always false.
             out = set(volumes_out(expr, self.tests)) if volumes else ()
             for v in volumes:
                 if (script, v) not in got:

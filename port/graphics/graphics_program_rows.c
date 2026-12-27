@@ -202,14 +202,14 @@ void port_program_plan_rows(void)
 
 /* ---- the loops over the plan ---- */
 
-/* a product and a sum that keep the first operand where both are NaNs. On x86 the
-   multiply and add keep the NaN of the operand their result register held. The compiler
-   takes these operations as commutative and chooses that register itself, so the same C can keep
-   either NaN depending on the code around it. Written as the one instruction with the first operand
-   in the result register, the NaN kept is the one the source names first, which is the one the
-   words' interpreter keeps; the value is the same instruction's either way. A lane with a 0 among
-   its two operands is 0 whatever the other is, as in port_word_mul; only a product that is NaN
-   is looked at again */
+/* port_row_mul and port_row_add keep the first operand's NaN when both operands are NaNs.
+   On x86, multiply and add keep the NaN already in the result register. The compiler
+   treats both operations as commutative and can put either operand in that register.
+   The assembly puts the first operand there to match the interpreter in graphics_program.c.
+   The arithmetic instruction itself stays the same.
+
+   For multiplication alone, a zero operand gives zero even when the other operand is
+   infinite or NaN, as in port_word_mul. Only products that are NaNs need a second look. */
 static inline __m128 port_row_mul(__m128 a, __m128 b)
 {
 	__m128 product = a;
@@ -469,9 +469,9 @@ static void port_rows_ready(void)
 	port_rows_start = port_program_start;
 }
 
-/* the rows as a block starts: the address register, the parts that something reads before the program writes them, and
-   the zeros. Every group of a row, whatever the block's count: a fill of a count the compiler knows is four stores in
-   line, one of the block's count a call of the C library's */
+/* Initializes the address register, the parts read before their first write and the rows of zeros.
+   It fills whole rows even for a short block. With a fixed row size the compiler emits four
+   stores inline. With the block's actual group count it calls the C library. */
 static void port_rows_begin(port_row *rows)
 {
 	int i;
@@ -570,8 +570,9 @@ static inline void port_rows_place(struct port_vertex_out *const lanes[4], size_
 	_mm_storeu_ps((float *)((char *)lanes[3] + place), w);
 }
 
-/* the results of a group's four vertices from the outputs' rows. Unwritten outputs are (0, 0, 0, 1),
-   fog and point size 1 */
+/* Copies the output rows into the results of four vertices.
+   Unwritten outputs default to (0, 0, 0, 1). Fog and point size default to 1.
+   When two-sided lighting is off, the two back colors stay untouched. */
 static void port_rows_results(port_row *rows, int g, struct port_vertex_out *const lanes[4])
 {
 	__m128 const none = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f), one = _mm_set1_ps(1.0f);

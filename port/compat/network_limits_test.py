@@ -41,7 +41,9 @@ def decoders(source):
 
 
 def missing_and_extra():
-    """What the list lacks, and what it has too many of."""
+    """Return two sorted lists of (file, function) pairs.
+    The first contains pairs found only in the source.
+    The second contains pairs found only in decoders.tsv."""
     listed = {tuple(line.split("\t")[:2]) for line in Path(FOLDER, "decoders.tsv").read_text().splitlines() if line[:1] != "#"}
     files = sorted([*limits.game_tests.ROOT.glob("src/*.cpp"), *limits.game_tests.ROOT.glob("include/*.h")])
     there = {(path.name, name) for path in files for name in decoders(path.read_text(encoding="utf-8", errors="replace"))}

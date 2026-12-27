@@ -93,10 +93,10 @@ unsigned long long port_time_stamp(void)
 	return ns / 15 * 11 + ns % 15 * 11 / 15;
 }
 
-/* port/compat/msvc.h calls port_time_stamp_in_place immediately after rdtsc.
-   Replace the host count in EDX:EAX with the console count. The surrounding
-   assembly expects all other registers and flags to survive the C call,
-   including ECX and the floating-point and vector registers. */
+/* Replace the host count in EDX:EAX with the console count.
+   port/compat/msvc.h calls port_time_stamp_in_place immediately after rdtsc.
+   The surrounding assembly expects all other registers and flags to survive
+   the C call, including ECX and the floating-point and vector registers. */
 #if defined(__i386__)
 #define PORT_TEXT_OF(x) #x
 #define PORT_TEXT(x) PORT_TEXT_OF(x)
@@ -316,7 +316,8 @@ void WINAPI port_SetThreadPriority(HANDLE handle, int priority)
 
 /* ---- mutexes ---- */
 
-/* a mutex its owner may take again (each take needs a release) */
+/* Destroy the mutex and free its memory. The owner may take the mutex
+   more than once. Each take needs a release. */
 static void port_mutex_close(void *object)
 {
 	pthread_mutex_destroy((pthread_mutex_t *)object);
@@ -424,8 +425,9 @@ HANDLE WINAPI port_CreateSemaphoreA(void *security, LONG initial_count, LONG max
 	return handle;
 }
 
-/* Report the previous count if requested. A release past the maximum
-   sets an error and leaves the semaphore count unchanged. */
+/* Add to the semaphore count and wake waiting threads. Report the previous
+   count if requested, even on a rejected release. A nonpositive release
+   or one past the maximum sets an error and leaves the count unchanged. */
 PORT_EXPORT(ReleaseSemaphore, "_ReleaseSemaphore@12");
 void WINAPI port_ReleaseSemaphore(HANDLE handle, LONG release_count, LONG *previous_count)
 {
@@ -484,7 +486,8 @@ void port_copy_finished(void)
 	pthread_mutex_unlock(&port_copy_lock);
 }
 
-/* takes one of the semaphore's count */
+/* Wait for a positive semaphore count and subtract one if available.
+   A timed wait can end on a timeout or error with the count still zero. */
 static void port_wait_semaphore(struct port_semaphore *semaphore, const struct timespec *deadline)
 {
 	int late = 0;
@@ -496,7 +499,8 @@ static void port_wait_semaphore(struct port_semaphore *semaphore, const struct t
 	pthread_mutex_unlock(&semaphore->lock);
 }
 
-/* until the thread has ended */
+/* Wait for the thread to finish. A timed wait can also end on a timeout
+   or error. */
 static void port_wait_thread(struct port_thread *thread, const struct timespec *deadline)
 {
 	int late = 0;

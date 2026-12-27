@@ -28,8 +28,11 @@ def path_name(path):
 
 
 class PathRun:
-    """PATH's script with its STEPS and the settings OWN of its settings line, as the options ARGS play it. READY is
-    (the clock of its game's copies, {line: second}) with --ready, else None. SAY prints a text whole."""
+    """Run one menu script and write its table. Use run() to play the script or table_again() to rebuild
+    the table from the last run.
+    PATH names the script. STEPS are its steps, OWN holds its settings and ARGS holds the runner's options.
+    With --ready, READY pairs the clock shared by the game copies with a map from line numbers to seconds.
+    Otherwise READY is None. SAY prints a whole block of text at once."""
 
     def __init__(self, args, play, path, steps, own, ready, say):
         self.args, self.play, self.path, self.steps, self.own, self.say = args, play, path, steps, own, say

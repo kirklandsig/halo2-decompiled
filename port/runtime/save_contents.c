@@ -68,8 +68,8 @@ char *port_folder_names(const char *folder)
 	return names;
 }
 
-/* Writes a line about a save's folder, unless it is in the log already: the game asks for its saves again and again. When
-   that many lines are written there are no more. */
+/* Log each folder and message pair once, up to 64 pairs in all.
+   The game asks for its saves repeatedly. */
 void port_save_say(const char *folder, const char *what)
 {
 	enum { MOST = 64 };
@@ -168,8 +168,9 @@ static int port_save_campaign_mark(const char *folder, long long *size, unsigned
 	return got < 0 ? -1 : got == PORT_SAVE_SIGNATURE;
 }
 
-/* Whether the campaign is known to be a copy of another save's: a new name for a save begins with one. What cannot be read
-   just now is known to be none. */
+/* Return 1 if another save has a campaign of the same size with the same
+   signature. A rename starts by copying the campaign. If either campaign
+   cannot be read, we cannot establish a match between them. */
 static int port_save_campaign_is_a_copy(const char *folder)
 {
 	const char *const own = strrchr(folder, '/') + 1, *name;

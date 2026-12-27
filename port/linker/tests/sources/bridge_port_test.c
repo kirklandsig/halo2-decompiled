@@ -1,6 +1,9 @@
-/* The port's side of check_bridge (../linux_names.py): the functions that
-   bridge_game_test.cpp calls through the bridge, defined under their Microsoft names
-   only, as the runtime's PORT_EXPORT defines them. */
+/* This file tests both directions of the name bridge in check_bridge (../linux_names.py).
+   It defines the functions that bridge_game_test.cpp calls through the bridge under
+   their Microsoft names only, as the runtime's PORT_EXPORT does.
+   In the other direction, it calls the game's delete functions by their Microsoft
+   names and tests which globals the bridge connects when the two sides disagree
+   about a global's size. */
 unsigned long __attribute__((stdcall)) bridge_s(unsigned long a, unsigned long b) __asm__("_port_test_bridge_s@8");
 unsigned long __attribute__((stdcall)) bridge_s(unsigned long a, unsigned long b) { return a * 16 + b; }
 unsigned long __attribute__((fastcall)) bridge_f(unsigned long a, unsigned long b, unsigned long c)

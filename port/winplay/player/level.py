@@ -147,8 +147,9 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.do_first(view, pad, now, second, samples, *got)
 
     def read_all(self, view, pad, now, second, samples):
-        """(the newest read, the scripts), with what follows from each noted, or None where the look is over with that: a save
-        under way, a set back, a flight, a push not judged yet, or a wait that has passed."""
+        """Update the player's observations and return (latest reading, scripts) for do_first().
+        Return None when this poll ends here. A save, a reset, a flight, a missing reading,
+        a pending push or the end of a script wait can end the poll."""
         self.last_second = second
         if self.first_polled_at is None:
             self.first_polled_at = second
@@ -213,7 +214,9 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             v.walk_rate
 
     def after_push(self, view, pad, now, second, samples, r):
-        """The push that is out judged once it is over; the read to go on by at once after a dash's, else None."""
+        """Judge the pending push once it ends and a reading shows its effect.
+        After a dash, return that reading so the next step can start in the same poll.
+        Return None while waiting and after any other push."""
         p = self.push
         settle = max(QUICK_SETTLE, view.frame_time) if p.get("quick") else max(SETTLE, 2.0 * view.frame_time)
         if self.by_look and p["kind"] in ("walk", "turn"):
@@ -565,8 +568,10 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.ways_here(self.level_count)
 
     def set_back(self, view, pad, now, second, gt, saved=None):
-        """The level went back to the game time GT: its scripts wait again for what they waited for then, so what was passed
-        and left alone is forgotten. SAVED: why, when it was no death of the player's."""
+        """Reset the player for game time GT. The scripts can repeat earlier waits, so forget
+        which waits the player passed or skipped.
+        Pass the reason in SAVED for a reset without a death. With SAVED set to None,
+        record a death and schedule a rest at the checkpoint."""
         why = "the level was set back"
         if saved is None:
             self.note_death(second, gt)

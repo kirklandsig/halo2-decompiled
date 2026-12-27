@@ -1,5 +1,7 @@
-/* port/window/window_test_mouse_aim.h tests how mouse motion turns the
-   view in window_test.cpp. Start at mode_aim for direct aiming on or off.
+/* port/window/window_test_mouse_aim.h tests how mouse motion and phone
+   tilt turn the view in window_test.cpp. Start at mode_aim for direct
+   mouse aiming on or off. aim_tilting checks phone tilt alone. The last
+   check in mode_aim combines both turns when direct mouse aiming is on.
    mode_aim_map checks sensitivity and a reversed vertical mouse axis.
 
    window_test_aim.cpp supplies one simulated player for mouse_look.cpp.
@@ -75,7 +77,9 @@ static void aim_second(int right, int down, int pictures, int reports)
 	}
 }
 
-/* the window's player at the keyboard, in the game: the port, or -1 */
+/* Open the window and gamepad and return the keyboard player's port.
+   Return -1 if opening fails. On success, give the window focus, assign
+   the simulated player to that port and run one test frame. */
 static int aim_begins()
 {
 	struct port_window_status status;

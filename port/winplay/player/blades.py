@@ -20,7 +20,8 @@ CUT_AT, CUT_NEARER = 1.0, 0.4       # struck from this near, flat, and from near
 CUT_SHORT, CUT_LYING = 3.5, 1.0     # a planned way may end this far from a thing, which can hang over a gap, and from a blade
 CUT_LEAST = 5                       # the charge (as rounds) under which another blade is taken
 CUT_EVERY = 0.9                     # seconds between two strokes
-CUT_STROKES = 12                    # strokes that took nothing: it is stepped nearer to; three times as many: let be
+CUT_STROKES = 12                    # Move closer after this many attempts without a drop in health.
+                                    # At three times this count, stop before sending the next strike.
 CUT_PLANS, CUT_PUSHES = 4, 14       # ways asked for, and straight pushes, to one place
 CUT_PICKUP_PUSHES = 3               # cost of one pickup attempt against CUT_PUSHES
 CUT_TILTS = 6                       # the tilts before a stroke at most
@@ -49,8 +50,10 @@ class Blades:
         return struct.unpack("<4f", raw)[2] if raw is not None else 0.0
 
     def cuts_left(self, u):
-        """The things still to be struck down that the unit at U is near to: [{"volume", "object", "place" (in the world),
-        "health", "away"}], the nearest first."""
+        """Return nearby targets still eligible for a blade strike, nearest first.
+        Each cut rule pairs a target with a marker. Read health from the target and
+        world position from the marker. Each result has "volume", "object", "place",
+        "health" and "away". The last field is the horizontal distance from U to the marker."""
         rules, w = self.rules("cuts"), self.watcher
         if not rules:
             return []
@@ -118,7 +121,7 @@ class Blades:
         self.cuts.append(note)
         #   object, health, note        the thing, what was left of it at the last blow that told, and its note in the report
         #   vain, tilts, last           the blows in a row that took nothing, the looks up or down for one, and when the last was
-        #   goes                        {a blade's index, or the thing's: {plans, pushes}}: the ways asked for and the pushes
+        #   goes                        route requests and pushes by blade index, or by "thing" for the target
         #   asked, asked at, to, walk   the question for a way, since when, where that leads, and the way as it is walked
         self.cut = {"object": at["object"], "note": note, "health": at["health"], "vain": 0, "tilts": 0, "last": None,
                     "goes": {}, "walk": None, "asked": None}

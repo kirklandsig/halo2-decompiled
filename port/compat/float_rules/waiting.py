@@ -1,6 +1,9 @@
-"""port/compat/float_rules/waiting.py: part of a compiler pass over LLVM's text form (__init__.py): how long a value waits
-on the float unit, and where it is stored, and so rounded, instead. It decides as a register allocator does, from the
-values' liveness, for the unit's registers, which are a stack."""
+"""This part of the compiler pass in __init__.py decides when the console stores a float and rounds it.
+The float unit keeps values on a stack. The decision depends on which values are still needed and in what order.
+
+Start with lasting for the values available at each block boundary. Then read in_memory for the values that
+must be stored and the uses that can still read them unrounded. For files without SSE arithmetic, read_back
+also checks when an update to a field forces the game to read it again from memory."""
 
 import re
 
@@ -255,10 +258,11 @@ def lasting(function, on):
 
 
 def read_back(function, on):
-    """For a whole file: the values that go into the field they were worked out from, with a number that came through
-    another pointer (field += *step). What the source does with the field afterwards reads it back from memory, rounded;
-    only a step right behind the store finds the value still on the float unit. {name: (the line of the store, the line of
-    that step or None)}"""
+    """Find updates that combine a field with a number read through another pointer and store the result in that
+    field (field += *step). This rule applies to files without SSE arithmetic.
+    Later uses read the rounded field from memory. The first later use in the same block can still read the value
+    on the float unit if no store or call that clears the unit intervenes.
+    Return {name: (the line of the store, the line of that use or None)}."""
     f, found = function, {}
 
     def record(pointer):

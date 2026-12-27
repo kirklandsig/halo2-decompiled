@@ -182,11 +182,14 @@ extern int port_pipe_check;   /* HALO2_PORT_RASTER_PIPE=check */
 void port_pipe_bands_start(unsigned threads);
 /* something to do that no thread has taken */
 int port_pipe_work_waits(void);
-/* A free thread hands draws to the bands, then looks for an open band
-   starting at FROM. It draws up to LIMIT draws there (0 for no limit),
-   stopping once the draws before *FIRST finish. FIRST may be NULL.
-   If there is no other work it can prepare queued draws.
-   Returns the amount of work done, or 0 if there was none. */
+/* Hands ready draws to the bands, then looks for an open band starting
+   at FROM. It draws up to LIMIT draws there (0 for no limit). It stops
+   drawing when all draws before *FIRST finish. NULL means no cutoff.
+   Returns the number of draws handed out plus the number drawn.
+   If neither is possible, it tries to prepare queued draws and returns
+   the number prepared. Zero means this thread did no work.
+   The draw's rounding, fog color, texture mode 6 values and stipple
+   pattern may remain on this thread. See port_pipe_wait. */
 unsigned port_pipe_work(unsigned from, unsigned limit, unsigned long const *first);
 /* the draws' numbers from NUMBER on (port_raster_number_from) */
 void port_pipe_number_from(unsigned long number);

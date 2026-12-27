@@ -5,7 +5,7 @@
    Workers ask port_pipe_work (graphics_bands.c) for work. When none is ready,
    at most one worker keeps polling. The others prepare to sleep.
    port_pipe_call wakes one worker per available task, allowing for workers
-   already looking. The last worker to sleep wakes first.
+   already looking. It selects the most recent addition to the idle list first.
 
    Each worker registers as idle before its final check for work. A worker
    that takes a band wakes another if work remains and nobody is looking.

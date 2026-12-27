@@ -263,7 +263,9 @@ class Pickups:
         return True
 
     def fetch_walk(self, view, pad, now, second, r):
-        """The planned way to the weapon walked, its last steps, and the button over it."""
+        """Follow the planned route, close the remaining distance and try to take the weapon.
+        Return True when the fetch uses this turn, including time spent waiting for a fresh
+        ammunition reading. Return False when the fetch pauses or ends."""
         u, f, held = r["unit centre"], self.fetch, self.held_arms()
         taken = any(x["index"] == f["index"] for x in held)
         if not taken and (self.retreat is not None or self.going_back(second)):

@@ -139,13 +139,14 @@ static bool streams_made;	/* the main menu's map is loaded, whose memory stage m
 void main_time_wait_for_vblank(void);
 extern s_connection_counter g_main_time_last_frame_vblank_count;
 
-/* The end of a frame: waits for the vertical blank that the frame asked for,
-   as render_draw_and_present_frame 0x223240 does in the game.
-   g_main_time_last_frame_vblank_count holds that blank's number
-   (main_time_advance_frame 0x12b0e0), and the port's graphics device counts
-   the blanks in g_vertical_blank_counts.current. The game's own wait
-   (main_time_wait_for_vblank 0x12b2e0) spins, so this sleeps until the next
-   blank is the one. When the count stands still it gives up after 100 ms */
+/* Paces the frame as render_draw_and_present_frame 0x223240 does in the game.
+   main_time_advance_frame 0x12b0e0 sets the target blank number in
+   g_main_time_last_frame_vblank_count. The port's graphics device counts
+   blanks in g_vertical_blank_counts.current.
+   The original main_time_wait_for_vblank 0x12b2e0 spins. The port's
+   replacement sleeps. This test polls until the count is within one blank
+   of the target or has passed it, then calls main_time_wait_for_vblank.
+   It gives up after 50 sleeps of 2 ms if the count never gets that far. */
 static void pace(void)
 {
 	for (int i = 0; i < 50; i++)
@@ -283,8 +284,10 @@ static void status(const char *label)
 
 static unsigned int last_status;	/* when frames last told the state */
 
-/* frames at the game's own pace for so many milliseconds, or until done says
-   that it is enough: whether it does. Every two seconds a line of status */
+/* Runs frames at the game's pace for up to milliseconds and reports status
+   every two seconds. Returns true as soon as done returns true.
+   Checks done once more when time runs out. Returns false if done never
+   returns true or if the caller passes NULL. */
 static bool frames(unsigned int milliseconds, bool (*done)(void))
 {
 	unsigned int start = port_link_test_milliseconds();
@@ -387,10 +390,11 @@ static bool late_asked;
    The clock is the one that all copies share (port_link_test_shared_milliseconds) */
 static bool samples_by_clock;
 
-/* Returns the file name with the game number appended, such as "-2" for
-   the second game. For the first game it returns name itself. Otherwise
-   the result stays valid until the fourth subsequent call that appends
-   a game number. */
+/* Returns the file name for this game. For the first game it returns
+   name itself. For later games it appends the game number, such as "-2"
+   for the second game, to the first 48 characters of name or the whole
+   name if shorter. The resulting string stays valid until the fourth
+   subsequent call that appends a game number. */
 static const char *numbered(const char *name)
 {
 	static char buffer[4][64];

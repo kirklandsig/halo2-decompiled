@@ -1,9 +1,10 @@
-/* port/runtime/clock_threads_test.cpp: tests of the clock and thread calls
-   through the game's declarations. The tick count, the performance counter and
-   the time stamp counter go forward at their rates. A thread runs, and
-   async.cpp's pattern (two mutexes, a semaphore counting queued tasks, a worker
-   thread waiting with INFINITE) finishes every task once. Each thread has a last
-   error of its own.
+/* Test the clock and thread calls through the game's declarations.
+   Check that the tick count, performance counter and time stamp counter
+   advance at their expected rates. Check that a thread runs and that each
+   thread has its own last error.
+   The queue follows async.cpp. It uses two mutexes, a semaphore that counts
+   queued tasks and a worker that waits with INFINITE. Check that the worker
+   reports the expected number of tasks and the sum of their values.
 
    Start at main for the order of the checks. For the queue, read fill_queue
    to see how the main thread posts tasks and worker to see how it takes them. */
@@ -243,7 +244,10 @@ static long fill_queue(HANDLE thread)
 	return expected;
 }
 
-/* the game polls a task's done flag with SwitchToThread */
+/* Wait up to 10 seconds for the worker to finish all the tasks.
+   Check the completed task count and the sum of the task values.
+   Call SwitchToThread between polls as the game does when it checks
+   a task's done flag. */
 static void wait_for_queue(long expected)
 {
 	DWORD start = GetTickCount();

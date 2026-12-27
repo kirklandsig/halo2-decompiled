@@ -77,8 +77,9 @@ class SharedCampaign:
                 "own": True, "since": since}
 
     def wingman_still_boards(self, waited):
-        """Whether the wingman is yet to get into the vehicle that is its own, after so many ticks: the first one leaves
-        it the time to."""
+        """Return True if the leader should keep waiting for the wingman to board its own vehicle.
+        The wingman must have a unit, be on foot and still accept the assigned vehicle.
+        The leader waits at most VEHICLE_WAIT ticks."""
         wingman, car = self.wingman, self.s.get("other_car")
         return bool(car) and wingman is not None and wingman.own is not None and wingman.sits is None and \
             car["handle"] not in wingman.refused and waited < VEHICLE_WAIT

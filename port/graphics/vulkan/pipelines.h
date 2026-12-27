@@ -249,17 +249,20 @@ static int port_vk_pipelines_held(void)
 	return held;
 }
 
-/* The one longest unused, of those drawn with and of those made ahead that no
-   draw took (*ahead 1). A draw's request counts from the first count after it
-   is made. Its place, -1 with none, and in *second when it was last used.
+/* Returns the index of the oldest pipeline eligible for removal, or -1
+   if none qualifies. When *ahead is 0, the index is in port_vk_pipeline_table.
+   When *ahead is 1, it is in port_vk_shapes and no draw has taken the
+   pipeline yet. *second gives the time of last use.
+   A pipeline made ahead at a draw's request starts aging when
+   port_vk_pipelines_held first counts it after it is ready.
 
-   Of equally old ones those made ahead go first, the least likely before the
-   others: when a level comes, all it may draw with counts as used in that
-   second, and what has drawn once is the surest to be drawn again.
+   Break ties by removing unused pipelines made ahead first, starting with
+   the least likely to be drawn. A level's pipelines all start with the same
+   time, and a pipeline used once is the most likely to be used again.
 
-   roomy: there is room for them all. Then only the processor's driver, which
-   keeps much of each, is a reason to give one back, and never what was made
-   ahead of the level that is played: its later rooms want those too */
+   roomy means all the pipelines fit. In that case only the processor's
+   driver holds enough memory per pipeline to warrant removal. Keep unused
+   pipelines made ahead for the current level because later rooms need them. */
 static int port_vk_pipelines_oldest(int roomy, int *ahead, uint64_t *second)
 {
 	uint64_t oldest = ~(uint64_t)0;

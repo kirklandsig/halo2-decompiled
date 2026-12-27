@@ -708,9 +708,10 @@ static bool read_host_samples(const char *directory, const char *name)
 		host_samples.count >= 0 && host_samples.count <= MAXIMUM_SAMPLES && size >= samples_size(&host_samples);
 }
 
-/* what every copy says and checks after its frames in the map. before: the game
-   time when they began. objects_fewest: the fewest objects that the map had
-   since the actions began; objects_more: how many more it had later on */
+/* Reports and checks what this copy saw during its frames in the map.
+   before is the game time at the start of those frames.
+   objects_fewest is the lowest object count since the actions began.
+   objects_more is the largest rise from any earlier low during that time. */
 static void after_the_map(long own, bool hosting, long acting, long seconds, long before, long objects_fewest, long objects_more)
 {
 	world_status("in the map, at the end");

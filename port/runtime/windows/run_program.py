@@ -24,9 +24,11 @@ also gets a later time limit in case this script is stopped. An existing
 HALO2_PORT_WINDOWS_SECONDS or a value supplied by --set takes precedence.
 
 Other scripts can call run(words, seconds, out) for a Result.
-The command returns the low byte of the program's status on a normal
-exit (0 if unknown), 124 after a requested exit, 125 if processes remain,
-or 2 if the program could not start.
+The command returns 125 if processes remain. Otherwise it returns 124
+for "window" or "interrupt" and the low byte of the program's status
+for "itself" (0 if unknown). A program that exits before the runner
+confirms a window close request can count as "itself" even after the
+time limit. The command returns 2 if the program could not start.
 """
 import argparse
 import collections

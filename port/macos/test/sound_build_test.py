@@ -42,7 +42,9 @@ class SoundBuild(unittest.TestCase):
                 self.assertEqual(samples, ())
 
     def test_interrupted_playback(self):
-        """Only a reported loss and recovery can explain a gap, and repeated frames still fail."""
+        """Check that a gap requires a reported device loss and recovery, and that repeated frames fail.
+        The six-second recording has 48,000 frames per second. The left sample holds the low 15 bits
+        of the frame number. The right sample holds the remaining bits."""
         done = subprocess.CompletedProcess([], 0, "DONE", "")
         last = 288000 - 1
         samples = (0, 0, last & 0x7fff, last >> 15)

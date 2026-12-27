@@ -1,4 +1,5 @@
-/* Listener commits, a frame pump and a simultaneous start of two channels. */
+/* Tests when listener settings take effect and when DirectSoundDoWork reports
+   completed packets. Two streams start together while a third stays paused. */
 #include "checks.h"
 
 extern "C" DWORD g_dwDirectSoundDeltaPanicCount;

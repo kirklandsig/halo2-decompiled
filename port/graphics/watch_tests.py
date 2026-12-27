@@ -78,9 +78,12 @@ WATCH_AGAIN = (
     ("waited", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4", "HALO2_PORT_SHAPES_WAIT": "1"},
      ("driver is open again",)),
     ("off", "1 0 0", {"WATCH_LOST": "9", "HALO2_PORT_VULKAN_AGAIN": "0"}, ("HALO2_PORT_VULKAN_AGAIN is 0",)))
-# which card is taken after a loss, with a backend whose seconds are WATCH_SECOND milliseconds: another one
-# after ten of them, never the software one; the first again when it is back (the milliseconds in WATCH_CARDS_BACK), and
-# not when it is lost once more at once. The lines the log must have, and those it must not
+# Test which card the backend chooses after a loss. One second of recovery time takes
+# WATCH_SECOND milliseconds. After ten such seconds the backend may use another
+# graphics card. It never switches to the software driver. It tries the original
+# card again when it returns, unless that card immediately fails again.
+# WATCH_CARDS_BACK gives the delay in milliseconds and the cards then available.
+# The last two tuples in each case list required and forbidden log messages.
 WATCH_SECOND = 50
 WATCH_SOON = (
     ("other", "1 1 1 20", {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete", "WATCH_CARDS_LOST": "software,integrated"},
@@ -380,10 +383,15 @@ def run_room_test(objs, log, report):
 
 
 def build_watch_programs(objs, log):
-    """{name: program}: each of WATCH_PROGRAMS and the two that draw levels under their own names; watch_test.cpp as it is
-    ("watch"), with the backend's and the device's counts near the end of 32 bits ("late"), and with the seconds after a
-    loss short, for the cards that come and go ("soon"); and levels_test.cpp with few places for shapes ("places"). None
-    when one does not build"""
+    """Build the tests and return a dictionary of executable paths by name.
+    Return None if any build fails.
+
+    WATCH_PROGRAMS and the two programs that draw levels use their source file names.
+    "watch" is the ordinary build of watch_test.cpp.
+    "late" starts the backend and device counters near the 32-bit limit.
+    "soon" shortens the recovery delays for tests in which cards come and go.
+    "places" builds levels_test.cpp with room for fewer shapes.
+    """
     names = (WATCH_TEST,) + WATCH_PROGRAMS + (LEVELS_TEST, OWN_TEST)
     with concurrent.futures.ThreadPoolExecutor(WATCH_AT_ONCE) as pool:
         programs = dict(zip(names, pool.map(lambda test: build_test(test, objs, log), names)))
@@ -534,8 +542,10 @@ def check_watch_levels(got, check):
     """levels whose pipelines come late, are refused, or are cut short: the lines levels_test.cpp prints"""
     def numbers(name, word):
         return [[int(n) for n in line.split()[1:]] for line in got["levels-" + name]["lines"] if line.startswith(word + " ")]
-    # (frames, drawn with an open one at first, of them at the end, made at a draw, given back undrawn: the level's
-    # that it does not draw)
+    # The late line gives the frame count, the number of shapes that first use
+    # a fallback pipeline, the number still using one at the end, the number
+    # made during a draw, and the number of pipelines released without a draw.
+    # Only shapes the level never draws may lose their pipelines unused.
     late = numbers("late", "late")
     check(late and late[0][0] > LATE_SEARCH_INTERVALS * FRAMES_PER_SEARCH and late[0][1] >= LEVELS_DRAWN and
           late[0][2] == late[0][3] == 0 and late[0][4] <= LEVELS_SHAPES - LEVELS_DRAWN,
@@ -595,8 +605,10 @@ def check_watch_lost(got, check):
 
 
 def check_watch_work(got, check):
-    """the random work has the headless run's pictures, whatever memory there was; returns how many runs with less
-    memory were refused some"""
+    """Compare each random run's hash lines with the headless run for the same seed.
+    Skip seeds that have no headless run. Return the number of runs with reduced
+    memory in which the watch reports at least one failed call.
+    """
     refused = 0
     for name, result in got.items():
         if not name.startswith("work-") or name.endswith("headless"):

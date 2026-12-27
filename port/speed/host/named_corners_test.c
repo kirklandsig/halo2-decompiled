@@ -7,14 +7,16 @@
    test_device with the list written out. It then checks the counts and
    compares the triangles in order.
 
-   Random draws of every primitive the cull takes: 3 to 90 corners that name up
-   to 40 vertices again and again, or each vertex once. A cut touches some
-   vertices, some lie at the place of another, some have a texture coordinate
-   that is NaN. Every cull mode, each depth test, the depth clip on and
-   off, and rectangles that leave many triangles outside. In one draw of six
-   most corners lie before the near plane, as those of a large mesh do that
-   reaches behind the player. One draw of forty is of points or lines, or has too
-   few corners for a triangle: the call must give those back.
+   The test generates random draws of every primitive the cull accepts.
+   Indexed draws have 3 to 90 corners that refer to up to 40 vertices.
+   Other draws use each of 1 to 40 vertices once. Some vertices need
+   clipping, some share a position and some have a NaN texture coordinate.
+   The test varies the cull mode, depth test and depth clipping. Some
+   rectangles leave many triangles outside. In one draw in six most
+   corners lie before the near plane, as in a large mesh that reaches
+   behind the player. In one draw in forty the test deliberately selects
+   points or lines or supplies fewer than three corners. The call must
+   refuse these draws.
 
    The device's way: the list written out, port_assemble, the cut its depth test
    takes, the cull, the guard lines, every corner at its 1/256 step. Where the

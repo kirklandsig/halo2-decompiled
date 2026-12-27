@@ -180,7 +180,9 @@ static unsigned port_level_stage_place(struct port_level_use const *use, unsigne
 	return more;
 }
 
-/* the textures of the record's stages: the other ways they may be; -1 where its tables do not hold */
+/* Fills in the texture formats, sizes and surface mask in e for the
+   requested variant. Returns a mask of other variants to try, with
+   one PORT_LEVEL_BIT per variant, or -1 if a stage entry is missing. */
 static int port_level_stages(struct port_level_use const *use, unsigned char const *t, unsigned char const *record, int way,
 	struct port_level_entry *e)
 {
@@ -264,8 +266,10 @@ static void port_level_keep_parts(struct port_level_use const *use, unsigned cha
 	}
 }
 
-/* an implementation of a pass kept, with its textures as WAY says, and from the likeliest way in each other
-   variant separately; RANK: how far from the likeliest */
+/* Keeps a pass implementation with the texture variant selected by way.
+   Only the call for PORT_LEVEL_LIKELIEST calls itself to try alternatives.
+   It tries each variant separately. Rank measures how far this choice
+   is from the most likely one. */
 static void port_level_implementation(struct port_level_use const *use, int rank, int way)
 {
 	unsigned char const *t = port_level_at(use->tables, 0x38),
@@ -420,8 +424,10 @@ static int port_level_program(unsigned char const *t, unsigned char const *recor
 	return 1;
 }
 
-/* the device's states as the game's pass would set them, over those under
-   every pass (shader_pass_set): 0 where the pass's tables do not hold */
+/* Sets the device state for a pass. Starts with the common settings
+   from shader_pass_set and applies the pass's own settings.
+   Returns 1 on success. Returns 0 if a required entry is missing or
+   the pixel program cannot be built. Some states may already be set. */
 static int port_level_states(struct port_level_entry const *e, struct D3DBaseTexture *headers)
 {
 	unsigned char const *t = port_level_at(e->tables, 0x38),
@@ -515,19 +521,20 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 	return 2;
 }
 
-/* Which passes a draw is likely for. Of all a level's shapes only one
-   in ten or so is ever drawn, and where the host device is the processor
-   the default is the likeliest 120 plus shapes drawn before (vulkan/level_shapes.h). So for each
-   kind of pass this is how many of a hundred were drawn, counted over runs
-   on four maps. What tells most is the layer and what the layer's drawing
-   adds to a pass; then, for the layer that is drawn with the light map
-   (3), which of the pass's implementations it is (the first is the level's
-   own ground and walls, the third the objects'; the second and the fourth
-   are drawn seldom), whether the pass turns the depth test off itself
-   (then the first layer never marks the stencil), and whether it is a
-   lesser level of detail's, a bitmap's second way or a part nobody names
-   (the entry's rank). How many materials share a pass says next to
-   nothing: only the order among passes as likely as each other. */
+/* Estimates how many out of 100 passes like this one the game draws.
+   The estimates come from runs on four maps. Only about one in ten
+   shapes gets drawn. When the processor draws, the default is to prepare
+   the 120 most likely shapes plus those drawn before (vulkan/level_shapes.h).
+
+   The best clues are the layer and the states it adds to the pass.
+   On the light map layer (3), the first implementation draws the ground
+   and walls. The third draws objects. The second and fourth see little use.
+   On layer 1, a pass that disables the depth test never marks the stencil.
+
+   The entry's rank also matters. A higher rank can mean less detail,
+   another bitmap variant or a program part the material does not select.
+   The number of materials that share a pass tells us little.
+   port_level_turns uses it only to break ties. */
 static unsigned port_level_chance(struct port_level_entry const *e, struct port_level_way const *way)
 {
 	int usual = !way->stencil && !way->stipple && !way->flat, second = e->rank != 0;

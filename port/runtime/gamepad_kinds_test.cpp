@@ -242,8 +242,9 @@ static void end(HANDLE pad)
 		Sleep(2);
 }
 
-/* the device's first report of its axes: each where it is with nobody at it,
-   but for one that may be held to its first end */
+/* Sends the device's first axis report. The axis whose code is held
+   is at its minimum. All other axes are at rest. Pass -1 to leave
+   every axis at rest. */
 static void first_axis_report(const kind *k, int held)
 {
 	for (unsigned i = 0; i < sizeof(k->axes) / sizeof(k->axes[0]); i++)

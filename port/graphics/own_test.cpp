@@ -427,7 +427,9 @@ struct device_states
 	DWORD render[sizeof(D3D__RenderState) / 4], stages[4][32];
 };
 
-/* Save the device's states before collecting the passes through the requested rank. */
+/* Save the device's states and collect the passes through the requested rank.
+   Return the number of calls to keep_pass, including the call that stops
+   collection if the table fills up. */
 static int collect_passes(int rank, device_states &before)
 {
 	memcpy(before.render, D3D__RenderState, sizeof(before.render));

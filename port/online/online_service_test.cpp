@@ -108,7 +108,8 @@ static void check_record(const char *step, const expected_call *expected, int ex
 
 /* ---- the game's state ---- */
 
-/* the online tasks in use (the task pool g_online_tasks, online_tasks.cpp) */
+/* Returns the number of online tasks in use, or -1 if the task pool
+   g_online_tasks does not exist (online_tasks.cpp). */
 static long tasks_in_use(void)
 {
 	return g_online_tasks ? g_online_tasks->actual_count : -1;
@@ -233,7 +234,10 @@ static void presence(void)
 	check_offline("presence");
 }
 
-/* friends, messages, statistics and the rest, and storage */
+/* Checks which service calls the game makes while signed out.
+   The sign-in check prevents calls for friends, messages, statistics
+   and the other services in the first group. Both storage operations
+   try to build a server path before checking sign-in. */
 static void services(void)
 {
 	check(online_get_nat_type() == 0, "address translation: online_get_nat_type 0x6b550 gives 0");

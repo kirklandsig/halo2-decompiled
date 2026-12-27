@@ -368,7 +368,9 @@ static void failed_flush_on_the_way(HANDLE file)
 	TEST_CHECK("WriteFile", "an unbuffered file: a flush on the way that fails makes a later write fail", failed);
 }
 
-/* the header that calls a map's copy whole comes after a flush the game does not ask the result of */
+/* Checks that a failed flush on an unbuffered file makes the next write
+   fail once. A buffered file accepts both writes. The game ignores the
+   flush result and then writes the header that marks the copy complete. */
 static void failed_flush_before_the_header(HANDLE file, copy_case which)
 {
 	g_fail_flush = true;
@@ -436,7 +438,10 @@ static void copy_ahead_of_its_disk()
 	DeleteFileA("z:\\test\\copy.bin");
 }
 
-/* the game's flush comes while one runs beside it that will fail */
+/* Checks how the game learns of a failed background flush when it calls
+   FlushFileBuffers while that flush is still running. The header write
+   fails once unless a write already reports the failure. In that case
+   both later writes succeed. */
 static void flush_beside_a_failing_one(bool write_fails)
 {
 	HANDLE file = open_copy(FILE_FLAG_NO_BUFFERING);
@@ -550,8 +555,11 @@ static int waited_for(DWORD (WINAPI *work)(void *), HANDLE file, bool *whole)
 	return most;
 }
 
-/* whether the runtime counts it as KIND; a busy PC may stop either thread for long in the middle, so with some tries. A
-   flush that an earlier one left has to be over, or the next begins none to wait for */
+/* Returns true if kind gets the most recorded wait time on any attempt.
+   The last attempt sets *whole as described in waited_for.
+   Try up to ten times because a busy PC can delay either thread.
+   Finish any earlier flush before each attempt so the next write
+   can start a flush of its own to wait for. */
 static bool waited_for_kind(DWORD (WINAPI *work)(void *), HANDLE file, int kind, bool *whole)
 {
 	for (int i = 0; i < 10; i++)
@@ -609,7 +617,9 @@ static void game_waits()
 /* the longest that a write waits for the flush it began, in milliseconds (map_copies.c, PORT_FLUSH_WAIT_MS) */
 enum { MOST_WAIT = 150 };
 
-/* a map's copy waits for its flush, and the game for the file thread: the game goes first */
+/* Checks that a map write stops waiting for its background flush when
+   the game waits for the file thread. The game's final flush still waits
+   for that flush to finish. The next write waits normally again. */
 static void copy_gives_way_to_the_game()
 {
 	HANDLE copy = test_open("z:\\cache001.map", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);

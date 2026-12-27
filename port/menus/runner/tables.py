@@ -78,8 +78,9 @@ READINGS = ("guard", "reads", "reads known", "saves", "sessions", "slots", "taps
 
 
 def kept_readings(table):
-    """The runner's own readings kept in a path's TABLE (kept_table), as the
-    watch gives them, so --table-only can write the table again without the run's files."""
+    """Recover the readings listed in READINGS and the screen history from a saved TABLE.
+    This lets --table-only rebuild a table even when the run's files are gone.
+    The recovered readings omit the probe results stored under 'settings in the level'."""
     watched = dict((key, table[key]) for key in READINGS if table.get(key) is not None)
     watched["seen"] = [(second, dict(screens), dict(dialogs)) for second, screens, dialogs in table.get("seen") or []]
     return watched

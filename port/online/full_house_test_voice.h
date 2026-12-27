@@ -80,7 +80,7 @@ static long house_turns_near;		/* of the turns judged those with the talker sure
 static long house_turns_far;		/* with the talker never in reach, */
 static long house_turns_radio;		/* and with a talker of the own team heard by radio alone, never near */
 static bool house_radio_down;		/* this copy's first gamepad holds the white button now */
-static long house_turns_wrong;		/* turns in which this copy heard less or more than it should have */
+static long house_turns_wrong;		/* turns with too much or too little speech, or with changed or out-of-order frames */
 static unsigned int house_ms_sure, house_ms_heard, house_ms_far_heard;	/* of all turns: surely in reach; heard; heard of a talker never in reach */
 
 /* how many of a talker's frames came with a good check word since its mark,

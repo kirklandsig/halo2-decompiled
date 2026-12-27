@@ -67,7 +67,8 @@ public class Test {
         }
     }
 
-    // Stop the copy with an InterruptedIOException and leave it for resume().
+    // Check required files, names, file sizes and free space before copying.
+    // Interrupt the copy with an InterruptedIOException and leave it for resume().
     private static void copy(File parent) throws IOException {
         Folder folder = new Folder();
         for (String missing : GameFiles.required) {
@@ -275,8 +276,8 @@ public class Test {
         assert GameFiles.installed(game).packs().size() == 4;
     }
 
-    // Map packs go along with the game's files, come alone later, and stay
-    // when files without any replace the game's.
+    // Test installing map packs with the game and adding them later.
+    // Replacing the game without new packs must keep the installed packs.
     private static void packs(File parent) throws IOException {
         Copy copy = new Copy(parent);
         File game = copy.installed();

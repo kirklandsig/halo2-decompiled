@@ -14,7 +14,8 @@ static DWORD WINAPI let_go_later(void *held)
 
 enum { BYTES_PER_WRITER = 1024 };
 
-/* Two users of a save being rewritten in memory share one position. */
+/* Write BYTES_PER_WRITER bytes one at a time. Stop if a write fails or writes
+   no byte. Both writers share one position in the save being rewritten in memory. */
 static DWORD WINAPI write_bytes(void *file)
 {
 	DWORD done;
@@ -441,8 +442,10 @@ static void new_name_for_a_save()
 		open_save(OPEN_EXISTING) && read_back(g_profile, PROFILE) == 4 && campaign_is(kept));
 }
 
-/* another program holds the old save's name as it is to go, or the new save's file, or the new save's folder cannot be
-   listed then */
+/* Check that the old save stays until the new profile is complete and then
+   disappears. Another program can hold the old name or the new file when
+   the game asks to delete the old save. The disk can also refuse to list
+   the new folder at that point. */
 static void new_name_beside_a_hold()
 {
 	char old[1100];

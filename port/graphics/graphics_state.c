@@ -157,7 +157,9 @@ void WINAPI port_D3DDevice_GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTAT
 		*value = stage < PORT_TEXTURE_STAGES && (DWORD)state < PORT_TEXTURE_STATE_COUNT ? D3D__TextureState[stage][state] : 0;
 }
 
-/* D3DDevice_SetShaderConstantMode(mode): render_device_initialize, once, 0x11. */
+/* D3DDevice_SetShaderConstantMode leaves the device state unchanged.
+   render_device_initialize calls it once with 0x11. When tracking is
+   enabled, report any other mode. */
 PORT_GFX_CALL(D3DDevice_SetShaderConstantMode);
 void WINAPI port_D3DDevice_SetShaderConstantMode(DWORD mode)
 {
@@ -240,12 +242,14 @@ void WINAPI port_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD a
 	port_program_load(program, address);
 }
 
-/* D3DDevice_SelectVertexShaderDirect(attributes, address) and
-   D3DDevice_SetVertexShaderInputDirect(attributes, streams, inputs):
-   vertex_shader_apply passes its own buffers (the attribute table, which the
-   inline arrays and the stream draws read, graphics_push.c and graphics_streams.c) and the
-   address its last load used (program_start, set to 0 by vertex_shader_load). Kept;
-   the address selects the program the vertex stage runs. */
+/* D3DDevice_SelectVertexShaderDirect selects the vertex program at ADDRESS
+   and sets its attribute table. D3DDevice_SetVertexShaderInputDirect
+   also sets the table and can supply vertex streams.
+   Both calls keep the caller's table pointer. NULL leaves the previous
+   table in place. Keep the table valid while inline arrays and stream
+   draws read it (graphics_push.c and graphics_streams.c).
+   vertex_shader_apply supplies its own table and the address of its
+   last load (program_start, set to 0 by vertex_shader_load). */
 PORT_GFX_CALL(D3DDevice_SelectVertexShaderDirect);
 void WINAPI port_D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, DWORD address)
 {

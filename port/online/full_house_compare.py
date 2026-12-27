@@ -126,9 +126,11 @@ def objective_notes(path):
 
 
 def wrong_for(host, client, end, late=LATE):
-    """For how long, in seconds, the client said something the host had not
-    said within LATE seconds, and how far behind it was with the changes
-    that both have, each in seconds."""
+    """Return the total time the client disagrees with the host and a list of delays, both in seconds.
+    Allow CLOCK_SKEW_MS for an early client reading and LATE seconds for a late one.
+    Start counting disagreement LATE seconds after the first host reading.
+    For each client change after its first reading, record the delay from the latest matching host
+    change within the clock allowance. Skip unmatched changes and count an early match as zero delay."""
     late, wrong, behind = int(late * 1000), 0, []
     # Allow for clocks ahead of the host at the start and network delay at the end.
     spans = [(at - CLOCK_SKEW_MS, (host[i + 1][0] if i + 1 < len(host) else end) + late, value) for i, (at, value) in enumerate(host)]
@@ -516,10 +518,11 @@ class WorldComparison:
 
 
 def same_world(exchange, names, later=""):
-    """Whether the vehicles, crates, weapons and grenades that lie still on the
-    leader lie there on the others too (the game itself puts one right that is more than 0.2
-    off, 0xa9f70), and the machines are where the leader's were half a second
-    before at the most.
+    """Return True if the copies agree on the map's objects and machine motion within the allowed limits.
+    Compare vehicles, crates, weapons, grenades and scenery where they lie still on the leader.
+    The game itself corrects a position that is more than 0.2 off (0xa9f70).
+    Compare each machine reading with the leader's motion from 500 milliseconds before the reading
+    through 100 milliseconds after it.
 
     Two differences are the game's own, and are counted and not wrong. A thing
     that comes to rest on the leader may still spin. A client's is laid to rest
@@ -548,10 +551,11 @@ Jump = collections.namedtuple("Jump", "clock player step to drives")
 
 
 def jumps_of(path):
-    """Who jumped on a copy's screen: when, who, how far (0: the test moved it),
-    or how much a vehicle's motion changed, to where, and whether the player drove
-    (full_house_test_jumps.h's 3 and 4); and the ticks it looked at others'
-    players and at its own, and at both kinds of drivers."""
+    """Return a copy's jumps and its four counts of position or motion comparisons.
+    Each jump gives the time, player, distance or change in vehicle motion, destination and whether
+    the player drives (codes 3 and 4 in full_house_test_jumps.h). A zero distance means the test moves
+    the player. The counts cover other players on foot, local players on foot, other drivers and local
+    drivers, in that order. A comparison counts once even if several ticks pass between readings."""
     jumps = []
     with open(path) as f:
         for line in f:
@@ -821,9 +825,13 @@ def shots_beside(kinds):
 
 
 def same_hits(exchange, names, far, later="", way="start"):
-    """What became of the meetings (full_house_test_hits.h): whether the
-    copies agree about who was hurt and who died, whether enough were hit, how
-    long after the shot each saw it, and whether the others saw the shots."""
+    """Return True if the copies agree on hits and deaths and the attacks pass the accuracy and visibility checks.
+    A meeting is a planned attack by one player on another (full_house_test_hits.h).
+    Skip meetings that fail came_about. Enough stationary targets must take a hit, and observers must
+    show enough rounds. For shots aimed beside the target, also check how often mouse shots hit.
+
+    Report how long each copy takes to see the shot, hit or death. FAR names clients to report separately
+    from the other clients. The reported delays do not decide whether the test passes."""
     lists, own = lists_of(exchange, names, "-hits" + later, meetings_of), own_players(exchange, names, later)
     if not lists:
         return False

@@ -188,7 +188,9 @@ typedef void (*ctor)(void);
 extern ctor first_start[] __asm__("section$start$__DATA$port_first"), first_end[] __asm__("section$end$__DATA$port_first");
 extern ctor port_start[] __asm__("section$start$__DATA$port_ctors"), port_end[] __asm__("section$end$__DATA$port_ctors");
 
-/* the program from here on: the port's constructors, the game's, and the game's main */
+/* Runs the port's constructors, the game's constructors and the game's main.
+   The first_start list copies initial values into the shared variables before
+   any of the ordinary constructors run. */
 static void *run(void *unused)
 {
     static char other[0x10000];

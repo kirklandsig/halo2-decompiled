@@ -223,8 +223,9 @@ def screen_exports(objs, log):
 
 
 def write_game_program():
-    """OUT/game_program.h: the words of the game's built-in vertex program as the game's source has them; False when they
-    are not found"""
+    """Write the game's built-in vertex program to OUT/game_program.h and return True.
+    Copy the hexadecimal words from the game's source. Return False if the array is missing
+    or the number of words differs from its declared size."""
     path, name = GAME_PROGRAM
     text = (ROOT / path).read_text(errors="replace")
     m = re.search(r"\b%s\[(\d+)\]\s*=\s*\{([^}]*)\}" % re.escape(name), text)
@@ -341,12 +342,14 @@ def run_faults_test(objs, log, report):
     return 1 if failed else 0
 
 
-# what the game sets and the device passes over (passed_test.cpp, graphics_passed.c): the scene with the count on, on
-# the headless device and on the backend, each with the list in a file and on the standard error, and with the count off
-# (unset, and "0"); the two must draw the same pixels. Then the program ended without its exit-time functions, as a run
-# the port stops is: the list is in its file when it is written as the run goes, and (the control) not there when it is
-# written at the end alone. And the rules the count goes by, held against the other files: a state a rule calls read is
-# read from the tables by its name there, one it calls not read is not
+# Test the device's list of states the game sets and the device passes over
+# (passed_test.cpp and graphics_passed.c).
+# Run the same scene on the headless device and on Vulkan. Send the list to a file or to standard
+# error. Turn the count off by leaving the setting unset or setting it to "0". The pixels must agree.
+# Stop the program without running its exit handlers, as the port does when it stops a run.
+# A list written during the run must survive. As a control, a list written only at exit must be absent.
+# Check the rules against the other files. A state marked as read must appear by name in a read
+# from the state tables. A state marked as unread must have no such read.
 # Guard against an incomplete table or report even if the remaining entries agree.
 MIN_PASSED_RULES = 40
 MIN_PASSED_ROWS = 10
@@ -708,8 +711,9 @@ PARTS = (run_calls_test, run_settings_screen, run_record_test, run_host_tests, r
 
 
 def build_all(log):
-    """what every test is linked with: the device, the runtime's files it calls and the window; or None, and why it was
-    printed"""
+    """Build the files the tests link and write the game's built-in vertex program to a header.
+    Return the device and runtime objects followed by the window archive.
+    On failure, print the reason and return None."""
     fine, objs = build_device(log)
     if not fine:
         print("device: build failed (build/port/graphics/test.log)")

@@ -255,9 +255,9 @@ class LastFight(Rule):
         return step if over or away > 5.0 else to, over      # (a block may stand between even when it is near)
 
     def past_crates(self, tick, pos, to, over):
-        """The place to go to and whether to jump, for a unit that may be held: crates lie on the ring, which the level's
-        mesh does not show. Two jumps over what holds it, and where that does nothing the other way round, past the opponent
-        if need be."""
+        """Return the next destination and whether to jump when crates may block the walk around the ring.
+        The level's mesh omits the crates. If the unit stays in one place, try two jumps to get past the obstacle.
+        If the unit still cannot move, reverse direction for REVERSE_TICKS ticks, even if that leads past the opponent."""
         s = self.s
         since, place, jumps = s.get("ring_at") or (None, None, 0)
         if since is None or not 0 <= tick - since < RING_EXPIRES or flat(pos, place) > 0.3:

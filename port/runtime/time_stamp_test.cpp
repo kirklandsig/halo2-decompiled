@@ -51,8 +51,9 @@ static __int64 now_ns(void)
 	return count;
 }
 
-/* whether the console's count was read between two readings of the clock: a
-   count is 15/11 of a nanosecond, and the last one is not whole */
+/* Return true if the count falls between the two clock readings,
+   allowing three nanoseconds on either side. Each tick lasts 15/11
+   of a nanosecond. The counter drops any fraction of a tick. */
 static bool counts_with_clock(__int64 before, __int64 count, __int64 after)
 {
 	double const at = (double)count * (15.0 / 11.0);

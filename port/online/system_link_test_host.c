@@ -191,11 +191,13 @@ static void __cdecl end_before_destructors(int status, void *data)
 /* the filter in place before this one: the start-up's crash report */
 static long (__stdcall *next_filter)(void *information);
 
-/* The report of an exception that nobody handled: its code, the registers, and
-   a line for each address in the program's code among up to 65536 words on
-   the faulting thread's stack. Then the start-up's crash report says it in
-   words, stops the gamepads' motors and ends the program with status 3.
-   The runtime's fix-up gets the first chance at an unaligned SSE operand. */
+/* Reports an unhandled exception. Prints its code, the registers and
+   each address in the program's code found among the first 65536 words
+   on the faulting thread's stack.
+   The runtime gets the first chance to fix an unaligned SSE operand.
+   If the startup crash handler is present, it explains the fault, stops
+   the gamepad motors and ends the program with status 3. Without that
+   handler, this function ends the program with status 99. */
 static long __stdcall fault_report(void *information)
 {
 	/* two pointers. The record's words: 0 the code, 3 where it happened, 4 how

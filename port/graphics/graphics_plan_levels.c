@@ -316,7 +316,8 @@ static inline __attribute__((always_inline)) float port_most(float a, float b)
 	return a > b ? a : b;
 }
 
-/* Take the second value on a tie or an unordered comparison, as port_most does. */
+/* Return the smaller value. Take the second value on a tie or an
+   unordered comparison, as port_most does. */
 static inline __attribute__((always_inline)) float port_least(float a, float b)
 {
 	return a < b ? a : b;

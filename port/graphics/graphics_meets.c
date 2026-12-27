@@ -17,7 +17,11 @@
    buffer need no wait either.
 
    Usually the later draw waits for the earlier one to finish. Some
-   full-screen passes can wait for individual bands instead. */
+   full-screen passes can wait for individual bands instead.
+
+   port_pipe_stage_hash also helps graphics_bands.c check whether a
+   stage's texture changes while a draw is in the queue. It skips
+   textures that overlap the draw's own target or depth buffer. */
 
 #define _GNU_SOURCE
 

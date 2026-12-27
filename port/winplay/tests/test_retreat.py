@@ -47,8 +47,8 @@ def level_retreat():
 
 @check
 def level_retreat_way():
-    """On a kept way that the retreat goes back along, the walk then goes forward again by the places it went back by: into
-    the list that says how each leg is made too, where the way has one."""
+    """Check that the unit retraces its retreat when it resumes a saved route.
+    If the route gives instructions for each leg, they must stay aligned with the places on the route."""
     from winplay.tests.test_ways import stand_in_ways
 
     places = [[3.0, 2.0, 0.0], [2.0, 3.0, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
@@ -65,9 +65,10 @@ def level_retreat_way():
 
 @check
 def level_rest_in_fire():
-    """A place to rest that is in an enemy's fire. After a set back to one the unit walks on with the first hit: without the
-    rule it stands there for its shield and is lost, again and again. And a retreat whose shield has not risen for
-    LEVEL_RETREAT_FILL seconds goes further back or on, not after LEVEL_RETREAT_MOST."""
+    """Check when the unit stops resting under enemy fire.
+    After a checkpoint restore, the first hit makes the unit move on. Without this rule it waits
+    for its shield and dies repeatedly. During a retreat, if the shield fails to rise for
+    LEVEL_RETREAT_FILL seconds, the unit retreats farther or moves on before LEVEL_RETREAT_MOST expires."""
     go = lambda **kw: fire_world_run(foe_until=1e9, **kw)
     here = dict(foe=(-1.2, -1.0, 1.0), reach=2.6, shield=0.15, body=0.2, back_at=45.0, limit=200.0)
     w, lv = go(**here)

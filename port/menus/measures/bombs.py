@@ -17,13 +17,15 @@ BLAST_SECONDS = 60
 
 
 def arm_bomb(probe, asked, ends):
-    """The player at the step's gamepad, who carries a bomb, goes to the other side's goal, where it is armed while its
-    carrier stands within the goal's reach. What comes then is in ENDS:
-    "falls": it stays for ASKED seconds and lets the bomb fall. The charge stays with setting 0x61, and is gone
-    without it.
-    "planted": the carrier waits for the bomb to arm and puts it down. Setting 0x3f gives the arming time in seconds.
-    Check that at least ASKED seconds remain before the blast so the next steps can inspect the bomb.
-    "gone off": the same, and it waits for that: ASKED points."""
+    """Take the bomb carried by the player at this step's gamepad to the other side's goal.
+    The bomb charges while the carrier stands within reach of the goal. ENDS selects the test.
+    "falls" charges the bomb for ASKED seconds and drops it. Check that the charge stays
+    with setting 0x61 and disappears without it.
+    "planted" waits for the bomb to arm and plants it. Check that at least ASKED seconds
+    remain before the blast so the next steps can inspect the bomb.
+    "gone off" waits for the bomb to arm, plants it and waits for the blast. Check that
+    the planter gains ASKED points.
+    Both planting tests check the arming time in seconds against setting 0x3f."""
     got, walker, began = read_game(probe.mem, probe.at), Walker(probe, probe.pad), probe.tick
     me, values = player_at(probe), settings_of(got)[0]
     thing, side = held_by(got, me)
@@ -106,9 +108,11 @@ def drop_charged_bomb(probe, walker, me, thing, side, charge):
 
 
 def plant_bomb(probe, walker, me, side, first, asks):
-    """SIDE's bomb, whose charge began at the tick FIRST and takes ASKS seconds, is armed; its carrier steps on the
-    goal's middle, where it is planted. Gives (what was read, (the tick it was planted, the seconds of its fuse) or
-    None)."""
+    """Check the arming time of SIDE's bomb and guide its carrier to the center of the goal to plant it.
+    The charge starts at tick FIRST and should take ASKS seconds.
+    Return the arming verdicts and a pair giving the tick when the probe first sees the planted
+    bomb and the seconds left on its fuse. Return None in place of the pair if the probe never
+    sees it planted."""
     level, took = Level(probe), (probe.tick - first) / TICKS
     armed = bool(slot_state(probe, side)[0] & (ARMED | PLANTED))
     out = [("arming it", "setting 0x3f: %d s" % asks, "after %.1f s" % took if armed else "not in %.0f s" % took,

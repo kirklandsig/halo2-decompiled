@@ -53,7 +53,9 @@ static inline int pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *
 	return pthread_cond_timedwait_relative_np(cond, mutex, &left);
 }
 
-/* macOS has no timed lock: tried every 50 microseconds */
+/* Try to lock the mutex and return the result of the first attempt that does not report it busy.
+   macOS has no timed lock here, so wait 50 microseconds between attempts.
+   Return ETIMEDOUT if the mutex is busy and the deadline has passed. */
 static inline int pthread_mutex_clocklock(pthread_mutex_t *mutex, clockid_t clock, const struct timespec *until)
 {
 	struct timespec left, nap = { 0, 50000 };
@@ -67,8 +69,9 @@ static inline int pthread_mutex_clocklock(pthread_mutex_t *mutex, clockid_t cloc
 	return result;
 }
 
-/* another thread's processor time has no clockid here: the software path's
-   "follow" rule then reads 0, as on a host with no such clock */
+/* Return ENOSYS because this host has no clock ID for another thread's processor time.
+   In graphics_threads.c, port_pipe_worker_cpu_ns then reports zero to the code that
+   adjusts the number of drawing threads. */
 static inline int pthread_getcpuclockid(pthread_t thread, clockid_t *clock)
 {
 	(void)thread;

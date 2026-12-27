@@ -210,8 +210,9 @@ def inside_join(rows, keys, paths, outdir, spell, load=None):
 
 
 def list_past(link):
-    """past.tsv: the places the objects name outside their variables. An optimised build names such places for a loop's sake,
-    so it is not asked."""
+    """Report references outside variables in past.tsv and remove any previous report.
+    Skip the check when the game is compiled with optimization. The compiler can use
+    addresses outside a variable to control a loop."""
     path = link.out / "past.tsv"
     path.unlink(missing_ok=True)
     if link.args.game_opt:

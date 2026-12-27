@@ -66,8 +66,9 @@ static void port_script_list_row(const unsigned char *list, int record, struct p
 		}
 }
 
-/* The screen of the first of the game's windows that shows one, or NULL, and
-   the widget that has its focus. */
+/* Returns the current screen of the first window that has a screen or
+   expects one. Sets *focus to that window's focused widget.
+   Returns NULL if the screen is still to come or no window has one. */
 static const unsigned char *port_script_front_screen(const unsigned char **focus)
 {
 	static const unsigned short windows[] = {

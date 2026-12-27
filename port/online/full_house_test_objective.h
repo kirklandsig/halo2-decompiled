@@ -74,7 +74,7 @@ enum
 	/* milliseconds */
 	OBJECTIVE_EVERY = 1500,		/* the host looks for somebody to put so often, */
 	OBJECTIVE_REST = 8000,		/* and waits so long to pick that player again, half as long for a duel */
-	OBJECTIVE_LIE = 5000,		/* every second thing that falls is left alone for so long */
+	OBJECTIVE_LIE = 5000,		/* milliseconds to leave an item alone on the first and each later odd fall in its slot */
 	OBJECTIVE_STILL = 9000,		/* who stands still for the kind's sake does so for so long at most, */
 	OBJECTIVE_RUN = 4000,		/* and runs for so long before the next time */
 	OBJECTIVE_CARRY = 5000,		/* who took a thing fires no shot for so long: a trigger lets it go */
@@ -134,7 +134,8 @@ static byte *objective_state(void)
 	return (byte *)&game_engine_multiplayer_state()->game_type_state;
 }
 
-/* whether there is more to this game than to run about */
+/* Returns true when the test tracks objectives and helps players reach them.
+   This includes every game except Slayer without a menu preset. */
 static bool objective_looks(void)
 {
 	return objective_kind != KIND_SLAYER || objective_ready_made;
@@ -170,8 +171,10 @@ static bool objective_marker(long marker, real *place)
 	return true;
 }
 
-/* whether a thing that somebody lost is left alone: every second one lies
-   for a while, so that the copies can be compared about its place */
+/* Tracks each slot separately so the copies can compare where an item lies.
+   A fall counts when a ball becomes free or a flag or bomb becomes free
+   away from home. The test leaves the item alone for a while on the first
+   fall and every other fall after that. */
 static struct { bool free; long falls; unsigned int since; } objective_fallen[THINGS];
 
 static void objective_watch_falls(const s_game_engine_object_entry *things, long count)
@@ -336,7 +339,9 @@ static long objective_holder(long territory)
 	return holder == NONE ? NONE : holder & 15;
 }
 
-/* a clear line from one player's eyes to another's body */
+/* Sets along to the direction from one player's eyes to the other's body.
+   Returns true if the ray misses or its first hit is something other than
+   a wall or the ground. */
 static bool objective_sees(const real *at, const real *there, vector3f *along)
 {
 	point3f eyes;
@@ -825,9 +830,11 @@ static void objective_take_teams(void)
 static long objective_before[NOTE_CARRIER];	/* the points when the list began anew */
 static dword objective_stayed = ~0u;	/* the players who were here all the time: one that comes back begins at 0 (0x157be0) */
 
-/* the list begins anew: somebody left, this copy joined again, or it is the
-   next game. stayed: this copy was in the game all the time, so nobody who
-   was too may have fewer points at the end than now */
+/* Starts a new list when somebody leaves, this copy rejoins or a new game
+   begins. Pass true for stayed if this copy remains in the game throughout.
+   In that case the test saves the current scores. At the end it checks
+   that previously positive scores still known for teams and for players
+   who stayed have not fallen. */
 static void objective_anew(bool stayed)
 {
 	for (long i = 0; i < NOTE_CARRIER; i++)

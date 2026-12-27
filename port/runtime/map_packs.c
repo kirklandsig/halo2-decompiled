@@ -4,9 +4,12 @@
    The game takes a package for one map: a folder with patch.lvl, which has the
    map's number, its words and its picture, and with the map's own file. A
    player's pack may bring several maps. Then its patch_v3.lvl holds a record
-   like a patch.lvl for each. So this file finds the packs in the folders named
-   "content", or some folders deeper, as a copy of a whole drive has them, and
-   gives the game a package for each record in them.
+   like a patch.lvl for each. This file finds packs in folders named
+   "content" and in folders below them, as in a copy of a whole drive.
+   It gives the game one package for each map number the search selects.
+   When the game opens a package's patch.lvl, port_map_pack_path finds
+   the file on the host and port_map_pack_start gives the offset of the
+   record in that file.
 
    Start at port_packs_search. It searches both content folders and hands each
    pack to port_pack_look (map_pack_records.c), which finds its records.
@@ -355,7 +358,9 @@ static void port_packs_in(struct port_packs *found, const char *content)
 	port_names_free(&names);
 }
 
-/* whether a folder has one named "content", in whatever case, with packs in it */
+/* Returns 1 if FOLDER has a folder named "content" in any letter case
+   and the search finds a pack or an archive there or within PACK_DEPTH
+   levels below it. */
 static int port_has_content(const char *folder)
 {
 	struct port_names names = port_names_in(folder);
@@ -368,8 +373,9 @@ static int port_has_content(const char *folder)
 	return has;
 }
 
-/* There is no folder "content" where the game looks for one. A player may have made it in a likely place that is wrong: with
-   packs in it there, the log says so and names the right one */
+/* Looks for a misplaced "content" folder and logs where it belongs
+   if it contains a pack or an archive. The caller has found no "content"
+   folder in either place the game searches. */
 static void port_packs_elsewhere(struct port_packs *found)
 {
 	const char *where;
@@ -425,7 +431,10 @@ static void port_packs_search(enum port_packs_asker asker)
 	free(before);
 }
 
-/* a copy of the package that a console path leads into, and what follows its name there; 0 for any other path */
+/* Returns 1 if the console path names a package with a patch file.
+   On success, copies the package into PACKAGE and points REST at the
+   part of the console path after the package name. Returns 0 for other
+   paths and for packages the game is to refuse. */
 static int port_package_behind(const char *console_path, struct port_package *package, const char **rest)
 {
 	const size_t place = sizeof(PORT_PACKS_PLACE) - 1;

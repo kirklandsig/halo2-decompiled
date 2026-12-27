@@ -92,7 +92,9 @@ X86_BODY __int64 x86_rdtsc(void) { return (__int64)port_time_stamp(); }
 
 /* ---- roots and reciprocals ---- */
 
-/* Computes the single-precision square root as sqrtss does, setting the NaN sign for negative inputs.
+/* Compute the single-precision square root as sqrtss does. Set the NaN sign for negative inputs.
+   The unsigned subtraction tests for bit patterns from 0x80000001 through 0xff800000.
+   These include negative infinity and exclude negative zero and NaNs.
    A single instruction avoids a library call or a choice between floats that not_x86/console_floats.py
    would mistake for one of the game's. */
 X86_BODY float x86_sqrtss(float value)

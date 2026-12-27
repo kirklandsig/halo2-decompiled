@@ -254,7 +254,8 @@ static void input_focus()
 	printf("NOTE events handled %lu, reads %lu\n", status.events, status.reads);
 }
 
-/* keys, taps, the mouse, the wheel and the focus, in that order in one run */
+/* Check keys, taps, repeated presses, input during films, the mouse,
+   the wheel and focus, in that order in one run. */
 static void mode_input()
 {
 	struct port_window_status status;
@@ -329,9 +330,9 @@ static void mode_late_input()
 	TEST_CHECK("late-input", "a wheel notch: Y held for two frames, then let go", first && second && third);
 }
 
-/* The gamepad script (HALO2_PORT_GAMEPAD_SCRIPT) holds Start for 60 reads
-   after 30 reads of port 0. Check that the script keeps port 0 and the
-   window takes port 1 in either startup order. With input_first, input
+/* Check that the gamepad script keeps port 0 and the window takes port 1
+   in either startup order. The script (HALO2_PORT_GAMEPAD_SCRIPT) holds
+   Start for 60 reads after 30 reads of port 0. With input_first, input
    starts before the first frame. Otherwise the window opens first. */
 static void mode_script(bool input_first)
 {
@@ -915,9 +916,11 @@ static bool wait_for_both_buttons()
 	return false;
 }
 
-/* Two more gamepads take the last ports, and the fourth shares the keyboard's. It is
-   gone again before the window has given the game anything, as one with a bad contact is
-   while a level loads: the game asks for it, and a key still answers */
+/* Check that a key restores the keyboard's port after a fourth gamepad
+   briefly shares it. Two more gamepads take the last free ports. The
+   fourth connects and disconnects before the next key press, as a
+   gamepad with a loose connection can do while a level loads. The game
+   asks for the missing gamepad and the key answers. */
 static void beside_passing()
 {
 	int fds[3][2], taken = 0;
@@ -1009,9 +1012,11 @@ static void mode_beside_four()
 	TEST_CHECK("beside-four", "and stays when the key is let go", read_pad(g_pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 0));
 }
 
-/* HALO2_PORT_WINDOW_PLAYER=first: the keyboard and the first gamepad are one
-   player, whichever came first; the gamepad pulled out is asked for as ever,
-   and a key answers */
+/* Check that HALO2_PORT_WINDOW_PLAYER=first lets the keyboard and the
+   first gamepad control one player, whichever connects first. A wheel
+   notch must last two reads even when the gamepad changes between reads.
+   When the gamepad disconnects, the game asks for it. A key reconnects
+   the port. Moving the mouse alone leaves it empty. */
 static void mode_beside_first()
 {
 	start_input();

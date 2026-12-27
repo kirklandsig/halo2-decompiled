@@ -54,12 +54,14 @@ void port_disc_close(struct port_disc *disc);
    in why. */
 int port_disc_check(const struct port_disc *disc, char *why, size_t size);
 
-/* Copies the files into a folder, which is made. A map's contents are held
-   to the checksum in its own header on the way. A file gets its name when it
-   is whole, and one that is there already and whole is kept, so a copy that
-   was stopped goes on where it was. said is called with what is done so far,
-   and stops the copy by an answer other than 0. 0; -1 and why; 1 when said
-   stopped it. */
+/* Copies the files into a folder and creates the folder if needed.
+   Checks each map against the checksum in its header while copying.
+   A file gets its final name only when it is complete. The copy keeps
+   complete files already there, so an interrupted copy can resume.
+   If supplied, said receives the completed and total byte counts.
+   It returns 0 to continue or any other value to stop.
+   port_disc_copy returns 0 on success, -1 with a reason in why on
+   failure, or 1 if said stops the copy. */
 typedef int (*port_disc_said)(void *user, long long done, long long all);
 int port_disc_copy(const struct port_disc *disc, const char *folder, port_disc_said said, void *user, char *why,
 	size_t size);
@@ -72,10 +74,11 @@ int port_disc_folders(char *path);
    loads, and its length; 1, one of another build of the game, whose number
    goes to build (32 bytes); -1, no map of this game. */
 int port_link_map_header(const unsigned char *header, unsigned long *length, char *build);
-/* Whether the contents of a map file agree with the checksum in its header,
-   as the game asks when it has copied one: 1, or 0; -1 when it cannot be
-   read (errno, 0 where it ends early); 2 when more than so many seconds
-   went by (0: no limit). */
+/* Checks a map against the checksum in its header, as the game does
+   after copying a map. Returns 1 for a match or 0 for a mismatch.
+   Returns -1 on failure. Check errno for a read error. An early end
+   while reading the contents after the header leaves errno at 0.
+   Returns 2 if the time limit expires. A limit of 0 means no limit. */
 int port_link_map_sum(const char *path, unsigned seconds);
 #define PORT_LINK_MAP_HEADER 0x800
 #define PORT_LINK_MAP_BUILD 32

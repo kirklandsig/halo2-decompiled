@@ -1,8 +1,13 @@
-/* port: the headsets and the speakers that the voice engine talks and
-   listens through (online_host.h, "the headset" and "the speakers"): which
-   ports have a headset, the scripted headset, whose frames carry numbers in
-   place of sound, and the talkers' way to the speakers. The headset with sound
-   is voice_sound.c. Host code; the game's main loop makes every call. */
+/* port: This file connects the voice engine to the headsets and speakers
+   described in online_host.h under "the headset" and "the speakers".
+   It runs on the host. The game's main loop makes every call.
+
+   Start with port_voice_read_settings to see which ports have headsets.
+   Follow port_voice_capture for outgoing frames. The scripted headset
+   puts numbers in each frame in place of sound. The headset that records
+   and plays sound is in voice_sound.c.
+   Follow port_voice_play for incoming frames and their paths to the
+   earpiece and speakers. */
 
 #ifdef PORT_ONLINE_NATIVE
 

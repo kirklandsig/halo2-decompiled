@@ -39,12 +39,14 @@
    The backend releases everything between the two failures, so a previous
    level cannot still be taking up those addresses.
 
-   Hangs. A device that does not answer (port_vk_wait_fences) is taken for a lost
-   one, but nothing of it is waited for or let go (port_vk_leave_all), and the
-   asking thread tries it before the game's does, as a driver that hangs may do so
-   in any call. The second one that hangs in a run is the last. So is the first
-   where the processor draws, as what it had stays taken and would be taken once
-   more.
+   Hangs. The backend treats a device that stops answering (port_vk_wait_fences)
+   as lost. During recovery it skips further waits and leaves the device's
+   resources allocated (port_vk_leave_all). A separate thread tries the device
+   before the game thread does because any driver call can hang.
+   The backend gives up after the second hang in a run. If the processor draws,
+   it gives up after the first hang because reopening would allocate the same
+   resources again. At shutdown port_vulkan_stop still waits a limited time
+   for that processor device's pending work.
 
    Given up. After PORT_VK_LOSSES losses in a row, each after the first within
    a minute of reopening, no device is opened again.
@@ -529,9 +531,11 @@ int port_vulkan_on_other_card(void)
 	return port_vk_on_other_card;
 }
 
-/* a card that answered the question and could not be used all the same: how
-   often in a row. The try is made on the game's thread and stops the picture,
-   so its rest doubles, to five minutes at most */
+/* Counts failed attempts to reopen a device on the game thread since the
+   last successful opening. The first attempt after a loss and an attempt
+   to switch back from a working replacement do not count.
+   Each attempt stops the picture, so repeated failures double the delay
+   up to five minutes. */
 static int port_vk_answers_wrong;
 
 /* when to ask next after a try that failed, and what the log says of it */
@@ -572,7 +576,10 @@ static void port_vk_leave_other_card(void)
 	port_vk_lost_at = port_vk_milliseconds();
 }
 
-/* The device is open: the first card's or another one's (TAKE). BACK: another card drew until now */
+/* Restores Vulkan drawing after a successful opening and records the recovery.
+   TAKE identifies the first card or a replacement. BACK means a replacement
+   was drawing until now. If the replacement draws, the next check for the
+   first card is due after PORT_VK_AGAIN_REST. */
 static void port_vk_opened_again(int take, int back, long long now)
 {
 	port_vk_was_on_other_card = port_vk_on_other_card;

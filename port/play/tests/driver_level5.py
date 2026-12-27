@@ -120,7 +120,7 @@ class Aboard:
         return all(math.dist(a, self.d.frame(self.d.on_platform(b))) < 1e-6 for a, b in zip(self.asked[-1][2], way))
 
     def foe(self, q, sight=3):
-        """One of the crew at a place of that frame."""
+        """Return a crew member at platform coordinates q, with its position in world coordinates."""
         return Actor(3, CREW_SQUAD, 3, self.d.on_platform(q), sight, 1.0)
 
     def pressed(self, button):

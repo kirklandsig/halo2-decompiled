@@ -86,7 +86,10 @@ static long __stdcall input(struct decoder *d, unsigned long stream, struct obje
     return good ? 0 : (long)0x80004005;
 }
 
-/* Half a block's sound at a time, so the caller has to ask again. */
+/* Writes half a block of samples and returns 0. The first half sets
+   more_output so the caller has to ask again. Returns 1 with zero
+   bytes written if no block is ready or the buffer is too small.
+   Nonzero flags or a buffer count other than one give an error. */
 static long __stdcall output(struct decoder *d, unsigned long flags, unsigned long count, struct place *place,
                              unsigned long *state)
 {

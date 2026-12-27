@@ -12,8 +12,8 @@ from float_rules.waiting import in_memory, lasting, read_back
 
 
 def rewrite(lines, whole, needed, in_place=IN_PLACE):
-    """One function with the values that lie on the float unit in double, and how many of them there are; needed gets the names
-    of the intrinsics it calls for that."""
+    """Return the rewritten function and the number of results given a double form. This includes values on the float
+    unit and calls that return a rounded float. Add the names of the required LLVM intrinsics to needed."""
     if not any("float" in line or "fdiv" in line for line in lines):
         return lines, 0
     repeated, divisors, asked = set(), set(), set()
@@ -145,7 +145,8 @@ class Unrounded:
 
 
 def convert(text, whole=False):
-    """Rewrites one file in LLVM's text form. Returns the new text and how many results it now keeps unrounded."""
+    """Rewrite one file in LLVM's text form. Return the new text and the number of results given a double form,
+    including calls that return a rounded float."""
     lines, out, i, count, needed = text.split("\n"), [], 0, 0, set()
     in_place = written_in_place(lines)
     while i < len(lines):

@@ -530,7 +530,8 @@ VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize
 }
 
 /* ---- Commands take effect as they arrive. Drawing does nothing.
-   Copies count bytes, and visibility queries can write results. ---- */
+   Copies between buffers and from buffers to images count bytes.
+   Other copies count calls only. Visibility queries can write results. ---- */
 
 VkResult vkAllocateCommandBuffers(VkDevice d, const VkCommandBufferAllocateInfo *info, VkCommandBuffer *out)
 {

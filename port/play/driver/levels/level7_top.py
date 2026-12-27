@@ -192,7 +192,9 @@ class Top:
         return tuple(axes.place[i] + sum(d[k] * axes[k][i] for k in range(3)) for i in range(3))
 
     def web(self, pos, to):
-        """The shortest way over the floor's lines (WEB) from the place of theirs nearest pos to the one nearest to."""
+        """Return the shortest route along WEB between the points nearest pos and to.
+        Both inputs and the route use the still floor's coordinates. When choosing each endpoint,
+        count each unit of height difference as three units of horizontal distance."""
         links = {}
         for line in WEB:
             for a, b in zip(line, line[1:]):
@@ -233,8 +235,9 @@ class Top:
         return False
 
     def cut7(self, seconds, tick, reads, pos, fw):
-        """The three parts, one after the other, each cut with a blade at its mark, while the script lets them be harmed
-        (global 30, or none cut yet)."""
+        """Cut the three parts one at a time with a blade at each part's mark.
+        Wait if the part is invulnerable or if global 36 is set while global 30 is clear.
+        Global 3 signals that all three cuts are complete."""
         s = self.s
         if self.script_global(3):
             self.passed(seconds, tick, pos, "the three parts are cut (global 3)")

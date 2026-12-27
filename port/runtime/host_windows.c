@@ -1,6 +1,14 @@
-/* port/runtime/host_windows.c: Windows implementations of the host calls
-   in host_windows.h for text output, player messages, memory, language
-   and user folders, dynamic libraries, gamepads, sound and math.
+/* port/runtime/host_windows.c implements the Windows host calls in
+   host_windows.h and the sound library loader in host_wave.h.
+
+   Start in the text section for formatted output and the player's
+   windows section for console messages and warning boxes.
+   The memory sections cover allocation and shared views. Between them
+   are the user's language and folders. For libraries loaded at run time,
+   start at port_host_dlopen. For gamepads the usual library misses,
+   start at port_host_other_gamepads. port_host_wave_calls loads the
+   sound calls. The math functions come last.
+
    File operations are in host_windows_files.c. Clocks and threads are
    in host_windows_threads.c. */
 

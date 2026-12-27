@@ -5,9 +5,10 @@
    check that the host never counts as the last client.
 
    The map checks cover collision probes, seats, walks, voice and clock
-   restarts after a host change. The tests use a simulated clock, folder
-   and headset so nothing waits. system_link_game_parts_test.py
-   builds and runs this program. */
+   restarts after a host change. Start at parts_test_main for the list of
+   checks. See frame for how the simulated clock advances. The tests use
+   a simulated folder and headset too, so nothing waits.
+   system_link_game_parts_test.py builds and runs this program. */
 #include "base_definitions.h"
 #include <xtl.h>
 #include <math.h>
@@ -553,7 +554,8 @@ static void voice_checks(void)
 	expect(checks == 5 && failures == 4, "inside reach, a silent speaker fails all four checks");
 }
 
-/* A restart must not subtract the ticks that already ran. */
+/* Checks that the game counts the ticks before and after a clock restart.
+   A restart must not subtract the ticks that already ran. */
 static void clock_after_loss(void)
 {
 	s_machine_loss loss = {};

@@ -167,11 +167,11 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 	return wrong;
 }
 
-/* after a failed check of the frames or display-none mode's window: what
-   the system then says of the window (its inside, its outer rectangle,
-   whether it is minimised) and of the desktop, as a note under the mode's
-   area, so that a miss under a busy Wine says what the window was given
-   (docs/desktops.md, "Full screen and the display's size") */
+/* Log the window's inside size, outer rectangle and minimized state
+   along with the desktop size. Write the note under the mode's area.
+   The frames and display-none modes call this after a failed window
+   check so the log shows what size a busy Wine actually gave the window.
+   See docs/desktops.md, "Full screen and the display's size". */
 static void note_window_shape(const char *area, const char *when)
 {
 	struct test_rect inside = {0, 0, 0, 0}, outer = {0, 0, 0, 0}, desk = {0, 0, 0, 0};

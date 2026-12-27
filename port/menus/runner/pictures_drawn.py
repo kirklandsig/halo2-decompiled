@@ -121,9 +121,11 @@ BLACK_PART = 300
 
 
 def draw_frames_env(what):
-    """--draw-frames' setting for the run: WHAT is a whole number N (one frame in N, even N rounded up) or a number with an s
-    after it (one every so many seconds), as port/graphics reads it; None for anything else. More than DRAW_FRAMES_MOST
-    seconds between two drawn frames would leave a press with no picture of its own screen."""
+    """Return the environment assignment for --draw-frames, or None if WHAT is invalid.
+    A whole number N from 1 to 1000 requests one frame in N. The graphics code rounds even N up.
+    A positive number followed by s requests one frame at that interval in seconds. The limit is
+    DRAW_FRAMES_MOST seconds because a longer interval can leave a press without a picture of its screen.
+    The assignment keeps WHAT as written."""
     m = re.match(r"^(\d+)$|^(\d+(?:\.\d+)?)s$", what or "")
     if not m or (m.group(1) and not 1 <= int(m.group(1)) <= 1000) or \
             (m.group(2) and not 0 < float(m.group(2)) <= DRAW_FRAMES_MOST):

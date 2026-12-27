@@ -1,5 +1,5 @@
-"""port/winplay/tests/test_image.py: what a build of the image says: the link's refusals, what it leaves out, what the image
-misses."""
+"""port/winplay/tests/test_image.py checks how the harness builds the Windows program and reports build failures.
+It checks which files and definitions are missing and when the report links a missing definition to a crash."""
 
 import json
 import os

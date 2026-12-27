@@ -114,7 +114,9 @@ static void lag_loss(void)
 	check(lag_reopen_receiver() && !wait_readable(lag_test.a, 60), "lag: what a closed socket had kept is gone");
 }
 
-/* the most it keeps: the rest waits in the host's buffer */
+/* Check that the delay queue holds at most 4,096 datagrams. The rest
+   wait in the host's socket buffer. Check that closing the socket
+   frees room for datagrams on its replacement. */
 static void lag_most(void)
 {
 	port_net_lag before, after;

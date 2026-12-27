@@ -544,8 +544,10 @@ static void level_fill(int way, int k, int level, int step)
 	D3DTexture_UnlockRect(noise, 0);
 }
 
-/* both pictures in rectangles that shrink them past their last level, by the nearest level and by two of them; the
-   second is read where the first pushes it, in the same draw */
+/* Draw both textures at five sizes, down to a square smaller than their last mip level.
+   Each draw shows one stage. The first stage shifts the second stage's texture coordinates.
+   One stage uses the nearest mip level and the other blends two levels. After ten draws
+   they exchange mip filters. */
 static void leveled_read(int way, int step)
 {
 	static float const sides[5] = { 64.0f, 45.0f, 27.0f, 16.0f, 9.0f };

@@ -121,7 +121,10 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time);
 const unsigned port_broadcast_most = 32;
 const unsigned port_broadcast_time = 50;
 
-/* whether another program has one of the game's ports; and the ports asked for afresh */
+/* port_is_taken returns true when a port conflict should keep the link
+   down. After a bind failure on a configured base, the first poll still
+   returns false so the game sees the link up before it tries to stop it.
+   port_ports_anew clears the recorded bind failure for a fresh start. */
 bool port_is_taken(void);
 void port_ports_anew(void);
 

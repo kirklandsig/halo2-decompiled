@@ -126,10 +126,11 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
 
 
 class MadeUpField:
-    """A made-up flat level with a base at either end, for the steps that carry a flag or a bomb: players walk and turn
-    as the runner's sticks say, and each tick models some rules of c_game_engine_markers (src/ctf_carrier_scoring.cpp,
-    src/ctf_assault.cpp), with the faults WRONG names. Side 0 has its base at -20 and side 1 at 20. Each side's thing
-    is [place, carrier]. PLAYERS gives where each stands and HAS which side's thing each has."""
+    """Simulate a flat level for steps that carry a flag or a bomb. The runner's sticks move and turn the players.
+    Each tick applies some rules of c_game_engine_markers (src/ctf_carrier_scoring.cpp, src/ctf_assault.cpp).
+    WRONG names the faults to simulate. Side 0 has its base at -20 and side 1 at 20.
+    Each side's flag or bomb is [place, carrier]. PLAYERS gives each player's starting position.
+    HAS maps each carrier's player number to the side that owns the flag or bomb."""
 
     WALK, FUSE, PLANTS, PICKUP_RANGE = 0.09, 3, 1.0, 2.0
     TIMER_INTERVAL = int(TICKS)   # Ticks between updates of a dropped flag or planted bomb.

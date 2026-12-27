@@ -67,7 +67,7 @@ def auto_delay(first, measured, margin=TITLE_MARGIN):
         min(measured), latest, len(measured)) if measured else \
         "auto: no title time measured here yet, so %.1f s is taken" % latest
     gap = latest + margin - first
-    # Reject all nonfinite times with the same ValueError, even if a measurement reads as infinity.
+    # Make math.ceil raise ValueError for any nonfinite gap, including one caused by an infinite measurement.
     if not math.isfinite(gap):
         gap = math.nan
     delay = float(max(0, math.ceil(gap)))

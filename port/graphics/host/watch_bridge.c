@@ -1,6 +1,9 @@
-/* port/graphics/host/watch_bridge.c: let tests query the Vulkan watch and make
-   the next count calls to a named function fail with result. Zero cancels the failures. Look up the watch
-   in the loaded Vulkan library. Without it, test_ask returns -1 and test_fail does nothing. */
+/* port/graphics/host/watch_bridge.c lets tests query the Vulkan watch, request failures
+   and delay calls. It looks up the watch in the loaded Vulkan library.
+   Without the watch, test_ask returns -1 and test_fail does nothing.
+   test_fail sets the first matching entry to fail the next count calls with result.
+   Zero cancels failures from that entry. Other entries for the same name still apply.
+   A new name needs a free entry in the watch's table. */
 #define _POSIX_C_SOURCE 200809L
 #include <dlfcn.h>
 #include <stddef.h>

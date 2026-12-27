@@ -94,7 +94,11 @@ bool aim_test_phone_zoomed()
 	return g_test_tilt_zoomed;
 }
 
-/* Stands in for port_gamepad_tilt: gives the phone's turn to the first gamepad's player, once. */
+/* Stand in for port_gamepad_tilt and consume the phone's pending turn.
+   Return 1 and give the angles if the first gamepad's player may turn
+   and either angle is nonzero. Otherwise return 0 and give two zeros.
+   Even a call that returns 0 clears the pending turn. Record whether
+   the player is zoomed in on every call. */
 int aim_test_tilt(int port, int may_turn, int zoomed, float *right, float *down)
 {
 	bool turns = port == 0 && may_turn && (g_test_tilt_right != 0 || g_test_tilt_down != 0);

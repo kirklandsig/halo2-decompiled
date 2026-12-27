@@ -142,8 +142,9 @@ struct port_target_counts
 	unsigned long frames_written;    /* frame files written, or handed to the thread that writes them */
 	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
 	unsigned long frames_different;  /* and how many of them differed by more than one step in a byte */
-	unsigned long frames_near;       /* how many differed by one step in a byte alone, in few pixels (blended
-	                                    colours weighed either side of a rounding point) */
+	unsigned long frames_near;       /* Frames with differences of at most one step per byte in at most
+	                                    width * height / 10000 + 1 pixels. Blended colors can round in
+	                                    opposite directions, but the check counts all such differences. */
 	/* the depth and stencil buffer */
 	unsigned long depth_software_clears;   /* done in the device's memory */
 	unsigned long depth_backend_clears;    /* done by the drawing backend on its image */
@@ -177,8 +178,8 @@ struct port_target_counts
 	unsigned long raster_waits;            /* the device's waits for every queued draw (port_raster_wait) */
 	unsigned long swizzled_queued;         /* swizzled targets' copies into rows made in it */
 	unsigned long frames_queued;           /* the frame file's frames copied in it */
-	/* HALO2_PORT_SWIZZLED_QUEUE=check: a swizzled target's queued copies, either way, compared with the device's own,
-	   and those that differed */
+	/* HALO2_PORT_SWIZZLED_QUEUE=check counts comparisons of the rows with swizzled memory after a queued
+	   copy in either direction. The second count records comparisons that find a difference. */
 	unsigned long swizzled_queue_checked, swizzled_queue_different;
 	/* HALO2_PORT_FRAME_FILE_QUEUE=check: the queued frames compared with the memory after a wait, and those that
 	   differed */

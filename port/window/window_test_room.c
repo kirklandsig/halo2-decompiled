@@ -161,7 +161,13 @@ static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)
 	return driver_fits;
 }
 
-/* ---- the cases, each a program's whole life in a campaign level unless it says otherwise ---- */
+/* Each case runs for the life of one program and starts in a campaign
+   level unless it says otherwise.
+
+   The default check needs 48 MB of free address space. After the reserve
+   is released, multiplayer needs a quarter of that plus 1 MB, or 13 MB.
+   Reserving every available block of 4 MB or 12 MB leaves no block large
+   enough for that check. */
 
 static void case_ticks(void)
 {

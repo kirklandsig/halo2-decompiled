@@ -12,13 +12,15 @@
      gamepad came while it was away: one that was there all along is no copy
      of it, which would have gone with it.
    - A pad that has a port keeps it when such a gamepad comes: that may be a
-     friend's. A copy gains as many presses as the pad, each about as long
-     after it as the last, and its sticks go where the pad's go. So twelve
-     presses in a row at much the same distance, four with a stick pushed
-     the same way, say that it is the same one, and then it takes this one's
-     place at the player's port. (Two players who press a button over and
-     over, to end a film, share many presses, and at one distance where both
-     are even; their sticks rest.) */
+     friend's. A copy gains about as many presses as the pad, with much
+     the same delay each time, and its sticks follow the pad's sticks.
+     A press starts a comparison. Further presses during that comparison
+     add to the press count without starting another comparison.
+     Twelve matches in a row with similar delays, including four with
+     a stick pushed the same way, identify a copy. The library pad then
+     tries to take this pad's place at the player's port. Two players
+     pressing a button repeatedly to end a film can match many times
+     with a steady delay, but their sticks rest. */
 
 #ifdef _WIN32
 
@@ -53,8 +55,10 @@ void port_report_forget_presses(struct port_report_pad *pad)
 	pad->shared = pad->pushed = 0;
 }
 
-/* counts a press that a gamepad of the library shares with this pad. The count
-   starts over once the two are no longer alike in the way they were */
+/* Count one match with a library pad. Start a new run if the matching
+   pad changes, if the difference between the two press counts changes
+   by more than one from the first match, or if the spread of the delays
+   exceeds PORT_REPORT_SPREAD_MS. */
 static void port_report_count_shared(struct port_report_pad *pad)
 {
 	long long when = 0;

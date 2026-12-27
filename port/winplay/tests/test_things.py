@@ -229,8 +229,9 @@ def level_cut_set_back():
 
 @check
 def cut_lines():
-    """The "cut" and "blade" lines read, and a cut without a blade refused. A gun dropped beside one of three places is no
-    blade; of one place's line, what lies there is."""
+    """Check how the reader accepts "cut" and "blade" lines and rejects a cut without a blade.
+    With several listed places, a weapon counts as a blade only if its kind appears at two or more of them.
+    This excludes a gun dropped beside just one place. With one listed place, the weapon there counts."""
     got = way_text("level 7\ncut 9 global 31 is 1 380/91 379/92\nblade 9 1.0 2.5 0.0\n", "way.txt")
     assert {k: got[k] for k in CUT_LINES} == CUT_LINES, got
     for bad in ("cut 9 380/91\n", "cut 9 380\nblade 9 1 2 0\n", "cut 9 global 31 380/91\nblade 9 1 2 0\n"):
@@ -363,7 +364,7 @@ def level_flight_flown():
 
 @check
 def level_flight_none():
-    """The same without those two lines: the unit does not get there."""
+    """Check that without "board" and "fly" lines the unit stays on foot and passes neither wait."""
     w, _ = fly(FlyWorld, dict(way_text(FLY_LINES, "way.txt"), flies={}, boards={}), FLY_BOXES, 100.0)
     assert w.taken is None and not w.passed, (w.taken, w.passed)
 

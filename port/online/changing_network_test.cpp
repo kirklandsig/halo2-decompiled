@@ -399,7 +399,8 @@ static void tunnel_later(void)
 
 /* ---- others: whom a machine's other addresses are told ---- */
 
-/* the first datagram long enough for the port's header on a socket of the test's */
+/* Reads from the test socket and skips datagrams too short for the port's header.
+   Returns true if it copies a header into frame. */
 static bool next_frame(int s, port_net_frame *frame)
 {
 	BYTE data[2048];

@@ -39,11 +39,14 @@ FINDS_MOST = 20
 
 
 class StepDriver:
-    """Makes one copy's steps (ready_steps) at their TIMES on the group's CLOCK: poll() looks once and makes at most one
-    step, by ADD, which gets the line for the end of the followed script (LINES long before the first). MOST: how long a
-    press waits for its screen and row before it is made without them. ENDS: the screen the path ends on (path_faults).
-    KEPT: the run begins on an earlier run's preferences, so the main menu may open on another row than the script's
-    first step there names (MAIN_MENU)."""
+    """Run one copy's steps from ready_steps at their TIMES on the group's shared CLOCK.
+    Each call to poll checks the game once and runs at most one script step. ADD appends a line to the script
+    the game follows. That script starts with LINES lines. The driver maps each new line to its original script
+    line, or to None for a tap the driver adds on its own.
+
+    MOST is how long a press waits for its screen and row before the driver sends it without them.
+    ENDS is the final screen that path_faults checks. With KEPT, the run uses an earlier run's preferences.
+    The main menu may then open on a different row from the one the script expects."""
 
     def __init__(self, who, steps, times, clock, lines, add, most, ends=None, pictures=False, kept=False):
         self.who, self.steps, self.times, self.clock = who, steps, times, clock
@@ -89,8 +92,9 @@ class StepDriver:
             self.turns_menus - self.turns_level <= READY_GOES
 
     def ran(self, now, since, turns, most):
-        """Whether the game has gone on MOST times since SINCE, when it had TURNS of them (yes in a program with no tick
-        count to read). A campaign's pause stops the ticks: there its seconds count."""
+        """Return True after MOST observed tick changes beyond TURNS or when the wait since SINCE expires.
+        The wait lasts READY_BLIND seconds. A campaign pause stops the ticks, so the shorter READY_PAUSED
+        wait applies until they resume. Return True immediately if the runner has no tick count."""
         return self.tick is None or self.turns - turns >= most or now - since >= (
             READY_PAUSED if self.stands else READY_BLIND)
 

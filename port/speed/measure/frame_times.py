@@ -32,7 +32,10 @@ def read_times(path):
 
 
 def read_looks(path):
-    """The looks at the run, one a second: [{column: number}]."""
+    """Read the run's measurements, one per second, as a list of dictionaries keyed by column name.
+    Each reading gives elapsed seconds, the frame count and the host load. The processor times
+    are cumulative seconds. "busy" covers all programs on the selected processors, "ran" covers
+    the game and "main" covers its main thread. Return an empty list if the file is absent."""
     if not os.path.exists(path):
         return []
     with open(path) as f:

@@ -133,7 +133,10 @@ static bool report_button_matches(HANDLE pad, int number, int bit)
 	return read_state(pad) && buttons_are(report_buttons[bit].digital, report_buttons[bit].analog, 0xff);
 }
 
-/* Codes 0 through 7 give the eight directions. All higher codes mean neutral. */
+/* Tests the first count direction codes, starting at zero.
+   Returns true if every read gives the expected direction and no
+   other buttons are down. Codes 0 through 7 give the eight directions.
+   All higher codes mean neutral. */
 static bool report_directions_match(HANDLE pad, int number, int count)
 {
 	static const unsigned short ways[16] = {1, 9, 8, 10, 2, 6, 4, 5};
@@ -570,7 +573,9 @@ static bool mixed_report_is_read(HANDLE pad)
 		analog[6] == 90 && analog[7] == 200 && sticks_are(-32768, -32768, 128, 16319);
 }
 
-/* every control of a pad that reports in the maker's own form */
+/* Checks the maker's long wireless reports. Tests the first 14 buttons,
+   all eight directions and neutral, and every fifth stick and trigger
+   value from 0 through 255. */
 static void check_own_form(HANDLE pad, int number)
 {
 	bool good = true;
@@ -587,7 +592,9 @@ static void check_own_form(HANDLE pad, int number)
 	TEST_CHECK("XInputGetState", "and its sticks and triggers from end to end", good);
 }
 
-/* the PlayStation 4 pad's reports that have sound alone, while cross is held */
+/* Checks that sound-only reports leave the last valid button press intact.
+   The PlayStation 4 pad first reports cross. Its sound-only reports carry
+   the bit for square instead. The game must still read cross. */
 static void check_sound_reports(HANDLE pad)
 {
 	fake_report_pad &one = g_report_pads[2];

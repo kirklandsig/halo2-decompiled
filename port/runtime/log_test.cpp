@@ -109,7 +109,10 @@ static long length_now()
    cut any more */
 static const long most = 1 << 20;
 
-/* 100 bytes each: who, a number of seven digits, and more */
+/* Writes lines numbered from from through to, including both ends.
+   Each line has 100 bytes before any Windows newline conversion.
+   It starts with the writer's letter and seven digits. In two-thread
+   mode each writer pauses after every 200th line. */
 static void lines(char who, long from, long to)
 {
 	char text[101];

@@ -133,7 +133,8 @@ IMPULSE_STARTS, IMPULSE_FRAMES = 3, 2400
 # The first three packets play for RESTART_WORK frames, then move toward row 1 for RESTART_CUT frames.
 # A flush ends each of the first two, so the next packet starts at its own level.
 # The third ends naturally. The fourth finishes its glide within the next RESTART_WORK frames.
-# Each RESTART_PACKETS entry gives the starting row and whether the previous glide continues.
+# Each RESTART_PACKETS entry gives the row set for the packet and whether the previous glide continues.
+# A new sound starts at that row. A continuing sound keeps moving toward it from the previous packet's gains.
 RESTART_LEVELS = ((0, -600), (-1200, -300), (-300, -1500))
 RESTART_PACKETS = ((0, False), (2, False), (0, False), (1, True))
 RESTART_WORK, RESTART_CUT = 2880, 240

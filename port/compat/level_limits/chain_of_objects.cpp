@@ -16,7 +16,8 @@ static long visited[2 * OBJECTS], visit_count, notes;
 
 void port_game_note(char const *) { notes++; }
 void __fastcall simulation_event_send_damage_aftermath(long, s_damage_report const *) {}
-/* The game asks for this once for the object that was hit, and then for each object on its way. */
+/* Record each object the game asks about and return zero. The first lookup is for the object that takes
+   the hit. The remaining lookups give the order in which the damage reaches the objects. */
 long __fastcall object_get_damage_info(long object_index)
 {
 	visited[visit_count++] = object_index;

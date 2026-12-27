@@ -101,7 +101,9 @@ class DeckWorld(FightWorld):
 
 
 class Eyes:
-    """A planner who knows no way, and by whom one on a floor sees who is on the same."""
+    """Report a clear line of sight only between points on the same deck.
+    Points above height 3 in the ship's frame are on the upper deck. All others are on the lower deck.
+    Every route request returns no route."""
     problem = None
 
     def __init__(self):
@@ -224,8 +226,10 @@ def level_on_board():
 
 @check
 def deck_sight_and_throws():
-    """On board only one that is seen counts as in sight, but for one at arm's length; a weapon that bursts is told by how few
-    rounds it holds; and no grenade is thrown at one close by."""
+    """Check how fighting on board changes sight, weapon choice and grenade use.
+    The unit needs confirmation that it can see an enemy unless the enemy is within arm's reach.
+    It identifies weapons whose shots burst by how few rounds they hold.
+    It avoids throwing a grenade at a nearby enemy."""
     lv = level_on_board()
     lv.deck, lv.sight, lv.last_second = {"released": False}, {}, 10.0
     assert not lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0}) and lv.in_sight({"index": 5, "distance": 1.0, "height": 0.0})

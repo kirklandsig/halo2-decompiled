@@ -60,7 +60,8 @@ class ObjectBodies:
         return b"\0" * size if h.kind == SHT_NOBITS else self.data[h.start + at:h.start + at + size]
 
     def definition(self, name):
-        """(code or data, its size, a digest of what it holds)."""
+        """Return the definition's kind (code or data), size and digest, or None if no definition matches.
+        If the symbol gives no size, use the bytes from its start to the end of its section."""
         for n, value, size, bind, kind, shndx in self.symbols:
             if n == name and 0 < shndx < len(self.heads) and kind not in (STT_SECTION, STT_FILE):
                 size = size or self.heads[shndx].length - value

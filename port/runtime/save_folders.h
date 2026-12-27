@@ -89,9 +89,11 @@ void port_save_made_forget(const char *folder_name);
 
 /* the folder's entries on the disk */
 void port_save_folder_flush(const char *folder);
-/* Remove a save. Its name goes first, so that the game lists it no more, and
-   the rest at the next start where another program holds a file now. Return
-   errno's number where the name cannot go: the save stays whole then. */
+/* Remove a save from the game's list before removing its files.
+   Return 0 once the name is gone, even if some files remain. A delete
+   marker lets the next start retry cleanup if another program holds a file.
+   If the marker cannot be made, try removing the name directly. Return
+   errno's number if the name cannot be removed. The save stays whole then. */
 int port_save_delete(const char *folder);
 /* Register a newly created folder as a possible replacement for an old save. */
 void port_save_pair_begin(const char *folder);

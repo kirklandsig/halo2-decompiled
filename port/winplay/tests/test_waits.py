@@ -2,7 +2,8 @@
 
 Start with level_answer for the choice between volumes. level_stand checks when the player stays put.
 level_out and level_out_no_way check waits that require the player to stay outside a volume.
-level_endless checks which waits the player can ignore."""
+level_endless checks which waits the player can ignore.
+way_fall_joined checks where the player rejoins a climbing route after a fall."""
 
 import os
 

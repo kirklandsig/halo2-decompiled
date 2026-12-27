@@ -284,7 +284,9 @@ static int port_mix_slot(struct port_mix_program *p, unsigned slot, unsigned par
 	return slot < PORT_MIX_REGISTERS ? p->s[slot][part] : port_mix_number(p->m, p->plan->constants[slot][part]);
 }
 
-/* port_span_input's part */
+/* Return a reference to one component of stage input k.
+   Build the same calculation as port_span_input, using a constant
+   when the plan already knows the input. */
 static int port_mix_input(struct port_mix_program *p, struct port_plan_stage const *st, int k, int part)
 {
 	struct port_mix *m = p->m;
@@ -302,7 +304,10 @@ static int port_mix_input(struct port_mix_program *p, struct port_plan_stage con
 	return port_mix_add(m, x, port_mix_number(m, st->span_bias[k][part][0]));
 }
 
-/* port_span_input twice and port_span_product */
+/* Build the four products of corresponding components of inputs k and k + 1.
+   For a dot product, put the sum of the red, green and blue products
+   in all three color components. Keep the alpha product separate.
+   This follows port_span_input and port_span_product. */
 static void port_mix_product(struct port_mix_program *p, struct port_plan_stage const *st, int k, int dot, int out[4])
 {
 	int part;
@@ -464,7 +469,10 @@ static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage con
 	return 1;
 }
 
-/* port_span_final_input's part */
+/* Return a reference to one component of final combiner input k.
+   The input can use the supplied sum of V1 and R0 or the product ef
+   of inputs E and F. Follow port_span_final_input for the bounds
+   and inversion. */
 static int port_mix_final_input(struct port_mix_program *p, int k, int part, int sum, int ef)
 {
 	struct port_mix *m = p->m;
@@ -1155,10 +1163,11 @@ enum
 	PORT_MIX_DOT_2D = 9
 };
 
-/* the registers before the first stage, as port_wide8_span sets them. A
-   stage's parts are weighed from bytes or shadow comparisons by weights
-   of 0 to 1 (a pair's signed parts reach below 0), or are the coordinates
-   bounded so, or 0 off a cube map */
+/* Build references to the initial register values that port_wide8_span
+   supplies. Their ranges tell port_mix_clamp which bounds it can omit.
+   Texture components come from bytes or shadow comparisons with weights
+   from 0 to 1, from coordinates limited to that range, or from zero
+   outside a cube map. A pair's signed components can fall below zero. */
 static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 {
 	struct port_mix *m = p->m;
@@ -1552,8 +1561,10 @@ static void *port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsig
 	return region + made.start;
 }
 
-/* the draw's program for eight pixels, where its spans go eight side by side:
-   as code or as a list of steps; 0 when the way for four takes it */
+/* Install the draw's eight-pixel program in plan->code_eight as machine
+   code or in plan->steps as a list of instructions. Return 1 if either
+   is ready. Return 0 with both pointers NULL when the draw uses the
+   four-pixel combiners. */
 int port_plan_eight_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	plan->code_eight = NULL;

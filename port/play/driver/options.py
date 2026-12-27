@@ -38,9 +38,10 @@ DEFAULTS = {
 
 
 def read_ways(path):
-    """A file of ways in port/winplay's form (its ways/level-way.txt), as ({volume: [(x, y)...]}, [(x, y, radius)...]):
-    its `way N` lines, places as x y z in threes from the play's start, joined in the file's order for each volume, and
-    its `avoid N x y radius` lines. Its other lines are left alone."""
+    """Read a route file in the format of port/winplay's ways/level-way.txt. Return (ways, avoid).
+    Each `way N` line gives x y z triples relative to the start of play. Keep only (x, y) and append
+    the points to ways[N] in file order. Each `avoid N x y radius` line adds (x, y, radius) to one
+    list for all volumes. Ignore its N and all other kinds of lines."""
     ways, avoid = {}, []
     with open(path) as f:
         for number, raw in enumerate(f, 1):

@@ -83,8 +83,10 @@ def judge_rounds(ended):
 
 
 def judge_ties(ended):
-    """A round that its time ended with nobody ahead, in a game to so many wins: game_engine_get_sole_leader names no
-    winner when the first place is shared, and game_engine_win_round then counts no win."""
+    """Check that a timed round tied for first place gives nobody a win and another round follows.
+    This check applies to games that end when a side wins a set number of rounds.
+    When first place is shared, game_engine_get_sole_leader names no winner, so
+    game_engine_win_round counts no win."""
     rounds, teams, timed = ended.rounds, ended.teams, ended.ended_by("time")
     tied = [(before, r) for before, r in zip([None] + rounds, rounds) if r in timed and is_tie(r, teams)]
     if not tied or ended.values[0x0] not in WINS_NEEDED:

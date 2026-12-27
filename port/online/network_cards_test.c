@@ -109,8 +109,9 @@ int __wrap_pthread_attr_init(pthread_attr_t *attributes)
 
 /* ---- the game ---- */
 
-/* a frame of the game's: what it asks of the network in each. Whether it has its
-   address, its friend is near, and a search goes out on so many networks */
+/* Advances the test clock by one frame and makes the game's network calls.
+   Returns true if the game has the first card's address, sees the friend's
+   PC as nearby and gets exactly networks broadcast destinations. */
 static int frame_has(int networks)
 {
 	struct port_net_way ways[PORT_NET_WAYS_MAX];
@@ -224,7 +225,8 @@ static void card_comes_late(void)
 		"the thread has asked for its hardware address, once, and the game for nothing");
 }
 
-/* no thread starts, so the game asks for itself, as often as it did before there was one */
+/* Checks that when no background thread starts, the game asks for the
+   cards once a second and gets the new list in the same frame. */
 static void without_a_thread(void)
 {
 	const int second = FRAMES_IN(1000);

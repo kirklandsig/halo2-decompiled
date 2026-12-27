@@ -23,7 +23,8 @@ public:
 	virtual bool apply_update(s_simulation_entity *, long, long, void *) { applied++; return true; }
 };
 
-/* The registry holds the count of the kinds before the first, so a kind of -1 is that count. */
+/* The registry stores the number of handlers immediately before the first handler pointer.
+   A removed entity has handler index -1. Looking up that index would read the count as a pointer. */
 static struct { long count; c_simulation_entity_definition *kinds[1]; } registry;
 static long room[sizeof(c_simulation_entity_database) / sizeof(long)];
 

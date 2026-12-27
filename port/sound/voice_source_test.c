@@ -1,6 +1,9 @@
-/* Tests player voices and voice mail for test_threads.py. "unit" checks the talkers' mix and queues directly.
-   "device FILE" records the device on the test clock and compares a talker on the left with a game buffer
-   playing the same samples on the right, frame by frame. Both modes print PASS or FAIL lines and DONE. */
+/* Tests player voices and voice mail for test_threads.py.
+   Start at unit() for the "unit" checks of the talkers' mix and queues.
+   The checks share one clock and run in the order listed there.
+   For "device FILE", start at device(). It records the device on the test clock
+   and compares a talker on the left with a game buffer playing the same samples
+   on the right, frame by frame. Both modes print PASS or FAIL lines and DONE. */
 #include "checks.h"
 #include "voice_source.h"
 #include <math.h>

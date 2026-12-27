@@ -6,9 +6,13 @@
    The picture is the largest of the frame's shape that the window's inside holds, or
    of a shape a third wider with HALO2_PORT_WIDESCREEN=1, with which the game draws for
    a wide screen (port/runtime/console.c). It is centred, with black bars round it.
-   HALO2_PORT_WINDOW_FIT=whole takes the largest whole multiple of the frame instead.
-   HALO2_PORT_WINDOW_FILTER says how a picture that is no whole multiple of the frame is
-   made from it (docs/picture.md, "Sharp or smooth pixels"). */
+   HALO2_PORT_WINDOW_FIT=whole uses the largest whole multiple of the frame height
+   that fits at the chosen shape. The width rounds to the nearest pixel. If no
+   whole multiple fits, the picture uses the largest size that fits.
+   HALO2_PORT_WINDOW_FILTER chooses how to scale the pixels. Linear filtering
+   blends pixels even at a whole enlargement. Sharp filtering repeats pixels
+   without blending when both dimensions are whole multiples of the frame's
+   dimensions (docs/picture.md, "Sharp or smooth pixels"). */
 
 #include <stdlib.h>
 #include <string.h>

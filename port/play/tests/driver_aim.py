@@ -51,8 +51,9 @@ def look_rule_turns():
 
 @check
 def aim_in_a_made_up_fight():
-    """The view is on a walking target with the trigger held for over two fifths of the fight, also with the view
-    slowed by half near a target."""
+    """Check how long the driver keeps a walking target in sight and fires at it.
+    Over eight fights, the driver aims at the target with the trigger held for more than 40 percent
+    of the time on average. The same holds when the view turns at half speed near the target."""
     drive, frames = load_drive(), aim.FRAMES
 
     def shares(**how):

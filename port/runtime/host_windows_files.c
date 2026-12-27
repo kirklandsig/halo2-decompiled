@@ -921,10 +921,12 @@ static int port_link_status(const unsigned short *wide, struct port_file_data *d
 	return 1;
 }
 
-/* a name's status, asked of the file itself (above, "Status"), or of the
-   link's own entry. It takes a name as long as an open does. Trailing
-   separators are taken off first, even after a file's name, where Linux's
-   stat refuses them */
+/* Gets the status of the file itself (above, "Status") or of the link's
+   own entry. The path and its final zero must fit in PORT_HOST_WIDE_SIZE
+   bytes before conversion to wide characters. An open can accept more
+   bytes if they fit after conversion. This call strips trailing separators
+   except at the root, even after a file's name where Linux's stat refuses
+   them. */
 static int port_name_status(const char *path, struct stat *status, int of_the_link)
 {
 	char trimmed[PORT_HOST_WIDE_SIZE];
@@ -998,19 +1000,21 @@ struct port_new_name
 #define PORT_RENAME_FLAGS 0x43ul
 #define PORT_MOVEFILE_REPLACE_EXISTING 0x1
 
-/* a rename over an open file where the system has no POSIX rename (an
-   older Windows, a memory stick's file system, Wine): the file there is
-   moved aside in its own folder, which an open file allows, the new one
-   takes its place, and the old one is deleted. When the second step fails
-   the call tries to put the old file back. The exclusive names lock keeps
-   this layer's opens and status checks out during the moves. Another
-   program can see the gap. If the program stops between the moves or
-   cannot restore the old file, the old file can remain under its other
-   name ("port~", 8 hex digits, ".old"). The digits are the
-   low 24 bits of the thread's id and a count. A file at that name may be
-   replaced. The count comes round after 256 tries, so a name whose file
-   is still open and cannot be replaced is passed over for the next.
-   0, or the system's error */
+/* Renames a file over an open file where POSIX rename is unavailable
+   (older Windows, a memory stick's file system, Wine). Returns 0 on
+   success or the system's error on failure.
+   An open file can move within its own folder. This call moves the old
+   file aside and puts the new one in its place. If the second move fails,
+   it tries to put the old file back. If it succeeds, the call tries to
+   delete the old file and ignores any error from that delete.
+   The exclusive names lock keeps this layer's opens and status checks
+   out during the moves. Another program can see the gap.
+   If the program stops between moves, or restoration or deletion fails,
+   the old file can remain under its other name ("port~", 8 hex digits,
+   ".old"). The digits hold the low 24 bits of the thread's ID and a
+   count. A file at that name may be replaced. The count wraps after
+   256 tries. If a file is still open and cannot be replaced, the call
+   tries the next name. */
 static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned short *from, const unsigned short *to)
 {
 	static const char digits[] = "0123456789abcdef", before[] = "port~", after[] = ".old";

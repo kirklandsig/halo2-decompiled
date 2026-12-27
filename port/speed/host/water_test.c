@@ -30,9 +30,12 @@
    was queued with. Up to sixteen draws, each with textures of its own, are
    waited for at once.
 
-   Prints "water: <draws> draws, <pixels> pixels, <passed> passed over,
-   <signed> of them of signed pairs, <own> that give one, <fed> fed by a
-   stage of mode 6, <left> left out, <wrong> wrong". */
+   Prints the number of draws, pixels checked and pixels passed over.
+   Of the pixels checked, <signed> counts those with a signed blue or
+   green component in the pair. <own> counts those that return the pair
+   itself with at least one signed component. <fed> counts those whose
+   output stage takes its input from a mode 6 stage. The last two counts
+   give the pixels the draw must leave alone and the wrong pixels. */
 
 #include <math.h>
 #include <stdio.h>
@@ -214,7 +217,9 @@ static void test_program(struct port_pixel_state *pixel, struct test_pass const 
 	pixel->definition.PSTextureModes = pass->modes;
 	pixel->definition.PSInputTexture = pass->feeds[2] << 16 | pass->feeds[3] << 20;
 	pixel->definition.PSCombinerCount = 1;
-	/* (A B + (1 - A) C + D, A and B being 0, C the first constant) */
+	/* The final color is A times B plus (1 - A) times C plus D.
+	   A and B are zero. D is the chosen texel. C is the first constant
+	   for stage 0 and zero for every other stage. */
 	pixel->definition.PSFinalCombinerInputsABCD = (pass->given ? 0 : PORT_REG_C0 << 8) | (PORT_REG_T0 + pass->given);
 	pixel->final_constants[0] = TEST_HALF * 0x10101u;
 	pixel->kill = pass->leaves_out ? 1u << pass->leaves_out : 0;

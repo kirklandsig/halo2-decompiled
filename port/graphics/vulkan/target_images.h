@@ -50,7 +50,8 @@ static void port_vk_image_destroy(struct port_vulkan_image *image)
 	memset(image, 0, sizeof(*image));
 }
 
-/* the image itself and its memory */
+/* Creates the target image and binds its memory. Returns 1 on success.
+   On failure, the caller destroys any image and memory created so far. */
 static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t format)
 {
 	VkImageCreateInfo info;
@@ -82,11 +83,13 @@ static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t forma
 		vkBindImageMemory(port_vk_device, image->image, image->image_memory, 0) == VK_SUCCESS;
 }
 
-/* An image's view. Where the processor draws, the driver holds its one lock
-   while it draws what it was given, and this call waits for that lock inside
-   the driver: many seconds when a level is first seen, in which nobody answers
-   for the window, and a desktop asks the player whether to end the program. So
-   that wait is made here first, where the window is answered */
+/* Creates an image view and returns the result of vkCreateImageView.
+   When the processor draws, first wait for pending submissions. Return
+   VK_ERROR_DEVICE_LOST if the wait fails.
+   The driver holds its lock while it draws. On the first visit to a level,
+   waiting for that lock inside the driver can take many seconds. Waiting here
+   lets the program answer the window so the desktop does not ask the player
+   whether to end the program. */
 static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageView *view)
 {
 	uint64_t last = 0;
@@ -493,8 +496,10 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	return 1;
 }
 
-/* what the memory has and the image lacks goes to the image, before the
-   backend works on the image and when the frame is presented */
+/* Brings the image up to date with game memory before the backend uses it
+   and when it presents the frame. Returns 1 if no upload is needed or the
+   upload is recorded. In check mode, compare memory with the shadow to
+   find changes when a full upload is not already due. */
 static int port_vk_bring_memory(struct port_vulkan_image *image)
 {
 	int done;

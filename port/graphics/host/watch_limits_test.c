@@ -1,4 +1,8 @@
 /* Check limits and failure paths of the Vulkan watch without submitting work.
+   Start with main for the checks on cards, memory, fences, buffer accesses,
+   barriers and copies. test_watch_reports checks the log for all six faults
+   that the earlier checks deliberately cause.
+
    Run from the root with WATCH_ settings unset. The test supplies the driver
    calls it uses, so it can run even if the watch finds no 32-bit loader.
 

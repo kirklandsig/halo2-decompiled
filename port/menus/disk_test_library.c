@@ -13,9 +13,11 @@
    saves, so a step has a number.
 
      HALO2_MENUS_DISK       the folder (without it the library does nothing)
-     HALO2_MENUS_DISK_LOG   a file: a line for each step, its number, what it
-                            is, the place in the folder, a size, the answer
-                            and the time in ms
+     HALO2_MENUS_DISK_LOG   a file with one line per step. Each line gives the
+                            step number, operation, path within the folder,
+                            size, status and time in milliseconds. A write
+                            logs the requested size. The status is 0 on
+                            success or an error message on failure
      HALO2_MENUS_DISK_KEEP  a folder: a copy of the saves as they are before
                             each step, in a folder with the step's number. A
                             program ended there leaves just that

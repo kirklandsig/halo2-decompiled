@@ -37,9 +37,11 @@ PORT_W_INLINE wide_vec PORT_W(clamp)(wide_vec v)
 	return port_w_most(port_w_splat(0.0f), port_w_least(port_w_splat(1.0f), v));
 }
 
-/* bytes (a lane each, 0 to 255) as their parts' values: port_wide_part.
-   (Eight at a time the first product goes into the sum as it is: it has
-   no rounding of its own, n * 257 being at most 16 bits) */
+/* Divide each lane's number by 255 as in port_wide_part. An unsigned
+   byte gives 0 to 255. A doubled signed byte gives -256 to 254.
+   With eight lanes the first product goes straight into the sum.
+   It needs no rounding because a float holds n * 257 exactly
+   throughout both ranges. */
 PORT_W_INLINE wide_vec PORT_W(part)(wide_ivec bytes)
 {
 	wide_vec n = port_w_float(bytes);
@@ -118,7 +120,9 @@ PORT_W_INLINE wide_ivec PORT_W(hold)(wide_ivec at, wide_ivec last)
 	out[3] = (wide_vec)_mm_movehl_ps(cd, ab);
 #endif
 
-/* the lanes' levels' numbers at PLACE in each (four words) */
+/* Read four words at byte offset PLACE in each lane's texture level.
+   Put the first word from every lane in OUT[0], the second in OUT[1],
+   and so on. */
 PORT_W_INLINE void PORT_W(turn)(struct port_plan_level const *const levels[], size_t place, wide_vec out[4])
 {
 #define PORT_W_OF(lane) ((float const *)(void const *)((BYTE const *)levels[lane] + place))
@@ -209,7 +213,10 @@ PORT_W_INLINE wide_ivec PORT_W(floor)(wide_vec v, wide_vec *rest)
 #include "graphics_pixel_lanes_flat.h"
 #include "graphics_pixel_lanes_levels.h"
 
-/* a stage of modes 1 to 4 on a span; whether a lane was read by itself */
+/* Run one texture stage of mode 1 through 4 on the span.
+   Return a bit for each lane whose coordinates or shadow filter
+   require a separate read. A stage that always reads lanes separately
+   sets bits only for those exceptions. */
 PORT_W_INLINE int PORT_W(texture)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	wide_vec const *in, wide_vec const lods[PORT_PIXEL_LEVELS], int live, unsigned band, DWORD stage, DWORD mode,
 	wide_vec (*s)[4])
@@ -269,8 +276,9 @@ PORT_W_INLINE int PORT_W(texture)(struct port_pixel_plan const *plan, struct por
 	return PORT_W(cube)(state, t, sampler, at, &lod, live, band, stage, out);
 }
 
-/* the texture stages of a span whose stages all go through the words;
-   whether a lane of any was read by itself */
+/* Run the span's texture stages when none uses an earlier texel.
+   Return the combined lane masks from PORT_W(texture). A stage that
+   always reads lanes separately does not by itself set any bits. */
 PORT_W_INLINE int PORT_W(textures)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	wide_vec const *in, wide_vec const lods[PORT_PIXEL_LEVELS], int live, unsigned band, wide_vec (*s)[4])
 {
@@ -361,10 +369,14 @@ static __attribute__((noinline)) int PORT_W(numbers)(struct port_pixel_plan cons
 	return port_w_bits(sound & (all < most));
 }
 
-/* PORT_W(textures) for a draw that leaves a pixel as it was where the
-   tested parts of a texel, two texels or a corner's color are 0
-   (port_pixel_plan_dark). DARK: every live lane is such a one, and
-   what was not read by then is left out */
+/* Run the texture stages and skip remaining reads when every live
+   pixel is sure to stay unchanged. Return the combined lane masks
+   from PORT_W(texture) for the stages read.
+   port_pixel_plan_dark identifies which parts of one texel, two
+   texels or a corner's color must be zero. Set *DARK to 1 if every
+   live lane passes a zero test and the checks in PORT_W(numbers),
+   otherwise 0. The number checks matter because zero times a NaN
+   is still a NaN. */
 PORT_W_INLINE int PORT_W(textures_dark)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	wide_vec const *in, wide_vec const lods[PORT_PIXEL_LEVELS], int live, unsigned band, wide_vec (*s)[4], int *dark)
 {

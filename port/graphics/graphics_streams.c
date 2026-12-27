@@ -342,10 +342,14 @@ static int port_stream_vertex(UINT index, struct port_vertex_out *out)
    with their bits as they are, so every number is the same, bit for bit. Only the registers the
    program reads are filled; those no stream gives take the vertex registers in every lane. No byte
    is read that the attribute does not name (a last vertex may end where the game's memory does).
-   HALO2_PORT_STREAM_ROWS: unset or 1 so; 0 a vertex at a time; check, so, with every register of
-   every vertex also read a vertex at a time and compared bit for bit (a difference counted and
-   noted). Used where the reads are worked out once a draw (HALO2_PORT_STREAM_PLAN unset or 1) and the
-   blocks run in rows with no check of their own (port_program_rows_ready) */
+   HALO2_PORT_STREAM_ROWS selects how to read the attributes. Unset or 1
+   reads them straight into the rows. 0 reads one vertex at a time.
+   In check mode we also read one vertex at a time and compare every
+   register bit for bit. We count and report differences. The comparison
+   includes spare lanes that repeat the first vertex. The count of
+   vertices checked excludes those lanes.
+   These settings apply when HALO2_PORT_STREAM_PLAN is unset or 1 and
+   the blocks run in rows without their own check (port_program_rows_ready). */
 static int port_stream_rows_mode = -1;     /* -1 not read yet; 0 off, 1 on, 2 check */
 static unsigned long port_stream_rows_blocks, port_stream_rows_checked, port_stream_rows_different;
 
@@ -662,7 +666,9 @@ void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, uns
 	*different = port_stream_reuse_different;
 }
 
-/* the draw's reused vertices, copied once all are run */
+/* Output positions that need a copy of an earlier vertex's result.
+   Wait until all blocks finish because the first occurrence may
+   still be waiting to run when we see the same index again. */
 static UINT *port_stream_later;
 static UINT port_stream_later_room;
 static int port_stream_later_room_for(UINT count)
@@ -871,7 +877,10 @@ static int port_stream_run_blocks(UINT count, UINT start, WORD const *indices, i
 	return 1;
 }
 
-/* one after the other. 0 when one cannot be read */
+/* Run the vertices one at a time and put their results in
+   port_draw_vertices in draw order. When reuse is enabled, copy the
+   first result for each repeated index. Return 1 on success or 0 if
+   a vertex cannot be read. */
 static int port_stream_run_each(UINT count, UINT start, WORD const *indices, int reuse)
 {
 	UINT i;

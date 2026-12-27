@@ -34,8 +34,9 @@ static LPDIRECTSOUNDBUFFER make_buffer(LPDIRECTSOUND sound)
     return b;
 }
 
-/* The spans of a lock, also over the buffer's end; the samples are filled
-   with their places. The buffer's own memory, or NULL. */
+/* Checks which spans a lock returns, including a lock that wraps around the buffer.
+   Writes the low byte of each byte's offset there. Returns the buffer's own memory,
+   or NULL if the first lock does not give access to all 1,000 bytes. */
 static BYTE *lock_spans(LPDIRECTSOUNDBUFFER b)
 {
     void *head, *tail;

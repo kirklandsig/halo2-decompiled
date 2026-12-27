@@ -1,6 +1,11 @@
-/* Placed sounds, their way to the rooms, and the glide of their gains: for
-   test.py's "positions", "room sends" and "gliding gains" (test_positions.py
-   works out every sample that has to come out).
+/* Tests placed sounds, how much sound reaches the rooms and how the gains
+   change as a sound moves. These are test.py's "positions", "room sends"
+   and "gliding gains" tests. test_positions.py works out every expected
+   sample.
+
+   Start at run to see how each test sets up the device. play_at plays
+   one sound at a fixed position. play_moving moves the sound or turns
+   the listener at regular intervals. play_pacing varies the intervals.
 
      positions_test positions light|plain ahead|turned [MODE]
 
@@ -82,11 +87,14 @@ static int16_t sample(unsigned i)
     return (int16_t)(i % 2 ? -value : value);
 }
 
-/* "pacing": each work call's milliseconds on the test clock, and whether the
-   voice moves to the next position before it. REST is 20 ms at rest. The
-   table has glides by the voice's own pace and by the game's, of the least
-   and of the greatest length, and a move that comes before the one before it
-   has arrived. */
+/* Sets the duration of each work call in milliseconds on the test clock
+   and says whether the voice moves to the next position before the call.
+   REST holds the position for 20 ms.
+   A glide normally lasts as long as the interval between moves. After
+   the voice stays still for several game frames, the glide uses the
+   length of the last game frame instead. The table tests both rules,
+   the minimum of 256 frames and the maximum of half a second. It also
+   starts a new move before the previous glide finishes. */
 #define REST {20, 0}
 static const struct { unsigned short ms, move; } pace[] = {
     REST, REST,                                     /* placed: 40 ms at the first position */
@@ -265,8 +273,9 @@ static int play_pacing(LPDIRECTSOUND device)
     return 1;
 }
 
-/* One run on a new device. All sounds are the same samples, each as long as
-   its mode needs it. */
+/* Runs the selected test on a new device and returns the program's exit
+   status, 0 on success or 1 on failure. Every sound starts with the same
+   sequence of samples and lasts as long as its mode needs. */
 static int run(int light, int turned, enum play_mode mode)
 {
     int room = mode == room_echo || mode == lost_sources;

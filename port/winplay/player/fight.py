@@ -5,7 +5,8 @@ picks a target with pick_enemy and sends the next action through fight_push.
 
 A nearby enemy or a recent hit can start a fight. The fight ends when no eligible enemy remains,
 time runs out or a low shield calls for a retreat (retreat.py). The player aims with the game's
-look-stick rule when available (aim.py). Otherwise it turns, tilts and fires in separate steps.
+look-stick rule when available (aim.py). Otherwise it adjusts the horizontal and vertical aim
+one at a time. It can fire during an adjustment or at the end of one.
 
 The player checks the enemy's remaining body and shield a second after a burst. It leaves an enemy
 alone for a while after repeated ineffective bursts. An enemy seen with a shield can kill with
@@ -25,13 +26,14 @@ from winplay.player.look import fast_reads
 from winplay.player.pushes import reads_for, toward
 from winplay.player.sight import FIGHT_WIDE
 
-FIGHT_HIT = 8.0                 # seconds after a hit in which the enemies in its whole range are fought
-FIGHT_FAR = LEVEL_FIGHT_RANGE   # and in a stand for a squad's end, or with a shield, without one
-FIGHT_TOLD = 3.0                # a fight goes on with one further off while a burst has told so lately
-FIGHT_MOST, FIGHT_REST = 60.0, 8.0  # a fight's usual limit in seconds, and the pause before the next;
-FIGHT_LET = 25.0                # so many after one that told on nobody, and an enemy that nothing told on is left alone so long,
-FIGHT_DRY = 4                   # after so many bursts
-FIGHT_ALLY = 8.0                # and so long one with a unit at peace in the line of fire
+FIGHT_HIT = 8.0                 # seconds after a hit when an enemy anywhere in range can start a fight
+FIGHT_FAR = LEVEL_FIGHT_RANGE   # extended range on board, during a hunt or against an enemy seen with a shield
+# An attack counts as effective when the target disappears or loses at least TOLD_LEAST in body and shield combined.
+FIGHT_TOLD = 3.0                # seconds after an effective attack when a distant enemy can keep the fight going
+FIGHT_MOST, FIGHT_REST = 60.0, 8.0  # usual fight limit and pause before the next fight, in seconds
+FIGHT_LET = 25.0                # seconds to pause after an ineffective fight or to ignore a target after FIGHT_DRY misses
+FIGHT_DRY = 4                   # consecutive counted misses before the player leaves a target alone
+FIGHT_ALLY = 8.0                # seconds to ignore a target when an ally blocks the shot
 FIGHTS_KEPT = 200               # the fights the report keeps
 RETREAT_NONE = 10.0             # with no place to go back to, the fight goes on for so long before the retreat is tried again
 RUN_NEAR, RUN_STUCK = 2.0, 2    # a way that is run is stopped on for an enemy this near, after so many pushes that failed
@@ -234,8 +236,9 @@ class Fight:
     def judge_fire(self, foes, second):
         """Judge the pending attack when a fresh enough reading arrives and return the remaining FOES.
         The attack counts as effective if the target disappears or loses at least TOLD_LEAST in
-        body and shield combined. Only a miss marked sure counts toward FIGHT_DRY. At that limit,
-        leave the target alone for a while and remove it from the returned list."""
+        body and shield combined. A miss counts toward FIGHT_DRY unless the attack sets "sure"
+        to False. A missed blow counts. At the limit, leave the target alone for a while and
+        remove it from the returned list."""
         f, v, fired = self.fight, self.vital, self.fight["fired"]
         if fired is None:
             return foes

@@ -76,7 +76,8 @@ def run_up_is_come_to_exactly():
 
 @check
 def way_jump_from_a_run_up():
-    """Short pushes to its place, of which one that hardly moves the unit is no failure; and the jump from there."""
+    """Check that the driver makes short pushes toward the run-up and jumps when it gets there.
+    A short push that barely moves the unit does not count as a failure."""
     d, sent, _ = on_way(RUN_UP, known_point=1)
     tick = 1000
     for y in (2.7, 2.72, 2.74):
@@ -120,8 +121,9 @@ def way_jump_onto_a_landing():
 
 @check
 def way_after_a_jump():
-    """Up on the landing, or past it, on from the later place nearest the unit; short of it, back to the run-up. Over
-    the landing 37 ticks after the jump's start the unit may still be in the air: not judged until 50."""
+    """Check where the driver resumes the route after a jump.
+    On or past the landing, it heads for the nearest later waypoint. If it falls short, it returns to the run-up.
+    The unit may still be airborne at 37 ticks, so the driver waits at least 50 ticks to judge the jump."""
     jump = {"t0": 900, "n": 25, "from": (0.0, 3.0, 0.0), "target": (1.5, 3.0), "why": "hint", "up": True}
     for at, then in (((1.4, 3.1, 1.0), 3), ((3.1, 3.0, 1.3), 4), ((1.4, 3.1, 0.5), 1)):
         d, sent, log = on_way(LANDING, known_point=2, pending=dict(jump))
@@ -149,8 +151,9 @@ def before_a_drop(y, z):
 
 @check
 def way_over_an_edge():
-    """At the edge over a place at the foot of a drop the unit walks slowly on, ten times at most, and not back;
-    not from below, nor down a ramp. No push more once it falls."""
+    """Check that the driver makes up to ten slow forward pushes toward the edge of a drop.
+    It pushes forward even when directly above the waypoint at the bottom. It never pushes back.
+    It skips these pushes on a ramp or at the bottom of the drop. It stops pushing while the unit falls."""
     for y, from_z, z, on in ((0.0, 0.0, 0.0, True), (0.0, -2.0, 0.0, False), (0.0, 0.0, -2.0, False),
                              (-2.0, 0.0, 0.0, False)):
         d, sent, log = before_a_drop(y, from_z)
@@ -184,8 +187,8 @@ def way_up_to_an_edge():
 
 @check
 def way_given_up():
-    """Pushes that bring the unit no nearer: after four the way's later place nearest the unit, and in the end the
-    search."""
+    """Check how the driver handles repeated pushes that bring the unit no closer to its waypoint.
+    After four such pushes it skips to the nearest later waypoint. Eventually it abandons the route and searches."""
     d, _, log = on_way([(5.0, 0.0), (9.0, 3.0), (1.0, 2.0), (4.0, 4.0)], known_point=0)
     for k in range(60):
         d.approach(9, FAR_BOX, (0.58 * (k % 2), 0.0, 0.0), AHEAD, 1000 + 100 * k, 1.0 * k)
@@ -197,8 +200,9 @@ def way_given_up():
 
 @check
 def way_from_another_line():
-    """Blocked before a place with one of another line much nearer: on from that one, by the way's own order. From the
-    weapons south of the doorway before volume 41 a corner stands before the place past it."""
+    """Check that the driver joins an alternate route at a much closer waypoint when the current route is blocked.
+    It follows the waypoints in route order. From the weapons south of the doorway to volume 41,
+    a corner blocks the path to the waypoint beyond the door."""
     d, _, log = fighter([], face=-1)
     framed(d).ways = levels.WAYS
     at = in_world(d, (19.55, -47.4, -4.04))
@@ -223,8 +227,9 @@ def way_below_given_up():
 
 @check
 def way_taken_again():
-    """A way given up as blocked, and the walk straight at the volume ended too: the way again from a later place of it
-    within 3.0, twice a goal, and only then the search."""
+    """Check when the driver resumes a blocked route after a straight walk toward the volume also fails.
+    It can resume at a later waypoint less than 3.0 away, at most twice per goal.
+    If it cannot resume, it starts a search."""
     for after, again, taken in ((((0.0, 1.0, 0.0), (0.0, 2.5, 0.0), (0.0, 9.0, 0.0)), 0, 2),
                                    (((0.0, 1.0, 0.0), (0.0, 6.5, 0.0)), 0, None),
                                    (((0.0, 1.0, 0.0), (0.0, 2.5, 0.0)), 2, None)):
@@ -372,8 +377,9 @@ def way_jumps_when_blocked():
 
 @check
 def search_keeps_out_of_volumes_that_kill():
-    """Those with a number whose bit is clear, on their floor; one that is off, and a volume without a
-    number, are not kept out of."""
+    """Check that the search avoids active kill volumes on the unit's floor.
+    A volume's kill number selects a bit. A clear bit means the volume is active.
+    The search ignores inactive volumes and volumes without a kill number."""
     drive = load_drive()
     d, sent, logs = fighter([])
     kill_reads = {watches.VOLUMES: 8, watches.KILL_BITS[0]: 0xffffffff & ~(1 << 3), watches.KILL_BITS[1]: 0xffffffff}

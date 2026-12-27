@@ -39,10 +39,12 @@ int port_voice_sound_left(unsigned int ear);
 
 struct port_voice_device;
 
-/* the host's default microphone (record 1) or its default output (0),
-   under a name for the sound server's lists, kept until close. NULL when
-   the library or memory is lacking. A test may name another library in
-   PORT_ONLINE_HEADSET_LIBRARY */
+/* Allocates a device for the host's default microphone (record 1) or
+   default output (0). The first read or write tries to open the stream.
+   Returns NULL if the library is unavailable or allocation fails.
+   On POSIX, the caller must keep what valid until close. The sound
+   server lists the stream under that name. Windows ignores it.
+   A test may name another library in PORT_ONLINE_HEADSET_LIBRARY. */
 struct port_voice_device *port_voice_device_open(int record, const char *what);
 /* the next count samples of the microphone (a block: 160); waits for
    them. 0 even when the device goes away, -1 on Windows for a wrong direction or count */

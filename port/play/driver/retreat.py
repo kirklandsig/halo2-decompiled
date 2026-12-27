@@ -146,10 +146,13 @@ class Retreat:
         return True
 
     def back_to(self, pos, cover):
-        """The index of the trail's place to go back to: best the latest where the shield was full that is BACK or more
-        away (farther on the later levels, whose halls are wide). Better where the nearest enemy is farther off, by a
-        way that comes little nearer to any. None where no such way passes the test and there is no cover. Without
-        a full shield there, the latest far enough back or the trail's first place."""
+        """Return the index of a point on the trail to retreat to.
+        Look at least BACK units away. On later levels, whose halls are wide, try FAR_BACK first.
+        Prefer points where the shield was full. Among those, favor points farther from the nearest enemy
+        and paths that bring the unit little closer to any enemy. Take the latest qualifying point.
+        If there are full-shield points but none passes the path test, return None unless the unit has
+        a separate route to cover. If no point far enough away had a full shield, take the latest point
+        far enough away, or the first point on the trail if none is far enough."""
         s = self.s
         trail, full = s["trail"], s["trail_healed"]
         far = [i for i, p in enumerate(trail) if flat(pos, p) >= (FAR_BACK if s.get("later") else BACK)] or [
@@ -219,9 +222,11 @@ class Retreat:
         return True
 
     def no_use(self, seconds, tick, pos, vitality):
-        """Whether the stand at the retreat's end is given up for the way on: after 60 ticks of it still hit by nobody
-        beside the unit, by squads that cannot die, or with the body falling while its bursts do no harm. Where the goal
-        is no volume to run to but a fight or a wait, the unit fights on from there instead."""
+        """End the retreat and return True if waiting in cover no longer helps.
+        The unit must have waited at least 60 ticks, taken a hit in the last 60 ticks and have no enemy
+        within step_away. Give up the wait at an UNDYING goal when no fight is active, or when the unit
+        loses body strength without doing recent damage. In the latter case, run toward the goal if it
+        is a volume. At a fight or a wait there is nowhere to run, so the unit can fight on from here."""
         s = self.s
         if tick - s.get("retreat_from", tick) < 60 or tick - s.get("hit_at", -10000) > 60 or \
                 self.foes(pos, self.o["step_away"]):

@@ -142,8 +142,10 @@ def all_pack_lines(first, packs):
     return [first] + faults + facts
 
 
-# with an empty folder for packs, with a file in it that is none, with those of the first kind, with those of the second
-# too, and with more than the menu has places for: 38, and one of the 62 maps takes the place of one on the test's disc
+# PACK_LINES holds the complete logs for an empty folder, a folder with an unrelated file,
+# packs with patch.lvl alone, and those packs together with packs that use patch_v3.lvl.
+# The last search fills the log. MANY_FIRST checks its summary and many_pack_lines checks
+# the lines that fit. One of the 62 maps replaces a disc map, leaving 38 places for the other 61.
 PACK_LINES = [
     NO_PACKS_LINES,
     all_pack_lines("14 found with 8 maps, 3 of them good." + HIDES_ONE + " Something is wrong with 4 of the packs, and the menu "
@@ -182,8 +184,9 @@ def long_folder(root):
 
 
 def make_pack_folder(program, root, mode, prefix=""):
-    """what a run that only looks finds. Gives the program to run: one in ROOT too, where the pack is beside it. PREFIX: how
-    the program is told a path"""
+    """Create the pack or ZIP file for a check of the player's files and return the program path to run.
+    For a pack beside the program, link the program into ROOT and return that path.
+    PREFIX is the part the program sees before the host path. Other tests keep their original program path."""
     if program.stem != "map_packs_test" or not mode:
         return program
     if mode == IN_LONG_PATH:

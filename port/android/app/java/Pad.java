@@ -50,8 +50,10 @@ final class Pad {
         axes[4 + index] = Math.round(255 * Math.max(0, Math.min(1, value)));
     }
 
-    // JNI copies these 14 words before returning. Reuse them on the next event.
-    // Buttons come first, then eight pressures, the four stick axes and 1 for touch.
+    // Return the controller's current state as 14 words. The next snapshot
+    // overwrites the array. JNI copies it before returning.
+    // The words hold the button bits, eight pressures, four stick axes
+    // and a final flag that is 1 for touch and 0 for a physical controller.
     int[] snapshot() {
         words[0] = (keys & 255) | hat;
         for (int i = 0; i < 8; i++)

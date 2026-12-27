@@ -87,8 +87,10 @@ void WINAPI IDirectSound_GetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD 
     sound_unlock();
 }
 
-/* sound_driver_apply_effect_blocks compares against the exposed map before writing. The
-   driver's four eight-byte speaker updates must be visible there as well. */
+/* Copies the supplied bytes directly into the effect's mapped state
+   if the effect and byte range are valid. The apply flag has no effect.
+   sound_driver_apply_effect_blocks compares against the map before writing.
+   The driver's four eight-byte speaker updates must also be visible there. */
 ENTRY(IDirectSound_SetEffectData, 24);
 void WINAPI IDirectSound_SetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD offset,
                                        const void *data, DWORD size, DWORD apply)

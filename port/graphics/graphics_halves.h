@@ -146,8 +146,11 @@ PORT_HALVES __m256i port_halves_sll_epi32(__m256i v, __m128i n)
 {
 	return port_halves_bothi(_mm_sll_epi32(port_halves_lowi(v), n), _mm_sll_epi32(port_halves_highi(v), n));
 }
-/* Makes a mask with bit n set in each lane (0 <= n <= 31).
-   Adding n to the exponent of 1.0f gives 2^n before conversion to an integer. */
+/* Make a mask with bit n set in each lane (0 <= n <= 31).
+   Adding n to the exponent of 1.0f gives 2^n. For n = 31 the result
+   exceeds the signed integer range. The x86 conversion returns
+   0x80000000 in that case, exactly the mask we need. graphics_neon.h
+   gives the same result on ARM. */
 PORT_HALVES __m128i port_halves_bit(__m128i n)
 {
 	return _mm_cvttps_epi32(_mm_castsi128_ps(_mm_add_epi32(_mm_slli_epi32(n, 23), _mm_set1_epi32(0x3f800000))));

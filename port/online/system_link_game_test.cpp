@@ -5,10 +5,11 @@
    the user's own maps. Each copy checks what it sees, and compares it with what
    the others leave in a folder they share.
 
-   What is here is the way to the map and back. The headers have the rest: a
-   copy's start and its frames (_run.h), what the players do in the map, one
-   header for each subject, the checks after it (_map.h) and the game's end
-   (_end.h).
+   Start at system_link_game_test_main. It reads the settings and calls menu,
+   host or client. Those functions guide a copy through the menu or through
+   a game and back. The headers cover startup and frames (_run.h), what the
+   players do in the map (one header per subject), the checks after play
+   (_map.h) and the end of the game (_end.h).
 
    The way goes by the functions that the game's own screens call:
    1. the whole start-up, and frames until the main menu's map is loaded. The copy
@@ -20,8 +21,9 @@
    5. once every member has the map the game starts, and every copy loads it;
    6. the frames in the map, and the checks of them;
    7. the host ends the game, and the main menu's map is loaded again;
-   8. the host takes everybody back to the lobby, for a second game with the same
-      members by steps 4 to 7.
+   8. the host takes everybody back to the lobby and starts another countdown.
+      The second game uses the same map and variant and repeats steps 5 to 7
+      with the remaining members.
    A copy says how its session stands as it goes, and where it comes to a stop, in
    a line with "stop:".
 
@@ -301,7 +303,9 @@ static void start_host_countdown(const char *directory, const char *announcement
 	to_the_map(directory, 30000);
 }
 
-/* the host's whole way */
+/* Signs in the host, gathers the clients in the lobby, selects the map
+   and variant, and starts one or two games. The host waits for the clients
+   to finish because ending its session would end theirs too. */
 static void host(const char *directory, long map_id)
 {
 	who = "(host) ";

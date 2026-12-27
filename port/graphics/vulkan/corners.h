@@ -84,9 +84,11 @@ PORT_VK_INLINE float port_vk_over_planes(struct port_vk_plane_edges edges)
 	return twice != 0.0f ? 1.0f / twice : 0.0f;
 }
 
-/* The planes of the stages MAKE, and the plane of 1/w (planes->q), by the steps of graphics_planes.c's
-   port_lod_planes_four. through_w: the coordinates go over the corners' w (else over 1). 0 where a number made is
-   NaN */
+/* Computes the four texture coordinate planes together for each stage selected
+   by make. It also fills planes->q with the plane of 1/w. With through_w set,
+   divide each corner's coordinates by its w. Otherwise use 1 for w.
+   Follow the calculations in graphics_planes.c's port_lod_planes_four.
+   Returns 1 if the plane values pass the NaN checks and 0 otherwise. */
 static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make, int through_w,
 	struct port_lod_planes *planes)
 {
@@ -282,7 +284,11 @@ static float port_vk_one_corners_z(struct port_triangle const *triangle, struct 
 		pixel->depth_offset ? pixel->depth_offset_units : 0.0f);
 }
 
-/* its corners in steps, and what it is weighed by (one division of four lanes) */
+/* Computes the reciprocals the shader uses to interpolate the triangle.
+   For perspective interpolation, round the corners to rasterizer steps and
+   compute the three reciprocals of w and the reciprocal of the signed area
+   in those steps with one four-lane division. Otherwise use 1 for each
+   reciprocal of w and the reciprocal of the plane denominator for the area. */
 static void port_vk_one_steps(struct port_triangle const *triangle, struct port_vk_one *one)
 {
 	port_vk_four under, over = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -334,9 +340,11 @@ static void port_vk_one_corner(struct port_triangle const *triangle, struct port
 	corner[PORT_PIXEL_CORNER_Y] = one->through_w ? (float)one->step_y[i] : triangle->y[i];
 }
 
-/* A triangle's three corners and its record (PORT_PIXEL_TRIANGLE_FLOATS). first_corner: where its first corner
-   starts in the buffer (in floats: the buffer holds corners of other sizes too); the shader reads its three corners
-   back from there (graphics_shader_weigh.c's port_shader_weigh) */
+/* Writes the triangle's three corners and shared record (PORT_PIXEL_TRIANGLE_FLOATS).
+   first_corner is the offset of the first corner from the start of the current
+   ring part. It counts floats because the buffer also holds corners of other sizes.
+   The shader reads all three corners from that offset in graphics_shader_weigh.c's
+   port_shader_weigh. */
 static __attribute__((noinline)) void port_vk_record_one(struct port_vk_recording *draw,
 	struct port_triangle const *triangle, float *corner, float first_corner)
 {

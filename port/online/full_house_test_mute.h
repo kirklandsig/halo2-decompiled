@@ -105,7 +105,7 @@ static void house_mute_talk(unsigned int from, s_house_mute_part *seen)
 		frame();
 		pace();
 		if ((int)(port_link_test_shared_milliseconds() - (from + MUTE_LISTEN)) < 0)
-			continue;		/* the first talk has come by now */
+			continue;		/* Give the first speech time to arrive before checking the speakers. */
 		seen->looks++;
 		for (long k = 0; k < house_talker_count; k++)
 			seen->loud[house_talkers[k]] += port_voice_speakers_on((unsigned int)house_talkers[k]) != 0;

@@ -89,10 +89,11 @@ static int port_vk_flush(int why)
 
 static int port_vk_give(int present);
 
-/* a ring's part is used up (the corners, the uniform slots, the textures' staging): the recorded
-   commands go to the card with their buffer's fence, without a wait, and the other buffer takes the
-   next ones with its own part of every ring. With one part for both the card finishes everything
-   given first (port_vk_flush) */
+/* Makes room when a ring runs out of space for corners, uniform slots or texture uploads.
+   With separate parts and a command buffer being recorded, it submits the commands with their
+   fence without waiting. The next commands use the other buffer and its part of each ring.
+   With a shared part or no recording in progress, port_vk_flush waits for all outstanding work.
+   Returns 1 on success and 0 on failure. */
 static int port_vk_ring_turn(void)
 {
 	if (!port_vk_parts || !port_vk_recording)

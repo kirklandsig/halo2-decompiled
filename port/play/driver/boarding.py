@@ -47,7 +47,7 @@ class Boarding:
     # ---- out of a seat
 
     def press_out(self):
-        """The sticks and the trigger let go, and the action button, which takes the unit out of a seat."""
+        """Release the sticks and trigger and press the action button to enter or leave a seat."""
         self.send(LET_GO + (ACTION,))
 
     def forget(self, names):
@@ -55,8 +55,9 @@ class Boarding:
             self.s.pop(k, None)
 
     def unwanted(self, tick, reads, pos):
-        """A seat that is not to be driven, a gun's most often, into which the button for a fallen enemy's weapon took
-        the unit: out of it again, and no weapon looked for there any more. True while it sits in one."""
+        """Try to leave an unwanted seat. Return True while the unit occupies one.
+        The button that picks up a fallen enemy's weapon can put the unit in a gunner's seat instead.
+        Record the seat's location so the unit stops looking for weapons there."""
         s, seat, u = self.s, self.s.get("seat"), self.s.get("unseat")
         if self.level == 7 and self.goal in level7.IN_FLIGHT + ("land7",) or s.get("later") and seat and \
                 seat["seat"] and self.later_boarding():
@@ -213,9 +214,10 @@ class Boarding:
         self.reset_walk()
 
     def to_seat(self, tick, pos, fw, b, v):
-        """The next push toward the place beside the seat, the view toward it, or the button. Each try is from another
-        of the sides that the game takes the unit from, the nearest first; one that lies on its side is turned back up
-        by the same button, from wherever the unit stands."""
+        """Take the next step toward the seat, turn to face it or press the action button.
+        Try the sides the game allows, starting with the nearest.
+        If the vehicle lies on its side, approach its center from the unit's current direction.
+        The same button turns it upright."""
         over = v.up <= 0.5
         if b["turned"] and v.speed >= MOVES:
             return                          # (it is on its way back up)
@@ -315,8 +317,9 @@ class Boarding:
         return k if line.beside <= most and abs(road[k][2] - q[2]) <= 2.0 else None
 
     def to_fetch(self, tick, pos, v, here):
-        """A vehicle worth going back for, as (whether it has not carried the unit, the road to it, the road's place
-        there, itself), or None."""
+        """Return (new, road distance, road point index, vehicle), or None if the trip is not worth making.
+        new is False for a vehicle the unit has driven before, so fetch prefers it.
+        The index identifies the road point nearest the vehicle."""
         s, road = self.s, level4.ROAD
         there, new = self.on_road(self.frame(v.place), 4.0), v.handle not in s.get("ridden", ())
         if there is None or there > here or flat(v.place, pos) <= 2.2 or v.up <= 0.5 or v.speed >= MOVES or \

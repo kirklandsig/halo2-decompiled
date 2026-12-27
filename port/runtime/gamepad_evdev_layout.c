@@ -271,7 +271,11 @@ static int port_evdev_is_silent(const struct port_evdev_pad *pad)
    right stick uses ABS_Z and ABS_RZ, and the triggers use ABS_RX and ABS_RY.
    At rest a stick is near the middle and a trigger near its minimum.
    A negative minimum on ABS_RX means the driver identifies it as a stick.
-   If the readings fit neither layout, try again on a later report. */
+   Skip this check for a mapped pad, a stream without a device description
+   or a pad already known to use ABS_Z and ABS_RZ for its right stick.
+   Stop checking if any of the four axes is missing, cannot be read, has
+   a negative minimum or has no usable range. Otherwise, if the readings
+   fit neither layout, try again on a later report. */
 static int port_evdev_rest(struct port_evdev_pad *pad)
 {
 	enum { RX_AND_RY = 1 | 2, Z_AND_RZ = 4 | 8 }; /* a bit for each of the places below */

@@ -19,7 +19,9 @@ extern "C" void PORT_WINDOW_CALL port_window_on_motion(int right, int down);
 
 static const real MOUSE_STEP = 0.05f * 3.14159265f / 180.0f;	/* what one step of the mouse turns the view by, at the speed it has unless set */
 
-/* once a frame in the map: the first picture opens the window */
+/* Presents a black picture each frame in the map when a window is requested.
+   The first picture opens the window. The test gives it focus and checks
+   that the first player aims with the mouse. */
 static void mouse_frame(void)
 {
 	enum { WIDTH = 64, HEIGHT = 48 };

@@ -67,9 +67,12 @@ static bool halves_sticks(HANDLE pad, int left, int right)
 	return good && read_state(pad) && sticks_are(0, 0, 0, 0);
 }
 
-/* Waits for the start-up orders and checks them. Four read the maker's and
-   player's stick measures, enable the motors and request full reports. A grip
-   adds a question about which half it holds. Retries count too. */
+/* Waits for the half to receive its startup orders. Returns true if it
+   receives exactly ORDERS requests, enables its motors, sends full reports
+   and records no bad orders.
+   Four requests read the maker's and player's stick measurements, enable
+   the motors and request full reports. A grip adds a request to identify
+   the half it holds. Retries count too. */
 static bool half_was_asked(int half, long orders)
 {
 	const fake_switch_pad &one = g_switch_pads[half];
@@ -314,7 +317,9 @@ static int run_halves_together(const char *, void *library)
 	slow_too.mute = 0;
 	TEST_CHECK("XGetDeviceChanges", "then they are two gamepads", changes_are(3, 0));
 	HANDLE first = open_port(0), second = open_port(1);
-	/* (which pair has the first port is no matter here: a busy PC may be too slow for the line) */
+	/* Check which halves pair up in the order of the system's list.
+	   Either pair may get the first port if a busy PC delays a reply
+	   past the time the backend waits for the other devices. */
 	const bool one_way = halves_are_of(first, FAKE_HALF_LEFT, FAKE_HALF_RIGHT) && halves_are_of(second, FAKE_HALF_LEFT_2, FAKE_HALF_RIGHT_2);
 	TEST_CHECK("XInputGetState", "the halves go together in the order of the system's list", one_way ||
 		(halves_are_of(first, FAKE_HALF_LEFT_2, FAKE_HALF_RIGHT_2) && halves_are_of(second, FAKE_HALF_LEFT, FAKE_HALF_RIGHT)));
@@ -356,7 +361,9 @@ static void check_new_pair_beside_half()
 	TEST_CHECK("XGetDeviceChanges", "and that one plays again once its own is back", changes_are(2, 0));
 }
 
-/* "halves-mute": a third half that never answers does not keep a pair waiting */
+/* "halves-mute" checks that a pair can play while a third half stays
+   silent. That half then answers and gets a new partner while an empty
+   side of the grip stays silent. */
 static int run_halves_mute(const char *, void *library)
 {
 	if (!switch_pads_there(library))

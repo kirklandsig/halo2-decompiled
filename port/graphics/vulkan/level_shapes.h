@@ -116,10 +116,12 @@ static int port_vk_pass_there(struct port_vk_shape_record const *record)
 	return 0;
 }
 
-/* One of the game's own passes put on the list; 0 with no place left. The threads
-   make them beside the game, before what is left of the file's. A pass that the
-   file has too keeps its place there and is made in the game's own turn, also
-   where the file's part had no room for it */
+/* Schedules one of the game's own passes if it still needs a pipeline.
+   Returns 1 to continue through the passes, even when it skips this one.
+   Returns 0 to stop when there is no room left.
+   The threads build these pipelines while the game runs, before the remaining
+   passes from the file. A pass already in the file keeps its entry and gets
+   the game's priority, even if it fell outside the file's initial allowance. */
 static int port_vk_own_pass(struct port_level_pass const *pass, void *unused)
 {
 	struct port_vk_shape_record record;
@@ -432,11 +434,14 @@ static int port_vk_level_place(uint32_t sum)
 	return i;
 }
 
-/* HALO2_PORT_SHAPES_OPEN_FIRST (unset: 1 on a card): which form of a pass is made first, where the file has the pass in a
-   settled one. A level's first draws may come with their bitmaps in another state than the file has, as they are still
-   being read from the disk. Without the open form nothing could stand in, and the draw would make its own. So the open
-   form comes first, which draws the same pixels in every state, and the file's settled ones after all the rest, beside
-   the game. 0: the settled ones early, the open ones last */
+/* Returns 1 to build the open form of a pass first when the file has a settled form.
+   An open shader reads the texture level settings from each draw. A settled shader
+   fixes those settings in its code. Both give the same pixels for the same settings.
+   The first draws may use different settings while the game reads the bitmaps from
+   disk. Without an open shader to stand in, a draw may have to build its own pipeline.
+   HALO2_PORT_SHAPES_OPEN_FIRST defaults to 1 on a graphics card and 0 on the processor.
+   With 1, the threads build the saved settled forms after the rest, while the game
+   runs. With 0, they build the settled forms early and the open forms last. */
 static int port_vk_open_first(void)
 {
 	char const *v = getenv("HALO2_PORT_SHAPES_OPEN_FIRST");
@@ -547,10 +552,10 @@ static void port_vk_level_list(void)
 			if (!port_vk_level_put(&told->record, 0, !shorter && turn && told->place >= port_vk_level_most))
 				port_vk_level_now.over++;
 		}
-	/* Last the open shapes of those the file has in another form. They may be
-	   wanted, as a bitmap may still be coming from the disk. But where a level
-	   has more shapes than places, each of these would take a second one from a
-	   shape this computer has never drawn */
+	/* Give any missing open shapes one last chance when the file has another
+	   form of the same pass. A draw may need the open form while the game reads
+	   a bitmap from disk. When space is short, a second form of one pass can
+	   take the place of a shape this computer has never drawn. */
 	for (i = 0; i < port_vk_level_told_count && port_vk_shapes_filed; i++)
 		if (!port_vk_level_told[i].there && port_vk_level_known(&port_vk_level_told[i].record, 0))
 			port_vk_level_put(&port_vk_level_told[i].record, 0, 0);

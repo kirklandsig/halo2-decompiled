@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""port/longrun/trouble.py: what a player and a PC do to the game that no evening had: the window closed on every screen, gamepads that go
-and come back, a PC that sleeps, a sound card that goes and comes back another one, a folder for the saves that is full or may not
-be written to.
+"""Test how the game handles interruptions and trouble with its devices and saves.
+Close the window on each screen, unplug and reconnect gamepads, put the PC to sleep and replace the sound card.
+Try a full save folder and one that blocks writes. End the game during a save and check which save survives.
 
     python3 port/longrun/trouble.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE [--only NAME ...] [--out FOLDER]
     python3 port/longrun/trouble.py --image build/port/TAG/windows/image-ucrtbase.exe --wine-prefix FOLDER --data FOLDER --xbe FILE

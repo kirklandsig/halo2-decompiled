@@ -18,10 +18,11 @@
      copy of the game has one of the same folders. Two would write over
      each other's maps and saved games (the console's game opens those files
      for itself alone, and the runtime does not enforce that), so the second
-     one ends. It also has the saves made ready for the game
-     (save_folders.c, port_saves_start), and the copy of the
-     menu's map and those whose headers differ from the player's maps emptied
-     (map_copies.c, port_copies_start);
+     one ends. It prepares the saves for the game (save_folders.c,
+     port_saves_start). It normally invalidates the menu map copy unless
+     HALO2_PORT_KEEP_COPIES requests otherwise. It also invalidates copies
+     whose headers differ from the player's maps, ignoring the path and
+     time of last use (map_copies.c, port_copies_start).
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
@@ -86,8 +87,9 @@ enum port_drive_kind
 
 /* ---- the folders ---- */
 
-/* the folder each drive was last found at, as a number made of its name
-   (0: none yet): a setting may name another one while the program runs */
+/* Remember the last folder found for each drive by the 32-bit FNV-1a
+   hash of its name. A setting can change the folder while the program
+   runs. Zero means no folder yet, so use 1 when the hash is zero. */
 static uint32_t port_drive_found[26];
 
 static uint32_t port_folder_number(const char *folder)
@@ -159,8 +161,10 @@ void port_shown(const char *folder, char *shown, size_t size)
 #endif
 }
 
-/* whether a file can be made and written in a folder: 0, or errno's number.
-   The file has the program's own name for it and is gone again */
+/* Test whether the program can create, write and close a file in the
+   folder. Return 0 on success or an errno value on failure. Use a name
+   of the program's own and try to remove the file after closing it.
+   A failure to remove it does not change the result. */
 static int port_folder_trial(const char *folder)
 {
 	static unsigned long count;
@@ -297,9 +301,12 @@ void port_drive_fault(char drive, int e, enum port_drive_use use)
 	errno = saved;
 }
 
-/* the bytes a copy of a map may still take from its disk: the file has its
-   whole length from the start, and on most Linux disks takes the room only
-   as it is written. Windows gives a file its room with its length */
+/* Estimate how many more bytes a map copy may take on disk.
+   The game sees the full length from the start. The runtime can keep
+   that length in memory while the file on disk is shorter (map_copies.c).
+   Windows reserves space for the file's actual length. Most Linux disks
+   allocate space as the file is written, so count the blocks already
+   allocated in units of 512 bytes. */
 static uint64_t port_copy_wants(const char *folder, const char *name, unsigned long size)
 {
 	char path[PORT_PATH_SIZE + 64];
@@ -677,9 +684,11 @@ void port_drives_start(void)
 	errno = saved;
 }
 
-/* the look alone, before the look at the player's data ends the program: it
-   makes no folder, since a program that only looks (check-pc.exe starts the
-   game's so) must leave nothing on the PC */
+/* Check whether the drive folders are writable, have room for map copies
+   and are in use by another copy of the game. Run these checks before
+   the player's data check ends the program. Create no folders because
+   check-pc.exe starts the game in this mode and must leave nothing on
+   the PC. */
 static void __attribute__((constructor(205))) port_drives_check(void)
 {
 	const char *check = port_setting("HALO2_PORT_DATA_CHECK");

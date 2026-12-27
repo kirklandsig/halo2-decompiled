@@ -8,9 +8,10 @@ from driver.geometry import bearing, box, flat, half_turn, heading, inside, off_
 from driver.levels import level4, level5
 from driver.look import LET_GO
 
-# the vehicle tips over: its upward axis under TIP and falling, or under TIP_LOST, from where one in two went on to
-# the ground; some 10 ticks later. The stick is let go for TIP_LONG ticks at most, for a slope of the road can
-# hold the axis there all the way
+# Release the stick when the vehicle starts to tip. Watch the vertical component of its upward axis.
+# Below 0.8, watch for a fall below TIP, a reading below TIP_LOST or a fall that reaches TIP_LOST
+# within six ticks at the current rate. About half the vehicles below TIP_LOST hit the ground
+# some 10 ticks later. Release the stick for at most TIP_LONG ticks because a slope can keep the axis low.
 TIP, TIP_LOST, TIP_LONG = 0.7, 0.4, 45
 # a way a tick under which it stands, and for so long that something holds it
 STANDS, STANDS_FOR = 0.02, 45
@@ -146,8 +147,9 @@ class Driving:
 
     @staticmethod
     def on_the_road(r, at, road):
-        """Where on the road the vehicle is: the stretch, in r["i"], and as (how far beside it, how far along the
-        stretch, 0 to 1 and past 1)."""
+        """Find the vehicle's road segment and store the index of its second endpoint in r["i"].
+        Return the horizontal distance to the segment and the fraction traveled along it.
+        The fraction can exceed 1 when the vehicle passes the endpoint."""
         if r["i"] is None:
             r["i"] = max(1, nearest_road_point(road, at))
         # Account for height here so the vehicle follows the right stretch where the road crosses itself.

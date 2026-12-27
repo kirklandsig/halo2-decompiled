@@ -661,7 +661,7 @@ def the_built_in_variants_are_read():
         "no-team entry none; team changes none)"), words
     mem.put(0xa0000 + BUILTIN_COUNT, BUILTIN_MAX + 1)
     assert read_builtins(mem, addrs) is None
-    # A profile is skipped only after its whole entry has been read.
+    # The reader must be able to read the type, engine and flags even for a profile it skips.
     mem.put(0xa0000 + BUILTIN_COUNT, 1)
     assert read_builtins(mem, addrs) == []
     del mem.data[0xa0000 + BUILTIN_FILES + BUILTIN_DATA + VARIANT_FLAGS:]

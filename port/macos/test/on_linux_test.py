@@ -294,8 +294,9 @@ int main(int count, char **words)
 """
 
 END = r"""
-/* the ways a program is ended from outside, with a save to wait for: "window" calls the close handler (stubs.c), the rest
-   waits for a signal, which gamepad_mac.c takes once the game has asked for its gamepads */
+/* Test shutdown with a pending save and test stopping the gamepad motors.
+   "window" calls the close handler in stubs.c. "stop" sends zero motor speeds and returns.
+   "signal" waits for a signal that gamepad_mac.c handles once the game asks for its gamepads. */
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -718,7 +719,8 @@ def sound_lists():
     mac_source_text = "\n".join(path.read_text() for path in sorted((MAC / "sound").glob("*.c")))
 
     def names(path):
-        """The port's names that an object has, and those that it asks for."""
+        """Compile the file and return two sets of symbols.
+        The first contains external definitions. The second contains unresolved names that start with sound_."""
         made = objects / (path.stem + ".o")
         done = subprocess.run(["clang", "-std=gnu99", "-O1", "-w", "-fms-extensions", "-ffunction-sections", "-I" + str(ROOT / "port" / "platform"), "-I" + str(sound),
                                "-c", str(path), "-o", str(made)], capture_output=True, text=True)

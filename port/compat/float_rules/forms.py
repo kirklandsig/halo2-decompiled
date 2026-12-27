@@ -45,7 +45,7 @@ with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
     ROUNDED_RESULTS = {line.strip() for line in names if line.strip() and not line.startswith("#")}
 # these the console's compiler writes in place, or hands values over to on the float unit: nothing is stored for them
 MATHEMATICAL = ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "fabs", "exp", "log", "log10", "pow", "fmod")
-# (and by the names compat/math.h gives them, which clang writes as they are where it adds no underscore of its own)
+# Include the names from compat/math.h both with and without the underscore that clang can add.
 IN_PLACE = {before + name for name in MATHEMATICAL for before in ("", "port_x87_", "\\01port_x87_", "\\01_port_x87_")}
 TURNS = re.compile(r"^  %s = icmp (?:eq|ne|ult|slt|ule|sle) i\d+ %s, [1-8]$" % (NAME, NAME))
 BITS_READ = re.compile(r"^  (%s) = load i32, (ptr [^!]*?)(?:, !.*)?$" % NAME)
@@ -108,9 +108,11 @@ def is_vector_root(line):
 
 
 def written_in_place(lines):
-    """The functions of a file whose call the console's compiler replaces by their lines, so that nothing is stored for it:
-    those defined in a class or marked inline that clang's first run left as calls, if they call only others written in
-    place, but for those of float_returns.txt, which the console calls."""
+    """Return the names of functions whose calls let waiting values stay on the float unit.
+    Start with the math routines in IN_PLACE and the port's approximate reciprocal instructions.
+    Add functions defined in a class or marked inline that clang leaves as calls if all their callees
+    are already in the set. Repeat until the set stops growing. The console keeps calls to functions
+    in float_returns.txt, so these definitions do not qualify."""
     calls, name = {}, None
     for line in lines:
         if name is None:

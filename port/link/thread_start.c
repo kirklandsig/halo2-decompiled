@@ -142,8 +142,9 @@ static port_link_create port_link_real_create(void)
 }
 
 #ifdef PORT_LOW_LINK
-/* 64-bit ARM: port/compat/not_x86/low_memory.c gives a thread a stack below 4 GB, and
-   then starts it by the second of these */
+/* On 64-bit ARM, port_low_thread in port/compat/not_x86/low_memory.c
+   gives the thread a stack below 4 GB. It then calls port_link_real_thread
+   to start the thread through the C library's pthread_create. */
 int port_low_thread(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
 
 int port_link_real_thread(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
@@ -173,8 +174,10 @@ static void *port_link_thread_begin(void *data)
 	return start.routine(start.argument);
 }
 
-/* starts a thread through port_link_thread_begin; library: a library asked for it. The
-   errors are pthread_create's */
+/* Start a thread and return pthread_create's error code or zero on success.
+   A nonzero library means a host library requests the thread.
+   The thread runs port_link_thread_begin first unless the startup record
+   cannot be allocated. In that case it runs the caller's routine directly. */
 static int port_link_thread_create(int library, pthread_t *thread, const pthread_attr_t *attributes,
 	void *(*routine)(void *), void *argument)
 {

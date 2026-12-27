@@ -39,7 +39,7 @@ struct port_vk_draw
 	struct port_shader_key shape;
 	DWORD stipple[32];
 	struct port_vulkan_texture *textures[PORT_TEXTURE_STAGES];
-	VkSampler samplers[PORT_TEXTURE_STAGES];     /* the plain one, but in the lighter way */
+	VkSampler samplers[PORT_TEXTURE_STAGES];     /* The plain sampler unless the lighter path uses the stage's own sampler. */
 	struct port_vulkan_image *image, *depth;     /* the colour target's and the depth buffer's, NULL for none */
 	struct port_vulkan_image *drawn;             /* the one the pass is the size of */
 	VkPipeline pipeline;
@@ -337,10 +337,13 @@ static void port_vk_draw_command(struct port_vk_draw const *draw, VkRect2D const
 		vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
 }
 
-/* the draw's triangles from number FIRST on, as many as the corners' buffer
-   has room for: their corners written and the command recorded, or added to
-   the one held back (like_draws.h). Returns how many. 0 where the rings or
-   queries need room first (it is asked again), -1 when it cannot go on */
+/* Records as many input triangles starting at FIRST as the corner buffer
+   can hold. Writes their corners and records a command or extends the
+   pending command (like_draws.h).
+   Returns the number of input triangles consumed. The lighter path can
+   produce two output triangles from one input triangle.
+   Returns 0 to retry at FIRST after making room in the rings or queries,
+   or -1 if recording cannot continue. */
 static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_recording *recording, unsigned first)
 {
 	size_t const triangle_bytes = (port_vk_light ? PORT_VULKAN_LIGHT_FLOATS : PORT_VULKAN_TRIANGLE_FLOATS) * sizeof(float);

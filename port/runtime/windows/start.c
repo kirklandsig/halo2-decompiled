@@ -12,8 +12,10 @@
    start_crash.h    the report of a crash
    start_watch.h    a time limit, and the threads on request and as they start
 
-   A console event, a time limit or a crash can end the program while a thread holds a lock of the C library's or of a
-   driver's. So the reports use calls of the system's that take none, and each end has a limit of its own. */
+   A console event, a time limit or a crash can end the program while a thread holds a C library or driver lock.
+   The reports use system calls that avoid those locks where possible. Taking a snapshot of the threads or flushing
+   streams can still block. A separate thread lists the threads after a crash. Each way of ending the program has
+   its own time limit. */
 
 #ifdef _WIN32
 

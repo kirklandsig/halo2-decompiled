@@ -24,6 +24,11 @@ it is in, and held to saved_known.tsv, which says why each known one does no
 harm. Exit status: 0 when all are known, 1 when one is not, 2 when there is
 nothing to read, or the class table does not fit the program. Nothing else of the save is
 printed. Standard library only.
+
+Start at main. It reads the save with saved and the executable with program.
+Then moved uses the first object's class table to adjust the program's
+addresses. Finally, addresses counts matches and main checks their names
+against saved_known.tsv.
 """
 
 import argparse
@@ -85,7 +90,9 @@ def elf_program(data):
 
 
 def windows_program(data, path):
-    """the same of a Windows program, whose names are in the linker's map"""
+    """Return the loaded address ranges and a map from addresses to names.
+    Read the ranges from the Windows executable and the names from the
+    linker's map. Adjust the names if the two files give different load addresses."""
     try:
         text = path.with_suffix(".map").read_text(errors="replace")
     except OSError:
@@ -175,7 +182,10 @@ def tables(state, base):
 
 
 def moved(state, loads, names, moves):
-    """the program as it lay in memory when it wrote the save; MOVES: whether its system may have moved it"""
+    """Return the program's loaded ranges and address-to-name map at the addresses used in the save.
+    The first object's class table gives the displacement. If moves is false,
+    it must be zero. Otherwise it must be a multiple of MOVED_BY.
+    Raise Unusable if the program lacks the table or the displacement does not fit."""
     here = next((a for a, n in names.items() if n == FIRST_TABLE), None)
     if here is None:
         raise Unusable("the program has no %s: it is not the whole game" % plain(FIRST_TABLE))

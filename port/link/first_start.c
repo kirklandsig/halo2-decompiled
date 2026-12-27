@@ -145,8 +145,9 @@ static int has_folder(const char *folder, const char *name)
 	return found;
 }
 
-/* the folder that holds the maps folder, by its own name or by the maps
-   folder's: 1, and path is it */
+/* Returns 1 if path contains a maps folder or its last component is
+   named maps. In the second case, replaces path with its parent.
+   Both tests ignore case. Returns 0 and leaves path unchanged otherwise. */
 static int is_copy(char *path)
 {
 	char name[NAME];
@@ -378,9 +379,12 @@ static int is_there(const char *program)
 	return 0;
 }
 
-/* Starts a program of the desktop's with one end of a pipe: its output's
-   (writes 0) or its input's. The other end, or -1. No signal is held,
-   SIGPIPE has its default action, and what it says of its own goes nowhere. */
+/* Starts a desktop program and returns the caller's end of a pipe.
+   If writes is zero, the caller reads the program's standard output.
+   Otherwise the caller writes to its standard input. The program's
+   other stream and standard error go to /dev/null.
+   The child starts with no signals blocked and the default action for
+   SIGPIPE. Stores its process ID in *child. Returns -1 on failure. */
 static int start(const char *const *words, int writes, pid_t *child)
 {
 	posix_spawn_file_actions_t actions;
@@ -507,8 +511,10 @@ static enum answer ask(const char *text, char *name, size_t size)
 	return *name ? ANSWER_NAME : ANSWER_END;
 }
 
-/* the copy's window. The pipe is written with the signal of a pipe nobody
-   reads held back: a closed window is an answer, not an end of the program */
+/* Opens a progress window if zenity and a display are available.
+   progress_say ignores SIGPIPE while writing to the window so closing
+   it cannot end the game. If the write fails and zenity exits with
+   status 1, progress_say tells the copy to stop. */
 static void progress_begin(const char *text)
 {
 	static char marked[5 * TEXT];
@@ -779,11 +785,11 @@ static int put_in_place(const char *part, const char *to)
 	return 0;
 }
 
-/* An older version's saves, for a player who has none here yet. The drive u
-   has the saves. It is copied last, under another name until it is whole: with
-   that name there, a copy that failed is made again at the next start, unless
-   the player has made a save of their own since. z, the copies of the maps, is
-   made again by the game. */
+/* Copies an older version's saves if the player has none here yet.
+   Drive u holds the saves. It is copied last, into u.part, which gets
+   the name u only when the copy is complete. If u already exists, the
+   next start retries only if u.part is still there and u has no saves
+   of its own. The game rebuilds drive z from the maps. */
 static void bring_saves(void)
 {
 	char near[NAME], found[NAME] = "", from[NAME + 8], to[NAME + 16], part[NAME + 16], text[2 * NAME + 256];
@@ -861,7 +867,9 @@ static void no_copy(const char *text)
    player; room for a longer text */
 static char folder[NAME], last[NAME], why[NAME + PORT_DISC_WHY], text[TEXT];
 
-/* root and disc_folder; 0 when there is a place for the saves */
+/* Builds the paths for the save folder (root) and the extracted game
+   files (disc_folder). Returns 0 on success or -1 if the runtime cannot
+   supply the save path. Neither folder needs to exist yet. */
 static int find_places(void)
 {
 #ifdef _WIN32

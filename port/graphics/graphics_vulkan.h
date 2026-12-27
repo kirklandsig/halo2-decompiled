@@ -8,13 +8,15 @@
 /* what the processor puts into a depth buffer for a word: a clear's
    value, and a floating-point buffer's copy from the memory */
 float port_vulkan_depth_fraction(DWORD depth, int float_depth);
-/* The other kind of depth, for draws tested on w in the lighter way: one over
-   the word (1 for the word 0, and 0 for the largest, which stands for all that
-   lies farther: the sky does). A triangle's 1/w goes evenly across the screen,
-   so the card works it out itself and tests it before the shader; a float
-   holds it as finely as the word far off, and more finely near. The nearer is
-   then the larger, and the compare functions are turned round. Either kind is
-   PORT_DEPTH_STEP over the other */
+/* Returns the reciprocal depth for draws that test w in the lighter way.
+   Zero maps to 1. The largest word maps to 0 and stands for everything
+   farther away, including the sky. Between these endpoints, dividing
+   PORT_DEPTH_STEP by the floating-point depth fraction gives the reciprocal
+   depth, and vice versa.
+   A triangle's 1/w varies evenly across the screen, so the card can compute
+   and test it before the shader runs. A float gives as much precision as
+   the word far away and more up close. Nearer depths are larger, so the
+   comparison functions reverse direction. */
 float port_vulkan_depth_over(DWORD depth);
 /* a floating-point depth buffer's fraction back to its word: the nearest
    (0 for less than nothing and for NaN, the largest from 1 on) */
@@ -53,8 +55,9 @@ int port_vulkan_settle(struct port_target const *target);
    the software path wrote there since) and waits for the host device, with
    no comparison; 0 when there is no image or a step failed */
 int port_vulkan_sync(struct port_target const *target);
-/* the image's pixels as the backend holds them (width * 4 bytes a row);
-   0 when there is no image */
+/* Copies the image as the backend holds it into pixels, width * 4 bytes
+   per row. Call port_vulkan_sync first to include changes from memory.
+   Returns 1 on success or 0 if the image is missing or the copy fails. */
 int port_vulkan_read(struct port_target const *target, unsigned char *pixels);
 /* with the check, every active image of a swizzled
    target is brought up to date with the memory and compared with it
@@ -82,10 +85,11 @@ void port_vulkan_memory_compare_counts(unsigned long long counts[6]);
 /* the shapes' and the pipelines' lookups at a draw, the entries
    skipped for a different hash, and those with a matching hash */
 void port_vulkan_lookup_counts(unsigned long long counts[3]);
-/* the kept textures whose kept copy's memory (from the first byte of level 0 to
-   past the last level of the last face) or palette lies over the memory from
-   bits for bytes: each compared again at its next draw
-   (port_memory_changes_of); how many */
+/* Marks cached textures for another comparison at their next draw
+   (port_memory_changes_of). Returns the number newly marked.
+   A texture qualifies if its palette or any part of its saved range
+   overlaps the bytes starting at bits. The saved range runs from the
+   first byte of level 0 through the last level of the last face. */
 unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
 /* Writes triangle records into corners for host/wide_test.c. Each record
    takes PORT_PIXEL_TRIANGLE_FLOATS floats. The first starts at float
@@ -101,8 +105,10 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
 void port_vulkan_record_test(struct port_pixel_state const *pixel, int wide, struct port_triangle const *triangles,
 	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners, size_t first_float,
 	unsigned long counts[5]);
-/* The lighter corners from vertices already on the step (host/wide_test.c).
-   1 the same bits as the full rule, -1 different, 0 the full rule needed. */
+/* Compares the fast and full calculations of a triangle's corners for
+   lighter shading (host/wide_test.c). The vertices must already have
+   x and y on the rasterizer's grid. Returns 1 for identical bits,
+   -1 for a difference or 0 if the triangle needs the full calculation. */
 int port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices,
 	unsigned const place[3]);
 /* Decodes one face of a texture level into out. Returns 1 on success.
@@ -166,10 +172,11 @@ unsigned long port_vulkan_stipple_draws(void);
 /* the driver's code: the bytes this run began with, those written last, how
    often */
 void port_vulkan_code_counts(unsigned long counts[3]);
-/* a level's shapes worked out from the materials the game has
-   loaded for it and made before its first frame (vulkan/level_shapes.h). The
-   device calls it at a clear; it looks at three pointers
-   unless a level has just come */
+/* Starts preparing shapes from a new level's materials before its first
+   frame (vulkan/level_shapes.h). The device calls this at each clear.
+   Three pointers tell whether a new level has arrived. The game waits
+   only up to the configured time. Remaining shapes can finish while
+   the game runs or at their first draw. */
 void port_vulkan_level(void);
 /* the check: the software path drew the same draw in memory, within the
    rectangle (and on the depth buffer's memory): the kept copies follow,

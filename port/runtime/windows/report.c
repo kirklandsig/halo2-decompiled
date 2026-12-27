@@ -138,7 +138,9 @@ static int begins_words(const port_wide *line, size_t length, size_t at, const c
 	return 1;
 }
 
-/* the longest first, so that a folder goes before the one it is in */
+/* Records a name and its replacement, longest names first so a folder
+   matches before its parent. If the name is already present, keep the
+   first replacement. Cut the line if either entry calls for it. */
 static void put_name(struct name *list, int *count, const port_wide *text, size_t length, const char *word, int cut)
 {
 	int i, at;
@@ -855,8 +857,11 @@ static int rule_finds(const struct rule *rule, const port_wide *line, size_t len
 	return !(*size == 7 && begins_words(line, end, *start, "default")) && !begins_words(line, end, *start, "(its name ");
 }
 
-/* LINE without the names that the rules find, which the caller frees, or NULL
-   when it has none. *length gives its size, without a terminating zero added */
+/* Returns a copy of LINE with the names found by the rules replaced.
+   The caller frees the copy. If no rule matches, return NULL and leave
+   *length unchanged. The copy has *length characters and no terminating
+   zero. If a replacement runs out of memory, set *length to zero so the
+   caller omits the line. Free any buffer returned in that case too. */
 static port_wide *hide(const port_wide *line, size_t *length)
 {
 	port_wide *last = NULL;
@@ -1305,9 +1310,11 @@ void port_build_named(const char *path, char *name)
 	*name = 0;
 }
 
-/* the program's size and the number the shell's cksum gives for it, by which
-   a build is known again, and one that was cut short or changed; its place in
-   memory is noted for a crash's stack words */
+/* Identifies the game's executable in the report and compares its build
+   name with the one in play.cmd. The file size and the checksum from the
+   shell's cksum command help identify a build and detect a changed or
+   incomplete file. Save the executable's address range so the report can
+   recognize addresses in the program on a crash's stack. */
 static void add_program(struct wide_text *out, const char *own, const char *image)
 {
 	char play[PORT_HOST_WIDE_SIZE], build[PORT_BUILD_NAME_SIZE], start_build[PORT_BUILD_NAME_SIZE];

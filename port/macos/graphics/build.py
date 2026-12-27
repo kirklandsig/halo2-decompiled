@@ -6,10 +6,12 @@ Output under build/port/macos-gfx/ (summary.txt). A failed test does not change 
 
     python3 port/macos/graphics/build.py
 
-Start at main for the two builds. The "plain" build uses the port's C as it
-is. It runs the host C tests and checks which game-style C++ tests build.
+Start at main for the two builds and the Vulkan probe. The "plain" build
+uses the port's C as it is. It runs the host C tests and checks which
+game-style C++ tests build. The probe then tries MoltenVK and writes its
+output to out/vk_probe.txt if the probe compiles.
 
-The translated function builds and runs the game-style tests again under
+The translated function rebuilds the game-style tests and runs them under
 "lp64+bias". This lets tests use video memory at game addresses below 4 GB.
 It uses a copy of port/platform with native pointers in place of the game's
 4-byte addresses. This differs from the shipping layout. The compiler applies
@@ -48,7 +50,9 @@ def run(cmd, **more):
 
 
 def compile_all(jobs):
-    """jobs: (command, source, object). Returns {source: object or None}; each log lies beside its object."""
+    """Compile the sources in parallel and return a map from source names to object paths.
+    Each job gives the command, source and object path. A failed compile gives None for that source.
+    Each log goes beside its object."""
     def one(job):
         cmd, src, obj = job
         p = run(cmd + ["-c", str(src), "-o", str(obj)])
@@ -126,7 +130,8 @@ def defined(path):
 
 
 def build_tests(say, where, tests, library, link_more=()):
-    """tests: (command, source). Returns [(source, program)]."""
+    """Compile and link each test and return the successful (source, program) pairs.
+    Each test gives a compiler command and a source path. Append failures to say."""
     (where / "test").mkdir(parents=True, exist_ok=True)
     jobs = [(cc, src, where / "test" / (src.stem + ".o")) for cc, src in tests]
     built = compile_all(jobs)

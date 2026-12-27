@@ -65,7 +65,8 @@ static int server_is(void)
 	return __atomic_load_n(&server, __ATOMIC_ACQUIRE);
 }
 
-/* one more of the two threads has come so far: with both the server is where NEXT says */
+/* Counts a thread that reaches this stage of the test.
+   The second arrival changes the server state to next. */
 static void one_of_two(int *threads, int next)
 {
 	pthread_mutex_lock(&server_lock);

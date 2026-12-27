@@ -12,8 +12,9 @@
    When another program starts in the same Wine prefix, the display can
    briefly report zero size. The cursor's clipping rectangle can then stay
    empty even after a successful release. Record each ClipCursor call and
-   read the rectangle immediately afterwards. An empty rectangle at exit
-   is no hold, and is reported as a MOMENT. */
+   read the rectangle immediately afterward. If the hold took effect and
+   the exit read succeeds, an empty rectangle counts as a release and
+   the test reports a MOMENT. */
 static int (TEST_SYSTEM_CALL *system_clip_now)(struct test_rect *rect);
 static int (TEST_SYSTEM_CALL *system_clip)(const struct test_rect *rect);
 static struct test_rect test_clip_held, test_clip_free;

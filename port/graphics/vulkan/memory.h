@@ -1,7 +1,9 @@
-/* port/graphics/vulkan/memory.h: memory asked of the driver: which kind of it for
-   which use, and what is let go when there is none left. Where the processor draws,
-   that memory is the program's own addresses, so the window's watch over them asks
-   here too.
+/* port/graphics/vulkan/memory.h: Allocates Vulkan memory and makes room when an
+   allocation fails. Start at port_vk_allocate for the order in which it tries
+   memory types and releases textures.
+   When the processor draws, the driver uses the program's address space.
+   Start at port_vulkan_room for the window's requests to test, reserve or
+   release that space.
    Part of graphics_vulkan.c. */
 
 static int port_vk_textures_release(int all);

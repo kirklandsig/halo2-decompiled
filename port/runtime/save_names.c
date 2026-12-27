@@ -1,5 +1,8 @@
-/* port/runtime/save_names.c: the display names of the saves, by which alone the
-   game asks for one and deletes it. On the console no two saves of a kind have
+/* This file repairs duplicate and inconsistent save names at startup.
+   Start with port_save_names_start for the list of saves and
+   port_save_name_change for the two places that hold a name.
+   The game finds and deletes saves by display name alone.
+   On the console no two saves of a kind have
    one name. On a PC a player can copy a save beside itself, or one from another
    PC beside the ones there, and the name the game offers for a first profile is
    the same on every PC. A delete of the second would then take the first.
@@ -222,8 +225,9 @@ static int port_save_own_change(const struct port_save_own *own, const WCHAR *na
    another copy of the game waits for the folder (PORT_SAVE_PATIENCE_MS) */
 #define PORT_SAVE_NAMES_MS 1000
 
-/* Puts the file FROM of a save's folder in the place of the file at TO, on the disk now: 0, or -1 with TO as it was and
-   FROM gone. */
+/* Replace TO with FROM in the save's folder. On success, ask the system
+   to flush the folder and return 0. If the rename fails, leave the contents
+   of TO unchanged, try to remove FROM and return -1. */
 static int port_save_put(const char *folder, const char *from, const char *to, int64_t until)
 {
 	char path[PORT_PATH_SIZE + 288];
@@ -238,9 +242,12 @@ static int port_save_put(const char *folder, const char *from, const char *to, i
 	return 0;
 }
 
-/* Makes NAME a save's name beside its own file, where it is OLD, and inside: 1, 0 where both have it already, or -1 with
-   both as they were. A program that ends between the two leaves the old name beside the file, and the next start does
-   both again. */
+/* Update the display name from OLD to NAME and change the name inside
+   the save when possible. Return 1 for a change, 0 if neither file needs
+   a change or -1 on failure. If the display name cannot be replaced,
+   try to restore the original save file. If that fails or the program
+   stops between replacements, the old display name remains beside the
+   file. The next start tries both changes again. */
 static int port_save_name_change(const char *folder, const WCHAR *old, const WCHAR *name, int64_t until)
 {
 	struct port_save_own own;

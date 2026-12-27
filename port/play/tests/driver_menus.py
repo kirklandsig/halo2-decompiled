@@ -1,4 +1,6 @@
-"""Check how the driver navigates menus for one or more players and skips films that accept a button press."""
+"""Check how the driver navigates menus for one or more players and skips films that accept a button press.
+Start with menus_by_their_screens for single-player navigation. The shared campaign tests start
+at shared_menus. The film tests start at film_told_by_its_flags."""
 import json
 import os
 import re

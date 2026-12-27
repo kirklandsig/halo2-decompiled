@@ -308,9 +308,10 @@ def fault_registers():
 
 @check
 def fault_thread():
-    """Whose thread it was, by the threads' names and blocked signals as read while the process ran: a faulting thread that
-    blocks Wine's own signal is one a host library made, and its bad memory access with no selector in gs is a second fault;
-    one that leaves that signal open is one Wine made."""
+    """Check how the report identifies the faulting thread from names and blocked signals read while the process runs.
+    A thread that blocks the signal Wine uses to stop its threads appears to come from a host library.
+    A bad memory access on that thread with no selector in gs indicates a second fault.
+    A thread that leaves the signal open looks like one Wine creates."""
     with FaultStage() as s:
         _, files = s.made_library()
         got, text = s.words(IN_LIBRARY, 128, 0, files=files)
@@ -414,7 +415,8 @@ def real_fault(folder, inside):
 
 @check
 def fault_record_real():
-    """A real process of the host's: the record is let on only when its folder is inside the run's, read and then deleted."""
+    """Check that the harness allows a real host process to leave a fault record only inside the run's folder.
+    The harness reads the record and deletes it."""
     with FaultStage() as s:
         work = os.path.join(s.dir, "run", "work")
         os.makedirs(work)

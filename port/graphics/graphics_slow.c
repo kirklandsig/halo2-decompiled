@@ -91,8 +91,9 @@ void port_slow_waited(uint64_t ns)
 
 /* ---- the words ---- */
 
-/* more words after those there are, as far as there is room (the Windows
-   build has the call with the words' own arguments alone) */
+/* Append formatted text to OUT within the space left in ROOM.
+   The Windows build needs a direct call to snprintf with the
+   caller's format and arguments. */
 #define port_slow_add(out, room, ...) \
 	do \
 	{ \
@@ -160,8 +161,10 @@ struct port_slow_rest port_slow_rest(struct port_slow_frame const *f)
 	return out;
 }
 
-/* what the second thread's rare and long steps took of the game's wait for it. They come first in what
-   the game waited for; where they took longer than it waited, each has its share of the wait */
+/* Return the part of the game's wait for the second thread that we
+   attribute to PART. ALL is the total time of that thread's separately
+   timed steps. Count those steps first. If they take longer than the
+   game waits, divide the wait in proportion to their times. */
 static uint64_t port_slow_beside(struct port_slow_frame const *f, int part, uint64_t all)
 {
 	return all <= f->ns[PORT_TIME_SECOND] ? f->beside_ns[part] :
@@ -361,9 +364,11 @@ static void port_slow_at_exit(void)
 	fprintf(stderr, "%s\n", text);
 }
 
-/* whether a frame is slow beside those before it, which it then joins: a
-   frame counts at most twice what they took, so one long stop moves them
-   little and a computer that has become slow is known after some seconds */
+/* Return 1 if the frame exceeds LIMIT and takes more than one and a
+   half times the usual time. The first frame sets *usual and returns 0.
+   Update *usual after every frame. Count at most twice the previous
+   usual time so one long stop changes the average little, but a lasting
+   slowdown shows up within a few seconds. */
 int port_slow_judge(uint64_t *usual, uint64_t frame_ns, uint64_t limit)
 {
 	int const slow = *usual && frame_ns > limit && frame_ns > *usual + *usual / 2;
@@ -426,13 +431,15 @@ void port_slow_frame(struct port_slow_frame *f)
 
 /* ---- a rate that stays low ----
 
-   The game makes 30 pictures a second (25 at 50 Hz). Every two seconds the
-   rate is looked at, which costs an addition a frame. Where it is under 28
-   at 60 Hz, or proportionally less at 50 Hz,
-   every part of the next PORT_STEADY_MEASURED frames is timed, and if they
-   too were slow a line has the mean of them: a player's log then says
-   whether it is the game, the drawing's own work or waits for the card, and
-   how often a picture does what makes it wait. */
+   The game makes 30 pictures a second (25 at 50 Hz). Between measurements
+   we check the rate every two seconds by adding up frame times.
+   Below 28 pictures a second at 60 Hz, or proportionally fewer at 50 Hz,
+   we time every part of the next PORT_STEADY_MEASURED frames.
+   If their rate is low too, we log the average time per frame for the
+   game, drawing and waits for the card. We also report how often each
+   cause of a wait occurs per frame.
+   After a report, we wait at least PORT_STEADY_APART frames before
+   measuring again. We stop measuring after PORT_STEADY_LINES reports. */
 
 #define PORT_STEADY_LOOK 2000000000ull   /* the nanoseconds between two looks */
 #define PORT_STEADY_RATE 28              /* fewer pictures a second than this at 60 Hz are too few */
@@ -536,7 +543,8 @@ static void port_steady_say(unsigned long second)
 	fprintf(stderr, "%s\n", text);
 }
 
-/* a frame's waits to those of the same reason; the last place takes what finds none */
+/* Add this frame's wait times and counts to the measurement totals
+   for each reason. The last slot collects any overflow. */
 static void port_steady_whys(void)
 {
 	int i;

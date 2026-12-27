@@ -38,7 +38,8 @@ static DWORD color_of(int cell)
 	return 0xff000000u | (DWORD)(30 * cell + 20) << 16 | (DWORD)(255 - 25 * cell) << 8 | (DWORD)(60 * picture + cell + 40);
 }
 
-/* whatever is at an address, it is no more what it was */
+/* Overwrites the caller's data so a queued call that still reads it gets
+   the wrong values. */
 static void spoil(void *at, unsigned bytes)
 {
 	memset(at, 0x5a, bytes);
@@ -297,8 +298,10 @@ static void stipple_row(int row)
 
 static void push_words_row(int row)
 {
-	/* begin; the corners in one array (their registers in order), end: written by the game itself. The
-	   first block ends within a corner, which is dropped: the next room begins one anew */
+	/* Sends a rectangle in two push blocks written directly by the game.
+	   The first block begins the draw and ends with an incomplete vertex.
+	   The device must discard that vertex. The second block starts a fresh
+	   array of four vertices in register order and ends the draw. */
 	enum { CORNER = OTHER_AT / sizeof(DWORD), WORDS = 1 + 4 * CORNER + 2, STRAY = 4 };
 	use_buffer(buffer, COLOR_AT);
 	D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)layout, 0);
@@ -360,7 +363,8 @@ static void lock_row(int row)
 	corner_colors();
 }
 
-/* (what was drawn into each of the two last) */
+/* Returns the last clear color of the target this cell reads.
+   Even cells read the first target and odd cells read the second. */
 static DWORD target_color(int cell)
 {
 	return color_of(CELLS - 2 + (cell & 1));
@@ -524,7 +528,9 @@ static void visibility_pictures(void)
 	D3DDevice_Swap(0);
 }
 
-/* other calls that have to find the device's work done, each made with a draw in the queue */
+/* Supplies an empty callback for the InsertCallback test in asking_picture.
+   That test queues a draw before each call and checks that the queue is
+   empty when the call returns. */
 static void __cdecl called_back(DWORD)
 {
 }

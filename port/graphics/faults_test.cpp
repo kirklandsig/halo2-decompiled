@@ -724,7 +724,7 @@ static void nowhere_part(void)
 		long deep = nowhere_apart(kinds[k].bits, 15, 1, D3DTADDRESS_BORDER, 0x204060);
 		long clamp = nowhere_apart(kinds[k].bits, 15, 1, D3DTADDRESS_CLAMP, 0);
 		long two_corners = k ? nowhere_apart(kinds[k].bits, 1 | 4, 1, D3DTADDRESS_BORDER, 0x204060) : 0;
-		/* The "at three" column counts the square with four different w values. */
+
 		printf("note %s: pixels not left as they were: %ld at one w, %ld at three, %ld with two corners of four; "
 			"clamped, not the first texel's: %ld\n", kinds[k].name, flat, deep, two_corners, clamp);
 		TEST_CHECK("nowhere", kinds[k].name, flat == 0 && deep == 0 && two_corners == 0 && clamp == 0);
@@ -1306,8 +1306,10 @@ static void larger_part(void)
 	TEST_CHECK("larger", "blue goes to the target's own pixels where the depth buffer over them is larger", wrong == 0);
 }
 
-/* a draw into the stencil bytes of the picture's depth buffer with texture T, its coordinates from FROM to TO, and
-   whether they have this byte then within the rectangle and 7 round it */
+/* Draws a textured rectangle into the stencil bytes of the picture's depth
+   buffer. Both texture coordinates run from FROM to TO. Returns true if the
+   stencil byte equals BYTE inside the rectangle and 7 outside it, and every
+   depth stays at its clear value. */
 static bool coverage_is(D3DTexture *t, float from, float to, DWORD byte)
 {
 	static pixel_rectangle const drawn = { 100, 120, 116, 136 };

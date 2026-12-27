@@ -64,9 +64,11 @@ def bring_home(probe, seconds):
 
 
 def judge_point(values, away, has, stood, home):
-    """The points a carrier HAS made at its own goal, with its own flag AWAY or not: none where setting 0x35 bars it
-    (which then STOOD there so many seconds with the flag still in its hands), else one, and the flag it brought is
-    HOME."""
+    """Return a verdict on the carrier's score gain HAS at its own goal.
+    In a two-flag game, setting 0x35 blocks scoring while the carrier's own flag is AWAY.
+    In that case, expect zero points and the carrier to keep the other flag. STOOD is the time
+    in seconds at the goal, or None if the test cannot confirm the carrier still holds the flag there.
+    Otherwise, expect one point and the other flag back HOME."""
     barred = bool(values[0x35]) and away and values[0x32] not in (ONE_SIDED, NEUTRAL_MODE)
     return ("the point", "setting 0x35 %s, its own flag %s: %s" % (
         "on" if values[0x35] else "off", "away" if away else "at home", "none" if barred else "one"), "%s, %s" % (

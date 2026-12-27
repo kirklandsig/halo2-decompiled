@@ -1,5 +1,6 @@
-// The bodies that fall asleep during a step of the physics world. The game holds on to each until the step is over, gives
-// the hold back, and asks the body whether it still sleeps. When nobody else holds it by then, it has to be asked before.
+// Tests that the game checks whether a body still sleeps before it releases the reference it holds for the physics
+// step. The console releases the reference first. If it is the last reference, the body is already gone when the
+// console asks.
 
 #include "../../../src/havok_world_step.cpp"
 #include "../network_limits/limits.h"

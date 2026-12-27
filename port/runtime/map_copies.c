@@ -178,9 +178,11 @@ void port_copies_start(void)
 /* longer than a cluster of any stick, which is given to a file whole */
 #define PORT_ROOM_TRIAL 0x100000
 
-/* Decides whether to keep a map copy's extra length in memory to save disk space.
-   On Windows it checks the file system and the space for all the copies.
-   On Linux it extends the file, measures the blocks allocated and restores its size. */
+/* Returns 1 if the runtime should keep the copy's extra length in memory
+   to save disk space. On Windows it checks the file system and the space
+   for all the copies. On Linux it tries to extend the file. It returns 1
+   if the disk is full or if the extension uses at least half its length
+   in disk space and the original file size is restored. */
 static int port_length_costs(int descriptor, off_t size)
 {
 #ifdef _WIN32

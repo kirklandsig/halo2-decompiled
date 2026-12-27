@@ -1,14 +1,18 @@
-/* port/speed/host/colour_program_test.c: the colour program for eight pixels
-   (graphics_combiners_eight.c's port_mix_make), as code in whichever processor's
-   steps HALO2_PORT_PIXEL_WIDE asks for or, with HALO2_PORT_PIXEL_CODE=0, as a
-   list of steps, against the plan's own steps one after another
-   (port_span_combine). It takes graphics_combiners_eight.c in whole. The programs
-   are those of test_random_draws.h, but most also choose between two products, by
-   the highest or the lowest bit of R0's alpha, which the drawn tests have
-   seldom. The registers get random numbers, now and then 0, 1 or a half, those
-   of a pair's signed parts from -256/255 on, and hold NaN where the program is
-   said to read nothing. A program that reads a pair is made once more with other
-   parts of it signed: the one kept from before must not serve there.
+/* Tests eight-pixel color programs against the plan's individual steps
+   in port_span_combine. The test includes all of graphics_combiners_eight.c.
+   Its port_mix_make builds code for the processor selected by
+   HALO2_PORT_PIXEL_WIDE or a list of steps with HALO2_PORT_PIXEL_CODE=0.
+
+   The programs come from test_random_draws.h. Most also choose between two
+   products using the high or low bit of R0's alpha. The drawing tests
+   seldom exercise that choice.
+
+   The test fills registers with random values, including 0, 1 and 0.5.
+   Signed components of a pair start at -256/255. Unused inputs get NaN.
+
+   For a draw with an active pair texture, the test chooses a new random
+   mask of signed components and tries the draw again. If the signs change
+   the calculation, the previously saved program must not replace the new one.
 
    Prints "colour_program: <programs> programs, <high> that choose by the
    highest bit, <low> by the lowest, <signed> that read a signed part, <lanes>
@@ -98,7 +102,8 @@ static unsigned test_choosing_draw(unsigned by_highest)
 	return chooses != 0;
 }
 
-/* gives the draw's pairs other signed parts; whether it reads a pair */
+/* Chooses a random mask of signed components for each active pair texture.
+   Returns true if the draw has any such texture. The mask can stay the same. */
 static int test_other_signs(void)
 {
 	unsigned stage, pairs = 0;

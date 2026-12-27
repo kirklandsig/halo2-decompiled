@@ -54,8 +54,9 @@ static char end_folder[600];
 static char left_there[LEFT_MOST][300];
 static int left_count;
 
-/* whether a name is a file being written that was not left there; keep: from
-   now on it counts as left */
+/* Return 1 if the name marks a save in progress and is absent from the list
+   of files left behind. With keep set, add the name if the list has room.
+   A full list leaves the return value unchanged. */
 static int is_new(const char *name, int keep)
 {
 	int i;

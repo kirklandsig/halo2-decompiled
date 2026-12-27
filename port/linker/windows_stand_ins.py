@@ -55,7 +55,10 @@ WINDOWS_MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\npo
 
 
 def windows_standins_text(functions, globals_):
-    """The Windows run's stand-ins (C, built for the COFF target) for [(mangled, demangled, group)] and [(mangled, bytes)]."""
+    """Return C source for the missing functions and globals in a Windows run.
+    The compiler builds it as a Windows object file (COFF).
+    Each entry in functions gives the linker's name, the readable name and the group.
+    Each entry in globals_ gives the linker's name and the size in bytes."""
     text = [WINDOWS_STANDINS_HEAD.replace("@EXIT@", str(STOP_EXIT))]
     for i, (mangled, plain, group) in enumerate(functions):
         symbol = asm_string(mangled)

@@ -126,8 +126,9 @@ static void say(const char *text)
 		WriteConsoleW(output, wide, (unsigned long)length - 1, &written, NULL);
 }
 
-/* The player reads what is above and presses Enter, or closes the window. A
-   launcher has nobody at the keyboard */
+/* Prints the prompt and waits for the player to press Enter or close
+   the window. If RECOMPLAUNCHER is set, another launcher starts the
+   program with nobody at the keyboard, so skip the prompt and the wait. */
 static void let_read(const char *words)
 {
 	char letter;
@@ -208,9 +209,12 @@ static int log_refused(void)
 	return 0;
 }
 
-/* Takes the log for this start. The last game's goes to log-before.txt: a
-   player whose game crashed starts it again first, and looks for the reason
-   afterwards */
+/* Opens the log for this start. Returns 1 with the log open for writing
+   or 0 after telling the player why it cannot be opened.
+   Try to save the last game's log as log-before.txt because a player
+   may restart after a crash before looking for the cause. Skip an empty
+   log or one that still starts with look_line. If the rename fails
+   even after retries, continue with the old log in place. */
 static int log_take(void)
 {
 	char before[NAME], first[sizeof(look_line)];
@@ -328,10 +332,14 @@ static void bare_name(char *name)
 	*to = 0;
 }
 
-/* Which copy of the game: the one that was dropped or typed; the one the
-   environment names, a launcher's; the settings file's; the maps folder beside
-   the program; else the program knows the one of last time, or asks. 1 when
-   this start asks the program to find the copy */
+/* Chooses how the program finds the player's copy of the game.
+   Returns 1 when play should use the folder the check reports, or ask
+   again if it reports none. Returns 0 to keep the copy named in the
+   environment, which another launcher may have set.
+
+   A dropped or typed name takes priority over the environment.
+   Next comes the settings file, then a maps folder beside the program.
+   Otherwise the program uses the last copy it remembers or asks. */
 static int choose_copy(int argc, char **argv)
 {
 	static char line[2 * LINE], name[NAME], asked[NAME + 8];

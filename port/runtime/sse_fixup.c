@@ -235,8 +235,10 @@ static const char *port_sse_packed_name(unsigned int key)
 	__asm__ __volatile__("movups (%0), %%xmm0\n\tmovups (%1), %%xmm1\n\t" text " %%xmm1, %%xmm0\n\tmovups %%xmm0, (%0)" \
 		: : "r"(to), "r"(from) : "xmm0", "xmm1", "memory")
 
-/* the packed instruction on the thread's register TO and the operand's 16
-   bytes; *MXCSR is the thread's word of rounding and marks */
+/* Run the packed instruction and store the result in the thread's saved
+   register TO. FROM holds the 16 bytes read from memory. Use the thread's
+   rounding mode in *MXCSR and add any new exception flags to those already
+   set there. Restore the handler's own MXCSR before returning. */
 static void port_sse_compute(unsigned int key, unsigned int number, unsigned char *to, const unsigned char *from, uint32_t *mxcsr)
 {
 	uint32_t own, word = (*mxcsr & ~0x3fu) | 0x1f80; /* no mark yet, and no stop at one */
@@ -521,7 +523,8 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
 	}
 	if (written > 0)
 	{
-		/* the host took the first part only: it is put back */
+		/* Try to restore the bytes the host wrote before the store failed.
+		   The repair can fail too. We do not check its result. */
 		local.iov_base = before;
 		local.iov_len = (size_t)written;
 		remote.iov_len = (size_t)written;
@@ -695,7 +698,9 @@ static void port_sse_put_callers(struct port_sse_line *line, uint32_t stack, uin
 		port_sse_put(line, " (none found)");
 }
 
-/* a move made at the instruction at, with the frame pointer frame */
+/* Count a completed instruction. Report each new instruction address
+   until the table fills. Use frame to find its callers. Report the
+   total at 1,000 instructions and each power of ten after that. */
 static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_t frame)
 {
 	unsigned long total = __sync_add_and_fetch(&port_sse_moves_made, 1);
@@ -1094,16 +1099,21 @@ static void port_fault_put_help(struct port_sse_line *line)
 		port_sse_put(line, ". For help send report.txt, which make-report.sh beside the program makes");
 }
 
-/* A fault (SIGSEGV with an address: an unmapped page, or one the access
-   is not allowed on) is taken for a stack overflow when its address lies
-   below the top of the thread's kept stack and not more than
-   PORT_FAULT_REACH below its bottom, or, on a thread with no slot, within
-   PORT_FAULT_REACH of the interrupted stack pointer. Then one line, the
-   first PORT_FAULT_REPORTS times in the process: the thread, the
-   instruction, the address, the stack pointer, the thread's stack and how
-   far the address lies from its bottom, and the callers from the frame
-   pointer chain. Made as the fix-up's report is (no C library print; the
-   memory read through port_sse_read). 1 when it was one. */
+/* Return 1 if the fault looks like a stack overflow, even when the
+   process has reached its limit of PORT_FAULT_REPORTS reports.
+   Return 0 otherwise.
+
+   The caller supplies a SIGSEGV for an unmapped page or a forbidden
+   access. If we know the thread's stack bounds, the address must lie
+   below the top and at most PORT_FAULT_REACH below the bottom.
+   Otherwise it must lie within PORT_FAULT_REACH of the interrupted
+   stack pointer.
+
+   Each report gives the thread, instruction, fault address, stack
+   pointer and callers from the frame pointer chain. When the stack
+   bounds are known, it also gives them and the distance from the
+   bottom. Read memory through port_sse_read and avoid the C library's
+   print functions, as in the fix-up report. */
 static int port_fault_overflow(siginfo_t *information, ucontext_t *state)
 {
 	greg_t *r = state->uc_mcontext.gregs;
@@ -1393,18 +1403,7 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 /* ---- the program's own interrupt (host_faults.h), Linux's half; the
    Windows one is the start-up's (windows/start.c) ---- */
 
-/* Ctrl+C at a terminal sends the interrupt signal, whose action ends the
-   run: the system's default (the process ends at once, with no exit-time
-   function), or a handler the program has set (the run image's, in
-   port/link/time_limit.c). The call sends the same signal to its own process
-   (never to its process group). An action of "ignore" (a run started in
-   the background by a shell without job control has it) is set back to
-   the default first, and the calling thread lets the signal in, so the
-   run ends however the program's other threads hold it off. With the
-   default action the process has ended before kill returns; should it
-   not have in two seconds, it ends with the shell's status for the
-   signal, 130. With a handler of the program's own, the PORT_END_SECONDS
-   limit starts before the signal is sent, and the call can return. */
+
 /* files.c's; a weak name, null in a program without it */
 void port_files_finish(void) __attribute__((weak));
 
@@ -1475,6 +1474,20 @@ void PORT_HOST_CALL port_host_end_limit(int status)
 	pthread_sigmask(SIG_SETMASK, &before, NULL);
 }
 
+/* Send this process the same interrupt signal as Ctrl+C at a terminal.
+   Never send it to the process group. Restore the default action first
+   if the program ignores the signal. A shell without job control can
+   start a background program that way. Unblock the signal in the
+   calling thread so other threads cannot keep it from arriving.
+
+   The default action ends the process without running exit functions.
+   Wait for a save in progress before sending the signal. Normally the
+   process ends before kill returns. If it still runs after two seconds,
+   exit with 130, the shell's status for this signal.
+
+   If the program has its own handler, as in port/link/time_limit.c,
+   start the PORT_END_SECONDS limit before sending the signal.
+   In that case this call can return. */
 void PORT_HOST_CALL port_host_interrupt(void)
 {
 	static const char line[] = "port runtime: an interrupt from the program (port_host_interrupt); the program "

@@ -275,9 +275,12 @@ static int stream_step(void)
     return !!timing + !!drain;
 }
 
-/* Runs one turn of the client library's main loop, advancing the connection,
-   describing the sink or handling stream requests. With WAIT set, an idle
-   ready stream waits for room for another piece. */
+/* Runs one turn of the client library's main loop and returns the number
+   of events it handles, or zero if there is no work.
+   A connection or stream state change counts as one event. Each callback
+   counts as one, so the sink description and the end of the list count
+   as two. With WAIT set, an idle ready stream waits for room for another
+   piece and counts that as one event. */
 int pa_mainloop_iterate(void *loop, int wait, int *result)
 {
     int did = 0;

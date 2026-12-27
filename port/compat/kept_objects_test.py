@@ -33,7 +33,8 @@ class Trial:
             self.write(name, text)
 
     def write(self, name, text, ago=60):
-        """Set the file's time to ago seconds in the past. A negative value puts it in the future."""
+        """Write the file, creating its parent directories as needed.
+        Set its time to ago seconds in the past. A negative value puts it in the future."""
         path = self.tree / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)

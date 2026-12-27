@@ -70,13 +70,17 @@ int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_
    The setting is capped at PORT_PROGRAM_BLOCK. Zero selects four vertices. */
 int port_program_block_lanes(void);
 
-/* a block whose inputs the caller writes straight into the block's rows, as
-   graphics_streams.c does. fill gets the caller's own word, the lanes (n rounded
-   up to a multiple of four), the input registers the program reads (a bit each)
-   and the rows: part i of register r of lane l goes to
-   rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l]. Only where port_program_four_ready
-   and port_program_rows_ready have both said yes; each vertex comes out as
-   port_program_run_block gives it */
+/* port_program_run_filled runs a block with a callback that writes the
+   inputs directly into rows, as graphics_streams.c does. Each vertex
+   gives the same result as port_program_run_block.
+   port_program_rows_ready returns 1 when the program can take inputs
+   this way. Both it and port_program_four_ready must return 1 first.
+   Supply writable outputs for n vertices rounded up to a multiple of four.
+
+   fill receives the caller's what, the rounded lane count, a mask with
+   one bit for each input register the program reads, and the rows.
+   Write component i of register r for lane l to
+   rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l]. */
 typedef void port_program_fill(void const *what, int lanes, DWORD wanted, float *rows);
 int port_program_rows_ready(void);
 int port_program_run_filled(port_program_fill *fill, void const *what, struct port_vertex_out *const outs[], int n);

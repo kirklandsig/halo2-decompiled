@@ -147,11 +147,13 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         }
     }
 
-    /* Names of the image that the port's C uses: build_host.py lists their addresses (name address, a line each) in the
-       file HALO2_HOST_IMAGE_VARIABLES names, with ~ for @ as the image has them. A variable of the game's (?g_) that is
-       only declared becomes the image's. So does anything the port defines weakly and the list names: on Linux and
-       Windows the game's definition takes a weak one's place when the two are linked, but here they are linked apart,
-       and the Mac's program would be left with its own empty variable, or its function that does nothing. */
+    /* Redirect references to declared game variables (?g_) and weak definitions in the port to their addresses
+       in the game image. Only names in the address list qualify.
+       build_host.py writes the list to the file named by HALO2_HOST_IMAGE_VARIABLES. Each line gives a name
+       and an address. The image uses ~ in place of @.
+       On Linux and Windows the linker replaces the port's weak definition with the game's definition.
+       The Mac links the two programs separately. Without this step the port can keep its own empty variable
+       or a function that does nothing. */
     static void reach(Module &m) {
         const char *list = getenv("HALO2_HOST_IMAGE_VARIABLES");
         if (!list)
@@ -269,8 +271,10 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
                         call->removeRetAttr(Attribute::SExt);
                         operand(at, call->getCalledOperandUse(), least_address);
                     }
-                    /* a system function, or one reached through a pointer, may not pass through this pass. A library's
-                       handle is no address: the system mixes two into it, and its upper half may well be zero */
+                    /* Translate pointer arguments for indirect calls and for outside functions whose names
+                       do not start with port_. These functions may run without this pass.
+                       Leave the first argument of direct calls to dlsym and dlclose alone. The system
+                       combines two addresses into a library handle. Its upper half can be zero. */
                     bool handle = direct && (direct->getName() == "dlsym" || direct->getName() == "dlclose");
                     if (!direct || (direct->isDeclaration() && !direct->getName().starts_with("port_")))
                         for (unsigned i = handle ? 1 : 0; i < call->arg_size(); ++i)

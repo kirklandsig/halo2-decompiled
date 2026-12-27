@@ -76,8 +76,11 @@
 
    A program can also present a mapped pad as a library pad. To avoid
    giving one player two ports, a new pad waits if the other kind is
-   playing. A press earns it a port only if no pad of the other kind
-   presses a button within 150 ms on either side of that press.
+   playing. After a button press, the reader waits at least 150 ms.
+   It then checks for a press on any playing pad of the other kind
+   from 150 ms before the new pad's press through the time of the check.
+   If it finds one, the new pad waits for another press. Otherwise it
+   tries to claim a port.
    The wait also ends when the last pad of the other kind leaves.
    A returning pad that already had a port skips the wait. */
 
@@ -345,8 +348,9 @@ static void PORT_HOST_CALL port_winpad_send_rumble(void)
 	pthread_mutex_unlock(&port_winpad_send_lock);
 }
 
-/* The worker picks up a change of focus on its next pass. Only at
-   exit must the caller itself see the motors stopped. */
+/* Sends the motor stop before returning at exit. The caller must see
+   the motors stopped then. A change of focus can wait for the worker's
+   next pass. */
 static void PORT_HOST_CALL port_winpad_finish(void)
 {
 	if (port_gamepad_ending())

@@ -122,8 +122,11 @@ enum port_map_kind
 	PORT_MAP_KINDS
 };
 
-/* a line from *LINE to END, for SYSTEM as the lines name it: its GUID, and
-   *LINE behind the spaces in front */
+/* Classifies the mapping line from *line up to END for the platform named
+   by SYSTEM. Returns PORT_MAP_GOOD if the line passes the checks, or the
+   reason it does not. Advances *line past leading spaces and tabs.
+   The 16 bytes of guid are complete unless the result is PORT_MAP_NOTHING
+   or PORT_MAP_UNREADABLE. */
 static enum port_map_kind port_map_line(const char **line, const char *end, const char *system, unsigned char guid[16])
 {
 	const char *at = *line, *field;
@@ -152,7 +155,9 @@ static enum port_map_kind port_map_line(const char **line, const char *end, cons
 		if (port_same_word(key, key_length, "hint") && !port_map_condition(value, value_length))
 			return PORT_MAP_NOT_NOW;
 	}
-	/* (on Linux the mark stands in the GUID the pad is compared with) */
+	/* A nonzero byte 14 marks a different way of numbering the controls.
+	   Windows rejects it here. Linux compares this byte with the device's
+	   GUID in port_evdev_find_map. */
 	return guid[14] && strcmp(system, "Windows") == 0 ? PORT_MAP_OTHER_WAY : PORT_MAP_GOOD;
 }
 

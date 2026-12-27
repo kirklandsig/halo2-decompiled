@@ -13,9 +13,11 @@
    code uses copies of the same values in the same environment. Draws that
    share memory across bands wait for one another as needed (graphics_meets.c).
 
-   The device waits before it reads or writes memory a queued draw may
-   still write, or reads what a draw counts. For a wait for every draw,
-   port_raster_wait in graphics_target.c calls port_raster_finish.
+   The device waits before it reads memory a queued draw may still write.
+   Before the game changes or frees memory, the device also waits for
+   queued draws that still read it. It waits for a draw's count when it
+   needs the result. To wait for every draw, port_raster_wait in
+   graphics_target.c calls port_raster_finish.
 
    Draws before the device's first wait are drawn at once, as a device
    without waits (a test's) must have them. The device waits for a queued
@@ -294,8 +296,9 @@ static void port_raster_hashes(struct port_raster_queued *q, struct port_pixel_s
 }
 
 /* Checks at handover whether the stage data or fog color changed while the draw was queued.
-   Skips stages an earlier draw may have changed. The draw uses the fog color it was queued with
-   (port_pixel_fog_hold). */
+   Skips a stage if its texture overlaps an earlier queued target or depth buffer.
+   The hash includes the palette, but the overlap test checks only the texture.
+   The draw uses the fog color it was queued with (port_pixel_fog_hold). */
 void port_raster_queue_checks(struct port_raster_queued const *q, unsigned long number)
 {
 	unsigned stage;

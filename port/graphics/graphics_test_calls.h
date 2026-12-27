@@ -98,13 +98,19 @@ void __cdecl port_calls_check_counts(unsigned long counts[2]);
    vertices including those reused, and those that failed (no table, a
    buffer word the device cannot read, an attribute type it does not know) */
 void __cdecl port_stream_counts(unsigned long *drawn, unsigned long *vertices, unsigned long *undrawn);
-/* the rows' plan written as the host's own instructions, once a program
-   (HALO2_PORT_VERTEX_CODE: 0 the loops over the plan, check both compared).
-   port_program_code_choose: the way the next blocks take (0 the loops, 1 the
-   code, 2 the check), the one before returned (for host/program_test.c);
-   port_program_code_counts: blocks run by the code, programs written, programs
-   found again as they were loaded, programs the writer refused (the loops run
-   those), and with the check blocks compared and different */
+/* port_program_code_choose selects how the next vertex blocks run and returns
+   the previous mode for host/program_test.c. Mode 0 runs loops over the plan.
+   Mode 1 uses host instructions generated once per program. Mode 2 runs both
+   and compares the results. HALO2_PORT_VERTEX_CODE selects the initial mode.
+   The setting 0 selects the loops and check selects the comparison.
+
+   port_program_code_counts reports six counts.
+   [0] Blocks run by generated code.
+   [1] Programs compiled into host instructions.
+   [2] Programs found again when loaded.
+   [3] Programs the code generator refuses. The loops run these.
+   [4] Blocks compared in check mode.
+   [5] Blocks whose results differ in check mode. */
 int __cdecl port_program_code_choose(int mode);
 void __cdecl port_program_code_counts(unsigned long counts[6]);
 /* the runs of four lanes, and the vertices they ran */
@@ -241,11 +247,18 @@ void __cdecl port_frames_choose(char const *value, int visibility_wait);
 
 /* ---- the visibility tests (graphics_visibility.c) ---- */
 
-/* for the notes: tests ended in drawn frames, results read, results read with the check whose
-   two counts differed, the largest difference, the backend's queries made
-   and read, late counts lost (queries or queued draws whose test is gone),
-   tests ended with no clear before them, and tests ended in a frame left
-   out, reads answered from the last count known for the same slot */
+/* Reports ten visibility counts for the notes.
+   [0] Tests ended in drawn frames.
+   [1] Reads of a test's own result.
+   [2] Reads where the two counts differ in check mode.
+   [3] Largest difference between those counts.
+   [4] Queries the backend makes.
+   [5] Queries the backend reads.
+   [6] Late counts lost because the test for a query or queued draw is gone.
+   [7] Tests ended without a preceding clear.
+   [8] Tests ended in skipped frames.
+   [9] Reads answered from the slot's last known count. If that count is
+       zero or unknown, these reads return one pixel for water and zero for flares. */
 #define PORT_VISIBILITY_COUNTS 10
 void __cdecl port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
 
@@ -321,9 +334,9 @@ int __cdecl port_vulkan_on(void);
 /* the backend's end: the program calls it before any exit-time function runs,
    and nothing else does it (graphics_vulkan.c says why) */
 void __cdecl port_vulkan_end(void);
-/* whether the backend is on with the check (HALO2_PORT_GRAPHICS_CHECK):
-   the headless device's memory is kept alongside the backend's image, and
-   every presented frame's image is compared with it */
+/* Returns true when Vulkan is on with HALO2_PORT_GRAPHICS_CHECK enabled.
+   The device keeps the software rendering in memory alongside the Vulkan
+   image and compares the two when it presents a drawn frame. */
 int __cdecl port_vulkan_checking(void);
 /* the images dropped, their pixels not copied back, when the game handed their memory on
    (vulkan/handed_on.h), since the program started */
@@ -367,8 +380,9 @@ void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
    (HALO2_PORT_VULKAN_TEXTURE_BLOCKS): asked of the driver, given back,
    images put into them, and how many there are now */
 void __cdecl port_vulkan_block_counts(unsigned long counts[4]);
-/* the textures' images of fours (HALO2_PORT_VULKAN_TEXTURE_FOURS):
-   the images made, their fillings */
+/* Reports how many packed texture images Vulkan creates and how many times
+   it fills them (HALO2_PORT_VULKAN_TEXTURE_FOURS). Each image texel holds
+   the bytes of four neighboring texture texels used for a filtered read. */
 void __cdecl port_vulkan_texture_four_counts(unsigned long long counts[2]);
 /* the textures kept (HALO2_PORT_VULKAN_TEXTURE_ROOM): how many
    the backend has room for, the highest slot reached plus one, the most bytes of
@@ -455,12 +469,20 @@ unsigned long __cdecl port_vulkan_shaders_written(void);
 unsigned long __cdecl port_vulkan_blending_shapes(void);
 /* how many test the depth early (port_shader_key's depth_read) */
 unsigned long __cdecl port_vulkan_depth_reading_shapes(void);
-/* how the reads of a visibility test's queries went (0 the count was there, 1 its
-   submission alone was waited for, 2 everything given was), the same for the textures let go
-   to make room for others (0 nothing read them any more; 3 those a draw not finished may
-   still read, of which there are none), and the waits for everything the host device was
-   given, by what asked: its name, how many, their time (0 where the times are not read,
-   graphics_time.c) */
+/* Reports how Vulkan waits for visibility results and for room to reuse
+   texture memory. It also groups waits for all submitted work by cause.
+
+   settles counts visibility query reads. Index 0 means the result is ready.
+   Index 1 means the read waits for just the submission that contains the query.
+   Index 2 means it waits for all submitted work.
+
+   lets counts textures released to make room for others. The same indices
+   apply, with 0 meaning no draw still reads the texture. Index 3 counts
+   textures an unfinished draw may still read. This count must stay zero.
+
+   For each cause, names gives its name, drains gives the number of waits
+   for all submitted work and milliseconds gives their total time.
+   The time is zero when timing is off (graphics_time.c). */
 #define PORT_VULKAN_SETTLES 3
 #define PORT_VULKAN_DRAINS 11
 struct port_vulkan_waits

@@ -238,7 +238,9 @@ class Arms(Rule):
         return super().trigger(f, tick, fire)
 
     def dry(self):
-        # (the driver takes one it has just picked up for loaded until ten bursts did nothing; what is left in it is read)
+        # On later levels, return True if the weapon in hand reads empty and the other has no known rounds.
+        # Use the driver's rule on earlier levels or if the reading for the weapon in hand is missing.
+        # The driver treats a newly picked up weapon as loaded until ten bursts do no damage.
         now, other = self.s.get("rounds") or (None, None)
         if not self.s.get("later") or now is None:
             return super().dry()

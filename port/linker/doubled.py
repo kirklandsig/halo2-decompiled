@@ -241,7 +241,8 @@ def choose_definitions(link):
 
 
 def unaccepted_names(lacks):
-    """Return reachable missing names that the known list does not accept, in program order."""
+    """Return the reachable missing names that the known list does not accept.
+    Keep them in the order they appear in lacks."""
     return [lack for lack in lacks if lack.reached and not lack.known]
 
 

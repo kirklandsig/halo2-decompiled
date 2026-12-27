@@ -658,7 +658,11 @@ static void pc_put(int left, int top)
 	present_test_frame();
 }
 
-/* full screen on the left display, which is unplugged meanwhile */
+/* Check full-screen switching before and after the left display is unplugged.
+   Record three results in order. The window returns to its original place
+   on the left display. It fills the remaining display when the left one
+   disappears. It then returns to its original size in the center of the
+   remaining display. Return 1 if all three checks pass, otherwise 0. */
 static int pc_displays_turn(int right[3])
 {
 	struct test_rect before, after, shown;
@@ -809,8 +813,11 @@ static void mode_pc_old(void)
 	test_check("pc", "and full screen and back, nothing held", nothing_held() && client_is(640, 480));
 }
 
-/* the newer calls there, and each refusing: an awareness settled before the
-   program began (a setting of the file's properties, a manifest) */
+/* Check that the window falls back to the older display density call
+   when the newer calls exist but fail. A setting in the file's properties
+   or a manifest can set the program's density awareness before it starts.
+   Check that a density change with no suggested position leaves the
+   window in place and that switching to full screen and back restores it. */
 static void mode_pc_refused(void)
 {
 	struct test_rect before, after;

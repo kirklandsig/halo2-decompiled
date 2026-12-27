@@ -97,14 +97,17 @@ static bool switch_motors_reach(int pad, long left, long right)
 	return g_switch_pads[pad].left_step == left && g_switch_pads[pad].right_step == right;
 }
 
-/* waits until one of a pad's counts has come so far */
+/* Waits until count reaches or exceeds wanted. Returns without reporting
+   an error if TEST_STANDS_STILL milliseconds pass first. */
 static void switch_count_reaches(const volatile long &count, long wanted)
 {
 	for (DWORD start = GetTickCount(); count < wanted && GetTickCount() - start < TEST_STANDS_STILL;)
 		Sleep(2);
 }
 
-/* waits until a pad's lamps are lit so */
+/* Waits for the pad to light the requested lamps. Each bit in lamps
+   represents one lamp. Returns true if the lit lamps match that mask
+   when the wait ends. */
 static bool switch_lamps_reach(int pad, long lamps)
 {
 	DWORD start = GetTickCount();
@@ -208,9 +211,11 @@ static void __cdecl away_and_back(void)
 	port_gamepad_away(0);
 }
 
-/* a pad on a cable: it says nothing by itself. Gives the game's handle. The PC
-   has a hundred other input devices, and the player is away for a moment while
-   the pad is being opened */
+/* Checks startup, lamps, buttons and sticks on a wired pad. Returns the
+   game's handle or NULL if the game cannot open the first port.
+   The pad sends nothing until asked. The PC has a hundred other input
+   devices. The player briefly switches to another program while the
+   pad opens. */
 static HANDLE check_switch_start(void *library)
 {
 	fake_switch_pad &one = g_switch_pads[0];
@@ -266,7 +271,8 @@ static void check_switch_motors(HANDLE pad)
 	TEST_CHECK("port_gamepad_away", "and run again behind it", switch_motors_reach(0, 0, 100));
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "stops both motors", switch_motors_reach(0, 0, 0) && one.wrong == 0);
-	/* (until none has come for a while, for as long as that takes) */
+	/* Wait for 700 milliseconds with no new motor reports. Stop waiting
+	   after TEST_STANDS_STILL milliseconds even if reports keep coming. */
 	long stops = -1;
 	for (start = GetTickCount(); one.motor_reports != stops && GetTickCount() - start < TEST_STANDS_STILL; Sleep(700))
 		stops = one.motor_reports;
@@ -373,7 +379,9 @@ static void check_answering_pad_gets_a_port()
 	changes_are(0, 1);
 }
 
-/* Check that each unanswered wireless command gets three attempts. */
+/* Check the total number of startup commands sent to a silent wireless
+   pad. Four commands with three attempts each give 12 in all. The
+   counter combines the attempts for all four commands. */
 static void check_wireless_commands_get_three_attempts()
 {
 	fake_switch_pad &two = g_switch_pads[1];

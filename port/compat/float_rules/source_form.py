@@ -46,8 +46,10 @@ def bits_as_floats(lines):
 
 
 def returns(lines):
-    """The function with its returns where the source has them: clang leads them all to one, and each hands its value over to
-    a phi there, by the name of retval (any other is a variable of the source). What a return works out is on the float unit."""
+    """Restore separate float returns where clang combines them. The console computes each return expression on the float unit.
+    Clang names the combined result retval. Other names stand for variables in the source.
+    If a select chooses between two return values, give each its own return. If a phi collects values from several
+    blocks, replace each unconditional branch to it with a return. Keep the phi for any paths that still need it."""
     for i in range(len(lines) - 1, 0, -1):
         m = CHOICE.match(lines[i])
         if m and plain(m.group(1)).startswith("retval") and i + 1 < len(lines) and lines[i + 1] == "  ret float " + m.group(1):

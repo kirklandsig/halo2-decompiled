@@ -281,7 +281,8 @@ def object_alignments(path):
 def alignment_check(image, objs, unlink):
     """Checks whether globals in the linked image keep the alignment their objects request.
     Uses the smallest request for multiple definitions. Missing addresses count as aligned but are not checked.
-    Returns (rows for large alignment requests and all misaligned globals, globals checked, objects read)."""
+    Returns (rows for large alignment requests and all misaligned globals, globals checked, objects supplied).
+    The object count includes files that could not be read."""
     addrs = {}
     p = run([find_tool("nm") or "nm", "--defined-only", str(image)])
     for line in p.stdout.splitlines():
@@ -429,7 +430,9 @@ def load_segments(data, layout):
 
 
 def segment_reader(segments):
-    """Look up bytes in (address, length, data, offset in data) ranges. Return None outside them."""
+    """Return a function that reads bytes at a given address and size.
+    Each segment gives (address, length, data, offset in data). The reader returns
+    None unless one segment contains the entire request."""
     def read(addr, size):
         for address, length, data, offset in segments:
             if address <= addr and addr + size <= address + length:

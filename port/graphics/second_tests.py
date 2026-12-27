@@ -28,8 +28,9 @@ SECOND_MODES = {
     "software": {"HALO2_PORT_SECOND_THREAD": "1"},      # the software way keeps to the game's thread
 }
 SECOND_QUEUES = {"off": False, "software": False}       # whether a run queues any call: the others do
-# the runs that show the processor's pixels, which are rounded as the thread has it and the card's are not: their last
-# picture is their own
+# These runs show the processor's pixels. The processor follows the thread's
+# rounding mode, while the card does not. Require all four pictures but compare
+# only the first three with the Vulkan run that has the second thread off.
 SECOND_ROUNDED = ("software", "late, with the backend's check")
 
 # the compiler's own finder of accesses that two threads make in no order, in all of the device: it comes for 64-bit
@@ -91,8 +92,12 @@ def run_second_test(objs, log, report):
 
 
 def run_race_test(_objs, log, report):
-    """RACE_TESTS with the second thread on and the device's accesses watched except for the display thread.
-    Returns 0 when the checks pass and no races are reported, or this computer has not what that needs"""
+    """Run RACE_TESTS under ThreadSanitizer with the second drawing thread on.
+    Ignore reports from the display thread. Skip the suite if the compiler
+    cannot build the probe or the probe cannot run. Skip individual programs
+    that do not report a Vulkan backend.
+    Return 0 if all tests that run pass without race reports, including when
+    all tests are skipped. Return 1 if the test build or a check fails."""
     probe = OUT / "race-probe"
     if run(["clang", *RACE_WORDS, "-x", "c", "-", "-o", str(probe)], log, input="int main(void) { return 0; }\n").returncode or \
             run([str(probe)], log).returncode:

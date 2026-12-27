@@ -155,8 +155,9 @@ static inline void test_fill_pairs(int16_t *out, unsigned frames, int16_t (*left
 ENTRY(XAudioDownloadEffectsImage, 16);
 ENTRY(XAudioSetEffectData, 12);
 
-/* A room as the game sets one: the effects image, then the description of
-   its effect. */
+/* Loads the effects image with EFFECT as the reverb index.
+   Returns 1 if the call succeeds and supplies an image.
+   As in the game, test_set_room then supplies the effect description. */
 static inline int test_load_effects(unsigned effect)
 {
     DSEFFECTIMAGELOC location = {.dwI3DL2ReverbIndex = effect, .dwCrosstalkIndex = 10};

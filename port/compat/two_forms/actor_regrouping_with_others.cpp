@@ -32,7 +32,9 @@ static void port_test(void)
 			((long *)port_actors)[j] = (long)port_step();
 		for (int j = 0; j < (int)NUMBEROF(list.entries); j++)
 			list.entries[j].actor_index = port_step() >> 31 ? 1 : NONE;
-		/* Vary the record so a lookup with no target can change the result. */
+		/* Vary the record so a lookup with no target can change the result.
+		   The stub returns this record for every node. It ignores the
+		   address that the build without GAME_BUILD computes from NONE. */
 		view->last_position_visibility = (short)(port_step() >> 30) - 1;
 		*(byte *)&view->is_last_position_checked = (byte)(port_step() >> 31);
 		actor->prop_ref_index = none ? NONE : i & 2 ? 1 : 0;

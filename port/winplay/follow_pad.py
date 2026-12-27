@@ -43,9 +43,10 @@ def made_again(made, at):
 
 
 class FollowPad:
-    """The run's script copy at PATH. LINES: the run's lines as they come, with the runtime's notes of the steps it made;
-    FIRST_EVENTS: the first script's steps; THEN: the second script's plan, THEN_RAWS: its lines; LIMIT: no round is added
-    past this script second."""
+    """Append actions and rounds to the run's script copy at PATH.
+    LINES supplies the run's log as it grows, including the runtime's notes of completed steps.
+    FIRST_EVENTS holds the first script's steps. THEN holds the second script's plan and THEN_RAWS its lines.
+    Stop adding rounds once the current script time exceeds LIMIT. A round added earlier can start after LIMIT."""
 
     def __init__(self, path, lines, first_events, then=None, then_raws=(), limit=None):
         self.path, self.lines, self.then, self.then_raws, self.limit = path, lines, then, list(then_raws), limit
@@ -111,8 +112,9 @@ class FollowPad:
         return first
 
     def play(self, now, steps):
-        """Steps chosen now, [(line, action, words, note[, time])], added with "+0" or the time given; the copy's line
-        of each. The given line numbers are ignored."""
+        """Append STEPS and return their line numbers in the script copy.
+        Each step is (line, action, words, note[, time]). Ignore the supplied line numbers and NOW.
+        Use the supplied time or "+0". The runtime starts timing the batch when it reads it."""
         lines = []
         for _, action, words, note, *given in steps:
             when, = given or ("+0",)

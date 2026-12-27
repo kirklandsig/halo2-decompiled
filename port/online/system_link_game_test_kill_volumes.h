@@ -111,7 +111,9 @@ static void survey_note(s_survey *survey, const real *place, long volume)
 	}
 }
 
-/* beside it; LIST gets the numbers of the table's places that kill */
+/* Counts the places beside the vehicle that lie in a kill volume.
+   Records the first such place in survey and lists all their table
+   numbers in list. */
 static void survey_beside_vehicle(const point3f *centre, const real *vehicle_forward, s_survey *survey, char *list)
 {
 	memset(survey, 0, sizeof(*survey));
@@ -157,8 +159,11 @@ static void survey_front_of_vehicle(const point3f *centre, const real *vehicle_f
 		survey_way(centre, &search.way, others, survey);
 }
 
-/* the survey of all vehicles, or of the armed ones; others: how many players the
-   fire puts in front of one */
+/* Reports which places beside and in front of vehicles lie in kill volumes.
+   If armed is true, the survey uses the vehicles available for vehicle fire.
+   Otherwise it uses all vehicles. others is the number of players to put
+   in front of each vehicle. The survey counts as complete only if it finds
+   at least one vehicle. */
 static void survey_places(bool armed, long others)
 {
 	long vehicles[MAXIMUM_VEHICLES];
@@ -265,9 +270,10 @@ static bool kill_edge_is_level(const real *spot, const real *out)
 	return true;
 }
 
-/* tries the spots outside one point of a box's side (edge; out: away from the
-   box) for a vehicle at origin, whose origin is height above the ground: true
-   when one of them is nearer than the best so far, and is that now */
+/* Tries spots outside the box at edge, in the direction out.
+   The vehicle's origin is at origin, height above the ground.
+   The first suitable spot that improves on best replaces it.
+   Returns true if best changes. */
 static bool kill_edge_try(s_kill_edge *best, const real *edge, const real *out, long index, long volume, const point3f *origin, real height)
 {
 	for (unsigned int k = 0; k < sizeof(KILL_EDGE_OUT) / sizeof(KILL_EDGE_OUT[0]); k++)

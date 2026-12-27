@@ -8,14 +8,19 @@
 
    The console's pad gives a stick's place as -32768 to 32767 on each axis, up
    and right positive, and a trigger's as 0 to 255. A PC's pads have 256, 65536
-   or 65535 steps to an axis, y down, and 256 or 1024 to a trigger. A NOTE line
-   for each kind says how far the push is from the console's at the worst
-   place.
+   or 65535 steps to an axis, y down, and 256 or 1024 to an analog trigger.
+   Some triggers are buttons.
 
    The console's axes come to their ends before the stick comes to its edge.
    The runtime gives today's round sticks that reach (stick_reach.h), so past
-   four fifths of the way a number may be up to a tenth further on. Last, each
-   kind's sticks go round at their edge: a full push in every direction. */
+   four fifths of the way a number may be up to a tenth further on. The NOTE
+   for each kind gives the largest error in the stick reading and the push.
+   Values between the console's result and the result with the full extra
+   reach count as zero error.
+
+   Start at check_kind for the order of the tests and g_kinds for the five
+   layouts. The tests also check for a full push in every direction at the
+   edge of a round stick and check which buttons give black and white. */
 
 #include "test.h"
 #include "test_root.h"
@@ -220,8 +225,8 @@ static double outside(double value, double one, double other)
 struct sweep
 {
 	bool came, ends, rest, even;
-	double worst;      /* the push's distance from the console's, the worst place */
-	double number_off; /* the same of the number the game reads, before its dead zone */
+	double worst;      /* largest distance outside the allowed range of pushes */
+	double number_off; /* largest distance outside the allowed range of stick readings before the dead zone */
 	double first;      /* the nearest place tried that pushes right or up, as a part of the way */
 };
 

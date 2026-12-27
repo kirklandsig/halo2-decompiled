@@ -350,13 +350,13 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
             fighter.begin(t)
 
     def start_if_leader_step(self, t, screens, history, seconds, settled):
-        """("start-if-leader", SECONDS): in the lobby a game came
-        back to, on a copy that may or may not lead the session (one that
-        stayed when the host quit). The copy whose memory says it leads
-        (Session: network_session_manager_is_leader's test) taps A on the lobby's first item
-        SECONDS after the lobby came back, which starts the next game, as
-        the first host's plan does; any other copy waits. The step ends on
-        every copy with the session in the game."""
+        """Start the next game on the session leader and wait on the other copies.
+        After the host quits, each remaining copy checks whether it leads
+        the session. Session reads the game's network_session_manager_is_leader
+        test from memory. Once the lobby is back and the session is in the
+        pre-game state, the leader waits SECONDS and taps A on the first
+        lobby item, as the original host does. The step ends on each copy
+        when its session enters the game."""
         n = self.index + 1
         seen = history.get(self.copy.name, {})
         if (SESSION_MARK % SESSION_IN_GAME) in seen:

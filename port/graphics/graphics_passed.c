@@ -3,8 +3,11 @@
    HALO2_PORT_PASSED_OVER selects standard error (`1`) or a file by name.
    Unset, empty or `0` turns the report off.
 
-   graphics_state.c stores the game's settings. The rules below classify
-   each render or texture stage setting by how the drawing code uses it.
+   graphics_state.c stores the game's settings. Start at port_passed_set
+   to see how a setting changes the counts. It calls port_passed_kind
+   to classify each render or texture stage setting by how the drawing
+   code uses it. Follow port_passed_draw to see which settings count
+   for a draw. port_passed_list_write puts the report together.
 
      done    the device handles this value, including a constant copied
              into the pixel program
@@ -572,7 +575,9 @@ static void port_passed_draw_states(D3DPRIMITIVETYPE primitive)
 				port_passed.render[state].unset_draws++;
 }
 
-/* the states of a stage that the draw reads its texture through */
+/* Count this draw for unsupported settings and states read before their
+   first set on this stage. Also count draws with a color sign by texture
+   format. Skip the stage if it has no texture or its mode reads no texel. */
 static void port_passed_draw_stage(unsigned stage)
 {
 	struct D3DBaseTexture const *texture = port_graphics.textures[stage];
@@ -873,9 +878,10 @@ static void port_passed_list_write(FILE *file)
 	fflush(file);
 }
 
-/* the list in its file: written under a name beside it and put in its place
-   whole, so that a run stopped in the middle of a write, or a full disk,
-   leaves the list of the time before. 0 where it could not be */
+/* Write the report to its file. Return 1 if the complete report replaces
+   the previous file, or 0 on failure. Write to a temporary file in the
+   same folder first. This preserves the previous report if the run stops
+   during a write or the disk fills up. */
 static int port_passed_file_write(void)
 {
 	char part[sizeof port_passed.path + 8];

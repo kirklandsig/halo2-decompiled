@@ -427,9 +427,10 @@ static void voice_frame(long own, bool placing)
 
 /* ---- what the turns must show ---- */
 
-/* The whole turns, counted by who talked and from where. Of each kind: how many;
-   heard: in how many this copy heard the talker; shown: in how many its game took
-   the talker as talking; silent: in how many neither */
+/* Counts whole turns by talker and distance. For each group, heard counts
+   turns when this copy hears the talker, shown counts turns when the game
+   marks the talker as speaking, and silent counts turns when neither happens.
+   The changed and swapped frame counts also include incomplete turns. */
 struct s_voice_sum
 {
 	long own_turns, own_given, own_marked;             /* this copy's player; with its frames given; taken as talking */
@@ -581,7 +582,9 @@ static void voice_check_mute(const s_voice_sum *sum)
 	check(sum->muted_silent == sum->muted, "mute: and this copy hears nothing of a talker it muted or that muted it, near or far");
 }
 
-/* a talker by radio is heard by its team at any distance, and by nobody else */
+/* Checks radio turns outside ordinary voice range. Teammates must hear
+   the talker even at that distance. Other teams must hear nothing.
+   voice_count_turn groups nearby talkers with ordinary speech. */
 static void voice_check_radio(const s_voice_sum *sum)
 {
 	printf("%svoice by radio, out of reach: %ld whole turns of this copy's team (heard in %ld, taken as talking in %ld), %ld of others (silent in %ld)\n",
@@ -593,9 +596,10 @@ static void voice_check_radio(const s_voice_sum *sum)
 	check(sum->others_silent == sum->others, "radio: this copy hears nothing of another team's talker by radio");
 }
 
-/* after the frames in the map: a line for each turn, and the checks. placed: the
-   host put the players in their places. With the gamepads' actions it does not,
-   and the distances are what the play makes of them */
+/* Reports each turn and checks the results after play in the map.
+   If placed is true, the host tries to position listeners after the first
+   round. Some may stay where they are. With gamepad actions the host skips
+   placement and the test uses the distances that result from play. */
 static void voice_report(long own, bool placed)
 {
 	s_voice_sum turns;

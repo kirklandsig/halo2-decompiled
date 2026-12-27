@@ -1,8 +1,9 @@
 /* Route messages to the player and record the active settings.
    On Linux, start at port_player_start. It keeps early messages in memory
    if nobody reads standard error. When the game starts or fails,
-   port_player_keep moves them to a log. The watcher in log_limit.c shares
-   the lock for that move.
+   port_player_keep moves them to a log. It waits up to two seconds for
+   the lock that the watcher in log_limit.c uses to trim the log.
+   If the wait expires, it moves the messages anyway.
    On both systems, start at port_player_say to see how a message reaches
    the log and the player's screen. */
 
@@ -146,10 +147,13 @@ static void port_player_write(int file, const char *text, size_t length)
 	}
 }
 
-/* the log opened, the one of the game before kept; the descriptor, or -1.
-   The main log is locked while the program writes it. If it is busy, the
-   second log is opened empty, without a lock. Both are read too, and not
-   opened to append: port_log_cut */
+/* Opens the log and tries to keep the previous game's log. Returns the
+   file descriptor or -1 on failure. Sets *name to the chosen log on success.
+   Try to lock the main log for as long as the program writes it.
+   If another process holds the lock, open the second log empty and
+   without a lock. On other lock errors, keep using the main log.
+   Open either log for reading and writing without append mode so
+   port_log_cut can trim it. */
 static int port_player_open(const char **name)
 {
 	struct stat status;
@@ -505,7 +509,10 @@ static int port_player_message_on(void)
 /* how long a program that ends waits for its message window to be closed */
 #define PORT_PLAYER_WAIT_SECONDS 600
 
-/* the line, and the window for it; the program ends after it, or goes on */
+/* Writes the line and shows a message window when enabled. The caller
+   sets ends if it plans to end the program after this call. In that case
+   Windows waits for the player to close the window or for the time limit.
+   On Linux the desktop can keep the window open after the game ends. */
 static void port_player_say(const char *prefix, const char *text, int ends)
 {
 	port_host_player_note(prefix, text);

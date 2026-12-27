@@ -230,7 +230,8 @@ static void event(stand_in *pad, int type, int code, long value)
 	write(pad->other, &one, sizeof(one));
 }
 
-/* one thing of an act, and the end of the device's report */
+/* Send one input event and end the report with EV_SYN.
+   If an axis stays in place, send only EV_SYN. */
 static void report(stand_in *pad, int type, int code, long value)
 {
 	event(pad, type, code, value);
@@ -260,7 +261,8 @@ static void pull_out(stand_in *pad)
 	pad->is = 0;
 }
 
-/* one of the devices in the folder that is searched, INDEX in its name */
+/* Open a pseudoterminal for the pad and link it into the folder the
+   backend searches. The link's name is event followed by INDEX. */
 static void lay_down(stand_in *pad, const kind *k, const char *folder, int index)
 {
 	char path[300];

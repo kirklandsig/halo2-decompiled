@@ -31,8 +31,11 @@ Run = collections.namedtuple("Run", "form code line numbers text")        # one 
 
 
 def emulated(number):
-    """The emulator, held to one of this PC's processors: it does not keep ARM's rule that a thread's store is seen before
-    what the thread reads next, which the drawing threads sleep and wake by, and on one processor nothing can show it."""
+    """Return a command that runs the ARM emulator on one processor allowed to this process.
+    Use the process ID and run number to spread runs across the available processors.
+    The drawing threads rely on a store becoming visible before the thread's next
+    read when they sleep and wake. The emulator can break that ordering across
+    processors. Keeping each run on one processor avoids the problem."""
     allowed = sorted(os.sched_getaffinity(0))
     return ["taskset", "-c", str(allowed[(os.getpid() + number) % len(allowed)]), "qemu-aarch64", "-L", "/usr/aarch64-linux-gnu"]
 
@@ -80,7 +83,8 @@ def compile_all(host, sources, folder, words=()):
 
 
 def drawing_objects(host):
-    """The drawing's files and the stand-ins, as objects. Each is compiled once per host. Tests link the ones they need."""
+    """Return the object paths and compiler messages for the drawing files and stand-ins.
+    Compile each file once per host. Tests link the objects they need."""
     with OBJECTS_LOCK:
         if host.name not in OBJECTS:
             OBJECTS[host.name] = compile_all(host, [os.path.join(GRAPHICS, name) for name in DRAWING_FILES + SHARED_FILES] +
@@ -147,5 +151,7 @@ def right(runs, begins, size=None):
 
 
 def told(runs, size, least):
-    """(whether each of RUNS, which have a fault put in on purpose, found more than LEAST wrong, their lines)."""
+    """Return whether every run detects its deliberate fault, together with the runs' result lines as text.
+    Each run must exit with a nonzero status, report SIZE numbers and end with
+    an error count greater than LEAST."""
     return all(r.code != 0 and len(r.numbers) == size and r.numbers[-1] > least for r in runs), str([r.line for r in runs])

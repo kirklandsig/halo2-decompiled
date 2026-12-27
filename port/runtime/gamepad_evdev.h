@@ -182,7 +182,7 @@ struct port_evdev_pad
 	uint64_t when;  /* the last event's (nanoseconds; 0: not known) */
 	int minimum[PORT_AXIS_COUNT];
 	int maximum[PORT_AXIS_COUNT];
-	int swap_mapped; /* X and Y change places on a pad read by a map that the player did not give */
+	int swap_mapped; /* swap X and Y on a mapped pad only if neither the player nor a launcher supplies the map */
 
 	/* the state being built from the events since the last report */
 	unsigned short key_bits;
@@ -235,7 +235,9 @@ extern struct port_evdev_last port_evdev_last[PORT_EVDEV_PORTS];
    The backend owns the descriptor in either case. Only a return of -1
    leaves the descriptor with the caller. */
 int port_evdev_add(int fd, dev_t device, int is_virtual);
-/* a port for a gamepad that has just come, or PORT_EVDEV_WAITS or -1 */
+/* Chooses a port for a new gamepad. Returns PORT_EVDEV_WAITS for a
+   virtual pad when a physical pad already has a port. Otherwise returns
+   the claimed port number or -1 if no port is available. */
 int port_evdev_choose_port(int is_virtual, const struct port_evdev_identity *who);
 /* a port for any gamepad, the one it had last where that is free; -1: none is */
 int port_evdev_claim(const struct port_evdev_identity *who);
@@ -259,7 +261,9 @@ int port_evdev_describe(int fd, struct port_evdev_description *description);
 int port_evdev_ignored_device(const struct port_evdev_description *description);
 /* the first button it has of those that joysticks and gamepads have; BTN_DIGI: none */
 int port_evdev_first_button(const struct port_evdev_description *description);
-/* the line it is read by (GIVEN: the player gave it), or NULL for the kernel's names */
+/* Returns the mapping line for the device or NULL to use the kernel's
+   names. Sets *given to 1 for a line supplied by the player or a launcher,
+   and to 0 otherwise. */
 const char *port_evdev_choose_map(const struct port_evdev_description *description, int *given);
 
 /* ---- gamepad_evdev_binds.c ---- */
@@ -304,7 +308,8 @@ enum port_evdev_half port_evdev_which_half(const struct port_evdev_description *
 int port_evdev_lone_half(const struct port_evdev_pad *pad);
 /* whether a half's button is one that a whole gamepad has not */
 int port_evdev_edge_button(const struct port_evdev_pad *pad, int code);
-/* gives a gamepad, with its other half, a port, or -1 for none */
+/* Assigns port to the gamepad and its other half, if present.
+   Pass -1 to clear the assignment. */
 void port_evdev_put(struct port_evdev_pad *pad, int port);
 /* who a gamepad is, by which its port knows it again; of two halves always the
    same one. NULL for a stream that is no device */
@@ -316,7 +321,8 @@ void port_evdev_add_half(const struct port_evdev_pad *half, unsigned short *butt
 int port_evdev_join(struct port_evdev_pad *pad);
 /* the same after a press on one that waits: the bumpers of two bring them together */
 void port_evdev_half_pressed(struct port_evdev_pad *pad);
-/* takes a half that has gone from its other one, which then waits again */
+/* Separates a disconnected half from its partner. The remaining half
+   immediately looks for another match and waits if it finds none. */
 void port_evdev_part(struct port_evdev_pad *pad);
 
 /* ---- gamepad_evdev_rumble.c ---- */

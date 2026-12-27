@@ -177,8 +177,10 @@ static const struct sound_sink *opened;
 
 /* Opens the output WANTED, or for "auto" the first of the table that opens,
    on the queue's thread.
-   - Where the host is asked for its speakers, each output tried is asked
-     first, and opens with what it answers.
+   - With automatic speaker detection, ask each output before opening it.
+     Use six channels if it reports six speakers and two otherwise.
+     When auto has several outputs to try, ask even with a fixed channel
+     count so a server that fails to answer can be skipped.
    - If a library is available but no device opens, the queue starts and
      waits for a host. The card or server may be absent, the server may
      fail to answer, or another program may have the card. The queue keeps

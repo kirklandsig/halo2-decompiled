@@ -1,5 +1,6 @@
-// A letter of a font. The game unpacks it into room for 4,096 dots before it takes it over into the picture that holds
-// all letters in use. The font file says how large the letter is, up to 128 by 128, and its packed dots can be more still.
+// Tests that a letter stays out of the picture if its dimensions or its packed data call for more than 4,096 dots.
+// The game has room to unpack that many dots before it copies the letter into the picture that holds all letters in
+// use. The font file allows dimensions up to 128 by 128. The packed data can yield even more dots.
 // @with src/render_device.cpp
 
 #include "../../../src/font_loading.cpp"

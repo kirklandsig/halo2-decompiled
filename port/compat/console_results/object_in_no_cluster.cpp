@@ -1,6 +1,7 @@
 // Check that updating an actor group's list of nearby objects looks up an object with no cluster
-// exactly once. The group has no actors. The console looks up the object whatever the stack holds.
-// The update is in src/ai_clumps.cpp.
+// exactly once. The group has no actors. For cluster index -1, the console reads the high bit of
+// the object iterator's signature just before the cluster mask. That bit is set, so the object
+// gets a lookup regardless of what was on the stack. The update is in src/ai_clumps.cpp.
 
 #include "../../../src/ai_clumps.cpp"
 #include "check.h"

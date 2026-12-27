@@ -9,5 +9,6 @@ void *window_pages(size_t size, uint32_t fixed);
 int window_release(void *address);
 /* a block of the heap, on a 16-byte boundary, cleared with zero set; NULL when there is no room */
 void *window_alloc(size_t size, int zero);
-/* block: as a host pointer or as the game has it, in 4 bytes; NULL is nothing */
+/* Free a block from window_alloc. Pass either the host pointer or the game's 4-byte address.
+   A NULL pointer has no effect. */
 void window_free(void *block);

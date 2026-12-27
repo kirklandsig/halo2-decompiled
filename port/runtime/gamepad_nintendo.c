@@ -281,8 +281,14 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
 	return (long)pad->out_length;
 }
 
-/* on the pad's own thread: it has answered WHAT (an order's number, or
-   0x8000 and a word for the cable) */
+/* Records the pad's reply to the current startup command on the pad's
+   reader thread. WHAT is the command number, with 0x8000 added for a
+   cable command. Ignore replies to other startup commands.
+
+   Save the side in the grip or the requested stick calibration before
+   marking the step complete. Ignore a short answer to either request
+   or calibration for the wrong address or length. After startup, a
+   reply to 0x30 confirms the lamp setting. */
 static void port_switch_answer(struct port_report_pad *pad, unsigned what, const unsigned char *more, unsigned long size)
 {
 	struct port_switch_pad *begun = &pad->begun;
@@ -390,8 +396,11 @@ static int port_switch_read_short(const struct port_report_pad *pad, const unsig
 	return PORT_REPORT_READ;
 }
 
-/* a full report has come, or an answer with the front of one: what that says of
-   the start-up */
+/* Updates startup from a full report or a command reply. Pass successful
+   replies in report 0x21 to port_switch_answer. A full report shows that
+   the pad is sending controls on its own. If it arrives before we ask
+   for full reports, remember that for shutdown. If it arrives while we
+   are asking, count it as the answer. */
 static void port_switch_hear(struct port_report_pad *pad, const unsigned char *report, unsigned long got)
 {
 	struct port_switch_pad *begun = &pad->begun;

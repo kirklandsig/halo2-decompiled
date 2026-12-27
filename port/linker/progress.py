@@ -1,4 +1,5 @@
-"""The devices' counters read while a program runs (progress.tsv)."""
+"""Read and summarize device, sound work and thread counters for progress.tsv and run.txt.
+ProgressReader also refreshes the program's memory map and takes samples when they are due."""
 
 import os
 import struct

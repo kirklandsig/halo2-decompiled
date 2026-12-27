@@ -22,13 +22,17 @@ Windows, DIR.tar.gz for Linux, which keeps the marks of programs. In both:
 - the page for the player, the text of the licence, and built-from.txt, which
   names the commit the folder was built from.
 
-Nothing of the game's data is in it. Every file is looked through for what
-names this machine or its user (the source's folder, the home folder, any
-other user's folder, the user's name, the computer's), and a folder with one
-of them in it is not made. Nor is one whose Linux program needs more of the
-system than its C library, or a newer one than Ubuntu 22.04 and Debian 12
-have: what else it uses it opens by name as it runs, and check-pc.sh says
-which package brings it. Two builds of one state of the tree with the same
+The folder contains none of the game's data. The script checks file names
+and contents for paths and names that identify this machine or its user.
+It rejects the source and home paths it checks and paths that look like
+users' folders. It also checks the user name, home folder name and computer
+name. If a name occurs as a word in the source, the script rejects that
+name only between two path separators.
+
+The script also rejects a Linux program that needs more than the system's
+C library at startup or a newer version than Ubuntu 22.04 and Debian 12
+both have. The program opens other libraries by name as it runs.
+check-pc.sh says which package supplies each one. Two builds of one state of the tree with the same
 tools and options are the same, byte for byte, wherever the tree lies:
 the files' dates are the commit's.
 

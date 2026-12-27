@@ -16,16 +16,17 @@
      exit    the same and the program ends at once: no thread is inside the
              driver then
      second  the first card cannot be opened: the next one is
-     submit  one submission refused for want of memory: the backend is on
-             again a little later, with every picture right
-     image   the same for a new target's image
+     submit  the backend recovers after a submission fails for lack of memory.
+             That frame may be incomplete. Every later picture must be right.
+     image   the same check when allocation fails for a new target's image
      again   a pipeline refused once for want of memory is asked for later
-     hang    the device stops answering in the middle of the
-             run, with no word: the game goes on after HALO2_PORT_VULKAN_WAIT
-             seconds, nothing is let go of a device that may still work, and
-             another opening of it draws; "twice" of it, or one of the
-             processor's own, is the last
-     stuck   the same while its driver keeps a thread of the port as well
+     hang    the game resumes after HALO2_PORT_VULKAN_WAIT seconds when
+             the device stops answering without reporting an error.
+             The backend keeps the device's resources because it may still
+             be working. It reopens a card after the first hang and gives up
+             after the second. It gives up on a software driver after one hang.
+     stuck   the driver also holds a port thread. The backend gives up
+             without reopening the device.
      slow    a driver that draws on the processor was given up, but was only
              slow: the program's end comes after it is done
      leave   the program ends on a thread of its own while a draw's pipeline
@@ -232,7 +233,9 @@ static DWORD hash_frame_rgb(void)
 	return hash;
 }
 
-/* Read back only the last frame so earlier frames can fill the texture cache without waiting for a copy. */
+/* Checks how many textures the backend recreates per frame when they do not all fit.
+   Read back only the last frame so earlier frames can fill the texture cache
+   without waiting for a copy. */
 static void small_part(int processor)
 {
 	enum { TEXTURES = 32, SIDE = 256, FRAMES = 12, SETTLED = 4 };
@@ -643,7 +646,8 @@ static void parts_part(int parts)
 	TEST_CHECK("parts", "every picture is the same", wrong == 0 && port_vulkan_on());
 }
 
-/* a frame of small draws, each with constants of its own, so that none is joined to the one before */
+/* Draws and presents a frame of small rectangles and returns its RGB hash.
+   Each draw has its own constants so the backend cannot join consecutive draws. */
 static DWORD many_frame(int draws)
 {
 	clear_all(0xff203040);
@@ -688,7 +692,10 @@ static void many_part(int parts)
 	TEST_CHECK("many", "every picture is the same", wrong == 0 && port_vulkan_on());
 }
 
-/* a frame whose corners are a little more than a part holds. every: one frame in so many is drawn, the others left out */
+/* Checks that the backend splits a frame into nearly equal pieces when its
+   vertices take slightly more than one part of the buffer.
+   The device draws one frame in every EVERY frames. Compare pictures at the
+   same position in successive cycles, including skipped frames. */
 static void pieces_part(int every)
 {
 	enum { DRAWS = 3000, ROUNDS = 6 };
@@ -751,7 +758,8 @@ static void blocks_part(int in_blocks)
 		counts[0] - counts[1] == counts[3]);
 }
 
-/* a texture of a byte a texel for each of plain[]; the card has four */
+/* Fills plain[] with gray textures. Each texel takes one byte in the game's
+   texture and four bytes in the card's image. */
 static void grey_textures(int count, int width, int height)
 {
 	for (int i = 0; i < count; i++)
@@ -793,7 +801,9 @@ static void emptied_part(void)
 	TEST_CHECK("emptied", "no texture that a view reads goes while a block lies empty", again == 0 && same && port_vulkan_on());
 }
 
-/* a level's shapes on a card, with addresses to spare and with FEW */
+/* Checks whether the card prepares the level's pipelines before drawing.
+   With FEW set, address space is scarce and no pipeline should be made ahead.
+   Otherwise the card should prepare the whole list. */
 static void addresses_part(int few)
 {
 	level_counts counts;
@@ -976,8 +986,10 @@ static unsigned long left_to_processor(unsigned long const counts[PORT_VULKAN_PI
 	return counts[PORT_VKP_SHADER] + counts[PORT_VKP_TEXTURE] + counts[PORT_VKP_DEPTH] + counts[PORT_VKP_OTHER];
 }
 
-/* A depth buffer of its own cleared, and a square of its stencils drawn into as the game's fog coverage is, while the
-   card refuses this call (NULL: none). Whether the card drew the square, or else the processor did, and once */
+/* Clears a separate depth buffer and draws a square into its stencil bytes
+   as the game does for fog coverage. Returns true if exactly one draw runs
+   on the expected device. With refused set to NULL, the card must draw.
+   Otherwise the card refuses the named call and the processor must draw. */
 static bool cover(D3DSurface *picture, D3DSurface *buffer, char const *refused)
 {
 	D3DPIXELSHADERDEF program;

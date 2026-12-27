@@ -206,8 +206,10 @@ void port_drive_fault(char drive, int e, enum port_drive_use use);
    ends the program: tells the player which folder is full and how much is
    missing, of so many of the game's blocks; 0 blocks: too many saves */
 void port_drives_want_room(char drive, unsigned long blocks);
-/* how many saves a drive's folder has, and the bytes their files hold; -1
-   where the folder cannot be read (save_folders.c) */
+/* Count readable folders with the eight-digit names the runtime gives saves.
+   Store the total size of their regular files in *bytes. Skip files whose
+   size cannot be read. Return 0 for a missing drive folder or -1 for other
+   errors reading that folder (save_folders.c). */
 long port_saves_count(const char *folder, uint64_t *bytes);
 /* whether the disks have the room that all copies of the maps may still take;
    1 also when the room cannot be told */
@@ -229,8 +231,11 @@ void port_host_folder_let_go(intptr_t lock);
    does not say */
 int port_host_folder_identity(const char *folder, uint64_t identity[2]);
 #endif
-/* the same for one call of the game's: 1 at once for a folder this program
-   has as long as it runs (drives.c) */
+/* Lock the folder for one game call. Return 1 on success, 0 if the lock
+   is busy or -1 if the folder cannot be locked. Return 1 immediately if
+   the program already holds the lock for its lifetime. After either kind
+   of success, pass *lock to port_host_folder_unlock. It leaves a lifetime
+   lock in place (drives.c). */
 int port_host_folder_lock(const char *folder, intptr_t *lock);
 void port_host_folder_unlock(intptr_t lock);
 

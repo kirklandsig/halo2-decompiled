@@ -1,9 +1,11 @@
-/* port: a stand-in for the sound device's voice source
-   (port/sound/voice_source.h), for the tests that link this folder's host side
-   without the sound device. It keeps what voice_headset.c asks of the speakers,
-   for online_native_test.cpp to check: the last route, each talker's on or off,
-   and the samples fed to each. It plays nothing, so a talker holds all that it
-   was fed while on, up to the second that the voice source keeps. Host code. */
+/* port: This host code stands in for the sound device's voice source
+   (port/sound/voice_source.h) in tests that link this folder's host side
+   without the sound device. It records what voice_headset.c asks of the
+   speakers so online_native_test.cpp can check the last route, each
+   talker's on or off setting and the sample counts.
+   It stores no audio and plays nothing. It counts all samples fed to
+   each talker while on. sound_voice_held reports at most one second
+   of that count, the amount the voice source can hold. */
 
 #ifdef PORT_ONLINE_NATIVE
 

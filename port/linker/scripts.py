@@ -69,10 +69,14 @@ def node_kind_and_flags(node):
 
 
 def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
-    """An expression as the runtime walks it: ('call', function index, its evaluator's address, [arguments]), ('script',
-    index, [arguments]), ('global', index), ('value', type, value), or ('...',) where a limit or an unreadable node cuts
-    it. node_at gives a node's bytes by its index, evaluator a function's evaluator; depth is the levels of calls left,
-    budget[0] the nodes left. A call's value is its name's node, whose next is the first argument."""
+    """Read an expression and return a tuple that describes it.
+    The forms are ('call', function index, evaluator address, [arguments]), ('script', index, [arguments]),
+    ('global', index), ('value', type, value) and ('...',).
+    node_at returns a node's bytes by index. evaluator returns a function's evaluator address.
+    depth counts the remaining levels of calls. All calls share the remaining node count in budget[0].
+    A call's value identifies its name node. The next node after the name is the first argument.
+    A limit or an unreadable expression produces ('...',). An unreadable name gives no arguments.
+    An unreadable next link or a repeated argument index ends the argument list."""
     most = HS_TREE_ARGUMENTS if arguments is None else arguments
     nb = node_at(index) if budget[0] > 0 else None
     if nb is None:

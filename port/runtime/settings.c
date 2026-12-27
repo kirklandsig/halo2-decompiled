@@ -537,7 +537,9 @@ struct port_setting_value
 };
 
 /* Keeps the file's recognized assignments in reverse order after loading.
-   The first entry for a name wins, even when its value is NULL. */
+   port_settings_give uses the first entry for each name. A NULL value
+   clears earlier assignments. When reporting the source of a value,
+   port_settings_from skips NULL entries and can find an earlier assignment. */
 static struct port_setting_value *port_file_values;
 
 static struct port_setting_value *port_value_new(const char *name, size_t length, const char *value)
@@ -646,11 +648,11 @@ static int port_takes_address(const struct port_setting_row *row)
 	return strstr(row->takes, "address") != NULL; /* one, or several */
 }
 
-/* Returns the value a report may show. An exact match for a whole
-   alternative in the table is shown as written. Otherwise, hide addresses
-   and the player's file and folder names. Show free text only if it contains
-   just digits, colons, commas, x or s. Other settings may also show plain
-   words. */
+/* Returns the value a report may show. Show the value as written if its
+   first occurrence in the table's list of alternatives fills a whole
+   alternative. Otherwise, hide addresses and the player's file and folder
+   names. Show free text only if it contains just digits, colons, commas,
+   x or s. Other settings may also show plain words. */
 static const char *port_value_shown(const struct port_setting_row *row, const char *value)
 {
 	const int file = port_names_have(row->takes, "file"), folder = port_names_have(row->takes, "folder");

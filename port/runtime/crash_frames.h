@@ -24,8 +24,10 @@ struct port_program_code
 #define PORT_FRAMES_PASSED 16     /* the frames of libraries passed over to the next caller, at most */
 #define PORT_FRAMES_ENOUGH 4      /* so many frames that follow one another are no accident */
 
-/* whether a call in the program's own code ends at the address AT, and in *target where it goes: 0 for one through a
-   register or memory */
+/* Return 1 if the bytes before AT look like an x86 call in the program.
+   A direct call must point inside the program. Store its destination in
+   *target. For a call through a register or memory, store 0 instead.
+   Return 0 if neither form qualifies. */
 static inline int port_call_before(const struct port_program_code *program, uint32_t at, uint32_t *target)
 {
 	enum { LONGEST = 7 };
@@ -43,7 +45,10 @@ static inline int port_call_before(const struct port_program_code *program, uint
 	*target = 0;
 	for (length = 2; length <= LONGEST; length++)
 	{
-		/* ff /2: the operand's kind says how long the instruction is */
+		/* An indirect call starts with FF and a byte that selects operation 2.
+           Its address may need an extra byte for an index and a displacement
+           of one or four bytes. That gives two to seven bytes in all.
+           The direct call above uses E8 and a four-byte displacement. */
 		const unsigned char *call = code + LONGEST - length;
 		const unsigned int mode = call[1] >> 6, base = call[1] & 7, indexed = mode != 3 && base == 4;
 		const int wide = mode == 2 || (mode == 0 && (indexed ? call[2] & 7 : base) == 5);
@@ -53,7 +58,9 @@ static inline int port_call_before(const struct port_program_code *program, uint
 	return 0;
 }
 
-/* whether a function is a jump through the table of the libraries' functions */
+/* Return 1 if the function starts with the indirect jump that can lead
+   through the library function table. The test checks only the opcode
+   and addressing mode. */
 static inline int port_jumps_to_library(const struct port_program_code *program, uint32_t function)
 {
 	unsigned char code[2];
@@ -159,7 +166,8 @@ static inline uint32_t port_library_caller(const struct port_program_code *progr
 {
 	uint32_t word, next, function, target, nearest = 0;
 	frame = port_crash_frame(program, stack, frame);
-	/* (after a call to a library the frame is the library's own, and the callers begin with its) */
+	/* If the call leading to this frame goes through a library jump,
+           the frame already gives the return address we seek. Skip the search. */
 	if (frame <= stack || frame - stack > PORT_FRAME_SPAN || !program->read(frame + sizeof(word), &next, sizeof(next)) ||
 			!port_call_before(program, next, &function) || (function && port_jumps_to_library(program, function)))
 		return 0;

@@ -23,8 +23,10 @@
    it saw the first shot, the first loss of shield or body, and the death, by
    the clock that all copies share, how many rounds went and how many times the
    other was hurt, how far apart the two were as it began, with a clear line or
-   not, and whether its own player aimed with the mouse and through a scope. A
-   copy that only looks on has to show the rounds too.
+   not, and whether its own player aimed with the mouse and through a scope.
+   The comparison requires the copies that watch to show at least 75 percent
+   of the expected rounds between them. It excludes blows, grenade throws
+   and sword attacks, which only the attacker's copy counts by button presses.
 
    PORT_TEST_WAY (PORT_TEST_WAY2 for the second game, ...) says with what: 0
    the weapon the kind of game gives, 3 to 18 the one that number of the
@@ -55,6 +57,7 @@ short player_control_requested_magnification_index(long user_index);	/* the zoom
 enum
 {
 	HITS_START_TICKS = 5 * 30,	/* wait five seconds of game time before pairing players */
+	/* HITS_STOP through HITS_SIDE are in milliseconds. */
 	HITS_STOP = 800,	/* who is fired at stands still for so long before the other is put there, */
 	HITS_AIM = 3000,	/* and the first shot is due so long after the plan, to give the moved player time to turn */
 	HITS_FIRE = 2500,
@@ -76,7 +79,7 @@ enum
 	HITS_PLASMA_PISTOL = 6,
 	HITS_NEEDLER = 12,
 	HITS_SWORD = 17,	/* and the weapon that has nothing that fires */
-	HITS_ZOOM = 1500	/* so long before the first shot who fires looks for its scope */
+	HITS_ZOOM = 1500	/* milliseconds before the first shot when the shooter starts trying to zoom */
 };
 static const real HITS_ASIDE = 0.3f;	/* so far from the middle of the other a player aims: past its body, well within what the help reaches */
 
@@ -196,7 +199,7 @@ struct s_hits_manner
 	long weapon;		/* by the setting's number; 0: what the kind of game gives */
 	int button;
 	int second_button;	/* pressed with it, or 0: with a weapon in each hand the left trigger fires the second */
-	int every, pressed;	/* the button is pressed so often, for so long; every 0: held */
+	int every, pressed;	/* milliseconds between presses and milliseconds held down. Zero for every means hold continuously. */
 	real reach;		/* from how near */
 	bool is_a_press;	/* the press itself is the attack, and not the rounds that go */
 	real apart;		/* the two are put so far apart; 0: beside each other */
@@ -254,7 +257,9 @@ static vector3f hits_direction(const real *at, const real *there, bool attacks)
 	return along;
 }
 
-/* who attacks presses its button, near enough for that */
+/* Moves the attacker within reach and presses the attack buttons on schedule.
+   For attacks that use no rounds, each new press counts as one attack.
+   The first such press also sets the time of the first attack. */
 static void hits_attack(s_hits_seen *seen, int since, real away, s_pad_state *pad)
 {
 	s_hits_manner manner = hits_manner();
@@ -356,7 +361,8 @@ static bool hits_is_armed(long player)
 	return hits_way == HITS_BLOW || (hits_way ? hits_weapon(player) != NONE && weapon_has_ammunition(hits_weapon(player)) : hits_loaded(player) > 15);
 }
 
-/* where the shooter of a meeting is put */
+/* Searches for a place to put the shooter near the victim or at the
+   distance the attack requires. Returns true if it finds one in place. */
 static bool hits_place(const real *victim, long turn, real *place)
 {
 	real apart = hits_manner().apart;

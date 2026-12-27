@@ -51,9 +51,11 @@ class FakeMemory(object):
 
 
 class PlayedLevel(object):
-    """A made-up game for a Probe: its memory at made-up addresses, a clock of ticks, and a player at gamepad PAD (from
-    0) of a screen with all four that does what the gamepad lines and the profile say, but for the FAULTS named:
-    settings that are kept and do nothing, or one pad's sticks that turn another player's view."""
+    """Simulate a level with four players on one screen so a Probe can test gamepad and profile settings.
+    The simulation keeps game memory at fixed addresses and measures time in ticks.
+    PAD selects the player's gamepad, starting at zero. The player follows the gamepad commands
+    and profile except for the named FAULTS. A saved setting can have no effect, or one
+    player's sticks can turn another player's view."""
 
     def __init__(self, faults=(), pad=0, **settings):
         self.pad = pad

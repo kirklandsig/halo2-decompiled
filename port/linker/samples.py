@@ -49,8 +49,9 @@ class SampleView(object):
                   "main" or "none": the threads whose callers are worked out from the next sample on
     pid, seconds, number    the run's process (strace in begin and end under tracing), seconds so far, and sample number
                             from 1 (0 in begin and end)
-    reads, texts  maps from watch specifications to raw values and to their text in watch.tsv
-                  An unreadable value is None in reads and "" in texts.
+    reads, texts  maps from watch specifications to raw values and their text in watch.tsv
+                  In a recorded row, an unreadable value is None in reads and "" in texts.
+                  Both maps are empty when the sample has no recorded watch row.
     labels        {LABEL: value} of the watches with one
     game_time     the game's clock, or None
     scripts       (game time, the script threads) as read_scripts gives them, or None

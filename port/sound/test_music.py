@@ -32,7 +32,10 @@ REQUEST_BYTES = 65536           # what the game asks for at a time in the main m
 
 
 def music_block(number, refused=False):
-    """The stand-in reads the block number from the first four bytes and rejects a block whose fifth byte is 255."""
+    """Return a numbered block for the stand-in decoder.
+    The decoder reads the number from the first four bytes. If REFUSED is true, set the fifth byte
+    to 255 so the decoder rejects the block.
+    """
     return struct.pack("<IB", number, 255 if refused else 0) + bytes(
         (number * 7 + i) & 255 for i in range(BLOCK_BYTES - 5))
 

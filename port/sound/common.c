@@ -104,7 +104,9 @@ void sound_set_volume(struct voice_settings *voice, LONG volume)
     sound_unlock();
 }
 
-/* sound_driver_channel_update reads an inline count and pairs in a 0x5c byte record. */
+/* Writes the route count followed by its bin and volume pairs.
+   The rest of the record is zero. sound_driver_channel_update reads
+   the count and pairs directly from this 0x5c-byte record. */
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties)
 {
     sound_lock_and_mix();

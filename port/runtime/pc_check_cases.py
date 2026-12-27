@@ -5,12 +5,17 @@ Start with GOOD for the messages that normally pass. Each entry in CASES
 says what to change, which messages to expect and which of GOOD to leave out.
 """
 
-# the stand-ins' names: the gamepad library, the films' decoder under the names of its two files, and the file that sits in the
-# graphics memory's place
+# These are the names of the gamepad library, the two files of the film
+# decoder and the file that occupies part of the graphics memory.
+# In a "sits" setting, a final "*" tells the program that it has used
+# all its restarts. A final "+" skips the mapping and tells the program
+# that a library of that name caused one restart.
 PAD_LIBRARY = "port_test_gamepad.dll"
 DECODER = ("avcodec-62.dll", "avutil-60.dll")
 SITS_FILE = "port_test_overlay.dll"
-# the sound's stand-in: no device from the start on
+# The sound stand-in has no device from the start. In each SOUND_STAND_IN_LOSE
+# setting, 0 means before the first write and 600000 is the time in
+# milliseconds before another device can open.
 SOUND_AWAY = "0:600000:absent"
 
 # lines that pass in a run without a fault; a case may turn some of them

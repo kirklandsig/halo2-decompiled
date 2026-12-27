@@ -12,9 +12,11 @@ INSTANCES_MOST = 4096   # maximum number of instances to read per structure
 SIGHT_FAR = 16.0        # half-width of the cube of level surfaces cached around the eye
 SIGHT_MOVED = 4.0       # refresh the cache when the eye moves farther than this from the cube's centre
 SIGHT_ENDS = (0.05, 0.25)       # distances to trim from the eye and target ends of a sight line
-# Follow the object definition to its model. Search the first SHAPE_IN bytes for SHAPE_GROUP
-# followed by the collision model's handle. Read the first look of each region.
-# Each mesh names the node whose matrix places it in the world (see carriers.py).
+# Find the object's collision meshes through its model.
+# Search the first SHAPE_IN bytes of the model for SHAPE_GROUP followed by
+# the collision model's handle. Each region lists alternate sets of meshes.
+# Read the first set. Each mesh names the node whose matrix places it in
+# the world (see carriers.py).
 TAG_ENTRY_BYTES, TAG_DEFINITION_AT = 16, 8   # entry size and offset of its definition pointer
 SHAPE_GROUP, SHAPE_IN = 0x636f6c6c, 0x100
 SHAPE_REGIONS, SHAPE_REGION, SHAPE_LOOKS, SHAPE_MESHES, SHAPE_MESH, SHAPE_POLYGONS = 0x1c, 0xc, 4, 4, 0x44, 4
@@ -164,8 +166,9 @@ class Surfaces:
         return got
 
     def carried(self, on):
-        """The meshes of the object ON (its address, the definitions') as it stands now: [(polygons, its node's matrix,
-        surfaces in the node's frame)]."""
+        """Return the meshes of one moving object at its current position.
+        ON is a pair of addresses for the object and the definition table.
+        Each result is (polygons, current node matrix, surfaces in node coordinates)."""
         memory, (obj, tags) = self.memory, on
         handle = memory.word(obj)
         data = self.definition_address(tags, handle) if handle else 0
@@ -181,7 +184,8 @@ class Surfaces:
         return got
 
     def all_carried(self, on):
-        """The same of all the objects of ON: one such pair, or a list of them; none for None."""
+        """Return one list of the meshes from carried() for all objects in ON.
+        ON accepts one address pair or a list of pairs. None gives an empty list."""
         return [m for one in (on if on and isinstance(on[0], list) else [on] if on else []) for m in self.carried(one)]
 
     @staticmethod

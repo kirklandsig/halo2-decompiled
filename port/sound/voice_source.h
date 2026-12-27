@@ -53,11 +53,12 @@ void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, 
 /* The samples the talker holds and has not played. */
 unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker);
 
-/* The milliseconds until the talker has played all that it holds, its wait
-   before a talk counted. A recent mid-word break gives 0 even with new
-   samples waiting. No talk gives -1. An engine that holds later
-   pieces back for a missing one gives the missing one up when this gets
-   low. */
+/* Returns the milliseconds of sound left to play, including the wait
+   before playback starts. For half a second after a mid-word break,
+   it returns 0 until playback resumes, even if new samples arrive.
+   Otherwise an empty queue gives -1. A disabled or invalid talker
+   also gives -1. An engine that holds later pieces for a missing one
+   gives up on the missing piece when this value gets low. */
 int SOUND_VOICE_CALL sound_voice_left(unsigned talker);
 
 /* The mixer's call, under the device's lock, once for every block it

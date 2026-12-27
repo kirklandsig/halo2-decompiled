@@ -60,8 +60,8 @@ def read_session(mem, base):
 
 
 def read_members(mem, base):
-    """Who is in the session: how many machines and players, and whether this copy hosts and leads it; None with no
-    session."""
+    """Return the machine and player counts and whether this copy hosts and leads the session.
+    Return None if there is no live session or the runner cannot read its state or player records."""
     reading = read_session(mem, base) if base is not None else None
     session = read_word(mem, base + MANAGER_SESSION) if reading and reading[1] is not None else None
     who = read_session_players(mem, session) if session and reading[1] in SESSION_LIVE else None

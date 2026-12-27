@@ -231,7 +231,9 @@ class WindowsBuild:
         return not wrong and not pulled and bool(self.namesakes)
 
     def link_all(self):
-        """(whether every link and map is right, the programs that are linked)."""
+        """Link the sound DLL and the test programs. Return a pair of a success flag and a list of executable names.
+        The flag is true if every link and every executable's map check succeeds.
+        The list includes each executable that links, even if its map check fails."""
         built = self.built
         # the test's sound library: its own copy of the host layer, no entry point
         exports = ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_WAVE_EXPORTS.items())]

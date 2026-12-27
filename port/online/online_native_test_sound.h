@@ -22,10 +22,15 @@ static XUID crowd_talker(DWORD index)
 	return test_talker(index < 5 ? index : index + 1);
 }
 
-/* The engine as two machines' at once: what its microphone gives comes back as the
-   far talker's, in batches at least 83 ms apart, as the game's sends bring it. The frames
-   from lost_from up to lost_to, counted in the order they were given, are left
-   out */
+/* Runs one engine as both ends of a voice exchange for milliseconds.
+   It turns off push-to-talk after talk_for milliseconds. It sends the
+   microphone frames back as the remote talker's speech in batches at
+   least 83 ms apart, as the game does.
+   Frames are numbered from zero in the order the microphone gives them.
+   The remote talker misses frames from lost_from through lost_to - 1.
+   Extra talkers receive every frame.
+   Returns the frame count, the largest batch including lost frames,
+   and whether the engine ever reports the remote talker as talking. */
 static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int milliseconds, unsigned int talk_for, DWORD lost_from, DWORD lost_to,
 	int port = 0)
 {
@@ -318,7 +323,10 @@ static void sound_from_a_wrong_file(XHVEngine *engine)
 	check(test_headset(engine, 0) && run.given == 0, "sound: a file at another rate is not spoken (it says so); the headset stays");
 }
 
-/* the host's sound server: the test's stand-in for it */
+/* Checks that the microphone and earpiece open separate streams on the
+   stand-in sound server and that both words come through without
+   push-to-talk. Also checks the space for fault reports on the headset
+   threads. */
 static void sound_through_the_server(XHVEngine *engine)
 {
 	XUID five = test_talker(5);

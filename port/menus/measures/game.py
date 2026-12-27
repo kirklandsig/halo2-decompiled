@@ -247,8 +247,9 @@ def in_hill(got, player):
 
 
 def trait_of(got, player):
-    """The settings by which a player does more harm and takes less just now: who stands in the hill's, a juggernaut's,
-    or none."""
+    """Return the setting numbers for damage dealt and damage resistance, in that order.
+    Use the juggernaut settings for a juggernaut and the hill settings for a player in the hill.
+    Return (None, None) if neither applies."""
     engine = engine_of(got["variant"])
     if engine == JUGGERNAUT and got["juggernauts"] >> player & 1:
         return JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS

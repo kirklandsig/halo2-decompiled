@@ -161,7 +161,10 @@ __attribute__((visibility("hidden"))) void rate_enter(unsigned long function)
 }
 
 /* Reports each function entry to rate_enter and preserves the general-purpose registers
-   and flags because the game can pass arguments in registers. The exit hook has nothing to count. */
+   and flags because the game can pass arguments in registers.
+   The function address is the first argument, 4 bytes above the stack pointer on entry.
+   Saving eight registers and the flags adds 36 bytes, so the address is now at 40(%esp).
+   The exit hook has nothing to count. */
 __asm__(".text\n.globl __cyg_profile_func_enter\n.type __cyg_profile_func_enter, @function\n__cyg_profile_func_enter:\n"
 	"pushal\npushfl\ncld\npushl 40(%esp)\ncall rate_enter\naddl $4, %esp\npopfl\npopal\nret\n"
 	".globl __cyg_profile_func_exit\n.type __cyg_profile_func_exit, @function\n__cyg_profile_func_exit:\nret\n");

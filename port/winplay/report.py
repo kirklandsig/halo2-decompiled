@@ -193,7 +193,9 @@ def stop_line(stop):
 
 
 def stop_text(stop):
-    """That line, the callers on the stack, and the host's own record of the fault."""
+    """Return the lines that explain where and how the run stopped.
+    Include the callers on the stack and the host's fault record when available.
+    If a signal ended the run without a host record, explain why the record is missing."""
     lines = [stop_line(stop)]
     if stop.get("kind") == "crash" and stop.get("stack"):
         lines.append("  callers on the faulting thread's stack (newest first; the %d of its first words that point into the "

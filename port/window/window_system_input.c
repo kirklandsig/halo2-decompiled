@@ -187,9 +187,9 @@ static unsigned port_system_far_key(unsigned code)
 	}
 }
 
-/* whether a key is down, by the keys the system has given this window's
-   thread: it says so also of a shift key for whose release it sends no
-   message (0 without the system's call, which only a test takes away) */
+/* Return 1 if Windows reports the key down on this window's thread.
+   Windows can report a Shift key up without sending a release message.
+   Return 0 if the call is unavailable. Only a test removes it. */
 static int port_system_is_down(int key)
 {
 	return port_system.key_now && (port_system.key_now(key) & 0x8000) != 0;
@@ -236,7 +236,9 @@ static void port_system_shifts_now(void)
 	port_system_input.shifts[1] = port_system_is_down(PORT_SYSTEM_RIGHT_SHIFT);
 }
 
-/* a key's message: LPARAM has the scan code, the extended bit, and whether it was down before */
+/* Translate a Windows key press or release to the key number the gamepad
+   map uses and pass it to window_player.c. Keep track of Shift and Ctrl.
+   LPARAM holds the scan code, the extended bit and the previous key state. */
 static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 {
 	unsigned code = (unsigned)(lparam >> 16) & 0xff, key;
@@ -479,9 +481,10 @@ int port_system_hold(int on)
 	return 1;
 }
 
-/* The pointer has one room for all programs: another one's call, or the
-   system's own when a window of its own came up, takes the window's hold
-   off without a word. Looked at a few times a second, and put back. */
+/* Check the pointer's bounds a few times a second and restore them if
+   they change while the game holds the pointer. All programs share
+   these bounds. Another program or a window that Windows opens can
+   change them without telling the game. */
 static void port_system_keep_hold(uint32_t now)
 {
 	struct port_system_rect held, wanted;

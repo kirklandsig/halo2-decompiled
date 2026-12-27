@@ -48,7 +48,9 @@ void port_names_free(struct port_names *names);
 /* puts "FOLDER/NAME" into PATH; 0 when it does not fit */
 int port_join(char *path, const char *folder, const char *name);
 int port_is_folder(const char *path);
-/* the path of a file in a folder with these NAMES, in whatever case its name has there; 0 when it is not there */
+/* Finds NAME among NAMES without regard to case. Returns 1 and writes
+   the path into PATH with the spelling used in FOLDER if the first match
+   fits and is not a folder. Returns 0 otherwise. */
 int port_file_among(const struct port_names *names, const char *folder, const char *name, char *path);
 
 /* ---- the log's lines ----

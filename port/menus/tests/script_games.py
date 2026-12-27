@@ -278,12 +278,17 @@ def native_network_stays_on_loopback():
 
 
 def later_lobby_press(mine):
-    """What is wrong with the last of MINE (the first pad's presses up to it), an A on a games list or a lobby after the
-    level mark; None when it is one a game-start script may make there: the join of another copy's game (the move down
-    to it just before), the start entry of the lobby that B on the post-game statistics opened afresh, that lobby's
-    second entry (one d-pad right just after that B), or the start entry again (one d-pad left just after a game type's
-    variant was picked, which leaves the second entry focused), or the second entry again just after a map was picked.
-    One d-pad right and one left on the lobby return to the entry that had the focus."""
+    """Return None if a game-start script may make the last press in MINE, or a reason to refuse it.
+    MINE contains the first pad's presses through an A on the games list or lobby after the level mark.
+
+    On the games list, a move down must come just before A to join another copy's game.
+    B on the post-game statistics or A on sign-in opens the lobby with the start entry focused.
+    One move right after that B selects the second entry. Picking a map or variant leaves that
+    entry focused. After a variant, one move left selects the start entry again.
+    Right followed by left on the lobby returns to the entry that had the focus.
+
+    After up and A on the sign-out dialog, a press marked "(not signed in)" asks for a profile
+    wherever the lobby focus is."""
     found = [(expected_screen(s["note"]), s["words"][0]) for s in mine]
     if found[-1] == (0xd, "a-button"):
         return None if found[-2:-1] == [(0xd, "dpad-down")] else "A on the games list with no move to a game"

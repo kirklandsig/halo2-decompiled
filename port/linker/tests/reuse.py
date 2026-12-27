@@ -251,8 +251,9 @@ def check_port_objects(link, out):
 
 
 def check_windows_wait(link, out):
-    """The wait for the Windows program, with a plain host program in Wine's place: its own status; and at Ctrl+C, which the
-    program gets too, its end by the interrupt and when that came. It is never stopped from here."""
+    """Check that windows_wait returns the program's exit status and the time of Ctrl+C if it occurs.
+    A host program stands in for Wine. The test sends Ctrl+C to both the program and the waiting process,
+    as a terminal does. The program exits on that signal. windows_wait must let it exit on its own."""
     faults = []
 
     def wait(*command):
@@ -390,7 +391,7 @@ COFF_BUILD = ["clang", "--target=i686-pc-windows-msvc"]
 
 
 def symbol_objects(link, folder, builds):
-    """The objects of SYMBOLS_SOURCE, one a compile command."""
+    """Compile SYMBOLS_SOURCE with each command and return the object paths in command order."""
     source = folder / "kinds.cpp"
     source.write_text(SYMBOLS_SOURCE)
     objects = [folder / ("kinds%d.o" % i) for i in range(len(builds))]

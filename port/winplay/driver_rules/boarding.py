@@ -75,7 +75,8 @@ class Boarding(Rule):
 
     @classmethod
     def begin(cls, parts):
-        """The goal at the ramp's foot put into the driver's list of the ninth level."""
+        """Add a goal at the foot of the ninth level's ramp if the preceding goal exists and the new one is missing.
+        Return True to include the boarding rule even when the list needs no change or the level is absent."""
         later = parts.levels.later
         level = later.LEVELS.get(LEVEL)
         if level is not None and FOOT not in level["goals"] and BEFORE in level["goals"]:

@@ -1,8 +1,9 @@
 /* This program tests stand-ins for missing functions, fault handling and sampling
    (../faults.py, ../samples.py). Start at port_test_main to see how it selects a test.
    With no arguments it calls a missing function of each kind the game uses. It checks
-   the stack pointer around each call to catch a stand-in that removes too many or too
-   few bytes.
+   the stack pointer around the first call of each kind to catch a stand-in that
+   removes too many or too few bytes. It then calls port_test_c again so check_calls
+   in faults.py can verify that the stand-in reports only its first call.
 
    Other modes trigger faults, read missing globals or run until the time limit.
    In "deep" mode, port_test_scripts sets up a script thread and three scripts.

@@ -68,13 +68,17 @@
    With PORT_TEST_SLOW this copy sleeps so many milliseconds each frame
    of play_the_house, as on a PC that is slow at drawing.
 
-   After the frames in the map each copy writes where it had every player
-   (DIR/NAME-samples: the count, a word with bits for the players of this
-   copy, three words more, then the samples: the game time, the wall clock,
-   a word with bits for the players with a unit, a word unused, and 16
-   places). After the game each copy still in the session writes what its
-   results screen shows (DIR/NAME-results, a line of text for each player):
-   the script compares them.
+   After each stretch of play, each copy except one that gets booted writes
+   the player positions it sees to DIR/NAME-samples. A second stretch in
+   the same game replaces the first stretch's samples. The file starts
+   with the count, a word with bits for this copy's players and three more
+   words. Each sample holds the game time, the wall clock, a word with bits
+   for the players with a unit, one unused word and 16 positions.
+
+   After the game each copy still in the session writes what its results
+   screen shows to DIR/NAME-results, with a line for each player. The script
+   compares the results. For later games both file names end with the game
+   number.
 
    Usage: full_house_test host|client DIR MAP_ID PATH (a client has the map
    too: it may lead later). The settings are the game test's PORT_TEST_MEMBERS,

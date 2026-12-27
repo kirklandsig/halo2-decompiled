@@ -467,9 +467,10 @@ static int receive_one(long s, char *buffer, int size, test_socket_address *from
 	return -1;
 }
 
-/* what the client's process needs of the host's: all a host that splits a
-   process in two has to hand over is already there, and a host that
-   starts the program again hands this over (online_native_test_host.c) */
+/* The client needs the session host's address, the session key and its
+   identifier, and the client's own port base. A forked client inherits
+   them. On Windows, online_native_test_host.c passes this structure to
+   a new copy of the program. */
 struct test_second
 {
 	XNADDR host;
@@ -683,11 +684,12 @@ static bool free_link_base(unsigned *base)
 	return false;
 }
 
-/* Check that each of 16 broadcasts after the first has a number outside
-   the range from 256 below the previous number to 255 above it. The range
-   wraps at the ends of an unsigned 32-bit number. Anyone who can predict
-   the next search number can send it first. The copy then drops its own
-   search as a duplicate. */
+/* Send 16 broadcasts and compare each number after the first with the
+   previous one. Check that it falls outside the range from 256 below
+   the previous number to 255 above it. The range wraps at the ends of
+   an unsigned 32-bit number. Anyone who can predict the next search
+   number can send it first. The copy then drops its own search as a
+   duplicate. */
 static void numbers_tell_nothing(long s, long reader)
 {
 	const test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);
@@ -826,11 +828,11 @@ static void link_down(void)
 	printf("note: the host %s a running interface other than the loopback one\n", up ? "has" : "has no");
 }
 
-/* a run of build_test.py's with the stand-in's PORT_TEST_SERVER_OVERFLOW:
-   the headset on the server, whose recording or playing
-   stream runs its thread's stack out at its first block. The runtime's
-   report and the fault's own end of the process are what the script
-   looks for; a run that comes back from here failed */
+/* Try to overflow the stack of the headset's recording or playback
+   thread. build_test.py sets PORT_TEST_SERVER_OVERFLOW so the stand-in
+   sound server exhausts the thread's stack on its first block.
+   The script checks that the runtime reports the fault and that the
+   fault ends the process. If this function returns, the test fails. */
 static void voice_overflow(void)
 {
 	static const char spoken[] = "voice-overflow-spoken.wav", played[] = "voice-overflow-played.raw";

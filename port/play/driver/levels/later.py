@@ -1,6 +1,7 @@
-"""The eighth to the fifteenth level of the campaign, by the counts of their trigger volumes: the goals of each,
-and what is done where one is more than a volume to reach. The ways to them are not written down: floors.py plans
-them while the game runs.
+"""Define the goals and actions for campaign levels 8 through 15.
+Start with LEVELS, keyed by the number of trigger volumes in each level. Follow "goals" in order.
+Look up each named wait in "waits". LaterPlay.one_step runs its current step.
+The planner in floors.py finds routes while the game runs.
 
 "friends": the teams the player does not fight there. "goals": a number is a trigger volume, the level's own
 number and its thousand (5000 for the eighth level, 6000 for the ninth and so on). A name marks the level's end
@@ -44,7 +45,10 @@ soon as the unit is in them. "middle": the line a car goes along, by the goal th
 stays, and at what; a fight steps only back toward it. "machines": what is not in a structure's floors and does not move
 while the unit is on it, by script object, where it was placed or so far from there.
 Each entry in "switches" gives the trigger volume, the structure the unit leaves and the structure it enters.
-"both" lists the volumes where a script waits for every player to be inside."""
+"both" lists the volumes where a script waits for every player to be inside.
+"near" lists the trigger volumes that bound the planner's grid for each structure.
+"open" lists machine indices for doors the planner treats as passable.
+"jump" sets the maximum ledge height the planner allows for a crouched jump."""
 
 
 def plug(control, device, hole):

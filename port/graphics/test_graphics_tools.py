@@ -1,4 +1,5 @@
-"""Check both graphics test runners without needing a console ABI or a driver."""
+"""Check how the graphics tools report build failures and test results, and verify the frame checksum.
+The tests cover both runners without needing a console ABI or a driver."""
 
 import contextlib
 import io

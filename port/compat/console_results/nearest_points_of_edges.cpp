@@ -10,7 +10,8 @@ static void port_test(void)
 {
 	/* Each segment supplies a start and a vector to its end. The console results are the endpoint
 	   flags, the signed x offset from the second closest point to the first, and the squared
-	   distance between the points in three dimensions. */
+	   distance between the points in three dimensions. Zero flags mean that neither point
+	   needs to be clamped to an endpoint. */
 	static struct { unsigned long given[12]; int flags; unsigned long offset, distance_squared; } const pairs[] =
 	{
 		{ { 0x3f0377b6, 0xbe8857bc, 0xbf78c566, 0x3ecfae30, 0x3f4cee7c, 0x3c7e2480,

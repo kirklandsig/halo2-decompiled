@@ -11,7 +11,8 @@ static void port_test(void)
 {
 	/* Each row starts with the current aim, desired aim and angular velocity.
 	   The expected aim and angular velocity follow, after 1/30 second at a maximum speed
-	   of 3 and acceleration of 20. */
+	   of 3 and acceleration of 20. The limits below give the right, left, down and up
+	   angles in radians. The horizontal range allows a full turn. */
 	static struct { unsigned long given[9], after[6]; } const turns[] =
 	{
 		{ { 0xbf33eeaf, 0xbf3560ed, 0x3d818702, 0xbf42f72b, 0xbf239901, 0xbddc94e0, 0xbc86b280, 0x3e460970, 0x3ec4d020 },

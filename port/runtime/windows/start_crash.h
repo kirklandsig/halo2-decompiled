@@ -118,7 +118,9 @@ static void port_log_crash(const struct port_crash *crash, unsigned long stack_l
 /* Passes the exception, thread ID and stack bounds to the report thread.
    overflow tells it to write the first line because the faulting thread
    has too little stack space. places tells it to list the threads.
-   It sets said after writing the first line and listed after the list. */
+   The report thread sets said after writing the first line. It sets
+   listed when it finishes trying to list the threads, even if it cannot
+   read the system's thread list. */
 struct port_crash_report
 {
 	const struct port_crash *crash;
@@ -188,8 +190,9 @@ static int port_report_there;
 
 /* Writes up to PORT_REPORT_FRAMES return addresses on a separate line.
    crash_frames.h follows the faulting thread's stack frames. For a crash
-   in a library, the address of the call back into the program comes first
-   if port_library_caller finds it. With no callers there is no line.
+   in a library, port_library_caller looks for the return address of the
+   call from the program into the library. If found, that address comes
+   first. With no callers there is no line.
    REGISTERS belong to the faulting thread. STACK_LIMIT and STACK_UPPER
    have the same meaning as in port_crash_line. */
 #define PORT_REPORT_FRAMES 32
@@ -325,8 +328,8 @@ static void port_wait_for_crash_report(struct port_crash_report *report)
 			port_say("port windows: crash: the stack overflow's own thread did not end the program in time; the "
 				"thread that overflowed ends it\n");
 		else if (__atomic_load_n(&report->listed, __ATOMIC_SEQ_CST))
-			/* the list is whole; the end after it (the streams' last
-			   words) did not come */
+			/* The attempt to list the threads is over. The report thread
+			   has yet to end the process. It may be flushing streams. */
 			port_say("port windows: crash: the report's own thread did not end the program in time; the thread "
 				"that crashed ends it\n");
 		else

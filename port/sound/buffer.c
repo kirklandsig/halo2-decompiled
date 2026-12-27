@@ -116,9 +116,10 @@ void WINAPI DirectSoundCreateBuffer(const DSBUFFERDESC *desc, PORT_ADDRESS(LPDIR
     create_buffer(&sound_device, desc, out);
 }
 
-/* sound_driver_create_impulse_buffer supplies a 1000-byte pool allocation which the game owns.
-   Locks on that buffer must address this very allocation.
-   NULL with size zero detaches it without restoring owned storage. */
+/* Attaches the caller's sample memory to the buffer and resets the playback cursor.
+   NULL with size zero detaches the memory without restoring the buffer's own storage.
+   sound_driver_create_impulse_buffer supplies a 1000-byte pool allocation that
+   the game owns. Locks on that buffer must address this very allocation. */
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, DWORD size)
 {
@@ -157,8 +158,11 @@ void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD c
     sound_unlock();
 }
 
-/* sound_driver_create_impulse_buffer plays the impulse with flag 1. The driver's unformatted
-   submixes carry a live signal with no finite sample data (sound_driver_initialize). */
+/* Starts or resumes playback if the buffer has samples or takes input from
+   other voices. A cursor at the end returns to the start.
+   sound_driver_create_impulse_buffer sets flag 1 to repeat the impulse.
+   The unformatted submixes that sound_driver_initialize creates carry a
+   live signal with no finite sample data. */
 ENTRY(IDirectSoundBuffer_Play, 16);
 void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD unused0, DWORD unused1, DWORD flags)
 {
@@ -181,8 +185,9 @@ static void clear_buffer_filters(LPDIRECTSOUNDBUFFER b)
     memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
 }
 
-/* sound_driver_channel_update stops a running submix at time zero.
-   StopEx stops it immediately regardless of the time and flags. */
+/* Stops playback immediately and clears the filter history on the buffer
+   and its inputs. The time and flags have no effect.
+   sound_driver_channel_update requests a stop at time zero for a running submix. */
 ENTRY(IDirectSoundBuffer_StopEx, 16);
 void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD flags)
 {
@@ -267,7 +272,8 @@ void WINAPI IDirectSoundBuffer_SetMixBinVolumes(LPDIRECTSOUNDBUFFER b, const DSM
     sound_set_levels(&b->voice, bins);
 }
 
-/* sound_driver_voice_environment_set builds the filter on its stack. */
+/* Copies the filter settings and clears the filter history if the mode changes.
+   sound_driver_voice_environment_set builds the filter on its stack. */
 ENTRY(IDirectSoundBuffer_SetFilter, 8);
 void WINAPI IDirectSoundBuffer_SetFilter(LPDIRECTSOUNDBUFFER b, const DSFILTERDESC *filter)
 {
@@ -286,7 +292,9 @@ static void set_source_environment(struct source_settings *settings, const DSI3D
     sound_room_levels(settings);
 }
 
-/* sound_driver_voice_environment_set defers the obstruction and room levels. */
+/* Saves the source environment for the next commit. DS3D_IMMEDIATE
+   also applies it to the current sound.
+   sound_driver_voice_environment_set defers the obstruction and room levels. */
 ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3DL2BUFFER *source, DWORD apply)
 {

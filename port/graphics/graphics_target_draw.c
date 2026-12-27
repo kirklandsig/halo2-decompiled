@@ -253,7 +253,8 @@ static int port_outside_on(void)
 	return port_outside_mode;
 }
 
-/* for the test (outside_test.cpp) */
+/* Sets whether to remove triangles outside the draw's rectangle and returns the previous setting.
+   A nonzero mode enables removal. outside_test.cpp uses the return value to restore the setting. */
 int port_outside_choose(int mode)
 {
 	int const before = port_outside_on();
@@ -717,7 +718,9 @@ static unsigned port_target_assemble(D3DPRIMITIVETYPE primitive, struct port_ver
 	return made;
 }
 
-/* a draw on a target the device works on */
+/* Draws the primitive on a supported target. First try to draw triangles by vertex index.
+   If that route returns 0, build full triangles, clip and cull them, adjust their corners and
+   remove triangles outside the viewport. In places check mode, compare the two lists before drawing. */
 static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_target_vertices const *vertices,
 	struct port_target target)
 {

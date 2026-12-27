@@ -203,9 +203,10 @@ def level_onward_gone_back():
 
 @check
 def level_onward_from_save():
-    """From a save that lies past volume 9's wait, no script waiting for anything: on a level with goals the way on beside the
-    unit is joined, once, also by a unit on the first place of the way before it with the way on too low to count as
-    near. With no goals the unit stands."""
+    """Check how the player joins the next way after loading a save past volume 9's wait.
+    No script has a wait. With goals, the player follows the nearby way to volume 25 once.
+    The player can also start at the first point of the preceding way when the way to 25 is
+    too low to count as nearby. Without goals, the player stays put."""
     from_save = dict(limit=60.0, waits=(), also=None, start=(1.0, 0.0, 1.6))
     w, lv, ways = onward_run(AT_ONCE, goals=[[9], [25]], **from_save)
     assert ways == [(25, "walked to its end")] and geometry.flat(w.unit(), (5.0, 0.0)) <= 0.8, (ways, w.unit(), last_rows(lv))
@@ -384,8 +385,9 @@ def level_dash():
 
 
 class LateWorld(LevelWorld):
-    """LevelWorld whose camera is a picture's, one each LATE seconds; at TURNED seconds the view is turned by 90 degrees between
-    two. RECORD: whether the look's own record can be read."""
+    """Simulate a camera that updates its position and direction only once every LATE seconds.
+    At TURNED seconds the view turns 90 degrees between camera updates.
+    RECORD controls whether the watcher can read the current yaw and pitch directly."""
     late, record = 0.8, True
     picture, turned = None, 31.0
 

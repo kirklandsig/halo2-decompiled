@@ -334,8 +334,10 @@ static void PORT_HOST_CALL before_read(int port)
     pthread_mutex_unlock(&lock);
 }
 
-/* input.c's stop of every motor (at exit) and its stop while the player is away. The library may hand a speed to a
-   thread of its own, and the program ends soon after the last call: a stop is given time to reach the pad */
+/* Send the requested motor speeds when the window loses or regains focus and when input.c stops all motors at exit.
+   The runtime supplies zero speeds for gamepads while the player is away.
+   If the last running motor stops, give the stop time to reach the pad.
+   SDL may send the speeds from another thread, and the program ends soon after the last call. */
 static void PORT_HOST_CALL send_rumble(void)
 {
     int stopped = 0;

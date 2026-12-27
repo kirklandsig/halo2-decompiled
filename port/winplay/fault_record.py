@@ -147,8 +147,10 @@ def fault_words(record, image, places, base=None, hide=(), names=None):
 
 
 def whose_thread(out, threads, names):
-    """The faulting thread's place among the others, and whether Wine made it. A thread that a host library made for itself,
-    such as a worker of the software graphics driver, blocks the signal Wine stops its own threads with."""
+    """Report the faulting thread's rank by thread ID and infer whether a host library made it.
+    Without an entry in NAMES, report only the rank if available. A thread that a host library makes for itself,
+    such as a worker of the software graphics driver, blocks the signal Wine uses to stop its own threads.
+    Treat the thread as one made by a host library only if its signal mask shows that it blocks this signal."""
     ids, own = sorted(t["id"] for t in threads if t["id"]), threads[0]["id"]
     if own in ids and len(ids) == len(threads):
         out["thread"] = [ids.index(own) + 1, len(ids)]
@@ -167,8 +169,11 @@ def whose_thread(out, threads, names):
 
 
 def segment_words(out, threads, signal):
-    """The faulting thread's segment registers beside the other threads'. Wine's handler cannot take a fault on a thread that
-    Wine did not make: it loads the segment registers from a thread block that such a thread lacks, and faults again."""
+    """Report the faulting thread's segment registers and compare FS and GS with those of the other threads.
+    Suspect a second fault if a thread classified as host-made has a memory fault and its FS or GS differs
+    from the one value all other threads share for that register.
+    Wine's handler loads the segment registers from a thread block that a thread Wine did not make lacks.
+    The handler then faults again."""
     regs, lines, odd = threads[0]["regs"], out["lines"], []
     out["segments"] = dict((n, "0x%x" % regs[n]) for n in SEGMENTS)
     lines.append("its segment registers: %s" % ", ".join("%s 0x%x" % (n, regs[n]) for n in SEGMENTS))

@@ -105,7 +105,10 @@ void port_stop_counts_get(struct port_stop_counts *out)
 	*out = port_stop_counted;
 }
 
-/* whether this blank is the game's (the vertical blank's thread) */
+/* Return 1 if the vertical blank thread may call the game's callback for
+   this blank. Outside a device stop, every blank qualifies. During stops,
+   count all blanks since the last present, including those held back.
+   Allow up to a quarter of a second's worth of blanks during those stops. */
 static int port_stop_blank(long period)
 {
 	unsigned long most = (unsigned long)(PORT_STOP_NANOSECONDS / period), given;
@@ -364,13 +367,15 @@ static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 
 /* ---- creating, resetting and releasing ---- */
 
-/* Direct3D_CreateDevice(adapter, type, window, flags, parameters, device):
-   render_device_create_basic and render_device_configure (when g_render_device is null) pass the
-   presentation block and g_render_device's address, and test only that it is no longer null;
-   then the game writes through D3D__pDevice (the same object) and gets the frame buffers. So:
-   the device object, its push buffer and its frame buffers, the device's address in both places,
-   and null in *device when any of them cannot be made. A second creation without a release gives
-   the same device, its frame buffers made again. */
+/* Direct3D_CreateDevice creates the device, its push buffer and its frame
+   buffers. On success, *device and D3D__pDevice point to the same object.
+   If creation fails, *device is null. A second creation without a release
+   reuses the device and creates its frame buffers again.
+
+   render_device_create_basic and render_device_configure pass the
+   presentation block and the address of g_render_device when it is null.
+   They check only that g_render_device becomes nonnull. The game then
+   writes through D3D__pDevice and gets the frame buffers. */
 PORT_GFX_CALL(Direct3D_CreateDevice);
 void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void *window, DWORD flags,
 	D3DPRESENT_PARAMETERS *parameters, PORT_ADDRESS(struct D3DDevice *) *device)
@@ -487,14 +492,19 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 	port_graphics.depth_target = fresh[2] ? &fresh[2]->header.surface : NULL;
 }
 
-/* D3DDevice_Release(): render_device_show_blank_frame releases the device it created
-   to show the first frame (through its pointer) and sets g_render_device to null; the
-   shutdown (render_device_dispose) does the same after releasing its surfaces. Then the
-   game may create a device again (render_device_initialize after
-   render_device_show_blank_frame). The device's words are cleared for reuse, its push buffer
-   and frame buffers go, D3D__pDevice becomes null. The vertical blank callback and the push buffer size
-   stay for the next device. The stages let go of their textures and palettes too, as a
-   new device has none set, and one the game had released goes with this. */
+/* D3DDevice_Release stops the vertical blank thread, frees the push
+   buffer and frame buffers, and sets D3D__pDevice to null. It clears
+   the device's words for reuse. The vertical blank callback and push
+   buffer size survive for the next device.
+
+   Each stage releases its textures and palettes so the next device
+   starts with none set. This can free a resource the game has already
+   released.
+
+   render_device_show_blank_frame releases the device it creates for the
+   first frame and sets g_render_device to null. render_device_initialize
+   can then create another device. At shutdown, render_device_dispose
+   releases its surfaces before it releases the device and clears the pointer. */
 PORT_GFX_CALL(D3DDevice_Release);
 PORT_GFX_CALL(D3DDevice_SetTexture);
 PORT_GFX_CALL(D3DDevice_SetPalette);
@@ -587,15 +597,21 @@ static void port_flip(void)
 	port_graphics.flips++;
 }
 
-/* D3DDevice_Swap(flags): render_device_show_blank_frame (flags 0, right after the
-   first creation) and back_buffer_swap at the end of each frame; no result. After the
-   flip and the wait for the pace above, the swap counts toward the next vertical
-   blank's word +4. With the push recorder on, the words the game
-   wrote so far belong to this frame. The frame is the back buffer as the game left it
-   (back_buffer_swap calls screen_overlay_draw, which writes into it, right before this
-   call): the target layer brings the drawing backend's image up to date with it and
-   writes the frame file when one is asked for (graphics_present.c). Then the back and
-   front buffers exchange their memory, as the console's flip does (port_flip above). */
+/* D3DDevice_Swap presents the back buffer, exchanges the front and back
+   buffers' memory and waits for the presentation interval. It returns
+   no result. After the wait, the swap counts toward the next vertical
+   blank's word at offset 4.
+
+   First, run pending push commands. With the push recorder on, the words
+   the game has written so far belong to this frame. The target layer
+   updates the backend's image from the back buffer and handles any
+   requested frame file (graphics_present.c). Then port_flip exchanges
+   the buffers' memory as the console does.
+
+   render_device_show_blank_frame passes flags 0 just after creating the
+   first device. At the end of each frame, back_buffer_swap calls
+   screen_overlay_draw to write the overlay into the back buffer just
+   before it calls D3DDevice_Swap. */
 PORT_GFX_CALL(D3DDevice_Swap);
 void WINAPI port_D3DDevice_Swap(DWORD flags)
 {
@@ -770,16 +786,21 @@ void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
 		port_graphics.viewport = *viewport;
 }
 
-/* D3DDevice_Clear(count, rectangles, flags, colour, z, stencil): five game files clear the
-   target before drawing (seven calls). Every one passes count 0 and no rectangles.
-   Rectangles are ignored. Nothing is returned. The color part (flags 0xf0, or some of its four bits) fills the
-   render target's viewport rectangle with the colour word (graphics_target.c says where the
-   game's code shows each of these): in the target's memory, or on the drawing backend's
-   image when it is on. The depth and stencil parts (flags 1 and 2: 0xf3 with depth 1.0 and
-   stencil 0 from depth_range_apply_parameters,
-   render_target_clear's caller's depth and stencil) clear the same rectangle of the depth
-   target (format 0x2a: a 24-bit depth above an 8-bit stencil), each part alone keeping the
-   other, in its memory or on the backend's depth and stencil image. */
+/* D3DDevice_Clear clears the selected color, depth and stencil components
+   inside the viewport. It ignores the rectangle list and returns nothing.
+   All seven calls in five game files pass count 0 and no rectangles.
+
+   The four bits in 0xf0 select which components of the color word fill
+   the render target. Flag 1 clears depth and flag 2 clears stencil in
+   the same rectangle of the depth target. Each preserves the other
+   when used alone. Format 0x2a stores 24 bits of depth above 8 bits
+   of stencil.
+
+   depth_range_apply_parameters passes 0xf3 with depth 1.0 and stencil 0.
+   render_target_clear takes depth and stencil from its caller.
+   graphics_target.c identifies the game code behind these choices.
+   The clear updates the targets in memory or their images on the
+   drawing backend when it is active. */
 PORT_GFX_CALL(D3DDevice_Clear);
 void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {

@@ -1,5 +1,8 @@
 """Routes and waits for the sixth campaign level. The unit descends a tower from height 75 to 26.5, then flies.
 
+Start with GOALS for the order of play, WORLD_WAYS for walking routes and Level6.goal6 for named waits.
+The flight is in flying.py.
+
 A numbered goal is the trigger volume's number plus THOUSAND. The routes in WORLD_WAYS use world coordinates.
 The driver's origin has the same height as in level four, so lowered subtracts START[2] from each height."""
 from driver.geometry import box_at, flat
@@ -39,6 +42,9 @@ LIFT_WEST = (121.2, 0.0, 64.5)
 # either side of it does that)
 PANEL, CONTROL = (147.6, 6.0, 40.8), (148.3, 6.15, 41.25)
 LIFT_CONTROL = (123.65, 0.0, 65.1)          # the lift's own, at the height of the unit's eye
+# RIDES gives each vehicle type's standing distance from the seat, seat offset (forward, left)
+# and approach angles in degrees relative to the vehicle's heading. RIDE_SIZE gives the radius
+# to allow when passing each type.
 # The last room's vehicles fly (type 0: the seat is taken from behind). Friends take the middle one, and the scripts
 # wait for the unit in one of the others, 3.0 to either side. From there round the east side of the lake to the landing
 # on its north side, clear of the volumes that kill, 83 to 86, and to the landing's sloped rim, out of the sight of
@@ -252,8 +258,9 @@ class Level6:
             self.press_control(tick, pos, "the great machine's control", 120)
 
     def in_arena(self, seconds, tick, pos, fw):
-        """The lower room's waves, which come by themselves, some only after minutes, until script 313 opens
-        the door at the west end."""
+        """Hunt when healed until script 313 opens the door at the west end of the lower room.
+        Use the control if the great machine is still in place. Once it moves, the remaining waves
+        come on their own. Some take minutes to arrive."""
         if (self.device(238) or 0.0) >= 0.9:
             self.passed(seconds, tick, pos, "the door under the lift is open (device 238): the room is won")
         elif self.device(242) is not None and self.device(242) <= 0.02:

@@ -1,6 +1,7 @@
-/* port/graphics/vulkan/shapes_ahead.h: pipelines made before their first draw, on threads of their own. One list holds the
-   shapes to be made, each with its turn; the threads make them, and a draw takes what is there. level_shapes.h puts a
-   level's shapes on the list, and pipelines.h asks it.
+/* port/graphics/vulkan/shapes_ahead.h: Worker threads build pipelines before their first draw.
+   Start at port_vk_shapes_begin, which lists shapes from earlier runs. level_shapes.h adds a level's shapes.
+   port_vk_shapes_main takes work from the list in turn order. A draw in pipelines.h calls port_vk_shapes_take
+   to claim a pipeline. At a level change, port_vk_shapes_level_off sets unused pipelines aside for reuse.
    Part of graphics_vulkan.c. */
 
 /* ---- the list ----

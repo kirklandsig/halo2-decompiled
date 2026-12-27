@@ -84,7 +84,8 @@ class Sight:
             self.sight_at = second
 
     def take_sight(self, planner, second):
-        """The answer to the question that is out; whether another may be asked."""
+        """Read the pending sight report and return True if an answer arrives.
+        A timeout clears the question but leaves the next one for a later poll."""
         ask = self.sight_ask
         got = planner.take(ask["number"])
         if got is None:

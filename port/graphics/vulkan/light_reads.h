@@ -41,12 +41,16 @@ static uint32_t port_vk_border_colour(DWORD word)
 	return word >> 24 ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
 }
 
-/* Whether the shader has to make a read by hand, as the exact way does, but from
-   level 0 alone: a target's bytes under the colour sign (graphics_shader_light.c
-   says why), an unsigned flat texture with a border of another color than those above,
-   and a flat target's bytes in a draw into the stencil bytes, so that the fog has the same
-   edge there as where the software path drew it.
-   unbiased_bytes: the stage reads color bytes without a sign bias; stencils: such a draw */
+/* Returns 1 when the shader must read level 0 by hand as in the exact path.
+   unbiased_bytes means the stage reads color bytes without a sign bias.
+   stencils means the draw writes into the stencil bytes.
+   For stencil draws, read unbiased bytes by hand from a flat linear texture
+   without mip reads. This keeps the fog edge where the software path draws it.
+   If any channel is signed, read by hand only for unbiased bytes, as when
+   reading a target (graphics_shader_light.c explains why).
+   Otherwise, read a flat texture by hand if it uses a border other than
+   transparent black, opaque black or white with any alpha. This last rule
+   excludes shadow textures. */
 static int port_vk_light_by_hand(struct port_sampler const *s, int unbiased_bytes, int stencils)
 {
 	DWORD const black = s->border == 0 || s->border == 0xff000000u, white = (s->border & 0xffffffu) == 0xffffffu;

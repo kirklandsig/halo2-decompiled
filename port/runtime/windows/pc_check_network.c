@@ -76,7 +76,8 @@ static int __stdcall no_networks(uintptr_t socket, unsigned long code, void *in,
 	return real_control(socket, code, in, in_size, out, out_size, returned, later, routine);
 }
 
-/* on one where Windows gives no socket, each asking fails */
+/* Simulates a PC where every request for a socket fails.
+   Returns the Windows value for an invalid socket. */
 static uintptr_t __stdcall no_socket(int family, int type, int protocol)
 {
 	(void)family;
@@ -307,8 +308,10 @@ static void look_at_packets(void)
 		loopback(&there, (unsigned int)port);
 		bound = port_net_bind(leaves, &there);
 	}
-	/* it ends in the middle of the game: packets to it come back as
-	   refused, and the socket that sent them must go on */
+	/* Close the departing copy's socket and send packets to its last
+	   address. The sender must keep working if Windows reports a refusal.
+	   If no bind succeeds, the destination is the last port tried and
+	   another program may still hold it. */
 	port_net_host_close(leaves);
 	for (i = 0; i < 5; i++)
 		port_net_host_send_frame(stays, &frame, "gone", 4, &there);
@@ -376,9 +379,10 @@ static void look_at_networks(void)
 		needless(ITEM_MULTIPLE_NETWORKS);
 }
 
-/* whether this PC has an address on one of its networks: only then can a
-   socket be opened on it (at any free port, and nothing is sent). 0.0.0.0
-   opens one too and is no address, as in the game (online_host.c) */
+/* Returns 1 if this PC can bind a socket to the given network address.
+   Rejects loopback addresses (127.x.x.x) and 0.0.0.0, as the game does
+   in online_host.c. A socket can bind to 0.0.0.0 without choosing an
+   address. The test uses any free port and sends nothing. */
 static int is_ours(const unsigned char *own)
 {
 	struct port_net_address address;

@@ -1,6 +1,12 @@
-/* port/window/window_test_counts.h: part of window_test.cpp. Check the
-   window's refresh wait, timing counters, frame rates, per-frame summaries
-   and title against the test's own measurements and the library's reports. */
+/* port/window/window_test_counts.h checks the window's reports against
+   the measurements in window_test.cpp and the library's reports.
+
+   Start with mode_vsync for the wait for the display's refresh.
+   mode_cost times frames and gamepad reads.
+   mode_events checks where the window counts events and their handling time.
+   mode_rate measures the time for each group of frames.
+   mode_title checks the frame rate in the title, even while the window is hidden.
+   mode_summary supplies pictures whose lit pixels and checksums test.py checks. */
 
 /* ---- the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC,
    docs/picture.md "Waiting for the display's refresh") ----

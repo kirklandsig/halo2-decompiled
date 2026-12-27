@@ -21,6 +21,10 @@ The kernel uses one lock for all of them. Changes to several networks at
 once can stall programs that ask for their network cards for seconds.
 The game drops a session after two seconds of silence from its host.
 
+Start at main. It builds the programs and runs this script again with
+--built in a private network for each attempt. In that run, play sets up
+the layout, starts both copies and checks their results.
+
 LAYOUTS describes each network. Four layouts expect the client's search
 to find nothing ("tunnel-unnamed", "no-broadcasts", "firewall-client"
 and "firewall-host"). Each runs once. The rest expect a successful join.

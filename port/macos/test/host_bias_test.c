@@ -1,4 +1,6 @@
-/* Check the pointer arguments of an indirect call through the host pass.
+/* Check which pointer arguments the host pass moves into the game's memory window on an indirect call.
+   Values below 0x10000 can stand for actions such as signal handlers. They stay unchanged.
+   Values from 0x10000 up to 4 GB receive the window base. Host addresses at or above 4 GB stay unchanged.
    After build_host.py, build and run with the same clang:
      clang -O1 -fpass-plugin=build/port/macos/host_bias.dylib port/macos/test/host_bias_test.c -o build/host_bias_test
      build/host_bias_test */

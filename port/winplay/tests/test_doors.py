@@ -172,9 +172,9 @@ def restore_door_wait(world, saved):
 
 @check
 def level_door_hunt():
-    """Checks that the unit goes after an enemy holding a door open and returns to the volume to pass the script's wait.
-    It waits at least DOOR_HUNT_AFTER seconds in the box before going after the enemy. With nobody in the door's
-    reach or the fight off, the unit stands."""
+    """Check that the unit pursues an enemy holding a door open and returns to the volume to pass the script's wait.
+    The rule allows pursuit after DOOR_HUNT_AFTER seconds in the box. This test checks that pursuit starts
+    once. With nobody in reach of the door or fighting turned off, the unit stays in the box."""
     class ShutWorld(SquadWorld):
         """Volume 9's wait passes once the unit is in its box and the enemy at the door is gone."""
         def read(self):
@@ -360,8 +360,8 @@ def level_doors():
 
 @check
 def door_tables():
-    """The tables the doors are read through have their addresses with no watch that names one; a map that lacks one is no
-    fault."""
+    """Check that the watcher finds the door tables in the program's map even when no watch names them.
+    The watcher accepts a map that lacks an optional table."""
     with scratch_folder() as d:
         path = os.path.join(d, "image.map")
         with open(path, "w") as f:

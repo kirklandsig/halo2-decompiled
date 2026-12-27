@@ -50,9 +50,11 @@ def check_tag_references():
 
 @check
 def answers_of_the_process():
-    """By the planner's own process: a way to a volume and to a place, round a place that held the unit, "near" where
-    the floors end, "no floor" in the air, what fails told and the next question answered, the floors kept and used
-    again. Then in this process, a machine's arm laid in where a level names it."""
+    """Check how the planner process answers route requests and reuses saved floor grids.
+    Ask for routes to a volume and a point, including a route around a place where the unit got stuck.
+    Expect "near" where the floors end and "no floor" when the unit starts in the air.
+    The process reports a failed request and answers the next one.
+    In this process, check that the grid includes the machine's arm only when the level names it."""
     check_tag_references()
     folder, kept = made_up_map("planner-asked")
 
@@ -233,8 +235,9 @@ def ways_round_shut_doors():
 
 @check
 def ways_that_drop():
-    """Down over an edge where that is the shorter way; by a stair for one who asks to drop no deeper than 1.5, and only
-    near where there is none."""
+    """Check how a limit on drop height changes the route.
+    Without a limit the planner takes the shorter route over the edge.
+    With a maximum drop of 1.5 it takes the stairs. If there are no stairs, it reports "near"."""
     def deepest(got):
         return max([a[2] - b[2] for a, b in zip(got["way"], got["way"][1:]) if b[3] == "drop"], default=0.0)
     floors = dict(((x, y), (3.0,)) for x in range(20) for y in range(12))

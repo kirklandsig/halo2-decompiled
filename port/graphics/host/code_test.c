@@ -13,6 +13,8 @@
    there and the player has set nothing about the driver's store; and threads
    that read the environment meanwhile miss nothing.
 
+   Start at main. It sets up the paths and runs file_checks followed by
+   folder_checks. Each file check uses what the previous one leaves behind.
    CODE_TEST_FOLDER names the folder the test works in. */
 
 #define _GNU_SOURCE

@@ -158,7 +158,9 @@ class ImageCode:
         return b""
 
     def after_call(self, address):
-        """Whether ADDRESS can be a return address: it is in code, after a call. None when the image's bytes cannot say."""
+        """Return True if the bytes before ADDRESS could end in a call instruction.
+        The test checks opcode patterns without decoding the whole instruction.
+        Return False for a noncode section or when no pattern matches. Return None if there are too few code bytes."""
         at = address - self.base
         if any(start <= at < start + memory and not code for start, _, _, memory, code in self.sections):
             return False

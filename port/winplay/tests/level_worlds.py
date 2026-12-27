@@ -185,8 +185,9 @@ def play(w, lv, limit, read_every=0.5, begins=0.0, over=lambda: False):
 
 def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, also=None, kind=None, cell=None, start=None,
                     fine=None, ways=None, **world):
-    """The level answer played against a LevelWorld (or the world class KIND): (the world, the view answer before it). CELL,
-    FINE: the search's cells (the harness's own when None). WAYS: a way file's lines as read_ways() gives them."""
+    """Run the level answer in a LevelWorld or an instance of KIND. Return the world and the ViewAnswer.
+    Its level attribute holds the level answer once play begins. CELL and FINE set the search cell sizes.
+    None selects the harness defaults. WAYS contains the lines of a way file as read_ways() returns them."""
     boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
                       12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
     w = (kind or LevelWorld)(list(start) if start else [0.0, 0.0, 1.6], boxes, waits, scene_end=scene_end, also=also, **world)

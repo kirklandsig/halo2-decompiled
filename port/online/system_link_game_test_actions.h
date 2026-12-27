@@ -134,10 +134,11 @@ static bool in_gunner_seat(long unit_index)
 static long silent_vehicles[MAXIMUM_VEHICLES];
 static long silent_count;
 
-/* the map's vehicles on this copy that ride in nothing: how many, at most
-   MAXIMUM_VEHICLES. armed (the vehicle fire) asks for those with a weapon and a
-   gunner's seat, or, if the map has none, for any with a weapon, less the ones
-   whose gunner hurt nobody (silent_vehicles) */
+/* Lists up to MAXIMUM_VEHICLES vehicles on this copy that ride in nothing.
+   Returns the number listed. For vehicle fire, armed excludes vehicles
+   without a weapon and those in silent_vehicles whose gunner hurt nobody.
+   It first lists vehicles with a gunner's seat. If none qualify, it tries
+   again without the seat requirement. */
 static long find_vehicles(long *vehicles, bool armed = false)
 {
 	long count = 0;

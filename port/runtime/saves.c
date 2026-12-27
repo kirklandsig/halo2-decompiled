@@ -182,8 +182,10 @@ static int port_whole_in_place(const char *whole, const char *host_path, int64_t
 	return e;
 }
 
-/* The side file in the place of the game's by way of its second name, or straight where another program holds one of
-   those two: 0, or errno's number. NAMED says whether it has the second name now. */
+/* Replaces the game's file with the side file. First try to rename the
+   side file to .port-whole. If another program blocks that rename, try
+   the replacement directly. Set *named to 1 if the first rename succeeds
+   and 0 otherwise. Return 0 on success or an error number on failure. */
 static int port_side_in_place(const char *side, const char *host_path, int64_t until, int *named)
 {
 	char whole[PORT_SAVE_PATH_SIZE];
@@ -286,10 +288,11 @@ static int port_new_is_last(const char *path_of_new_file, const char *host_path,
 	return answer < 0 ? -1 : !answer;
 }
 
-/* the whole file a program that ended has left beside the game's put in its
-   place. newest: the file that holds the save now, which is still the whole
-   one where another program holds one of the two. 0 where nothing waits any
-   more, 1 where the whole one does, -1 where it cannot be told which is newer */
+/* Tries to put a newer .port-whole file left by an earlier run in place
+   of the game's file. Return 0 and put the game's path in newest if no
+   replacement is pending. Return 1 and put the .port-whole path in newest
+   if the replacement still waits, as when another program holds a file
+   open. Return -1 if we cannot tell which file is newer. */
 static int port_file_settle(const char *host_path, char *newest, size_t size)
 {
 	struct stat status;
@@ -515,7 +518,11 @@ static int port_side_commit(const char *side, const char *host_path)
 	return e;
 }
 
-/* a save's file was closed, E its error: what follows */
+/* Handles the result of a save after the file closes. E is the error
+   number or 0. On success, report the completed file and discard any
+   waiting .port-whole file superseded by an in-place write. If an
+   in-place write fails, remove the file only if it was absent before
+   the write. In either case, try to restore the disk space kept for saves. */
 void port_save_file_end(struct port_file *file, int e)
 {
 	if (!e && !file->failed)

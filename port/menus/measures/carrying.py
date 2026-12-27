@@ -37,9 +37,11 @@ def may_take(engine, side, own):
 
 
 def pick_up(probe, seconds):
-    """The player at the step's gamepad goes to the nearest flag, bomb or ball it may take, picks it up and keeps it for
-    so many SECONDS: its camouflage comes with the type's setting for a carrier and not without. A setting of the
-    carrier's speed is {game runs N}'s after this step, and one of the harm it takes another player's {game hits N}."""
+    """Guide the player at this step's gamepad to the nearest flag, bomb or ball the player may take.
+    Check that the player picks it up, still carries it after SECONDS and has camouflage
+    only when the game type enables it for carriers.
+    After this step, {game runs N} tests the carrier's speed. Another player's {game hits N}
+    tests how much damage the carrier takes."""
     most, walker = probe.now + WALK_MOST - 30, Walker(probe, probe.pad)
     take = button_for(probe, INTERACT)
     began, near, had = probe.tick, math.inf, None
@@ -170,7 +172,9 @@ def walk_out(probe, me, start):
 
 
 def set_out(probe, me, places):
-    """The player ME comes out of a base first if the goals of PLACES are far off and no known way leads to one."""
+    """Guide player ME out of the base if the nearest goal in PLACES is far away and has no known route.
+    If the goal belongs to another side and the player knows no ground near it, try to guess
+    its routes by turning the known routes at the home base half a circle."""
     got, level = read_game(probe.mem, probe.at), Level(probe)
     mine = level.carried(got["players"][me]["unit"]) if got and me in got["players"] else None
     if mine and places:
@@ -259,7 +263,10 @@ class HeldRound:
         return False
 
     def judge(self, seconds):
-        """(The verdicts on a round whose thing was held until SECONDS past its time, the seconds it had to go on.)"""
+        """Return the verdicts on the round and the expected extra time in seconds.
+        SECONDS is how long the player tries to hold the flag or bomb past the time limit.
+        With extra time enabled, the round should end five seconds after the last observation
+        that counts as holding it. Otherwise the round should end at the time limit."""
         due, last, ended, on = self.due, self.last, self.ended, bool(self.values[EXTRA[self.engine]])
         more = max(0, last + EXTRA_SECONDS * TICKS - due) / TICKS if on and last is not None else 0.0
         past = None if ended is None else (ended - due) / TICKS

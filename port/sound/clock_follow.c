@@ -14,8 +14,10 @@ enum { follow_window_frames = 5 * sound_output_rate };
 /* What the queue holds this soon is its usual part. */
 enum { follow_first_frames = sound_output_rate / 2 };
 static const double follow_gain = 0.1; /* frames a second for each frame of distance */
-/* The host's part can change by the frames left out or repeated in a window;
-   this many times as much is no drift but a jump. */
+/* Leaving out or repeating frames can change how much the host holds.
+   A change greater than this factor times the maximum correction for
+   one window suggests a jump in device delay. The queue must also
+   change by less than half as much as the host. */
 static const double follow_jump = 1.5;
 
 void sound_follow_restart(struct clock_follow *f)
@@ -80,8 +82,9 @@ static void end_window(struct clock_follow *f, unsigned lead)
         return;
     }
     double level_error = level - f->level, distance = fabs(level_error);
-    /* Two windows far away on one side start the following; it ends at half
-       that distance, and is the slower the nearer the level is to that. */
+    /* Start correcting after two windows beyond the starting threshold
+       on the same side of the target. Slow the correction as the distance
+       approaches half that threshold. Stop below that point. */
     if (!f->active) {
         int direction = distance <= start_threshold ? 0 : level_error > 0 ? 1 : -1;
         if (!direction || (direction > 0) != (f->strikes > 0))

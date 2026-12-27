@@ -10,7 +10,8 @@ import android.view.Surface;
 import java.util.function.IntSupplier;
 
 final class Tilt implements SensorEventListener {
-    // Three events for each of the game's pictures. Android wants a permission only for more than 200 a second.
+    // Request 100 events per second, about three per game picture.
+    // Android requires permission only for more than 200 per second.
     private static final int PERIOD_US = 10000;
     // A slower turn, 0.3 degrees a second, is a still hand or the sensor's own noise. All others count in full.
     private static final double TREMBLING = Math.toRadians(.3);

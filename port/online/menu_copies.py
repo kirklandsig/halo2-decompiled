@@ -387,9 +387,11 @@ class FrameTimes:
 
 
 class Watch:
-    """Logs changes in each copy's watched globals to <copy>/watch.txt as the screens are read.
+    """Log changes in each copy's watched globals to <copy>/watch.txt as the screens are read.
     --watch NAME[+OFFSET][->OFFSET2]:SIZE reads SIZE bytes at NAME+OFFSET or follows the pointer there
-    and adds OFFSET2. Pointers below 0x10000 count as null. A bad specification or unknown name exits the runner."""
+    and adds OFFSET2. Pointers below 0x10000 count as null.
+    Compare all the bytes but print only complete four-byte words in hexadecimal.
+    A bad specification or an unknown name stops the runner."""
 
     def __init__(self, image, specs):
         data = {}

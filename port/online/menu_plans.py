@@ -77,12 +77,12 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       fights them (menu_fight.py's Fighter) until the game ends by its own
 #       rules; the step ends with the results shown and the session's owner
 #       state 4 (--fight, Planner.fight_step)
-#   ("start-if-leader", SECONDS): in the lobby a game came back to, on a
-#       copy that may or may not lead the session (one that stayed when the
-#       host quit): the copy whose memory says it leads taps A on the
-#       lobby's first item SECONDS after the lobby came back, any other
-#       waits; the step ends on each with the session in the next game
-#       (Planner.start_if_leader_step)
+#   ("start-if-leader", SECONDS): start the next game on the leader.
+#       After the host quits, each remaining copy checks its memory to
+#       see whether it leads. Once the lobby is back and the session is
+#       in the pre-game state, the leader waits SECONDS and taps A on
+#       the first lobby item. The others wait. Each copy finishes the
+#       step when its session enters the next game (Planner.start_if_leader_step).
 #   ("wait", SCREEN, STATE): until the copy shows SCREEN with its session's
 #       owner state STATE (a client's view of the game's end)
 #   ("pause-look", SECONDS): after SECONDS more in the game, a tap of

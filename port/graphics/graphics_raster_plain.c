@@ -201,7 +201,9 @@ static __attribute__((noinline)) int port_raster_tests_other(struct port_pixel_s
 	return plain_passed;
 }
 
-/* port_depth_stencil_test, with its counts, in the band's MODE */
+/* Run the stencil and depth tests in the band's MODE and count failures.
+   Return 1 if both tests pass. The inline test returns a failure code,
+   so its zero result means success. */
 static inline __attribute__((always_inline)) int port_raster_tests(struct port_pixel_state const *pixel, DWORD *word,
 	DWORD depth, unsigned bits, int mode)
 {
@@ -550,9 +552,12 @@ static unsigned long port_raster_plain_span_out(struct port_raster_walk *k, stru
 		k->span_depth, k->nearest, k->checking);
 }
 
-/* a pixel through the pixel stage: at once, or into the span, where its
-   textures are read now, at its own level of detail, or, waiting, with the
-   span's other pixels'; how many were written */
+/* Draw one pixel immediately or add it to the current span.
+   Return the number of pixels written during this call. A queued pixel
+   returns 0 unless it fills the span. Then the count covers the span.
+   When WAITING is set, the span computes each pixel's level of detail
+   and reads its textures together with the other pixels' textures.
+   Otherwise the pixel's texture reads take place as it joins the span. */
 static inline unsigned long port_raster_plain_pixel(struct port_raster_walk *k, struct port_raster_plain *p, long column,
 	long row, DWORD *pixels, DWORD *depth_word, DWORD depth)
 {

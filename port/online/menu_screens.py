@@ -23,14 +23,19 @@ MAP_BASE_RE = re.compile(r"^\s*Preferred load address is ([0-9a-fA-F]+)")
 
 
 def map_symbols(map_file):
-    """(the rows, the preferred load address) of a Windows image's map file
-    (the linker's /MAP): each public and static symbol as (address, kind,
-    name), in the address's order, with the address the image has at its
-    preferred base, the kind in nm's letters by the row's section (T in a
-    code section, D in .data or .bss, R in any other), and the name as the
-    ELF image has it: a C name without the underscore a 32-bit COFF object
-    puts in front (C++ names, which start with '?', and fast-call names,
-    with '@', are left)."""
+    """Return the symbol rows and preferred load address from a Windows
+    linker map file (/MAP).
+
+    Each public or static symbol gives one row (address, kind, name).
+    Addresses assume the preferred load address. Rows are in address order.
+
+    The kind uses nm's letters. T means code, D means .data or .bss,
+    and R means any other or unknown section.
+
+    Remove the leading underscore that 32-bit COFF adds to C names so
+    they match the ELF names. Leave import names beginning with '__imp_',
+    C++ names beginning with '?' and fast-call names beginning with '@'
+    unchanged."""
     sections = {}                 # number -> [(start, end, letter)]
     rows = []
     base = 0
@@ -686,7 +691,13 @@ class Session:
 
     @staticmethod
     def leads(mem, data):
-        """network_session_manager_is_leader's answer from the session manager's bytes DATA."""
+        """Return True if this copy is the leader of a live session.
+
+        Use the same test as network_session_manager_is_leader. Read the
+        session pointer from the manager's bytes in data and compare the
+        local member index with the leader index. Return False if the
+        manager is not initialized, the pointer is too small or a read
+        gives too few bytes."""
         if len(data) != SESSION_OBJECT + 4 or not data[0]:
             return False
         session, = struct.unpack_from("<I", data, SESSION_OBJECT)

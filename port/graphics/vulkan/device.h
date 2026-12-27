@@ -75,8 +75,11 @@ static void port_vk_layers_say(void)
 			"and the graphics card: if the game ends at its start, turn it off first)\n", names);
 }
 
-/* the instance, of Vulkan 1.1 where the loader has it, for what a card is
-   asked beyond 1.0 (port_vk_ordered_ask, port_vulkan_pick) */
+/* Creates a Vulkan instance and returns the result of vkCreateInstance.
+   Requests Vulkan 1.1 when the loader supports it and 1.0 otherwise.
+   Sets *version_11 to 1 for a 1.1 request and 0 for a 1.0 request.
+   port_vk_ordered_ask and port_vulkan_pick use the version to decide
+   which features beyond 1.0 they can ask the card about. */
 static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 {
 	VkResult (PORT_VKAPI *version_of)(uint32_t *) =
@@ -250,8 +253,10 @@ static int port_vk_device_open(void)
 	return 1;
 }
 
-/* the command buffers, each pair with its fence, and one fence more for the
-   submission that is waited for at once */
+/* Creates the command pool, command buffers and fences. Each frame command
+   buffer shares a fence with the buffer that runs ahead of it. A separate
+   fence serves submissions that the backend waits for immediately.
+   Returns 1 if all these resources are ready and 0 on failure. */
 static int port_vk_submits_make(void)
 {
 	VkCommandPoolCreateInfo pool;

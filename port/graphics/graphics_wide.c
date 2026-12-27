@@ -1121,7 +1121,7 @@ static __attribute__((noinline)) void port_wide_alone(struct port_pixel_plan *pl
 static int port_pixel_even_value = -1;
 
 /* Fills the 25 inputs to PORT_W(span) for eight pixels starting at COLUMN on ROW.
-   OF supplies the triangle data for the ordinary raster calculation. */
+   The first argument supplies the triangle data for the ordinary raster calculation. */
 typedef void (*port_even_places)(void const *of, long column, long row, void *inputs);
 
 static struct __attribute__((aligned(64))) port_wide_even
@@ -1246,8 +1246,10 @@ static int port_even_words(struct port_plan_texture const *t, BYTE const **bits,
 	return 1;
 }
 
-/* the pass's texel at X, Y from a pixel's own place in the texture of T, whose words
-   lie at BITS: one of those it has, or a new one; its number */
+/* Returns the index of a texel read shared by stages of this pass.
+   X and Y are offsets from the pixel's position in the texture at BITS.
+   Reuse an entry with the same source, offsets, row stride and vertical
+   addressing rules. Otherwise add one. */
 static int port_even_texel(struct port_wide_even *e, struct port_plan_texture const *t, BYTE const *bits, size_t pitch,
 	int x, int y)
 {

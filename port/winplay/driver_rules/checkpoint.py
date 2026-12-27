@@ -84,9 +84,10 @@ def in_the_way(driver, pos, tick):
 
 
 def way_back(trail, pos, foes, most):
-    """The places of a trail, the newest last, back to the one farthest from FOES that lies no more than MOST along it:
-    [place, ...] from the unit on, or [] where none gains at least WORTH_FARTHER. The trail's loops are left out:
-    from each place it goes to the oldest one beside it."""
+    """Return the retreat path in walking order from the unit toward the safest reachable place on the trail.
+    The input trail lists the newest place last. Walk backward for at most MOST units of distance.
+    Skip loops by taking the oldest nearby place at each step.
+    Choose the place farthest from its nearest foe. Return [] if the gain is less than WORTH_FARTHER."""
     def clear(p):
         return min((math.dist(f, p) for f in foes), default=0.0)
     far, at, walked, best, path, i = clear(pos) + WORTH_FARTHER, pos, 0.0, 0, [], len(trail)

@@ -350,9 +350,10 @@ static real walked(const s_host_samples *samples, long player_index, bool on_gro
 	return result;
 }
 
-/* how far a player's units fell in all: the drops in z from sample to sample.
-   units gets how many units it seems to have had: one more after each gap and
-   after each step of more than 0.5 */
+/* Returns the total drop in z over consecutive samples whose positions
+   are at most 0.5 apart in three dimensions. Stores an estimate of the
+   number of units in *units. Count the first unit and another after
+   each gap or step longer than 0.5. */
 static real fallen(const s_host_samples *samples, long player_index, long *units)
 {
 	const real *last = NULL;
@@ -443,12 +444,13 @@ static void compare_with_host(long player_index, long *common, long *near, real 
 	}
 }
 
-/* one line on the game's world: its time and its objects; the mode (4 a client,
-   5 the host of a networked game); the world's state, and its step, which is 4
-   when it runs (simulation_is_running 0x68250); the blocks of ticks that a
-   client gets from the host: the next one's number, how many wait, the last one
-   that came and how many it has taken; the views, one for each other machine;
-   and where the players are */
+/* Prints one line about the game world and the players' positions.
+   It gives the time, object count, mode (4 for a client, 5 for the host),
+   world state and connection step. Step 4 means the simulation runs
+   (simulation_is_running 0x68250).
+   It also gives the next tick to produce or consume, the number of queued
+   blocks, the last tick added and the next tick to take from the queue.
+   The last of these appears under "taken". Each other machine has a view. */
 static void world_status(const char *label)
 {
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;

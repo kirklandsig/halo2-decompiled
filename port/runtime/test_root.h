@@ -1,14 +1,18 @@
-/* port/runtime/test_root.h: a test writes in its own folders and nowhere
-   else. The runtime's tests make, cut and delete files on the console's
-   drives, and a drive is wherever HALO2_PORT_ROOT or a HALO2_PORT_DRIVE_X
-   setting says: it could be the player's own copy of the game.
+/* port/runtime/test_root.h checks the root and drive settings before
+   a runtime test works on files. The tests create, truncate and delete
+   files on the console's drives. HALO2_PORT_ROOT or a HALO2_PORT_DRIVE_X
+   setting could point to the player's own copy of the game.
 
    test.py marks a test's root with the file named by TEST_ROOT_MARK.
-   test_own_root() looks for it before the test works on its files: the
-   root has to hold one, and each drive that is set has to be inside
-   the root or hold one itself (the small disk of the drives' test). Any
-   other folder may be the player's, and the program ends with status
-   TEST_ROOT_STATUS. It names the setting, not the folder. */
+   Call test_own_root() before working on files. The root must have
+   the mark. Each drive with a nonempty setting must pass the path
+   name check in test_root_holds or have its own mark, as the small
+   disk in the drives test does. The path name check looks only at
+   the text of the setting.
+
+   If a check fails, the folder may be the player's. The program names
+   the setting, leaves out the folder name and exits with status
+   TEST_ROOT_STATUS. */
 #ifndef PORT_RUNTIME_TEST_ROOT_H
 #define PORT_RUNTIME_TEST_ROOT_H
 

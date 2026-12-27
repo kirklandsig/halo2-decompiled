@@ -15,9 +15,11 @@
    a NaN sampling coordinate uses the single-pixel reader. Mappings that
    convert its texel to bytes go through port_dot_vector. */
 
-/* Map each lane's texel to a three-component vector. ODD has a bit for
-   each lane that needed a single-pixel read in any earlier stage.
-   For mappings that convert to bytes, redo those lanes with port_dot_vector. */
+/* Map each lane's texel to a three-component vector.
+   ODD combines the exception masks from earlier stages. A texture
+   that always reads lanes separately does not by itself set any bits.
+   For mappings that convert to bytes, redo the marked lanes with
+   port_dot_vector. */
 PORT_W_INLINE void PORT_W(dot_vector)(wide_vec const texel[4], DWORD mapping, int odd, wide_vec out[3])
 {
 	wide_vec bytes[4];
@@ -122,8 +124,10 @@ PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, 
 }
 
 /* Sample a flat texture at PLACE for modes 6 and 9, which get their
-   coordinates from an earlier texel. Return a bit for each lane that
-   needs a single-pixel read. Return 0 if all lanes are read together. */
+   coordinates from an earlier texel. Return a bit for each lane whose
+   coordinates fall outside the vector reader's range at either level.
+   Return 0 if all lanes are read together. Reading all lanes separately
+   because the texture has no vector reader sets no bits by itself. */
 PORT_W_INLINE int PORT_W(placed)(struct port_pixel_state const *state, struct port_plan_texture const *t,
 	struct port_sampler const *sampler, wide_vec const place[3], wide_vec const *lod, int live, unsigned band, DWORD stage,
 	wide_vec out[4])
@@ -155,8 +159,10 @@ PORT_W_INLINE void PORT_W(push)(DWORD stage, wide_vec const at[4], wide_vec cons
 
 /* Run the span's texture stages into the texture registers in S.
    POINT supplies coordinates and their changes for dot-product lookups.
-   Without it those lookups use level 0. Return a bit mask of lanes
-   that needed a single-pixel read. */
+   Without it those lookups use level 0. Return the combined lane masks
+   for coordinate and shadow filter exceptions across all stages.
+   A stage that always reads lanes separately sets bits only for
+   those exceptions. */
 static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *plan,
 	struct port_pixel_state const *state, wide_vec const *in, wide_vec const lods[PORT_PIXEL_LEVELS],
 	wide_vec const (*point)[3][4], int live, unsigned band, wide_vec (*s)[4])

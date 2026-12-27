@@ -144,8 +144,15 @@ def type_of(node):
 
 
 class Effects:
-    """What an expression reads, writes and calls. A place is (whose, name): whose is None for a global, a field or memory
-    of a type, ("local", name), or ("given", n) for what the function's nth argument points at (-1: its object)."""
+    """Record what an expression reads, writes and calls.
+
+    Each memory access names a place (owner, name). The owner is None for memory
+    that any function may reach. The name then identifies a global, a field or
+    the type of memory read through a pointer.
+    An owner of ("local", variable) identifies a local variable. Its place name
+    is empty, so accesses to its fields count as accesses to the same variable.
+    An owner of ("given", n) identifies memory reached through argument n.
+    Arguments start at 0. The method's own object has number -1."""
     __slots__ = ("reads", "writes", "calls")
 
     def __init__(self):
@@ -185,7 +192,8 @@ class Reader:
         return None
 
     def base(self, node):
-        """Whose memory an lvalue lies in."""
+        """Return the owner of the storage named by this expression.
+        Return None if the storage is global or its owner is unknown."""
         n = stripped(node)
         if n.kind == "DeclRefExpr":
             m = NAMED.search(n.rest)
@@ -205,7 +213,8 @@ class Reader:
         return None
 
     def place(self, node, found):
-        """The place an lvalue names; what finding it reads goes to `found`."""
+        """Return the owner and name of the storage this expression accesses, or None if no place is found.
+        Record in `found` the effects of locating it, such as reading an array index."""
         n = node
         while n.kids and (n.kind in ("ParenExpr", "MaterializeTemporaryExpr", "ExprWithCleanups") or
                           n.kind in CASTS and "LValueToRValue" not in n.rest and "lvalue" in n.rest):
@@ -560,7 +569,10 @@ class Program:
         return kept
 
     def through(self, places, given):
-        """A called function's places as its caller sees them."""
+        """Translate the called function's memory accesses into the caller's places.
+        Replace each argument number with the owner of the argument at this call.
+        Keep shared memory unchanged and skip the called function's own locals.
+        If the caller passes a local, count every access to it under the empty name."""
         seen = {}
         for whose, names in places.items():
             if whose is not None:
@@ -640,7 +652,8 @@ def shown(places):
 
 
 def files_with_every_header(files):
-    """Pick files that cover the headers, taking the one that adds the most each time. Read their headers too."""
+    """Return the files whose scans should include header declarations.
+    Pick the file that adds the most uncovered headers each time until all are covered."""
     named = {}
 
     def included(path):

@@ -53,7 +53,7 @@ class LettersLock:
                         os.rmdir(self.path)
                         continue
                 except OSError:
-                    continue                # (let go of meanwhile)
+                    continue                # Retry if checking or removing the lock fails.
                 if time.time() - start > LETTERS_LOCK_WAIT:
                     raise SystemExit("run.py: the map letters' key is locked (%s): remove the folder if no other run "
                                      "is going" % self.path)

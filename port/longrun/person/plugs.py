@@ -153,9 +153,9 @@ class Plugs:
         yield from self.end_shared()
 
     def last_shares(self):
-        """Bring one more gamepad, which finds no port of its own and plays for the keyboard's player.
-        When it goes the game asks for it, a key answers, and the keys play on. From the lobby the first player goes back
-        only once nobody else is there."""
+        """Sign in one more gamepad. It has no port of its own and shares the keyboard's port.
+        Unplug it and check that the keyboard can answer the reconnect dialog and sign its player out.
+        The first player can leave the lobby only after the other players sign out."""
         yield from self.leave_lobby(SECOND)
         self.say("+0 pad %d plug" % LAST)
         yield from self.wait(5)

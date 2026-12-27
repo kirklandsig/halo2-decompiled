@@ -266,7 +266,8 @@ static int port_net_card_came(const struct port_net_card_list *list)
 	return 0;
 }
 
-/* an address was taken: the name and the others that go with it */
+/* Builds the machine's name and list of other addresses for the chosen
+   address. Clears both when the machine has no address. */
 static void port_net_take_address(void)
 {
 	int i;
@@ -286,7 +287,8 @@ static void port_net_take_address(void)
 		hash ^= hash >> 32;
 		for (i = 0; i < PORT_NET_NAME; i++)
 			port_net_name[i] = (unsigned char)(hash >> (8 * i));
-		/* as a hardware address that was made up says of itself */
+			/* Mark the generated hardware address as locally administered
+			   by setting bit 1 and as an individual address by clearing bit 0. */
 		port_net_name[0] = (unsigned char)((port_net_name[0] & 0xfc) | 2);
 	}
 	port_net_other_addresses(port_net_newest_cards(), port_net_others);
@@ -310,11 +312,14 @@ int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
 	return 0;
 }
 
-/* Claims a base: the socket that holds its port 1003, or -1 when somebody has
-   one of its ports. Neither the game nor the probes use 1003, so a copy that
-   holds it has the whole set. It is taken first, before any port that another
-   copy may be about to bind is tried, and given up last. The system closes it
-   when the copy ends. */
+/* Claims a port base and returns the socket that holds port 1003 plus
+   that base. Returns -1 if any socket cannot be opened or bound.
+
+   Neither the game nor the probes use port 1003. Copies that choose
+   their own bases reserve it first so they cannot test the same set
+   at the same time. The port tests each remaining socket and closes it
+   immediately. It releases the reservation last if a test fails.
+   The system closes the reservation socket when the copy ends. */
 static int port_net_claim_base(unsigned int base)
 {
 	static const unsigned int ports[] = { 1003, 1000, 1001, 1002, 1004, 1005, 1006 };
@@ -708,7 +713,8 @@ int PORT_NET_CALL port_online_account(int index, char *name)
 	return 0;
 }
 
-/* one more address for port_net_broadcast, with each base */
+/* Adds one destination for each base that fits in ways and returns the
+   updated count. If the address is already present, returns count unchanged. */
 static int port_net_add_ways(struct port_net_way *ways, int count, int room, const unsigned char *address,
 	const unsigned int *bases, int base_count)
 {

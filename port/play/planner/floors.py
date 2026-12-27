@@ -239,8 +239,10 @@ class Floors:
 
     def answer(self, q):
         """Answer a request for nearby machines, a grid of the ground, or a route from "at" to a volume or point.
-        A route gives "way" as [x, y, z, how] steps, "end" as "there", "switch" or "near", and "to" as the
-        volume number or None. An empty route ends with "no floor" or "no way"."""
+        A route gives "way" as [x, y, z, how] steps and "to" as the target volume number or None for a point.
+        The "end" is "there" if the route reaches the goal, "switch" if it reaches a switch volume,
+        or "near" if it stops short. If there is no floor near the start, the route is empty
+        and ends with "no floor"."""
         if "machines" in q:
             return {"machines": self.machines(q["machines"], q.get("reach", 4.0))}
         grid = self.grid(q["structure"])

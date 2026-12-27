@@ -62,10 +62,10 @@ def apply_changes(entries, changes):
 
 
 class Disk:
-    """Replay calls against the live directory entries. names records groups
-    of changes that survive together, including both halves of a rename.
-    sure counts changes covered by the last flush. sure_of records the same
-    position at each folder's last flush."""
+    """Replay calls against the live directory entries. name_changes records
+    groups of changes that survive together, including both halves of a
+    rename. sure counts the groups covered by the last flush. sure_of records
+    the same position at each folder's last flush."""
 
     def __init__(self):
         self.root = File(True)
@@ -194,7 +194,8 @@ def make(disk, folder, age):
 
 def faults(output, tolds):
     """Check the output of saves_test.cpp in "after" mode against every
-    progress report for this disk. Return the distinct failures in order."""
+    progress report for this disk. Return the distinct failures in
+    alphabetical order."""
     found = {what: (state, int(number))
              for what, state, number in re.findall(r"^FOUND (\w+) (\w+) (\d+)$", output, re.M)}
     wrong = set()

@@ -97,8 +97,8 @@ class Walk:
         return self.level > 3 or goal in level3.GOALS and self.s.get("goal", -1) >= level3.GOALS.index(goal)
 
     def stand_at(self, goal, place, seconds, tick, pos, fw, near=1.0, floor=None):
-        """The walk to a place of the start's frame by the known way of that name, and the stand there, this near; with
-        floor given, not where the unit is farther than that above or below it."""
+        """Follow the goal's known route to place in the start's frame and stand within near units of it.
+        If floor is given, the unit must also be within that many units of the target height to stand."""
         spot = self.unframe(place) + (level4.START[2] + place[2],)
         if goal == "aboard5" and self.off_curb(tick, pos, fw):
             return
@@ -185,8 +185,9 @@ class Walk:
             self.log("t%d %s ended at %s: moved %.2f" % (tick, why, self.where(pos), moved))
 
     def settle_straight(self, pend, pos, b, tick, moved, want):
-        """After a straight walk at the volume. The first walks of a level count only once one has moved the unit: until
-        then the level does not let the player move yet."""
+        """Update the count of consecutive straight walks that make too little progress toward the volume.
+        At the start of a level, ignore pushes that barely move the unit near its starting point.
+        The level may still prevent the player from moving."""
         s, gain = self.s, flat(pend["from"], centre(b)) - flat(pos, centre(b))
         if not s.get("moved_once") and moved < 0.3 and flat(pos, s["origin"]) <= 1.0:
             self.log("t%d the unit did not move (%.2f): no walk counted yet" % (tick, moved))
@@ -423,9 +424,12 @@ class Walk:
         return False
 
     def round_block(self, goal, way, lines, pos, fw, tick, own):
-        """Something stands before the way's next place: on by another line; else a side step to the right of the way,
-        then one to its left, each followed by the way again; where nothing is beside the floor, a short step that ends
-        on it, six times. True when the sample is used."""
+        """Try to get around a blocked waypoint. Return True when the attempt uses this sample.
+        First try to rejoin a route if the driver is using its own routes. On ordinary ground, try
+        a step to the right, then one to the left, returning to the route after each step.
+        Over the shaft, allow six attempts at a short step that ends on the floor. Alternate which
+        side to try first, then try backward if neither side has footing. An attempt counts even
+        when no direction has footing."""
         s, spot = self.s, self.unframe(way[self.s["known_point"]])
         away, done = self.away_from(way, pos), s.get("detours", 0)
         s["needs_room"] = tick              # (it may be another player)

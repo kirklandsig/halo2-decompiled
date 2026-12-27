@@ -149,7 +149,8 @@ static void *the_starter(unsigned long rights)
 	return open(rights, 0, words[5]);
 }
 
-/* ends it, as a list of tasks does */
+/* Ask Windows to terminate the parent process with the given status,
+   as Task Manager does. Return true if Windows accepts the request. */
 static bool end_the_starter(unsigned int status)
 {
 	void *starter = the_starter(1);
@@ -240,7 +241,9 @@ static void check_list(int lacking)
 		lacking ? held == 2 - let_go && !places[lacking].held : held == places_count);
 }
 
-/* the program tried AGAIN more starts to get its places */
+/* Check the restart count and, after a restart, the description of what
+   occupied the range. Check that the program keeps its arguments and
+   clears the restart setting so a child does not inherit it. */
 static void check_starts(int again, const char *there, int count, char **words)
 {
 	const char *wanted = getenv("PORT_TEST_AGAIN");
@@ -388,8 +391,10 @@ static void wait_for_interrupt()
 		Sleep(1000);
 }
 
-/* the game's first call for its memory: the program ends here where the
-   graphics memory is not there */
+/* Make the game's first memory allocation. If graphics memory is missing,
+   the call must end the program. Return false if it returns in that case.
+   Otherwise write to the first and last bytes to check that both are
+   accessible and return true. */
 static bool game_memory(bool no_graphics)
 {
 	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);

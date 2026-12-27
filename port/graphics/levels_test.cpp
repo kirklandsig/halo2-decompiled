@@ -229,9 +229,11 @@ static unsigned long frame_drawn(int level)
 	return after[PORT_VKP_DRAWN] - before[PORT_VKP_DRAWN];
 }
 
-/* every frame has all the level's draws, so none of their shapes is long
-   unused; before every sixteenth present, when the backend looks for those
-   that are, the thread has the time to make one or two */
+/* Check whether the backend releases newly built pipelines for shapes
+   that the level still uses. Draw every shape each frame so none goes
+   unused for long. Pause before every sixteenth present, when the backend
+   looks for unused pipelines. This gives the build thread time to finish
+   one or two pipelines just before the search. */
 static void late_part(int pause)
 {
 	enum { LOOK = 16 };

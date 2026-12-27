@@ -61,8 +61,8 @@ struct line {
 
 struct sound_reverb {
     uint32_t frame;
-    /* Frames in a row in which the room took no input and wrote nothing
-       but zeros (to every line and all four outputs). */
+    /* Consecutive frames in which the room writes only zeros to its
+       delay lines and all four outputs. */
     uint32_t quiet;
     unsigned late_delay, tap[outputs][taps];
     double level, rolloff, early, late, diffusion;
@@ -152,9 +152,12 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         double power = l->gain.low * l->gain.low;
         all += power;
     }
-    /* The game's late level is that of the whole late field, however long it decays. A line takes in the input,
-       whose power is 1 here, and an eighth of what comes out of all the ends. So the power in a line is
-       THROUGH = 1 + THROUGH * ALL / 8, and each output, which takes four lines, is turned down by that. */
+    /* Keep the whole late field at the game's level however long it decays.
+       Each line receives the input, with power 1 here, and one eighth of
+       the power from all eight ends. The power in one line therefore obeys
+       POWER_PER_LINE = 1 + POWER_PER_LINE * SUM_SQUARED_GAINS / 8.
+       Each output takes four lines. Reduce its gain to account for their
+       combined power. */
     double through = 1 + all / lines / (1 - all / lines);
     r->late_normalization = 1 / sqrt(lines / 2 * through);
 }
@@ -197,9 +200,10 @@ static void add_line(double *restrict sum, const float *line, unsigned size, uin
     }
 }
 
-/* The lines' ends, mixed: sums and differences in three rounds, so each of
-   the eight results takes the same part of every end, some turned over, and
-   the power stays what it was (the eighth's root is in the caller's gain). */
+/* Mixes the eight line ends in three rounds of sums and differences.
+   Each result takes an equal share of every end, with some signs reversed.
+   To preserve total power, the caller first scales each end by the
+   square root of one eighth. */
 static void mix_ends(double end[lines][sound_block_frames], unsigned frames)
 {
     for (unsigned half = lines / 2; half; half /= 2)

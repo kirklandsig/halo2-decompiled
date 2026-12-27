@@ -492,8 +492,9 @@ typedef struct port_xonline_feedback_params
 /* ---- the calls ---------------------------------------------------------
    Each call returns an HRESULT unless noted. Calls that start a task
    take the address of its handle. Most also take an event, which the
-   game always passes as NULL. The storage transfers have zero arguments
-   before the task address in place of a named event parameter.
+   game always passes as NULL. For storage transfers the game passes
+   two zeros immediately before the task address. Neither parameter
+   is named as an event.
    Arguments the game always passes as 0 are declared DWORD. Those it
    always passes as NULL are declared const void *.
 

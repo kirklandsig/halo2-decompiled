@@ -1,10 +1,15 @@
-/* port/runtime/map_packs_test.cpp: tests of the search for map packs
-   (map_packs.c) through the game's calls (content_find_first and
-   content_find_next, src/online_content.cpp; level_load_map_patch,
-   src/multiplayer_map_packages.cpp). The packs, their maps and the shared map
-   file beside them are made up: a record with the game's own sum, alone in a
-   patch.lvl or with others in a patch_v3.lvl, and a map with a header
-   and dummy data. map_pack_checks.py checks what the log says of them.
+/* port/runtime/map_packs_test.cpp tests how map_packs.c finds map packs
+   and presents their files to the game. Start at main for the order of
+   the tests. Each search includes the packs from earlier tests.
+
+   The tests use the calls that content_find_first and content_find_next
+   make in src/online_content.cpp and that level_load_map_patch makes in
+   src/multiplayer_map_packages.cpp.
+
+   The tests make the packs, their maps and the shared map file. A record
+   has the game's checksum. It stands alone in patch.lvl or with other
+   records in patch_v3.lvl. A map has a header and dummy data.
+   map_pack_checks.py checks what the log says about the packs.
 
    In the runs with HALO2_PORT_TEST_MODE and HALO2_PORT_DATA_CHECK the program
    only looks at the test's files: the search logs its results before main,
@@ -45,8 +50,10 @@ enum
 	NO_BODYS_MAP = 70099
 };
 
-/* the game's search in its list, by the game's name for it: the test's disc
-   has one of the maps that a pack brings too, in a place of its own */
+/* This substitute for the game's lookup returns an entry for map b and
+   NULL for every other map. The test disc and a pack both contain map b.
+   A lookup during the check before the game starts fails the test because
+   the game has no list of maps yet. */
 enum { DISC_MAP = 71000 + 'b' };
 s_multiplayer_level_entry *level_find_multiplayer_map(long map_id)
 {
@@ -393,9 +400,10 @@ static void make_later_packs()
 	add_record(folder, "PATCH_V3.LVL", map_of('q'));
 }
 
-/* a pack below folders that are none: as deep as one is looked for, and one deeper, both in folders that are called as
-   the ZIP file they came in; one still packed into a file, in a folder and beside the others; and one whose files lie in
-   the folder content itself */
+/* Creates packs at the search limit of four folders below content and
+   one folder deeper. Both paths include a folder named after a ZIP file.
+   It also puts a ZIP file in a folder, a 7z file beside the folders and
+   an unpacked map and its patch directly in content. */
 static void make_misplaced_packs()
 {
 	static const char *const folders[] = {"d:\\content\\z8 a drive.zip", "d:\\content\\z8 a drive.zip\\a",
@@ -480,7 +488,9 @@ static void test_later_packs()
 	TEST_CHECK("CreateFileA", "and that of one whose files lie in the folder content", opens("t:\\content\\000115cd\\map_u.map"));
 }
 
-/* the same again says nothing new; more packs than the menu has places for do */
+/* Checks that the search returns more packs than the menu can hold.
+   The first search repeats the previous one so map_pack_checks.py can
+   check that the log skips an unchanged report. Adding packs changes it. */
 static void test_many_packs()
 {
 	char folder[] = "t:\\content\\many 00";

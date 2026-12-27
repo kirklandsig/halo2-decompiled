@@ -29,8 +29,9 @@ static double from_bits(unsigned __int64 bits)
 	return value;
 }
 
-/* Converts a short ASCII string to 16-bit text without relying on the type of L"".
-   Rotates through buffers so one call can use several strings.
+/* Convert an ASCII string to 16-bit text without relying on the type of L"".
+   The caller must supply at most 127 bytes before the terminating zero.
+   Rotate through buffers so one call can use several strings.
    The eighth subsequent conversion reuses the returned buffer. */
 static const wchar_t *w(const char *text)
 {

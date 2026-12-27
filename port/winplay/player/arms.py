@@ -97,8 +97,9 @@ class Arms:
             [x["index"] for x in before["held"]] != [x["index"] for x in self.arms["held"]]
 
     def fires_not(self, index, charge, second):
-        """Has the charge stayed constant for both MUTE_AFTER seconds and MUTE_READS firing reads?
-        Restart the count when the weapon, charge or fight changes, or the weapon needs to cool."""
+        """Return True if the charge stays constant for MUTE_AFTER seconds and MUTE_READS firing reads.
+        Restart the count when the weapon, charge or fight changes, or when hot() reports a need to cool.
+        During read_arms(), self.arms is still None here, so hot() cannot detect a hot weapon."""
         t, f = self.tried, self.fight
         reads = f["note"].get("aim", [0, 0, 0])[2] if f is not None and not self.hot() else None
         if t is None or t["index"] != index or t["charge"] != charge or reads is None or t["fight"] is not f:
@@ -162,7 +163,8 @@ class Arms:
         return self.swapped_at is None or second - self.swapped_at >= LEVEL_ARMS_SWAP
 
     def change_weapon(self, view, pad, now, second, r, words, quick=False):
-        """The other weapon taken in hand. QUICK: in a fight, whose next push does not wait until it is up."""
+        """Request a switch to the other weapon.
+        In a fight, QUICK lets the next push start without waiting for the weapon to come up."""
         self.swapped_at = second
         self.swaps += 1
         if quick:

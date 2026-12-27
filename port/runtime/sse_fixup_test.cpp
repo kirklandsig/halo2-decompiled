@@ -293,9 +293,12 @@ static bool test_mapped(void *address)
 	return mincore((void *)((unsigned long)address & ~0xffful), 0x1000, &page) == 0;
 }
 
-/* a child that overflows a stack: on the main thread (0), a game thread
-   (1) or a host thread (2), with the test's own handler next or the
-   default action; its status (-1 when it could not be had) */
+/* Run a stack overflow in a child and return its Linux wait status.
+   Return -1 if fork or waitpid fails. The thread is the main thread
+   (0), a game thread (1) or a host thread (2). If own is true, the
+   test's handler follows the fix-up. Otherwise the default action
+   follows it. If no_stack is true, the child sets HALO2_PORT_FAULT_STACK
+   to 0 before installing the fix-up. */
 static int test_overflow_child(int where, bool own, bool no_stack)
 {
 	fflush(NULL);
@@ -941,9 +944,10 @@ static void test_in_place()
 	load_base(test_source(0x100), result);
 	TEST_CHECK("port_sse_fixup_count", "an aligned move is the processor's own: not counted",
 		test_bytes_are(result, g_one, 16) && test_moves() == moves + 1);
-	/* Linux: the runtime's alternate stack, given when the program
-	   started (looked at before the test calls port_host_fault_stack), kept by the
-	   call; Windows: the start-up's room is there */
+	/* On Linux, check that the main thread already has an alternate
+	   stack and that port_host_fault_stack keeps it. On Windows, check
+	   that the program has the startup code that requests room for a
+	   crash report. The call cannot tell whether that request succeeds. */
 #ifdef __ELF__
 	test_stack now, after;
 	bool queried = sigaltstack(NULL, &now) == 0;
@@ -1077,7 +1081,10 @@ static void test_stores()
 	TEST_CHECK("port_sse_fixup_count", "counts each store (6)", test_moves() == moves + 6);
 }
 
-/* the game's shape */
+/* Check how the game reads two columns from an unaligned buffer.
+   Plain __m128 members need no fix-up with -fmax-type-align. A type
+   that declares its own alignment needs the fix-up on each read.
+   Reading it twice must leave the count of distinct addresses unchanged. */
 static void test_game_shapes()
 {
 	static const float values[8] = {1, 2, 3, 4, 10, 20, 30, 40};
@@ -1424,7 +1431,9 @@ static void test_interrupt()
 		passed[INTERRUPT_BLOCKED]);
 }
 
-/* how the two children that never finish are ended. from: when they began */
+/* Check that SIGINT ends the stalled interrupt shutdown after about
+   15 seconds and that the stalled exit keeps the first exit code.
+   The timer starts at from, just before the children start. */
 static void test_ends_that_never_finish(int interrupt_child_pid, int exit_child_pid, DWORD from)
 {
 	const int interrupt_status = wait_for_child(interrupt_child_pid);

@@ -21,11 +21,16 @@
    waits in the read, so a change is in the pad's port the moment the pad has
    told of it.
 
-   A pad takes a port at its first report that can be read, not when it is
-   found: a program may have put it into a mode in which it reports in a
-   form that cannot be read, a wireless adapter is there without its pad, and
-   a pad that says nothing must not be a player. Pads that come together have
-   their ports in the order of the system's list, whichever is ready first. */
+   A pad can claim a port once a report supplies its state. Another program
+   may have selected a report format we cannot read. A wireless adapter may
+   have no pad, and a silent pad must not count as a player. A half needs
+   a partner, and a possible duplicate may have to wait for a press of its
+   own.
+
+   To keep player numbers in the order of the system's list at startup,
+   a pad without a previous port waits for earlier entries that are still
+   starting or waiting in line. Each earlier entry gets up to
+   PORT_REPORT_BEGINS_MS from the time it opens. */
 
 #ifdef _WIN32
 

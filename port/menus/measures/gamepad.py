@@ -161,7 +161,7 @@ def try_button(probe, button):
 
 
 def fire_weapon(probe, button):
-    """The weapon fired with BUTTON: the quickest its motors went."""
+    """Fire the weapon with BUTTON and return the highest speed either gamepad motor reaches."""
     fastest = 0
 
     def sample():

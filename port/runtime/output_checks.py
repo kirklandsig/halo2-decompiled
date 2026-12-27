@@ -1,9 +1,11 @@
-"""port/runtime/output_checks.py: what the runtime's tests have to say and leave behind, beside the checks they make
-themselves.
+"""Defines runs for the runtime tests and checks their output and files in addition to the tests' own checks.
+It also checks how the compiled game reads the processor's time stamp counter.
 
-Some tests run several times, each with settings of its own: the tables of runs are here, for Linux and for Windows, with
-the statuses the programs have to end with. ERROR_CHECKS has for a test the function that reads what a run wrote on its
-standard error, FILE_CHECKS the one that looks at the files it left. Each gives a list of (PASS or FAIL, the call, what)."""
+Start with runs_of, ERROR_CHECKS and FILE_CHECKS at the end of the file. The run tables give the settings for
+each Linux or Windows run. Separate tables give the expected exit statuses. ERROR_CHECKS selects a function
+that reads standard error. FILE_CHECKS selects a function that checks files. For the time stamp test,
+counter_reading_checks reads the game's source and checks the assembly the compiler produces.
+Each check function returns a list of (PASS or FAIL, the call, what)."""
 
 import concurrent.futures
 import os
@@ -412,7 +414,9 @@ def map_line_checks(output, errors, mode):
 
 
 def joypad_line_checks(errors):
-    """the same on Windows: lines for another way to read pads, and a file with none"""
+    """Check that Windows reports two gamepad mapping problems in order.
+    First the supplied lines use another way to number the controls.
+    Then the mapping file has no readable line."""
     lines = re.findall(r"^port runtime: gamepads: (HALO2_PORT_GAMEPAD_MAP\w* has .*)", errors.replace("\r", ""), re.M)
     good = len(lines) == 2 and lines[0].startswith("HALO2_PORT_GAMEPAD_MAP has lines alone that number") and lines[1].startswith(
         "HALO2_PORT_GAMEPAD_MAP_FILE has no line that can be read. Copy")
@@ -842,11 +846,12 @@ def log_file_checks(root, output, mode):
 # time_stamp_test.cpp
 
 def counter_reading_checks(root, output, mode):
-    """the processor's counter in the whole of the game's source: each file
-    that names the instruction is built. A reading calls port_time_stamp, or
-    port_time_stamp_in_place right behind the instruction. For a header that
-    names it and is in none of those files, the first file that includes it is
-    built too, so that no reading passes unseen"""
+    """Check how the compiled game reads the processor's time stamp counter.
+    Compile each .cpp file that names rdtsc. For each header that names it
+    and is missing from those files' include lists, also compile the first
+    .cpp file in src that includes the header directly by name.
+    In the resulting assembly, a reading must call port_time_stamp or
+    call port_time_stamp_in_place immediately after rdtsc."""
     naming = {}
     for base in ("src", "include"):
         for path in (tools.ROOT / base).rglob("*"):

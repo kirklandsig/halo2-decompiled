@@ -45,8 +45,9 @@ static struct stand_in_block *kept[max_blocks], kept_as[max_blocks];
 static unsigned kept_count;
 static uint64_t kept_until;
 
-/* A wait on the device's lock until a time on the monotonic clock, in
-   steps of about 10 ms at most; a write cuts it short. */
+/* Waits once on the device's lock for up to about 10 ms or until the
+   monotonic deadline, whichever comes first. A write can end the wait
+   early. The play loop checks the time again after each wait. */
 static void wait_until(uint64_t when)
 {
     uint64_t now = port_monotonic_us();
@@ -244,7 +245,10 @@ unsigned __stdcall stand_in_reset(void *device)
     return 0;
 }
 
-/* A device paused after it played all it had was dry until then. */
+/* Pauses playback and saves the time of the first pause for restart.
+   Returns 0 on success. In the "halfway" test the device refuses to
+   pause until its return time and reports answer_no_driver.
+   If the device runs out of sound before the pause, log that gap first. */
 unsigned __stdcall stand_in_pause(void *device)
 {
     (void)device;

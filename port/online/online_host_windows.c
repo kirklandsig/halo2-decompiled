@@ -293,7 +293,8 @@ static int ws_failed(void)
 	return ws_failed_with(ws_last_error());
 }
 
-/* a send's failure: no room for the moment is a send that would wait */
+/* Records a send failure and returns -1. If the system temporarily
+   has no room for the data, the reason is WOULD_BLOCK. */
 static int ws_send_failed_with(int detail)
 {
 	return detail == PORT_WS_NO_ROOM ? port_net_record(PORT_NET_ERROR_WOULD_BLOCK, detail) : ws_failed_with(detail);
@@ -539,8 +540,9 @@ int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address
 	return ws_connect(ws_of(s), host.bytes, length) ? ws_failed() : 0;
 }
 
-/* writing to a connection the peer has closed fails here and nothing
-   more: this host sends no signal for it */
+/* Sends bytes on a stream and returns the number sent, or -1 on failure.
+   A write to a connection the peer has closed fails without a signal
+   on Windows. */
 int PORT_NET_CALL port_net_send(int s, const void *buffer, int length)
 {
 	int sent;

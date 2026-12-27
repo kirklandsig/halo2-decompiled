@@ -96,8 +96,10 @@ static void port_test(void)
 		path_corner_get_tangent_point(&start, &end, path.tangent_scale * 0.25f, false, &result.left_point);
 		path_corner_get_tangent_point(&start, &end, 4.0f, true, &result.right_point);
 
-		/* Record 1 for right and 2 for left. Try five arbitrary points, then mirror the corners
-		   across the x axis. Only the right path keeps its coordinate differences unrounded. */
+		/* Record 1 for right and 2 for left. First try five arbitrary points.
+		   Then use end and its reflection across the x axis as the two corners.
+		   The other three points lie on that axis, so the paths have equal lengths before
+		   rounding. Only the right path keeps its coordinate differences unrounded. */
 		result.preferred = path_is_right_corner_preferred(&start, &end, &path.center, &path.previous,
 			&path.current) ? 1.0f : 2.0f;
 		point2f origin = { start.x, 0.0f }, endpoint = { start.y, 0.0f };

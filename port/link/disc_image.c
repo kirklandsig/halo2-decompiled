@@ -20,14 +20,16 @@
    table outside the file, a name that is none on a PC or leads elsewhere, a
    tree that comes back to itself all end in "damaged".
 
-   What "whole" means here. port_disc_check, before anything is written: every
-   file lies inside the image, the files the menus and every level take are
-   there, and each map's header is one this program loads, with the length the
-   image gives the file and an end that is not empty. port_disc_copy: the
-   contents of each map give the checksum in its header, the one the game
-   itself works out when it copies a map to its cache (state 12 in
-   src/cache_copy_state_machine.cpp, checksum_buffer_mmx). What a map's header, a font
-   and the executable hold is looked at again at every start (data_folder.c). */
+   Before anything is written, port_disc_check checks that every listed file
+   fits in the image. It requires the executable, the font table, the menu
+   map, both shared maps and at least one more map. Each map must have a
+   header this program accepts. Its length must match the directory entry,
+   and its last 4096 bytes must not all be zero.
+   port_disc_copy checks each map against the checksum in its header.
+   The game computes the same checksum when it copies a map to its cache
+   (state 12 in src/cache_copy_state_machine.cpp, checksum_buffer_mmx).
+   At every start, data_folder.c checks the map header, a font and the
+   executable again. */
 
 #ifdef _WIN32
 #include "../runtime/host_windows.h" /* the same calls on Windows */
@@ -125,7 +127,9 @@ static int is_map(const char *name)
 	return length > 4 && strcasecmp(name + length - 4, ".map") == 0 && last_part(name)[0] != '.';
 }
 
-/* a name every PC takes for a file inside its folder, and for no other */
+/* Returns 1 for a nonempty name made of printable ASCII characters
+   with no path separators or other characters forbidden here.
+   A name cannot end in a period or a space. */
 static int is_plain_name(const unsigned char *name, size_t length)
 {
 	size_t i;
@@ -219,8 +223,11 @@ static int take_entry(struct port_disc *disc, const char *folder, const struct e
 	return entry->is_folder ? read_folder(disc, name, entry->sector, entry->size, depth + 1) : add_file(disc, name, entry);
 }
 
-/* the entries of a folder's table, from the first on; seen and next are
-   zeros and room for the places still to be read */
+/* Walks the folder's tree from its first entry and collects the selected files.
+   The caller supplies a zeroed array named seen to mark visited entries
+   and a stack named next for entries still to visit. Both use offsets
+   in units of four bytes from the start of the table.
+   Returns 0 on success or -1 on failure, including a repeated visit. */
 static int read_table(struct port_disc *disc, const char *folder, const unsigned char *table, unsigned long size,
 	unsigned char *seen, unsigned short *next, int depth)
 {
@@ -486,9 +493,12 @@ int port_disc_check(const struct port_disc *disc, char *why, size_t size)
 
 /* ---- the copy ---- */
 
-/* the game's checksum: the exclusive-or of the contents' 8-byte words, with
-   a word of its own when their number is odd, folded to 4 bytes. Of a
-   whole number of blocks only the last can be odd. */
+/* Updates the game's checksum with one block of map contents.
+   XOR the complete 8-byte words together. If their count is odd,
+   include the extra word whose two halves appear below.
+   XOR both 4-byte halves of the result into the running checksum.
+   A full block holds an even number of words, so only the last block
+   can have an odd count. */
 static unsigned long checksum(unsigned long sum, const unsigned char *bytes, size_t size)
 {
 	unsigned int words[2] = {0, 0}, block[2];
@@ -649,7 +659,9 @@ int port_disc_folders(char *path)
 	return make_folder(path);
 }
 
-/* 0, or -1 and errno */
+/* Writes all size bytes and returns 0 on success.
+   Returns -1 with errno set on failure. A write that returns zero
+   counts as a full disk. */
 static int write_all(int fd, const unsigned char *bytes, size_t size)
 {
 	size_t used = 0;

@@ -76,7 +76,11 @@ def type_checks():
 
 
 def observed_calls(folder):
-    """Count addresses even when two functions share a name or too few pictures allow classification."""
+    """Check that the report counts addresses even when two functions share a name or too few pictures allow classification.
+
+    A pictures row gives the game type, updates per picture and picture count.
+    A call row gives the address, game type, updates per picture, call count
+    and number of pictures with calls."""
     counts = folder / "counts"
     counts.write_text("pictures 1 0 50\npictures 1 1 50\n1 1 1 50 50\n2 1 1 50 50\n")
     output = io.StringIO()

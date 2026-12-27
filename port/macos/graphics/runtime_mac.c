@@ -28,8 +28,13 @@ static void *port_mac_view(void *address, size_t *length)
 	return (void *)((uintptr_t)PORT_MACOS_BASE | (at & ~(page - 1)));
 }
 
-/* Map the same shared memory at both video addresses, even when second is NULL.
-   Keep the mappings only if both land at the requested addresses. */
+/* Map one shared block at both video addresses. Return 0 only if both mappings land
+   at the requested page boundaries. Otherwise remove any views we mapped and return
+   PORT_HOST_TWIN_TAKEN. Return -1 if we cannot create or size the shared block.
+
+   The runtime interface in host_memory.h lets the caller request one view with a NULL
+   second address. This test implementation still tries two mappings. With NULL,
+   port_mac_view requests the second mapping at PORT_MACOS_BASE. */
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 {
 	char name[32];

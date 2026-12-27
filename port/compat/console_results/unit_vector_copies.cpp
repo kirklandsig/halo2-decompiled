@@ -1,5 +1,6 @@
-// Check the other routines that turn a vector into a unit vector.
-// Use the same inputs for all three 3D routines and a separate set for 2D.
+// Check that three more 3D normalization routines and the 2D length and normalization routines
+// give the console's results. All three 3D routines use the same inputs as unit_vector.cpp.
+// The 2D routines use a separate set.
 
 #include "../../../src/polygon_clip_and_projection.cpp"
 #include "../../../include/normalize3d.h"

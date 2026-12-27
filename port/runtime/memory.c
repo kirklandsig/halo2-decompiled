@@ -298,7 +298,8 @@ int port_places_hold(int given)
 	return lacking;
 }
 
-/* how many new starts were made when restarting failed (places_windows.c) */
+/* Records how many new starts Windows tried and what blocked the first
+   start when restarting fails (places_windows.c). */
 void port_places_tried(int count, const char *holder)
 {
 	port_again_count = count;
@@ -478,8 +479,9 @@ static int port_reservation_commit(uintptr_t address, size_t length, int protect
 	return result;
 }
 
-/* pages of the reservation given back to it, in each part (in the twin
-   block they stay, without access except on a shared 16 KB page, until the next commit) */
+/* Returns the pages to each part of the reservation. Returns 1 if every
+   part succeeds and 0 otherwise. Pages in the twin block stay there until
+   the next commit. They lose access except on a shared 16 KB page. */
 static int port_reservation_decommit(uintptr_t address, size_t length)
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
@@ -674,10 +676,11 @@ static void port_twin_place_close(int place)
 #endif
 }
 
-/* Says that a view has no place, once every start has been tried, and what
-   sits there; the first time alone. The game writes to both views and cannot
-   run without one of them, so XPhysicalAlloc, its first call for its memory,
-   then ends the program */
+/* Reports what blocks a graphics view after the program tries every start.
+   Only the first mapping failure gets a report until both views map
+   successfully. The game writes to both views and needs both to run.
+   Its first call for memory, XPhysicalAlloc, ends the program if the
+   views are still missing. */
 static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 {
 	char line[PORT_PLACE_MESSAGE_SIZE], holder[PORT_PLACE_HOLDER], starts[60] = "";
@@ -703,7 +706,9 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 	port_place_say(line);
 }
 
-/* the same where the places are free and the system gives no memory for them */
+/* Reports why the system refuses graphics memory when the addresses
+   are free. This shares the limit of one report with port_twin_say_taken
+   until both views map successfully. */
 static void port_twin_say_refused(int error)
 {
 	char line[PORT_PLACE_MESSAGE_SIZE];
@@ -853,7 +858,7 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 		result = -1;
 	if (first_place == PORT_PLACE_FIRST_VIEW)
 		port_tail_in_twin = 0;
-	/* the places are held again */
+	/* Try to reserve the places again. */
 	port_twin_place_close(first_place);
 	port_twin_place_close(second_place);
 	pthread_mutex_unlock(&port_twin_lock);

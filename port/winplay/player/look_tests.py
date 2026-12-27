@@ -1,9 +1,12 @@
-"""port/winplay/player/look_tests.py: the look tests answered (--answer-view), judged by the level's own counts.
+"""port/winplay/player/look_tests.py answers the level's four look tests for --answer-view and tries to walk.
 
-The level counts each look test that is passed in one of two script globals: the answers that fit the normal look, and those
-that fit the inverted one. A test that waits takes the view going the wrong way as a wish for the other way round, so the
-look stick is only tapped, one to three reads at a time, and once the view is well past a test's threshold it is held until
-the count goes up. Then the move stick is tried, with a turn between two tries that did not move the player."""
+Start with LookTests.answer_tests. ViewAnswer.poll in view.py calls note_counts before answer_tests
+so each decision uses the latest counts. The level keeps separate counts for normal and inverted look.
+
+A test that is still waiting can take a look in the wrong direction as a request to reverse the controls.
+Each tap lasts only one to three reads. Once the view is well past the threshold, the player leaves
+the stick centered and waits for the count to rise. After the four tests, the player tries to walk
+and turns before trying again if the first attempt fails."""
 
 from winplay.geometry import angles, distance, turn
 from winplay.memory import short16
@@ -74,7 +77,10 @@ class LookTests:
         return None
 
     def note_counts(self, samples):
-        """What the counts have gone up by since the last read is so many tests passed."""
+        """Records each new look test pass and advances the number of answers.
+        The first reading sets the starting counts. If a count falls, treat it as
+        reset and count any passes since the reset. Record a reset by itself
+        when the counts change without a new pass."""
         got = self.read_counts(samples)
         if got is None:
             return
@@ -231,7 +237,9 @@ class LookTests:
             self.look_rate = learn_turn_rate(self.look_rate, change, t["reads"], LOOK_RATE_MAX)
 
     def judge_turn(self, t, after, row):
-        """What a turn between two walk tries did."""
+        """Records the turn between walk attempts and returns the delay in seconds before pace scaling.
+        If the camera shows enough rotation, update the turn rate and reverse the stick
+        direction for the next turn if this one went left."""
         row["what"] = "a turn right of %d reads between two walk tries" % t["reads"]
         if after is not None:
             got = turn(t["before"].direction, after.direction)[1]

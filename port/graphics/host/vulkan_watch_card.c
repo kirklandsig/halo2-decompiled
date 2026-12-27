@@ -195,7 +195,8 @@ EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, V
 {
 	VkResult r;
 	check_driver_data("vkCreateInstance");
-	/* (counted first, then the end asked for: where the two meet, this call or watch_ended sees the other) */
+	/* Count this call before checking whether the backend has shut down.
+	   If shutdown overlaps this call, either watch_ended sees the count or this call sees the shutdown flag. */
 	__atomic_add_fetch(&instances_making, 1, __ATOMIC_SEQ_CST);
 	if (__atomic_load_n(&backend_ended, __ATOMIC_SEQ_CST))
 		report("vkCreateInstance after the backend's end");
@@ -568,8 +569,9 @@ EXPORT void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice d, uint32_t f, 
 		memset(p, 0, sizeof(*p));
 }
 
-/* what the open device's card can use a format for, in an image laid out in rows (linear) or in its own order; all of
-   it before the first device */
+/* Return the format features for images laid out in rows (linear) or in the card's own order.
+   Use the card whose queue the backend uses. Until the backend requests a queue, use the last
+   card passed to the driver's vkCreateDevice. If neither is known, allow every use. */
 VkFlags format_uses(uint32_t format, int linear)
 {
 	VkFormatProperties p;

@@ -56,7 +56,8 @@ def effect(line):
         return set(), {"eax", "edx"}
     if word == "cdq":
         return {"eax"}, {"edx"}
-    # Ignore a push that saves a register for a later pop.
+    # Treat every push as a register save and ignore it.
+    # The search does not check for a matching pop.
     if word == "push":
         return set(), set()
     reads, writes = set().union(*found[1:]), set()
@@ -141,7 +142,9 @@ def functions(listing):
 
 
 def last_writer(register, before):
-    """What is wrong with REGISTER behind the rows BEFORE; None if an assembly block wrote it last."""
+    """Search backward through BEFORE for the last write to REGISTER.
+    Return None if an inline assembly block wrote it last. Otherwise report
+    a compiler write, a label that interrupts the search, or no write at all."""
     for what, text in reversed(before):
         if what == "label":
             return "another way through the function leads in between"

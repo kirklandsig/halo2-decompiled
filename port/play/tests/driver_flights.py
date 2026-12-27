@@ -1,4 +1,8 @@
-"""Test boarding, flying and landing in a simulated level with one or two players."""
+"""Test boarding, flying and landing in a simulated level with one or two players.
+
+Start with flight_for_one. Air.fly runs the flight and Air.look gives the driver one sample
+and moves the players. The last check tests how the driver tells the second player when
+the first player's flight begins and ends."""
 import math
 import struct
 

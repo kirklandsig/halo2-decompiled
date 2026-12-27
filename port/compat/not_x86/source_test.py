@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check that ARM callers pass the one-byte world option by value in both files."""
+"""Check that the ARM source rewrite removes the copy constructor in both
+physics world files so callers pass the one-byte option by value."""
 
 import unittest
 

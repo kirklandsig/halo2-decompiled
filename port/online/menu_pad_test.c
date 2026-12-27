@@ -12,8 +12,10 @@ static int free_port;                 /* what a claim gives: -1, none is free */
 
 static char crlf_lines[] = "pad 1 plug\r\npad 1 plug\r\n";
 
-/* On Windows a text stream turns each CRLF into a single byte.
-   Reopening it seeks by bytes of the original file. */
+/* Opens the same two commands on every poll. Binary mode gives the
+   original CRLF bytes. Text mode gives one newline byte per line,
+   as on Windows. When the file reopens, the seek offset must count
+   the bytes of the original file. */
 static FILE *script(const char *path, const char *mode)
 {
 	static char text[] = "pad 1 plug\npad 1 plug\n";

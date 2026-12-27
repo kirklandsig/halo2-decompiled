@@ -1,5 +1,5 @@
-// The weapons that a character of a level has of its own. A cutscene gives one of them to it when no player is there to
-// take one from, and it has room for four to choose from.
+// Tests how a cutscene chooses a weapon from a character's own list. It uses that list when neither a player nor
+// the first starting profile supplies a weapon. There is room for four choices.
 
 #include "../../../src/cutscene_player_weapon.cpp"
 #include "../network_limits/limits.h"

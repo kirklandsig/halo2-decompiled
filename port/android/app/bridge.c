@@ -15,7 +15,10 @@
 
 enum { MOST_SETTINGS = 16 };
 
-/* Starts the game with settings that stand one after another, each a name and a value with a zero behind them. */
+/* Ask the game to start with up to MOST_SETTINGS name and value pairs.
+   Each name and each value ends with a zero byte. Return zero if the game
+   accepts the request, or -1 if the array cannot be read, contains an
+   incomplete pair, exceeds the limit or the game refuses the request. */
 METHOD(jint, launch)(CLASS, jbyteArray settings)
 {
 	jsize size = (*env)->GetArrayLength(env, settings);

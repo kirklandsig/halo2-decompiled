@@ -93,8 +93,9 @@ int __cdecl printf(const char *format, ...)
 	return result;
 }
 
-/* under its symbol, so the compiler does not take it for the C library's
-   own declaration, which needs stdio.h's FILE */
+/* Reads formatted input from the supplied stream.
+   The linker sees _fscanf. The separate C name keeps the compiler from
+   treating this as the standard declaration, which needs stdio.h's FILE. */
 int __cdecl port_ucrt_fscanf(port_c_file *stream, const char *format, ...) __asm__("_fscanf");
 
 int __cdecl port_ucrt_fscanf(port_c_file *stream, const char *format, ...)
@@ -107,8 +108,9 @@ int __cdecl port_ucrt_fscanf(port_c_file *stream, const char *format, ...)
 	return result;
 }
 
-/* the size no limit: a whole text, as the DLL's own sprintf (inline in
-   Microsoft's newer headers) asks for one */
+/* Writes the complete formatted string to buffer.
+   The caller must provide enough space. The DLL gets no size limit,
+   just as it does in the inline sprintf in Microsoft's newer headers. */
 int __cdecl vsprintf(char *buffer, const char *format, va_list arguments)
 {
 	return __stdio_common_vsprintf(0, buffer, (unsigned int)-1, format, 0, arguments);

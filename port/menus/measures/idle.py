@@ -1,4 +1,4 @@
-"""The menus with nobody at them, and the session's machines: the film over an idle title, and who hosts."""
+"""Test when a film plays over an idle menu, how it ends and what returns afterward."""
 import math
 
 from films import FILM, FILM_PLAYS, read_film

@@ -72,7 +72,8 @@ static void end_of_game(const char *directory)
 	else
 		step("the client waits for the game's end");
 
-	/* the frames, with a line whenever something changes and every 5 s */
+	/* Report changes in session state, session mode or owner state.
+	   Also report when the countdown starts or stops and every 5 seconds. */
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
 	long last_state = -1, last_owner = -1, last_session_mode = -1, last_left = -2;
 	bool left = false, menu_again = false;
@@ -267,8 +268,10 @@ static bool after_a_vanish(const char *directory)
 	return check_machine_loss(loss);
 }
 
-/* every copy, before the first game's end: the machine that is to go goes,
-   and the others play on; true also when the lone player's game has ended */
+/* Tests the loss of a machine before the first game ends. The chosen
+   copy exits and the others play on. Returns true if the test is skipped,
+   if the session is still in the game, or if the lone player reaches the
+   post-game state. Failed checks are recorded separately. */
 static bool without_the_vanished(const char *directory)
 {
 	if (!vanish_asked || game_number != 1)

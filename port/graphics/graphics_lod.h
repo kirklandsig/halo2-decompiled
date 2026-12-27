@@ -1,13 +1,14 @@
 /* port/graphics/graphics_lod.h: a cube map's face and place, and the level
    of detail of the texture reads whose place is worked out at the pixel
    (a cube map at a direction, a flat texture or a cube map at dot
-   products, a cube map at a reflection). Written once and compiled
-   for each: graphics_plan.h includes it with each step as single-precision
-   C arithmetic (the software path; graphics_plan_levels.c and
-   graphics_pixel_lanes_levels.h once more on several pixels at once),
-   graphics_shader_lod.c with the steps in SPIR-V, the arithmetic marked
-   NoContraction in the drawing backend's exact fragment shader. So both
-   paths use the same rules to choose the face, the filter and the level.
+   products, a cube map at a reflection). The same steps compile in three forms.
+   graphics_plan.h uses single-precision C arithmetic for one pixel.
+   graphics_pixel_lanes_levels.h uses vectors for several pixels at once.
+   graphics_plan_levels.c also works on several values at once but uses
+   separate arithmetic for its plane calculations.
+   graphics_shader_lod.c emits SPIR-V and marks the arithmetic
+   NoContraction in the drawing backend's exact fragment shader.
+   Both paths use the same rules to choose the face, filter and level.
 
    The includer defines, before the include:
      LOD_T                a value: a float, a vector of floats or an instruction's id

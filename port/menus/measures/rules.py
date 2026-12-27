@@ -34,8 +34,9 @@ class LevelLook:
 
 
 def judge_level(probe, got, choices):
-    """{game holds NAME}: the verdicts of one look GOT at the running game. CHOICES: the weapons each value of setting
-    0x53 puts on the map (weapon_choices)."""
+    """Check one reading GOT of the running game against its variant for {game holds NAME}.
+    Return a list of (subject, expected result, observed result, passed). A true last field means the check passes.
+    CHOICES gives the weapons each value of setting 0x53 puts on the map (weapon_choices)."""
     look = LevelLook(probe, got)
     return (judge_players(look) + judge_type(look) + judge_bodies(look) + judge_hands(look) +
             judge_weapons(look, choices) + judge_equipment(look))

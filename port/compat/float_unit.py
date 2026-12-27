@@ -4,13 +4,18 @@
     python3 port/compat/float_unit.py [--whole|--sse] clang++ ... -O2 -c -o FILE.o FILE.cpp   # port/probe.py's command
     python3 port/compat/float_unit.py --list FILE.ll [--whole]                                # what it makes of one file
 
-It stands before clang in the game's usual PC build. float_rules/ is a compiler pass over LLVM's text form: it says what
-the console rounds and does the work, between clang's optimiser and its code writer. This front finds out whether the
-command is one for it, and asks kept_objects.py for the object of an earlier compile first, where somebody keeps them.
+This script runs before clang in the game's usual PC build. It decides whether to apply the rounding rules.
+If the object cache is enabled, it asks kept_objects.py for a matching object before compiling.
 
-The command runs as it is without optimisation (-O0), for another purpose than an object, with clang's run-time checks
-(each run would put those of memory in, and the branches of the others cut the code into other basic blocks), and with
--DPORT_PLAIN_FLOATS among its arguments (port/link.py's --flag gives a whole game that)."""
+The game's compiler flags select the rounding rules unless an option overrides them.
+--whole treats all float arithmetic as x87 arithmetic. --sse allows both SSE and x87 arithmetic.
+In SSE mode, float_rules/ reorders sums of products before optimization and sums of squares after it.
+In both modes, it adjusts rounding in LLVM's text form before clang writes the object file.
+
+The script skips the rounding pass for commands that do not build an optimized object file.
+It also skips the pass with clang's runtime checks. Each run of clang would add the memory checks again.
+Other checks introduce branches that change the boundaries of basic blocks.
+-DPORT_PLAIN_FLOATS also skips the pass. Use port/link.py's --flag to set it for the whole game."""
 
 import glob
 import os
@@ -42,7 +47,8 @@ def game_file(command):
 
 
 def without_sse(source):
-    """Whether the console's compiler had no leave to use SSE for the file: its own line of flags near the top says so."""
+    """Return True if the console compiler flags omit /arch:SSE.
+    Also return True if the first 30 lines contain no @flags line."""
     with open(source, errors="replace") as file:
         for _, line in zip(range(30), file):
             m = CONSOLE_FLAGS.match(line)

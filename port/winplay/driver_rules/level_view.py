@@ -27,7 +27,8 @@ class LevelView(Rule):
     NEEDS = ("aim.MIDDLE", "view.LEVEL_WITHIN")
 
     def passing_target(self, tick, pos, g):
-        """The driver's own choice, but None for an enemy above or below the unit while the view is being levelled."""
+        """Return the driver's chosen target unless the view is tilting and the aim is too steep.
+        In that case, return None if the aim is more than LEVEL_WITHIN degrees above or below horizontal."""
         a, parts = super().passing_target(tick, pos, g), self.parts
         off = a is not None and abs(degrees_up(a.place, pos, parts.aim.MIDDLE)) > parts.view.LEVEL_WITHIN
         return None if off and self.s.get("tilt") else a

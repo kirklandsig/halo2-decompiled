@@ -481,9 +481,9 @@ static int menu_pad_steer_line(struct menu_pad *pad, char **save)
 	return 1;
 }
 
-/* plugs in the gamepads up to the last'th that are not in yet, in their
-   order, so that gamepad N is the game's controller N wherever nothing
-   else holds a port; 0 when no port is free */
+/* Plug in any missing gamepads from index 0 through last, in order.
+   This makes gamepad N the game's controller N if nothing else holds
+   a port. Return 1 if all are plugged in or 0 if no port is free. */
 static int menu_pad_plug(int last)
 {
 	int i;
@@ -649,7 +649,8 @@ static void *menu_pad_thread(void *unused)
 	return 0;
 }
 
-/* runs before main, with the other files' static constructors */
+/* Start the command thread if PORT_ONLINE_MENU_PAD names a file.
+   This runs before main with the other static constructors. */
 __attribute__((constructor)) static void menu_pad_begin(void)
 {
 	pthread_t thread;

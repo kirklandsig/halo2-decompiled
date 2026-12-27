@@ -233,8 +233,9 @@ int snd_pcm_close(struct stand_in_stream *s)
     return 0;
 }
 
-/* Not listed: it is called before a device opens and after it closed, and the
-   list goes with the device. */
+/* Accepts the error handler without installing it and returns 0.
+   The call stays out of the log because the log belongs to the device.
+   The library gets this call before the device opens and after it closes. */
 int snd_lib_error_set_handler(void *handler)
 {
     (void)handler;

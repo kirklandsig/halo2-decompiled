@@ -83,7 +83,9 @@ class Quotients:
         return out
 
     def share(self, divisor, kind, those):
-        """The divisions of one divisor. An inverse serves every one that it dominates: it stands before it on each path there."""
+        """Record replacements for divisions that can share a reciprocal of divisor.
+        Reuse a reciprocal only if it comes first on every path to the division. Start a new one only
+        if a later division can use it. Leave a division alone if it cannot share either way."""
         over, block = self.over, self.f.block
         heads = []               # (line, block, name) of the divisions of 1 that others can use
         for i, m in those:

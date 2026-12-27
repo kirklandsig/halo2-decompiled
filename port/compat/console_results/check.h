@@ -42,7 +42,9 @@ static bool port_same(float const *ours, float const *console, int const *allowe
 	return same;
 }
 
-/* the game's random step, and its result as a float in [0, 1] */
+/* Advance the game's random seed and return a float in [0, 1].
+   The game multiplies the seed by 1664525 and adds 1013904223.
+   Divide the upper 16 bits by their largest possible value, 65535. */
 static unsigned long port_seed;
 static float port_draw(void)
 {

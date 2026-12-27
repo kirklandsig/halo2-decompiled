@@ -32,7 +32,8 @@ class GameClock:
         self.go_on(0.0)
 
     def waits_for(self):
-        """The millisecond that the game waits for, NEVER when it has ended."""
+        """Return the millisecond the game waits for, or NEVER if the four bytes cannot be read.
+        This happens when the game ends."""
         try:
             self.memory.seek(self.at + 4)
             got = self.memory.read(4)

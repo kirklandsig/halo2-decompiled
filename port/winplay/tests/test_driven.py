@@ -13,8 +13,9 @@ from winplay.tests.support import Skip, check, scratch_folder
 
 @check
 def driven_pieces():
-    """port/play's driver has what the bridge uses of it, its script is cut as port/play's own runs cut it, every rule of
-    driver_rules/ reaches the copy of the driver that plays, and the view holds the newest reading only."""
+    """Check that the bridge can use the driver from port/play and splits its script as port/play does.
+    Check that every rule in driver_rules/ reaches the driver that plays. The view exposes the latest
+    readings while the sampler keeps two samples."""
     if not os.path.isfile(d.DRIVER):
         raise Skip("port/play/drive.py is not there")
     driver = load_script("winplay_driven_driver", d.DRIVER)

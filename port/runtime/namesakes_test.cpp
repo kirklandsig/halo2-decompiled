@@ -7,7 +7,10 @@
    under Wine, so it checks on both hosts that the game gets the port's
    own version of each.
 
-   For every name two kinds of check:
+   Start at main for the behavior tests. Its last test, test_owners,
+   checks the addresses of the functions listed in g_calls.
+
+   Each name gets two checks:
    - where the call lands: the address the game's declaration resolves to
      is inside the program's own image and is not an import stub (a jump
      through an import pointer, FF 25, which is what a Windows link makes

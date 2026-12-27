@@ -437,11 +437,13 @@ PORT_GAME void port_game__ZdaPv(void *block)
 	PORT_GAME_CALLED();
 }
 
-/* The calls that g++ and clang write by themselves. __cxa_atexit stands where the
-   port's compiler writes atexit (above). __cxa_guard_acquire and
-   __cxa_guard_release have a function's static variable set once.
-   __cxa_pure_virtual fills the slot of a function that a class only declares:
-   called, it says so and ends the program. */
+/* These functions handle calls that g++ and clang generate for C++ code.
+   __cxa_atexit registers a destructor where the port's compiler uses
+   atexit (above). A nonzero result from __cxa_guard_acquire tells the
+   caller to initialize a function's static variable. __cxa_guard_release
+   marks that initialization complete so it runs only once.
+   __cxa_pure_virtual fills the slot of a function that a class only
+   declares. If called, it reports the problem and ends the program. */
 
 int __cxa_atexit(void (*function)(void *), void *object, void *image);
 int __cxa_guard_acquire(void *guard);

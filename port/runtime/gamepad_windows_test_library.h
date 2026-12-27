@@ -526,9 +526,14 @@ static int fake_switch_write(int which, const unsigned char *data, unsigned long
 	return 1;
 }
 
-/* the pad's short report: the buttons by number, the direction pad, the
-   sticks with 16 bits, down positive. A half's is that of a small pad held on
-   its side: four buttons and the two on its edge, and no stick that slides */
+/* Builds a short report from the pad's buttons, direction pad and sticks.
+   The sticks use 16 bits each. Down is positive.
+   The first eight entries in numbers map the bits of keys[0] to button
+   masks in report[1]. The next eight map the bits of keys[2]. A zero
+   leaves that bit out. The low four bits of keys[2] index ways, which
+   gives the direction clockwise from up, or 8 for no direction.
+   A single half acts like a small pad held sideways. It has four buttons
+   and two more on its edge. Its stick values stay at center. */
 static void fake_switch_short(const fake_switch_pad &pad, unsigned char *report)
 {
 	static const unsigned char numbers[16] = {4, 8, 1, 2, 0, 0, 0x20, 0x80, 0, 0, 0, 0, 0, 0, 0x10, 0x40};
@@ -612,7 +617,8 @@ enum
 	FAKE_SHARE_READ_WRITE = 3, FAKE_OPEN_EXISTING = 3, FAKE_OVERLAPPED = 0x40000000ul
 };
 
-/* Open a shared pad handle. Only writes may finish asynchronously. */
+/* CreateFileW opens a shared handle for reading or writing a pad.
+   Only writes may finish asynchronously. */
 void *__stdcall port_fake_open(const unsigned short *path, unsigned long access, unsigned long share, void *, unsigned long how,
 	unsigned long flags, void *)
 {

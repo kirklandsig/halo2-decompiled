@@ -4,9 +4,11 @@
    and the four buttons. The game needs both sticks, so the two play as one
    gamepad in one port. A half alone waits, in no port.
 
-   New halves go together in the order of their entries. Two that have played together
-   find each other again: after a break, two players' four halves come back in
-   any order, and nobody is to hold a half of the other's gamepad. */
+   New halves pair in the order of their entries. The backend remembers
+   up to eight pairs, dropping the oldest when it needs room. It prefers
+   a remembered partner so two players can reconnect their four halves
+   in any order. A new half can take an absent partner's place. To pair
+   two halves that remember different partners, hold L and R together. */
 
 #include <stddef.h>
 #include <stdio.h>
@@ -14,9 +16,10 @@
 
 #include "gamepad_evdev.h"
 
-/* By what it has and not by its model, since the two halves in a charging grip
-   have the grip's number. (Nintendo's other pads have both sticks, or the four
-   buttons beside the left one) */
+/* Identifies a left half, a right half or a whole gamepad from its
+   controls. Only Nintendo devices qualify as halves. Both halves in a
+   charging grip report the grip's model number. Nintendo's other pads
+   have both sticks or the four buttons beside the left stick. */
 enum port_evdev_half port_evdev_which_half(const struct port_evdev_description *description)
 {
 	const int buttons = port_bit(description->keys, BTN_A), directions = port_bit(description->keys, BTN_DPAD_UP);
@@ -79,7 +82,8 @@ static struct port_evdev_couple
 } port_evdev_couples[PORT_EVDEV_COUPLES];
 static int port_evdev_couple_count;
 
-/* by its own number, which a half by radio has; else by where it is */
+/* Returns true if the device ID and number match. A wireless half has
+   its own number. If the number is empty, the location must match too. */
 static int port_evdev_same(const struct port_evdev_identity *one, const struct port_evdev_identity *other)
 {
 	return memcmp(one, other, one->number[0] ? offsetof(struct port_evdev_identity, where) : sizeof(*one)) == 0;
@@ -121,9 +125,12 @@ static int port_evdev_bumper(const struct port_evdev_pad *pad)
 	return pad->analog[pad->half == PORT_EVDEV_LEFT_HALF ? PORT_ANALOG_WHITE : PORT_ANALOG_BLACK] != 0;
 }
 
-/* how well two halves that wait go together, or 0: each has another one that
-   it played with and that is away. Those two still make one gamepad when the
-   player holds the bumpers of both */
+/* Scores a waiting partner for pad. Higher scores win.
+   3 means the two halves last played together.
+   2 means the candidate has no remembered partner.
+   1 means pad has no remembered partner or both bumpers are held.
+   0 means both halves remember different partners and must wait.
+   The player can pair those halves by holding both bumpers. */
 static int port_evdev_fit(const struct port_evdev_pad *pad, const struct port_evdev_pad *other)
 {
 	const int couple = port_evdev_couple_of(pad), others = port_evdev_couple_of(other);

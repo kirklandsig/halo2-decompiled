@@ -74,15 +74,22 @@ static void port_evdev_play(struct port_evdev_pad *pad)
 		pad->port + 1, silent >= 0 ? ", in the place of one that has said nothing" : "");
 }
 
-/* whether a program's press at WHEN is a real pad's at THEIRS too */
+/* Returns 1 if the virtual pad's press at WHEN falls between 40 ms before
+   and 150 ms after the real pad's press at THEIRS, inclusive. A zero
+   THEIRS means no press. Only the times have to match. */
 static int port_evdev_shared(uint64_t when, uint64_t theirs)
 {
 	return theirs && theirs <= when + PORT_EVDEV_COPY_BEFORE && theirs + PORT_EVDEV_COPY_AFTER >= when;
 }
 
-/* Counts a press of a program's pad, COPY, that the real PAD had too. It came
-   AFTER nanoseconds later than PAD's (below 0: earlier). With enough of them in
-   a row PAD has the port of COPY from then on; with the lock */
+/* Records a match between virtual pad COPY and real pad PAD. The caller
+   holds the lock. AFTER is the time of COPY's press minus the time of
+   PAD's press in nanoseconds. A negative value means COPY came first.
+
+   Clear the pending press even if COPY has no port. If it has a port,
+   count consecutive matches with the same real pad at similar delays.
+   After enough matches, disconnect both pads and try to give COPY's
+   port to PAD. */
 static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad *pad, long long after)
 {
 	const int port = copy->port;

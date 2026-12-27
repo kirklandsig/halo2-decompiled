@@ -1,7 +1,8 @@
 """The screens after a game: which page they show, and the players' places on them."""
 from runner.memory import read_word
 
-# the results screen (c_postgame_statistics_screen): the page that has the focus, and where each of the six is in it
+# Both the results after a game (0x10) and the last game's statistics in the lobby (0xb9)
+# use c_postgame_statistics_screen. PAGE_AT locates the focused page pointer. PAGES locates the six pages.
 PAGE_AT, PAGES = 0x680, (0x684, 0x1540, 0x23fc, 0x32b8, 0x4178, 0x5034)
 RESULTS = (0x10, 0xb9)
 # the results' own list: how many players, and for each a record with its place (0 the first; players who tie share one)

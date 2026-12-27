@@ -60,7 +60,9 @@ static const struct port_program_code *port_program(void)
 	return &program;
 }
 
-/* bytes of the code or of the stack followed; 0 for any others */
+/* Copies length bytes from address into bytes and returns 1.
+   Returns 0 without copying if the range falls outside the program's
+   code span and the stack being examined. */
 static int port_program_read(uint32_t address, void *bytes, size_t length)
 {
 	const struct port_program_code *program = port_program();
@@ -107,9 +109,10 @@ struct port_thread_context
 	unsigned long id, eip, esp, stack_low, stack_top;
 };
 
-/* 1 while the list is taken. Wait up to wait_ms sleeps of a millisecond
-   each; 1 when the list is the caller's to write. A crash or the time
-   limit goes ahead even if the wait runs out */
+/* port_places_busy is 1 while a thread writes the list.
+   port_places_take tries to claim the list for the caller. It returns 1
+   on success or 0 after at most wait_ms sleeps of one millisecond each.
+   A crash report or a time limit proceeds even if the wait expires. */
 static volatile long port_places_busy;
 
 static int port_places_take(int wait_ms)
@@ -245,8 +248,10 @@ static char *port_format_thread_place(char *at, const struct port_thread_context
 	return at;
 }
 
-/* The faulting thread waits in the crash filter. Use its saved exception
-   context. For other threads read the stack bounds before suspending them
+/* Writes one thread's instruction pointer, stack bounds and stack words,
+   or a message if the thread or its registers are unavailable.
+   The faulting thread waits in the crash filter, so use its saved exception
+   context. For other threads, read the stack bounds before suspending them
    and resume each thread before formatting its line. */
 static void port_thread_place(unsigned long id, const struct port_thread_context *crashed)
 {

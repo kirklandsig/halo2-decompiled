@@ -90,8 +90,8 @@ void port_record_open(void)
 	}
 }
 
-/* Find or create a row. METHOD includes the subchannel. If the table
-   is full, count the missed lookup and return NULL. */
+/* Return the matching row or create one. METHOD includes the subchannel.
+   If no row matches and the table is full, count the missed lookup and return NULL. */
 static struct port_record_row *port_record_row_for(uintptr_t writer, DWORD method, DWORD same_method)
 {
 	int i;

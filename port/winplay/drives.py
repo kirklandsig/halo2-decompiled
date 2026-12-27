@@ -1,7 +1,8 @@
 """port/winplay/drives.py: manage a run's temporary drives and the saves kept between runs.
 
 The run's writable drives hold copies of maps, saved games and the player's profile. The harness removes these
-drives after the run and compares file counts, sizes and modification times to check the user's original data."""
+drives after the run. To check the user's original data, it compares the file count, total size and most recent
+modification time before and after the run."""
 
 import os
 import shutil

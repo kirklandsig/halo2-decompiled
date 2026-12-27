@@ -3,13 +3,12 @@
 #ifndef PORT_WINDOWS_START_EXIT_H
 #define PORT_WINDOWS_START_EXIT_H
 
-/* The process's end, once everything that must run has: the streams are
-   the caller's to write, then the system's call that runs no DLL's code.
-   The usual end (ExitProcess) stops every other thread where it stands and
-   then calls each DLL once more; a graphics or sound driver's part that
-   waits there for a lock a stopped thread held waits for ever, with no
-   thread left that could notice. Nothing of the port's needs those last
-   calls */
+/* Ends the process with the given status without calling DLL shutdown code.
+   The caller must finish any required cleanup and flush the streams first.
+   ExitProcess stops the other threads and then calls each DLL once more.
+   A graphics or sound driver can wait forever for a lock held by a stopped
+   thread. No thread remains to detect the wait. The port needs none of
+   those final DLL calls. */
 static __declspec(noreturn) void port_end_process(int status)
 {
 	TerminateProcess(GetCurrentProcess(), (unsigned int)status);
@@ -88,8 +87,9 @@ void __cdecl exit(int status)
 	port_end_process(status);
 }
 
-/* the quick end, which port/link/start.cpp's last exit-time function
-   calls: this definition comes before the DLL's and flushes the streams */
+/* Flushes the streams and ends the process without running exit handlers.
+   The last exit handler in port/link/start.cpp calls this function.
+   The linker takes this definition before the DLL's. */
 void __cdecl _exit(int status)
 {
 	_flushall();

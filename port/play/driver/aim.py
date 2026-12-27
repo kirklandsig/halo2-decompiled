@@ -138,9 +138,9 @@ class Aim:
 
     @staticmethod
     def stood(f, tick):
-        """Whether the game has not run since the last check. Keeps this tick. (It stands for seconds where a new group comes
-        in, and its next frame turns the view by the stick over all of that time: the push made last is let go
-        meanwhile, by its seconds.)"""
+        """Return True if the game tick is unchanged since the last check. Save this tick for the next check.
+        The game can pause for seconds when a new group arrives. The script still measures time in seconds
+        and can release the stick during the pause. The next frame applies the turn for the whole pause."""
         same, f["aim_tick"] = f.get("aim_tick") == tick, tick
         return same
 

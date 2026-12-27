@@ -8,10 +8,11 @@
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_PLACES_H
 
 /* ---- the rules for a place ----
-   A place that the host gives a player, beside a vehicle or in front of one,
-   lies in no kill volume, where a unit dies on the next tick, and at least
-   PLACE_APART from every player that stays where it is and from every place
-   given before it in the same go. */
+   The host rejects places where a kill volume can kill the player's unit.
+   The game checks one volume per tick. The test checks every active volume
+   before it accepts a place beside or in front of a vehicle.
+   The place must also be at least PLACE_APART from every player who stays
+   put and from every place already assigned in this pass. */
 static const real PLACE_APART = 2.0f;	/* as VOICE_APART */
 
 /* what became of a place: taken, or why it was refused */
@@ -88,10 +89,12 @@ static void place_rules_report(void)
    For seat tries, place_by_free_vehicles rotates the order of the waiting
    players and assigns one player per available vehicle. Each player's search
    starts one place farther along the table after each successful move.
-   For vehicle fire, player i starts at vehicle i and advances one place in
-   the table each time around the vehicles. Changing vehicles makes a long
-   move possible. This matters because the host keeps no short move of a
-   client's player (docs/system_link_game.md, "The host's moves of a client's player").
+   For vehicle fire, player i starts at vehicle i, wrapping around the list
+   if necessary. Each successful placement advances to the next vehicle.
+   Each full trip around the list advances the starting place in the table.
+   A failed search advances neither. Changing vehicles makes a long move
+   possible. This matters because the host keeps no short move of a client's
+   player (docs/system_link_game.md, "The host's moves of a client's player").
 
    The table gives a side in eighths of a turn from the vehicle's left and
    a distance from its origin. The places that get a seat most often come

@@ -170,7 +170,8 @@ def check_windows_frames(folder, program):
 
 
 def check_threads(folder, program):
-    """The list of threads behind a crash has more of the stack than the crash's own line, and where the others were."""
+    """Check that callers survive whether the crash line or the thread list shows more of the stack.
+    Check where the other threads stopped, how matching threads share a line and how two crashes stay separate."""
     text = crash_line(INSIDE, [place("made_middle", 5)]) + \
         "port windows: the threads at the crash: 2 (the report's own left out), each held still in turn; up to 256 stack words each, " \
         "from the stack pointer up\n" + thread_line(0x24, INSIDE, [

@@ -86,16 +86,18 @@ def row_verdict(expected, row):
 
 def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), line_map=None, known=None, focus=(),
                made=None, moves=None):
-    """One row per press: what was on top when it came, when the game read it (the second, the frame, the screen on top
-    then, the most frames the game counted it down, the moves a d-pad press made) and before the next press, whether the
-    screen the game read it on and the row in focus are those the script names, and the newest kept frame before the
-    next press (numbers only); with SAVES, the save folders counted then.
+    """Return one row for each script press and check its screen and focused row against the script.
+    Record the top screen when the press arrives. Use where_it_acted to find the screen and row to check.
+    For a read, record its second, frame, screen, highest count of frames held down and number of d-pad moves.
+    Record the screen before the next press or the end of the run. Keep the numbers from the newest frame
+    before that boundary and, with SAVES, the save folder count.
 
-    WATCH and FOCUS are the runner's readings of the screens and of the row, READS those of the buttons, PROGRESS the
-    frames presented. KNOWN says that the runner read the button counts at all (by default when it saw any press read):
-    a press it did not see read is then "not read", whatever was on top. MADE: the seconds at which the runner made
-    steps of its own accord (--ready), {script line: second}, and MOVES the ones it made of its own to bring the focus
-    to a step's row, [second, button, ...]."""
+    WATCH and FOCUS give the screen and row readings. READS gives the button readings. PROGRESS gives the
+    number of frames presented. KNOWN says whether the runner could read the button counts. By default,
+    any observed read establishes this. When KNOWN is true, a press with no read gets "not read" whatever
+    screen was on top.
+    With --ready, MADE maps script lines to the seconds when the runner makes the steps. MOVES lists the
+    runner's extra presses to reach a step's row, each in the form [second, button, ...]."""
     known, made = bool(reads) if known is None else known, made or {}
     notes = {s["line"]: s["note"] for s in steps}
     presses = pad_presses(report, line_map)
@@ -137,9 +139,10 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
 
 
 def where_it_acted(watch, focus, at, read, top):
-    """(the screen that the game READ a press on, the one it is held to, the row in focus there): by the last readings
-    before the game's read, and before the look at the counts that saw it, since one in the same moment can already show
-    the screen that the press opened. A press that was not read is held to the screen on TOP as it came, AT."""
+    """Return the screen where the game reads the press, the screen used for the verdict and its focused row.
+    Use the last readings before the runner sees the button count. A reading at the same moment can already
+    show the screen the press opens. If the read gives no screen, use TOP from the time of the press for
+    the verdict. If there is no read, return None for the first screen and look up the focus at AT."""
     moment, read_on = read["before"] if read else at, None
     if read:
         acted_on = state_at(watch, moment)

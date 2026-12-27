@@ -133,8 +133,10 @@ time_t port_host_time(time_t *now)
 	return _time64(now);
 }
 
-/* Round the remaining fraction up. Division already rounds a negative
-   fraction toward zero when the deadline crosses a second. */
+/* Returns the time from now to the deadline in milliseconds, rounded up.
+   A past deadline gives zero or a negative value. When the deadline
+   crosses a second boundary, the difference between the nanosecond
+   fields can be negative. Division already rounds that part toward zero. */
 static int64_t port_time_left_ms(const struct timespec *until, const struct timespec *now)
 {
 	long part = until->tv_nsec - now->tv_nsec;

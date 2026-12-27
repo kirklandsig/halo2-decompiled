@@ -401,9 +401,10 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
 
 @check
 def a_tie_is_nobodys_and_settled_only_by_its_setting():
-    """A round of a game that goes on until one has won so many counts for nobody while two share the first place, and
-    one more follows; and the results' places are those of the source's lists of criteria, with setting 0xc and
-    without."""
+    """Check how a tie affects round wins and final standings.
+    In a game that requires a set number of wins, a tie for first place gives nobody a win.
+    Another round must follow. Check the final standings against the game's ranking criteria
+    with and without the tiebreaker setting 0xc."""
     code = read_file(os.path.join(ROOT, "src", "game_engine_standings.cpp"))
     criteria = {name: int(number, 0) for name, number in re.findall(r"(_rank_\w+) = (0x[\da-f]+|\d+)", code)}
     lists = []
@@ -458,8 +459,9 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
 
 @check
 def a_game_of_two_copies_ends_the_same_on_both():
-    """The second copy's final scores are held to the first's, and one that has others is named; {session N} waits until
-    the session has so many machines and this copy its part in it, and gives up after two minutes."""
+    """Check that the runner detects different final scores on two copies of the game.
+    Also check that {session N} waits for N machines and, if specified, this copy's role
+    as host or guest. The wait ends after two minutes."""
     shared = {}
     probes = [Probe(None, None, None, shared=shared) for _ in range(2)]
     rows = [(0, 0, 3, 1), (1, 1, 2, 0)]
@@ -577,7 +579,8 @@ def a_death_matches_only_a_nearby_report_for_that_player():
 
 @check
 def game_holds_compares_only_the_last_matching_reading():
-    """A game without a previous reading still gets its level checks."""
+    """Check that {game holds NAME} compares the game with the last puts or kept reading for NAME.
+    The level checks still run when there is no matching reading."""
     game = PlayedGame(SLAYER, {})
     raw = read_game(game, game.names.get)["variant"]
     same = {"what": "puts", "variant": "x", "bytes": raw[VARIANT_ENGINE:].hex()}

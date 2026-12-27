@@ -372,7 +372,9 @@ static void test_alpha_key(void)
 	test_check("disabled, unset and always-pass alpha tests share a key, other comparisons keep their value", good);
 }
 
-/* Checks which shaders say so, and that the setting takes it out. */
+/* Check that a shader using w depth tells the card that no pixel lies
+   before its corners. A shader using z depth omits this guarantee.
+   Turning off the early depth test removes it for w depth too. */
 static void test_nearest_told(void)
 {
 	test_check("the shader of a draw on w tells the card that no pixel lies before its corners, one on z does not",
@@ -382,7 +384,9 @@ static void test_nearest_told(void)
 	port_shader_nearest_told(1);
 }
 
-/* Checks the corners' depth of random triangles, written both ways, against the depth at each of their pixels. */
+/* Check the corners' depth of each random triangle against the depth at
+   each of its pixels. Choose one recording mode at random per triangle.
+   The wide mode can fall back to writing one number at a time. */
 static void test_corners_depth(void)
 {
 	static struct port_pixel_state state;

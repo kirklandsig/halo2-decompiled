@@ -114,8 +114,9 @@ def source_built(port_file, scratch):
 
 
 def port_command(args, compile_cmd, src):
-    """The command that builds one port file, without the file: a C file's folder's own (folder_c_command) with what the
-    options change in it, a C++ file's as a game file's."""
+    """Return the compiler command for one port source, without the source or output paths.
+    For C, use the folder's command if available. Otherwise use the selected compiler and PORT_C_FLAGS.
+    For C++, start with the game's compile_cmd. Apply the options and name definitions for this source."""
     if src.endswith(".c"):
         cmd = folder_c_command(os.path.dirname(src)) or \
             (["gcc", "-m32"] if args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + PORT_C_FLAGS

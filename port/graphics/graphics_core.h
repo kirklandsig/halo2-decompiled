@@ -75,8 +75,10 @@ struct port_device_words
    (texture_cache_bitmap_build_texture). Its own physical memory runs from 0x61000 to
    0x3145000 (physical_memory_reserve_game_range, kept by port/runtime); the device takes
    what lies above it, up to the console's 64 MB, for the resources it
-   creates: 0x3145000 to 0x4000000, mapped at 0x83145000 and again at
-   0xf3145000 (one memory, two views). */
+   creates. This range runs from 0x3145000 to 0x4000000. The device maps
+   the same memory at 0x83145000 and 0xf3145000. If it cannot map both
+   views, it tries the cached view at 0x83145000 alone.
+   port_video_has_write_combined_view reports whether the second view exists. */
 #define PORT_VIDEO_PHYSICAL_START 0x3145000u
 #define PORT_VIDEO_PHYSICAL_END 0x4000000u
 #define PORT_VIDEO_CACHED 0x80000000u
@@ -153,10 +155,13 @@ struct port_resource *port_resource_lookup(void const *header);
 /* a header and its video memory; the common word gets the type, the
    created bit and one reference */
 struct port_resource *port_resource_new(DWORD type, size_t bytes);
-/* frees a header the device made */
+/* Free a device-created header and any video memory it owns.
+   Wait for queued software draws first because they may still use
+   that memory. */
 void port_resource_free(struct port_resource *resource);
-/* (graphics_resources.c) a texture stage was given another texture or palette than this header: it
-   goes now where the game has released its last reference and no other stage has it set */
+/* Free a stage's previous device-created texture or palette when its
+   reference count is zero and no stage still uses it. The device keeps
+   its frame buffers even then. See graphics_resources.c. */
 void port_resource_unset(void *header);
 
 /* ---- the device's state (one device, as on the console) ---- */

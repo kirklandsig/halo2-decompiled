@@ -73,8 +73,9 @@ static int start(void)
 
 enum { MATERIALS = 24, RECORD = 0x132, TEXTURE_SLOT = 7 };
 
-/* material M of level L: its program's combiner steps (the ways its inputs
-   are read say which material it is) and its states */
+/* Write the RGB inputs, RGB outputs, alpha inputs and alpha outputs of one
+   combiner step, in that order. The level and material numbers determine
+   how the first step maps its inputs, so the programs differ. */
 static void material_step(int level, int m, int step, DWORD out[4])
 {
 	int const which = level * MATERIALS + m;
@@ -203,8 +204,10 @@ static void build_bitmaps(DWORD tags)
 	}
 }
 
-/* a pass's program in parts, in its record and tables: two parts of two blocks each, a step a block. The material
-   names one of the first part's two ways. Nobody names either of the second part's ways */
+/* Build the pass's program as two parts in its record and tables.
+   Each part has two alternative blocks of one step each. The material
+   selects one block of the first part. It leaves the second choice open,
+   so the backend tries both blocks of the second part. */
 static void build_parts(int level, int m, DWORD record, DWORD tables)
 {
 	enum { PART_BYTES = 4, BLOCK_BYTES = 6, STEP_BYTES = 32 };

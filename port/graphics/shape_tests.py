@@ -1,6 +1,6 @@
 """Test how Vulkan prepares pipelines before their first draw.
 Start with run_shapes_test for shapes saved between runs. It compares drawing
-immediately with waiting for the saved pipelines.
+immediately with waiting for Vulkan to build pipelines from the saved shapes.
 run_levels_test checks preparation, reuse and memory use as levels change.
 run_own_test checks the game's own passes with and without saved shapes.
 The last two compare pictures with the software path."""
@@ -68,7 +68,8 @@ AgainCounts = namedtuple("AgainCounts", "level_passes unused_released used_relea
 
 
 def numeric_rows(lines, prefix, skip=1):
-    """Read integers after the line label and, with skip=2, the level number."""
+    """Return one list of integers for each line that starts with prefix and a space.
+    Ignore the first skip words, including the label and any level number."""
     return [[int(n) for n in line.split()[skip:]] for line in lines if line.startswith(prefix + " ")]
 
 
@@ -167,8 +168,10 @@ def run_levels(exe, tag, words, settings):
 
 
 def run_levels_with_lists(exe):
-    """the runs of levels_test.cpp that read the list of shapes another one left, each chain of them beside the others:
-    {name: result}"""
+    """Run groups of levels_test.cpp tests that share saved shapes.
+    Each group runs its tests in order so later tests can read the list an
+    earlier test writes. The groups run in parallel with separate files.
+    Return a dictionary of results keyed by test name."""
     def on_list(kept, **settings):
         return dict({"HALO2_PORT_SHAPES": str(kept), "HALO2_PORT_OWN_SHAPES": "0"},
                     **{"HALO2_PORT_" + name: value for name, value in settings.items()})
@@ -193,7 +196,8 @@ def run_levels_with_lists(exe):
                 "halved": run_levels(exe, "halved", ["levels", 3], on_list(kept, VULKAN_PIPELINES=room))}
 
     def longer_than_the_room(kept):
-        """a list longer than the room, with the level it begins with at the list's end"""
+        """Save three levels of shapes, then start a new run at the third level.
+        Its shapes come after the part of the list that fits at startup."""
         return {"filling": run_levels(exe, "filling", ["levels", 3], on_list(kept)),
                 "behind": run_levels(exe, "behind", ["levels", 1, "small", 2],
                                      on_list(kept, SHAPES_WAIT="1", VULKAN_PIPELINES=room))}
@@ -414,7 +418,8 @@ def run_own(exe, job):
 
 
 def fill_own_list(filler, full):
-    """a list of other shapes, more than some of the runs have room for: three levels of levels_test.cpp"""
+    """Run three levels of levels_test.cpp to write their shapes to full.
+    The list contains more shapes than some runs can prepare at startup."""
     env = test_settings.fresh()
     env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_SHAPES=str(full),
                HALO2_PORT_OWN_SHAPES="0", HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2",

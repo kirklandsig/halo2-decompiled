@@ -310,7 +310,8 @@ def report_run(out, began, sound):
                            "what is wrong with the folders the game's drives are on (the game's own lines in the run's log):")
         level = level_lines(text)
         if level:
-            # the start-up values were not found: the first level then stops at its first physics step
+            # These lines report the physics library's start-up values.
+            # If the values are missing, the first level stops at its first physics step.
             print("the first level's lines in the run's log:")
             print("\n".join("  " + line for line in level))
         if sound:

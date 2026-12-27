@@ -28,8 +28,9 @@ final class Pads implements InputManager.InputDeviceListener {
         slots = new Slots(() -> overlay.enable(false));
     }
 
-    // A stick tells a real pad from a fingerprint reader or a row of
-    // buttons that some phones also list as a gamepad.
+    // Return true for a physical device that supports joystick input and has
+    // an X axis. This rules out fingerprint readers and rows of buttons
+    // that some phones also list as gamepads.
     private static boolean controller(InputDevice device) {
         return device != null && !device.isVirtual() &&
                 device.supportsSource(InputDevice.SOURCE_JOYSTICK) && device.getMotionRange(AXIS_X) != null;

@@ -58,7 +58,9 @@ static struct {
 /* A call of the library: the pointer it goes to, and its name. */
 struct pulse_call { void *call; const char *name; };
 
-/* 1 when the library has all of them. */
+/* Looks up the COUNT calls in WANTED and stores each address in its
+   function pointer. Returns 1 if all calls are present. At the first
+   missing call it returns 0 and leaves the earlier addresses in place. */
 static inline int pulse_look_up(void *library, const struct pulse_call *wanted, size_t count)
 {
     for (size_t i = 0; i < count; ++i) {

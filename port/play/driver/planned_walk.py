@@ -310,7 +310,7 @@ class PlannedWalk:
         if w["end"] == "near" and not foe and w["aim"] and times > 1 and not w.get("hop") and tick - w["shut"] >= 20:
             w["hop"] = True
             self.hop_off(tick, pos, fw, w["aim"], times)
-        # The log says ten, but no_way_out can also trigger after six nearby or eight recent failures.
+        # Check for a return to the checkpoint when the route first proves blocked.
         if not foe and tick == w["shut"] and self.no_way_out(tick, pos, key, w) and \
                 self.sent_back(seconds, tick, pos, key, "ten times without a way on"):
             s["later_blocks"][key] = 0
@@ -339,9 +339,11 @@ class PlannedWalk:
             self.step_to(pos, fw, to, 14, tick, jump="crouched")
 
     def no_way_out(self, tick, pos, key, w):
-        """Counts this blocked route and returns True if the unit is stuck enough to try the last checkpoint.
-        It counts both failures near this spot and recent failures for this goal. When the planner sees a way,
-        enough recent failures anywhere on this goal also count."""
+        """Count this blocked route and return True if the driver should try the last checkpoint.
+        Count failures near the same spot across goals. Separately count failures for this goal
+        anywhere in the last SENT_BACK_FOR ticks.
+        If the route ends "near", require ten nearby failures and five recent ones for this goal.
+        Otherwise require six nearby and five recent failures, or eight recent failures for this goal alone."""
         s, near, (pit, shut) = self.s, w["end"] == "near", self.s.get("later_pit") or (pos, 0)
         pit, shut = s["later_pit"] = (pit, shut + 1) if math.dist(pit, pos) <= 3.0 else (pos, 1)
         s["later_shut_ways"] = [(k, t) for k, t in s.get("later_shut_ways", ()) if 0 <= tick - t < SENT_BACK_FOR] + [(key, tick)]

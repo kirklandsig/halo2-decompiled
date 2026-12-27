@@ -1,6 +1,7 @@
-/* port/graphics/pixel_test_depth.h tests depth stored as w, visibility counts, depth offsets and the sky in
-   split-screen views. Start at draw_depth_frame at the end. The visibility tests use the depth buffer left by
-   the earlier draws. The sky test clears the frame and draws both views. */
+/* port/graphics/pixel_test_depth.h tests depth stored as w, visibility counts, depth offsets, writes to the
+   stencil byte through a color target and the sky in split-screen views.
+   Start at draw_depth_frame at the end. The visibility tests use the depth buffer left by the earlier draws.
+   The stencil test clears the frame. The sky test clears it again and draws both views. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_DEPTH_H
 #define PORT_GRAPHICS_PIXEL_TEST_DEPTH_H
 
@@ -448,8 +449,8 @@ static void test_sky_in_views(void)
 		drawn_as_expected("sky"));
 }
 
-/* Runs the depth tests and presents the frame. Each test keeps the earlier draws until test_sky_in_views
-   clears the frame. */
+/* Runs the depth tests and presents the frame. The tests through test_depth_offset share the earlier draws.
+   test_stencils_drawn_as_colours and test_sky_in_views each start with a clear. */
 static void draw_depth_frame(void)
 {
 	set_depth_states();

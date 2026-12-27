@@ -1,5 +1,9 @@
-/* port/graphics/graphics_bands.c: divide queued draws among drawing threads
+/* port/graphics/graphics_bands.c divides queued draws among drawing threads
    by assigning rows to bands.
+
+   Start at port_pipe_work. A thread hands ready draws to their bands,
+   then looks for an open band to draw. If it does neither, it can
+   prepare queued draws ahead of time.
 
    Blocks of PORT_RASTER_BAND_ROWS consecutive rows go to the bands in
    turn, starting at band 0 for row 0. One thread at a time hands
@@ -264,11 +268,10 @@ static unsigned port_pipe_prepare_some(unsigned limit)
 
 /* ---- a band's part of a draw ---- */
 
-/* for tests: HALO2_PORT_RASTER_DELAY=N keeps every band of a queued draw
-   back N microseconds before it is drawn, so that whoever reads a frame or
-   a result without waiting for its draws reads it before they are done,
-   and a test sees it. Unset or 0, no delay. The bytes and the counts are
-   the same with any N */
+/* Delays each band of a queued draw to expose tests that read a frame
+   or result before its draws finish. HALO2_PORT_RASTER_DELAY=N sets
+   the delay in microseconds, up to one second. An unset or nonpositive
+   value gives no delay. The bytes and counts are the same with any N. */
 static void port_pipe_delay(void)
 {
 	static long delay = -1;
@@ -288,9 +291,9 @@ static void port_pipe_delay(void)
 	}
 }
 
-/* the rows of a queued clear or copy that are band BAND's: each pixel as the
-   device's own clear sets it (graphics_target.c), each row copied as its band
-   finds it */
+/* Clears, copies, swizzles or unswizzles the rows assigned to BAND.
+   A clear sets each pixel as the device's own clear does (graphics_target.c).
+   A copy takes each row as the band finds it. */
 static void port_pipe_rows_done(struct port_raster_queued const *q, unsigned band)
 {
 	struct port_target const *t = &q->target;
@@ -552,8 +555,8 @@ static void port_pipe_told(struct port_pipe_band *b)
 		port_pipe_call(opened);
 }
 
-/* the check's: the bytes a draw's stages read, once nothing before it
-   writes them any more */
+/* Saves a hash of the data each stage reads for the drawing check.
+   Earlier draws that write those bytes have finished. */
 static void port_pipe_hashes(struct port_pipe_draw *d)
 {
 	unsigned t;
@@ -561,7 +564,10 @@ static void port_pipe_hashes(struct port_pipe_draw *d)
 		d->hashes[t] = d->bands ? port_pipe_stage_hash(d, t) : 0;
 }
 
-/* and hashed again when it is done, before a later draw may write them */
+/* Compares each stage's data with its saved hash and reports changes.
+   Skips inactive stages and textures that overlap the draw's own target
+   or depth buffer. The draw has finished and later draws cannot yet
+   write these bytes. */
 static void port_pipe_hashes_same(struct port_pipe_draw *d)
 {
 	unsigned i;

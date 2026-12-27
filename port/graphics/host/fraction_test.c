@@ -2,6 +2,10 @@
    conversions on the processor for every depth word, and the inverse, square root and quotients that
    the shaders make in exact steps.
 
+   Start at main for the six checks. The functions word_of_bits, inverse and
+   root reproduce the shader instructions in C. The checks compare their
+   results with the processor's arithmetic.
+
    A depth buffer of the card holds a word as a fraction. The shaders, the
    clear and the copies from and to the game's memory must make the same
    fraction of the same word, bit for bit, on every card, or a pass that
@@ -116,7 +120,9 @@ static inline float root(float x, float near)
 	uint32_t steps = from - start + 0x800000u - 16;
 	int k;
 	/* Try adding 16, 8, 4, 2 and 1 steps. A candidate t is at most
-	   the nearest integer root when t * (t - 1) is below the radicand. */
+	   the nearest integer root when t * (t - 1) is below the number
+	   whose root we seek. Near the root their difference fits in a
+	   signed 32-bit word, so only the low 32 bits of each are needed. */
 	for (k = 4; k >= 0; k--)
 	{
 		uint32_t const t = steps + (1u << k);

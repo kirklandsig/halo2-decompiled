@@ -209,7 +209,10 @@ def symbol_address(rows, name):
 
 
 def image_header(image):
-    """(where an image's PE header is, its first 60 bytes), or (None, None) for a file that is no image."""
+    """Return the PE header's file offset and its first 60 bytes.
+    The memory reader compares these bytes with process memory to find the loaded image.
+    Return (None, None) if the file cannot be read or the signatures and all 60 bytes are not found
+    within the first 4096 bytes."""
     try:
         with open(image, "rb") as f:
             head = f.read(4096)

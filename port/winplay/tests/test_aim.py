@@ -92,7 +92,8 @@ def level_spin():
         6.0 <= lv.turn_fast <= 14.0, (w.foe_gone, len(turns), lv.turn_fast)
 
     def swings(late, turned):
-        """The turns at an enemy that stands 138 degrees off until it is within 40, by one player's turns."""
+        """Return the number of turns needed to bring an enemy from 138 degrees off target to under 40 degrees.
+        Use one player's measured turns and stop after eleven attempts."""
         off_by, rate, n = 138.0, 7.5, 0
         with put_back():
             change(FAST_LATE=late)

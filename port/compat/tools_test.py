@@ -89,6 +89,10 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(names.word("g_12"), "score")
 
     def test_console_table(self):
+        # Check the generated row for an int function with one int argument.
+        # Its console address is 1 and its port address is 2.
+        # The console record gives two instructions and one stack word popped.
+        # The row uses "i" for int and "A" for the calling convention in the name.
         name = "?twice@@YAHH@Z"
         console = SimpleNamespace(starts=[1], name={1: name}, facts={1: (set(), {}, 2, 1)},
                                   works_on=lambda start: {}, parts=[], base=0, size=0)

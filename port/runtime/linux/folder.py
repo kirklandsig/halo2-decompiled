@@ -136,6 +136,9 @@ def main():
     except OSError as e:
         print("folder.py: %s: %s" % (program, e.strerror), file=sys.stderr)
         return 1
+    # Check the ELF signature and the two fields that identify this build.
+    # Byte 4 gives the class (1 for 32 bits). Bytes 18 and 19 give the
+    # machine (3 for x86) in little-endian order.
     if image[:5] != b"\x7fELF\x01" or image[18:20] != b"\x03\x00":
         print("folder.py: %s is no 32-bit x86 program for Linux" % program, file=sys.stderr)
         return 1

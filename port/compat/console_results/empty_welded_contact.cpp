@@ -1,5 +1,6 @@
-// Check the contact record appended when a collision test misses. Later code reads the whole record,
-// so none of its fields should depend on the previous contents of the stack.
+// Check that a new contact record starts with its flags clear and its scalar fields zero.
+// The welder appends a record even on a miss and then fills in the agent, child geometry and shape key.
+// The copy reads the whole record, so no field should depend on the previous contents of the stack.
 // @flags -ftrivial-auto-var-init=pattern
 
 #include "../../../src/havok_weld_entry_append.cpp"

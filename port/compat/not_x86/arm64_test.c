@@ -72,7 +72,10 @@ int c_sum(const struct test_record *record)
 	return sum;
 }
 
-/* 64-bit C may leave anything above a narrow result, and above a narrow value that it hands over */
+/* Test that the game ignores unused upper bits in arguments and results.
+   The three c_dirty functions set extra bits above their return values.
+   dirty_index sets them above two arguments before calling game_index.
+   The 64-bit C calling convention allows these bits to have any value. */
 __asm__(".text\n"
 	".globl c_dirty_bool, c_dirty_short, c_dirty_byte, dirty_index\n"
 	"c_dirty_bool: cmp w0, #0\n cset w0, ne\n movk w0, #0xabcd, lsl #16\n movk x0, #0x1234, lsl #32\n ret\n"

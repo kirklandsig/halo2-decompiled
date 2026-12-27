@@ -1,8 +1,9 @@
-"""port/winplay/session.py: one run of the program with one C library, from its files to its report.
+"""Run the program with one C library and write a report.
 
-Run finds or builds the image, makes the run's folder, starts the program and writes the report. Attempt is one start of the
-program under Wine and the loop beside it, which reads the program's lines, memory and frames and plays the gamepad. There is
-a fresh attempt only when the title screen cannot have taken the first press (--script-delay auto)."""
+Start with Run.go for the whole run. Run prepares the folder, finds or builds the image and starts the program.
+Each Attempt starts the program once under Wine. Start with Attempt.one_pass to see how the harness reads the
+program's output, memory and frames and operates the gamepad while the program runs.
+With --script-delay auto, Run tries again only if the title screen could not have received the first press."""
 
 import json
 import os

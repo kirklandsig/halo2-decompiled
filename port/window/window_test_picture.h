@@ -334,7 +334,8 @@ static void renderer_at_the_end(const char *group, const char *name)
 		renderer_draws_to_the_end(group, name != 0);
 }
 
-/* the first frames, and frames of another format and size */
+/* Check the first frames and changes of format and size. Return the
+   renderer's name from the first frame, or null if the surface draws it. */
 static const char *renderer_frames()
 {
 	struct port_window_status status;
@@ -521,11 +522,13 @@ static int filter_asked()
 	return how && test_same(how, "sharp") ? PORT_WINDOW_SHARP : PORT_WINDOW_NEAREST;
 }
 
-/* an area against the frame filtered into it: the status's picture must be
-   the fit's, each picture pixel's bytes within tolerance of the rule's
-   (with rounded, the place rounded to a 256th), each bar pixel black. The
-   pixels out of tolerance (a wrong place counts as all of them); the
-   largest difference in *most */
+/* Return the number of pixels that fail the filter or black bar check.
+   Count every pixel as wrong if the reported window size or picture
+   placement differs from the expected fit. Each bar pixel must be black.
+   Each picture color byte must be within tolerance of the expected blend.
+   With rounded set, round the sample coordinates to 1/256 of a magnified
+   pixel. Store the largest picture color byte difference in *most, or
+   zero if the reported fit is wrong. */
 static long compare_filtered_area(const drawing &area, unsigned int width, unsigned int height, unsigned int pitch,
 	int filter, double tolerance, bool rounded, double *most)
 {

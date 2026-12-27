@@ -20,8 +20,8 @@
 
 extern "C" int __cdecl fflush(void *stream);
 
-/* the calls the runtime made to the test's call (below), the first eight
-   of them kept */
+/* Counts the notifications that XPhysicalProtect sends to protected_pages.
+   Keeps the address, length and protection flags of the first eight. */
 static struct
 {
 	long count;
@@ -41,7 +41,8 @@ static void PORT_HOST_CALL protected_pages(void *address, size_t length, unsigne
 	g_protected.count++;
 }
 
-/* whether call n of the runtime's was for these pages and this word */
+/* Returns true if saved notification n matches the address, length and
+   protection flags. The first notification has index 0. */
 static bool protected_call(long n, BYTE *address, DWORD length, unsigned long protection)
 {
 	return n < 8 && g_protected.address[n] == (DWORD)address && g_protected.length[n] == length &&
@@ -750,7 +751,9 @@ static void test_code_names(BYTE *code, BYTE *other)
 		port_host_code_memory_name(NULL, NULL) == NULL);
 }
 
-/* 32 blocks at a time: two are out, 30 more come, then none */
+/* Checks the limit of 32 live code blocks and whether freeing blocks
+   makes room for another. test_code_memory already holds two blocks,
+   so 30 more allocations should succeed before the next fails. */
 static void test_code_blocks()
 {
 	BYTE *many[32];

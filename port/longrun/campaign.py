@@ -19,7 +19,8 @@ word FAULT where the game did not do what its code says:
 - a new level (its game time begins again) has no save of the level before. (As its opening scene ends, the game goes
   back to the save made at its first tick: that is told as SET BACK too.)
 
-DIED is told when the player's unit is gone, so a way back that a death made can be told from one that a script made.
+DIED marks a change from a player unit to no unit in the campaign after tick 60.
+It helps distinguish a return after a death from one the game script requests.
 
 --leave: at that second of the run the player saves and leaves, and the game is closed. kept.tsv then says what the
 profile must hold; --kept names it to a later run that starts from those saves (run.py --keep-saves, --saves-from).
@@ -90,7 +91,8 @@ class Beside:
         self.file.flush()
 
     def send(self, lines):
-        """Lines for the followed script, by the driver's own hand, which counts them."""
+        """Ask the level driver to append the presses to the script the game follows.
+        The driver counts the lines it sends. If it has no active instance, send nothing."""
         beside = getattr(self.driver, "BESIDE", None)
         if beside:
             beside[0].send(lines)

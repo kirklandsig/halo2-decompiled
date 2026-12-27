@@ -174,7 +174,9 @@ class MadeFolders:
             (self.saves / "u").mkdir(parents=True)
             (self.saves / "u" / "kept.bin").write_bytes(BYTES_WORD)
             (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (room the game keeps for a save: save_full_disk.c)
-        # (the game's copies of its maps, long and with nothing written in them)
+        # Make empty files with the sizes of the game's map copies.
+        # The byte counts and drives follow port_map_copies in map_copies.c.
+        # The first two copies go on z and the other four on n.
         for i, size in enumerate((0xb400000, 0x20800000, 0x5000000, 0x5000000, 0x11800000, 0x11800000)[:changes.get("copies", 0)]):
             drive = "z" if i < 2 else "n"
             copy = self.saves / drive / ("cache%03d.map" % i)
@@ -271,8 +273,10 @@ def run_environment(folder, card, first_port):
 
 
 def results(text):
-    """the report's results in order: (label, words), its lines joined; the items of the list for a person that it leaves out,
-    with "spared" """
+    """Return the report's results in order as (label, words) pairs.
+    Join lines that belong to the same result. The last pair has the label
+    "spared" and the list of by-hand.txt item numbers the reader can skip.
+    Its second value is an empty string if the report gives no list."""
     found = []
     for line in text.splitlines():
         m = re.match(r"^  (passed|DID NOT PASS|to know|not checked) +(\S.*)$", line)
@@ -731,8 +735,12 @@ class Suite:
         return self.one(kind, library, case, self.own_ports())
 
     def one_with_the_games_ports(self, library, case):
-        """a case that needs the ports of the game itself. A game that somebody starts on this PC meanwhile takes them too: such a
-        run says nothing, and the case is run again"""
+        """Run a case on the game's own ports and return the result.
+        A game that starts during the test can take the same ports. Retry
+        a run that reports a conflict, up to four runs in all.
+        If no run settles the question and we see the ports in use, record
+        the case in self.unchecked and return None. Otherwise keep the
+        last failure as a failure of the check itself."""
         run, taken = None, False
         for _ in range(4):
             taken = taken or not ports_free(FIRST_PORT)

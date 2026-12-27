@@ -628,8 +628,11 @@ static void port_run_palette(void const *at)
 	port_graphics.palettes[call->stage] = port_piece_copy(PORT_PIECE_PALETTE + call->stage, call->texture_or_palette);
 }
 
-/* 1 where the change is queued or the stage already has this texture or palette. Where the game has
-   released the old one already, the device makes the change itself (port_resource_unset) */
+/* Sets up a texture or palette change for a stage. Returns 1 if the change
+   is queued or the stage already has this texture or palette. Returns 0
+   if the caller must make the change directly on the game thread.
+   This includes changes where the game has already released the old
+   resource and the device must unset it (port_resource_unset). */
 static int port_game_stage(unsigned first, DWORD stage, void *header, void (*run)(void const *call))
 {
 	struct D3DResource const *before;

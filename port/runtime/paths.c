@@ -245,10 +245,12 @@ static int port_match_case(char *path, char *name)
 	return 0; /* Windows finds a name in any case itself */
 }
 #else
-/* The two folders that were listed last. At each start the game deletes the
-   copies of maps that another version of it may have left: 28 missing names in
-   a row, on z: and n: in turn. To list the folder anew for each takes four
-   calls to the disk every time, which is long where that is on another PC.
+/* Keep two folder listings for up to a second each. Replace them in turn
+   when a folder needs a fresh listing. At each start the game deletes the
+   copies of maps that another version may have left. It looks for 28 missing
+   names in a row, alternating between z: and n:. Listing the folder for
+   each name takes four disk calls each time. That is slow when the disk
+   is on another PC.
 
    A name that was missing joins the list, since the caller may make that file
    next. A file that another program puts there is found at once by its own

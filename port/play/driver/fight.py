@@ -29,9 +29,12 @@ Near = collections.namedtuple("Near", "away actor")         # an enemy in reach,
 
 
 class Fight:
-    """One fight after another, kept in s["fight"]: "on" while there is one, "since" the tick it began at, "target" the
-    enemy's record. Of the full bursts fired "at_it" counts those at this target, "worked" those since it last lost
-    much, "dry" those since it lost anything, and "on_it" those while it stood still."""
+    """Track successive fights in s["fight"]. "on" marks an active fight, "since" gives its first tick
+    and "target" identifies the enemy's record.
+    "at_it" and "worked" count bursts at the target. Both reset when the target changes or loses
+    0.15 of body and shield combined. Only "worked" carries over to the next fight.
+    "dry" counts bursts since the last detected damage and "on_it" counts bursts while the target
+    stays in place. These counters measure full bursts, including fractions of a burst."""
 
     def fight(self, seconds, tick, pos, fw, stand=False):
         """Start or continue a fight for this sample. Return True if the caller should skip the other actions.

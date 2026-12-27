@@ -103,7 +103,11 @@ class OutputRun:
                 if not re.fullmatch(r"sound: \w+ output: \d+ underruns, 0 frames dropped", line)]
 
     def write_problems(self, a_thousand=False):
-        """The mixer's writes, by the line WRITES: how many, the longest, those over LONGEST_WRITE_US"""
+        """Return problems with the mixer's write times or a missing or incomplete WRITES line.
+        WRITES gives the write count, the longest time and the count over LONGEST_WRITE_US.
+        Allow one slow write per hundred, or per thousand if A_THOUSAND is true. Always allow at least one.
+        A write that reaches LONGEST_WRITE_EVER_US always fails the check.
+        """
         if len(self.value("WRITES") or ()) != 3:
             return ["no WRITES line"]
         count, longest, slow = map(int, self.value("WRITES"))

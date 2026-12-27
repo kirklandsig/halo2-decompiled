@@ -21,8 +21,9 @@
 
 /* Emit the addressed coordinates of texel low and its neighbor on one axis.
    low is a whole number stored as a float. size and size_f give the level's length
-   as an integer and a float. The draw's key selects one of the two shortcuts in
-   port_shader_level_places. Both give the same coordinates as the general calculation.
+   as an integer and a float. port_shader_quick_address checks the draw's key to see
+   whether both axes can use these shortcuts. Each axis can wrap or clamp.
+   Both shortcuts give the same coordinates as the general calculation in port_shader_level_places.
 
    Wrap requires a power of two below 65536. Only the low 16 bits of low matter.
    Adding 128 to the fractional part of low / 65536 puts those bits in the low
@@ -116,11 +117,12 @@ static uint32_t port_shader_address(struct port_spirv *s, uint32_t mode, uint32_
 		port_select_int(s, port_relation(s, OP_FEQUAL, mode, port_const_f(s, 2.0f)), mirrored, held));
 }
 
-/* whether a depth passes the read's shadow function (graphics_texel_reads.c's
-   port_shadow_test): the depth on the left, the reference on the right.
-   Not-equal is the unordered compare, as C's != (it holds with a NaN); the
-   ordered ones fail with a NaN, as C's do. 0 where the function asks for no
-   compare: *always is then 1 where every depth passes and 0 where none does */
+/* Emit the shadow test and return the ID of its Boolean result.
+   If the test needs no comparison, return 0 and set *always to 1 if every depth
+   passes or 0 if none passes.
+   As in port_shadow_test in graphics_texel_reads.c, the depth is on the left
+   and the reference on the right. With a NaN, the unordered comparison for !=
+   succeeds and all the ordered comparisons fail, as in C. */
 uint32_t port_shader_shadow_passes(struct port_fragment *f, uint32_t depth, int *always)
 {
 	static uint32_t const relations[6] = { OP_FLESS, OP_FEQUAL, OP_FLESSEQUAL, OP_FGREATER, OP_UNORDERED_NOTEQUAL,
@@ -200,7 +202,8 @@ static inline __attribute__((always_inline)) float const *port_divisor_parts(flo
 	return port_divisor_inverses[i].part;
 }
 
-/* word number which of an image of fours' texel as the texel's four parts */
+/* Unpack word number which from a fetch of four texels and return the ID of
+   its four-channel float vector. Each byte is divided by its channel's divisor. */
 static uint32_t port_shader_texel_of_fours(struct port_fragment *f, DWORD stage, uint32_t words, int which)
 {
 	struct port_spirv *s = &f->s;
@@ -223,19 +226,21 @@ static uint32_t port_shader_texel_of_fours(struct port_fragment *f, DWORD stage,
 	return texel;
 }
 
-/* an image of bytes' texel: the byte the host device read as a fraction of
-   255 taken back (the nearest whole number to 255 times it), then over its
-   channel's divisor as the software path has it (its tables port_over_255,
-   port_over_63, port_over_31 and port_over_15 hold those single-precision
-   quotients): times the divisor's inverse in two parts, as an image of
-   fours' bytes are (above), since what one stage reads may place the next
-   one's read. over: the two parts for the four channels (port_shader_divisor_parts).
-   signs: the parts under the stage's colour sign (graphics_texel_reads.c's
-   port_texel_signs), the alpha's bit the lowest, then the red's, the
-   green's and the blue's: the byte as a signed number, twice it over 255.
-   Twice a signed byte is an even whole number of 256 at most, whose product
-   with the first part is exact too, so the sum rounds as the software
-   path's division does */
+/* Recover the four bytes of a fetched texel and return the ID of the vector
+   of channel values that the software path uses. Each byte is the nearest
+   whole number to 255 times the fraction the device reads.
+
+   port_shader_divisor_parts supplies two vectors in over, one for each part
+   of the four reciprocals. As for packed texels above, the two products add
+   up to the same single-precision quotient as the software tables port_over_255,
+   port_over_63, port_over_31 and port_over_15. This matters because one stage's
+   result can determine where the next stage reads.
+
+   The low four bits of signs select alpha, red, green and blue in that order.
+   For each selected channel, interpret the byte as signed and divide twice
+   its value by 255, as port_texel_signs does in graphics_texel_reads.c.
+   The doubled value is even and has magnitude at most 256. Its product with
+   the first part is still exact, so the sum rounds as the software division does. */
 static uint32_t port_shader_texel_of_bytes(struct port_fragment *f, uint32_t texel, uint32_t const over[2],
 	unsigned signs)
 {

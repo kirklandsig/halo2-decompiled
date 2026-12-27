@@ -13,8 +13,10 @@ from float_rules.unrounded import convert
 
 
 def as_calls(text, stays=gives_rounded):
-    """The functions of float_returns.txt stay calls until the roundings are settled, also those that the source marks inline:
-    the console's linker left them calls. An argument STAYS decides instead, by the first line of each."""
+    """Return LLVM text with noinline and A_CALL added to selected function definitions.
+    stays receives the first line of each definition. True keeps the function as a call until the pass
+    settles the rounding. By default this applies to functions in float_returns.txt, even those marked
+    inline in the source, because the console's linker keeps these calls."""
     def marked(m):
         head = m.group(0)
         return re.sub(r"( #\d+)(?= )", r"\1 noinline " + A_CALL, head, count=1) if stays(head) else head
@@ -23,8 +25,10 @@ def as_calls(text, stays=gives_rounded):
 
 
 def free_to_inline(text):
-    """What the first run was told to leave a call, the last may take in. A function that is marked inline and not to be
-    taken in is so in the source, and stays so: other files call the copy that lies here."""
+    """Return LLVM text that lets the last compiler run inline functions held back for the rounding pass.
+    Keep noinline on naked and optnone functions. Also keep it on linkonce_odr definitions without A_CALL.
+    The source requires those definitions to stay callable because other files call the copy here.
+    If other functions share their attributes, give those functions a separate copy that allows inlining."""
     freed = set(re.findall(r"^attributes #(\d+) =.*" + A_CALL, text, re.M))
     kept = set(re.findall(r"^define linkonce_odr [^\n]*? #(\d+) ", text, re.M)) - freed
     other = {n: str(INLINE_GROUP_OFFSET + int(n)) for n in kept}
@@ -50,9 +54,9 @@ COMPARED = re.compile(r"^  %s = fcmp [^\n]*\bdouble (%s), (%s)" % (NAME, VALUE, 
 
 
 def with_uses_named(text):
-    """The text with a longer name for each float of which the source does what the optimiser hides from the rules. Behind one that
-    it stores in a field of a record stands FIELD: the optimiser takes the records of a function apart. Behind one that it
-    compares as a double, (a - b > 0.0), stands IN_DOUBLES: the optimiser compares the floats."""
+    """Return LLVM text with two uses of float results marked in their names before optimization.
+    FIELD marks a result stored in a record field. The optimizer can split the record into separate values.
+    IN_DOUBLES marks a result compared as a double, as in a - b > 0.0. The optimizer can compare floats instead."""
     def one(m):
         body = m.group(0)
         members, wide = set(MEMBER.findall(body)), dict(WIDENED.findall(body))
@@ -110,15 +114,17 @@ def code_writer(command):
 
 
 def compile_rounded(command, whole, rule=None):
-    """Compiles as command says, by way of LLVM's text form. Returns clang's exit status. RULE: a file for clang's list
-    of what it read.
+    """Compile the command through LLVM text and return clang's exit status.
+    If rule is set, clang writes its list of input files there.
+    If whole is true, the console uses the float unit throughout the file. The first run produces optimized
+    LLVM text and the last produces the object. Otherwise the console can use SSE. A separate run optimizes
+    the text so the pass can put sums in console order before optimization and sums of squares after it.
 
-    The first run stops short of four things, which the last does when the roundings are settled. The optimiser's own
-    vectors would hide which steps are whose. A function it takes into its caller by itself would hand its result over
-    unrounded where the console's compiler made a call and a store: only what the source marks inline or defines in a
-    class is taken in. A loop written out would show the same division several times. And a step that stands ahead of a
-    branch in the source would move behind it, to the one that uses it.
-    Where the file may use SSE, sums are put in the console's order before the optimiser, sums of squares after it."""
+    Four optimizations wait until the rounding rules have run. Vectorization hides which operations belong
+    together. Inlining can leave a result unrounded where the console makes a call and stores it, so only
+    functions marked inline or defined in a class are candidates at first. Unrolling a loop can make one
+    division look like several. Moving an operation into the branch that uses it can hide where it runs
+    in the source."""
     target = command[command.index("-o") + 1]
     handle, middle = tempfile.mkstemp(suffix=".ll", prefix=".float-unit-", dir=os.path.dirname(target) or ".")
     os.close(handle)

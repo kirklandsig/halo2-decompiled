@@ -174,8 +174,9 @@ def volumes_that_kill_are_read():
 
 @check
 def weapon_that_fires_on():
-    """A weapon that fires on with the trigger let go is ended by one pull, once; one whose rounds go down with the
-    trigger's lines, by a change of weapon, or that stand, is not."""
+    """Check that the driver pulls the trigger once to stop a weapon that keeps firing after release.
+    It leaves the trigger alone while held or soon after a trigger command. It also ignores an unchanged
+    round count and a large drop such as a weapon change can cause."""
     for step, pulled, held, pulls in ((3, 900, False, True), (3, 995, False, False), (3, 900, True, False),
                                       (0, 900, False, False), (60, 900, False, False)):
         d, sent, logs = a_driver()

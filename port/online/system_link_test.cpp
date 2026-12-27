@@ -84,9 +84,10 @@ static int join_frame_ms(void)
 	return ms < 1 ? 1 : ms > 10000 ? 10000 : ms;
 }
 
-/* The host's summary, which its answer to a search carries: the game's
-   s_session_description (network_session_description.h), of which only the fields
-   that are read here have names. It has four bytes more than the game's */
+/* The host answers a search with the game's 0x714-byte s_session_description
+   (network_session_description.h). The test writes, reads and compares those
+   0x714 bytes. Its local test_summary has four extra bytes at the end, for a
+   total of 0x718. Only the fields the test reads have names. */
 const int summary_size = 0x714;
 #pragma pack(push, 1)
 struct test_summary

@@ -89,9 +89,10 @@ static void copy_entry(const unsigned char *entry, uint32_t room, const char *fo
     }
 }
 
-/* A directory is a tree of entries: each has a link to the names before its own and one to those after it, in units of
-   four bytes from the directory's start, 0 for none. In a damaged one a link may lead back into the tree, so no entry is
-   taken twice. */
+/* Copy the directory and its contents into folder. Each entry in the directory tree has two links,
+   one to names before its own and one to names after it. A link counts four-byte units from the start
+   of the directory. Zero means no link. Reject a repeated link because a damaged tree can lead back
+   to an entry we have already seen. */
 static void copy_directory(uint32_t sector, uint32_t size, const char *folder, int depth)
 {
     if (!size)

@@ -545,7 +545,9 @@ static void report_play(const struct record *r, unsigned shown, int finished, do
            shown > 1 ? times->copy_seconds * 1e3 / (shown - 1) : 0, times->passed_total);
 }
 
-/* Play one film, showing the first picture immediately and waiting before each subsequent picture. */
+/* Play one film and show the first picture immediately. Wait before each later picture.
+   Return 0 even if the film fails to open so the test can check that result.
+   Return 1 if the test cannot allocate the picture surface. */
 static int play(void)
 {
     double began = seconds();
@@ -660,7 +662,8 @@ static int parse_options(int argc, char **argv)
     return options.path ? 0 : 2;
 }
 
-/* Open the optional sample file and register the requested memory and sound callbacks. */
+/* Open the optional sample file and register the requested memory and sound callbacks.
+   Return 2 if the sample file fails to open and 0 otherwise. */
 static int setup_fixture(void)
 {
     device.speed = options.speed;

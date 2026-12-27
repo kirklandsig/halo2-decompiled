@@ -52,7 +52,7 @@ struct test_draw
 {
 	DWORD target[TEST_WIDTH * TEST_HEIGHT];
 	DWORD expected[TEST_WIDTH * TEST_HEIGHT];
-	BYTE known[TEST_WIDTH * TEST_HEIGHT];   /* 1: the rule says; 2: and the answer is between 0 and 1; 4: a border was read */
+	BYTE known[TEST_WIDTH * TEST_HEIGHT];   /* Bit 1 marks a known result. Bit 2 marks red strictly between 0 and 1. Bit 4 marks a border read. */
 	int wild;
 	size_t depth;                /* the bytes of its depth buffer, at the start of its room */
 };
@@ -79,8 +79,10 @@ static int test_place(unsigned mode, int at, int size)
 	}
 }
 
-/* the four parts (red first) of a texel's answer; 0 when the depth and the
-   compared number are too near each other to say */
+/* Writes the result of the depth comparison to all four channels of OUT
+   and returns 1. A border read sets *BORDER to 1 and supplies the border
+   color in red, green, blue, alpha order instead. Returns 0 if the depths
+   are too close for a reliable comparison, except for NEVER and ALWAYS. */
 static int test_answer(struct test_map const *map, int column, int row, double reference, double out[4], int *border)
 {
 	int x = test_place(map->address[0], column, (int)map->wide), y = test_place(map->address[1], row, (int)map->high), k;

@@ -219,8 +219,9 @@ static void load_console(char const *path)
 	close(file);
 }
 
-/* Some console globals are constants in the port. Make the port's data writable
-   so copy_globals can supply the same input to both programs. */
+/* Make the main program's loaded data writable so copy_globals can supply
+   the same input to both programs. Some console globals are constants in
+   the port. Return 1 to stop before visiting any libraries. */
 static int open_constants(struct dl_phdr_info *program, size_t size, void *state)
 {
 	int i;

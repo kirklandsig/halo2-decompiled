@@ -1,9 +1,10 @@
 /* port/runtime/windows/pc_check.c: check-pc.exe, the first thing a player
    starts on a Windows PC. It looks at what the port needs from the PC and
    could not be seen under Wine (port/docs/windows_by_hand.md, "What only a Windows PC
-   can show"), says in plain words on the screen what passed and what did
-   not, and leaves the same words in one short text file, pc-check.txt,
-   beside itself or in the temporary folder, which the player can send.
+   can show"). It shows what passes and what fails and writes the results
+   to pc-check.txt beside the program or in the temporary folder. The player
+   can send this short file. Messages that name the player's folders appear
+   only on the screen.
    port/runtime/pc_check.py builds it and pc_check_test.py tests it.
 
        check-pc.exe             with a double click, or
@@ -424,9 +425,10 @@ static int write_text_file(const char *path, int whole)
 	return port_report_write(path, own, image, report);
 }
 
-/* the console's window is this program's alone, as after a double click: it
-   would close with the last line unread. (A program that has its places by
-   a new start is two processes: the first one waits for this one.) */
+/* Waits for Enter if this program has the console window to itself.
+   After a double click the window would otherwise close before the player
+   could read the last line. If the program restarts to get its fixed memory
+   addresses, count both processes. The first waits for this one. */
 static void wait_for_enter(void)
 {
 	unsigned long list[4], own = 1;

@@ -79,11 +79,13 @@ struct port_window_backend
 	void (*describe)(char *text, size_t room);
 	/* the library's number for the window (0 when it has none) */
 	unsigned (*window_id)(void);
-	/* the window's title from now on (plain ASCII text); 1 when the backend set it, 0 when
-	   it cannot (it says why in a note) */
+	/* Sets the window title to the given plain ASCII text. Returns 1 on success
+	   or 0 if the backend cannot set it and reports why in a note.
+	   Android owns the title and returns 1 without changing it. */
 	int (*title)(const char *text);
 	/* Hides the window immediately when port_window_end closes it. Returns 1 on
-	   success. The program may keep running for a while. It draws no more frames,
+	   success. Android owns the window and returns 1 without hiding it.
+	   The program may keep running for a while. It draws no more frames,
 	   but a status request can still call window_id. */
 	int (*hide)(void);
 	/* 0 when the system's queue holds no message now, so that a pump would take nothing, and
@@ -185,11 +187,15 @@ int port_window_level_ticks(unsigned *ticks);
    A backend calls port_window_draw or asks the system or graphics card to scale
    the frame to that place. */
 
-/* The window's first inside size (window.c), which a backend's open asks for before it
-   makes the window: the first frame's size times the scale, or with
-   HALO2_PORT_WINDOW_SCALE=auto the largest whole scale whose window fits the free room. That
-   room is the largest inside a window can have on its display, less the system's panels and
-   the window's own frame; 0 x 0 when not known */
+/* Computes the window's first inside size from the first frame, the picture's
+   shape and the scale (window.c). The backend calls this before it creates the window.
+   Give the available display size after subtracting the system's panels and the
+   window's own frame. Give 0 x 0 if the size is unknown.
+
+   HALO2_PORT_WINDOW_SCALE=auto chooses the largest whole scale up to 16 that fits
+   the available space. Both automatic and explicit scales decrease as needed to
+   keep each dimension within 8,192 pixels. The scale never drops below 1.
+   Automatic scaling also uses 1 when either available dimension is unknown. */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height);
 
 /* the picture's place for a frame in an area (HALO2_PORT_WIDESCREEN and

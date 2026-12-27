@@ -276,8 +276,10 @@ static void part_placed_pointer(void)
 	check("placed-pointer", "on X11 nothing is left out", switch_and_leap("x11", 3));
 }
 
-/* keyboard and mouse gone and back together, as behind a switch for two PCs: the focus goes and comes, and the first motion
-   is the pointer's new place. Whether that turns the view */
+/* Return true if the first mouse motion after focus returns turns the view.
+   Simulate a switch that moves the keyboard and mouse between two PCs.
+   The window loses and regains focus. The first motion reports the
+   pointer's new position. */
 static int away_and_leap(const char *driver)
 {
 	driver_name = driver;
@@ -303,8 +305,10 @@ static void part_pointer_back(void)
 	check("placed-pointer", "on X11 the first motion counts", away_and_leap("x11"));
 }
 
-/* A mouse that is plugged in again on a Wayland desktop. A library made on version 3 tells no motion of it before the window
-   takes it again, but the pointer's place changes. */
+/* Move the pointer without sending a mouse motion event, then present a frame.
+   On Wayland, SDL 2 running on SDL 3 reports a change in pointer position
+   when a mouse is plugged in again. It sends no motion event until the
+   window captures the mouse again. */
 static void loose_mouse_moves(void)
 {
 	library.mouse_x += 40;

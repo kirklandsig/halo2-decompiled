@@ -1,9 +1,15 @@
-/* port/runtime/input.c: the game's four gamepad ports. Host input code
-   plugs in gamepads, supplies their states and reads the requested motor
-   speeds through port_gamepad_* (host_input.h). The game sees these through
-   its usual device calls; which presses each of its reads has is in
-   input_presses.h. XInitDevices starts the host's gamepad backend
-   or replays a script (gamepad_script.c, HALO2_PORT_GAMEPAD_SCRIPT).
+/* port/runtime/input.c: connects the host's input devices to the game's
+   four gamepad ports. Host input code plugs in gamepads, supplies their
+   states and reads the requested motor speeds through port_gamepad_*
+   (host_input.h). The game uses its usual device calls.
+
+   Start with XInitDevices. It starts the host's gamepad backend or
+   replays a script (gamepad_script.c, HALO2_PORT_GAMEPAD_SCRIPT).
+   A seat is a port number as the game knows it. port_input_take_seat
+   can swap two backend ports so the first player to press Start or A
+   gets the first seat. XInputGetState reads the device in a seat and
+   combines its input with a keyboard sharing its port. input_presses.h
+   decides which presses reach each read.
 
    What the callers rely on (input_gamepads.cpp):
    - XGetDeviceChanges returns nonzero when gamepads came or went since the
@@ -687,10 +693,11 @@ static void port_input_bring_up_to_date(int port)
 		backend(port);
 }
 
-/* before the game reads its gamepads: the first press gives whoever made it
-   the first place. (One that comes in between is given to the game in its next
-   picture; and a press of the first one's own needs no change, as with nobody
-   else there.) */
+/* Swaps the first seat with the first other seat that has a pending
+   Start or A press. The game must already know the first gamepad.
+   Its own Start or A press takes priority and needs no swap.
+   With no other gamepad there is nothing to swap. A press that comes
+   after this check on another seat waits for the next frame. */
 static void port_input_take_seat(void)
 {
 	int seat, unseated, others = 0;

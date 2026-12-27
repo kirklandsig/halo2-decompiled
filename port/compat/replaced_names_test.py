@@ -19,8 +19,8 @@ import game_tests
 
 WRITER = "?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z"
 STAND_IN = r"""
-/* The replacement returns 42. The game's writer calls first to initialize
-   the stream. Both stubs return -77, so it never reaches second. */
+/* The replacement returns 42. Both compression stubs return -77.
+   The game's writer stops when stream initialization fails, before it calls the compression stub. */
 long __attribute__((stdcall)) writer(unsigned char *, long *, unsigned char const *, long, long, void *, void *, void *)
 	__asm__("%s");
 long __attribute__((stdcall)) writer(unsigned char *d, long *n, unsigned char const *s,

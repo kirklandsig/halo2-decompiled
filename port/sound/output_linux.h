@@ -5,11 +5,12 @@
 #include "../runtime/host_settings.h"
 #include <dlfcn.h>
 
-/* The library's handle, or NULL: the file that SETTING names, or the USUAL one.
-   An output's question for the speakers comes just before its open, and the
-   two share one load, also one that failed: the question keeps the handle in
-   LIBRARY and sets KEPT. The open then gets LIBRARY back, and KEPT is
-   cleared. */
+/* Returns the handle of the library named by SETTING, or the USUAL library
+   if the setting is absent. Returns NULL if the load fails.
+   The speaker query saves the result in LIBRARY and sets KEPT, even
+   after a failed load. The next call clears KEPT and returns that result.
+   Usually this is the call that opens the output. If the output is
+   skipped, another speaker query can reuse the result. */
 static inline void *sound_load_library(const char *setting, const char *usual, void *library, int *kept)
 {
     const char *path = port_setting(setting);

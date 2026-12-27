@@ -50,7 +50,8 @@ class WindowsFiles:
         self.scratch = self.scratch_forms()
 
     def scratch_forms(self):
-        """--windows-source's {port file: the file built in its place}."""
+        """Map each port file to the replacement requested by --windows-source.
+        The compiler layer uses its own command with a fixed source file."""
         forms = {}
         for pair in self.args.windows_source:
             port_file, _, other = pair.partition("=")

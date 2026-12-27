@@ -1,5 +1,6 @@
-"""Test how trouble.py reaches the opening screens and notices a missing profile or changed settings.
-Check each rule against examples that should pass and fail."""
+"""Test how trouble.py reaches the opening screens and detects a missing profile or changed settings.
+Check its rules for closing the window, sleep, sound loss and interrupted saves with examples that pass and fail.
+Also check how it resumes a level and searches for a script thread."""
 
 import copy
 import itertools

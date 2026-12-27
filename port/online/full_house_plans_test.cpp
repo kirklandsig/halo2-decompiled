@@ -352,7 +352,9 @@ static void wait_for_files(const char *, const char *, long, long, unsigned int)
 
 enum { FRAME = 33 };
 
-/* --board, or --board roofs: each vehicle turns upright BOARD_ROOF plus a second after it was laid there */
+/* Check that the host puts every vehicle on its roof at least once in a
+   minute of --board or --board roofs. Each vehicle turns upright one
+   second after BOARD_ROOF milliseconds on its roof. */
 static void every_vehicle_is_laid_on_its_roof(bool nothing_else, const char *what)
 {
 	board_asked = this_copy_leads = true;
@@ -443,7 +445,9 @@ static long meetings_of_a_play(void)
 	return hits_count;
 }
 
-/* --hits with somebody who leaves: the file holds the last plan from before */
+/* Check that this copy sees the first meeting after a player returns and
+   can plan a meeting with a standing target when it becomes the host.
+   In both cases the file still holds the last plan from the previous game. */
 static void every_copy_hears_of_a_meeting(void)
 {
 	static const s_hits_plan before = {3, 500000, 1, {{0, 1, 0}}};

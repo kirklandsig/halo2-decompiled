@@ -3,6 +3,9 @@
    input_gamepads.cpp does. It checks connections, button timing, backend
    callbacks, keyboard sharing, loss of focus, the sticks' reach and rumble.
 
+   Start at main for the order of the tests. See walk for the random
+   changes to shared ports and picture for presses timed within a frame.
+
    The last checks run after main returns. check_at_exit verifies that the
    motors stop and stay stopped, then writes the test's final line. */
 
@@ -332,9 +335,10 @@ static void change(int down, unsigned long ms, BYTE rest)
 /* milliseconds between the end of one press and the next */
 static const unsigned long let_go = 60;
 
-/* two presses of one button between two reads of the game's: the second
-   comes after a read with the button up, and a button that is held is down
-   at every read */
+/* Checks that the game gets at most two taps between reads, with a
+   release between them. A held button stays down at every read.
+   Two pulls of a trigger count separately even if the player releases
+   it only partway between them. Each pull gives its highest pressure. */
 static void check_two_taps(HANDLE pad)
 {
 	char found[16];
@@ -999,8 +1003,10 @@ static void test_coming_back(HANDLE pad, HANDLE other)
 	TEST_CHECK("port_gamepad_away", "and stays down while it is held", read && g_state.Gamepad.wButtons == TEST_PAD_START);
 }
 
-/* a real gamepad is looked at as the game reads it: a button that went down after the last read is held over all the
-   same */
+/* Checks what the game reads from a real gamepad when it regains focus.
+   The game gets the stick position at once. A button pressed while the
+   game is away must be released and pressed again, even if the game
+   has not read the gamepad since the button went down. */
 static void test_device_away(HANDLE pad)
 {
 	port_gamepad_set_state(1, 0, g_none, 0, 0, 0, 0);
@@ -1037,7 +1043,8 @@ static void test_away()
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
 }
 
-/* the left stick as the game reads it after a source has pushed it there */
+/* Sets the left stick to (x, y). Returns true if the read succeeds
+   and the game gets (read_x, read_y). */
 static bool stick_reads(HANDLE pad, short x, short y, short read_x, short read_y)
 {
 	port_gamepad_set_state(1, 0, g_none, x, y, 0, 0);
@@ -1075,7 +1082,10 @@ static void test_stick_reach()
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
 }
 
-/* another program in front as the fourth comes: the window has named every port but the keyboard's */
+/* Checks that a fourth gamepad joining the keyboard's port while another
+   program has focus also stays silent until the game regains focus.
+   The window marks every port except the keyboard's as away.
+   Returns the open handle for the shared port. */
 static HANDLE test_fourth_while_away(int own)
 {
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);

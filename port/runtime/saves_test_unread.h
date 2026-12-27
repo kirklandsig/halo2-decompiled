@@ -1,10 +1,14 @@
-/* port/runtime/saves_test_unread.h: part of the test of the saves
-   (saves_test.cpp): what cannot be read just now is taken neither for
-   missing nor for damaged. unread() plays every state of the saves' folder
-   below through two starts of the game. At the first, one file or folder is
-   out of reach, each in turn and in each of the ways that g_ways names. At
-   the second nothing is. In the end all has to be as if nothing had ever
-   been out of reach. */
+/* port/runtime/saves_test_unread.h checks that the game treats a save it
+   cannot read right now as neither missing nor damaged. It also tests
+   recovery at the longest path the game can use for a campaign.
+
+   Start with unread() for the first test. It runs each state in g_states
+   through two starts of the game. At the first start, it makes one file
+   or folder inaccessible at a time in each applicable way in g_ways.
+   At the second start, everything is accessible. The result must match
+   a run in which everything is accessible throughout.
+
+   For the separate long path test, start with longest_path(). */
 
 /* ---- the states ---- */
 
@@ -34,7 +38,8 @@ static void file_of_zeros(const s_namesake &save)
 	make_file_in(save, "profile", g_data, PROFILE + MARK);
 }
 
-/* the display name of the first save put away for one that takes its place, or for none (NEXT all zeros) */
+/* Move the first save's display name from savename.port to savename.old-NEXT.
+   NEXT names the replacement folder. Eight zeros mean there is no replacement. */
 static void put_away(const char *next)
 {
 	char name[64];
@@ -180,10 +185,12 @@ static const struct s_state { const char *what; void (*make)(); const char *outc
 	{"a save that was never written", a_save_never_written, "00000001 is Profile: One, inside too", true}};
 enum { STATES = sizeof(g_states) / sizeof(g_states[0]) };
 
-/* ---- the two starts ---- */
+/* ---- describing and comparing saves ---- */
 
-/* Writes down the saves as the game lists them, each with the word on its name inside, and behind a line's end each path in
-   u: with the number in a file that is whole. */
+/* Write the game's list of saves into text. Add "inside too" when the name
+   in the profile matches the name the game lists.
+   On the next line, write each path under u: and its save number. Use zero
+   if read_back cannot open the path or verify the file's length and signature. */
 static void describe_u(char *text)
 {
 	XGAME_FIND_DATA data;
@@ -271,8 +278,11 @@ static int start_anew()
 	return list();
 }
 
-/* Makes a state anew and starts the game twice, the first time with PATH out of reach. Writes down in TEXT what is there
-   then, and in LISTED how many saves the first start lists, and then its next search, with nothing out of reach any more. */
+/* Rebuild the state and start the game twice. On the first start, apply
+   the failure selected by way to path. Store the number of saves found
+   in listed[0]. Remove the failure and search again before restarting.
+   Store that count in listed[1]. After the second start, describe the
+   saves in text. */
 static void two_starts(const s_state &state, const char *path, int way, char *text, int listed[2])
 {
 	empty_u();

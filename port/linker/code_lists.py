@@ -1,4 +1,7 @@
-"""List waits and endless loops (--loops) and accesses outside a variable's bounds (--reach)."""
+"""List waits and endless loops (--loops) and accesses outside a variable's bounds (--reach).
+Start with list_loops for loops.tsv and list_reach for reach.tsv.
+compare_loops compares loops with an earlier build. reach_against_known compares accesses
+with the list in port/link/reach_known.tsv."""
 
 import collections
 import csv

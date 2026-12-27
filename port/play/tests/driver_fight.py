@@ -70,8 +70,9 @@ def fight_begins_and_ends():
 
 @check
 def fight_turns_both_ways_at_once():
-    """An enemy above, or a view left far up or down by the walk: one push for both axes, and no
-    shot before it is over."""
+    """Check that the driver aims up or down before it fires.
+    The enemy may be above the unit, or the walk may leave the view tilted far up or down.
+    The driver holds its fire until the view is on the target."""
     for place, looks, up in (((2.4, 0.0, 2.55), 0.0, 1), ((3.0, 0.0, 0.25), 50.0, -1), ((3.0, 0.0, 0.25), -70.0, 1)):
         d, sent, _ = fighter([Actor(0, 62, 3, place)])
         assert d.fight(1.0, 1000, ORIGIN, facing(0, looks)) and turns(sent)[-1][1] * up > 0.3 and not fires(sent), \
@@ -135,7 +136,8 @@ def friend_interrupts_dodge():
 
 @check
 def burst_fractions():
-    """A sample can count at most one burst, and a repeated or earlier tick counts nothing."""
+    """Check how much each sample adds to the counters that measure time in bursts.
+    A sample adds at most one full burst. A repeated or earlier tick adds nothing to these counters."""
     d, _, _ = fighter([])
     d.s["fresh"] = 5
     f = {"bursts": 0}

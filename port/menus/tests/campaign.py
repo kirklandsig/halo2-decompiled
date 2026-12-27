@@ -82,7 +82,8 @@ def a_campaigns_steps_are_held_to_its_saves():
     of the level's own and without one; each is right where the source puts the game, and wrong elsewhere."""
 
     def said(steps):
-        """STEPS: [what is asked, the tick, the save's tick or None, the level]: the verdicts that are wrong."""
+        """Run the campaign steps and return the names of the checks that fail.
+        Each step gives the request, current tick, save tick or None, and level name."""
         game = PlayedGame(SLAYER, {})
         game.raw += bytes(0x1000)
         store = game.names[STORE] = game.SIZE - 0x2000

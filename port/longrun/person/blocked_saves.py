@@ -14,7 +14,8 @@ BLOCKED = {"folder-full": "full", "folder-no-new": "taking no new file", "folder
 
 class BlockedSaves:
     def folder(self, kept):
-        """A level left with a save, gone on with, and left again with the saves' folder as the case blocks it."""
+        """Save a level, resume it and try to save again with the folder restricted.
+        Change the settings under the same restriction. Restore access and check where the campaign resumes."""
         yield from self.begin(kept)
         yield from self.some_level(kept)
         yield from self.quit_campaign()                 # a whole save, with room for it
@@ -77,7 +78,8 @@ class BlockedSaves:
                 self.fault(fault)
 
     def goes_on(self):
-        """The campaign gone on with: (map, tick) it begins at, or None."""
+        """Try to resume the campaign from the first row of the campaign menu.
+        Return (map key, tick) at the first nonzero campaign tick observed, or None if the wait times out."""
         # Let judge_folder or judge_found check the resumed position against the last complete save.
         self.progress.pending_resume = None
         yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)

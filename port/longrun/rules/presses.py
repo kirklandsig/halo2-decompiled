@@ -10,8 +10,9 @@ from rules.keys import (
 # ---- with the keyboard and the mouse alone
 PAUSED = (screens.PAUSE, screens.SHARED_PAUSE)
 FULL = "w"                      # the press that gives the full speed the slow ones are held against
-# A walking key is held for 45 of the game's reads ("45r"), at least a second and a half of its own time. By the clock a
-# player on a slow machine would hardly set off. The way back undoes a turn.
+# Hold a walking key for 45 input reads ("45r"), at least a second and a half of game time.
+# A player on a slow machine would barely start moving in that much real time.
+# MOVES pairs each turn with a turn in the opposite direction.
 WALK_BACK = ("s", ["+0 press s 45r"], goes(-1, 0))
 LOOK_LEFT = ("mousex", ["+0 mouse -300 0", "+1.5 mouse 0 0"], looks(1, 0))
 MOVES = (

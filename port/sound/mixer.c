@@ -235,12 +235,13 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
     if (remaining < frames)
         frames = (unsigned)remaining;
     if (samples) {
-        /* All source frames are read first, so that the loop below needs no
-           call for each output frame, and no test whether the source has
-           moved on, which a processor cannot guess. The place in the source
-           is carried along as K frames from BASE and a FRACTION: working it
-           out anew would take a 64-bit division each time, a library call
-           on a 32-bit host. */
+        /* Read a chunk of source frames ahead and refill it when K reaches
+           its end. A fast voice may need several chunks for one output block.
+           This saves a call per output frame and a test the processor cannot
+           predict well, whether the source advances to another frame.
+           Keep the source position as K whole frames from BASE plus a
+           FRACTION. Computing it anew takes a 64-bit division each time,
+           which calls a library on a 32-bit host. */
         uint64_t base = player->phase / frame_unit;
         uint64_t last = (player->phase + (uint64_t)(frames - 1) * player->step) / frame_unit + 1;
         unsigned whole = (unsigned)(player->step / frame_unit);
@@ -355,8 +356,10 @@ static void render(unsigned count)
      sound goes on from there. */
 enum { most_elapsed_s = 60, asleep_s = 2 };
 
-/* Renders what is due by now. CALLBACKS: this is the game's work call, so
-   the game is told of each packet at the frame it ended. */
+/* Renders the frames due by now. With CALLBACKS set, this is the game's
+   work call. First deliver any pending packet callbacks. Then stop at
+   each new packet completion that needs a callback so the game can
+   supply the next packet at that frame. */
 void sound_mix_update(int callbacks)
 {
     if (!running || rendering)

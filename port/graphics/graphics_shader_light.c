@@ -212,7 +212,9 @@ void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_
 
 /* ---- the fragment shader ---- */
 
-/* its inputs and outputs. How many variables */
+/* Declare the fragment shader's inputs and outputs and return the number of IDs in interface.
+   Skip the texture coordinates of stages whose mode is zero. Append the color output,
+   pixel position and optional depth output after the inputs. */
 static int port_light_interface(struct port_fragment *f, uint32_t interface[PORT_LIGHT_PARTS + 3])
 {
 	struct port_spirv *s = &f->s;
@@ -263,8 +265,10 @@ static int port_light_chooses(struct port_shader_key const *key)
 	return 0;
 }
 
-/* Whether half of a combiner stage, its colors or its alpha, takes the mean of two numbers: both times one and the sum
-   halved, or both times one half and added. */
+/* Return 1 if the color or alpha half has the weights and destination used for an average.
+   The third result must have a destination. Both weights must be one if the output
+   scale halves the result, or one half otherwise. This test does not check whether
+   the stage adds the products or selects one, or whether it uses dot products. */
 static int port_light_mean(DWORD inputs, DWORD outputs)
 {
 	DWORD const weights = inputs & 0x00ff00ffu, one = 0x00200020u, one_half = 0x00a000a0u;

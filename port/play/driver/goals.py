@@ -139,7 +139,8 @@ class Goals:
         return passive
 
     def off_foot(self, seconds, tick, reads, pos, fw):
-        """In the air or in a vehicle's seat."""
+        """Try flying, leaving an unwanted seat or driving, in that order.
+        Return a true value if one of these actions takes this sample."""
         s = self.s
         return (self.level in (6, 7) and self.fly(seconds, tick, pos)
                 or s.get("later") and self.later_air(seconds, tick, reads, pos, fw)
@@ -203,7 +204,10 @@ class Goals:
                 7: self.goal7}[self.level](seconds, tick, reads, pos, fw, goal)
 
     def waits_for_door(self, seconds, tick, pos, fw, goal):
-        """The wait for a door that a script unlocks late: in cover, on the way to it, or where the unit stands."""
+        """Handle the wait for a door that a script unlocks late.
+        Return True when the unit hunts, takes cover or waits in place.
+        Return False when the caller can walk, even if the door is still closed and the unit
+        can only go as far as the approach to it."""
         s, why = self.s, self.hold(goal, tick)
         if why and (goal == 21 and self.hunt(seconds, tick, pos, fw, 20.0 if tick - self.passed_at() < 1200 else 40.0)
                     or self.shelter(goal, tick, pos, fw)):
@@ -270,7 +274,8 @@ class Goals:
             self.stands_inside(seconds, tick, pos, goal)
 
     def count_goal(self, seconds, tick, reads, pos, goal, volume):
-        """While the script's own steps run: whether they have passed the goal."""
+        """Track progress toward the goal while the script controls the unit.
+        Check the device goal or record how long the unit stays inside the goal's volume."""
         s = self.s
         if goal == "device":
             self.device_goal(seconds, tick, reads, pos)
@@ -296,7 +301,8 @@ class Goals:
             self.passed(seconds, tick, pos, "inside %d ticks" % since)
 
     def passed_at(self, none=None):
-        """The tick at which the last goal was passed, NONE before the first."""
+        """Return the tick when the last goal passed. Before the first goal passes, return the
+        caller's none argument, which defaults to None."""
         if not self.s.get("passed"):
             return none
         _, tick = self.s["passed"][-1]

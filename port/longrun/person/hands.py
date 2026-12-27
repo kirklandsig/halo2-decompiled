@@ -84,9 +84,10 @@ class Hands:
         return self.game.rows.get(self.game.top()[0])
 
     def press(self, button, ids, pad=1, seconds=12, tries=3, gone=None):
-        """Try the button up to tries times, waiting seconds each time for a screen in ids to appear
-        and the screen named by gone to disappear. Count a timed-out press as lost only if the display
-        is unchanged. Raise GaveUp if no attempt succeeds."""
+        """Try the button up to tries times until a screen in ids appears and the screen named by gone disappears.
+        Each attempt waits up to seconds at first. On timeout, answered allows up to one more minute.
+        The extra wait ends on success, a pause, a tick below the starting tick or two seconds of game time since the press.
+        Count a timed-out press as lost only if the display is unchanged. Raise GaveUp if no attempt succeeds."""
         ids = ids if isinstance(ids, tuple) else (ids,)
         for turn in range(tries):
             before = self.game.seen()
@@ -100,7 +101,7 @@ class Hands:
         raise GaveUp("screen %s did not come after %s" % ("/".join("0x%x" % i for i in ids), button))
 
     def row(self, target, pad=1, window=None, most=14):
-        """Move to target in the given window or the frontmost list. Check again after 0.8 seconds
+        """Move to target in the frontmost list. Check again after 0.8 seconds
         because a slow frame can turn one tap into two moves. Raise GaveUp after most attempts."""
         for _ in range(most):
             where = window or self.game.top()[0]

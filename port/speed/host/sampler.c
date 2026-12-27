@@ -93,7 +93,9 @@ static uint32_t speed_now_ms(void)
 	return (uint32_t)((now.tv_sec - speed_start.tv_sec) * 1000 + (now.tv_nsec - speed_start.tv_nsec) / 1000000);
 }
 
-/* the timer's signal, in the interrupted thread */
+/* Record a sample in the interrupted thread. Each tick claims a number
+   even if the ring is full and the sample is lost. Write the sequence
+   number last so the writer knows the sample is complete. */
 static void speed_tick(int signal_number, siginfo_t *info, void *context)
 {
 	ucontext_t *u = (ucontext_t *)context;
@@ -118,10 +120,11 @@ static void speed_tick(int signal_number, siginfo_t *info, void *context)
 	__atomic_store_n(&s->sequence, slot + 1, __ATOMIC_RELEASE);
 }
 
-/* the samples that are whole to the file, in order. A slot that is not whole
-   holds the rest up: its tick is still in progress, or was dropped and never
-   fills it. It is passed over once half a ring of ticks has come after it.
-   For one caller at a time (speed_drain) */
+/* Write complete samples to the file in order. An unfinished slot holds
+   up the rest. Its tick is still in progress or the sample was dropped
+   and the slot stays empty. Skip it once the number of ticks, starting
+   with that slot, reaches half the ring's capacity.
+   Only one caller may run this function at a time. speed_drain ensures this. */
 static void speed_drain_alone(void)
 {
 	uint32_t taken = __atomic_load_n(&speed_taken, __ATOMIC_ACQUIRE);
@@ -255,7 +258,9 @@ static void speed_threads(FILE *rows)
 	fflush(rows);
 }
 
-/* the sampler's own thread: the ring, and now and then the maps and the threads */
+/* Write samples from the ring to the file and sleep for 20 ms between
+   passes. On the first pass and every 100 passes after that, update
+   FILE.maps and append the thread counts to FILE.threads. */
 static void *speed_watch(void *argument)
 {
 	char path[4200];

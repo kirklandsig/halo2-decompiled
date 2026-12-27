@@ -1,4 +1,8 @@
-"""Check level 7's routes, the start of play, the waits up to the core lift and the last building's ramp."""
+"""Check level 7's routes, the start of play, the waits up to the core lift and the last building's ramp.
+
+Start with seventh_level_ways for the routes and seventh_level_begins for the opening scene.
+See scene_before_the_flight for the transition into the vehicle. The top floor and the flight
+itself are in driver_level7_top.py."""
 import math
 
 from driver import geometry, levels, watches
@@ -352,8 +356,9 @@ def ramp_of_the_last_building():
 
 @check
 def way_back_to_the_ramps_corner():
-    """Hit on the first steps up the ramp, the unit waits behind the corner again. The places of the way up are not the
-    corner's: it begins that way anew, and only once."""
+    """Check that a hit near the foot of the ramp sends the unit back behind the corner.
+    The driver clears its progress up the ramp once. Later samples keep its progress on the route
+    back to the corner."""
     w = Waits(4067, walk_way=(4067, ()), known_point=0, known_line=0, vitality=Vitality(1, 1, 1.0, 0.5))
     assert w.wait(4067, (155.5, -8.0, 28.4), 5000) and w.stood, "it waits"
     assert not {"walk_way", "known_point", "known_line"} & set(w.d.s), w.d.s

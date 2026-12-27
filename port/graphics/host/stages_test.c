@@ -87,7 +87,9 @@ struct ramp_counts
 	int ramps, wrong_stages, first_doubled, last_doubled;
 };
 
-/* Each depth ramp reads depth on stage zero. Only patches read a second surface. */
+/* Count depth ramps, errors in their stages and level settings, and doublings
+   at the first and last steps. Each ramp reads depth on stage zero. Only
+   patches read a second surface. Return 1 to visit the next pass. */
 static int check_ramp(struct port_level_pass const *pass, void *context)
 {
 	D3DPIXELSHADERDEF const *p = &port_graphics.pixel_shader_program;

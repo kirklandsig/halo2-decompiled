@@ -1,5 +1,6 @@
-// The state of a game of Territories, which the host sends. Each player's territory comes in four bits, which reach 14, and
-// a map has eight.
+// Tests how the game reads the state that the host sends in Territories. Four bits can name territory 14,
+// but a map has only eight territories. Also checks that the reader stops reading memory when the message
+// ends partway through the fields shared by all game types.
 // @with src/bitstream_reading_and_writing.cpp src/game_engine_state_sync.cpp
 
 #include "../../../src/game_engine_entity_definitions.cpp"
@@ -45,7 +46,7 @@ static void port_test(void)
 	limit_check(!takes(14), "one at the last that the bits can name is refused");
 
 	/* The message ends after two zero bits that say the teams and round state are absent.
-	   The next bit would say whether the game has finished. */
+	   The next bit would say whether a flag follows that tells us if the game has finished. */
 	start_reading(&stream, memory_before_a_wall(BYTES), BYTES, BYTES * k_stream_bits_per_byte - 2);
 	game_engine_globals_read_update(0, &update.globals, &stream, &read);
 	limit_check(read == 0, "a message that breaks off has nothing behind its end");

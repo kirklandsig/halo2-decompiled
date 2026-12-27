@@ -1,6 +1,10 @@
-/* port/runtime/saves_test_game.h: part of the test of the saves
-   (saves_test.cpp): the game's saves, made, read back, listed and given a new
-   name by the game's own steps. */
+/* port/runtime/saves_test_game.h makes, reads, lists and renames saves
+   for saves_test.cpp using the game's own steps.
+   Start with open_save(), then save_campaign() or save_profile().
+   read_back() checks the file and its signature. The folder helpers
+   list and remove test files. tell() records which saves the test starts
+   and finishes. look() compares those numbers with the save on disk.
+   rename_save() follows the game's steps for a change of name. */
 
 enum { HEADER = 0x1288, BODY = 0x3fcd78, MARK = 20, CAMPAIGN = HEADER + BODY, PROFILE = 0x1e0, SMALL_BODY = 0x10000 };
 
@@ -61,7 +65,9 @@ static void name_inside(BYTE *at, const wchar_t *name)
 		((wchar_t *)at)[i] = name[i];
 }
 
-/* Writes a numbered profile in the game's order, under the name of the save (s_player_profile::name). */
+/* Write a numbered profile in the game's order. Put the open save's name
+   in s_player_profile::name. Return true if the file opens and both writes
+   succeed. The game ignores the result of close. */
 static bool save_profile(DWORD number)
 {
 	BYTE mark[MARK];

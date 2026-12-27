@@ -24,7 +24,10 @@
    when it starts with a +. With an r after a whole number it counts the game's
    reads of the window's port: 600r comes due after the 600th read,
    and +3r three reads after the step before.
-   HOLD is seconds or reads the same way (press space 4r: down for four reads).
+   HOLD gives the delay before the script releases the key or button.
+   It uses seconds or reads. For example, press space 4r sends the release
+   four reads after the press. The game can keep the button down longer
+   while it waits for an update.
 
    The steps are made in the file's order, each when its time has come and the
    one before it is made. A tap waits at least two reads after the tap before it.
@@ -179,8 +182,10 @@ static const char *port_window_script_rest(struct port_window_step *step, char *
 	return count == 1 ? NULL : "too many words";
 }
 
-/* one line of the script: 1 a step, 0 nothing, -1 a line that cannot be read
-   and WHY */
+/* Parse one script line into step. The caller must set step->action to
+   zero and step->hold to the default duration before the call.
+   Return 1 for a step, 0 for a blank line or a comment, and -1 for an
+   invalid line. Set *why to the error message on failure or NULL otherwise. */
 static int port_window_script_line(char *line, struct port_window_step *step, const char **why)
 {
 	char *words[PORT_WINDOW_SCRIPT_WORDS];

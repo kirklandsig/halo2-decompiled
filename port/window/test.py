@@ -105,8 +105,9 @@ MAP_FILE_LINES = "# a keyboard map: the last keyboard line rules\nkeyboard,early
 
 
 def key_state_checks():
-    """the comparison itself, on made-up runs: what it must let pass and
-    what it must not"""
+    """Check how key_states_differ compares two made-up runs.
+    The read counts, buttons and stick positions set by keys must match.
+    A mouse movement may start or end one read early or late."""
     rest, right, up = ((("0000", "0" * 16, 0, 0) + axes) for axes in ((0, 0), (20883, 0), (0, 14941)))
     key, end = ("0000", "ff" + "0" * 14, 0, 0, 0, 0), ("0000", "0" * 16, 0, 0, 32767, 0)
     ours = [rest] * 3 + [key] * 2 + [rest] * 3 + [end] * 2 + [rest] * 3 + [right] * 5 + [rest] * 3 + [up] * 5 + [rest] * 2
@@ -383,7 +384,12 @@ def vsync_runs(exe, driver, offscreen_auto, accelerates, on_3, log):
 
 
 def run_mode(exe, label, args, extra, log, expect_signal=None):
-    # (the made-up programs run beside each other: made_up_runs left out its own)
+    """Run one test mode and return its checks, standard output and standard error.
+    Check for a normal exit and the final success line unless the caller expects a signal.
+    For a mode the user skips, return an empty list and two empty strings.
+    Checks then ignores results until collection resumes.
+    made_up_runs selects its own modes before running them in parallel, so those
+    runs leave the shared Checks flag alone."""
     if not label.startswith("made-up-"):
         Checks.dropping = not asked_for(label)
         if Checks.dropping:

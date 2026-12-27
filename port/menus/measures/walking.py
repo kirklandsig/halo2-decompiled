@@ -265,9 +265,10 @@ class Walker:
 
 
 def explore(probe, done, most):
-    """The step's player walks through its level until DONE() or the second MOST: straight on by one heading, by another
-    where that brings it no further, and by another from the last save after a fall or a lost life. It turns away from
-    the places where it fell before."""
+    """Walk through the level until DONE() is true or probe.now reaches the deadline MOST.
+    Keep one heading until progress stops, then jump and turn.
+    A missing tick or position, or a tick that goes backward, signals a lost life or a return to a save.
+    Try a new heading and turn away from places where the player fell before."""
     axes, wanted = feet(probe)
     jump, up, chance = BUTTONS[wanted["actions"][JUMP]], -1 if wanted["inverted"] else 1, random.Random(probe.pad)
     heading, last, edges, trail, side, ground, leapt = None, probe.tick, [], [], 1, ground_of(probe), -math.inf

@@ -373,12 +373,15 @@ static unsigned mix_held(struct talker *t, struct sound_pair *rendered, unsigned
     return from + count;
 }
 
-/* One talker over the block that starts at frame NOW. It goes through
-   the device's own routing, as a game voice of one channel
-   with no 3D settings and no input buffer: its bins to the speakers, to the
-   rooms' shared send, or to the input buffers that receive them. Its levels
-   glide as a game voice's do, and a talk that starts has its own from the
-   first frame. */
+/* Mixes one talker for the block that starts at frame NOW.
+   First add any fade left from a broken word. Speech can resume before
+   that fade ends, so add the queued samples to the same block. If they
+   run out mid-word, start another fade in any frames left over.
+
+   Route the result as a mono game voice with no 3D settings and no input
+   buffer of its own. Its bins lead to the speakers, the rooms' shared
+   send or the input buffers that receive them. Its levels glide as a
+   game voice's do. A new talk starts at its own levels. */
 static void mix_talker(struct talker *t, struct sound_mix *mix, uint64_t now, unsigned frames)
 {
     struct sound_pair rendered[sound_block_frames];

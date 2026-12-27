@@ -1,5 +1,6 @@
-// The saved campaign of a profile on its way back into the game. The file can change while the game reads it, or come
-// without the signature that fits.
+// Check that the game loads the same saved campaign it checks and makes a checkpoint of it.
+// The profile's file can change between reads. If the read fails or the signature does not match,
+// the running level must stay intact.
 // @with src/game_state_profile_file.cpp
 
 #include "../../../src/game_state_memory.cpp"

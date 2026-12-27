@@ -426,7 +426,10 @@ static bool waited(long took)
 	return took >= 250 && took < 1900;
 }
 
-/* two copies of the game on one drive folder, and a disk that fails */
+/* Checks that creating, listing and deleting saves wait for another copy
+   of the game to release the drive folder. Creation proceeds after two
+   seconds if the other copy keeps the lock. On Linux, a read error must
+   prevent a second save with the same name. */
 static void saves_of_two_copies()
 {
 	char again[64];
@@ -459,7 +462,9 @@ static void saves_of_two_copies()
 		count_names("v:\\*") == saves);
 	read_error = 0;
 #endif
-	count_saves(&beside_data); /* (a delete right behind a new save that failed would be the game's clearing up) */
+	count_saves(&beside_data); /* Starting a search clears the record of the failed creation.
+	   Otherwise the runtime treats the delete as the game's cleanup
+	   after that failure and protects the existing save. */
 	XDeleteSaveGame("v:\\", second_name);
 	TEST_CHECK("XDeleteSaveGame", "leaves nothing of it, nor of the lock", count_names("v:\\*") == before);
 }
@@ -468,8 +473,9 @@ static void saves_of_two_copies()
    deleted and made again by the second, then deleted by the last */
 static XGAME_FIND_DATA found_save;
 
-/* what a run left that ended before the save's name was written, and one
-   that ended as it was */
+/* Checks that a search skips saves with a missing or empty name file.
+   An interruption before or during the write can leave either kind.
+   The next save must use a new folder and leave both folders alone. */
 static void saves_met_half_made()
 {
 	char path[64];

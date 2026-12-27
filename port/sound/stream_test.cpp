@@ -4,7 +4,9 @@
    and a stream that plays into a buffer. */
 #include "checks.h"
 
-/* The state's bit for a stream that has not played out (stream.c). */
+/* This bit marks an unpaused stream as playing while it has packets or
+   waits for more. Once the last packet finishes, Discontinuity tells
+   the device that no more packets follow (stream.c). */
 static const DWORD stream_playing = 1ul << 16;
 
 struct completions {

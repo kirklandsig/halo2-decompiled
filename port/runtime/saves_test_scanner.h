@@ -27,7 +27,9 @@ static bool save_while_scanned(DWORD number)
 	return good;
 }
 
-/* Change the released file's suffix to simulate a restart. */
+/* Save the campaign while the scanner holds the new file through close.
+   After release, change its suffix to simulate a restart.
+   Return true if the campaign writes and the rename succeed. */
 static bool leave_campaign_for_restart(DWORD number)
 {
 	return save_while_scanned(number) && leave_new_file();

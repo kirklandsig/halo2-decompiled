@@ -26,9 +26,9 @@ struct GuestBiasPass : PassInfoMixin<GuestBiasPass> {
 
     /* the address in the window that a pointer of the game's stands for */
     static Value *move(IRBuilder<NoFolder> &b, Value *pointer) {
-        /* In assembly, so that the code writer learns nothing about the result. It takes a game address's upper half
-           to be zero; but an address made by code that runs inside the window (adrp, the stack) has the base in it
-           already, and an "or" turned into an "add" on that belief would add the base twice. */
+        /* Use assembly to hide the result from LLVM's code generator. It assumes the upper half of a game
+           address is zero. An address from adrp or the stack can already contain the window's base.
+           If LLVM changes the OR to an addition on that assumption, it adds the base twice. */
         FunctionType *type = FunctionType::get(b.getInt64Ty(), {b.getInt32Ty()}, false);
         std::string text = "mov ${0:w}, ${1:w}\n\torr ${0:x}, ${0:x}, #" + std::to_string(GUEST_BIAS);
         Value *moved = b.CreateCall(type, InlineAsm::get(type, text, "=r,r", false),
@@ -116,7 +116,7 @@ struct GuestBiasPass : PassInfoMixin<GuestBiasPass> {
                                         refuse(at, "an intrinsic with an address");
                             continue;
                         }
-                        /* or the code writer expands a memcmp into loads of its own, behind the pass */
+                        /* Keep LLVM's code generator from expanding memcmp into loads after this pass runs. */
                         call->addFnAttr(Attribute::NoBuiltin);
                         Value *callee = call->getCalledOperand()->stripPointerCasts();
                         if (!isa<Function>(callee) && !isa<GlobalAlias>(callee)) {

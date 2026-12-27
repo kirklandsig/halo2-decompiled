@@ -13,9 +13,12 @@ It builds the selected game files with the port's compiler and the player's flag
 each with its own port/compat and port/platform, and compares each function's machine code and what it refers to. Names
 are carried over by docs/RENAMES.tsv and by both sides' config/globals.csv, and a name that neither has is known by its
 code. The names of types in a signature are left out, texts are compared by their letters, and the line numbers that
-__assume(0) reports count as equal. By default it skips files whose source and headers look unchanged after removing
-comments, blank lines and indentation. --all takes those too. It needs git, tar and clang, and about two minutes for
-every file. It clears build/port/same-code/ before putting its files there.
+__assume(0) reports count as equal. By default it checks the build files listed in how_built byte for byte.
+These include the headers directly under port/compat and port/platform. Any difference there selects every game file.
+Otherwise it ignores comments, blank lines and indentation when looking for changed sources and headers.
+It selects changed sources and sources that include a changed header directly or through other headers.
+--all selects every game file. The script needs git, tar and clang, and about two minutes for the full set of files.
+It clears build/port/same-code/ before putting its files there.
 
 A small program of its own comes first: two renamed ones must come out the same, and six changed ones must not. The exit
 status is 0 when nothing differs, 1 when something does: read each function named, since other code need not be other
@@ -193,7 +196,10 @@ class Elf:
 
 
 def made_of(elf, start, size, section, rename):
-    """(the bytes, their number, the places that refer to something) of a function or table of ELF."""
+    """Return the bytes, size and references used to compare an ELF function or data object.
+    For a reference to a section, clear the offset in the bytes and record what it points to.
+    This lets the target move within the section without changing the comparison.
+    Each reference records its position, relocation type, target and offset from the target."""
     code, places = bytearray(elf.content(section, start, size)), []
     for offset, how, index in sorted(elf.refers[section]):
         at = offset - start
