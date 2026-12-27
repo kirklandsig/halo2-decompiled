@@ -244,7 +244,8 @@ class CodeRuns:
     def store(self):
         """Test the host driver's cache folder, including damaged files and the player's settings.
         Return the number of files other than the index after the first run, or None if Vulkan is unavailable."""
-        home, place = self.root("store"), self.root("store") / CODE_FOLDER
+        home = self.root("store")
+        place = home / CODE_FOLDER
 
         def files():
             return sorted(p for p in place.rglob("*") if p.is_file() and p.name != "index")
@@ -288,7 +289,11 @@ def run_code_test(objs, log, report):
     code = CodeRuns(folder, programs)
     chains = (code.store, code.off, code.damaged, code.cards, code.killed, code.most, code.slow, code.lost, code.lost_last)
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
-        kept = [chain.result() for chain in [pool.submit(chain) for chain in chains]][0]
+        futures = [pool.submit(chain) for chain in chains]
+        # Only store returns a count. Check every other chain for exceptions too.
+        kept = futures[0].result()
+        for future in futures[1:]:
+            future.result()
     if kept is None:
         report.append("the driver's code kept: NOT RUN: no Vulkan here")
         return 0

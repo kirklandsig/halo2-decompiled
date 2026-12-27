@@ -379,9 +379,7 @@ static struct
 	struct port_vk_card first;
 	int answer;
 	char const *why;                     /* of the first asked for */
-	double milliseconds;
 } port_vk_ask;
-static unsigned long port_vk_ask_count;
 /* The program may end on a thread that is not the game's (the window's close,
    the time limit's), and the game goes on drawing meanwhile: from the end's
    beginning on no question is put and no device opened, and of the two
@@ -447,7 +445,6 @@ static int port_vk_ask_open(VkInstance instance, int take, char const **why)
 
 static void *port_vk_ask_main(void *unused)
 {
-	uint64_t const from = port_vk_nanoseconds();
 	VkInstance instance = NULL;
 	int i, version_11;
 	(void)unused;
@@ -465,7 +462,6 @@ static void *port_vk_ask_main(void *unused)
 		}
 		vkDestroyInstance(instance, NULL);
 	}
-	port_vk_ask.milliseconds = (double)(port_vk_nanoseconds() - from) / 1e6;
 	__atomic_store_n(&port_vk_ask.state, 2, __ATOMIC_RELEASE);
 	return NULL;
 }
@@ -488,7 +484,6 @@ static int port_vk_ask_begin(void)
 	port_vk_ask.order[0] = port_vk_lost && port_vk_first_card_bad ? PORT_VK_TAKE_OTHER : PORT_VK_TAKE_FIRST;
 	port_vk_ask.order[1] = !port_vk_lost || !others ? 0 : port_vk_first_card_bad ? PORT_VK_TAKE_FIRST : PORT_VK_TAKE_OTHER;
 	port_vk_ask.state = 1;
-	port_vk_ask_count++;
 	if (pthread_create(&port_vk_ask.thread, NULL, port_vk_ask_main, NULL) != 0)
 		port_vk_ask.state = begun = 0;
 	pthread_mutex_unlock(&port_vk_ask_lock);

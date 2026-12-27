@@ -371,7 +371,7 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	/* over carried bytes: filled from the carry buffer, on the card, where the
 	   image can be; else those bytes come to the memory first */
 	if (port_vk_carried.count &&
-		port_vk_ranges_touch(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
+		port_vk_ranges_overlap(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
 	{
 		if (port_vk_carriable(image) && port_vk_carry_state > 0)
 			return port_vk_upload_carried(image);

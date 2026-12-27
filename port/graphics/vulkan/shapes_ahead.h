@@ -251,6 +251,22 @@ static void *port_vk_shapes_main(void *number)
 	return NULL;
 }
 
+/* Starts workers up to the requested total, counting only successful starts. */
+static void port_vk_start_workers(int wanted)
+{
+	while (port_vk_shapes_started < wanted && port_vk_shapes_started < PORT_VK_SHAPES_THREADS)
+	{
+		__atomic_add_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
+		if (pthread_create(&port_vk_shapes_threads[port_vk_shapes_started], NULL, port_vk_shapes_main,
+			(void *)(intptr_t)port_vk_shapes_started) != 0)
+		{
+			__atomic_sub_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
+			break;
+		}
+		port_vk_shapes_started++;
+	}
+}
+
 /* threads for the list: one, or as many as a level's hurry is for
    (port_vk_level_hurry). How many there are; 0 when the system gives none */
 static int port_vk_shapes_start(int wanted)
@@ -264,17 +280,7 @@ static int port_vk_shapes_start(int wanted)
 		port_vk_shapes_hurry = 1;
 		pthread_mutex_unlock(&port_vk_shapes_lock);
 	}
-	while (port_vk_shapes_started < wanted && port_vk_shapes_started < PORT_VK_SHAPES_THREADS)
-	{
-		__atomic_add_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
-		if (pthread_create(&port_vk_shapes_threads[port_vk_shapes_started], NULL, port_vk_shapes_main,
-			(void *)(intptr_t)port_vk_shapes_started) != 0)
-		{
-			__atomic_sub_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
-			break;
-		}
-		port_vk_shapes_started++;
-	}
+	port_vk_start_workers(wanted);
 	return port_vk_shapes_started;
 }
 
@@ -284,17 +290,8 @@ static int port_vk_shapes_start(int wanted)
    sooner. (Not port_vk_shapes_start with their number: that is the level's hurry) */
 static void port_vk_shapes_start_stay(void)
 {
-	while (port_vk_shapes_started && port_vk_shapes_started < port_vk_shapes_stay)
-	{
-		__atomic_add_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
-		if (pthread_create(&port_vk_shapes_threads[port_vk_shapes_started], NULL, port_vk_shapes_main,
-			(void *)(intptr_t)port_vk_shapes_started) != 0)
-		{
-			__atomic_sub_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
-			break;
-		}
-		port_vk_shapes_started++;
-	}
+	if (port_vk_shapes_started)
+		port_vk_start_workers(port_vk_shapes_stay);
 }
 #endif
 
@@ -588,14 +585,21 @@ static VkPipeline port_vk_aside_take(struct port_vk_shape_record const *record, 
 	return pipeline;
 }
 
+/* Counts drawing table entries that own a pipeline or use an open one while waiting. */
+static int port_vk_drawing_pipelines(void)
+{
+	int i, held = 0;
+	for (i = 0; i < port_vk_pipeline_count; i++)
+		held += port_vk_pipeline_table[i].made || port_vk_pipeline_table[i].stands;
+	return held;
+}
+
 /* Adds unused pipelines from earlier levels to the end of the new level's list.
    Keeps the newest first, breaking ties by the earliest turn. Destroys the rest
    when the pipeline budget or the space reserved for these entries runs out. */
 static void port_vk_aside_settle(void)
 {
-	int i, held = 0;
-	for (i = 0; i < port_vk_pipeline_count; i++)
-		held += port_vk_pipeline_table[i].made || port_vk_pipeline_table[i].stands;
+	int i, held = port_vk_drawing_pipelines();
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	for (i = 0; i < port_vk_shapes_count; i++)
 		held += port_vk_shapes[i].state < PORT_VK_SHAPE_GONE;

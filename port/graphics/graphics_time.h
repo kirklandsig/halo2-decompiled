@@ -31,6 +31,16 @@ enum port_time_part
 	PORT_TIME_SECOND,   /* the game's thread waiting for the second one's calls (graphics_second.h) */
 	PORT_TIME_PARTS
 };
+
+enum port_time_counted
+{
+	PORT_COUNT_PASSES,
+	PORT_COUNT_SWITCHES,
+	PORT_COUNT_BARRIERS,
+	PORT_COUNT_COPIES,
+	PORT_COUNT_KINDS
+};
+
 struct port_time_totals
 {
 	uint64_t ns[PORT_TIME_PARTS];      /* each part's own time */
@@ -44,16 +54,10 @@ struct port_time_totals
 	/* what the backend recorded (port_time_pass and port_time_count):
 	   render passes begun, framebuffer switches (the first framebuffer
 	   counts), pipeline barriers, copies of buffers and images */
-	unsigned long counts[4];
-	unsigned long counts_at_frame[4];
+	unsigned long counts[PORT_COUNT_KINDS];
+	unsigned long counts_at_frame[PORT_COUNT_KINDS];
 };
-enum port_time_counted
-{
-	PORT_COUNT_PASSES,
-	PORT_COUNT_SWITCHES,
-	PORT_COUNT_BARRIERS,
-	PORT_COUNT_COPIES
-};
+
 /* a render pass begun on this framebuffer (a handle's bits), a barrier or
    a copy recorded (graphics_vulkan.c) */
 void port_time_pass(uint64_t framebuffer);

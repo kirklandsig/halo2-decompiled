@@ -178,7 +178,7 @@ def build_device(log):
         if p.returncode != 0 or p.stderr.strip():
             print("device: %s: %s" % (src.name, "failed" if p.returncode else "warnings"))
             print(p.stderr.strip()[-3000:])
-            ok = ok and p.returncode == 0 and not p.stderr.strip()
+            ok = False
         objs.append(str(obj))
     return ok, objs
 
@@ -284,6 +284,16 @@ def run_test(test, objs, log, env=None, tag=None):
     return exe and run_built(exe, log, env, tag)
 
 
+def link_test(obj, objs, exe, test, log):
+    """Link a test object with the device and return the executable path or None on failure."""
+    p = run(LINK + [str(obj)] + objs + LINK_LIBS + ["-o", str(exe)], log)
+    if p.returncode != 0:
+        print("%s: the test did not link" % test)
+        print(p.stderr.strip()[-3000:])
+        return None
+    return exe
+
+
 def build_test(test, objs, log):
     """builds and links one test program: its path, or None"""
     src = GRAPHICS / test
@@ -294,17 +304,22 @@ def build_test(test, objs, log):
         print("%s: the test did not compile" % test)
         print(p.stderr.strip()[-3000:])
         return None
-    p = run(LINK + [str(obj)] + objs + LINK_LIBS + ["-o", str(exe)], log)
-    if p.returncode != 0:
-        print("%s: the test did not link" % test)
-        print(p.stderr.strip()[-3000:])
-        return None
-    return exe
+    return link_test(obj, objs, exe, test, log)
 
 
 # main() builds the Vulkan loader stand-in here. run_built uses it for Vulkan runs without their own
 # WATCH_LOG. Parallel runs share the run count and the list of reported rule violations.
 WATCHED = {"folder": None, "runs": 0, "faults": [], "lock": threading.Lock()}
+
+
+def test_result(output, status):
+    """Group checks by name in output order and record whether the test reached its done line."""
+    calls = {}
+    for line in output.splitlines():
+        m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
+        if m:
+            calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+    return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output, "output": output}
 
 
 def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
@@ -332,12 +347,7 @@ def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
         with WATCHED["lock"]:
             WATCHED["faults"] += ["%s%s: %s" % (exe.name, " (%s)" % tag if tag else "", line) for line in faults]
     (OUT / (exe.name + ("-" + tag if tag else "") + ".out")).write_text(output)
-    calls = {}
-    for line in output.splitlines():
-        m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
-        if m:
-            calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
-    return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output, "output": output}
+    return test_result(output, status)
 
 
 def run_host_test(test, objs, log, tag=""):
@@ -350,10 +360,7 @@ def run_host_test(test, objs, log, tag=""):
         print("%s: the test did not compile cleanly" % test)
         print(p.stderr.strip()[-3000:])
         return None
-    p = run(LINK + [str(obj)] + objs + LINK_LIBS + ["-o", str(exe)], log)
-    if p.returncode != 0:
-        print("%s: the test did not link" % test)
-        print(p.stderr.strip()[-3000:])
+    if link_test(obj, objs, exe, test, log) is None:
         return None
     env = dict(os.environ)
     env["HALO2_PORT_SHAPES"] = "0"
@@ -362,12 +369,7 @@ def run_host_test(test, objs, log, tag=""):
     output, errors, status = run_test_program([exe], env)
     log.append("$ %s\n%s%s" % (exe, output, errors))
     (OUT / (src.stem + tag + ".out")).write_text(output)
-    calls = {}
-    for line in output.splitlines():
-        m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
-        if m:
-            calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
-    return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output, "output": output}
+    return test_result(output, status)
 
 
 def picture_rows(path):
@@ -388,11 +390,15 @@ def picture_rows(path):
     return width, height, b"".join(reversed(rows))
 
 
+FNV1A_32_OFFSET_BASIS = 2166136261
+FNV1A_32_PRIME = 16777619
+
+
 def checksum(data):
     """frame_test.cpp's checksum of a frame's bytes"""
-    value = 2166136261
+    value = FNV1A_32_OFFSET_BASIS
     for byte in data:
-        value = ((value ^ byte) * 16777619) & 0xffffffff
+        value = ((value ^ byte) * FNV1A_32_PRIME) & 0xffffffff
     return value
 
 

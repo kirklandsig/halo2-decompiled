@@ -129,6 +129,14 @@ void port_vulkan_room_asks(unsigned long counts[3])
 	memcpy(counts, port_vk_room_asked, sizeof(port_vk_room_asked));
 }
 
+/* Returns 1 if the resource and the device allow this memory type and it has every wanted property. */
+PORT_VK_INLINE int port_vk_memory_eligible(VkMemoryRequirements const *requirements, uint32_t type,
+	VkFlags wanted)
+{
+	return (requirements->memoryTypeBits & port_vk_kinds_usable & (1u << type)) &&
+		(port_vk_memory.memoryTypes[type].propertyFlags & wanted) == wanted;
+}
+
 /* A piece of memory of a kind the requirements allow, with the properties wanted;
    0 where there is none to be had (port_vk_short). It is tried in this order:
 
@@ -160,8 +168,7 @@ static int port_vk_allocate(VkMemoryRequirements const *requirements, VkFlags wa
 		if ((pass == 1 || pass == 3) && (!found || !port_vk_textures_release(pass == 3)))
 			continue;
 		for (i = 0; i < port_vk_memory.memoryTypeCount && i < 32; i++)
-			if ((requirements->memoryTypeBits & port_vk_kinds_usable & (1u << i)) &&
-				(any || (port_vk_memory.memoryTypes[i].propertyFlags & wanted) == wanted))
+			if (port_vk_memory_eligible(requirements, i, any ? 0 : wanted))
 			{
 				found = 1;
 				info.memoryTypeIndex = i;
@@ -193,8 +200,7 @@ static int port_vk_allocate_written(VkMemoryRequirements const *requirements, Vk
 	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 	info.allocationSize = requirements->size;
 	for (i = 0; i < port_vk_memory.memoryTypeCount && i < 32; i++)
-		if ((requirements->memoryTypeBits & port_vk_kinds_usable & (1u << i)) &&
-			(port_vk_memory.memoryTypes[i].propertyFlags & wanted) == wanted)
+		if (port_vk_memory_eligible(requirements, i, wanted))
 		{
 			info.memoryTypeIndex = i;
 			return port_vk_piece(&info, memory);

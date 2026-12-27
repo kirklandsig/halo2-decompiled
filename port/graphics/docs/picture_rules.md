@@ -141,7 +141,7 @@ Both paths follow the same choice.
 - The depth clip control's lowest bit cuts at the depth range. Its value 0x10 holds a depth
   outside the range at the range's end; 0 and 1 leave such a pixel out. The sky needs the first: its
   model lies far past the far plane.
-- If a texture coordinate is infinite or NaN at any corner, `port_target_place`
+- If a texture coordinate is infinite or NaN at any corner, `port_fix_stage_coordinates`
   replaces that component at all three corners. It uses a position far before
   the first texel, or 1 if the bad component is the divisor. The texture's
   address mode then applies as usual. For an object's shadow the white border

@@ -30,6 +30,17 @@ static VkBuffer port_vk_words_buffer;
 static VkDeviceMemory port_vk_words_memory;
 static VkDeviceSize port_vk_words_size;
 
+/* Returns 1 if the driver built the conversion pipeline with the shared buffer layout. */
+static int port_vk_make_words_pipeline(VkShaderModule module, VkPipeline *pipeline)
+{
+	VkComputePipelineCreateInfo const info = {
+		.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+		.stage = { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+			.stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = module, .pName = "main" },
+		.layout = port_vk_words_layout, .basePipelineIndex = -1 };
+	return vkCreateComputePipelines(port_vk_device, port_vk_code, 1, &info, NULL, pipeline) == VK_SUCCESS;
+}
+
 /* Create the depth pipeline and shared descriptor set on first use. Return 1 on success.
    Cache failures too. port_vk_release_buffers frees any objects created before a failure. */
 static int port_vk_words_ready(void)
@@ -38,7 +49,6 @@ static int port_vk_words_ready(void)
 	VkDescriptorSetLayoutCreateInfo set_info;
 	VkPushConstantRange range;
 	VkPipelineLayoutCreateInfo layout_info;
-	VkComputePipelineCreateInfo pipeline_info;
 	VkDescriptorPoolSize pool_size;
 	VkDescriptorPoolCreateInfo pool_info;
 	VkDescriptorSetAllocateInfo allocate_info;
@@ -75,17 +85,7 @@ static int port_vk_words_ready(void)
 	layout_info.pPushConstantRanges = &range;
 	if (vkCreatePipelineLayout(port_vk_device, &layout_info, NULL, &port_vk_words_layout) != VK_SUCCESS)
 		return 0;
-	/* the pipeline */
-	memset(&pipeline_info, 0, sizeof(pipeline_info));
-	pipeline_info.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
-	pipeline_info.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-	pipeline_info.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-	pipeline_info.stage.module = port_vk_words_module;
-	pipeline_info.stage.pName = "main";
-	pipeline_info.layout = port_vk_words_layout;
-	pipeline_info.basePipelineIndex = -1;
-	if (vkCreateComputePipelines(port_vk_device, port_vk_code, 1, &pipeline_info, NULL, &port_vk_words_pipeline) !=
-		VK_SUCCESS)
+	if (!port_vk_make_words_pipeline(port_vk_words_module, &port_vk_words_pipeline))
 		return 0;
 	/* the set, and a pool for it alone */
 	memset(&pool_size, 0, sizeof(pool_size));

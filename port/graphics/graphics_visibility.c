@@ -73,7 +73,7 @@ static struct
 } port_visibility_now;
 
 /* the test that took a count, by the count's serial, for the draws whose counts come later */
-static struct
+static struct port_visibility_entry
 {
 	unsigned long serial;
 	DWORD index;
@@ -85,7 +85,13 @@ static struct
 
 /* the last whole count of each slot */
 static unsigned long port_visibility_known[PORT_VISIBILITY_TESTS / 3 + 1];
-/* by index: 0 the last test was ended in a drawn frame; 1 in a frame left out; 2 so too, and it was the water's */
+/* How the last test at each index ended. A skipped test leaves the previous draw's count intact. */
+enum
+{
+	PORT_VIS_TEST_DRAWN,
+	PORT_VIS_SKIPPED_FLARE,
+	PORT_VIS_SKIPPED_WATER
+};
 static unsigned char port_visibility_passed[PORT_VISIBILITY_TESTS];
 
 /* what a read answers where the test's own count is not known */
@@ -113,7 +119,8 @@ enum
 static void port_visibility_late(unsigned long serial, unsigned long pixels, unsigned long software)
 {
 	struct port_visibility_test *test;
-	unsigned slot = (unsigned)(serial % PORT_VISIBILITY_RING);
+	unsigned const ring_index = (unsigned)(serial % PORT_VISIBILITY_RING);
+	struct port_visibility_entry *entry = &port_visibility_ring[ring_index];
 	if (serial == port_visibility_now.serial && !port_visibility_now.ended)
 	{
 		port_visibility_now.pixels += pixels;
@@ -122,26 +129,26 @@ static void port_visibility_late(unsigned long serial, unsigned long pixels, uns
 			port_visibility_now.pending--;
 		return;
 	}
-	if (port_visibility_ring[slot].serial == serial)
+	if (entry->serial == serial)
 	{
-		test = &port_visibility_tests[port_visibility_ring[slot].index];
+		test = &port_visibility_tests[entry->index];
 		if (test->serial == serial)
 		{
 			test->pixels += pixels;
 			test->software += software;
 			if (test->pending == 1)
-				port_visibility_known[port_visibility_ring[slot].index / 3] = test->pixels;
+				port_visibility_known[entry->index / 3] = test->pixels;
 			/* (the pixels before the word that they are all there: port_visibility_counted) */
 			if (test->pending)
 				__atomic_store_n(&test->pending, test->pending - 1, __ATOMIC_RELEASE);
 			return;
 		}
 		/* its index went to a later test: the slot's last known count alone */
-		if (port_visibility_ring[slot].pending)
+		if (entry->pending)
 		{
-			port_visibility_ring[slot].pixels += pixels;
-			if (!--port_visibility_ring[slot].pending)
-				port_visibility_known[port_visibility_ring[slot].index / 3] = port_visibility_ring[slot].pixels;
+			entry->pixels += pixels;
+			if (!--entry->pending)
+				port_visibility_known[entry->index / 3] = entry->pixels;
 			return;
 		}
 	}
@@ -306,6 +313,7 @@ PORT_GFX_CALL(D3DDevice_EndVisibilityTest);
 HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 {
 	struct port_visibility_test *test;
+	struct port_visibility_entry *entry;
 	/* the test's own draw may still be in words the device has not run */
 	port_push_run();
 	if (index >= PORT_VISIBILITY_TESTS)
@@ -318,14 +326,15 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	test = &port_visibility_tests[index];
 	/* in a frame left out nothing was drawn for the test: its read gives the slot's last known count, and the index
 	   keeps its earlier test, which may still wait for counts */
-	port_visibility_passed[index] = port_frame_left_out ? 1 + port_visibility_now.decides : 0;
 	if (port_frame_left_out)
 	{
+		port_visibility_passed[index] = port_visibility_now.decides ? PORT_VIS_SKIPPED_WATER : PORT_VIS_SKIPPED_FLARE;
 		port_visibility_now.ended = 1;
 		port_visibility_now.counting = 0;
 		port_visibility_count[PORT_VIS_PASSED]++;
 		return S_OK;
 	}
+	port_visibility_passed[index] = PORT_VIS_TEST_DRAWN;
 	/* what this index's earlier test still waits for is brought in first */
 	if (test->pending)
 	{
@@ -334,10 +343,11 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 		else
 			port_visibility_look();
 		/* not all there without a wait: the rest goes to the slot's last known count (port_visibility_late) */
-		if (test->pending && port_visibility_ring[test->serial % PORT_VISIBILITY_RING].serial == test->serial)
+		entry = &port_visibility_ring[test->serial % PORT_VISIBILITY_RING];
+		if (test->pending && entry->serial == test->serial)
 		{
-			port_visibility_ring[test->serial % PORT_VISIBILITY_RING].pixels = test->pixels;
-			port_visibility_ring[test->serial % PORT_VISIBILITY_RING].pending = test->pending;
+			entry->pixels = test->pixels;
+			entry->pending = test->pending;
 		}
 	}
 	test->serial = port_visibility_now.serial;
@@ -349,9 +359,10 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	test->triangles = port_visibility_now.triangles;
 	test->drawn = port_visibility_now.drawn;
 	test->decides = port_visibility_now.decides;
-	port_visibility_ring[test->serial % PORT_VISIBILITY_RING].serial = test->serial;
-	port_visibility_ring[test->serial % PORT_VISIBILITY_RING].index = index;
-	port_visibility_ring[test->serial % PORT_VISIBILITY_RING].pending = 0;
+	entry = &port_visibility_ring[test->serial % PORT_VISIBILITY_RING];
+	entry->serial = test->serial;
+	entry->index = index;
+	entry->pending = 0;
 	if (!test->pending)
 		port_visibility_known[index / 3] = test->pixels;
 	port_visibility_now.ended = 1;
@@ -382,15 +393,17 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 	test = &port_visibility_tests[index];
 	/* a test of a frame left out, or one whose count is not there yet where the read does not wait: the slot's last
 	   known count (0 before its first; never 0 for the water's) */
-	if (port_visibility_passed[index] || (test->pending && !port_frames_visibility_waits()))
+	if (port_visibility_passed[index] != PORT_VIS_TEST_DRAWN || (test->pending && !port_frames_visibility_waits()))
 	{
+		unsigned char outcome;
 		port_visibility_look();
-		if (port_visibility_passed[index] || test->pending)
+		outcome = port_visibility_passed[index];
+		if (outcome != PORT_VIS_TEST_DRAWN || test->pending)
 		{
 			port_visibility_count[PORT_VIS_KNOWN]++;
 			if (pixels)
-				*pixels = (UINT)port_visibility_guess(index, port_visibility_passed[index] ?
-					port_visibility_passed[index] == 2 : test->decides);
+				*pixels = (UINT)port_visibility_guess(index, outcome == PORT_VIS_TEST_DRAWN ?
+					test->decides : outcome == PORT_VIS_SKIPPED_WATER);
 			if (timestamp)
 				*timestamp = port_graphics.swaps;
 			return S_OK;
@@ -430,8 +443,8 @@ int port_visibility_counted(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
 	struct port_visibility_test const *test = &port_visibility_tests[index];
 	/* (the check and the log have more to say to a read than the answer) */
-	if (!test->serial || port_visibility_passed[index] || __atomic_load_n(&test->pending, __ATOMIC_ACQUIRE) ||
-		port_vulkan_checking() || port_visibility_lines)
+	if (!test->serial || port_visibility_passed[index] != PORT_VIS_TEST_DRAWN ||
+		__atomic_load_n(&test->pending, __ATOMIC_ACQUIRE) || port_vulkan_checking() || port_visibility_lines)
 		return 0;
 	port_visibility_count[PORT_VIS_READ]++;
 	if (pixels)

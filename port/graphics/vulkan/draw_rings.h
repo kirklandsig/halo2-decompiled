@@ -28,6 +28,7 @@
    goes to the software path, counted by its reason. */
 
 #define PORT_VULKAN_TEXTURES 1024                /* the most kept (port_vk_texture_rooms) */
+#define PORT_VK_TEXTURE_MB_MASK ((1u << 12) - 1)  /* low twelve bits of the requested megabytes */
 #define PORT_VULKAN_TEXTURE_BYTES (768u << 20)   /* the limit used to make room for texture images */
 /* the same where the processor draws, whose memory is the program's own addresses: past this many
    bytes those textures go that no draw has read for ten seconds. What a view reads stays, up to the
@@ -129,7 +130,7 @@ static int port_vk_texture_rooms(void)
 		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_ROOM");
 		char const *bytes = v ? strchr(v, ',') : NULL;
 		rooms = v && *v ? atoi(v) : PORT_VULKAN_TEXTURES;
-		port_vk_texture_megabytes = bytes ? strtoul(bytes + 1, NULL, 10) & 4095 : 0;
+		port_vk_texture_megabytes = bytes ? strtoul(bytes + 1, NULL, 10) & PORT_VK_TEXTURE_MB_MASK : 0;
 		rooms = rooms < 8 ? 8 : rooms > PORT_VULKAN_TEXTURES ? PORT_VULKAN_TEXTURES : rooms;
 	}
 	return rooms;

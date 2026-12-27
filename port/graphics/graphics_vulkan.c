@@ -178,7 +178,7 @@ static int port_vk_broke(VkResult result, char const *what);
 /* the same where the card still works and only something could not be made (no room for an image,
    for the corners, for a pipeline): what the images have and the memory lacks goes to the memory
    first, for the software path to go on from */
-static int port_vk_go_off(char const *what);
+static int port_vk_save_images_and_disable(char const *what);
 static int port_vk_carry_access(DWORD physical, DWORD bytes);
 
 /* ---- starting ---- */
@@ -316,12 +316,13 @@ static struct port_vk_card port_vk_card_of(VkPhysicalDevice device)
    cards, never a software device: the software path draws meanwhile and is no slower. PASSED are
    those that could not be used, a bit each. Returns the place of the one taken, or -1 and why; LEFT
    is how many graphics cards are to be tried after it */
+#define PORT_VK_MAX_DEVICES 16
 enum { PORT_VK_TAKE_ANY, PORT_VK_TAKE_OTHER, PORT_VK_TAKE_FIRST };
 static int port_vk_choose(VkInstance instance, int take, struct port_vk_card const *first, unsigned passed,
 	VkPhysicalDevice *out, struct port_vk_card *card, int *left, char const **why)
 {
-	VkPhysicalDevice devices[16];
-	struct port_vk_card all[16];
+	VkPhysicalDevice devices[PORT_VK_MAX_DEVICES];
+	struct port_vk_card all[PORT_VK_MAX_DEVICES];
 	uint32_t count = 0, i;
 	int best = -1, place = -1, others = 0, software = 0;
 	char const *wanted = getenv("HALO2_PORT_VULKAN_DEVICE");
@@ -331,8 +332,8 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 	*why = "the host has no Vulkan device";
 	if (vkEnumeratePhysicalDevices(instance, &count, NULL) != VK_SUCCESS || count == 0)
 		return -1;
-	if (count > 16)
-		count = 16;
+	if (count > PORT_VK_MAX_DEVICES)
+		count = PORT_VK_MAX_DEVICES;
 	/* a short list is not an error: the first 16 are enough to choose from */
 	*why = "the host's Vulkan devices could not be listed";
 	if (vkEnumeratePhysicalDevices(instance, &count, devices) < 0 || count == 0)
@@ -576,8 +577,8 @@ int port_vulkan_on(void)
 			wanted = "vulkan";
 #endif
 		char const *check = getenv("HALO2_PORT_GRAPHICS_CHECK");
-		/* the device hears when the game hands memory on whether the backend is on or not: the
-		   software path's queued draws on that memory are drawn first (port_vk_memory_handed_on) */
+		/* Before memory changes hands, finish queued software draws even with Vulkan off.
+		   With Vulkan on, also discard images that cover that memory (port_vulkan_handed_on). */
 		port_host_physical_protect_call(port_vk_memory_handed_on);
 		if (!wanted || strcmp(wanted, "vulkan") != 0)
 			port_vulkan_state = -1;
@@ -598,9 +599,6 @@ int port_vulkan_on(void)
 			if (port_vulkan_check && !port_close_map)
 				port_close_map = calloc(PORT_CLOSE_SIDE, PORT_CLOSE_SIDE);
 			port_vulkan_state = 1;
-			/* the backend keeps images of the game's memory: it hears
-			   when the game hands memory on (port_vulkan_handed_on) */
-			port_host_physical_protect_call(port_vk_memory_handed_on);
 			fprintf(stderr, "graphics: Vulkan backend on (%s), depth buffer: %s%s\n", port_vulkan_name,
 				port_vulkan_depth_format_name(),
 				port_vulkan_check ? ", every frame checked against the device's memory" : "");

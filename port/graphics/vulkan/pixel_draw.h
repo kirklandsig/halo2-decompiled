@@ -47,8 +47,20 @@ struct port_vk_draw
 	uint32_t stencil[3];                         /* its masks (read, written) and reference */
 };
 
-/* These four return 0 when done, else why the software path draws it: a
-   PORT_VKP_ count. PORT_VKP_DRAWN is 0 */
+/* Describes the draw's depth buffer for both the card and the software comparison. */
+PORT_VK_INLINE void port_vk_depth_target(struct port_pixel_state const *pixel, struct port_target *target)
+{
+	memset(target, 0, sizeof(*target));
+	target->physical = pixel->depth_physical;
+	target->bits = pixel->depth_bits;
+	target->width = pixel->depth_width;
+	target->height = pixel->depth_height;
+	target->pitch = pixel->depth_pitch;
+	target->format = PORT_DEPTH_FORMAT;
+	target->depth = 1;
+}
+
+/* Draw preparation returns PORT_VKP_DRAWN (0) on success or a PORT_VKP_ reason for drawing in software. */
 
 /* the draw's shape, and the textures its shader reads */
 static int port_vk_draw_shape(struct port_vk_draw *draw, uint64_t number)
@@ -121,14 +133,7 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 		if (port_triangle_perspective(&draw->triangles[t]) && !(w[0] > 0.0f && w[1] > 0.0f && w[2] > 0.0f))
 			return PORT_VKP_DEPTH;
 	}
-	memset(&buffer, 0, sizeof(buffer));
-	buffer.physical = pixel->depth_physical;
-	buffer.bits = pixel->depth_bits;
-	buffer.width = pixel->depth_width;
-	buffer.height = pixel->depth_height;
-	buffer.pitch = pixel->depth_pitch;
-	buffer.format = PORT_DEPTH_FORMAT;
-	buffer.depth = 1;
+	port_vk_depth_target(pixel, &buffer);
 	draw->depth = port_vk_image_of(&buffer, 1);
 	/* (the colour image may have made room for it) */
 	if (!draw->depth || (draw->image && (!draw->image->used || draw->image->physical != target->physical)))
@@ -318,8 +323,7 @@ static void port_vk_draw_command(struct port_vk_draw const *draw, VkRect2D const
 	port_vk_draw_set(draw, scissor);
 	vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pixel_layout, 0, 1, set, 0, NULL);
 	if (query >= 0)
-		vkCmdBeginQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query,
-			port_vk_query_precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
+		vkCmdBeginQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query, VK_QUERY_CONTROL_PRECISE_BIT);
 	port_vk_held.first = first_vertex;
 	port_vk_held.count = count;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
@@ -423,8 +427,7 @@ static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 {
 	static uint64_t draws = PORT_VK_DRAWS_FROM;
 	int reason = PORT_VKP_OTHER, done = 0;
-	draw->write = ((mask & 0x00ff0000u) ? 1u : 0) | ((mask & 0x0000ff00u) ? 2u : 0) | ((mask & 0x000000ffu) ? 4u : 0) |
-		((mask & 0xff000000u) ? 8u : 0);
+	draw->write = port_vk_color_writes(mask);
 	draw->depth_only = draw->write == 0 && (draw->pixel->depth || draw->pixel->stencil);
 	draw->serial = port_visibility_serial();
 	port_time_enter(PORT_TIME_RECORD);
@@ -513,14 +516,7 @@ void port_vulkan_software_drew(struct port_target const *target, DWORD x0, DWORD
 		if (pixel && (pixel->depth || pixel->stencil) && pixel->depth_bits)
 		{
 			struct port_target depth_target;
-			memset(&depth_target, 0, sizeof(depth_target));
-			depth_target.physical = pixel->depth_physical;
-			depth_target.bits = pixel->depth_bits;
-			depth_target.width = pixel->depth_width;
-			depth_target.height = pixel->depth_height;
-			depth_target.pitch = pixel->depth_pitch;
-			depth_target.format = PORT_DEPTH_FORMAT;
-			depth_target.depth = 1;
+			port_vk_depth_target(pixel, &depth_target);
 			image = port_vk_image_of(&depth_target, 0);
 			if (image && image->shadow)
 				port_vk_shadow_rows(image, x0, y0, x1, y1);

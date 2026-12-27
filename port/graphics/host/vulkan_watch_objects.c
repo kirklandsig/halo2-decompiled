@@ -10,20 +10,18 @@
 /* the stages and accesses that ../vulkan_api.h has no name for, as the port itself never uses them */
 enum
 {
-	STAGE_DRAW_INDIRECT = 0x2, STAGE_VERTEX_SHADER = 0x8, STAGE_TESSELLATION_CONTROL = 0x10,
-	STAGE_TESSELLATION_EVALUATION = 0x20, STAGE_GEOMETRY_SHADER = 0x40, STAGE_BOTTOM_OF_PIPE = 0x2000,
-	STAGE_ALL_GRAPHICS = 0x8000, STAGE_ALL_COMMANDS = 0x10000,
-	STAGE_DEPTH_TESTS = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+	STAGE_DRAW_INDIRECT = 0x2, STAGE_TESSELLATION_CONTROL = 0x10,
+	STAGE_TESSELLATION_EVALUATION = 0x20, STAGE_GEOMETRY_SHADER = 0x40, STAGE_ALL_GRAPHICS = 0x8000,
 	ACCESS_INDIRECT_READ = 0x1, ACCESS_INDEX_READ = 0x2, ACCESS_MEMORY = 0x18000, ACCESS_ALL = 0x1ffff
 };
 
 char const *const kind_names[] = { "", "image", "view", "buffer", "memory", "framebuffer", "pass", "pipeline", "set",
 	"set pool", "module", "fence", "command buffer", "query pool", "sampler", "cache object", "set layout" };
-struct object *object_table[65536], *objects_followed;
+struct object *object_table[OBJECT_BUCKETS], *objects_followed;
 
 static unsigned object_slot(int kind, uint64_t handle)
 {
-	return (unsigned)((handle ^ handle >> 16 ^ (uint64_t)kind << 11) * 2654435761u >> 16) & 65535;
+	return (unsigned)((handle ^ handle >> 16 ^ (uint64_t)kind << 11) * 2654435761u >> 16) & (OBJECT_BUCKETS - 1);
 }
 
 /* Return the live object with this kind and handle, or NULL if there is none.
@@ -58,7 +56,7 @@ struct object *object_make(int kind, uint64_t handle)
 		objects_followed = o;
 	}
 	if (kind == QUERIES)
-		o->query = calloc(1, 4096);
+		o->query = calloc(TRACKED_QUERIES, sizeof(*o->query));
 	pthread_mutex_unlock(&watch_lock);
 	return o;
 }
@@ -357,6 +355,12 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 	access_add(o, stage, access, write, start, end, what);
 }
 
+/* A write is available if an earlier barrier made it so or this source covers both its stage and access. */
+static inline __attribute__((always_inline)) int write_available(struct access const *a, uint32_t src, uint32_t sa)
+{
+	return a->avail || ((a->stage & stages_whole(src)) && (a->access & sa));
+}
+
 /* Extend the execution order from source stages SRC to destination stages DST.
    For a memory barrier, use access masks SA and DA to track which writes become available and visible. */
 void access_order(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, int memory)
@@ -368,14 +372,11 @@ void access_order(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uin
 		struct access *a = &o->list[i];
 		if (!((a->stage | a->chain) & s))
 			continue;
-		if (memory && a->write)
+		if (memory && a->write && write_available(a, src, sa))
 		{
-			if (a->avail || ((a->stage & stages_whole(src)) && (a->access & sa)))
-			{
-				a->avail = 1;
-				a->seen_stage |= stages_whole(dst);
-				a->seen_access |= da;
-			}
+			a->avail = 1;
+			a->seen_stage |= stages_whole(dst);
+			a->seen_access |= da;
 		}
 		a->chain |= d;
 	}
@@ -395,7 +396,7 @@ void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t d
 	{
 		struct access *a = &o->list[i];
 		int const ordered = ((a->stage | a->chain) & s) != 0;
-		int const safe = a->write ? ordered && (a->avail || ((a->stage & stages_whole(src)) && (a->access & sa))) : ordered;
+		int const safe = ordered && (!a->write || write_available(a, src, sa));
 		if (!safe)
 			report("no order: %s, %s after %s", image_name(o), what, a->what);
 	}

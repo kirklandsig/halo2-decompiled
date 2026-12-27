@@ -6,6 +6,16 @@
    next pass on the image (port_vk_pass_on). A change of layout applies any pending clear
    first (port_vk_layout). Clears of selected colour channels use a draw (channel_clear.h). */
 
+/* Converts the game's ARGB word to RGBA for clears and draw constants.
+   Each byte divided by 255 comes back as that byte when the card writes the image. */
+PORT_VK_INLINE void port_vk_word_color(DWORD word, float out[4])
+{
+	out[0] = (float)((word >> 16) & 0xff) / 255.0f;
+	out[1] = (float)((word >> 8) & 0xff) / 255.0f;
+	out[2] = (float)(word & 0xff) / 255.0f;
+	out[3] = (float)(word >> 24) / 255.0f;
+}
+
 /* Applies the caller's video memory clear to the shadow copy during the check
    so port_vk_upload_changes sees only the game's writes. The mask selects
    the bits to take from word. */
@@ -112,15 +122,10 @@ int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD 
 	{
 		if (width && height)
 		{
-			/* the colour word's bytes as the image's channels: each byte
-			   over 255 comes back as that byte */
 			VkClearAttachment attachment;
 			memset(&attachment, 0, sizeof(attachment));
 			attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			attachment.clearValue.color.float32[0] = (float)((color >> 16) & 0xff) / 255.0f;
-			attachment.clearValue.color.float32[1] = (float)((color >> 8) & 0xff) / 255.0f;
-			attachment.clearValue.color.float32[2] = (float)(color & 0xff) / 255.0f;
-			attachment.clearValue.color.float32[3] = (float)(color >> 24) / 255.0f;
+			port_vk_word_color(color, attachment.clearValue.color.float32);
 			port_vk_clear_rectangle(image, &attachment, x, y, width, height);
 			if (image->shadow)
 				port_vk_shadow_clear(image, x, y, width, height, 0xffffffffu, color);

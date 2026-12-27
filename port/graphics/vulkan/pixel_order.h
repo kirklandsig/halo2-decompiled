@@ -32,26 +32,15 @@ static int port_vk_order_ready(struct port_vulkan_image const *image)
 {
 	if (!port_vk_order_state)
 	{
-		VkComputePipelineCreateInfo info;
 		uint32_t *words;
 		size_t count = 0;
 		port_vk_order_state = -1;
 		if (!port_vk_words_ready())
 			return 0;
-		memset(&info, 0, sizeof(info));
-		info.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
-		info.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-		info.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-		info.stage.pName = "main";
-		info.basePipelineIndex = -1;
 		words = port_shader_pixel_order(&count);
-		if (port_vk_shader(words, count, &port_vk_order_module))
-		{
-			info.stage.module = port_vk_order_module;
-			info.layout = port_vk_words_layout;
-			if (vkCreateComputePipelines(port_vk_device, port_vk_code, 1, &info, NULL, &port_vk_order_pipeline) == VK_SUCCESS)
-				port_vk_order_state = 1;
-		}
+		if (port_vk_shader(words, count, &port_vk_order_module) &&
+			port_vk_make_words_pipeline(port_vk_order_module, &port_vk_order_pipeline))
+			port_vk_order_state = 1;
 	}
 	return port_vk_order_state > 0 && port_vk_words_room((VkDeviceSize)image->width * image->height * 8);
 }

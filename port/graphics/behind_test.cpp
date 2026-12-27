@@ -1,28 +1,27 @@
-/* port/graphics/behind_test.cpp: the frames handed on while the drawing threads
-   are behind. On the headless device the frame for the frame file, and the one
-   for the window, is copied in the software path's queue, and the next present
-   hands the copy on once it is whole. Tests that draw small scenes and
-   lock what they drew can leave the queue empty at present, so a hand-over
-   that did not wait would go unseen. This test gives the queue a tenth of a
-   second's work or more a frame (one drawing thread, watch_tests.py's setting)
-   and presents at once after the draws.
+/* port/graphics/behind_test.cpp checks that the frame file and window get
+   complete frames while software drawing is still queued. Start at main
+   for the three passes. watch_tests.py runs them with one drawing thread.
 
-   Pass 1 draws each scene, presents it, and reads the presented frame back
-   through a lock of the front buffer, which waits for every draw: the scenes'
-   checksums. Pass 2 draws the same scenes with a short sleep between frames
-   and no lock before present, so the draws can still be queued; its
-   frames' lines carry pass 1's checksums. From the second present on it ends
-   at the first that waits for the copy queued at the one before (a frame is
-   copied for the file only while the writer is idle, which may take a few
-   frames), and fails when none did: with a queue that kept up, or a hand-over
-   that did not wait, there is none. watch_tests.py then compares the frame file left (any frame of pass
-   2) or the window's frame (pass 2's first) with that frame's line.
+   A lock before presentation can drain the queue and hide a missing wait.
+   Each scene blends enough full-screen quads to keep the thread busy for
+   about a tenth of a second or more.
 
-   Pass 3 is the waits for one resource's memory (graphics_resources.c's
-   port_resource_wait), again with the queue behind: a lock of a texture no
-   queued draw reads and a busy test of a vertex block come back while the draws
-   are still queued; a lock of the texture the last queued draw reads waits for
-   it, so what the test then writes there is not in that draw's pixels. */
+   Pass 1 locks the front buffer after each present. The lock waits for
+   every draw, so the checksum describes the complete scene.
+
+   Pass 2 presents the same scenes without waiting for the draws. It prints
+   the checksums from pass 1 and sleeps briefly between frames. The next
+   present must wait for the copy queued by the previous one. The file
+   writer accepts a copy only when idle, so this may take several frames.
+   A wait of at least 10 ms ends the pass. Without one the test fails, even
+   if the drawing thread simply kept up. watch_tests.py checks the saved
+   frame against its checksum, using the first frame of pass 2 for the
+   window and any frame of pass 2 for the file.
+
+   Pass 3 checks port_resource_wait in graphics_resources.c. An unrelated
+   texture lock and a vertex block's busy check should return promptly.
+   Locking the last draw's texture must wait for that draw, so writing new
+   pixels through the lock cannot change the draw's result. */
 
 #include "test_drawing.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
@@ -38,17 +37,10 @@ enum
 /* the built-in program and its window registers, as draw_test.cpp's */
 static void use_game_program(void)
 {
-	float constants[48], rows[20];
+	float rows[20];
 	D3DDevice_LoadVertexShaderProgram(game_program, 0);
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	for (int i = 0; i < 48; i++)
-		constants[i] = 0.0f;
-	constants[40] = WIDTH * 0.5f;
-	constants[41] = HEIGHT * -0.5f;
-	constants[42] = 16777215.0f;
-	constants[44] = WIDTH * 0.5f + 0.5f;
-	constants[45] = HEIGHT * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	for (int i = 0; i < 20; i++)
 		rows[i] = (i % 5 == 0 && i < 16) ? 1.0f : 0.0f;
 	D3DDevice_SetVertexShaderConstant(81, rows, 5);
@@ -103,11 +95,7 @@ static double fill(D3DTexture *texture, DWORD color)
 static void textured_quad(D3DTexture *texture)
 {
 	static D3DPIXELSHADERDEF program;
-	program.PSTextureModes = 1;
-	program.PSCombinerCount = 0x11100;
-	program.PSFinalCombinerInputsABCD = 8;
-	program.PSFinalCombinerInputsEFG = 0x1800;
-	D3DDevice_SetPixelShaderProgram(&program);
+	show_register(&program, 1, 8);
 	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_Begin(D3DPT_QUADLIST);
@@ -193,18 +181,18 @@ static void present_pass(DWORD const sums[SCENES])
 		shown_checksum() == sums[(drawn - 1) % SCENES]);
 }
 
-/* pass 3: one resource's memory */
+/* Check that only the texture in use has to wait and that the queued draw saw its original colour. */
 static void lock_pass(D3DSurface *back)
 {
 	D3DTexture *read = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DTexture *other = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-	bool left = false, kept = read && other;
-	double own = 0, others = 0;
+	bool wait_observed = false, pixels_preserved = read && other;
+	double texture_wait_ms = 0, unrelated_ms = 0;
 	/* the geometry cache's header of a block: kind 0, a count of 1 */
 	D3DResource block = D3DResource();
 	block.Common = 1;
 	block.Data = port_video_physical(port_video_alloc(0x1000, 0x1000));
-	for (int turn = 0; turn < 8 && kept && !left; turn++)
+	for (int turn = 0; turn < 8 && pixels_preserved && !wait_observed; turn++)
 	{
 		D3DLOCKED_RECT locked;
 		DWORD first = 0xff204060 + turn;
@@ -212,23 +200,26 @@ static void lock_pass(D3DSurface *back)
 		fill(read, first);
 		scene(0);
 		textured_quad(read);
-		others = fill(other, 0xff808080);
+		unrelated_ms = fill(other, 0xff808080);
 		began = now_ms();
 		D3DResource_IsBusy(&block);
-		others += now_ms() - began;
-		own = fill(read, 0xffffffff);
-		left = own >= 10.0 && others < own / 2;
+		unrelated_ms += now_ms() - began;
+		texture_wait_ms = fill(read, 0xffffffff);
+		wait_observed = texture_wait_ms >= 10.0 && unrelated_ms < texture_wait_ms / 2;
 		D3DSurface_LockRect(back, &locked, NULL, 0);
 		for (int y = 100; y < 200; y += 33)
-			kept = kept && ((((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[150] ^ first) & 0xffffff) == 0;
+		{
+			DWORD const *row = (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch);
+			pixels_preserved = pixels_preserved && ((row[150] ^ first) & 0xffffff) == 0;
+		}
 		D3DSurface_UnlockRect(back);
 	}
 	printf("locks behind: %d us for memory no queued draw reads, %d ms for the last draw's texture\n",
-		(int)(others * 1000), (int)own);
+		(int)(unrelated_ms * 1000), (int)texture_wait_ms);
 	TEST_CHECK("behind", "with draws queued, a lock of a texture none of them reads and a busy test of a vertex block "
-		"come back at once, and a lock of the texture the last one reads waits for it", left);
+		"come back at once, and a lock of the texture the last one reads waits for it", wait_observed);
 	TEST_CHECK("behind", "the draw queued before the lock has the texture's pixels from before what was written after "
-		"it", kept);
+		"it", pixels_preserved);
 	D3DResource_Release(read);
 	D3DResource_Release(other);
 }
@@ -250,14 +241,13 @@ int main()
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderTarget(back, depth);
-	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
-	D3DDevice_SetViewport(&viewport);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 	use_game_program();
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 770);
-	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 771);
-	D3DDevice_SetRenderState(D3DRS_BLENDOP, 32774);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	read_pass(sums);
 	present_pass(sums);
 	lock_pass(back);

@@ -12,6 +12,12 @@ static void port_vk_back_kind_retired(struct port_vulkan_image const *image, str
 static int port_vk_depth_carry(struct port_vulkan_image *image);
 static int port_vk_swizzled_carry(struct port_vulkan_image *image);
 
+/* Returns 1 if this address belongs to the image, active or parked. */
+PORT_VK_INLINE int port_vk_image_covers(struct port_vulkan_image const *image, DWORD physical)
+{
+	return physical >= image->physical && physical - image->physical < image->pitch * image->height;
+}
+
 /* the image in use over this physical address, NULL for none */
 static struct port_vulkan_image *port_vk_image_at(DWORD physical)
 {
@@ -19,8 +25,7 @@ static struct port_vulkan_image *port_vk_image_at(DWORD physical)
 	for (i = 0; i < PORT_VULKAN_IMAGES; i++)
 	{
 		struct port_vulkan_image *image = &port_vulkan_images[i];
-		if (image->used && !image->parked && physical >= image->physical &&
-			physical - image->physical < image->pitch * image->height)
+		if (image->used && !image->parked && port_vk_image_covers(image, physical))
 			return image;
 	}
 	return NULL;
@@ -55,7 +60,8 @@ static int port_vk_images_to_memory(DWORD physical, DWORD bytes, int why, int wr
 	return 1;
 }
 
-static int port_vk_go_off(char const *what)
+/* Tries to save newer pixels before switching to software. A lost or unresponsive card cannot copy them. */
+static int port_vk_save_images_and_disable(char const *what)
 {
 	if (port_vulkan_state > 0)
 	{
@@ -101,18 +107,23 @@ static int port_vk_carriable(struct port_vulkan_image const *image)
 		(uint64_t)image->pitch * image->height <= PORT_VULKAN_CARRY_BYTES - image->physical;
 }
 
-/* the carried bytes come to the memory and are carried no longer, once the card
-   has finished (a wait): those of every range that touches start to end, or
-   (outside set) of every range that does not; 1 when done */
+/* Selects overlapping ranges for a memory access, disjoint ones to free space before a split. */
+PORT_VK_INLINE int port_vk_carry_selected(struct port_vk_range range, DWORD start, DWORD end, int outside)
+{
+	int const overlaps = range.start < end && start < range.end;
+	return outside ? !overlaps : overlaps;
+}
+
+/* Waits for the card and copies each selected range back to memory. Returns 1 on success. */
 static int port_vk_carry_settle(DWORD start, DWORD end, int outside)
 {
-	int i, any = 0;
+	int i;
 	/* (a software draw still queued may read or write that memory) */
 	port_raster_wait(PORT_STEP_BACKEND);
 	for (i = 0; i < port_vk_carried.count; i++)
-		if ((port_vk_carried.at[i].start < end && start < port_vk_carried.at[i].end) != (outside != 0))
-			any = 1;
-	if (!any)
+		if (port_vk_carry_selected(port_vk_carried.at[i], start, end, outside))
+			break;
+	if (i == port_vk_carried.count)
 		return 1;
 	port_time_enter(PORT_TIME_MEMORY);
 	if (!port_vk_flush(PORT_DRAIN_CARRIED))
@@ -123,7 +134,7 @@ static int port_vk_carry_settle(DWORD start, DWORD end, int outside)
 	for (i = 0; i < port_vk_carried.count;)
 	{
 		struct port_vk_range r = port_vk_carried.at[i];
-		if ((r.start < end && start < r.end) != (outside != 0))
+		if (port_vk_carry_selected(r, start, end, outside))
 		{
 			memcpy(port_video_pointer(r.start), port_vk_carry_bytes + r.start, r.end - r.start);
 			port_vk_carried.at[i] = port_vk_carried.at[--port_vk_carried.count];
@@ -233,7 +244,7 @@ static int port_vk_carry_gaps(DWORD start, DWORD end)
 		}
 		if (carried)
 			continue;
-		if ((port_vk_carry_all_busy || port_vk_ranges_touch(&port_vk_carry_busy, at, gap_end)) &&
+		if ((port_vk_carry_all_busy || port_vk_ranges_overlap(&port_vk_carry_busy, at, gap_end)) &&
 			!port_vk_flush(PORT_DRAIN_CARRIED))
 			return 0;
 		memcpy(port_vk_carry_bytes + at, port_video_pointer(at), gap_end - at);
@@ -309,15 +320,11 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 			parked = image;
 			continue;
 		}
+		if (create && !image->parked && image->physical < end &&
+			target->physical < image->physical + image->pitch * image->height)
+			port_vk_image_park(image, target);
 		if (image->parked)
 		{
-			if (!oldest_parked || image->used_at < oldest_parked->used_at)
-				oldest_parked = image;
-			continue;
-		}
-		if (create && image->physical < end && target->physical < image->physical + image->pitch * image->height)
-		{
-			port_vk_image_park(image, target);
 			if (!oldest_parked || image->used_at < oldest_parked->used_at)
 				oldest_parked = image;
 			continue;
@@ -349,7 +356,7 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 	if (!port_vk_image_create(slot, target))
 	{
 		port_vk_image_destroy(slot);
-		port_vk_go_off(target->depth ? "an image for the depth buffer could not be made" :
+		port_vk_save_images_and_disable(target->depth ? "an image for the depth buffer could not be made" :
 			"an image for a colour target could not be made");
 		return NULL;
 	}

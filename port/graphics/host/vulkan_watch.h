@@ -59,10 +59,27 @@ enum { F_CUBE_ARRAY = 2, F_GEOMETRY = 4, F_TESSELLATION = 5, F_SAMPLE_SHADING = 
 	F_FRAGMENT_STORES = 26, F_GATHER = 28, F_MORE_FORMATS = 29, F_CLIP = 37, F_CULL = 38, F_FLOAT64 = 39, F_INT64 = 40,
 	F_INT16 = 41 };
 
+/* Vulkan values the watch needs in addition to those in vulkan_api.h. */
+enum
+{
+	REFUSED = -3,   /* VK_ERROR_INITIALIZATION_FAILED when the watch stops a call */
+	LAYOUT_DEPTH_READ_ONLY = 4, LAYOUT_PREINITIALIZED = 8,
+	BOTH_PARTS = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,
+	STAGE_VERTEX_SHADER = 0x8, STAGE_BOTTOM_OF_PIPE = 0x2000, STAGE_ALL_COMMANDS = 0x10000,
+	STAGE_DEPTH_TESTS = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+	VK_DESCRIPTOR_TYPE_SAMPLER = 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE = 2,
+	VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER = 4,
+	VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC = 8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC = 9
+};
+
 /* ---- objects ---- */
 
 enum { IMAGE = 1, VIEW, BUFFER, MEMORY, FRAMEBUFFER, PASS, PIPELINE, SET, POOL, MODULE, FENCE, COMMANDS, QUERIES,
 	SAMPLER, CODE, LAYOUT };
+/* Limits on what the watch records. The bucket count must be a power of two for the mask in object_slot. */
+enum { ATTACHMENTS = 3, TRACKED_QUERIES = 4096, OBJECT_BUCKETS = 65536, TRACKED_BINDINGS = 8 };
+/* The set count follows the counts for the individual descriptor types. */
+enum { SET_COUNT_INDEX = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT + 1, POOL_COUNTS = SET_COUNT_INDEX + 1 };
 /* "a" or "an" before a kind's name */
 #define A_KIND(kind) ((kind) == IMAGE ? "an" : "a")
 /* one read or write of an image or a buffer, and what the barriers after it did for it */
@@ -97,7 +114,7 @@ struct object
 	unsigned long used;   /* the last submission that uses it */
 	/* A handle can be reused. The serial distinguishes the original object
 	   from a new one with the same handle. */
-	unsigned long serial, memory_serial, of_serial, view_serials[3];
+	unsigned long serial, memory_serial, image_serial, view_serials[ATTACHMENTS];
 	int written;   /* an image: something was written to it, and no change of layout gave it up since */
 	uint32_t flags, kinds_allowed;
 	uint64_t alignment, needed, bound_at;   /* an image's or a buffer's requirements, and where it lies in its piece */
@@ -116,37 +133,36 @@ struct object
 	VkFlags copied_into;   /* memory: the uses of a buffer in it that copies go into */
 	int hollow;   /* memory with no addresses (WATCH_HOLLOW) */
 	/* views, framebuffers, passes */
-	uint64_t of, views[3];
+	uint64_t image_handle, views[ATTACHMENTS];
 	int view_count;
-	VkAttachmentDescription attachments[3];
+	VkAttachmentDescription attachments[ATTACHMENTS];
 	int attachment_count;
-	uint32_t inside[3];
-	int colour, deep, input_count;
+	uint32_t subpass_layouts[ATTACHMENTS];
+	int colour, depth_stencil_attachment;   /* attachment indices, or -1 when absent */
+	int input_count;
 	VkSubpassDependency in, out;
 	int has_in, has_out;
 	/* modules, pipelines, sets */
 	uint32_t bindings;
 	uint64_t words;   /* a module's, hashed */
 	int depth_or_stencil_test;
-	struct slot slots[8];
+	struct slot slots[TRACKED_BINDINGS];
 	uint64_t pool;
-	/* Indices 0 to 10 count descriptors by type. Index 11 counts sets.
-	   held gives the counts for a layout, a set or all sets in a pool.
+	/* held gives the counts for a layout, a set or all sets in a pool.
 	   held_most gives the pool's capacity. */
-	uint32_t held[12], held_most[12];
+	uint32_t held[POOL_COUNTS], held_most[POOL_COUNTS];
 	/* fences, command buffers */
 	unsigned long submission;
 	unsigned long framed;   /* an image: the last submission whose frame commands use it (into_buffer_ahead) */
 	int pending;
 	double mb;   /* a piece of memory: its megabytes, where WATCH_MB counts them */
-	unsigned char *query;   /* a query pool: 1 taken back, 2 begun, 3 ended */
+	unsigned char *query;   /* State of each tracked query in a pool (vulkan_watch_draw.c). */
 };
 
 /* ---- the commands being recorded ---- */
 
-/* what the command buffer has set (S_..., a bit each), and the pipeline and the set bound */
-enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_BLEND = 4, S_COMPARE = 8, S_WRITE = 16, S_REFERENCE = 32, S_PIPELINE = 64,
-	S_SET = 128 };
+/* The missing-state report prints these bits, so keep their values stable. */
+enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_PIPELINE = 64, S_SET = 128 };
 struct bound_state { struct object *pipeline, *set; int state; };
 #define STAGES_ALL 0x1ffffu
 #define STAGES_GRAPHICS 0x87feu
@@ -246,6 +262,7 @@ void report(char const *format, ...);
 double milliseconds(void);
 void device_lose(void);
 int call_fails(char const *name, int *result);
+void sleep_milliseconds(long ms);
 void call_slow(char const *name);
 int device_silent(void);
 void wait_that_hangs(char const *name, uint64_t t);
@@ -267,7 +284,7 @@ EXPORT void vkGetPhysicalDeviceProperties(VkPhysicalDevice d, port_vk_physical_d
 /* ---- vulkan_watch_objects.c ---- */
 
 extern char const *const kind_names[];
-extern struct object *object_table[65536], *objects_followed;
+extern struct object *object_table[OBJECT_BUCKETS], *objects_followed;
 /* the submissions, by number: the one being recorded, and the last that is finished */
 extern unsigned long submission_recorded, submission_finished;
 extern int held_back_count;   /* WATCH_LAZY's submissions held back */

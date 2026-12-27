@@ -119,6 +119,8 @@ static int port_vk_pixel_start(void)
 
 static uint32_t port_vk_stencil_operation(DWORD operation);
 
+enum { PORT_VK_DEPTH_LESS = 0x201 };    /* the game's strict less-than test */
+
 /* the draw's depth compare function where its shader may test the depth early
    (struct port_shader_key's depth_read), else 0. The shader works out its own
    depth (on z or on w); the draw is in the pass with the color image
@@ -134,7 +136,7 @@ static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int col
 {
 	DWORD function = state->depth_function;
 	if (!port_vk_depth_reads || !color_pass || !(state->depth == 1 || state->depth == 2) ||
-		!(function >= 0x201 && function <= 0x206 && function != 0x205))
+		!(function >= PORT_VK_DEPTH_LESS && function <= D3DCMP_GREATEREQUAL && function != D3DCMP_NOTEQUAL))
 		return 0;
 	if (state->stencil && (port_vk_stencil_operation(state->stencil_fail) != VK_STENCIL_OP_KEEP ||
 		port_vk_stencil_operation(state->stencil_depth_fail) != VK_STENCIL_OP_KEEP))
@@ -190,9 +192,13 @@ static void port_vk_fixed_state_read(void)
 	port_vk_open_only = open && (*open == '0' || *open == '1') ? *open == '1' : port_vk_processor;
 }
 
+enum { PORT_VK_ADDRESS_MIRROR = 2 };
+
+/* Unsupported address modes clamp to the edge, as in port_vk_address_mode. */
 static DWORD port_vk_fixed_address(DWORD mode)
 {
-	return mode == 1 || mode == 2 || mode == 4 ? mode : 3;
+	return mode == D3DTADDRESS_WRAP || mode == PORT_VK_ADDRESS_MIRROR || mode == D3DTADDRESS_BORDER ?
+		mode : D3DTADDRESS_CLAMP;
 }
 
 static int port_vk_fixed_power(DWORD size)
@@ -205,6 +211,12 @@ static int port_vk_fixed_power(DWORD size)
 static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 {
 	return mode == 1 && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
+}
+
+/* A cube map is read at the stage coordinates, three dot products or the eye's reflection. */
+PORT_VK_INLINE int port_vk_cube_mode(DWORD mode)
+{
+	return mode == 3 || mode == 11 || mode == 12;
 }
 
 /* Returns the PORT_FIXED_ bits for one texture stage in the shader key (graphics_shader.h).
@@ -220,7 +232,8 @@ static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shadow, int bytes, float const *fours,
 	int by_hand)
 {
-	int cube = mode == 3 || mode == 11 || mode == 12, volume = mode == 2 && !shadow;
+	int const cube = port_vk_cube_mode(mode), volume = mode == 2 && !shadow;
+	DWORD const linear_filters = PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR;
 	float numbers[8];
 	DWORD fixed = (port_vk_spread_of(s, mode) - 1u) << PORT_FIXED_SPREAD;
 	/* in the lighter way the card's sampler has all of it, but for the one
@@ -270,7 +283,7 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 	/* one level and one filter: the level of detail is not looked at
 	   (port_shader_sample_lod), nor is anything it is made of */
 	if ((fixed & PORT_FIXED_ONE_LEVEL) &&
-		!(fixed & PORT_FIXED_MAG_LINEAR) == !(fixed & PORT_FIXED_MIN_LINEAR))
+		((fixed & linear_filters) == 0 || (fixed & linear_filters) == linear_filters))
 		fixed = (fixed & ~(PORT_FIXED_MIP_READS | PORT_FIXED_HELD | PORT_FIXED_MIP_LINEAR)) | PORT_FIXED_NO_BIAS;
 	return port_vk_open_only ? (fixed & ~PORT_FIXED_LEVELS) | PORT_FIXED_LEVELS_OPEN : fixed;
 }

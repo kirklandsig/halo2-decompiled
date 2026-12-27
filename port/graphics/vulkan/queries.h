@@ -88,6 +88,19 @@ static int port_vk_queries_full(void)
 	return port_vk_query_used - port_vk_query_done >= PORT_VULKAN_QUERIES;
 }
 
+struct port_vk_query_span
+{
+	uint32_t first, count;
+};
+
+/* Returns the first contiguous stretch of pool slots for absolute query numbers [start, end). */
+PORT_VK_INLINE struct port_vk_query_span port_vk_query_span_of(uint64_t start, uint64_t end)
+{
+	uint32_t const first = (uint32_t)(start % PORT_VULKAN_QUERIES);
+	uint32_t const left = PORT_VULKAN_QUERIES - first;
+	return (struct port_vk_query_span){ first, end - start < left ? (uint32_t)(end - start) : left };
+}
+
 /* the queries after the last one used are reset in the commands being recorded,
    outside a pass: more than a frame's tests draw, but none whose count is not
    read yet */
@@ -98,16 +111,15 @@ static void port_vk_queries_reset(void)
 	uint64_t const end = wanted < reset_limit ? wanted : reset_limit;
 	while (port_vk_query_state > 0 && port_vk_query_reset < end)
 	{
-		uint32_t const first = (uint32_t)(port_vk_query_reset % PORT_VULKAN_QUERIES);
-		uint32_t const some = end - port_vk_query_reset < PORT_VULKAN_QUERIES - first ?
-			(uint32_t)(end - port_vk_query_reset) : PORT_VULKAN_QUERIES - first;
-		vkCmdResetQueryPool(port_vk_commands, port_vk_query_pool, first, some);
-		port_vk_query_reset += some;
+		struct port_vk_query_span const span = port_vk_query_span_of(port_vk_query_reset, end);
+		vkCmdResetQueryPool(port_vk_commands, port_vk_query_pool, span.first, span.count);
+		port_vk_query_reset += span.count;
 	}
 }
 
 /* Reserves the next query for the test with this serial and returns its pool slot.
    Returns -1 if no test is counting, the pool is unavailable or the pool is full.
+   Only devices with precise counts get a pool, so every reserved query uses VK_QUERY_CONTROL_PRECISE_BIT.
    Before recording a test's draw, port_vk_draw_some checks port_vk_queries_full
    and waits for the card if it needs room. */
 static int port_vk_query_reserve(unsigned long serial)
@@ -136,12 +148,10 @@ static void port_vk_queries_copy(void)
 		return;
 	while (port_vk_query_bytes && port_vk_query_copied != port_vk_query_used)
 	{
-		unsigned first = (unsigned)(port_vk_query_copied % PORT_VULKAN_QUERIES), some;
-		some = port_vk_query_used - port_vk_query_copied < PORT_VULKAN_QUERIES - first ?
-			(unsigned)(port_vk_query_used - port_vk_query_copied) : PORT_VULKAN_QUERIES - first;
-		vkCmdCopyQueryPoolResults(port_vk_commands, port_vk_query_pool, first, some, port_vk_query_buffer,
-			first * sizeof(uint64_t), sizeof(uint64_t), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
-		port_vk_query_copied += some;
+		struct port_vk_query_span const span = port_vk_query_span_of(port_vk_query_copied, port_vk_query_used);
+		vkCmdCopyQueryPoolResults(port_vk_commands, port_vk_query_pool, span.first, span.count, port_vk_query_buffer,
+			span.first * sizeof(uint64_t), sizeof(uint64_t), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+		port_vk_query_copied += span.count;
 	}
 	port_vk_query_copied = port_vk_query_used;
 }
@@ -153,25 +163,23 @@ static void port_vk_queries_read_to(uint64_t end)
 	uint64_t results[PORT_VULKAN_QUERIES];
 	while (port_vk_query_done != end && port_vk_query_state > 0)
 	{
-		/* as far as the pool goes on in one piece */
-		unsigned first = (unsigned)(port_vk_query_done % PORT_VULKAN_QUERIES), i, some;
-		some = end - port_vk_query_done < PORT_VULKAN_QUERIES - first ? (unsigned)(end - port_vk_query_done) :
-			PORT_VULKAN_QUERIES - first;
-		port_vk_query_done += some;
+		struct port_vk_query_span const span = port_vk_query_span_of(port_vk_query_done, end);
+		unsigned i;
+		port_vk_query_done += span.count;
 		if (port_vk_query_bytes)
 		{
 			port_vk_to_read(port_vk_query_memory);
-			memcpy(results, port_vk_query_bytes + first * sizeof(uint64_t), some * sizeof(uint64_t));
+			memcpy(results, port_vk_query_bytes + span.first * sizeof(uint64_t), span.count * sizeof(uint64_t));
 		}
-		else if (vkGetQueryPoolResults(port_vk_device, port_vk_query_pool, first, some, sizeof(results), results,
+		else if (vkGetQueryPoolResults(port_vk_device, port_vk_query_pool, span.first, span.count, sizeof(results), results,
 			sizeof(results[0]), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) != VK_SUCCESS)
 		{
 			port_graphics_note("graphics: the host device gave no occlusion query results: those visibility tests keep the "
 				"software path's count");
 			continue;
 		}
-		for (i = 0; i < some; i++)
-			port_visibility_query_read(port_vk_query_serial[first + i], (unsigned long)results[i]);
+		for (i = 0; i < span.count; i++)
+			port_visibility_query_read(port_vk_query_serial[span.first + i], (unsigned long)results[i]);
 	}
 }
 

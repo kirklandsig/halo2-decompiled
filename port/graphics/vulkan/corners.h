@@ -62,16 +62,37 @@ static inline int port_vk_perspective(struct port_triangle const *triangle)
 
 typedef int port_vk_four_bits __attribute__((vector_size(16)));
 
+struct port_vk_plane_edges
+{
+	float x, y, dx01, dy01, dx20, dy20;
+};
+
+/* Shifts each corner to pixel centers before subtracting, in the same order as graphics_planes.c. */
+PORT_VK_INLINE struct port_vk_plane_edges port_vk_plane_edges_of(struct port_triangle const *triangle)
+{
+	float const x = triangle->x[0] - 0.5f, y = triangle->y[0] - 0.5f;
+	return (struct port_vk_plane_edges){ x, y,
+		x - (triangle->x[1] - 0.5f), y - (triangle->y[1] - 0.5f),
+		(triangle->x[2] - 0.5f) - x, (triangle->y[2] - 0.5f) - y };
+}
+
+/* Returns the reciprocal plane denominator, or zero for a degenerate triangle.
+   The shader uses this result so it need not repeat the division on the card at each pixel. */
+PORT_VK_INLINE float port_vk_over_planes(struct port_vk_plane_edges edges)
+{
+	float const twice = edges.dx01 * edges.dy20 - edges.dx20 * edges.dy01;
+	return twice != 0.0f ? 1.0f / twice : 0.0f;
+}
+
 /* The planes of the stages MAKE, and the plane of 1/w (planes->q), by the steps of graphics_planes.c's
    port_lod_planes_four. through_w: the coordinates go over the corners' w (else over 1). 0 where a number made is
    NaN */
 static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make, int through_w,
 	struct port_lod_planes *planes)
 {
-	float const fx0 = triangle->x[0] - 0.5f, fx1 = triangle->x[1] - 0.5f, fx2 = triangle->x[2] - 0.5f;
-	float const fy0 = triangle->y[0] - 0.5f, fy1 = triangle->y[1] - 0.5f, fy2 = triangle->y[2] - 0.5f;
-	float const dx01 = fx0 - fx1, dy01 = fy0 - fy1, dx20 = fx2 - fx0, dy20 = fy2 - fy0;
-	float const twice = dx01 * dy20 - dx20 * dy01, inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
+	struct port_vk_plane_edges const edges = port_vk_plane_edges_of(triangle);
+	float const dx01 = edges.dx01, dy01 = edges.dy01, dx20 = edges.dx20, dy20 = edges.dy20;
+	float const inverse = port_vk_over_planes(edges);
 	port_vk_four const vdx01 = { dx01, dx01, dx01, dx01 }, vdy01 = { dy01, dy01, dy01, dy01 };
 	port_vk_four const vdx20 = { dx20, dx20, dx20, dx20 }, vdy20 = { dy20, dy20, dy20, dy20 };
 	port_vk_four const vinverse = { inverse, inverse, inverse, inverse };
@@ -80,8 +101,8 @@ static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make,
 	DWORD stage;
 	planes->q[0] = 1.0f;
 	planes->q[1] = planes->q[2] = 0.0f;
-	planes->q[3] = fx0;
-	planes->q[4] = fy0;
+	planes->q[3] = edges.x;
+	planes->q[4] = edges.y;
 	if (through_w)
 	{
 		port_vk_four const w = { triangle->w[0], triangle->w[1], triangle->w[2], 1.0f };
@@ -159,24 +180,6 @@ struct port_vk_recording
 	unsigned long past_level0, wide_triangles, one_triangles;
 };
 
-/* one over the denominator of a triangle's planes (0 for a triangle with
-   none), by the steps the software path takes for its own
-   (graphics_planes.c's port_texture_planes_one and the others with its
-   planes): the shader has it from here, so no pixel works it out again,
-   and none does so by a card's own division */
-static float port_vk_over_planes(struct port_triangle const *triangle)
-{
-	float fx[3], fy[3], twice;
-	int i;
-	for (i = 0; i < 3; i++)
-	{
-		fx[i] = triangle->x[i] - 0.5f;
-		fy[i] = triangle->y[i] - 0.5f;
-	}
-	twice = (fx[0] - fx[1]) * (fy[2] - fy[0]) - (fx[2] - fx[0]) * (fy[0] - fy[1]);
-	return twice != 0.0f ? 1.0f / twice : 0.0f;
-}
-
 /* Returns the nearest depth that any pixel of a triangle can have with the depth on w, as a depth buffer's fraction. All
    three corners get it as their z on the card. The shader writes each pixel's own depth, which the card sees only at the
    shader's end. But the shader says that it never writes one nearer than the corners' (graphics_shader_fragment.c,
@@ -190,6 +193,7 @@ static float port_vk_over_planes(struct port_triangle const *triangle)
      that, for what the shader's sums lose in their last places;
    - the word's rounding, and what the card loses as it weighs the corners' z: a part in 2^18 and four depth steps.
    Returns 0, before everything, where the plane reaches 0 or is NaN. */
+#define PORT_VK_NEAREST_LIMIT ((1u << 24) - 8.0f)   /* keep eight depth steps below 1 */
 #define PORT_VK_NEAREST_REACH (4.0f / 512.0f)
 static inline float port_vk_nearest(float const over[3], float dx01, float dy01, float dx20, float dy20, float offset)
 {
@@ -201,7 +205,7 @@ static inline float port_vk_nearest(float const over[3], float dx01, float dy01,
 	if (!(least - reach > 0.0f))
 		return 0.0f;
 	word = (1.0f - 1.0f / 262144.0f) / (most + reach) + offset - 4.0f;
-	return !(word > 0.0f) ? 0.0f : (word < 16777208.0f ? word : 16777208.0f) * PORT_DEPTH_STEP;
+	return !(word > 0.0f) ? 0.0f : (word < PORT_VK_NEAREST_LIMIT ? word : PORT_VK_NEAREST_LIMIT) * PORT_DEPTH_STEP;
 }
 
 /* a triangle's numbers on their way to the buffer, in the order they are worked out */
@@ -270,11 +274,12 @@ static void port_vk_one_lods(struct port_vk_recording *draw, struct port_triangl
 static float port_vk_one_corners_z(struct port_triangle const *triangle, struct port_pixel_state const *pixel,
 	float const plane[8])
 {
-	float const fx0 = triangle->x[0] - 0.5f, fy0 = triangle->y[0] - 0.5f;
+	struct port_vk_plane_edges edges;
 	if (pixel->depth != 2)
 		return 0.5f;
-	return port_vk_nearest(plane, fx0 - (triangle->x[1] - 0.5f), fy0 - (triangle->y[1] - 0.5f),
-		(triangle->x[2] - 0.5f) - fx0, (triangle->y[2] - 0.5f) - fy0, pixel->depth_offset ? pixel->depth_offset_units : 0.0f);
+	edges = port_vk_plane_edges_of(triangle);
+	return port_vk_nearest(plane, edges.dx01, edges.dy01, edges.dx20, edges.dy20,
+		pixel->depth_offset ? pixel->depth_offset_units : 0.0f);
 }
 
 /* its corners in steps, and what it is weighed by (one division of four lanes) */
@@ -288,7 +293,7 @@ static void port_vk_one_steps(struct port_triangle const *triangle, struct port_
 		one->over_w[i] = 1.0f;
 	if (!one->through_w)
 	{
-		one->over_area = port_vk_over_planes(triangle);
+		one->over_area = port_vk_over_planes(port_vk_plane_edges_of(triangle));
 		return;
 	}
 	memset(one->step_x, 0, sizeof(one->step_x));

@@ -6,6 +6,8 @@
 
 #include "vulkan_watch.h"
 
+enum { STAGE_VERTEX_FRAGMENT = STAGE_VERTEX_SHADER | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT };
+
 /* ---- pipelines bound and draws ---- */
 EXPORT void vkCmdBindPipeline(VkCommandBuffer c, uint32_t point, VkPipeline p)
 {
@@ -37,7 +39,7 @@ EXPORT void vkCmdBindVertexBuffers(VkCommandBuffer c, uint32_t f, uint32_t n, co
 	o = object_find(BUFFER, b[0]);
 	if (!o)
 		report("a buffer of corners bound that is gone");
-	else if (!(o->usage & 0x80))
+	else if (!(o->usage & VK_BUFFER_USAGE_VERTEX_BUFFER_BIT))
 		report("a buffer of corners bound that was not made for it");
 	object_use(o);
 	check_in_memory(o);
@@ -68,35 +70,32 @@ EXPORT void vkCmdSetScissor(VkCommandBuffer c, uint32_t f, uint32_t n, const VkR
 
 EXPORT void vkCmdSetBlendConstants(VkCommandBuffer c, const float *b)
 {
-	bound.state |= S_BLEND;
 	real_vkCmdSetBlendConstants(c, b);
 }
 
 EXPORT void vkCmdSetStencilCompareMask(VkCommandBuffer c, VkFlags f, uint32_t m)
 {
-	bound.state |= S_COMPARE;
 	real_vkCmdSetStencilCompareMask(c, f, m);
 }
 
 EXPORT void vkCmdSetStencilWriteMask(VkCommandBuffer c, VkFlags f, uint32_t m)
 {
-	bound.state |= S_WRITE;
 	real_vkCmdSetStencilWriteMask(c, f, m);
 }
 
 EXPORT void vkCmdSetStencilReference(VkCommandBuffer c, VkFlags f, uint32_t m)
 {
-	bound.state |= S_REFERENCE;
 	real_vkCmdSetStencilReference(c, f, m);
 }
 
-static void check_set_reads(struct object *set, uint32_t bindings, uint32_t stage)
+/* Check the images, samplers and buffers the bound graphics pipeline reads during a draw. */
+static void check_set_reads(struct object *set, uint32_t bindings)
 {
 	int k;
 	if (!set)
 		return;
 	object_use(set);
-	for (k = 0; k < 8; k++)
+	for (k = 0; k < TRACKED_BINDINGS; k++)
 	{
 		struct slot *s = &set->slots[k];
 		struct object *o;
@@ -107,8 +106,9 @@ static void check_set_reads(struct object *set, uint32_t bindings, uint32_t stag
 			report("a draw reads binding %d of a set, which nothing was written to", k);
 			continue;
 		}
-		if (s->type == 1 || s->type == 10)
+		if (s->type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER || s->type == VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT)
 		{
+			int const input = s->type == VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
 			struct object *v = object_still(VIEW, s->view, s->serial),
 				*sampler = object_still(SAMPLER, s->sampler, s->sampler_serial);
 			if (!v)
@@ -122,18 +122,20 @@ static void check_set_reads(struct object *set, uint32_t bindings, uint32_t stag
 				report("a draw reads an image that is gone (binding %d)", k);
 				continue;
 			}
-			if (s->type == 1 && s->sampler && !sampler)
+			if (!input && s->sampler && !sampler)
 				report("a draw reads through a sampler that is gone (binding %d)", k);
-			if (sampler && sampler->linear && !(format_uses(o->format, o->linear) & 0x1000))
+			if (sampler && sampler->linear &&
+				!(format_uses(o->format, o->linear) & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT))
 				report("a draw reads a format through a filter that this card does not filter (%u)", o->format);
 			if (!o->written)
 				report("a draw reads an image that nothing was written to, or whose content a change of layout gave up");
 			object_use(sampler);
 			if (o->layout != s->layout)
 				report("a draw reads a %s in layout %u as %u", image_name(o), o->layout, s->layout);
-			access_check(o, 0x80, s->type == 10 ? 0x10 : 0x20, 0, 0, ~0ull,
-				s->type == 10 ? "a shader reads the target" : "a shader reads it");
-			if (s->type == 1 && in_pass && pass_now && framebuffer_now)
+			access_check(o, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+				input ? VK_ACCESS_INPUT_ATTACHMENT_READ_BIT : VK_ACCESS_SHADER_READ_BIT,
+				0, 0, ~0ull, input ? "a shader reads the target" : "a shader reads it");
+			if (!input && in_pass && pass_now && framebuffer_now)
 			{
 				int at;
 				for (at = 0; at < framebuffer_now->view_count; at++)
@@ -150,10 +152,8 @@ static void check_set_reads(struct object *set, uint32_t bindings, uint32_t stag
 				continue;
 			}
 			object_use(o);
-			if (stage == 0x800)
-				continue;
-			access_check(o, stage, 0x20, 0, s->offset, s->range == ~0ull ? o->size : s->offset + s->range,
-				"a shader reads it");
+			access_check(o, STAGE_VERTEX_FRAGMENT, VK_ACCESS_SHADER_READ_BIT, 0, s->offset,
+				s->range == VK_WHOLE_SIZE ? o->size : s->offset + s->range, "a shader reads it");
 		}
 	}
 }
@@ -170,14 +170,15 @@ EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t in, uint32_t f, ui
 	if (lacking)
 		report("a draw with state never set in its command buffer (%x)", lacking);
 	if (bound.pipeline)
-		check_set_reads(bound.set, bound.pipeline->bindings, 0x88);
+		check_set_reads(bound.set, bound.pipeline->bindings);
 	if (pass_now && framebuffer_now)
 	{
 		if (pass_now->colour >= 0)
-			access_check(image_of_view(framebuffer_now->views[pass_now->colour]), 0x400, 0x100, 1, 0, ~0ull, "a draw");
-		if (pass_now->deep >= 0 && bound.pipeline && bound.pipeline->depth_or_stencil_test)
-			access_check(image_of_view(framebuffer_now->views[pass_now->deep]), 0x300, 0x400, 1, 0, ~0ull,
-				"a draw's depth");
+			access_check(image_of_view(framebuffer_now->views[pass_now->colour]),
+				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull, "a draw");
+		if (pass_now->depth_stencil_attachment >= 0 && bound.pipeline && bound.pipeline->depth_or_stencil_test)
+			access_check(image_of_view(framebuffer_now->views[pass_now->depth_stencil_attachment]),
+				STAGE_DEPTH_TESTS, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, 0, ~0ull, "a draw's depth");
 	}
 	real_vkCmdDraw(c, n, in, f, fi);
 	LEAVE;
@@ -199,16 +200,19 @@ EXPORT void vkCmdDispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z)
 		return;
 	}
 	object_use(compute_pipeline);
-	if (compute_set && compute_pipeline)
+	if (compute_set)
 	{
 		object_use(compute_set);
-		for (k = 0; k < 8; k++)
-			if ((compute_pipeline->bindings & (1u << k)) && compute_set->slots[k].type == 7)
+		for (k = 0; k < TRACKED_BINDINGS; k++)
+			if ((compute_pipeline->bindings & (1u << k)) &&
+				compute_set->slots[k].type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
 			{
 				struct slot *s = &compute_set->slots[k];
 				struct object *o = object_find(BUFFER, s->buffer);
 				if (o)
-					access_check(o, 0x800, 0x60, 1, s->offset, s->range == ~0ull ? o->size : s->offset + s->range,
+					access_check(o, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+						VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, 1, s->offset,
+						s->range == VK_WHOLE_SIZE ? o->size : s->offset + s->range,
 						"a compute shader's reads and writes");
 			}
 	}
@@ -225,6 +229,8 @@ EXPORT void vkCmdPushConstants(VkCommandBuffer c, VkPipelineLayout l, VkFlags s,
 }
 
 /* ---- descriptor sets ---- */
+enum { SET_BUFFER_ALIGNMENT = 256, VK_ERROR_OUT_OF_POOL_MEMORY = -1000069000 };
+
 EXPORT VkResult vkCreateSampler(VkDevice d, const VkSamplerCreateInfo *i, const void *a, VkSampler *s)
 {
 	VkResult r;
@@ -239,7 +245,7 @@ EXPORT VkResult vkCreateSampler(VkDevice d, const VkSamplerCreateInfo *i, const 
 	if (!r)
 	{
 		pthread_mutex_lock(&watch_lock);
-		object_make(SAMPLER, *s)->linear = i->magFilter == 1 || i->minFilter == 1;
+		object_make(SAMPLER, *s)->linear = i->magFilter == VK_FILTER_LINEAR || i->minFilter == VK_FILTER_LINEAR;
 		if (++samplers_live == (own_limits.maxSamplerAllocationCount ? own_limits.maxSamplerAllocationCount : 4000) +
 			1ul)
 			report("more samplers at once than this card makes (%lu)", samplers_live - 1);
@@ -273,9 +279,9 @@ EXPORT VkResult vkCreateDescriptorPool(VkDevice d, const VkDescriptorPoolCreateI
 		uint32_t k;
 		pthread_mutex_lock(&watch_lock);
 		o = object_make(POOL, *p);
-		o->held_most[11] = i->maxSets;
+		o->held_most[SET_COUNT_INDEX] = i->maxSets;
 		for (k = 0; k < i->poolSizeCount; k++)
-			if (i->pPoolSizes[k].type <= 10)
+			if (i->pPoolSizes[k].type <= VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT)
 				o->held_most[i->pPoolSizes[k].type] += i->pPoolSizes[k].descriptorCount;
 		pthread_mutex_unlock(&watch_lock);
 	}
@@ -285,7 +291,7 @@ EXPORT VkResult vkCreateDescriptorPool(VkDevice d, const VkDescriptorPoolCreateI
 static void pool_empty(VkDescriptorPool p, char const *what)
 {
 	int i;
-	for (i = 0; i < 65536; i++)
+	for (i = 0; i < OBJECT_BUCKETS; i++)
 	{
 		struct object **at = &object_table[i];
 		while (*at)
@@ -293,10 +299,10 @@ static void pool_empty(VkDescriptorPool p, char const *what)
 			struct object *o = *at;
 			if (o->kind == SET && o->pool == p)
 			{
-				struct object *const of = object_find(POOL, p);
+				struct object *const pool = object_find(POOL, p);
 				uint32_t type;
-				for (type = 0; of && type < 12; type++)
-					of->held[type] -= of->held[type] < o->held[type] ? of->held[type] : o->held[type];
+				for (type = 0; pool && type < POOL_COUNTS; type++)
+					pool->held[type] -= pool->held[type] < o->held[type] ? pool->held[type] : o->held[type];
 				if (o->used > submission_finished)
 					report("%s while commands use its sets", what);
 				if (bound.set == o)
@@ -338,7 +344,7 @@ EXPORT VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAlloca
 	{
 		/* the pool has room for them: sets, and descriptors of each type */
 		struct object *pool, *layout;
-		uint32_t wanted[12] = { 0 }, type;
+		uint32_t wanted[POOL_COUNTS] = { 0 }, type;
 		int full = 0;
 		pthread_mutex_lock(&watch_lock);
 		pool = object_find(POOL, i->descriptorPool);
@@ -346,26 +352,26 @@ EXPORT VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAlloca
 			report("sets asked of a pool that is gone");
 		for (k = 0; k < i->descriptorSetCount; k++)
 		{
-			wanted[11]++;
+			wanted[SET_COUNT_INDEX]++;
 			if (!(layout = object_find(LAYOUT, i->pSetLayouts[k])))
 				report("a set asked for with a layout that is gone");
-			for (type = 0; layout && type < 11; type++)
+			for (type = 0; layout && type < SET_COUNT_INDEX; type++)
 				wanted[type] += layout->held[type];
 		}
-		for (type = 0; pool && type < 12; type++)
+		for (type = 0; pool && type < POOL_COUNTS; type++)
 			if (wanted[type] && pool->held[type] + wanted[type] > pool->held_most[type])
 			{
 				if (!full)
-					report(type == 11 ? "a set asked of a pool that has no room for one more (made for %u)" :
+					report(type == SET_COUNT_INDEX ? "a set asked of a pool that has no room for one more (made for %u)" :
 						"a set asked of a pool that has no room for its descriptors (made for %u of that type)",
 						pool->held_most[type]);
 				full = 1;
 			}
 		pthread_mutex_unlock(&watch_lock);
 		if (!pool)
-			return -3;
+			return REFUSED;
 		if (full)
-			return -1000069000;          /* the pool is out of memory, as a card says */
+			return VK_ERROR_OUT_OF_POOL_MEMORY;
 	}
 	r = real_vkAllocateDescriptorSets(d, i, s);
 	pthread_mutex_lock(&watch_lock);
@@ -375,10 +381,10 @@ EXPORT VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAlloca
 		struct object *const layout = object_find(LAYOUT, i->pSetLayouts[k]);
 		uint32_t type;
 		o->pool = i->descriptorPool;
-		o->held[11] = 1;
-		for (type = 0; layout && type < 11; type++)
+		o->held[SET_COUNT_INDEX] = 1;
+		for (type = 0; layout && type < SET_COUNT_INDEX; type++)
 			o->held[type] = layout->held[type];
-		for (type = 0; pool && type < 12; type++)
+		for (type = 0; pool && type < POOL_COUNTS; type++)
 			pool->held[type] += o->held[type];
 	}
 	pthread_mutex_unlock(&watch_lock);
@@ -390,22 +396,24 @@ static int check_image_descriptor(uint32_t type, VkDescriptorImageInfo const *in
 {
 	struct object *view = object_find(VIEW, info->imageView);
 	int refused = 0;
-	if (type != 0 && (!view || !object_still(IMAGE, view->of, view->of_serial)))
+	struct object *image = view && type != VK_DESCRIPTOR_TYPE_SAMPLER ?
+		object_still(IMAGE, view->image_handle, view->image_serial) : NULL;
+	if (type != VK_DESCRIPTOR_TYPE_SAMPLER && !image)
 	{
 		report("a set written with %s that is gone", view ? "a view of an image" : "a view");
 		refused = 1;
 	}
-	else if (type != 0)
+	else if (image)
 	{
-		struct object *image = object_find(IMAGE, view->of);
 		uint32_t const layout = info->imageLayout;
 		if (!(image->usage & (type == VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT ?
 			VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : VK_IMAGE_USAGE_SAMPLED_BIT)))
 			report("a set written with an image that was not made to be read so (uses %x)", image->usage);
-		if (layout != 1 && layout != 4 && layout != 5)
+		if (layout != VK_IMAGE_LAYOUT_GENERAL && layout != LAYOUT_DEPTH_READ_ONLY &&
+			layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
 			report("a set written with an image to be read in a layout that is not for reading (%u)", layout);
 	}
-	if (type <= 1 && !check_there(SAMPLER, info->sampler, "a set written"))
+	if (type <= VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && !check_there(SAMPLER, info->sampler, "a set written"))
 		refused = 1;
 	return !refused;
 }
@@ -419,9 +427,10 @@ static int check_buffer_descriptor(uint32_t type, VkDescriptorBufferInfo const *
 		report("a set written with a buffer that is gone");
 		return 0;
 	}
-	if (!(buffer->usage & (type == 6 || type == 8 ? VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)))
+	if (!(buffer->usage & (type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER || type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC ?
+		VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)))
 		report("a set written with a buffer that was not made to be read so (uses %x)", buffer->usage);
-	if (info->offset >= buffer->size || (info->range != ~(VkDeviceSize)0 && info->range > buffer->size - info->offset))
+	if (info->offset >= buffer->size || (info->range != VK_WHOLE_SIZE && info->range > buffer->size - info->offset))
 		report("a set written with a part of a buffer past its end");
 	return 1;
 }
@@ -438,9 +447,11 @@ static int check_descriptor_writes(uint32_t n, VkWriteDescriptorSet const *w)
 			report("a set written that is gone");
 			refused = 1;
 		}
-		if (w[k].pImageInfo && (w[k].descriptorType <= 2 || w[k].descriptorType == 10))
+		if (w[k].pImageInfo && (w[k].descriptorType <= VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE ||
+			w[k].descriptorType == VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT))
 			refused |= !check_image_descriptor(w[k].descriptorType, w[k].pImageInfo);
-		else if (w[k].pBufferInfo && w[k].descriptorType >= 6 && w[k].descriptorType <= 9)
+		else if (w[k].pBufferInfo && w[k].descriptorType >= VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER &&
+			w[k].descriptorType <= VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC)
 			refused |= !check_buffer_descriptor(w[k].descriptorType, w[k].pBufferInfo);
 	}
 	return !refused;
@@ -451,20 +462,21 @@ static void record_descriptor_write(VkWriteDescriptorSet const *write)
 {
 	struct object *set = object_find(SET, write->dstSet);
 	struct slot *s;
-	if (!set || write->dstBinding >= 8)
+	if (!set || write->dstBinding >= TRACKED_BINDINGS)
 		return;
 	if (set->used > submission_finished)
 		report("a set written while commands use it");
 	s = &set->slots[write->dstBinding];
 	s->type = write->descriptorType;
-	if (write->pImageInfo && (s->type == 1 || s->type == 10))
+	if (write->pImageInfo && (s->type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER ||
+		s->type == VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT))
 	{
 		VkDescriptorImageInfo const *info = write->pImageInfo;
 		struct object *named = object_find(VIEW, info->imageView);
 		s->view = info->imageView;
 		s->layout = info->imageLayout;
 		s->serial = named ? named->serial : 0;
-		s->sampler = s->type == 1 ? info->sampler : 0;
+		s->sampler = s->type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER ? info->sampler : 0;
 		named = s->sampler ? object_find(SAMPLER, s->sampler) : NULL;
 		s->sampler_serial = named ? named->serial : 0;
 	}
@@ -476,12 +488,12 @@ static void record_descriptor_write(VkWriteDescriptorSet const *write)
 		s->serial = buffer ? buffer->serial : 0;
 		s->offset = info->offset;
 		s->range = info->range;
-		if (s->offset % 256)
+		if (s->offset % SET_BUFFER_ALIGNMENT)
 			report("a %s buffer's place in a set is no multiple of 256 (what a card may ask)",
-				s->type == 6 ? "uniform" : "storage");
-		if (s->type == 6 && s->range > 16384)
+				s->type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ? "uniform" : "storage");
+		if (s->type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && s->range > 16384)
 			report("a uniform buffer over 16384 bytes");
-		if (s->type == 7 && s->range != ~0ull && s->range > 134217728)
+		if (s->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && s->range != VK_WHOLE_SIZE && s->range > 134217728)
 			report("a storage buffer over 128 MB");
 	}
 }
@@ -517,16 +529,17 @@ EXPORT void vkCmdBindDescriptorSets(VkCommandBuffer c, uint32_t point, VkPipelin
 		uint32_t k, filled = 0;
 		bound.set = o;
 		bound.state |= S_SET;
-		for (k = 0; o && k < 8; k++)
-			filled += o->slots[k].type == 1 && object_still(VIEW, o->slots[k].view, o->slots[k].serial);
-		if (o && filled < o->held[1])
+		for (k = 0; o && k < TRACKED_BINDINGS; k++)
+			filled += o->slots[k].type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER &&
+				object_still(VIEW, o->slots[k].view, o->slots[k].serial);
+		if (o && filled < o->held[VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER])
 			report("a set bound with a texture's place empty (Mesa 22's software driver ends the program at one)");
 	}
 	if (dn)
 	{
 		uint32_t k;
 		for (k = 0; k < dn; k++)
-			if (dp[k] % 256)
+			if (dp[k] % SET_BUFFER_ALIGNMENT)
 				report("a buffer's place given with a set is no multiple of 256 (what a card may ask)");
 	}
 	real_vkCmdBindDescriptorSets(c, point, l, f, n, s, dn, dp);
@@ -534,6 +547,9 @@ EXPORT void vkCmdBindDescriptorSets(VkCommandBuffer c, uint32_t point, VkPipelin
 }
 
 /* ---- queries ---- */
+enum { VK_QUERY_RESULT_WITH_AVAILABILITY_BIT = 4 };
+enum { QUERY_RESET = 1, QUERY_BEGUN, QUERY_ENDED };
+
 EXPORT VkResult vkCreateQueryPool(VkDevice d, const VkQueryPoolCreateInfo *i, const void *a, VkQueryPool *q)
 {
 	VkResult r;
@@ -567,8 +583,8 @@ EXPORT void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool q, uint32_t f, ui
 		return;
 	}
 	object_use(o);
-	for (k = 0; o && k < n && f + k < 4096; k++)
-		o->query[f + k] = 1;
+	for (k = 0; k < n && f + k < TRACKED_QUERIES; k++)
+		o->query[f + k] = QUERY_RESET;
 	real_vkCmdResetQueryPool(c, q, f, n);
 	LEAVE;
 }
@@ -583,7 +599,7 @@ EXPORT void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k, VkFlag
 		LEAVE;
 		return;
 	}
-	if (f & 1)
+	if (f & VK_QUERY_CONTROL_PRECISE_BIT)
 		check_feature(F_PRECISE, "an exact count of pixels");
 	object_use(o);
 	/* (its count would say only whether any pixel passed) */
@@ -591,11 +607,11 @@ EXPORT void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k, VkFlag
 		report("a count of pixels asked of a card that has no exact one");
 	if (!in_pass)
 		report("a query begun outside a pass");
-	if (o && k < 4096)
+	if (k < TRACKED_QUERIES)
 	{
-		if (o->query[k] != 1)
+		if (o->query[k] != QUERY_RESET)
 			report("a query begun that was not taken back first");
-		o->query[k] = 2;
+		o->query[k] = QUERY_BEGUN;
 	}
 	real_vkCmdBeginQuery(c, q, k, f);
 	LEAVE;
@@ -614,11 +630,11 @@ EXPORT void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k)
 	object_use(o);
 	if (!in_pass)
 		report("a query ended outside a pass");
-	if (o && k < 4096)
+	if (k < TRACKED_QUERIES)
 	{
-		if (o->query[k] != 2)
+		if (o->query[k] != QUERY_BEGUN)
 			report("a query ended that was not begun");
-		o->query[k] = 3;
+		o->query[k] = QUERY_ENDED;
 	}
 	real_vkCmdEndQuery(c, q, k);
 	LEAVE;
@@ -628,9 +644,9 @@ VkResult own_counts(VkDevice d, VkQueryPool q, uint32_t f, uint32_t n, size_t si
 	VkFlags flags)
 {
 	/* (nothing passed; the word after a count, when asked for, says that it is there) */
-	uint32_t k, wide = flags & 1 ? 8 : 4;
+	uint32_t k, wide = flags & VK_QUERY_RESULT_64_BIT ? 8 : 4;
 	memset(p, 0, size);
-	for (k = 0; k < n && flags & 4; k++)
+	for (k = 0; k < n && (flags & VK_QUERY_RESULT_WITH_AVAILABILITY_BIT); k++)
 		*((unsigned char *)p + (size_t)(k * stride) + wide) = 1;
 	return 0;
 }
@@ -640,7 +656,7 @@ EXPORT VkResult vkGetQueryPoolResults(VkDevice d, VkQueryPool q, uint32_t f, uin
 {
 	FAIL_IF_ASKED(vkGetQueryPoolResults);
 	FAIL_IF_LOST();
-	if (flags & 2)
+	if (flags & VK_QUERY_RESULT_WAIT_BIT)
 	{
 		pthread_mutex_lock(&watch_lock);
 		submissions_let_go();
@@ -652,8 +668,10 @@ EXPORT VkResult vkGetQueryPoolResults(VkDevice d, VkQueryPool q, uint32_t f, uin
 EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t f, uint32_t n, VkBuffer b,
 	VkDeviceSize at, VkDeviceSize stride, VkFlags flags)
 {
-	struct object *o = object_find(QUERIES, q), *into = object_find(BUFFER, b);
+	struct object *o, *into;
 	ENTER_BUFFER(vkCmdCopyQueryPoolResults);
+	o = object_find(QUERIES, q);
+	into = object_find(BUFFER, b);
 	check_outside_pass("a query's copy");
 	if (!o || !into || (uint64_t)f + n > o->size)
 	{
@@ -662,10 +680,11 @@ EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t
 		LEAVE;
 		return;
 	}
-	if (!(into->usage & 0x2))
+	if (!(into->usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT))
 		report("a query's copy into a buffer that was not made for it");
 	object_use(o);
-	access_check(object_find(BUFFER, b), 0x1000, 0x1000, 1, at, at + stride * n, "a query's copy into it");
+	access_check(into, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, 1, at, at + stride * n,
+		"a query's copy into it");
 	real_vkCmdCopyQueryPoolResults(c, q, f, n, b, at, stride, flags);
 	LEAVE;
 }

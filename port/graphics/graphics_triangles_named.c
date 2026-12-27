@@ -107,13 +107,16 @@ static int port_corner_room_for(unsigned vertices, unsigned count, unsigned tria
 
 /* ---- the vertices, each once ---- */
 
-/* a place at its step: graphics_target_draw.c's port_target_step_corners, on one
-   no further out than the guard lines */
-static inline __attribute__((always_inline)) __m128 port_corner_stepped(__m128 at)
+/* Accumulate zero for finite coordinates and NaN for a nonfinite coordinate on any active stage. */
+static inline __attribute__((always_inline)) void port_corner_sum(__m128 *sum, struct port_vertex_out const *v,
+	struct port_corner_draw const *draw)
 {
-	__m128 const half = _mm_set1_ps(0.5f);
-	return _mm_add_ps(_mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtps_epi32(_mm_mul_ps(_mm_sub_ps(at, half), _mm_set1_ps(256.0f)))),
-		_mm_set1_ps(1.0f / 256.0f)), half);
+	unsigned s;
+	for (s = 0; s < draw->stage_count; s++)
+	{
+		__m128 const part = _mm_loadu_ps(v->texture[draw->stages[s]]);
+		*sum = _mm_add_ps(*sum, _mm_sub_ps(part, part));
+	}
 }
 
 /* the sides of the rectangle a place lies past */
@@ -140,7 +143,7 @@ static unsigned port_corner_look(struct port_corner_draw *draw)
 	__m128 const from = _mm_setr_ps(-PORT_GUARD, -PORT_GUARD, -FLT_MAX, w_least);
 	__m128 const to = _mm_setr_ps(PORT_GUARD, PORT_GUARD, FLT_MAX, FLT_MAX);
 	__m128 sum = _mm_setzero_ps();
-	unsigned i, s, any = 0;
+	unsigned i, any = 0;
 	for (i = 0; i < draw->used; i++)
 	{
 		struct port_vertex_out *v = &draw->vertices[i];
@@ -159,11 +162,7 @@ static unsigned port_corner_look(struct port_corner_draw *draw)
 			port_corner_marks[i] = draw->depth == 2 && v->w < draw->near ? PORT_CORNER_CUT | PORT_CORNER_BEFORE :
 				PORT_CORNER_CUT;
 		any |= port_corner_marks[i];
-		for (s = 0; s < draw->stage_count; s++)
-		{
-			__m128 const part = _mm_loadu_ps(v->texture[draw->stages[s]]);
-			sum = _mm_add_ps(sum, _mm_sub_ps(part, part));
-		}
+		port_corner_sum(&sum, v, draw);
 	}
 	draw->sum = sum;
 	return any;
@@ -222,10 +221,7 @@ static unsigned port_corner_add(struct port_corner_draw *draw, struct port_trian
 {
 	struct port_vertex_out *v = &draw->vertices[draw->used];
 	__m128 const at = _mm_setr_ps(t->x[k], t->y[k], 0.0f, 0.0f);
-	/* (a corner the guard lines could not cut keeps its place) */
-	__m128 const near = _mm_cmplt_ps(_mm_andnot_ps(_mm_set1_ps(-0.0f), at), _mm_set1_ps(1048576.0f));
-	__m128 const on = _mm_or_ps(_mm_and_ps(near, port_corner_stepped(at)), _mm_andnot_ps(near, at));
-	unsigned s;
+	__m128 const on = port_step_in_range(at);
 	_mm_storel_pi((__m64 *)(void *)&v->x, on);
 	v->z = t->z[k];
 	v->w = t->w[k];
@@ -234,11 +230,7 @@ static unsigned port_corner_add(struct port_corner_draw *draw, struct port_trian
 	memcpy(v->texture, t->texture[k], sizeof(v->texture));
 	v->fog = t->fog[k];
 	v->point_size = 1.0f;
-	for (s = 0; s < draw->stage_count; s++)
-	{
-		__m128 const part = _mm_loadu_ps(v->texture[draw->stages[s]]);
-		draw->sum = _mm_add_ps(draw->sum, _mm_sub_ps(part, part));
-	}
+	port_corner_sum(&draw->sum, v, draw);
 	port_corner_marks[draw->used] = (unsigned char)port_corner_sides(draw, on);
 	return draw->used++;
 }
@@ -329,6 +321,19 @@ static inline unsigned port_corner_word(unsigned char const *at)
 	return word;
 }
 
+/* Each word holds four marks. A single marked corner sends the group to the clipping tests. */
+static inline __attribute__((always_inline)) int port_four_need_cut(unsigned a, unsigned b, unsigned c)
+{
+	return ((a | b | c) & PORT_CORNER_FOUR(PORT_CORNER_CUT)) != 0;
+}
+
+/* Skip all four triangles only when every corner lies before the near plane. */
+static inline __attribute__((always_inline)) int port_four_before_near(unsigned a, unsigned b, unsigned c)
+{
+	unsigned const before = PORT_CORNER_FOUR(PORT_CORNER_BEFORE);
+	return (a & b & c & before) == before;
+}
+
 /* Tests four triangles that need no clipping, one per vector lane.
    Returns a four-bit mask. Bit i is set if triangle i survives both
    the cull mode and the test for coincident corners with zero area.
@@ -379,9 +384,9 @@ static inline __attribute__((always_inline)) int port_corner_strip(struct port_c
 		unsigned const m2 = port_corner_word(port_corner_named + i + 2);
 		__m128 x0, x2, y0, y2;
 		unsigned keep;
-		if (__builtin_expect((m0 | m1 | m2) & PORT_CORNER_FOUR(PORT_CORNER_CUT), 0))
+		if (__builtin_expect(port_four_need_cut(m0, m1, m2), 0))
 		{
-			if ((m0 & m1 & m2 & PORT_CORNER_FOUR(PORT_CORNER_BEFORE)) == PORT_CORNER_FOUR(PORT_CORNER_BEFORE))
+			if (port_four_before_near(m0, m1, m2))
 			{
 				port_pixel_counts.near_cut += 4;
 				continue;
@@ -431,9 +436,9 @@ static inline __attribute__((always_inline)) int port_corner_list(struct port_co
 		unsigned const m0 = port_corner_word(m), m1 = port_corner_word(m + 4), m2 = port_corner_word(m + 8);
 		__m128 xa, xb, xc, ya, yb, yc;
 		unsigned keep, sides;
-		if (__builtin_expect((m0 | m1 | m2) & PORT_CORNER_FOUR(PORT_CORNER_CUT), 0))
+		if (__builtin_expect(port_four_need_cut(m0, m1, m2), 0))
 		{
-			if ((m0 & m1 & m2 & PORT_CORNER_FOUR(PORT_CORNER_BEFORE)) == PORT_CORNER_FOUR(PORT_CORNER_BEFORE))
+			if (port_four_before_near(m0, m1, m2))
 			{
 				port_pixel_counts.near_cut += 4;
 				continue;

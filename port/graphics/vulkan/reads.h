@@ -76,6 +76,13 @@ void port_vulkan_check_swizzled(void)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* Drop the carried bytes for the whole image before freeing it. */
+static void port_vk_forget_image(struct port_vulkan_image *image)
+{
+	port_vk_carry_drop(image->physical, image->physical + image->pitch * image->height);
+	port_vk_image_destroy(image);
+}
+
 /* The resource is about to be freed. Drop every active or parked image
    covering physical and discard the carried bytes for each image. */
 void port_vulkan_forget(DWORD physical)
@@ -85,22 +92,15 @@ void port_vulkan_forget(DWORD physical)
 	pthread_mutex_lock(&port_vulkan_lock);
 	if (port_vulkan_state > 0)
 	{
+		/* Drop the active range first. A nearly full range table can write back
+		   bytes outside the range being dropped, and parked images can be smaller. */
 		while ((image = port_vk_image_at(physical)) != NULL)
-		{
-			port_vk_carry_drop(image->physical, image->physical + image->pitch * image->height);
-			port_vk_image_destroy(image);
-		}
-		/* and the parked images over that address, with what is
-		   carried for their memory */
+			port_vk_forget_image(image);
 		for (i = 0; i < PORT_VULKAN_IMAGES; i++)
 		{
 			image = &port_vulkan_images[i];
-			if (image->used && image->parked && physical >= image->physical &&
-				physical - image->physical < image->pitch * image->height)
-			{
-				port_vk_carry_drop(image->physical, image->physical + image->pitch * image->height);
-				port_vk_image_destroy(image);
-			}
+			if (image->used && image->parked && port_vk_image_covers(image, physical))
+				port_vk_forget_image(image);
 		}
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);

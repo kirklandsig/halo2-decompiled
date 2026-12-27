@@ -64,37 +64,41 @@ static void port_target_describe_as(struct D3DPixelContainer const *surface, str
 	out->swizzled = 0;
 }
 
-int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out)
+/* Return the format of a surface in rows, or zero if the header lacks a size or data.
+   Neither colour nor depth targets in rows use format zero. */
+static inline __attribute__((always_inline)) DWORD port_row_target_format(struct D3DPixelContainer const *surface)
 {
-	struct port_level level;
-	DWORD format;
 	if (!surface || !surface->Size || !surface->Data)
 		return 0;
-	format = (surface->Format >> 8) & 0xff;
-	if (!port_target_format(format) || !port_container_level(surface, 0, 0, &level))
-		return 0;
-	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
+	return (surface->Format >> 8) & 0xff;
+}
+
+/* Describe a 32-bit target only if its rows fit the pitch and the whole image fits in memory. */
+static inline __attribute__((always_inline)) int port_describe_rows(struct D3DPixelContainer const *surface,
+	DWORD format, struct port_target *out)
+{
+	struct port_level level;
+	if (!port_container_level(surface, 0, 0, &level) || level.pitch < level.width * 4 || (level.pitch & 3) ||
 		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
 		return 0;
 	port_target_describe_as(surface, &level, level.pitch, format, out);
 	return 1;
 }
 
+int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out)
+{
+	DWORD const format = port_row_target_format(surface);
+	return port_target_format(format) && port_describe_rows(surface, format, out);
+}
+
 int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out)
 {
-	struct port_level level;
-	DWORD format;
-	if (!surface || !surface->Size || !surface->Data)
+	DWORD const format = port_row_target_format(surface);
+	/* The game's shadow map lives in its own physical memory but uses the same word as the depth buffer. */
+	if (format != PORT_DEPTH_FORMAT && format != PORT_SHADOW_FORMAT)
 		return 0;
-	/* the depth buffer's format, and that of the game's own depth surface, the shadow map, whose word is the same */
-	format = (surface->Format >> 8) & 0xff;
-	if ((format != PORT_DEPTH_FORMAT && format != PORT_SHADOW_FORMAT) || !port_container_level(surface, 0, 0, &level))
+	if (!port_describe_rows(surface, PORT_DEPTH_FORMAT, out))
 		return 0;
-	/* (the shadow map lies in the game's physical memory, as its colour targets do) */
-	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
-		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
-		return 0;
-	port_target_describe_as(surface, &level, level.pitch, PORT_DEPTH_FORMAT, out);
 	out->depth = 1;
 	return 1;
 }
@@ -323,7 +327,7 @@ static struct port_late_target
 	unsigned long drawn;    /* the last drawn frame that drew into it, by the count of drawn frames; 0 none */
 	int swizzled;
 	unsigned long asked;    /* the last frame that asked for it, drawn or left out, by its present; 0 none */
-	unsigned row;           /* earlier requests in this run, counting once per frame and allowing a one-frame gap */
+	unsigned previous_request_frames;  /* in this run, allowing a one-frame gap */
 	int made;               /* whether that frame makes it if it is left out */
 } port_late_targets[PORT_LATE_TARGETS];
 static unsigned port_late_count;
@@ -358,9 +362,12 @@ static int port_late_target_asked(struct port_target const *target, unsigned lon
 	unsigned long const now = port_graphics.swaps + 1;
 	if (late->asked != now)
 	{
-		late->row = late->asked && now - late->asked <= 2 ? late->row + 1 : 0;
-		late->made = late->swizzled ? late->row < PORT_LATE_SWIZZLED_LIMIT :
-			(!late->drawn || drawn - late->drawn > 1) && !late->row;
+		if (late->asked && now - late->asked <= 2)
+			late->previous_request_frames++;
+		else
+			late->previous_request_frames = 0;
+		late->made = late->swizzled ? late->previous_request_frames < PORT_LATE_SWIZZLED_LIMIT :
+			(!late->drawn || drawn - late->drawn > 1) && !late->previous_request_frames;
 		late->asked = now;
 	}
 	if (!port_frame_left_out)

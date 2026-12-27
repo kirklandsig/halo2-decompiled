@@ -144,6 +144,14 @@ static void port_vk_shader_leave(int index)
 	port_vk_shaders_gone++;
 }
 
+/* Fills a gap with the last entry and its hash. The caller handles the pipeline and shader. */
+static void port_vk_pipeline_remove(int index)
+{
+	port_vk_pipeline_count--;
+	port_vk_pipeline_table[index] = port_vk_pipeline_table[port_vk_pipeline_count];
+	port_vk_pipeline_hashes[index] = port_vk_pipeline_hashes[port_vk_pipeline_count];
+}
+
 /* the refusals forgotten: what the host device had no room for may have
    some now (pipelines were given back, or a level has gone), and a refusal
    names its shader by a place that another shader may have taken */
@@ -156,9 +164,7 @@ static void port_vk_refusals_forget(void)
 		int const shader = entry->key.shader;
 		if (entry->made || entry->stands)
 			continue;
-		port_vk_pipeline_count--;
-		port_vk_pipeline_table[i] = port_vk_pipeline_table[port_vk_pipeline_count];
-		port_vk_pipeline_hashes[i] = port_vk_pipeline_hashes[port_vk_pipeline_count];
+		port_vk_pipeline_remove(i);
 		/* (a shader of this one alone goes too) */
 		if (!port_vk_shaders[shader].gone && !port_vk_shaders[shader].pipelines)
 		{
@@ -220,9 +226,7 @@ static void port_vk_present_counted(uint64_t second)
    and those made ahead of a draw */
 static int port_vk_pipelines_held(void)
 {
-	int i, held = 0;
-	for (i = 0; i < port_vk_pipeline_count; i++)
-		held += port_vk_pipeline_table[i].made || port_vk_pipeline_table[i].stands;
+	int i, held = port_vk_drawing_pipelines();
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	for (i = 0; i < port_vk_shapes_count; i++)
 	{
@@ -298,9 +302,7 @@ static void port_vk_pipeline_give(int index)
 {
 	vkDestroyPipeline(port_vk_device, port_vk_pipeline_table[index].pipeline, NULL);
 	port_vk_shader_leave(port_vk_pipeline_table[index].key.shader);
-	port_vk_pipeline_count--;
-	port_vk_pipeline_table[index] = port_vk_pipeline_table[port_vk_pipeline_count];
-	port_vk_pipeline_hashes[index] = port_vk_pipeline_hashes[port_vk_pipeline_count];
+	port_vk_pipeline_remove(index);
 }
 
 /* those that are too many or too old go, at every sixteenth present (the
@@ -525,6 +527,16 @@ static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 #define PORT_VK_REFUSED_REST 30
 #define PORT_VK_REFUSED_MOST 4
 
+/* Builds a shape record independent of the shader's current slot in the table. */
+PORT_VK_INLINE void port_vk_pipeline_record(struct port_vulkan_pipeline_key const *key,
+	struct port_vk_shape_record *record)
+{
+	memset(record, 0, sizeof(*record));
+	record->shape = port_vk_shaders[key->shader].key;
+	record->pipeline = *key;
+	record->pipeline.shader = 0;
+}
+
 /* the pipeline for a draw whose own the host device refused: its open
    shape's where that is there, which draws the same pixels. Without it the
    draw would be the software path's, which may move the target and the
@@ -533,10 +545,7 @@ static VkPipeline port_vk_pixel_pipeline_refused(struct port_vulkan_pipeline_key
 {
 	struct port_vk_shape_record record;
 	int open;
-	memset(&record, 0, sizeof(record));
-	record.shape = port_vk_shaders[key->shader].key;
-	record.pipeline = *key;
-	record.pipeline.shader = 0;
+	port_vk_pipeline_record(key, &record);
 	open = port_vk_pipeline_open(&record);
 	if (open < 0)
 		return VK_NULL_HANDLE;
@@ -666,6 +675,15 @@ static void port_vk_pipeline_make(struct port_vulkan_pipeline *entry, struct por
 	}
 }
 
+/* Takes the entry's first shader reference and records the shape for this run and the next. */
+PORT_VK_INLINE void port_vk_pipeline_reference(struct port_vulkan_pipeline *entry,
+	struct port_vk_shape_record const *record)
+{
+	port_vk_shaders[entry->key.shader].pipelines++;
+	port_vk_shapes_add(record);
+	entry->drawn = port_vk_drawn_of(record) + 1;
+}
+
 /* Finds or makes the pipeline for this draw. The open shape can stand in while a worker makes
    the requested pipeline or if the driver refuses it. port_vk_pipeline_last identifies the pipeline
    returned. Returns VK_NULL_HANDLE if a new entry cannot fit or neither pipeline is available. */
@@ -691,10 +709,7 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	/* the pipelines' time: the host device compiles the shader here, or a thread that has it in
 	   hand is waited for */
 	port_time_enter(PORT_TIME_PIPELINE);
-	memset(&record, 0, sizeof(record));
-	record.shape = port_vk_shaders[key->shader].key;
-	record.pipeline = *key;
-	record.pipeline.shader = 0;
+	port_vk_pipeline_record(key, &record);
 	listed = port_vk_shapes_find(&record);
 	state = port_vk_shapes_state(listed);
 	/* Use the open pipeline while a worker makes the draw's own pipeline.
@@ -708,9 +723,7 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 		if (!stood)
 		{
 			entry->stands = 1;
-			port_vk_shaders[key->shader].pipelines++;
-			port_vk_shapes_add(&record);
-			entry->drawn = port_vk_drawn_of(&record) + 1;
+			port_vk_pipeline_reference(entry, &record);
 			port_vk_level_now.stood++;
 		}
 		port_vk_pipeline_used(i);
@@ -725,11 +738,7 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	   own shader. Keep that reference on success and drop it on failure.
 	   The refusal entry still needs the shader until port_vk_refusals_forget. */
 	if (entry->made && !stood)
-	{
-		port_vk_shaders[key->shader].pipelines++;
-		port_vk_shapes_add(&record);
-		entry->drawn = port_vk_drawn_of(&record) + 1;
-	}
+		port_vk_pipeline_reference(entry, &record);
 	else if (!entry->made && stood)
 		port_vk_shaders[key->shader].pipelines--;
 	port_time_leave();

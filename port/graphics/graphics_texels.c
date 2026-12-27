@@ -22,10 +22,24 @@
 
 #include "graphics_plan.h"
 
-/* HALO2_PORT_PIXEL_DECODE=0 turns both byte readers off: they answer 0, and
-   the caller goes the long way, by the values. With check, port_sampler_bytes
-   goes the long way as well and compares the two. The tests of every kind of
-   texel are host/decode_test.c and port/speed/host/card_bytes_test.c */
+/* The byte readers and port_sampler_decode share the mode. Only port_sampler_bytes runs the check.
+   See host/decode_test.c and port/speed/host/card_bytes_test.c. */
+enum { PORT_DECODE_OFF, PORT_DECODE_BLOCKS, PORT_DECODE_CHECK };
+
+/* Returns the texture decoding mode selected by HALO2_PORT_PIXEL_DECODE.
+   The default allows whole blocks and direct decoding to bytes. Setting it to 0 disables both.
+   With check, port_sampler_bytes also compares its bytes with the decoded values. */
+int port_decode_blocks(void)
+{
+	static int value = -1;
+	if (value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_DECODE");
+		value = asked && !strcmp(asked, "0") ? PORT_DECODE_OFF :
+			asked && !strcmp(asked, "check") ? PORT_DECODE_CHECK : PORT_DECODE_BLOCKS;
+	}
+	return value;
+}
 
 /* a word's four bytes in the image's order: red first */
 static inline __attribute__((always_inline)) uint32_t port_bytes_turned(uint32_t word)
@@ -109,29 +123,24 @@ static void port_bytes_words(struct port_sampler const *s, uint32_t *out)
 
 /* Decode a level with partial 4 x 4 blocks. Copy only the texels inside its edges. */
 static inline __attribute__((always_inline)) void port_bytes_clipped_blocks(struct port_sampler const *s,
-	int kind, uint32_t *out)
+	int kind, DWORD block_bytes, uint32_t *out)
 {
-	DWORD const block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
 	DWORD x, y, j;
 	for (y = 0; y < s->height; y += 4)
 	{
 		BYTE const *block = s->bits + (size_t)(y / 4) * s->pitch;
 		for (x = 0; x < s->width; x += 4, block += block_bytes)
 		{
-			uint32_t __attribute__((aligned(16))) texels[16];
-			port_wide_block_texels(texels, block, kind, 0);
+			DWORD const remaining = s->width - x;
+			uint32_t texels[16];
+			port_wide_block_texels(texels, block, kind, 1);
 			for (j = 0; j < 4 && y + j < s->height; j++)
 			{
 				uint32_t *to = out + (size_t)(y + j) * s->width + x;
-				__m128i v = _mm_load_si128((__m128i const *)(void const *)(texels + 4 * j));
-				v = port_bytes_red_first(v);
-				if (x + 4 <= s->width)
-					_mm_storeu_si128((__m128i *)(void *)to, v);
+				if (remaining >= 4)
+					memcpy(to, texels + 4 * j, 4 * sizeof(*to));
 				else
-				{
-					_mm_store_si128((__m128i *)(void *)(texels + 4 * j), v);
-					memcpy(to, texels + 4 * j, (s->width - x) * sizeof(*to));
-				}
+					memcpy(to, texels + 4 * j, remaining * sizeof(*to));
 			}
 		}
 	}
@@ -141,16 +150,17 @@ static inline __attribute__((always_inline)) void port_bytes_clipped_blocks(stru
 static inline __attribute__((always_inline)) void port_bytes_blocks(struct port_sampler const *s,
 	int kind, uint32_t *out)
 {
+	DWORD const block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
 	DWORD x, y, width = s->width;
 	if ((width | s->height) & 3)
 	{
-		port_bytes_clipped_blocks(s, kind, out);
+		port_bytes_clipped_blocks(s, kind, block_bytes, out);
 		return;
 	}
 	for (y = 0; y < s->height; y += 4)
 	{
 		BYTE const *block = s->bits + (size_t)(y / 4) * s->pitch;
-		for (x = 0; x < width; x += 4, block += kind == PORT_TEXEL_DXT1 ? 8 : 16)
+		for (x = 0; x < width; x += 4, block += block_bytes)
 		{
 			uint32_t texels[16], *to = out + (size_t)y * width + x;
 			port_wide_block_texels(texels, block, kind, 1);
@@ -225,8 +235,8 @@ int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD fa
 {
 	struct port_sampler s;
 	float red = 255.0f, green = 255.0f, blue = 255.0f, alpha = 255.0f;
-	int on = port_decode_blocks();
-	if (!on || sampler->volume || sampler->signs)
+	int const mode = port_decode_blocks();
+	if (mode == PORT_DECODE_OFF || sampler->volume || sampler->signs)
 		return 0;
 	port_sampler_level_of(sampler, level, &s);
 	if (s.kind == PORT_TEXEL_ARGB4444)
@@ -239,7 +249,7 @@ int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD fa
 	if (divisors[0] != red || divisors[1] != green || divisors[2] != blue || divisors[3] != alpha ||
 		(s.swizzled && (s.depth > 1 || (s.width & (s.width - 1)))) || !port_bytes_level(&s, face, (uint32_t *)(void *)out))
 		return 0;
-	if (on == 2)
+	if (mode == PORT_DECODE_CHECK)
 		port_bytes_checked(sampler, level, face, (size_t)s.width * s.height, divisors, out);
 	return 1;
 }

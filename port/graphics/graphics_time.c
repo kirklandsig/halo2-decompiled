@@ -49,6 +49,7 @@
 #include "graphics_target.h"
 #include "graphics_thread_id.h"
 #include "graphics_time.h"
+#include "../runtime/monotonic.h"
 #ifdef PORT_ANDROID_APP
 #include "graphics_shapes.h"
 #include "../android/host/pictures.h"
@@ -85,13 +86,6 @@ static uint64_t port_time_first;
 
 static struct port_time_totals port_time_all;
 static struct port_time_totals port_time_at_frame;
-
-static uint64_t port_time_now(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (uint64_t)now.tv_sec * 1000000000ull + (uint64_t)now.tv_nsec;
-}
 
 /* which parts are timed: 0 none, 1 the rare ones, 2 all; -1 until asked.
    Two threads asking at once both find the same answer */
@@ -134,7 +128,7 @@ static unsigned const port_time_rare = 1u << PORT_TIME_TEXTURE | 1u << PORT_TIME
 /* the clock in nanoseconds where any times are read, else 0 */
 uint64_t port_time_clock(void)
 {
-	return port_time_asked() ? port_time_now() : 0;
+	return port_time_asked() ? port_monotonic_ns() : 0;
 }
 
 /* the measured thread's processor time, 0 where the host does not count it.
@@ -165,7 +159,7 @@ static int port_time_part_now(struct port_time_line const *line)
    the same sum at once: the parts are the device's, which has one owner at a time */
 static uint64_t port_time_look(struct port_time_line *line)
 {
-	uint64_t const now = port_time_now(), took = now - line->last;
+	uint64_t const now = port_monotonic_ns(), took = now - line->last;
 	int const part = port_time_part_now(line);
 	line->last = now;
 	if (line == &port_time_second && part == PORT_TIME_GAME)
@@ -219,7 +213,7 @@ static int port_time_measured(void)
 	if (!port_time_game.claimed && __sync_bool_compare_and_swap(&port_time_game.claimed, 0, 1))
 	{
 		port_time_game.thread = port_this_thread();
-		port_time_first = port_time_game.last = port_time_frame_start = port_time_now();
+		port_time_first = port_time_game.last = port_time_frame_start = port_monotonic_ns();
 		port_time_last_worked = port_time_worked();
 		__sync_synchronize();
 		port_time_game.claimed = 2;
@@ -254,7 +248,7 @@ void port_time_enter(int part)
 		}
 		line = &port_time_second;
 	}
-	if (port_time_wanted == 1 && !(port_time_rare >> part & 1))
+	if (port_time_wanted == 1 && !port_time_is_rare(part))
 		part = PORT_TIME_UNTIMED;
 	else
 	{
@@ -278,12 +272,7 @@ void port_time_leave(void)
 	int part, asker;
 	if (!line || line->depth <= 0)
 		return;
-	if (line->depth <= PORT_TIME_DEPTH && line->stack[line->depth - 1] == PORT_TIME_UNTIMED)
-	{
-		line->depth--;
-		return;
-	}
-	if (line->depth > PORT_TIME_DEPTH)
+	if (line->depth > PORT_TIME_DEPTH || line->stack[line->depth - 1] == PORT_TIME_UNTIMED)
 	{
 		line->depth--;
 		return;
@@ -403,12 +392,7 @@ static void port_time_open_file(void)
 static void port_time_write_cpu(void)
 {
 	static unsigned long long last;
-	unsigned long long now = 0;
-#ifdef CLOCK_THREAD_CPUTIME_ID
-	struct timespec own;
-	if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &own) == 0)
-		now = own.tv_sec * 1000000ull + own.tv_nsec / 1000;
-#endif
+	unsigned long long const now = port_time_worked() / 1000;
 	fprintf(port_time_file, "\t%llu", now - last);
 	last = now;
 }
@@ -422,7 +406,7 @@ static void port_time_write_row(struct port_frame_time const *frame)
 		fprintf(port_time_file, "\t%llu", (unsigned long long)(frame->ns[i] / 1000));
 	fprintf(port_time_file, "\t%lu\t%lu\t%lu", frame->waits, frame->draws - port_time_at_frame.draws,
 		frame->triangles - port_time_at_frame.triangles);
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < PORT_COUNT_KINDS; i++)
 		fprintf(port_time_file, "\t%lu", port_time_all.counts[i] - port_time_all.counts_at_frame[i]);
 	port_time_write_cpu();
 	fprintf(port_time_file, "\n");
@@ -447,7 +431,7 @@ void port_time_frame(void)
 		port_time_open_file();
 	if (port_time_file)
 		port_time_write_row(&frame);
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < PORT_COUNT_KINDS; i++)
 		port_time_all.counts_at_frame[i] = port_time_all.counts[i];
 	port_time_at_frame = port_time_all;
 	port_time_at_frame.draws = frame.draws;
@@ -473,7 +457,7 @@ unsigned long port_time_passes(void)
 
 void port_time_count(int what)
 {
-	if (what >= 0 && what < 4)
+	if (what >= 0 && what < PORT_COUNT_KINDS)
 		port_time_all.counts[what]++;
 }
 

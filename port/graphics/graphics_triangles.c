@@ -67,6 +67,17 @@ void port_triangle_counts_set(struct port_triangle_counts const *from)
 
 /* ---- lines and points ---- */
 
+/* Split a line or point along the diagonal from corner 0 to corner 2, preserving winding. */
+static inline __attribute__((always_inline)) unsigned port_write_quad(struct port_triangle *out,
+	struct port_vertex_out const corner[4])
+{
+	port_triangle_of(&out[0], &corner[0], &corner[1], &corner[2]);
+	port_triangle_of(&out[1], &corner[0], &corner[2], &corner[3]);
+	return 2;
+}
+
+#define PORT_LINE_WIDTH_LIMIT 4096.0f
+
 /* A line from a to b, as two triangles: a rectangle about the line, its two
    ends square to it and on the line's ends. The rule is read out of public
    pictures of lines of widths from an eighth of a pixel to 8, made on the
@@ -95,7 +106,7 @@ static unsigned port_line_triangles(struct port_triangle *out, struct port_verte
 	struct port_vertex_out const *b, float width)
 {
 	struct port_vertex_out corner[4];
-	float half = (width > 0.0f && width < 4096.0f ? width : 1.0f) * 0.5f;
+	float half = (width > 0.0f && width < PORT_LINE_WIDTH_LIMIT ? width : 1.0f) * 0.5f;
 	float dx, dy, across, down, reach;
 	int i;
 	corner[0] = *a;
@@ -122,9 +133,7 @@ static unsigned port_line_triangles(struct port_triangle *out, struct port_verte
 		corner[i].x += dy * side;
 		corner[i].y -= dx * side;
 	}
-	port_triangle_of(&out[0], &corner[0], &corner[1], &corner[2]);
-	port_triangle_of(&out[1], &corner[0], &corner[2], &corner[3]);
-	return 2;
+	return port_write_quad(out, corner);
 }
 
 /* A point as a square of two triangles, its sides the point's size
@@ -176,13 +185,12 @@ static unsigned port_point_triangles(struct port_triangle *out, struct port_vert
 			corner[i].texture[3][3] = 1.0f;
 		}
 	}
-	port_triangle_of(&out[0], &corner[0], &corner[1], &corner[2]);
-	port_triangle_of(&out[1], &corner[0], &corner[2], &corner[3]);
-	return 2;
+	return port_write_quad(out, corner);
 }
 
 /* ---- the assembly ---- */
 
+/* Return whether the primitive uses the cull mode. port_cull tests its triangles after clipping. */
 int port_primitive_culled(D3DPRIMITIVETYPE primitive)
 {
 	return primitive == D3DPT_TRIANGLELIST || primitive == D3DPT_TRIANGLESTRIP || primitive == D3DPT_TRIANGLEFAN ||
@@ -198,7 +206,7 @@ int port_primitive_culled(D3DPRIMITIVETYPE primitive)
 static inline __attribute__((always_inline)) void port_triangle_side(struct port_triangle *out,
 	struct port_vertex_out const *a, struct port_vertex_out const *b, struct port_vertex_out const *c)
 {
-	float const area = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
+	float const area = port_triangle_signed_double_area(a->x, a->y, b->x, b->y, c->x, c->y);
 	int const turned = (a->w < 0.0f) ^ (b->w < 0.0f) ^ (c->w < 0.0f);
 	int const clockwise = turned ? area < 0.0f : area > 0.0f;
 	if (clockwise == (D3D__RenderState[D3DRS_FRONTFACE] != 0x901))

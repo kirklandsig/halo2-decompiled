@@ -51,8 +51,8 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 	struct port_pixel_state pixel, reduced;
 	struct port_vk_shape_record record;
 	DWORD mask = D3D__RenderState[D3DRS_COLORWRITEENABLE];
-	VkFlags write = ((mask & 0x00010000u) ? 1u : 0) | ((mask & 0x00000100u) ? 2u : 0) | ((mask & 0x00000001u) ? 4u : 0) |
-		((mask & 0x01000000u) ? 8u : 0);
+	/* The render state selects channels by the low bit of each byte. Draws supply whole byte masks. */
+	VkFlags write = port_vk_color_writes(mask & 0x01010101u);
 	int depth_only, stage, stencils;
 	if (!port_pixel_begin_ahead(&pixel))
 		return 0;
@@ -155,6 +155,15 @@ static int port_vk_own_pass(struct port_level_pass const *pass, void *unused)
 	return 1;
 }
 
+/* Reads the shader settings and tries to reserve records for level passes and later draw requests. */
+static void port_vk_level_prepare(void)
+{
+	if (port_vk_fixed_state < 0)
+		port_vk_fixed_state_read();
+	if (!port_vk_level_records)
+		port_vk_level_records = malloc((PORT_VK_LEVEL_ROOM + PORT_VK_ASKED_ROOM) * sizeof(*port_vk_level_records));
+}
+
 /* Starts work on the game's own passes at or below the chosen rank.
    This runs once per device at the first clear with a depth buffer.
    The caller holds the backend's lock. HALO2_PORT_SHAPES_WAIT=1 makes
@@ -169,10 +178,7 @@ static void port_vk_own_begin(void)
 	port_vk_own_rank = rank;
 	if (rank < 0)
 		return;
-	if (port_vk_fixed_state < 0)
-		port_vk_fixed_state_read();
-	if (!port_vk_level_records)
-		port_vk_level_records = malloc((PORT_VK_LEVEL_ROOM + PORT_VK_ASKED_ROOM) * sizeof(*port_vk_level_records));
+	port_vk_level_prepare();
 	/* (the menus' first: they are drawn first) */
 	port_own_passes(PORT_OWN_MENUS, rank, port_vk_own_pass, NULL);
 	port_own_passes(PORT_OWN_LEVELS, rank, port_vk_own_pass, NULL);
@@ -220,11 +226,17 @@ static void port_vk_level_listed(int i, int sure)
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 
+/* Counts new shapes and shapes from the file, excluding those exempt from the level limit. */
+static int port_vk_level_counted(void)
+{
+	return port_vk_shapes_count - port_vk_shapes_listed + port_vk_level_knew - port_vk_level_extra;
+}
+
 /* whether the level has as many as it may (what was put on the list past
    the most does not count) */
 static int port_vk_level_full(void)
 {
-	return port_vk_shapes_count - port_vk_shapes_listed + port_vk_level_knew - port_vk_level_extra >= port_vk_level_limit;
+	return port_vk_level_counted() >= port_vk_level_limit;
 }
 
 /* a shape the list does not have yet, after the rest of the level's; 0
@@ -519,7 +531,7 @@ static void port_vk_level_list(void)
 			port_vk_level_put(&port_vk_drawn[i].record, 1,
 				shorter || k == port_vk_level_told_count || port_vk_level_told[k].place >= port_vk_level_most);
 		}
-	i = port_vk_shapes_count - port_vk_shapes_listed + port_vk_level_knew - port_vk_level_extra + PORT_VK_LEVEL_BESIDE;
+	i = port_vk_level_counted() + PORT_VK_LEVEL_BESIDE;
 	if (shorter && i < port_vk_level_limit)
 		port_vk_level_limit = i;
 	/* Then its passes: those drawn before in this run, and the rest */
@@ -570,10 +582,7 @@ static int port_vk_level_begin(uint64_t from)
 		port_vk_level_most = PORT_VK_LEVEL_ROOM;
 	port_vk_shapes_level_off(1);
 	port_vk_refusals_forget();
-	if (port_vk_fixed_state < 0)
-		port_vk_fixed_state_read();
-	if (!port_vk_level_records)
-		port_vk_level_records = malloc((PORT_VK_LEVEL_ROOM + PORT_VK_ASKED_ROOM) * sizeof(*port_vk_level_records));
+	port_vk_level_prepare();
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	{
 		unsigned long levels = port_vk_level_now.levels, unused = port_vk_level_now.unused;

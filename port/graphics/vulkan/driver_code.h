@@ -130,6 +130,18 @@ static void port_vk_code_write(void)
 	free(bytes);
 }
 
+/* Advances a monotonic deadline by the requested milliseconds, carrying any whole second. */
+static void port_vk_add_milliseconds(struct timespec *until, long milliseconds)
+{
+	until->tv_sec += milliseconds / 1000;
+	until->tv_nsec += milliseconds % 1000 * 1000000;
+	if (until->tv_nsec >= 1000000000)
+	{
+		until->tv_nsec -= 1000000000;
+		until->tv_sec++;
+	}
+}
+
 #ifdef PORT_ANDROID_APP
 /* A paused app can disappear without a normal device close. Ask the
    writer for everything made so far before acknowledging the pause.
@@ -142,13 +154,7 @@ void port_android_keep_programs(void)
 {
 	struct timespec until;
 	clock_gettime(CLOCK_MONOTONIC, &until);
-	until.tv_sec += PORT_APP_PAUSE_MS / 1000;
-	until.tv_nsec += PORT_APP_PAUSE_MS % 1000 * 1000000;
-	if (until.tv_nsec >= 1000000000)
-	{
-		until.tv_nsec -= 1000000000;
-		until.tv_sec++;
-	}
+	port_vk_add_milliseconds(&until, PORT_APP_PAUSE_MS);
 	pthread_mutex_lock(&port_vk_code_lock);
 	if (port_vk_code_runs == 1 && !port_vk_code_ends && !port_vk_code_late)
 	{
@@ -190,22 +196,17 @@ static void *port_vk_code_main(void *unused)
 	for (;;)
 	{
 		struct timespec until;
+		long delay = PORT_VK_CODE_REST;
 		while (!port_vk_code_ends && port_vk_code_made == port_vk_code_taken)
 			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
 		clock_gettime(CLOCK_MONOTONIC, &until);
 #ifdef PORT_ANDROID_APP
-		/* The first frame itself can hold up a pause request. */
+		/* The first frame can hold up a pause. Shorten the wait to one second
+		   plus any fractional second in the configured delay. */
 		if (!port_vk_code_counts[2] || port_android_preparing())
-			until.tv_sec++;
-		else
+			delay = 1000 + PORT_VK_CODE_REST % 1000;
 #endif
-		until.tv_sec += PORT_VK_CODE_REST / 1000;
-		until.tv_nsec += PORT_VK_CODE_REST % 1000 * 1000000;
-		if (until.tv_nsec >= 1000000000)
-		{
-			until.tv_nsec -= 1000000000;
-			until.tv_sec++;
-		}
+		port_vk_add_milliseconds(&until, delay);
 		while (!port_vk_code_ends &&
 #ifdef PORT_ANDROID_APP
 			!port_vk_code_requested &&

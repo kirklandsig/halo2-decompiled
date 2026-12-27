@@ -1,7 +1,9 @@
-"""Exercise the graphics test reports with small logs, including interrupted runs."""
+"""Exercise the graphics tests' reports and their runs of cards and caches with small logs, without a Vulkan driver."""
 
 import importlib.util
 from pathlib import Path
+
+import pytest
 
 from xbe import ROOT
 
@@ -107,3 +109,83 @@ def test_missing_kept_and_reference_picture_are_reported():
     shapes.check_levels_listed(got, [], check)
     assert "off: something made ahead or given back" in wrong
     assert "behind: not the headless device's pictures" in wrong
+
+
+@pytest.fixture
+def runners(monkeypatch, tmp_path):
+    """Run the Python checks with a private log folder and no compiler."""
+    port = Path(__file__).resolve().parents[1] / "port"
+    monkeypatch.syspath_prepend(str(port))
+    monkeypatch.syspath_prepend(str(port / "graphics"))
+    import card_tests
+    import code_tests
+
+    for module in (card_tests, code_tests):
+        monkeypatch.setattr(module, "build_watch", lambda *args: tmp_path)
+        monkeypatch.setattr(module, "build_test", lambda test, *args: test)
+    monkeypatch.setattr(card_tests.test_settings, "fresh", dict)
+    return card_tests, code_tests
+
+
+def test_card_reports_keep_their_order(runners, monkeypatch, tmp_path):
+    """Check simultaneous failures, repeated reports and the one allowed blend difference."""
+    cards, _ = runners
+    monkeypatch.setattr(cards.test_settings, "fresh", lambda: {"LD_LIBRARY_PATH": "first:second"})
+
+    def draw(test, log, env, tag):
+        output = "backend headless\npicture 10 00000001\n"
+        checks = [("PASS", "pixels")]
+        if "WATCH_LOG" in env:
+            assert env["LD_LIBRARY_PATH"] == str(tmp_path) + ":first:second"
+            output = "backend vulkan watch\npicture 10 00000001\n"
+            if test == "pixel_test.cpp":
+                output = output.replace("00000001", "00000002")
+            if tag in ("least-draws", "made-red") and test == "pixel_test.cpp":
+                Path(env["WATCH_LOG"]).write_text("REPORT b\nsummary\nREPORT a\nREPORT b\n")
+                output = output.replace("watch", "other")
+                checks = [("FAIL", "pixels")]
+            else:
+                output += "card counts 0 computes 1\n"
+        return dict(output=output, calls={"draw": checks}, status=0, done=True)
+
+    monkeypatch.setattr(cards, "run_built", draw)
+    report = []
+    assert cards.run_least_test([], [], report) == 1
+    assert report[1:] == ["  FAIL least card: pixel_test.cpp, draws: " + problem for problem in
+                          ("pixels", "REPORT a", "REPORT b", "not the queue or the counts this card has")]
+    report = []
+    assert cards.run_made_test([], [], report) == 1
+    assert report[1:] == ["  FAIL made card: pixel_test.cpp, red: " + problem for problem in
+                          ("drawn by backend vulkan other, not by the card", "pixels", "REPORT a", "REPORT b")]
+
+
+def test_cache_folder_prepared_once(runners, tmp_path, monkeypatch):
+    """A missing Vulkan device ends the store test after its first start."""
+    _, code = runners
+    runs = code.CodeRuns(tmp_path, {})
+    prepared = []
+    root = runs.root
+
+    def prepare(name):
+        prepared.append(name)
+        return root(name)
+
+    monkeypatch.setattr(runs, "root", prepare)
+    monkeypatch.setattr(runs, "go", lambda *args, **kwargs: {"lines": ["backend headless"]})
+    assert runs.store() is None
+    assert prepared == ["store"]
+
+
+def test_cache_worker_failure_survives_a_skipped_store(runners, monkeypatch):
+    """The last worker's exception must reach the caller even if the first worker skipped its test."""
+    _, code = runners
+    monkeypatch.setattr(code, "build_program", lambda name, *args: name)
+    for method in ("store", "off", "damaged", "cards", "killed", "most", "slow", "lost"):
+        monkeypatch.setattr(code.CodeRuns, method, lambda self: None)
+
+    def fail(self):
+        raise RuntimeError("lost device")
+
+    monkeypatch.setattr(code.CodeRuns, "lost_last", fail)
+    with pytest.raises(RuntimeError, match="lost device"):
+        code.run_code_test([], [], [])

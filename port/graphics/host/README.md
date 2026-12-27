@@ -5,7 +5,10 @@
 
 The tests in `port/graphics` are written as the game calls the device: C++ in the game's own calling
 conventions. The files here are plain C for the host. They call the port's own functions, or stand
-between the port and the host's Vulkan loader. `python3 port/graphics/test.py` runs these tests except [the standalone storage test](storage_test.c), which gives its own build command.
+between the port and the host's Vulkan loader. `python3 port/graphics/test.py` runs these tests except
+three. [storage_test.c](storage_test.c), a standalone test, and [watch_limits_test.c](watch_limits_test.c), which
+checks the stand-in without a driver, give their own build commands. `vulkan_test.c` runs on 64-bit Linux with
+`python3 -B port/graphics/host/vulkan_test.py`.
 
 `port/link.py` looks for C and C++ files one folder below `port/` and skips names containing
 `_test.` or `_test_`. Keeping the other helpers here keeps them out of the game too.

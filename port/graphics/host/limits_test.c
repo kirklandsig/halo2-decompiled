@@ -738,6 +738,30 @@ static void test_record(void)
 	test_check("and the log says so", (status & WRITE_ERROR_REPORTED) != 0);
 }
 
+/* Give both kinds of target exactly two 64-byte rows at the end of video memory. */
+static void test_target_rows(void)
+{
+	struct D3DPixelContainer surface = { 0 };
+	struct port_target target;
+	surface.Size = (1u << 12) | 15;
+	surface.Data = PORT_VIDEO_PHYSICAL_END - 128;
+	surface.Format = 0x12u << 8;
+	test_check("a colour target fits exactly", port_target_describe(&surface, &target) &&
+		!target.depth && !target.swizzled && target.format == 0x12 && target.pitch == 64 &&
+		target.width == 16 && target.height == 2 && !port_depth_describe(&surface, &target));
+	surface.Format = PORT_SHADOW_FORMAT << 8;
+	test_check("a shadow target uses depth words", port_depth_describe(&surface, &target) &&
+		target.depth && !target.swizzled && target.format == PORT_DEPTH_FORMAT && !port_target_describe(&surface, &target));
+	surface.Data++;
+	test_check("the last byte of a depth target must fit", !port_depth_describe(&surface, &target));
+	surface.Format = 0x12u << 8;
+	test_check("the last byte of a colour target must fit", !port_target_describe(&surface, &target));
+	surface.Data--;
+	surface.Size++;
+	test_check("a row wider than its pitch is refused", !port_target_describe(&surface, &target));
+	test_check("a missing target has no format", !port_target_describe(NULL, &target) && !port_depth_describe(NULL, &target));
+}
+
 int main(void)
 {
 	/* the drawing is the host's processor's, with no window */
@@ -750,6 +774,7 @@ int main(void)
 		return 1;
 	}
 	test_program();
+	test_target_rows();
 	test_memory_end();
 	/* (before test_room, whose draws are so large that the host may have no memory for one: each line is said once) */
 	test_triangles_room();

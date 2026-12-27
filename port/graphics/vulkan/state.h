@@ -9,6 +9,8 @@ static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t port_vk_window_lock = PTHREAD_MUTEX_INITIALIZER;
 static int port_vulkan_state;            /* 0 not tried yet, 1 on, -1 off */
 static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memory kept alongside and compared */
+/* Keep small helpers in the loops that record draws and write corners. */
+#define PORT_VK_INLINE static inline __attribute__((always_inline))
 /* a copy of a size fixed when compiled, made in line where the compiler can
    promise it (the triangle loop copies the planes of each stage that
    needs them), the same bytes as memcpy's */

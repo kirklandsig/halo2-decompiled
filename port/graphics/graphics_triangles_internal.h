@@ -1,5 +1,5 @@
-/* port/graphics/graphics_triangles_internal.h: what the three files that turn
-   a draw's vertices into triangles share:
+/* port/graphics/graphics_triangles_internal.h: triangle assembly, clipping, culling and rounding
+   shared with graphics_target_draw.c, which sends the triangles to either drawing path.
 
      graphics_triangles.c        the list of whole triangles: assembly, lines,
                                  points, the cull
@@ -8,13 +8,35 @@
      graphics_triangles_named.c  the same list as its corners' numbers, which
                                  nearly every draw takes
 
-   The cull and depth bound tests stand here. The shorter ways ask them early
-   and the longer one late, and both must get the same answer. */
+   Both paths must get the same answers whether they test a vertex early or a whole triangle later. */
 
 #ifndef PORT_GRAPHICS_TRIANGLES_INTERNAL_H
 #define PORT_GRAPHICS_TRIANGLES_INTERNAL_H
 
 #include "graphics_stages.h"
+
+/* Round window coordinates to the raster grid relative to the pixel centre. */
+static inline __attribute__((always_inline)) __m128 port_corner_stepped(__m128 at)
+{
+	__m128 const half = _mm_set1_ps(0.5f);
+	__m128 const steps = _mm_mul_ps(_mm_sub_ps(at, half), _mm_set1_ps((float)PORT_RASTER_STEP));
+	__m128 const rounded = _mm_cvtepi32_ps(_mm_cvtps_epi32(steps));
+	return _mm_add_ps(_mm_mul_ps(rounded, _mm_set1_ps(1.0f / PORT_RASTER_STEP)), half);
+}
+
+/* Keep coordinates outside port_snap_with's conversion range, including NaN, unchanged. */
+static inline __attribute__((always_inline)) __m128 port_step_in_range(__m128 at)
+{
+	__m128 const near = _mm_cmplt_ps(_mm_andnot_ps(_mm_set1_ps(-0.0f), at), _mm_set1_ps(1048576.0f));
+	return _mm_or_ps(_mm_and_ps(near, port_corner_stepped(at)), _mm_andnot_ps(near, at));
+}
+
+/* Return twice the signed area, positive for clockwise triangles in window coordinates. */
+static inline __attribute__((always_inline)) float port_triangle_signed_double_area(float x0, float y0, float x1,
+	float y1, float x2, float y2)
+{
+	return (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+}
 
 /* Returns 1 if the cull mode drops a triangle with these corners.
    The test uses window coordinates, with y increasing downward.
@@ -27,9 +49,9 @@
 static inline __attribute__((always_inline)) int port_cull_drops(float x0, float y0, float x1, float y1, float x2,
 	float y2, DWORD mode)
 {
-	float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+	float area = port_triangle_signed_double_area(x0, y0, x1, y1, x2, y2);
 	int clockwise = area > 0.0f;
-	return (mode == D3DCULL_CCW && !clockwise) || (mode == D3DCULL_CW && clockwise);
+	return mode == (clockwise ? D3DCULL_CW : D3DCULL_CCW);
 }
 
 /* 1 for a triangle with two corners at one place, whose area (0 for each of
@@ -39,7 +61,7 @@ static inline __attribute__((always_inline)) int port_cull_drops(float x0, float
 static inline __attribute__((always_inline)) int port_cull_no_area(float x0, float y0, float x1, float y1, float x2,
 	float y2)
 {
-	float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+	float area = port_triangle_signed_double_area(x0, y0, x1, y1, x2, y2);
 	return area == 0.0f && ((x0 == x1 && y0 == y1) || (x1 == x2 && y1 == y2) || (x2 == x0 && y2 == y0));
 }
 

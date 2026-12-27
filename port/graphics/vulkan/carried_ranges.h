@@ -64,7 +64,7 @@ static unsigned long port_vk_carry_count[PORT_CARRY_COUNTS];
 
 /* Tests whether [start, end) overlaps a stored range. The caller must supply
    a nonempty range. Adjacent ranges share no bytes. */
-static int port_vk_ranges_touch(struct port_vk_ranges const *set, DWORD start, DWORD end)
+static int port_vk_ranges_overlap(struct port_vk_ranges const *set, DWORD start, DWORD end)
 {
 	int i;
 	for (i = 0; i < set->count; i++)
@@ -77,14 +77,9 @@ static int port_vk_ranges_touch(struct port_vk_ranges const *set, DWORD start, D
    Returns 0 without changing the set only if a new entry is needed and the table is full. */
 static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end)
 {
-	int i, merges = 0;
+	int i;
 	if (start >= end)
 		return 1;
-	for (i = 0; i < set->count; i++)
-		if (set->at[i].start <= end && start <= set->at[i].end)
-			merges++;
-	if (!merges && set->count >= PORT_VULKAN_RANGES)
-		return 0;
 	for (i = 0; i < set->count;)
 	{
 		if (set->at[i].start <= end && start <= set->at[i].end)
@@ -98,6 +93,9 @@ static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end
 		else
 			i++;
 	}
+	/* Still full means nothing merged, so failure leaves the set unchanged. */
+	if (set->count >= PORT_VULKAN_RANGES)
+		return 0;
 	set->at[set->count].start = start;
 	set->at[set->count].end = end;
 	set->count++;
