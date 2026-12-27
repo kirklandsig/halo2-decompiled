@@ -35,7 +35,8 @@ def port_only_declarations(text):
     for line in re.sub(r'\n(?=\t)', ' ', text).split('\n'):
         word = re.match(r'#\s*(if|else|elif|endif)', line)
         if not word:
-            if 'GAME_BUILD' in open_blocks and re.match(r'(?!inline|static|typedef|return)\w[\w "*&]*[ *&](?!g_)\w+\([^{}]*\);', line):
+            declares = re.match(r'(?!inline|static|typedef|return)\w[\w "*&]*[ *&](?!g_)\w+\([^{}]*\);', line)
+            if declares and 'GAME_BUILD' in open_blocks:
                 found.append(' '.join(line.split()))
         elif word[1] == 'if':
             open_blocks.append(line.split(None, 1)[1] if line.startswith('#if ') else line)

@@ -18,7 +18,7 @@ FUNCTIONS = r"""
 static struct part const parts[] = {{CONSOLE_BASE, 0, 1, 1}};
 
 static int __attribute__((stdcall, used)) identity(int x) { return x; }
-/* Both pixels look like NaNs if the comparison mistakes a packed colour for a float. */
+/* Both pixels look like NaNs if the comparison mistakes a packed color for a float. */
 static unsigned __attribute__((stdcall, used)) pixel(unsigned red, unsigned green, unsigned blue)
 {
 	return 0xff800000u | red << 16 | green << 8 | blue | 1;

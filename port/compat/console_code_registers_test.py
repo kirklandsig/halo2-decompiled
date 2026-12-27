@@ -32,15 +32,18 @@ FUNCTIONS = {
     "divide": ("a multiplication by one operand gives edx, and a division by a constant goes by that",
                "mov eax, 0x66666667; imul ecx; sar edx, 2; mov eax, edx; ret", "ecx"),
     "multiply": ("it takes eax", "imul dword ptr [esp + 4]; ret", "eax"),
-    "flags": ("the flags of a comparison of floats are written to eax", "ucomiss xmm0, xmm1; lahf; test ah, 0x44; ret", "xmm0 xmm1"),
+    "flags": ("the flags of a comparison of floats are written to eax", "ucomiss xmm0, xmm1; lahf; test ah, 0x44; ret",
+              "xmm0 xmm1"),
     "borrow": ("a register less itself is the borrow alone", "cmp ecx, 1; sbb eax, eax; ret", "ecx"),
-    "padding": ("bytes in front of a loop read nothing", "mov edi, edi; .byte 0x8d, 0x5b, 0; .byte 0x8d, 0x74, 0x26, 0; 1: dec ecx; "
-                "jne 1b; ret", "ecx"),
-    "saves": ("a register that is put back was saved and not taken", "push esi; mov esi, [esp + 8]; mov eax, [esi]; pop esi; ret", ""),
+    "padding": ("bytes in front of a loop read nothing",
+                "mov edi, edi; .byte 0x8d, 0x5b, 0; .byte 0x8d, 0x74, 0x26, 0; 1: dec ecx; jne 1b; ret", "ecx"),
+    "saves": ("a register that is put back was saved and not taken",
+              "push esi; mov esi, [esp + 8]; mov eax, [esi]; pop esi; ret", ""),
     "room": ("a push at the start can make room", "push ecx; mov eax, [esp + 8]; mov [esp], eax; pop ecx; ret", ""),
-    "room_in_frame": ("behind the frame's start too", "push ebp; mov ebp, esp; push ecx; mov eax, [ebp + 8]; mov [ebp - 4], eax; "
-                      "leave; ret", ""),
-    "hands_field": ("a push from memory takes its address, at the start too", "push dword ptr [ecx + 4]; call sum_of_stack; ret", "ecx"),
+    "room_in_frame": ("behind the frame's start too",
+                      "push ebp; mov ebp, esp; push ecx; mov eax, [ebp + 8]; mov [ebp - 4], eax; leave; ret", ""),
+    "hands_field": ("a push from memory takes its address, at the start too",
+                    "push dword ptr [ecx + 4]; call sum_of_stack; ret", "ecx"),
     "hands_over": ("a register is handed on by a push, and pop ecx only clears the stack behind it",
                    "xor eax, eax; push ecx; call sum_of_stack; pop ecx; ret", "ecx"),
     "hands_eax": ("a push of eax at the start hands it over", "push eax; xor eax, eax; call sum_of_stack; ret", "eax"),
@@ -55,10 +58,11 @@ def assembled(folder):
     source, program = folder / "functions.s", folder / "functions"
     source.write_text(".intel_syntax noprefix\n" + "".join(
         ".globl %s\n%s:\n%s\n" % (name, name, code.replace("; ", "\n")) for name, (_, code, _) in FUNCTIONS.items()))
-    subprocess.run(["clang", "--target=i686-linux-gnu", "-nostdlib", "-static", "-Wl,-Ttext=0x8100000,-e,0", str(source), "-o", str(program)],
-                   check=True)
+    subprocess.run(["clang", "--target=i686-linux-gnu", "-nostdlib", "-static", "-Wl,-Ttext=0x8100000,-e,0", str(source),
+                    "-o", str(program)], check=True)
     symbols = subprocess.run(["nm", str(program)], capture_output=True, text=True, check=True).stdout
-    starts = {name: int(address, 16) for address, name in re.findall(r"^(\w+) T (\w+)$", symbols, re.M) if name in FUNCTIONS}
+    starts = {name: int(address, 16) for address, name in re.findall(r"^(\w+) T (\w+)$", symbols, re.M)
+              if name in FUNCTIONS}
     subprocess.run(["objcopy", "--strip-all", str(program)], check=True)      # (the console's program has no names either)
     code = {start: [] for start in starts.values()}
     for address, word, operands in console_program.instructions(program):
@@ -74,7 +78,8 @@ def main():
         found = registers.taken_by(starts[name])
         good = found == bits(taken)
         failed += not good
-        print("%s %s: %s%s" % ("ok  " if good else "FAIL", name, what, "" if good else " (0x%x and not %s)" % (found, taken or "none")))
+        print("%s %s: %s%s" % ("ok  " if good else "FAIL", name, what,
+                               "" if good else " (0x%x and not %s)" % (found, taken or "none")))
     print("the registers of a function: %d of %d are right" % (len(FUNCTIONS) - failed, len(FUNCTIONS)))
     return int(bool(failed))
 

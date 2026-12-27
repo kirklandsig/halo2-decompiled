@@ -60,7 +60,7 @@ static int compare(struct function const *f, struct way const *console, struct t
 		if (i >= 0 && x != input->words[i])
 			*kinds = *kinds * 31 + x;
 		/* Two NaNs count as equal in memory or in a float result. An integer result
-		   can be a packed colour whose bits happen to look like a NaN. */
+		   can be a packed color whose bits happen to look like a NaN. */
 		if (x == y || ((i >= 0 || f->result == 'f') && both_nan(x, y)))
 			continue;
 		worst = worst == OTHERWISE || !near_word(x, y) ? OTHERWISE : NEAR;

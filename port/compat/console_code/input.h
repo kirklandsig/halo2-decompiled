@@ -188,7 +188,7 @@ static int run(struct function const *f, struct way const *console, struct trial
 	for (i = 0; i < REGISTERS; i++)
 		call.registers[i] = (unsigned)room_end; /* dereferencing an unused register should fault */
 	for (i = 0; i < VECTORS; i++)
-		call.vectors[i] = NAN; /* and no number of an earlier call should stand in for a missing one */
+		call.vectors[i] = NAN; /* a number of an earlier call should not stand in for a missing one */
 	for (i = 0; f->arguments[i]; i++)
 	{
 		if (way->where[i] == 'N')
