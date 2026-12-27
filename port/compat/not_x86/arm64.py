@@ -101,21 +101,21 @@ def variadic(function):
         head = re.sub(r"(, )?\.\.\.\)", lambda m: (m.group(1) or "") + "ptr noundef %port.values)", head, count=1)
         body = re.sub(r"call void @llvm\.va_start(?:\.p0)?\(ptr ([^)]*)\)[^\n]*", r"store ptr %port.values, ptr \1, align 4", body)
         body = re.sub(r"^\s*call void @llvm\.va_end(?:\.p0)?\([^\n]*\n", "", body, flags=re.M)
-    places = []
+    allocations = []
 
     def call(m):
         result, begin, fixed, name, values, end = m.groups()
         fixed = split_values(fixed or "")
         values = split_values(values)
-        area = "%%port.values.%d" % len(places)
+        area = "%%port.values.%d" % len(allocations)
         lines, offset = [], 0
         for number, value in enumerate(values[len(fixed):]):
-            kind, size, alignment, what = values_type(value)
+            kind, size, alignment, argument_value = values_type(value)
             offset = (offset + alignment - 1) & -alignment
             lines.append("  %s.%d = getelementptr i8, ptr %s, i32 %d" % (area, number, area, offset))
-            lines.append("  store %s %s, ptr %s.%d, align %d" % (kind, what, area, number, alignment))
+            lines.append("  store %s %s, ptr %s.%d, align %d" % (kind, argument_value, area, number, alignment))
             offset += size
-        places.append("  %s = alloca [%d x i64], align 8\n" % (area, max(1, (offset + 7) // 8)))
+        allocations.append("  %s = alloca [%d x i64], align 8\n" % (area, max(1, (offset + 7) // 8)))
         return "\n".join(lines + ["%s(%s) %s(%s)%s" % (
             result + begin, ", ".join(fixed + ["ptr"]), name,
             ", ".join(values[:len(fixed)] + ["ptr noundef " + area]), end)])
@@ -123,7 +123,7 @@ def variadic(function):
     body = VARIADIC_CALL.sub(call, body)
     label = re.match(r"%s:[^\n]*\n" % NAME, body)       # the first block's, where clang keeps the names
     start = label.end() if label else 0
-    return head + "\n" + body[:start] + "".join(places) + body[start:]
+    return head + "\n" + body[:start] + "".join(allocations) + body[start:]
 
 
 def convert(code, numbers=lambda code: code):

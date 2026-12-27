@@ -27,6 +27,8 @@ void port_android_driver_answers(int answers);
 /* Bracket each sound write so a pause can wait for it to finish. */
 void port_app_output_begin(void);
 void port_app_output_end(void);
+/* Run a game callback on this thread with a stack below 4 GB.
+   If it needs a temporary stack, skip the call during shutdown or on allocation failure. */
 void port_app_callback(void (*call)(void *), void *argument);
 unsigned port_app_word(__UINTPTR_TYPE__ address, const char *place);
 #define PORT_APP_WORD(p) port_app_word((__UINTPTR_TYPE__)(p), __func__)

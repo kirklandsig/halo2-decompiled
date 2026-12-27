@@ -246,10 +246,13 @@ class Program:
         self.functions = sorted({name for names in self.table.values() for name, kind in names
                                  if kind in "TW" and name.startswith("?")})
 
+    def is_missing(self, name):
+        """Return true for symbols that need a stand-in, including calls that could touch real files."""
+        return name in REACHES_OUT or (name not in self.defined and name not in C_LIBRARY and not COMPILER.match(name))
+
     def new_name(self, name):
-        if name not in REACHES_OUT and (name in self.defined or name in C_LIBRARY or COMPILER.match(name)):
-            return name.replace("@", "~")
-        return "missing~" + name.replace("@", "~")
+        prefix = "missing~" if self.is_missing(name) else ""
+        return prefix + name.replace("@", "~")
 
     def copies(self, pool):
         """Return copies of the game and runtime objects with names the linker accepts.
@@ -260,8 +263,12 @@ class Program:
         def copy(path):
             names = self.table.get(str(path), [])
             pairs = self.out / "objects" / (path.stem + ".names")
-            pairs.write_text("".join("%s %s\n" % (name, self.new_name(name)) for name in sorted({n for n, _ in names})
-                                     if self.new_name(name) != name))
+            renames = []
+            for name in sorted({n for n, _ in names}):
+                renamed = self.new_name(name)
+                if renamed != name:
+                    renames.append("%s %s\n" % (name, renamed))
+            pairs.write_text("".join(renames))
             new = self.out / "objects" / path.name
             self.run([objcopy, "--redefine-syms=%s" % pairs, "--rename-section=.init_array=game_starts",
                       "--rename-section=.ctors=game_starts", path, new])
@@ -337,11 +344,12 @@ static inline long long whole8(const unsigned *u) { return (long long)((unsigned
             "};\nconst int row_count = %d;\n" % len(rows))
         # what is missing: a call of it stops, a variable of that name is zeros
         lines = []
-        for name in sorted(self.used - (self.defined - REACHES_OUT) - C_LIBRARY):
-            if COMPILER.match(name):
+        for name in sorted(self.used):
+            if not self.is_missing(name):
                 continue
             data = re.match(r"\?[^@]+(?:@[^@]+)*@@[0-3]", name) or re.match(r"\?\?_[7C8R]", name)
-            lines.append('.globl "%s"\n.set "%s", missing_%s' % (self.new_name(name), self.new_name(name), "data" if data else "code"))
+            symbol = self.new_name(name)
+            lines.append('.globl "%s"\n.set "%s", missing_%s' % (symbol, symbol, "data" if data else "code"))
         stop = {"msvc-elf": "ud2", "arm": "udf #0", "arm64-32": "brk #1"}[self.target]
         (self.out / "missing.s").write_text(".text\n.balign 16\nmissing_code: %s\n.bss\n.balign 16\nmissing_data: .zero 65536\n%s\n" % (
             stop, "\n".join(lines)))
@@ -467,12 +475,12 @@ def compare(kinds, programs, names, trials):
                 if pc is None or arm is None or signal.SIGVTALRM in (pc.status, arm.status) or (pc.status and arm.status):
                     continue
                 any_answer = True
-                same = "equal" if pc.summary() == arm.summary() else kind_of_difference(pc, arm, results[number])
-                if same == "other" and (control is None or control.summary() != pc.summary()):
-                    same = "made up"
-                calls[same] += 1
-                if order.index(same) > order.index(worst):
-                    worst, first = same, trial
+                category = "equal" if pc.summary() == arm.summary() else kind_of_difference(pc, arm, results[number])
+                if category == "other" and (control is None or control.summary() != pc.summary()):
+                    category = "made up"
+                calls[category] += 1
+                if order.index(category) > order.index(worst):
+                    worst, first = category, trial
             if any_answer:
                 count[worst] += 1
                 if worst != "equal":

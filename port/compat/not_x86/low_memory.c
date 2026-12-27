@@ -422,6 +422,7 @@ extern char **environ;
    These symbols are optional in programs without game constructors. */
 extern const uint32_t __start_game_starts[] __attribute__((weak)), __stop_game_starts[] __attribute__((weak));
 
+enum { PORT_LOW_START_FAILURE = 125 };
 static int port_low_count, port_low_status;
 static port_low_word *port_low_words;
 
@@ -442,13 +443,13 @@ static char **port_low_copies(char **texts)
 
 static void *port_low_start(void *unused)
 {
+	(void)unused;
 	const uint32_t *start;
 	for (start = __start_game_starts; start && start < __stop_game_starts; start++)
 		if (*start) /* Skip zero padding between object files. */
 			((void (*)(void))(uintptr_t)*start)();
 	port_low_status = port_low_main(port_low_count, port_low_words);
 	exit(port_low_status);
-	return unused;
 }
 
 int main(int count, char **words)
@@ -469,9 +470,9 @@ int main(int count, char **words)
 		static const char line[] = "low_memory.c: no memory below 4 GB for the heap or the first stack\n";
 		if (write(2, line, sizeof(line) - 1) < 0)
 			; /* nothing else to tell it to */
-		return 125;
+		return PORT_LOW_START_FAILURE;
 	}
-	return pthread_join(thread, NULL) ? 125 : port_low_status;
+	return pthread_join(thread, NULL) ? PORT_LOW_START_FAILURE : port_low_status;
 }
 #endif
 #endif

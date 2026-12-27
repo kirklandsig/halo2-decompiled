@@ -50,6 +50,44 @@ def printing_headers():
                         "-fsyntax-only", "-"], input=source, text=True, check=True)
 
 
+def heap_wraparound(folder):
+    """Delete across the table boundary, skipping an entry already in its home slot."""
+    source = r"""
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+static void port_spin_lock(volatile int *lock) { *lock = 1; }
+static void port_stop(const char *message) { abort(); }
+#include "runtime/operators.h"
+
+int main(void)
+{
+    unsigned long long blocks[64];
+    void *slots[8] = {0}, *first = NULL, *second = NULL, *zero = NULL;
+    port_heap_table = slots;
+    port_heap_bits = 3;
+    for (int i = 0; i < 64; i++) {
+        size_t home = port_heap_home(&blocks[i], port_heap_bits);
+        if (home == 0)
+            zero = &blocks[i];
+        if (home == 7) {
+            second = first;
+            first = &blocks[i];
+        }
+    }
+    assert(first && zero && second);
+    assert(port_heap_note(first) && port_heap_note(zero) && port_heap_note(second));
+    assert(slots[7] == first && slots[0] == zero && slots[1] == second);
+    assert(port_heap_forget(first) && !port_heap_forget(first));
+    assert(port_heap_find(second) == 7 && port_heap_find(zero) == 0 && !slots[1]);
+    return 0;
+}
+"""
+    program = folder / "heap"
+    subprocess.run(["clang", "-O2", "-iquote", HERE, "-x", "c", "-", "-o", program], input=source, text=True, check=True)
+    subprocess.run([program], check=True)
+
+
 def object_names(folder):
     """Check the last allowed rename step and prefix length, and read the constructors of a linked ELF32 file."""
     rows = [("identifier", a, b) for a, b in zip("abcde", "bcdef")]
@@ -119,6 +157,7 @@ def main():
         folder = Path(temp)
         reciprocal_setting(folder)
         printing_headers()
+        heap_wraparound(folder)
         object_names(folder)
         type_checks()
         observed_calls(folder)

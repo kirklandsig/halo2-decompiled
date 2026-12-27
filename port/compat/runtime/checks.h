@@ -26,20 +26,20 @@ void port_assume_reached(const char *file, int line, const char *function)
 {
 	const char *wanted = port_setting("HALO2_PORT_ASSUME_STOP");
 	int stop = wanted && wanted[0] && strcmp(wanted, "0") != 0;
-	int i, known = 0;
+	int i, suppress = 0;
 	char message[700], digits[12];
 	unsigned int value = line > 0 ? (unsigned int)line : 0;
 	port_spin_lock(&port_assume_lock);
-	for (i = 0; i < port_assume_count && !known; i++)
-		known = port_assume_lines[i] == line && !strcmp(port_assume_files[i], file);
-	if (!known && port_assume_count < PORT_ASSUME_PLACES) {
+	for (i = 0; i < port_assume_count && !suppress; i++)
+		suppress = port_assume_lines[i] == line && !strcmp(port_assume_files[i], file);
+	if (!suppress && port_assume_count < PORT_ASSUME_PLACES) {
 		port_assume_files[port_assume_count] = file;
 		port_assume_lines[port_assume_count] = line;
 		port_assume_count++;
-	} else if (!known)
-		known = 1; /* Suppress new locations when full. */
+	} else if (!suppress)
+		suppress = 1; /* Suppress new locations when full. */
 	__sync_lock_release(&port_assume_lock);
-	if (known && !stop)
+	if (suppress && !stop)
 		return;
 	strcpy(message, "port runtime: __assume(0) reached at ");
 	strncat(message, file, 200);
@@ -136,21 +136,21 @@ void __ubsan_handle_function_type_mismatch(struct port_type_place *place, unsign
 {
 	char message[900];
 	unsigned int slot = (unsigned int)((((unsigned long)place >> 4) * 31 + (function >> 4)) % PORT_CALL_PAIRS);
-	int known = 0;
+	int suppress = 0;
 	port_spin_lock(&port_call_lock);
-	while (port_call_pairs[slot].place && !known) {
-		known = port_call_pairs[slot].place == place && port_call_pairs[slot].function == function;
+	while (port_call_pairs[slot].place && !suppress) {
+		suppress = port_call_pairs[slot].place == place && port_call_pairs[slot].function == function;
 		slot = (slot + 1) % PORT_CALL_PAIRS;
 	}
-	if (!known && port_call_count >= PORT_CALL_PAIRS / 2)
-		known = 1; /* Keep the load at or below half. */
-	if (!known) {
+	if (!suppress && port_call_count >= PORT_CALL_PAIRS / 2)
+		suppress = 1; /* Keep the load at or below half. */
+	if (!suppress) {
 		port_call_pairs[slot].place = place;
 		port_call_pairs[slot].function = function;
 		port_call_count++;
 	}
 	__sync_lock_release(&port_call_lock);
-	if (known)
+	if (suppress)
 		return;
 	port_place_text(message, "call", place);
 	strcat(message, " of ");

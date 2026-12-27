@@ -38,6 +38,9 @@ extern const uint32_t __start_game_starts[] __attribute__((weak)), __stop_game_s
 #define MEMORY 0x60000000u
 #define MEMORY_WORDS 0x1000u
 #define MEMORY_BYTES (MEMORY_WORDS * sizeof(uint32_t))
+#define POINTER_STRIDE_BYTES 0x400u /* per argument word, including both words of a double */
+#define FNV_OFFSET_BASIS 2166136261u
+#define FNV_PRIME 16777619u
 #define KEPT 200 /* changed words written down one by one */
 enum { VALUES = 16, LIMIT_MS = 150, MAX_TRIALS = 250, CHILD_SECONDS = 60, SIGNAL_STACK_SIZE = 65536 };
 
@@ -239,7 +242,7 @@ static int make_values(const char *kinds, uint64_t *state, uint32_t *in)
 		union { float f; uint32_t u; } v;
 		switch (*kinds) {
 		case 'p':
-			in[k] = MEMORY + (uint32_t)(k + 1) * 0x400u;
+			in[k] = MEMORY + (uint32_t)(k + 1) * POINTER_STRIDE_BYTES;
 			k++;
 			break;
 		case 'f':
@@ -289,7 +292,7 @@ static void print_values(const char *kinds, const uint32_t *in, int count, const
    Saves the first KEPT changes individually so same_answers.py can compare their values. */
 static void note_changes(struct answer *a, const uint32_t *memory)
 {
-	a->sum = 2166136261u;
+	a->sum = FNV_OFFSET_BASIS;
 	for (uint32_t i = 0; i < MEMORY_WORDS; i++) {
 		uint32_t word = memory[i];
 		if (word == before[i])
@@ -301,8 +304,8 @@ static void note_changes(struct answer *a, const uint32_t *memory)
 			a->words[a->changed][2] = before[i];
 		}
 		a->changed++;
-		a->sum = (a->sum ^ i) * 16777619u;
-		a->sum = (a->sum ^ word) * 16777619u;
+		a->sum = (a->sum ^ i) * FNV_PRIME;
+		a->sum = (a->sum ^ word) * FNV_PRIME;
 	}
 }
 
@@ -390,7 +393,7 @@ static void show(int number, int trial)
    Returns the child's wait status or -1 on error. */
 static int call_in_a_process(int number, int trial, int trials)
 {
-	int how;
+	int wait_status;
 	shared->completed = trial;
 	pid_t child = fork();
 	if (child < 0)
@@ -406,14 +409,14 @@ static int call_in_a_process(int number, int trial, int trials)
 		}
 		_exit(0);
 	}
-	while (waitpid(child, &how, 0) < 0)
+	while (waitpid(child, &wait_status, 0) < 0)
 		if (errno != EINTR)
 			return -1;
 	if (shared->timer_error) {
 		errno = shared->timer_error;
 		return -1;
 	}
-	return how;
+	return wait_status;
 }
 
 /* Write one answer and return true only if the entire record is written.
@@ -433,8 +436,8 @@ static int write_answers(int number, int trials, FILE *out)
 {
 	int crashes = 0, slow = 0;
 	for (int trial = 0; trial < trials;) {
-		int how = call_in_a_process(number, trial, trials);
-		if (how < 0)
+		int wait_status = call_in_a_process(number, trial, trials);
+		if (wait_status < 0)
 			return 0;
 		int caught = 0;
 		while (trial < shared->completed) {
@@ -448,8 +451,8 @@ static int write_answers(int number, int trials, FILE *out)
 		/* A caught signal already has a record. An uncaught one
 		   interrupts the next call. A direct exit gives no answer. */
 		if (!caught && trial < trials) {
-			if (WIFSIGNALED(how)) {
-				struct answer a = { .row = number, .trial = trial, .status = WTERMSIG(how) };
+			if (WIFSIGNALED(wait_status)) {
+				struct answer a = { .row = number, .trial = trial, .status = WTERMSIG(wait_status) };
 				if (!write_answer(out, &a))
 					return 0;
 				crashes++;

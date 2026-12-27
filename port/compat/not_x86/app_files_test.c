@@ -12,6 +12,7 @@
 #include "../../runtime/runtime.h"
 #include "../../runtime/save_files.h"
 
+#define TEST_SAVE_FOLDER "1234ABCD"
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #test); exit(1); } } while (0)
 void port_app_files_close(void);
 static int committed;
@@ -26,7 +27,7 @@ void port_drive_fault(char drive, int e, enum port_drive_use use) { abort(); }
 char port_path_drive(const char *path) { return 'u'; }
 int port_host_path(const char *path, char *out, size_t size)
 {
-	return snprintf(out, size, "./1234ABCD/%s", path) >= size;
+	return snprintf(out, size, "./" TEST_SAVE_FOLDER "/%s", path) >= size;
 }
 
 static int begin_unfinished_save(const char *name, int keep_reference_after_close)
@@ -59,8 +60,8 @@ static void check_old(const char *name, int fd)
 
 int main(void)
 {
-	CHECK(!mkdir("1234ABCD", 0700));
-	CHECK(!close(creat("1234ABCD/savename.port", 0600)));
+	CHECK(!mkdir(TEST_SAVE_FOLDER, 0700));
+	CHECK(!close(creat(TEST_SAVE_FOLDER "/" PORT_SAVE_NAME_FILE, 0600)));
 	int first = begin_unfinished_save("first", 0);
 	int second = begin_unfinished_save("second", 1);
 	port_app_files_close();

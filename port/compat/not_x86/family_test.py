@@ -28,6 +28,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from link_arm import GAME_COPY, IMAGE_PAGES, HERE, ROOT, load, tool
 
+LARGE_PAGE_ARGS = ["-p", "16384"]
 FAMILIES = {
     "window": ["room"],
     "qos": ["qos"],
@@ -258,7 +259,7 @@ class FamilyTests:
         program = self.out / "app-memory"
         self.run(["clang"] + self.cc + self.flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-no-pie", HERE + "/app_memory_test.c",
                  *self.own("app_image", "app_threads", "low_memory"), "-pthread", "-lgcc_s", "-lm", "-o", program])
-        return "".join(self.run(self.start + pages + [program, *words]) for pages in ([], ["-p", "16384"])
+        return "".join(self.run(self.start + pages + [program, *words]) for pages in ([], LARGE_PAGE_ARGS)
                        for words in ([], ["primary"]))
 
     def app_part(self, test):
@@ -269,7 +270,7 @@ class FamilyTests:
                   "-fms-extensions", "-Wno-ignored-attributes", "-ffunction-sections", "-Wl,--gc-sections",
                   HERE + "/app_" + test + "_test.c", *("port/runtime/" + name + ".c" for name in APP_PARTS[test]), "-o", program])
         with tempfile.TemporaryDirectory(dir=self.out) as folder:
-            return self.run(self.start + ["-p", "16384", program], folder)
+            return self.run(self.start + LARGE_PAGE_ARGS + [program], folder)
 
     def app_driver(self):
         """an ordinary program with no object of the port's that loads the library as an app does"""
@@ -292,7 +293,7 @@ class FamilyTests:
             settings.update(HALO2_PORT_RASTER_THREADS="4", PORT_ONLINE_ADDRESS="off", PORT_ONLINE_PORT_BASE="30000")
         if test == "moved":
             settings["HALO2_PORT_TEST_OCCUPY"] = "1"
-            command += ["-p", "16384"]
+            command += LARGE_PAGE_ARGS
         if use_app_driver:
             settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
             command += [self.app_driver(), self.base / "libgame.so"] + [k + "=" + v for k, v in settings.items()]

@@ -18,7 +18,7 @@
    shorter than this bound even with its five exponent characters. */
 #define PORT_FLOAT_ROOM (309 + PORT_MAX_PRECISION + 4)
 #define PORT_BIG_WORDS 84   /* 2^53 * 5^1074 needs 80 32-bit words */
-#define PORT_EXACT_DIGITS 800 /* and has at most 767 decimal digits */
+#define PORT_EXACT_DIGITS 800 /* 767 digits, padded to 774 in groups of nine, plus a terminator */
 
 /* point locates the decimal point relative to the first digit.
    For 0.0012, digits is "12" and point is -2. The string omits trailing
@@ -83,7 +83,7 @@ static int port_big_divide(unsigned int *big, int count, unsigned int divisor, u
 static int port_exact_digits(unsigned long long significand, int exponent, char *digits, int *point)
 {
 	unsigned int big[PORT_BIG_WORDS], digit_group;
-	char reversed[PORT_EXACT_DIGITS + 16];
+	char reversed[PORT_EXACT_DIGITS];
 	int words = 2, count = 0, fives, i;
 	big[0] = (unsigned int)significand;
 	big[1] = (unsigned int)(significand >> 32);
@@ -142,14 +142,14 @@ static void port_first_rounding(const char *exact, int count, struct port_float 
 			digits[i]++;
 		}
 	}
-	for (i = (int)strlen(digits) - 1; i > 0 && digits[i] == '0'; i--)
+	for (i = kept - 1; i > 0 && digits[i] == '0'; i--)
 		digits[i] = 0;
 }
 
 /* Split the double before rounding so NaNs retain their sign and kind. */
 static void port_float_digits(double value, struct port_float *number)
 {
-	char exact[PORT_EXACT_DIGITS + 16];
+	char exact[PORT_EXACT_DIGITS];
 	unsigned long long bits, significand;
 	int exponent, count;
 	memcpy(&bits, &value, sizeof(bits));
@@ -300,11 +300,9 @@ static __attribute__((noinline)) void port_format_float(struct port_output *out,
 			p = port_layout_exponent(p, digits, exponent, precision - 1, alternate, conversion == 'G');
 		else
 			p = port_layout_fixed(p, digits, point, precision - 1 - exponent, alternate);
-		*p = 0;
-		if (!alternate)
-			port_crop_zeros(text);
-		p = text + strlen(text);
 	}
 	*p = 0;
+	if ((conversion == 'g' || conversion == 'G') && !alternate)
+		port_crop_zeros(text);
 	port_put_float(out, spec, text);
 }

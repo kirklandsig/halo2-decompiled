@@ -6,6 +6,18 @@
 extern void sound_lock_and_mix(void), sound_unlock(void);
 static unsigned outputs_in_progress;
 
+/* Express a clock reading or deadline as an unsigned count of nanoseconds. */
+static inline __attribute__((always_inline)) uint64_t timespec_to_ns(struct timespec time)
+{
+	return (uint64_t)time.tv_sec * 1000000000 + time.tv_nsec;
+}
+
+/* Split nanoseconds into whole seconds and the remaining fraction. */
+static inline __attribute__((always_inline)) struct timespec timespec_from_ns(uint64_t ns)
+{
+	return (struct timespec){ns / 1000000000, ns % 1000000000};
+}
+
 /* File timestamps use the host's wall clock, which keeps running during a pause. */
 struct timespec port_wall_time(void)
 {
@@ -18,18 +30,18 @@ int port_app_clock_gettime(clockid_t clock, struct timespec *at)
 {
 	if (clock != CLOCK_MONOTONIC && clock != CLOCK_REALTIME)
 		return clock_gettime(clock, at);
-	pthread_mutex_lock(&session->lock);
+	struct port_session *const current = session;
+	pthread_mutex_lock(&current->lock);
 	int error = clock_gettime(clock, at);
 	if (!error)
 	{
-		uint64_t ns = (uint64_t)at->tv_sec * 1000000000 + at->tv_nsec;
-		if (session->pause_start)
-			ns = clock == CLOCK_MONOTONIC ? session->pause_start : session->paused_wall_time;
-		ns -= session->paused_duration;
-		at->tv_sec = ns / 1000000000;
-		at->tv_nsec = ns % 1000000000;
+		uint64_t ns = timespec_to_ns(*at);
+		if (current->pause_start)
+			ns = clock == CLOCK_MONOTONIC ? current->pause_start : current->paused_wall_time;
+		ns -= current->paused_duration;
+		*at = timespec_from_ns(ns);
 	}
-	pthread_mutex_unlock(&session->lock);
+	pthread_mutex_unlock(&current->lock);
 	return error;
 }
 
@@ -47,9 +59,9 @@ time_t port_app_time(time_t *out)
 static struct timespec host_deadline(const struct timespec *when)
 {
 	pthread_mutex_lock(&session->lock);
-	uint64_t ns = (uint64_t)when->tv_sec * 1000000000 + when->tv_nsec + session->paused_duration;
+	uint64_t ns = timespec_to_ns(*when) + session->paused_duration;
 	pthread_mutex_unlock(&session->lock);
-	return (struct timespec){ns / 1000000000, ns % 1000000000};
+	return timespec_from_ns(ns);
 }
 
 int port_app_pthread_mutex_clocklock(pthread_mutex_t *lock, clockid_t clock, const struct timespec *until)
@@ -149,7 +161,7 @@ void port_app_frame(void)
 		pthread_mutex_lock(&session->lock);
 		struct timespec wall;
 		clock_gettime(CLOCK_REALTIME, &wall);
-		session->paused_wall_time = (uint64_t)wall.tv_sec * 1000000000 + wall.tv_nsec;
+		session->paused_wall_time = timespec_to_ns(wall);
 		session->pause_start = port_monotonic_ns();
 		sound_unlock();
 
