@@ -174,7 +174,7 @@ class Arms(Rule):
     USES = ("calm", "dry", "enemy", "fight", "later_go", "later_level", "later_safe", "later_sample", "later_walk", "left_in",
             "log", "make_of", "memory", "middle_of_actor", "pool", "push", "restored", "rounds_now", "send", "shield", "take",
             "trigger", "where")
-    NEEDS = ("watches.DEFINITIONS", "watches.magazine_specs", "watches.weapon_specs")
+    NEEDS = ("set_backs.STAND_MORE", "watches.DEFINITIONS", "watches.magazine_specs", "watches.weapon_specs")
 
     # ---- the looks
 
@@ -321,10 +321,11 @@ class Arms(Rule):
     def restored(self, seconds, tick, pos):
         # (the driver stands long at a checkpoint it is set back to for the second time; with so few rounds only for its shield,
         # for what lies near is taken away meanwhile)
-        usual = self.o
+        table = self.parts.set_backs
+        usual = table.STAND_MORE
         if few(self):
-            self.o = dict(usual, restore_stand=0)
+            table.STAND_MORE = 0
         try:
             return super().restored(seconds, tick, pos)
         finally:
-            self.o = usual
+            table.STAND_MORE = usual

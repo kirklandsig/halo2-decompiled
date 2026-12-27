@@ -24,11 +24,14 @@ class LevelView(Rule):
     """The driver's choice of whom to fire at as it walks."""
 
     USES = ("passing_target", "risen", "tilt")
-    NEEDS = ("aim.MIDDLE", "view.LEVEL_WITHIN")
+    NEEDS = ("aim.MIDDLE", "aim.SMALL_MIDDLE", "enemies.SWARM", "view.LEVEL_WITHIN")
 
     def passing_target(self, tick, pos, g):
         """Return the driver's chosen target unless the view is tilting and the aim is too steep.
-        In that case, return None if the aim is more than LEVEL_WITHIN degrees above or below horizontal."""
-        a, parts = super().passing_target(tick, pos, g), self.parts
-        off = a is not None and abs(degrees_up(a.place, pos, parts.aim.MIDDLE)) > parts.view.LEVEL_WITHIN
-        return None if off and self.s.get("tilt") else a
+        In that case, return None if the aim is more than LEVEL_WITHIN degrees above or below horizontal.
+        The driver aims lower at the small creatures of a swarm than at others."""
+        a, aim = super().passing_target(tick, pos, g), self.parts.aim
+        if a is None or not self.s.get("tilt"):
+            return a
+        below_eye = aim.SMALL_MIDDLE if a.squad == self.parts.enemies.SWARM else aim.MIDDLE
+        return a if abs(degrees_up(a.place, pos, below_eye)) <= self.parts.view.LEVEL_WITHIN else None
