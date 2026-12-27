@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test the comparison runner in console_code/test.c. One pair of functions agrees and
-the other differs on a packed colour. Invalid input counts and simulated system call
-failures must make the runner report an error.
+the other differs on a packed colour. Without time for a single input neither counts as
+compared. Invalid input counts and simulated system call failures must make the runner
+report an error.
 Needs clang with a 32-bit host C library."""
 
 import re
@@ -46,6 +47,7 @@ FAULTS = r"""
 #include <sys/resource.h>
 #include <sys/time.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static pid_t start_child(void)
@@ -71,6 +73,7 @@ static pid_t wait_once_interrupted(int *status)
 	return wait(status);
 }
 
+#define clock() (getenv("NO_TIME") ? 60 * CLOCKS_PER_SEC : clock())
 #define wait wait_once_interrupted
 #define fork start_child
 #define fflush(stream) (getenv("FAIL_OUTPUT") ? (errno = EIO, EOF) : fflush(stream))
@@ -88,13 +91,15 @@ def main():
         subprocess.run(["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-O1", "-w", "-no-pie",
                         "-include", faults, "-I", folder, SOURCE, "-lm", "-o", program], check=True)
         failed = 0
-        for count, fault in (("500", ""), ("0", ""), ("4294967297", ""), ("500", "FAIL_FORK"),
+        for count, fault in (("500", ""), ("500", "NO_TIME"), ("0", ""), ("4294967297", ""), ("500", "FAIL_FORK"),
                              ("500", "FAIL_STACK"), ("500", "FAIL_LIMIT"), ("500", "FAIL_TIMER"),
                              ("500", "FAIL_OUTPUT"), (None, ""), ("-1", "")):
             command = [program, header] + ([count] if count else [])
             result = subprocess.run(command, env={fault: "1"} if fault else {}, capture_output=True,
                                     text=True, timeout=30)
-            if fault or count != "500":
+            if fault == "NO_TIME":
+                good = result.returncode == 0 and re.fullmatch(r"(?:\w+\t[1-9]\d*\t-4\t0\n){2}", result.stdout)
+            elif fault or count != "500":
                 good = result.returncode == 2 and bool(result.stderr)
             else:
                 rows = sorted(result.stdout.splitlines())

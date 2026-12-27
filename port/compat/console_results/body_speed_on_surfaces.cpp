@@ -1,7 +1,6 @@
 // Checks the velocity a body gets from moving surfaces. The console adds each unrounded speed to the running
 // sum, then rounds the sum. It compares the lengths of the summed normals and velocities with 0.0001
 // before rounding either length.
-// @only -O2: without optimization a root is rounded before it is held against its limit.
 
 #include "../../../src/havok_components.cpp"
 #include <string.h>
@@ -179,8 +178,10 @@ static void port_test(void)
 
 	printf("%d of %d rows of a body's speed from its surfaces otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a body's speed from the surfaces under it");
+#ifdef __OPTIMIZE__ /* Without optimization every root is rounded first, and then these lengths reach the limit. */
 	rows = sizeof(port_limit_bodies) / sizeof(port_limit_bodies[0]);
 	wrong = port_rows(port_limit_bodies, rows);
 	printf("%d of %d rows at the limit of 0.0001 otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a root is held against its limit before it is rounded");
+#endif
 }

@@ -4,6 +4,7 @@
 the made-up data names a kind, a curve or a side that the game does not have, and each program reads what lies there
 	actor_get_for_object
 	actor_remember_prop
+	actor_score_prop_interest
 	actor_update_alert_state
 	ai_get_unit_actor_reference
 	aim_assist_object_can_be_target
@@ -13,6 +14,8 @@ the made-up data names a kind, a curve or a side that the game does not have, an
 	c_havok_second_corner_decoder::havok_box_decode_second_corner
 	camera_effects_request_flash
 	character_physics_update_ground_contact
+	collision_find_deepest_penetration
+	collision_trace_prism
 	decal_copy_to_cluster
 	dialogue_sound_get_duration_ticks
 	game_can_start_ragdoll
@@ -175,8 +178,3 @@ last digits: the cause has not been looked for
 	unit_zoom_level_scale
 	vector3d_approach_direction_and_length
 	vehicle_build_trick_orientation
-
-made-up input leads to another answer, not by a last digit: the cause has not been looked for
-	actor_score_prop_interest
-	collision_find_deepest_penetration
-	collision_trace_prism

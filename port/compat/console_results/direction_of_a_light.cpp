@@ -1,5 +1,4 @@
 // Checks how the renderer turns a light's two angles into a direction by comparing each component with the console.
-// @only -O2: without optimization each sine and cosine is rounded before the product.
 
 #include "../../../src/render_lights_shadows_sky.cpp"
 #include "check.h"
@@ -13,4 +12,4 @@ static void port_direct(vector3f *out, real const *given)
 	direction_from_angle_pair((s_angle_pair const *)given, out);
 }
 
-static void port_test(void) { port_check_directions(port_direct); }
+static void port_test(void) { port_check_directions(port_direct, port_rounded_sines); }

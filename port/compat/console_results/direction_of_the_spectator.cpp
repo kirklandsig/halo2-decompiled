@@ -1,5 +1,4 @@
 // Checks the spectator camera's forward vector for a given yaw and pitch against the console's.
-// @only -O2: without optimization each sine and cosine is rounded before the product.
 
 #include "../../../src/camera_director_and_spectator.cpp"
 #include "check.h"
@@ -14,4 +13,4 @@ static void port_direct(vector3f *out, real const *given)
 	camera_spectator_get_forward(spectator, out);
 }
 
-static void port_test(void) { port_check_directions(port_direct); }
+static void port_test(void) { port_check_directions(port_direct, port_rounded_sines); }

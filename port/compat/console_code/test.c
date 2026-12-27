@@ -32,7 +32,7 @@ struct part { unsigned address, offset, size, writable; };
 
 enum { AT_ONCE = 6, SECONDS = 5, SHOWN = 3, NUMBERS_SHOWN = 12, MOST_LOOKS = 60 };
 /* what a line says instead of a count of differences (console_code_test.py, WHY_NOT) */
-enum { NO_WAY = -1, SEVERAL_WAYS = -2, NOT_LEARNT = -3 };
+enum { NO_WAY = -1, SEVERAL_WAYS = -2, NOT_LEARNT = -3, NO_TIME = -4 };
 
 static void tell_shape(struct function const *f)
 {
@@ -94,8 +94,9 @@ static int is_doubtful(void)
 
 /* Counts fresh inputs on which the port and console functions differ after learning the layout and calling convention.
    Leaves in *tried how many there were time for.
-   Returns a negative reason code if learning fails, no calling convention scores above zero or the functions
-   differ and the convention is doubtful. Prints details when told is set and a convention scores above zero. */
+   Returns a negative reason code if learning fails, no calling convention scores above zero, the search for one leaves
+   no time for a fresh input, or the functions differ and the convention is doubtful. Prints details when told is set
+   and a convention scores above zero. */
 static int differences(struct function const *f, unsigned many, int told, unsigned *tried)
 {
 	static struct trial input;
@@ -121,6 +122,8 @@ static int differences(struct function const *f, unsigned many, int told, unsign
 	*tried = i;
 	if (told)
 		tell_shape(f);
+	if (!i)
+		return NO_TIME;
 	return differ && is_doubtful() ? SEVERAL_WAYS : differ;
 }
 

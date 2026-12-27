@@ -11,25 +11,32 @@ static void port_check(bool right, char const *what)
 	port_failed += !right;
 }
 
-/* Whether each of COUNT numbers is the console's but for its last digits: a small number is as near as the largest of
-   them. Where only the picture, the sound or a choice hangs on a function, the port adds and rounds as the source is
-   written (docs/float_rounding.md). */
-static bool port_same_but_last_digits(float const *ours, float const *console, int count)
+/* How far a number may be from the console's in a build without optimization, in steps of its last digit. There every
+   step of a calculation is rounded (docs/float_rounding.md). The player's build is optimized and gets no allowance by
+   this. */
+#ifdef __OPTIMIZE__
+#define PORT_UNOPTIMIZED(steps) 0
+#else
+#define PORT_UNOPTIMIZED(steps) (steps)
+#endif
+
+/* Whether each of COUNT numbers is the console's bit by bit, but for as many steps of its last digit as ALLOWED has for
+   this one number. A test that allows any says why. */
+static bool port_same(float const *ours, float const *console, int const *allowed, int count)
 {
-	float largest = 0.0f;
+	bool same = true;
 
 	for (int i = 0; i < count; i++)
 	{
-		float size = console[i] < 0.0f ? -console[i] : console[i];
-		largest = size > largest ? size : largest;
+		long const a = ((long const *)ours)[i], b = ((long const *)console)[i];
+		long const steps = a > b ? a - b : b - a;
+		if (a != b && ((a ^ b) < 0 || steps > allowed[i]))
+		{
+			printf("number %d is %.9g, %ld steps from the console's\n", i, (double)ours[i], a - b);
+			same = false;
+		}
 	}
-	for (int i = 0; i < count; i++)
-	{
-		float difference = ours[i] > console[i] ? ours[i] - console[i] : console[i] - ours[i];
-		if (!(difference <= largest * 1e-6f))
-			return false;
-	}
-	return true;
+	return same;
 }
 
 /* the game's random step, and its result as a float in [0, 1] */

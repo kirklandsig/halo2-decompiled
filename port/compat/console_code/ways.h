@@ -1,6 +1,6 @@
 /* Infer how a console function receives arguments and returns a float.
    Try register and stack assignments against the port's results. Keep the
-   highest-scoring assignment and count ties.
+   highest-scoring assignment and the score of the runner-up.
    Part of test.c. */
 
 enum { TRIES = 600, FIRST_MISSES = 6, TRIES_PER_MISS = 6 };
