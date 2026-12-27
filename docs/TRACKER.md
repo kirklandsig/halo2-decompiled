@@ -92,7 +92,7 @@ What a player gets on each system:
 | Download | [test build](../README.md#play-it) | build it from source | [test build](../README.md#play-it) | [Scarlet-Noble's builds](https://github.com/Scarlet-Noble/halo2-decompiled/releases) |
 | The campaign | played to its end by testers | the port's own test driver plays its levels | played to its end by a tester | early: levels can be played |
 | Split screen | up to 4 | up to 4 | up to 4, with gamepads | early |
-| System link | up to 16 | up to 16, Windows and Linux mixed | not yet | not yet |
+| System link | up to 16 | up to 16, Windows and Linux mixed | not yet | new: tried with two copies on one Mac |
 | Map packs you own | yes | yes | yes | early |
 | Films and music | yes | needs decoders | yes | early |
 

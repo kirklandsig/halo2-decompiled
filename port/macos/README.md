@@ -1,7 +1,8 @@
 # port/macos: the game on a Mac with Apple Silicon
 
-Early work: levels can be played, with sound and gamepads; network play is not there yet. To play a build that is ready,
-see [Play it](../../README.md#play-it). This page is for building the game on a Mac yourself, and for work on this
+Early work: levels can be played, with sound and gamepads. System link is new: it has run between two copies on one Mac
+only ([Network play](#network-play)). To play a build that is ready, see [Play it](../../README.md#play-it).
+This page is for building the game on a Mac yourself, and for work on this
 folder.
 
 ## The application: "Halo 2 Port.app"
@@ -62,6 +63,23 @@ before. `sh port/macos/test/run.sh` builds the pass and a small image, loads it 
 | `app/`, `bundle.py`, `dmg.sh` | the application: its launcher and the reader of a disc image; the bundle; a disk image of it |
 | `run.sh`, `play.sh` | the image and the loader built and started, for work on them; the game with your files |
 | `test/` | the small image, its loader and the script that runs them; the gamepads' test ([below](#gamepads)); and `on_linux_test.py`, which tests the plain C of `app/` and `host/` on Linux |
+
+## Network play
+
+System link is the port's own ([port/online](../online/README.md)), the same files as on Linux but for the few lines
+that ask macOS about its network cards. There is no headset and no voice. The
+settings in [Playing together](../online/docs/playing_together.md) go for the Mac too, but for the headset's, which do
+nothing here; in the application they go into `options.txt`. `PORT_ONLINE_ADDRESS=off` turns the network off.
+
+At the first search for games or the first new game, macOS asks whether "Halo 2 Port" may reach devices on the local
+network. Without it nobody is found; it can be turned on later in System Settings, Privacy & Security, Local Network.
+The application is signed ad hoc, so a newer build may be asked about again.
+
+Two copies on one Mac need their own saves folders. With these settings nothing leaves the Mac, as long as
+`PORT_ONLINE_BROADCAST` is not set: the places it names are called first:
+
+    HALO2_PORT_ROOT=ONE PORT_ONLINE_ADDRESS=127.0.0.1 PORT_ONLINE_PORT_BASE=51500 PORT_ONLINE_LINK_BASES=51600 ...
+    HALO2_PORT_ROOT=TWO PORT_ONLINE_ADDRESS=127.0.0.1 PORT_ONLINE_PORT_BASE=51600 PORT_ONLINE_LINK_BASES=51500 ...
 
 ## Gamepads
 
