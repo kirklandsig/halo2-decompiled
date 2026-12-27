@@ -176,10 +176,8 @@ unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, 
    1/256 of a pixel, the pixel's centre at the whole step (the window's
    coordinate less a half, to the nearest step) */
 #define PORT_RASTER_STEP 256
-/* a place in the window in those steps; 0 for one too far out to have one */
-int port_raster_snap(float value, long *out);
-/* the same for a triangle's three corners at once; a bit for each place that
-   has a step: 1, 2, 4 the corners' x, 8, 16, 32 their y */
+/* a triangle's three corners in those steps; a bit for each place that is not
+   too far out to have one: 1, 2, 4 the corners' x, 8, 16, 32 their y */
 unsigned port_raster_snap_corners(float const x[3], float const y[3], long step_x[3], long step_y[3]);
 /* whether a triangle's colours and texture coordinates are weighed through
    1/w: every corner before the eye and the three w not all the same */
@@ -294,9 +292,8 @@ unsigned short port_raster_x87_control(void);
    each part less 1/1024 of a byte's step (1 / (255 * 1024)) before it is
    rounded, in the software rasteriser and in the drawing backend's
    fragment shader alike, so the two agree where their single-precision
-   weighing lands either side of the half (the bits: the same float) */
+   weighing lands either side of the half */
 #define PORT_RASTER_NUDGE (1.0f / (255.0f * 1024.0f))
-#define PORT_RASTER_NUDGE_BITS 0x36808081u
 
 /* The check's map of close calls: a byte for each pixel of a target's first
    PORT_CLOSE_SIDE columns and rows (NULL without the check). The two paths'

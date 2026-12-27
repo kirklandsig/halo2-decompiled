@@ -50,6 +50,20 @@ static int port_target_memory(DWORD physical, size_t bytes)
 	return physical >= 0x61000u && physical < PORT_VIDEO_PHYSICAL_START && bytes <= PORT_VIDEO_PHYSICAL_START - physical;
 }
 
+/* what the kinds of target below have in common: the surface's first level, its rows PITCH bytes apart */
+static void port_target_describe_as(struct D3DPixelContainer const *surface, struct port_level const *level, DWORD pitch,
+	DWORD format, struct port_target *out)
+{
+	out->physical = surface->Data;
+	out->bits = (BYTE *)port_video_pointer(surface->Data);
+	out->width = level->width;
+	out->height = level->height;
+	out->pitch = pitch;
+	out->format = format;
+	out->depth = 0;
+	out->swizzled = 0;
+}
+
 int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out)
 {
 	struct port_level level;
@@ -62,14 +76,7 @@ int port_target_describe(struct D3DPixelContainer const *surface, struct port_ta
 	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
 		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
 		return 0;
-	out->physical = surface->Data;
-	out->bits = (BYTE *)port_video_pointer(surface->Data);
-	out->width = level.width;
-	out->height = level.height;
-	out->pitch = level.pitch;
-	out->format = format;
-	out->depth = 0;
-	out->swizzled = 0;
+	port_target_describe_as(surface, &level, level.pitch, format, out);
 	return 1;
 }
 
@@ -87,14 +94,8 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
 		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
 		return 0;
-	out->physical = surface->Data;
-	out->bits = (BYTE *)port_video_pointer(surface->Data);
-	out->width = level.width;
-	out->height = level.height;
-	out->pitch = level.pitch;
-	out->format = PORT_DEPTH_FORMAT;
+	port_target_describe_as(surface, &level, level.pitch, PORT_DEPTH_FORMAT, out);
 	out->depth = 1;
-	out->swizzled = 0;
 	return 1;
 }
 
@@ -117,13 +118,7 @@ int port_swizzled_describe(struct D3DPixelContainer const *surface, struct port_
 		!port_container_level(surface, 0, 0, &level) || level.depth > 1 ||
 		!port_target_memory(surface->Data, (size_t)level.width * level.height * 4))
 		return 0;
-	out->physical = surface->Data;
-	out->bits = (BYTE *)port_video_pointer(surface->Data);
-	out->width = level.width;
-	out->height = level.height;
-	out->pitch = level.width * 4;
-	out->format = linear;
-	out->depth = 0;
+	port_target_describe_as(surface, &level, level.width * 4, linear, out);
 	out->swizzled = 1;
 	return 1;
 }

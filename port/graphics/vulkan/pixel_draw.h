@@ -189,7 +189,7 @@ static int port_vk_draw_pipeline(struct port_vk_draw *draw)
 		}
 	}
 	shader = port_vk_shader_of(&draw->shape);
-	if (shader < 0 || !port_vk_shaders[shader].made)
+	if (shader < 0)
 		return PORT_VKP_SHADER;
 	key.shader = shader;
 	draw->pipeline = port_vk_pixel_pipeline(&key);

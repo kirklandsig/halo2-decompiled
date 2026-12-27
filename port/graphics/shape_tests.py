@@ -81,8 +81,9 @@ def remove_lists(paths):
 def run_shapes_test(objs, log, report):
     """Run SHAPES_TEST on Vulkan without a saved list, then run two copies in parallel with the list it writes.
     The first run draws an extra shape first so that the same shapes have different numbers in later runs.
-    One copy waits for every pipeline and must reuse all but the extra one. The other starts drawing at once
-    and may make any pipeline it needs. All three runs must pass their checks and draw identical frames.
+    One copy waits for every pipeline and must reuse all but the extra one, writing no shader at a draw. The other
+    starts drawing at once and may make any pipeline it needs. All three runs must pass their checks and draw
+    identical frames.
     Returns 0 also when Vulkan is unavailable."""
     exe = build_test(SHAPES_TEST, objs, log)
     if exe is None:
@@ -103,11 +104,12 @@ def run_shapes_test(objs, log, report):
                              "draws": {}}[tag])
         result = run_built(exe, log, env, "vulkan-shapes-" + tag, lists[tag])
         lines = result["output"].splitlines()
-        rows = numeric_rows(lines, "shapes")
+        rows, written = numeric_rows(lines, "shapes"), numeric_rows(lines, "shaders written", skip=2)
         counts = ShapeCounts(*rows[0]) if rows else ShapeCounts(0, 0, 0, 0, 0)
         checks = [state for checks in result["calls"].values() for state, _ in checks]
         fine = result["status"] == 0 and result["done"] and checks and all(state == "PASS" for state in checks)
-        return {"counts": counts, "fine": fine, "drawn": [line for line in lines if line.startswith("drawn ")],
+        return {"counts": counts, "written": written[0][0] if written else -1, "fine": fine,
+                "drawn": [line for line in lines if line.startswith("drawn ")],
                 "vulkan": any(line.startswith("backend vulkan") for line in lines), "checks": len(checks)}
 
     runs = {"first": kept("first")}
@@ -122,18 +124,22 @@ def run_shapes_test(objs, log, report):
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         runs.update(zip(("waits", "draws"), pool.map(kept, ("waits", "draws"))))
     first, waits, draws = (runs[tag]["counts"] for tag in ("first", "waits", "draws"))
+    written = {tag: r["written"] for tag, r in runs.items()}
     shared = first.made_at_draw - 1  # Only the first run draws the extra shape.
     same = all(r["fine"] and r["drawn"] == runs["first"]["drawn"] for r in runs.values())
     good = (same and runs["first"]["drawn"] and first.made_at_draw >= SHAPES_AT_LEAST
             and first.listed == first.made_ahead == first.taken == first.waited == 0
             and waits == ShapeCounts(first.made_at_draw, first.made_at_draw, shared, 0, 0)
-            and draws.listed == first.made_at_draw and draws.taken + draws.made_at_draw == shared)
+            and draws.listed == first.made_at_draw and draws.taken + draws.made_at_draw == shared
+            and 0 < written["first"] <= first.made_at_draw and written["waits"] == 0
+            and 0 <= written["draws"] <= draws.made_at_draw)
     report.append("the shapes kept from run to run (%s, vulkan): %s: the first run made %d at its draws; on its list, "
-                  "waited for: %d made ahead, %d taken, %d made at a draw; drawing at once: %d taken (%d waited for), %d "
-                  "made at a draw; every run's %d checks and %d drawn frames %s" % (
+                  "waited for: %d made ahead, %d taken, %d made at a draw and %d shaders written there; drawing at "
+                  "once: %d taken (%d waited for), %d made at a draw; every run's %d checks and %d drawn frames %s" % (
                       SHAPES_TEST, "passes" if good else "FAILS", first.made_at_draw, waits.made_ahead, waits.taken,
-                      waits.made_at_draw, draws.taken, draws.waited, draws.made_at_draw, runs["first"]["checks"],
-                      len(runs["first"]["drawn"]), "the same" if same else "NOT the same or not all passing"))
+                      waits.made_at_draw, written["waits"], draws.taken, draws.waited, draws.made_at_draw,
+                      runs["first"]["checks"], len(runs["first"]["drawn"]),
+                      "the same" if same else "NOT the same or not all passing"))
     remove_lists(lists.values())
     return 0 if good else 1
 

@@ -119,11 +119,6 @@ int port_snap_fast(void)
 	return port_setup_mode() == 1 && port_raster_both_nearest();
 }
 
-int port_raster_snap(float value, long *out)
-{
-	return port_snap_with(value, out, port_snap_fast());
-}
-
 /* Rounds a triangle's corner coordinates to subpixel steps and returns
    a bit for each success, first x then y in corner order. An out-of-range
    coordinate or NaN leaves the caller's step unchanged. */

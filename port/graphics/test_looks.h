@@ -75,6 +75,7 @@
 #define port_vulkan_pixel_counts(...) (port_calls_finish(), port_vulkan_pixel_counts(__VA_ARGS__))
 #define port_vulkan_room(...) (port_calls_finish(), port_vulkan_room(__VA_ARGS__))
 #define port_vulkan_room_asks(...) (port_calls_finish(), port_vulkan_room_asks(__VA_ARGS__))
+#define port_vulkan_shaders_written(...) (port_calls_finish(), port_vulkan_shaders_written(__VA_ARGS__))
 #define port_vulkan_shader_counts(...) (port_calls_finish(), port_vulkan_shader_counts(__VA_ARGS__))
 #define port_vulkan_shadow_raw_counts(...) (port_calls_finish(), port_vulkan_shadow_raw_counts(__VA_ARGS__))
 #define port_vulkan_shapes_counts(...) (port_calls_finish(), port_vulkan_shapes_counts(__VA_ARGS__))

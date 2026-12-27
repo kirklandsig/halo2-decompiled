@@ -30,6 +30,9 @@ ahead of time from three sources.
    the pipelines, one fewer than the number of processors, with at least one.
    Work left at the end of the wait continues alongside the game.
 
+A draw that takes a pipeline made ahead writes no shader. The thread that made
+the pipeline wrote one and let it go, since a finished pipeline does not need it.
+
 **Which first.** `vulkan/level_shapes.h` starts with passes known from the
 file or drawn in this level earlier in the run. Next come passes drawn in
 other levels, then the rest in order of likelihood (`port_level_chance`).
@@ -58,10 +61,10 @@ a level may draw with counts as used when it comes; of those the ones never
 drawn go first, the least likely before the rest. When a level goes, what was
 made ahead for it is handed to the next one's list.
 
-**A refused pipeline.** After a refusal the next draw can try again after
-30 seconds. Four refusals stop the retries. Giving pipelines back or starting
-a new level clears the refusals. Meanwhile a draw uses the open pipeline if
-available, else the software path.
+**A refused pipeline.** After a refusal, of the pipeline or of its shader, the
+next draw can try again after 30 seconds. Four refusals stop the retries. Giving
+pipelines back or starting a new level clears the refusals. Meanwhile a draw
+uses the open pipeline if available, else the software path.
 
 ## The driver's finished code, kept from start to start
 

@@ -40,7 +40,7 @@ static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port
 }
 
 /* Snaps a window coordinate to the software rasterizer's grid of PORT_RASTER_STEP steps per pixel,
-   with a pixel center at step zero (port_raster_snap). Multiplying by w and dividing again on the card
+   with a pixel center at step zero (port_raster_snap_corners). Multiplying by w and dividing again on the card
    can change the last bit. Starting on the grid keeps that rounding from moving an edge to the next step. */
 static float port_vk_on_step(float value)
 {

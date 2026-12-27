@@ -136,7 +136,8 @@ static void port_vk_shader_leave(int index)
 	struct port_vulkan_shader *shader = &port_vk_shaders[index];
 	if (--shader->pipelines > 0)
 		return;
-	vkDestroyShaderModule(port_vk_device, shader->module, NULL);
+	if (shader->module)
+		vkDestroyShaderModule(port_vk_device, shader->module, NULL);
 	memset(shader, 0, sizeof(*shader));
 	shader->gone = 1;
 	port_vk_shader_hashes[index] = 0;
@@ -502,7 +503,7 @@ static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 	if (state != PORT_VK_SHAPE_MADE && state != PORT_VK_SHAPE_IN_HAND)
 		return -1;
 	key.shader = port_vk_shader_of(&open.shape);
-	if (key.shader < 0 || !port_vk_shaders[key.shader].made)
+	if (key.shader < 0)
 		return -1;
 	i = port_vk_pipeline_entry(&key, port_vk_key_hash(&key, sizeof(key)));
 	if (i < 0)
@@ -643,6 +644,7 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 static void port_vk_pipeline_make(struct port_vulkan_pipeline *entry, struct port_vulkan_pipeline_key const *key,
 	struct port_vk_shape_record const *record, int listed, int state)
 {
+	VkShaderModule module;
 	uint64_t before;
 	if (state == PORT_VK_SHAPE_IN_HAND)
 		port_slow_count(PORT_SLOW_SHADERS_IN_HAND, 1);
@@ -651,8 +653,8 @@ static void port_vk_pipeline_make(struct port_vulkan_pipeline *entry, struct por
 		return;
 	before = port_vk_why_wanted() ? port_vk_nanoseconds() : 0;
 	port_slow_count(PORT_SLOW_SHADERS, 1);
-	entry->made = port_vk_make_key_pipeline(port_vk_shaders[key->shader].module, record->shape.depth_read != 0, key,
-		&entry->pipeline);
+	module = port_vk_shader_module(&port_vk_shaders[key->shader]);
+	entry->made = module && port_vk_make_key_pipeline(module, record->shape.depth_read != 0, key, &entry->pipeline);
 	if (port_vk_why_wanted())
 		port_vk_why_compiled(record, listed, state, port_vk_nanoseconds() - before);
 	port_vk_shapes_counts[4]++;

@@ -315,10 +315,10 @@ static unsigned port_target_inside(struct port_triangle *triangles, unsigned cou
 
 /* ---- the corners as both paths take them ---- */
 
-/* each corner moved to the 1/256 step that both rasterisers cover pixels by (port_raster_snap; a place too far out
-   stays as it is). So the planes of the depth, the colours and the coordinates go through the same corners the pixels
-   are chosen by. Otherwise a thin triangle's pixels would lie outside its planes' corners, with a depth up to a tenth
-   of the range off */
+/* each corner moved to the 1/256 step that both rasterisers cover pixels by (port_raster_snap_corners; a place too far
+   out stays as it is). So the planes of the depth, the colours and the coordinates go through the same corners the
+   pixels are chosen by. Otherwise a thin triangle's pixels would lie outside its planes' corners, with a depth up to a
+   tenth of the range off */
 static void port_target_step_corners(struct port_triangle *triangles, unsigned count)
 {
 	typedef char port_triangle_places_in_a_row[offsetof(struct port_triangle, y) == 12 &&

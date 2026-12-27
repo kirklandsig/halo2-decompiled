@@ -446,9 +446,10 @@ int __cdecl port_vulkan_state_stale(void);
 int __cdecl port_vulkan_out_of_turn(void);
 /* what the backend counted of its pixel stage: pixel_counts.h names each place */
 void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
-/* the shapes the host device took, refused, and those past the backend's
-   room for them */
+/* the shapes drawn with, the shaders the host device refused, and the shapes past the backend's room for them */
 void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
+/* the shaders written for a draw that made its pipeline itself: none for a pipeline made ahead */
+unsigned long __cdecl port_vulkan_shaders_written(void);
 /* how many blend the pixel with the target's themselves (port_shader_key's
    blend) */
 unsigned long __cdecl port_vulkan_blending_shapes(void);

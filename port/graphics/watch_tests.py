@@ -125,6 +125,8 @@ WATCH_LEVELS = (
     ("late", ["late", 150], {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_VULKAN_PIPELINES": "20,0"}),
     ("left", ["left", 2], {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_LEVEL_SHAPES": "0.15"}),
     ("refused", ["refused"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:%d:-2" % (LEVELS_SHAPES + WATCH_REFUSED), "HALO2_PORT_OWN_SHAPES": "0"}),
+    # (the shaders themselves, after the three that every draw shares)
+    ("shaders", ["refused"], {"WATCH_FAIL": "vkCreateShaderModule:4:%d:-2" % (LEVELS_SHAPES + WATCH_REFUSED), "HALO2_PORT_OWN_SHAPES": "0"}),
     ("place", ["place"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-2", "HALO2_PORT_OWN_SHAPES": "0",
                           "HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_VULKAN_PIPELINES": "1,0"}),
     ("ends", ["ends"], {"WATCH_SLOW": "vkCreateGraphicsPipelines:150", "WATCH_LOST": "12", "HALO2_PORT_VULKAN_AGAIN": "0",
@@ -542,7 +544,7 @@ def check_watch_levels(got, check):
     check(left and left[0][1] < 2 * left[0][0] - 2 * WATCH_THREADS and left[0][2] <= left[0][1] + 2 * WATCH_THREADS,
           "levels-left: more made of levels that were left than what was in hand: %s" % left)
     # (the draws of a frame that the host device drew, before and after)
-    for name in ("refused", "place"):
+    for name in ("refused", "shaders", "place"):
         there = numbers(name, "refused")
         check(there and there[0][0] < there[0][1] == LEVELS_DRAWN, "levels-%s: what was refused once is not made: %s" % (name, there))
     # (the fewest draws of a frame that the host device drew, and the pipelines it refused)

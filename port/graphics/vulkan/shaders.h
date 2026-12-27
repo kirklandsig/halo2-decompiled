@@ -7,23 +7,20 @@
 /* ---- the pixel stage's shaders (graphics_shader_*.c) ----
 
    Each shape of pixel stage the game draws with (struct port_shader_key)
-   has a fragment shader that its pipelines share, with the vertex
-   shader that passes a corner's numbers on and a layout of the
-   textures (bindings 0 to 3), the uniform buffer (binding 4) and the
-   corners' buffer (binding 5). A draw of the pixel stage is made with
-   these (port_vulkan_pixel_draw). */
+   has an entry that its pipelines share. It holds a fragment shader once a
+   draw has made a pipeline itself. All shapes share the vertex shader that
+   passes a corner's numbers on, and a layout of the textures (bindings 0 to
+   3), the uniform buffer (binding 4) and the corners' buffer (binding 5).
+   A draw of the pixel stage is made with these (port_vulkan_pixel_draw). */
 
-/* room for 4096: with the texel reads' state in the
-   key (port_vk_fixed_of) a map makes about 200 shapes where it made about
-   130. A shader goes with its last pipeline, and a shape past the room
-   is left to the software path until a place is free. As many as pipelines
-   are kept at most, each of which may have one of its own */
+/* As many shapes as pipelines are kept at most, each of which may have one of
+   its own; a map draws with 200 to 300. A shape goes with its last pipeline,
+   and one past the room is left to the software path until a place is free */
 #define PORT_VULKAN_SHADERS 4096
 struct port_vulkan_shader
 {
 	struct port_shader_key key;
-	VkShaderModule module;
-	int made;
+	VkShaderModule module;               /* none until a draw has to make a pipeline itself (port_vk_shader_module) */
 	int pipelines;                       /* pipelines holding it, including those using an open shape; given back with the last */
 	int gone;                            /* given back: the entry is free, its number kept */
 };
@@ -55,8 +52,11 @@ static uint32_t port_vk_key_hash(void const *key, size_t size)
 		hash = (hash ^ bytes[i]) * 16777619u;
 	return hash;
 }
-static unsigned long port_vk_shaders_made, port_vk_shaders_refused, port_vk_shaders_over;
-/* of the shapes made, those that blend the pixel with the target's themselves */
+/* the shapes drawn with, and those past the table's room */
+static unsigned long port_vk_shaders_drawn, port_vk_shaders_over;
+/* the modules made for a draw's own pipeline, and those the driver refused */
+static unsigned long port_vk_shaders_written, port_vk_shaders_refused;
+/* of the shapes drawn with, those that blend the pixel with the target's themselves */
 static unsigned long port_vk_shaders_blending;
 static unsigned long port_vk_shaders_depth_reading;   /* those with the early depth test */
 static VkShaderModule port_vk_pixel_vertex;
@@ -283,15 +283,13 @@ unsigned long port_vulkan_stipple_draws(void)
 	return port_vk_stipple_draws;
 }
 
-/* the shape's entry in the table, made the first time (the lock held), even for a refused module.
-   -1 when the table cannot be started or is full. If the driver refuses the pipeline
-   (port_vk_pixel_pipeline), the draw tries its open shape before the software path */
+/* the shape's entry in the table, made the first time (the lock held); -1 when the table cannot be started or is
+   full */
 static int port_vk_shader_of(struct port_shader_key const *wanted)
 {
 	struct port_shader_key key = *wanted;
 	struct port_vulkan_shader *shader;
-	size_t count = 0;
-	uint32_t *words, hash;
+	uint32_t hash;
 	int i;
 	if (!port_vk_pixel_start())
 		return -1;
@@ -320,42 +318,37 @@ static int port_vk_shader_of(struct port_shader_key const *wanted)
 		port_vk_shaders_over++;
 		return -1;
 	}
-	/* the shader's words written: the pipelines' time */
-	port_time_enter(PORT_TIME_PIPELINE);
-	words = port_shader_fragment(&key, &count);
-	port_time_leave();
 	shader = &port_vk_shaders[i];
 	port_vk_shaders_gone -= shader->gone;
 	memset(shader, 0, sizeof(*shader));
 	shader->key = key;
 	port_vk_shader_hashes[i] = hash;
-	shader->made = port_vk_shader(words, count, &shader->module);
-	if (shader->made)
-		port_vk_shaders_made++;
-	else
-		port_vk_shaders_refused++;
-	if (shader->made && key.blend)
-		port_vk_shaders_blending++;
-	if (shader->made && key.depth_read)
-		port_vk_shaders_depth_reading++;
+	port_vk_shaders_drawn++;
+	port_vk_shaders_blending += key.blend != 0;
+	port_vk_shaders_depth_reading += key.depth_read != 0;
 	if (i == port_vk_shader_count)
 		port_vk_shader_count++;
 	return i;
 }
 
-int port_vulkan_pixel_shader(struct port_pixel_state const *state)
+/* Returns the driver's module of a shape's shader, or VK_NULL_HANDLE where the driver refuses it. Only a draw that makes
+   its pipeline itself asks for it, as one costs the game some 60 us and 100 KB. The threads that make pipelines ahead
+   have modules of their own and let them go at once (port_vk_shapes_make). */
+static VkShaderModule port_vk_shader_module(struct port_vulkan_shader *shader)
 {
-	int made = 0, i;
-	pthread_mutex_lock(&port_vulkan_lock);
-	if (port_vulkan_state > 0)
+	size_t count = 0;
+	uint32_t *words;
+	if (shader->module)
+		return shader->module;
+	words = port_shader_fragment(&shader->key, &count);
+	if (port_vk_shader(words, count, &shader->module))
+		port_vk_shaders_written++;
+	else
 	{
-		struct port_shader_key key;
-		port_vk_key_of(state, state->depth != 0, &key);
-		i = port_vk_shader_of(&key);
-		made = i >= 0 && port_vk_shaders[i].made;
+		shader->module = VK_NULL_HANDLE;
+		port_vk_shaders_refused++;
 	}
-	pthread_mutex_unlock(&port_vulkan_lock);
-	return made;
+	return shader->module;
 }
 
 unsigned long port_vulkan_blending_shapes(void)
@@ -368,9 +361,14 @@ unsigned long port_vulkan_depth_reading_shapes(void)
 	return port_vk_shaders_depth_reading;
 }
 
+unsigned long port_vulkan_shaders_written(void)
+{
+	return port_vk_shaders_written;
+}
+
 void port_vulkan_shader_counts(unsigned long counts[3])
 {
-	counts[0] = port_vk_shaders_made;
+	counts[0] = port_vk_shaders_drawn;
 	counts[1] = port_vk_shaders_refused;
 	counts[2] = port_vk_shaders_over;
 }

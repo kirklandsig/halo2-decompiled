@@ -146,9 +146,6 @@ int port_vulkan_give(void);
 int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
 	DWORD *height, DWORD *format, unsigned long *frame);
 void port_vulkan_window_shown(void);
-/* makes the draw's pixel stage into a host shader module once per
-   shape (vulkan/shaders.h). 1 when the host device took the module */
-int port_vulkan_pixel_shader(struct port_pixel_state const *state);
 /* a draw through the pixel stage by the drawing backend (graphics_vulkan.c):
    its shader, its textures as host images, the blend, depth and stencil
    tests as the pipeline's state, its constants in a uniform buffer; on the

@@ -500,12 +500,14 @@ static void port_frame_notes_backend_pixels(struct port_notes *file, unsigned lo
 {
 	unsigned long shaders[3];
 	port_vulkan_shader_counts(shaders);
-	PORT_NOTE(file, "pixel stage shapes the drawing backend's host device took as shaders (refused, past its room)"
-		"\t%lu (%lu, %lu)\n", shaders[0], shaders[1], shaders[2]);
+	PORT_NOTE(file, "pixel stage shapes drawn with on the drawing backend's host device (past its room)"
+		"\t%lu (%lu)\n", shaders[0], shaders[2]);
 	PORT_NOTE(file, "of them, shapes that blend a pixel with the target's in the software path's steps"
 		"\t%lu\n", port_vulkan_blending_shapes());
 	PORT_NOTE(file, "of them, shapes that test the depth early, before the pixel's colours"
 		"\t%lu\n", port_vulkan_depth_reading_shapes());
+	PORT_NOTE(file, "shaders written for a draw that made its pipeline itself (refused)\t%lu (%lu)\n",
+		port_vulkan_shaders_written(), shaders[1]);
 
 	PORT_NOTE(file, "draws through the drawing backend's pixel stage\t%lu\n", c[PORT_VKP_DRAWN]);
 	PORT_NOTE(file, "of them, drawn in the depth buffer's pass alone (no colour written)\t%lu\n", c[PORT_VKP_DEPTH_ONLY]);
