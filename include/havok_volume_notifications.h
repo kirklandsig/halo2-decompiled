@@ -125,7 +125,8 @@ public:
 	// Bounds updates use the smaller capacity at 0x238.
 	long pair_capacity;
 
-	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_refilter_flag notify = true);
+	void havok_world_refilter_volume_overlaps(
+		c_havok_overlap_query_volume *object, s_havok_refilter_flag call_overlaps_changed = true);
 };
 
 #endif

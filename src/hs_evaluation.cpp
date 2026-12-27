@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 /* The script interpreter looks up built-in functions here and converts their results for callers.
    Verbose evaluation formats values as text. Scripts can also wake sleeping threads here.
-   The table g_hs_functions_table maps a compiled call's index to its signature.
+   The table g_hs_functions_table maps a compiled call's index to its signature,
+   which lists the evaluator (the function that runs the call), result type and argument types.
    The function hs_thread_return_value handles results near the end of the file. */
 
 #include "base_definitions.h"
@@ -480,7 +481,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_300_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_301_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_set_deaf_signature,
-	(s_hs_builtin_signature *)&g_hs_ai_suppress_perception_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_set_blindness_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_reveal_actors_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_reveal_object_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_set_camouflage_signature,
@@ -496,14 +497,14 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_ai_replenish_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_keep_active_signature,
 	// hs_ai_set_unassigned_actor_flag sets or clears the flag while the unit's actor is unassigned.
-	(s_hs_builtin_signature *)&g_hs_command_318_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_set_unassigned_actor_flag_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_319_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_320_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_enable_pursuit_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_set_team_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_323_signature,
 	// hs_ai_query_return_false evaluates the AI argument first.
-	(s_hs_builtin_signature *)&g_hs_command_324_signature,
+	(s_hs_builtin_signature *)&g_hs_ai_query_return_false_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_combatants_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_population_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_population_ratio_signature,
@@ -517,7 +518,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_ai_from_object_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_trigger_test_signature,
 	// hs_return_constant_false takes no arguments.
-	(s_hs_builtin_signature *)&g_hs_command_337_signature,
+	(s_hs_builtin_signature *)&g_hs_constant_false_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_338_signature,
 
 	// AI vehicles, flocks and dialogue
@@ -767,7 +768,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_game_request_revert_signature,
 	(s_hs_builtin_signature *)&g_hs_game_shared_campaign_signature,
 	// hs_game_get_script_flag reads script_flag_570 from the current game.
-	(s_hs_builtin_signature *)&g_hs_command_570_signature,
+	(s_hs_builtin_signature *)&g_hs_game_get_script_flag_signature,
 	(s_hs_builtin_signature *)&g_hs_lights_set_switch_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_572_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_573_signature,
@@ -785,7 +786,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 
 	// Checkpoints
 	(s_hs_builtin_signature *)&g_hs_checkpoint_can_save_signature,
-	(s_hs_builtin_signature *)&g_hs_checkpoint_projectile_check_signature,
+	(s_hs_builtin_signature *)&g_hs_checkpoint_no_projectiles_or_dead_players_signature,
 	(s_hs_builtin_signature *)&g_hs_checkpoint_combat_check_signature,
 	(s_hs_builtin_signature *)&g_hs_checkpoint_request_signature,
 	(s_hs_builtin_signature *)&g_hs_checkpoint_cancel_signature,
@@ -826,7 +827,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	// Vehicle motion and biped ragdoll death
 	(s_hs_builtin_signature *)&g_hs_vehicle_fixed_motion_signature,
 	// hs_vehicle_get_script_value returns zero for NONE.
-	(s_hs_builtin_signature *)&g_hs_command_622_signature,
+	(s_hs_builtin_signature *)&g_hs_vehicle_get_script_value_signature,
 	(s_hs_builtin_signature *)&g_hs_biped_ragdoll_death_signature,
 
 	// HUD, waypoints and camera shake
@@ -933,7 +934,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_720_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_721_signature,
 	// hs_return_constant_false takes no arguments.
-	(s_hs_builtin_signature *)&g_hs_command_722_signature,
+	(s_hs_builtin_signature *)&g_hs_constant_false_alias_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_long_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_724_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_725_signature,
@@ -1110,7 +1111,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_lightmap_vertex_colors_signature,
 	(s_hs_builtin_signature *)&g_hs_bitmap_request_image_signature,
 	// hs_return_constant_55 returns a long.
-	(s_hs_builtin_signature *)&g_hs_command_888_signature,
+	(s_hs_builtin_signature *)&g_hs_constant_55_signature,
 
 	// Bloom, resource wait, sound refresh, shadows and animation lookup
 	(s_hs_builtin_signature *)&g_hs_bloom_enable_overrides_signature,

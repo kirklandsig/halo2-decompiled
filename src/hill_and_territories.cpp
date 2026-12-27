@@ -179,6 +179,7 @@ CHECK_OFFSET(s_hill_state, time_to_move, 0x1a4);
 CHECK_OFFSET(s_hill_state, colors, 0x1ac);
 
 // Even in a team game, a particular player holds each territory.
+// Neutralization removes the current holder. Capture gives the neutral territory to a player.
 struct s_territories_state
 {
 	real radii[k_maximum_territories];
@@ -207,12 +208,14 @@ CHECK_OFFSET(s_territories_state, marker_indices, 0x60);
 CHECK_OFFSET(s_territories_state, neutralization_ticks, 0x110);
 CHECK_OFFSET(s_multiplayer_match_state, game_type_state, 0xfc);
 
-/* Clients rebuild the hill polygon from the map. s_king_globals_update sends the same
+/* The first fields of both updates match the layout of s_engine_settings.
+   Its last word is cleared at initialization.
+   Clients rebuild the hill polygon from the map. s_king_globals_update sends the same
    one-bit-per-player mask as an unsigned word. */
 struct s_hill_state_update
 {
 	s_game_engine_globals_update globals;
-	word unknown22;
+	word shared_settings_tail;
 	short hill_index;
 	short occupant_mask;
 };
@@ -222,7 +225,7 @@ struct s_hill_state_update
 struct s_territories_state_update
 {
 	s_game_engine_globals_update globals;
-	word unknown22;
+	word shared_settings_tail;
 	long holder_slots[k_maximum_territories];
 	byte current_territory[k_variant_player_limit];
 	byte hud_progress[k_variant_player_limit];
@@ -262,9 +265,9 @@ public:
 	virtual bool can_pick_up_objective(long, long);
 	virtual void update();
 	virtual void on_objective_registered(long);
-	virtual void initialize_mode_state(long, s_engine_settings *);
-	virtual void build_mode_update(dword *, long, long);
-	virtual bool apply_mode_update(dword, long, long);
+	virtual void initialize_mode_state(long state_size, s_engine_settings *state_pointer);
+	virtual void build_mode_update(dword *flags, long state_size, long update_address);
+	virtual bool apply_mode_update(dword mask, long state_size, long update_address);
 	virtual long get_event_token_text(long, long, long, long, long);
 };
 
@@ -285,7 +288,7 @@ void hill_reset_colors()
 
 // Return true if the player has the requested bonus.
 // Occupants use the hill's bonus settings in place of the usual player bonuses.
-// Distributed clients use the usual bonuses.
+// Distributed clients use the usual bonuses because they leave ticks_in_hill at zero.
 // @retail 0x2bd9d0
 bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
@@ -1373,7 +1376,7 @@ long c_territories_game_engine::get_event_token_text(long token, long token_leng
 
 // Initializes the replicated state with all eight holder slots set to NONE.
 // @retail 0x2c0410
-void c_territories_game_engine::initialize_mode_state(long, s_engine_settings *state_pointer)
+void c_territories_game_engine::initialize_mode_state(long state_size, s_engine_settings *state_pointer)
 {
 	s_territories_state_update *update = (s_territories_state_update *)state_pointer;
 
@@ -1386,7 +1389,7 @@ void c_territories_game_engine::initialize_mode_state(long, s_engine_settings *s
 /* Copies requested changes into the update and returns their mask through flags. Bit 5 selects
    all holders as player slots. Bits 6 through 21 each select one player's territory and progress. */
 // @retail 0x2c0450
-void c_territories_game_engine::build_mode_update(dword *flags, long unused, long update_address)
+void c_territories_game_engine::build_mode_update(dword *flags, long state_size, long update_address)
 {
 	s_territories_state_update *update = (s_territories_state_update *)update_address;
 	long result = 0;
@@ -1902,7 +1905,7 @@ static inline byte *territory_player_from_slot(s_record_pool *players, long slot
 // Convert holder slots to full player indices before coloring the flags. A missing player record
 // leaves the territory unclaimed. Each selected player gets a new territory and progress value.
 // @retail 0x2c05f0
-bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long update_address)
+bool c_territories_game_engine::apply_mode_update(dword mask, long state_size, long update_address)
 {
 	s_territories_state_update *update = (s_territories_state_update *)update_address;
 	dword base_mask = mask & k_match_update_mask;

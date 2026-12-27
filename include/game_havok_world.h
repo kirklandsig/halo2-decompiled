@@ -66,8 +66,8 @@ void __fastcall havok_object_detach(long object_index);
 void __stdcall havok_object_attach(long object_index);
 
 /* Attaches missing physics components to object_index and its descendants.
-   Stops following a child list if it leads back to the starting parent, parent_index. */
-void __stdcall havok_object_attach_recursive(long parent_index, long object_index);
+   Stops following a child list if it leads back to the starting parent, starting_parent_index. */
+void __stdcall havok_object_attach_recursive(long starting_parent_index, long object_index);
 
 /* Rebuilds the bodies with new flags in the same component slot. Only a component already in the world
    puts its new bodies back into the world. */

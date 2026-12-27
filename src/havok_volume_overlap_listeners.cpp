@@ -9,8 +9,8 @@
 void c_havok_overlap_volume_view::havok_volume_add_overlap_listener(void *listener)
 {
 	s_havok_listener_array &array = overlap_listeners;
-	if (array.size == (array.capacity_and_flags & 0x7fffffff))
-		havok_array_double_capacity(&array, 4);
+	if (array.size == (array.capacity_and_flags & k_havok_array_capacity_mask))
+		havok_array_double_capacity(&array, (long)sizeof(void *));
 	array.data[array.size] = listener;
 	array.size++;
 }

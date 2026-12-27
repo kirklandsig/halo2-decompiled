@@ -497,13 +497,13 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 				island->entries[i].agent = NULL;
 				continue;
 			}
-			s_havok_agent_dispatcher *dispatch = island->context->dispatch;
+			s_havok_agent_dispatcher *dispatch = island->context->collision_input;
 			// material_kind selects the collision response. The factory lookup reads each byte
 			// as a signed char. on_contact_added compares the unsigned byte directly.
 			c_havok_pair_agent *owner = dispatch->table->factories[
 				*(char *)&((c_havok_rigid_body *)first_body)->material_kind * k_dispatch_response_count +
 				*(char *)&((c_havok_rigid_body *)second_body)->material_kind]->create(first, second, dispatch);
-			dispatch = island->context->dispatch;
+			dispatch = island->context->collision_input;
 			s_havok_collision_dispatch_table *table = dispatch->table;
 			// The overlap view leaves the shape pointer unnamed. It comes first on each contact side.
 			long first_shape = ((s_havok_contact_shape *)first)->shape->type();

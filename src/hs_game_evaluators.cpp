@@ -285,26 +285,17 @@ CHECK_OFFSET(s_script_device, device_flags, 0x1cc);
 
 s_record_pool *g_object_list_headers;
 
-/* Scripts clear the current parameters as a block and read the switches in s_timed_effect_globals
-   as bools while the renderer reads several as bytes. */
+/* hs_effect_begin clears all current parameters as one block. It writes is_enabled as a bool,
+   while the renderer reads that switch as a byte. */
 struct s_timed_effect_view
 {
-	byte current_parameters[0xac];
+	byte current_parameters[offsetof(s_timed_effect_globals, is_enabled)];
 	bool is_enabled;
 	bool is_initialized;
-	byte unknownae[0x170 - 0xae];
-	bool fade_start_pending;
-	byte unknown171[3];
-	real fade_exponent;
-	real fade_start_time;
-	real fade_end_time;
-	byte unknown180[0x1ac - 0x180];
-	bool bitmap_enabled;
 };
 
-CHECK_OFFSET(s_timed_effect_view, is_enabled, 0xac);
-CHECK_OFFSET(s_timed_effect_view, fade_start_pending, offsetof(s_timed_effect_globals, fade_start_pending));
-CHECK_OFFSET(s_timed_effect_view, bitmap_enabled, offsetof(s_timed_effect_globals, bitmap_enabled));
+CHECK_OFFSET(s_timed_effect_view, is_enabled, offsetof(s_timed_effect_globals, is_enabled));
+CHECK_OFFSET(s_timed_effect_view, is_initialized, offsetof(s_timed_effect_globals, is_initialized));
 
 byte g_hs_paired_flags_first;
 byte g_hs_paired_flags_second;
@@ -342,7 +333,7 @@ inline long game_seconds_to_ticks_round(real seconds)
 byte g_vehicle_ground_spray_enabled;
 bool g_campaign_modifiers_active[k_campaign_modifier_message_count + 1];
 
-// Scripts pass the timer within s_hud_state to hud_timer_ticks_left and read its flags as bools.
+// hud_timer_ticks_left takes a pointer into s_hud_state at timer_start_time.
 // While paused, the stored duration is the number of ticks left at the pause.
 struct s_hud_timer_view
 {
@@ -356,14 +347,7 @@ struct s_hud_timer_view
 	bool is_timer_enabled;
 };
 
-struct s_hud_state_view
-{
-	byte unknown0000[offsetof(s_hud_state, timer_start_time)];
-	s_hud_timer_view timer;
-};
-
-CHECK_OFFSET(s_hud_state_view, timer, 0x1398);
-CHECK_SIZE(s_hud_state_view, sizeof(s_hud_state));
+CHECK_LAYOUT(offsetof(s_hud_state, timer_start_time) + sizeof(s_hud_timer_view) == sizeof(s_hud_state));
 
 s_light_globals *g_light_globals;
 
@@ -529,7 +513,8 @@ long object_list_from_players(void)
 }
 
 /* Tests whether the object's bounds center lies inside the trigger volume.
-   The pointer arithmetic for the bounds center matches the original's code. */
+   The pointer arithmetic for the bounds center matches the original's code.
+   It gives &object_get(object_index)->bounds_center. */
 PRIVATE __forceinline bool object_is_inside_volume(long object_index, short trigger_volume_index)
 {
 	s_object_common_datum *object_data = (s_object_common_datum *)object_get(object_index);
@@ -759,7 +744,7 @@ void object_list_request_resources(long list_index, bool skip_bitmaps)
 	}
 }
 
-/* Requests resources other than bitmaps for the cluster containing the point. */
+/* Requests resources other than bitmaps for the cluster (a region of the level) containing the point. */
 // @retail 0x2a0470
 void cluster_request_resources_at_point(real world_x, real world_y, real world_z)
 {
@@ -2535,7 +2520,6 @@ extern s_hs_builtin_signature const g_hs_object_collision_exclusion_signature =
 };
 
 /* [94, 95] Set whether the object joins every region of the map or uses scripted lighting.
-   The map divides the level into regions called clusters.
    The object requests membership in all clusters when it connects to the map.
    Scripted lighting overrides local lighting independently of cluster membership. */
 // @retail 0x2a21e0
@@ -3040,10 +3024,11 @@ extern s_hs_builtin_signature const g_hs_shader_resources_signature =
 // Keeping the prediction view on the group preserves the order of the texture cache reads.
 struct s_hs_bitmap_group_view
 {
-	byte unknown00[0x44];
+	byte unknown00[offsetof(s_bitmap_tag, bitmap_count)];
 	long bitmap_count;
 	s_bitmap_predict_view *bitmaps;
 };
+CHECK_OFFSET(s_hs_bitmap_group_view, bitmaps, offsetof(s_bitmap_tag, bitmaps));
 CHECK_SIZE(s_bitmap_predict_view, sizeof(s_bitmap_element));
 
 /* Requests missing textures even for images marked for a later frame.
@@ -3053,7 +3038,7 @@ void texture_cache_request_bitmap_group(long bitmap_index)
 {
 	if (bitmap_index != NONE)
 	{
-		s_hs_bitmap_group_view *group = (s_hs_bitmap_group_view *)g_tag_instances[bitmap_index & k_tag_index_mask].bytes;
+		s_hs_bitmap_group_view *group = (s_hs_bitmap_group_view *)g_tag_instances[bitmap_index & k_tag_index_mask].bitmap;
 		for (long i = 0; i < group->bitmap_count; i++)
 		{
 			s_bitmap_predict_view *bitmap = &group->bitmaps[i];
@@ -5712,7 +5697,7 @@ extern s_hs_builtin_signature const g_hs_ai_allow_cleanup_signature =
 	{ _hs_type_ai, _hs_type_boolean }
 };
 
-/* [302, 303] Hearing can be suppressed for whole squads. Sight can also be suppressed for one actor. */
+/* [302] Disables or restores hearing for whole squads. */
 // @retail 0x2a52c0
 void __stdcall hs_ai_set_deaf(short function_index, long thread_index, bool initialize)
 {
@@ -5732,8 +5717,9 @@ extern s_hs_builtin_signature const g_hs_ai_set_deaf_signature =
 	{ _hs_type_ai, _hs_type_boolean }
 };
 
+/* [303] Disables or restores sight for squads or a single actor (the AI controlling a unit). */
 // @retail 0x2a5310
-void __stdcall hs_ai_suppress_perception(short function_index, long thread_index, bool initialize)
+void __stdcall hs_ai_set_blindness(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
@@ -5745,9 +5731,9 @@ void __stdcall hs_ai_suppress_perception(short function_index, long thread_index
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_ai_suppress_perception_signature =
+extern s_hs_builtin_signature const g_hs_ai_set_blindness_signature =
 {
-	_hs_type_void, 0, hs_ai_suppress_perception, NULL, 2,
+	_hs_type_void, 0, hs_ai_set_blindness, NULL, 2,
 	{ _hs_type_ai, _hs_type_boolean }
 };
 
@@ -6049,7 +6035,7 @@ void __stdcall hs_ai_set_unassigned_actor_flag(short function_index, long thread
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_318_signature =
+extern s_hs_builtin_signature const g_hs_ai_set_unassigned_actor_flag_signature =
 {
 	_hs_type_void, 0, hs_ai_set_unassigned_actor_flag, NULL, 2,
 	{ _hs_type_unit, _hs_type_boolean }
@@ -6111,7 +6097,7 @@ void __stdcall hs_ai_query_return_false(short function_index, long thread_index,
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_324_signature =
+extern s_hs_builtin_signature const g_hs_ai_query_return_false_signature =
 {
 	_hs_type_boolean, 0, hs_ai_query_return_false, NULL, 1,
 	{ _hs_type_ai }
@@ -6391,11 +6377,11 @@ void __stdcall hs_return_constant_false(short function_index, long thread_index,
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_command_337_signature =
+extern s_hs_builtin_signature const g_hs_constant_false_signature =
 {
 	_hs_type_boolean, 0, hs_return_constant_false, NULL, 0
 };
-extern s_hs_builtin_signature const g_hs_command_722_signature =
+extern s_hs_builtin_signature const g_hs_constant_false_alias_signature =
 {
 	_hs_type_boolean, 0, hs_return_constant_false, NULL, 0
 };
@@ -8133,8 +8119,9 @@ extern s_hs_builtin_signature const g_hs_command_jump_velocity_signature =
 	{ _hs_type_real, _hs_type_real }
 };
 
-/* [410] The thread yields, but command_script_start_order skips the dialogue wait.
-   Its update would wait until the unit gives up the adopted dialogue priority. */
+/* [410] Requests a dialogue wait and yields to the command script.
+   command_script_start_order skips the wait. The update would wait for the unit
+   to give up the adopted dialogue priority. */
 // @retail 0x2a7a00
 void __stdcall hs_command_wait_for_dialogue(short function_index, long thread_index, bool initialize)
 {
@@ -9397,7 +9384,7 @@ extern s_hs_builtin_signature const g_hs_player_camouflage_query_signature =
 };
 
 /* [478] Enables or disables player looking and returns the requested setting.
-   Disabling looking also resets zoom. */
+   The player action update resets zoom while looking is disabled. */
 // @retail 0x2a8fc0
 void __stdcall hs_player_enable_look(short function_index, long thread_index, bool initialize)
 {
@@ -10150,12 +10137,12 @@ void __stdcall hs_game_get_script_flag(short function_index, long thread_index, 
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_command_570_signature =
+extern s_hs_builtin_signature const g_hs_game_get_script_flag_signature =
 {
 	_hs_type_boolean, 0, hs_game_get_script_flag, NULL, 0
 };
 
-/* A request only advances the checkpoint sequence.
+/* Advances the checkpoint sequence if the requested stage is later than the current one.
    Repeating the same stage leaves its timer and safety checks intact. */
 inline void sequence_start_stage(long stage)
 {
@@ -10236,9 +10223,7 @@ extern s_hs_builtin_signature const g_hs_load_named_core_signature =
 	{ _hs_type_string }
 };
 
-/* [585-587] Test whether the game can save, whether there are no projectiles or dead players,
-   or whether combat leaves the checkpoint clear. Entry 586 checks only for projectiles
-   and dead players. Either blocks the checkpoint. */
+/* [585] Runs the full checkpoint safety check, including the cooldown and player state. */
 // @retail 0x2a9bb0
 void __stdcall hs_checkpoint_can_save(short function_index, long thread_index, bool initialize)
 {
@@ -10252,22 +10237,23 @@ extern s_hs_builtin_signature const g_hs_checkpoint_can_save_signature =
 	_hs_type_boolean, 0, hs_checkpoint_can_save, NULL, 0
 };
 
+/* [586] Reports whether there are no projectiles and no dead players. Either blocks the checkpoint. */
 // @retail 0x2a9bd0
-void __stdcall hs_checkpoint_is_projectile_clear(short function_index, long thread_index, bool initialize)
+void __stdcall hs_checkpoint_has_no_projectiles_or_dead_players(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	long projectile_index;
-	// The full player record names the death flag just before the control flags.
 	result.boolean = !projectile_find_first(&projectile_index) &&
-		!((s_players_globals *)g_local_player_assignments)->any_player_dead;
+		!g_local_player_assignments->any_player_dead;
 	hs_thread_return_value(thread_index, result.bits);
 }
 
-extern s_hs_builtin_signature const g_hs_checkpoint_projectile_check_signature =
+extern s_hs_builtin_signature const g_hs_checkpoint_no_projectiles_or_dead_players_signature =
 {
-	_hs_type_boolean, 0, hs_checkpoint_is_projectile_clear, NULL, 0
+	_hs_type_boolean, 0, hs_checkpoint_has_no_projectiles_or_dead_players, NULL, 0
 };
 
+/* [587] Reports whether combat leaves the checkpoint clear. It skips the cooldown and the player death test. */
 // @retail 0x2a9c10
 void __stdcall hs_checkpoint_is_combat_clear(short function_index, long thread_index, bool initialize)
 {
@@ -10833,7 +10819,7 @@ void __stdcall hs_vehicle_get_script_value(short function_index, long thread_ind
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_622_signature =
+extern s_hs_builtin_signature const g_hs_vehicle_get_script_value_signature =
 {
 	_hs_type_long_integer, 0, hs_vehicle_get_script_value, NULL, 1,
 	{ _hs_type_vehicle }
@@ -11555,9 +11541,7 @@ extern s_hs_builtin_signature const g_hs_hud_timer_position_signature =
 	{ _hs_type_short_integer, _hs_type_short_integer, _hs_type_hud_corner }
 };
 
-/* [670, 671] Enabling the countdown and pausing it are independent. For a positive tick count,
-   pausing subtracts elapsed ticks and resuming adds them back, keeping the original start time.
-   Repeating the same request adjusts the count again if it is still positive. */
+/* [670] Enables or disables the HUD countdown without changing its pause state. */
 // @retail 0x2ab010
 void __stdcall hs_hud_enable_timer(short function_index, long thread_index, bool initialize)
 {
@@ -11566,7 +11550,7 @@ void __stdcall hs_hud_enable_timer(short function_index, long thread_index, bool
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_hud_state_view *)g_hud_state)->timer.is_timer_enabled = arguments[0].boolean;
+		g_hud_state->is_timer_enabled = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -11577,6 +11561,9 @@ extern s_hs_builtin_signature const g_hs_hud_timer_enable_signature =
 	{ _hs_type_boolean }
 };
 
+/* [671] Pauses or resumes the countdown without changing the original start time.
+   For a positive tick count, pausing subtracts elapsed ticks and resuming adds them back.
+   Repeating the same request adjusts the count again if it is still positive. */
 // @retail 0x2ab060
 void __stdcall hs_hud_pause_timer(short function_index, long thread_index, bool initialize)
 {
@@ -11609,13 +11596,14 @@ static inline short hud_timer_ticks_left(const s_hud_timer_view *timer)
 void __stdcall hs_hud_timer_remaining(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	s_hud_state_view *hud = (s_hud_state_view *)g_hud_state;
+	s_hud_state *hud = g_hud_state;
 	short ticks = 0;
-	if (hud->timer.is_timer_enabled)
+	// While paused, timer_ticks already holds the remaining time.
+	if (hud->is_timer_enabled)
 	{
-		ticks = hud->timer.timer_ticks;
-		if (ticks != NONE && !hud->timer.is_timer_paused)
-			ticks = hud_timer_ticks_left(&hud->timer);
+		ticks = hud->timer_ticks;
+		if (ticks != NONE && !hud->is_timer_paused)
+			ticks = hud_timer_ticks_left((s_hud_timer_view const *)&hud->timer_start_time);
 	}
 	long script_ticks;
 	if (ticks == NONE)
@@ -11728,9 +11716,10 @@ extern s_hs_builtin_signature const g_hs_effect_depth_blur_signature =
 	  _hs_type_real, _hs_type_real, _hs_type_real }
 };
 
+/* Schedules a fade of the saved frame. The exponent controls how quickly the blend changes. */
 inline void timed_effect_start_fade(real seconds, real exponent)
 {
-	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
+	s_timed_effect_globals *globals = g_timed_effect_globals;
 	if (globals)
 	{
 		globals->fade_start_pending = true;
@@ -11903,7 +11892,7 @@ extern s_hs_builtin_signature const g_hs_effect_set_bitmap_signature =
 // @retail 0x2ab520
 void __stdcall hs_effect_enable_bitmap(short function_index, long thread_index, bool initialize)
 {
-	s_timed_effect_view *globals = (s_timed_effect_view *)g_timed_effect_globals;
+	s_timed_effect_globals *globals = g_timed_effect_globals;
 	if (globals)
 		globals->bitmap_enabled = true;
 	hs_thread_return_value(thread_index, 0);
@@ -12138,7 +12127,8 @@ extern s_hs_builtin_signature const g_hs_disable_controller_rumble_signature =
 	{ _hs_type_boolean }
 };
 
-/* [779] Tries to play the credits movie even if the file check fails. */
+/* [779] Tries to play the credits movie even if the file check fails.
+   attract_mode_movie_path always returns true. */
 // @retail 0x2ab8c0
 void __stdcall hs_movie_play_credits(short function_index, long thread_index, bool initialize)
 {
@@ -13023,12 +13013,12 @@ void __stdcall hs_return_constant_55(short function_index, long thread_index, bo
 	hs_thread_return_value(thread_index, 55);
 }
 
-extern s_hs_builtin_signature const g_hs_command_888_signature =
+extern s_hs_builtin_signature const g_hs_constant_55_signature =
 {
 	_hs_type_long_integer, 0, hs_return_constant_55, NULL, 0
 };
 
-/* [889, 890] Enable or disable bloom overrides or request a reset.
+/* [889, 890] Enable or disable overrides for bloom (the glow around bright areas) or request a reset.
    The overrides apply during cutscenes. The next bloom pass in a cutscene
    handles a reset request by clearing and disabling the overrides. */
 // @retail 0x2ac620
@@ -13319,7 +13309,7 @@ extern s_hs_builtin_signature const g_hs_cutscene_enable_shadows_signature =
 	_hs_type_void, 0, hs_cutscene_enable_object_shadows, NULL, 0
 };
 
-/* [45] Only units belonging to local players receive the scripted hit. Distributed clients skip it. */
+/* [45] Applies a scripted hit to local players' units only. Distributed clients skip it. */
 // @retail 0x2a12b0
 void __stdcall hs_players_damage_local(short function_index, long thread_index, bool initialize)
 {

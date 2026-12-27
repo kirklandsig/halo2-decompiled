@@ -2,7 +2,8 @@
 /* Scripts read globals through hs_global_get_value. After a script writes a slot,
    hs_global_commit_value copies the value to the engine if the slot is bound.
    It also marks objects so the game can clear references to them on deletion.
-   Script globals share a pool of eight-byte slots. The first 1,053 are reserved for external globals.
+   Script globals share a pool of eight-byte slots. The first 1,053 are reserved for external globals,
+   which can mirror live engine variables.
    The scenario's globals occupy the slots that follow. */
 
 #include "base_definitions.h"
