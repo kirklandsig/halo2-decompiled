@@ -58,6 +58,7 @@ from pathlib import Path
 MAX_DEPTH = 6           # an unknown built from more steps than this is taken to grow
 MAX_STEPS = 1500        # instructions followed for one entry of one loop
 MAX_LOOP = 40           # a longer loop does work of its own and is left out (no-ops not counted)
+MAX_LISTING_INSTRUCTIONS = 16
 INSN_RE = re.compile(r"^\s*([0-9a-f]+):\t(\S+)\s*(.*)$")
 FUNC_RE = re.compile(r"^[0-9a-f]+ <(.*)>:$")
 MEM_RE = re.compile(r"^(?:%(\w\w):)?(-?(?:0x)?[0-9a-f]+)?(?:\((%\w+)?(?:,(%\w+)(?:,(\d))?)?\))?$")
@@ -316,6 +317,14 @@ def arithmetic(name, a, b, mask):
     return make(name, b, a)
 
 
+SIGN_EXTENSIONS = ("cltd", "cwtl", "cdq")
+
+
+def multiplies_or_divides(m, ops):
+    """Whether the walk treats this multiply or divide as writing both eax and edx."""
+    return m.startswith(("mul", "div", "idiv")) or (m.startswith("imul") and len(ops) == 1)
+
+
 def step_unknown(state, m, ops, reads):
     """Model instructions that step does not handle individually.
     Build an unknown result from the inputs. The register "other" tracks
@@ -324,7 +333,7 @@ def step_unknown(state, m, ops, reads):
     grown = make(m, *([read(state, o, reads) for o in ops] or [other]))
     if m.startswith("f") or not ops:                    # the x87 stack and instructions with no operands
         state.regs["other"] = make(m, grown, other)
-    if m.startswith(("mul", "div", "idiv")) or (m.startswith("imul") and len(ops) == 1) or m in ("cltd", "cwtl", "cdq"):
+    if multiplies_or_divides(m, ops) or m in SIGN_EXTENSIONS:
         held = make(m, grown, state.reg("eax"), state.reg("edx"))
         state.set_reg("eax", held)
         state.set_reg("edx", held)
@@ -370,12 +379,14 @@ def registers_written(m, ops):
     """Estimate which whole registers to rule out as constants before a loop.
     This can count an operand that the instruction only reads. It also
     misses some implicit writes, such as the change to esp on a push."""
+    # For an instruction without operands, only the sign extensions rule out
+    # constants here. The walk can still change its implicit state.
     if m.startswith(("cmp", "test", "j", "nop", "push")) or not ops:
-        return {"eax", "edx"} if m in ("cltd", "cwtl", "cdq") else set()
+        return {"eax", "edx"} if m in SIGN_EXTENSIONS else set()
     out = set()
     if ops[-1].startswith("%") and ops[-1][1:] in REG32:
         out.add(REG32[ops[-1][1:]][0])
-    if m.startswith(("mul", "div", "idiv")) or (m.startswith("imul") and len(ops) == 1):
+    if multiplies_or_divides(m, ops):
         out |= {"eax", "edx"}
     if m.startswith("xchg") and ops[0][1:] in REG32:
         out.add(REG32[ops[0][1:]][0])
@@ -571,8 +582,8 @@ def function_loops(name, code):
             if walk.found == "endless" or (walk.found and kind is None):
                 kind = walk.found
         if kind:
-            rows.append((kind, name, code[loop[0]][0], len(loop),
-                         " | ".join((code[i][1] + " " + ",".join(code[i][2])).strip() for i in loop[:16])))
+            listing = [(code[i][1] + " " + ",".join(code[i][2])).strip() for i in loop[:MAX_LISTING_INSTRUCTIONS]]
+            rows.append((kind, name, code[loop[0]][0], len(loop), " | ".join(listing)))
         elif given_up:
             gave_up += 1
     return rows, gave_up

@@ -66,6 +66,8 @@ class Unusable(Exception):
 ELF_PROGRAM_TABLE_OFFSET = 28
 ELF_PROGRAM_STRIDE_OFFSET = 42
 ELF_LOAD = 1
+PE_IMAGE_BASE_OFFSET = 28       # from the start of the 32-bit optional header
+COFF_VIRTUAL_SIZE_OFFSET = 8   # virtual size and address follow the section name
 
 
 def elf_program(data):
@@ -97,12 +99,17 @@ def windows_program(data, path):
         text = path.with_suffix(".map").read_text(errors="replace")
     except OSError:
         raise Unusable("%s has no %s beside it, which has the names" % (path, path.with_suffix(".map").name))
-    head = struct.unpack_from("<I", data, 60)[0]
-    count, optional = struct.unpack_from("<H", data, head + 6)[0], struct.unpack_from("<H", data, head + 20)[0]
-    base = struct.unpack_from("<I", data, head + 52)[0]
+    pe, = whole.PE_HEADER_POINTER.unpack_from(data, whole.PE_HEADER_OFFSET)
+    coff = pe + len(whole.PE_SIGNATURE)
+    _, count, _, _, _, optional_size, _ = whole.COFF_HEADER.unpack_from(data, coff)
+    optional = coff + whole.COFF_HEADER.size
+    base, = struct.unpack_from("<I", data, optional + PE_IMAGE_BASE_OFFSET)
+    sections = optional + optional_size
     loads, names = [], {}
     for i in range(count):
-        length, start = struct.unpack_from("<II", data, head + 24 + optional + 40 * i + 8)
+        # Only the virtual range is needed, even if the last header ends after it.
+        section = sections + i * whole.COFF_SECTION_HEADER.size
+        length, start = struct.unpack_from("<II", data, section + COFF_VIRTUAL_SIZE_OFFSET)
         loads.append((base + start, base + start + length))
     preferred = re.search(r"^ Preferred load address is ([0-9a-f]+)", text, re.M)
     by = base - int(preferred.group(1), 16) if preferred else 0

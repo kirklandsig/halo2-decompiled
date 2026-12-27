@@ -448,6 +448,7 @@ static int answer_of(const char *const *words, char *output, size_t size)
 
 static enum answer ask_window(int kde, const char *text, char *name, size_t size)
 {
+	const char *home = getenv("HOME");
 	const char *const zenity_words[] = {"zenity", "--question", "--no-markup", "--width=560", "--title=" TITLE, "--ok-label=Choose",
 		"--cancel-label=End", "--text", text, NULL};
 	const char *const zenity_file[] = {"zenity", "--file-selection", "--title=" FILE_CHOOSER_TITLE,
@@ -455,14 +456,16 @@ static enum answer ask_window(int kde, const char *text, char *name, size_t size
 		"--file-filter=Every file | *", NULL};
 	const char *const kde_words[] = {"kdialog", "--title", TITLE, "--yes-label", "Choose", "--no-label", "End", "--yesno", text, NULL};
 	const char *const kde_file[] = {"kdialog", "--title", FILE_CHOOSER_TITLE,
-		"--getopenfilename", getenv("HOME") ? getenv("HOME") : "/", "*.iso *.ISO *.xiso default.xbe DEFAULT.XBE|A disc image, or default.xbe\n*|Every file", NULL};
+		"--getopenfilename", home ? home : "/", "*.iso *.ISO *.xiso default.xbe DEFAULT.XBE|A disc image, or default.xbe\n*|Every file", NULL};
 	int status = answer_of(kde ? kde_words : zenity_words, name, size);
 	if (status == 1)
 		return ANSWER_END;
 	if (status != 0)
 		return ANSWER_NO_WAY; /* the question failed */
 	status = answer_of(kde ? kde_file : zenity_file, name, size);
-	return status == 0 && *name ? ANSWER_NAME : status == 0 || status == 1 ? ANSWER_END : ANSWER_NO_WAY;
+	if (status == 0)
+		return *name ? ANSWER_NAME : ANSWER_END;
+	return status == 1 ? ANSWER_END : ANSWER_NO_WAY;
 }
 
 /* The terminal the player sits at, or NULL. In a player's folder the start
@@ -481,13 +484,20 @@ static FILE *terminal(void)
 	return fstat(2, &status) == 0 && S_ISFIFO(status.st_mode) ? fopen("/dev/tty", "we") : NULL;
 }
 
+/* A nonempty X11 or Wayland display name lets us try a desktop dialog. */
+static int has_display(void)
+{
+	const char *display = getenv("DISPLAY"), *wayland = getenv("WAYLAND_DISPLAY");
+	return (display && *display) || (wayland && *wayland);
+}
+
 static enum answer ask(const char *text, char *name, size_t size)
 {
 	FILE *screen;
 	char *given;
-	const char *display = getenv("DISPLAY"), *wayland = getenv("WAYLAND_DISPLAY"), *desktop = getenv("XDG_CURRENT_DESKTOP");
-	if ((display && *display) || (wayland && *wayland))
+	if (has_display())
 	{
+		const char *desktop = getenv("XDG_CURRENT_DESKTOP");
 		int kde = desktop && strstr(desktop, "KDE") != NULL, turn;
 		for (turn = 0; turn < 2; turn++, kde = !kde)
 			if (is_there(kde ? "kdialog" : "zenity"))
@@ -520,7 +530,7 @@ static void progress_begin(const char *text)
 	static char marked[5 * TEXT];
 	const char *const words[] = {"zenity", "--progress", "--auto-close", "--width=520", "--title=" TITLE,
 		"--percentage=0", "--text", marked, NULL};
-	const char *display = getenv("DISPLAY"), *wayland = getenv("WAYLAND_DISPLAY"), *part;
+	const char *part;
 	char one[2] = "";
 	size_t used = 0;
 	/* This window of zenity's takes its text as markup, whatever --no-markup says, and a backslash as the start of a
@@ -531,7 +541,7 @@ static void progress_begin(const char *text)
 		part = *text == '&' ? "&amp;" : *text == '<' ? "&lt;" : *text == '\\' ? "\\\\" : one;
 		strcpy(marked + used, part);
 	}
-	if (((display && *display) || (wayland && *wayland)) && is_there("zenity"))
+	if (has_display() && is_there("zenity"))
 		progress_pipe = start(words, 1, &progress_program);
 }
 
@@ -570,23 +580,24 @@ static void progress_end(void)
 
 /* ---- taking what was given ---- */
 
-static int said_step;
+static int last_reported_percent;
 
+/* Report changes in percent and return 1 on cancellation. Round log entries down to a multiple of STEP. */
 static int say_progress(void *user, long long done, long long all)
 {
 	static int before = -1;
 	int hundredths = all ? (int)(done * 100 / all) : 100;
 	char line[64];
 	(void)user;
-	if (said_step < 0)
-		before = said_step = 0;
+	if (last_reported_percent < 0)
+		before = last_reported_percent = 0;
 	if (hundredths == before)
 		return 0;
 	before = hundredths;
-	if (hundredths >= said_step + STEP)
+	if (hundredths >= last_reported_percent + STEP)
 	{
-		said_step = hundredths - hundredths % STEP;
-		snprintf(line, sizeof(line), "%d%% copied", said_step);
+		last_reported_percent = hundredths - hundredths % STEP;
+		snprintf(line, sizeof(line), "%d%% copied", last_reported_percent);
 		port_host_player_note(COPY_SPEAKER, line);
 	}
 	return progress_say(hundredths);
@@ -644,7 +655,7 @@ static int take(const char *name, char *folder, size_t size, char *why, size_t w
 	port_host_player_note(COPY_SPEAKER, text);
 	text[0] = 'T';
 	progress_begin(text);
-	said_step = -1;
+	last_reported_percent = -1;
 	answer = port_disc_copy(&disc, disc_folder, say_progress, NULL, fault, sizeof(fault));
 	progress_end();
 	port_disc_close(&disc);

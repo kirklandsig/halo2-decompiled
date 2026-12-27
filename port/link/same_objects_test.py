@@ -236,10 +236,10 @@ def compare(without, with_, builds, out, jobs):
     previous = set(without.files)
     both = [f for f in with_.files if f in previous]
     only = sorted(set(with_.files) ^ previous)
-    other_text = [f for f in both if without.reads(f) != with_.reads(f)]
+    files_with_changed_inputs = [f for f in both if without.reads(f) != with_.reads(f)]
     got = {}
     for build in builds:
-        changed = both if without.commands[build] != with_.commands[build] else other_text
+        changed = both if without.commands[build] != with_.commands[build] else files_with_changed_inputs
         folders = [out / build.split()[0] / side for side in ("without", "with")]
         for folder in folders:
             folder.mkdir(parents=True, exist_ok=True)
@@ -365,10 +365,15 @@ def planted(out, jobs):
             got = found[build]
             differ = {f: {(how, plain_name(n)) for how, n in rows} for f, rows in got.differ.items()}
             passes = right(build, got, True)
-            good = len(got.changed) == readers and (
-                bool(got.broken) and not passes if want == "broken" else bool(got.only) and not passes if want == "only" else
-                bool(differ) and not passes if want is None else differ == want and passes == (not want))
-            if not good:
+            if want == "broken":
+                good = bool(got.broken) and not passes
+            elif want == "only":
+                good = bool(got.only) and not passes
+            elif want is None:
+                good = bool(differ) and not passes
+            else:
+                good = differ == want and passes == (not want)
+            if len(got.changed) != readers or not good:
                 wrong += 1
                 print("FAIL planted: %s, %s: %d files read it, differ %s, broken %s, only %s" % (
                     what, build, len(got.changed), differ, got.broken, got.only))

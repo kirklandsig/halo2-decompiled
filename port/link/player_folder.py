@@ -63,7 +63,6 @@ import argparse
 import getpass
 import gzip
 import hashlib
-import importlib.util
 import io
 import os
 import pathlib
@@ -79,8 +78,9 @@ import zipfile
 sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 # Some tests load this script by path from another folder.
-if str(ROOT / "port" / "link") not in sys.path:
-    sys.path.append(str(ROOT / "port" / "link"))
+if str(ROOT / "port") not in sys.path:
+    sys.path.append(str(ROOT / "port"))
+from linker.common import load_file  # noqa: E402  (linker also puts port/link/ in reach)
 import whole  # noqa: E402
 
 SOURCE = "https://github.com/kirklandsig/halo2-decompiled"
@@ -112,10 +112,7 @@ class Refused(Exception):
 # ---- the start files ----
 
 def demo_module():
-    spec = importlib.util.spec_from_file_location("port_window_demo", ROOT / "port" / "window" / "demo.py")
-    demo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(demo)
-    return demo
+    return load_file(ROOT / "port" / "window" / "demo.py", "port_window_demo")
 
 
 def windows_start(build=None):
@@ -130,6 +127,8 @@ LINUX_RUN = '"$program"\nstatus=$?\n'
 # Without a reader the game keeps the log itself. With one, give the game
 # the foreground and its own exit status, and drain its lines even after
 # the log is full or the reader has gone away.
+# Limit only the saved log copy, in the shell's ulimit -f blocks (512 or 1024 bytes).
+SAVED_LOG_BLOCKS = 16384
 LOGGED = r'''play()
 {
 	"$program"
@@ -161,7 +160,7 @@ logged()
 	( trap '' INT
 	  # Only the copy has a size limit. tee keeps writing to the
 	  # terminal or file after the copy reaches it.
-	  ( trap '' XFSZ; ulimit -f 16384; cat 2> /dev/null > "$log" ) < "$pipe/log" &
+	  ( trap '' XFSZ; ulimit -f @SAVED_LOG_BLOCKS@; cat 2> /dev/null > "$log" ) < "$pipe/log" &
 	  /usr/bin/tee -p "$pipe/log" < "$pipe/lines" >&2
 	  wait
 	) &
@@ -197,7 +196,7 @@ else
 		play
 	fi
 fi
-'''
+'''.replace("@SAVED_LOG_BLOCKS@", str(SAVED_LOG_BLOCKS))
 
 
 def linux_start(settings, build=None):
@@ -593,12 +592,21 @@ def built_from(commit, command, programs):
 
 # ---- the folder ----
 
+PE_TIMESTAMP_OFFSET = 8       # from the PE signature
+PE_TIMESTAMP = struct.Struct("<I")
+ZIP_UNIX = 3
+ZIP_REGULAR_0644 = 0o100644 << 16   # Unix file type and mode occupy the high half of the external attributes.
+
+
 def stamped(image, when):
     """a Windows program with the commit's time where the linker wrote its own"""
-    at = struct.unpack_from("<I", image, 0x3c)[0] if image[:2] == b"MZ" and len(image) > 0x40 else len(image)
-    if image[at:at + 4] != b"PE\0\0":
+    pe = len(image)
+    if image[:2] == b"MZ" and len(image) > whole.PE_HEADER_OFFSET + whole.PE_HEADER_POINTER.size:
+        pe, = whole.PE_HEADER_POINTER.unpack_from(image, whole.PE_HEADER_OFFSET)
+    if image[pe:pe + len(whole.PE_SIGNATURE)] != whole.PE_SIGNATURE:
         raise Refused("The link's program for Windows is none.")
-    return image[:at + 8] + struct.pack("<I", when & 0xffffffff) + image[at + 12:]
+    at = pe + PE_TIMESTAMP_OFFSET
+    return image[:at] + PE_TIMESTAMP.pack(when & 0xffffffff) + image[at + PE_TIMESTAMP.size:]
 
 
 def settled(image):
@@ -724,9 +732,7 @@ def report_files(folder):
 
 def version_file(commit):
     """version.txt, which goes into the build section of report.txt (port/runtime/build_version.py)"""
-    spec = importlib.util.spec_from_file_location("port_build_version", ROOT / "port" / "runtime" / "build_version.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_file(ROOT / "port" / "runtime" / "build_version.py", "port_build_version")
     return module.NAME, module.text(commit.time)
 
 
@@ -744,15 +750,22 @@ def named(text, build):
     return "\n".join([head, line, "", "This is " + build + ".\n", rest.lstrip("\n")]) if build else text
 
 
+def encode_player_texts(words, programs, commit, command, build, newline):
+    """Encode the player page, licence, build record and version with the target system's line endings."""
+    texts = {PAGE: named(page(words, demo_module()), build),
+             LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"),
+             BUILT_FROM: named(built_from(commit, command, programs), build)}
+    name, version = version_file(commit)
+    texts[name] = version
+    return {name: (text.replace("\n", newline).encode("utf-8"), False) for name, text in texts.items()}
+
+
 def windows_files(program, check, listed, commit, command, films=None, build=None, report=None):
     """{name: (bytes, whether it is a program)} of a Windows PC's folder"""
     programs = [(WINDOWS_PROGRAM, stamped(program, commit.time)), (WINDOWS_CHECK, stamped(check, commit.time))]
     music = WINDOWS_PAGE["MUSIC"].replace("@FILMS@", FILMS[bool(films)])
-    texts = {WINDOWS_START: windows_start(build),
-             PAGE: named(page(dict(WINDOWS_PAGE, MUSIC=music), demo_module()), build),
-             LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"), BUILT_FROM: named(built_from(commit, command, programs), build)}
-    texts.update([version_file(commit)])
-    files = {name: (text.replace("\n", "\r\n").encode("utf-8"), False) for name, text in texts.items()}
+    files = {WINDOWS_START: (windows_start(build).replace("\n", "\r\n").encode("utf-8"), False)}
+    files.update(encode_player_texts(dict(WINDOWS_PAGE, MUSIC=music), programs, commit, command, build, "\r\n"))
     files[BY_HAND] = (listed, False)
     files.update((file, (data, False)) for file, data in (report or {}).items())
     files[LAUNCHER.name] = (LAUNCHER.read_bytes(), False)
@@ -770,10 +783,7 @@ def linux_files(program, settings, commit, command, build=None):
                       "with %s. (port/link/docs/player_folder.md, \"What the folders need\")" % (
                           ", ".join(more) if more else "version 2.%d of it, and 2.%d is the newest that Ubuntu 22.04 and Debian 12 "
                           "both have" % (version, LINUX_VERSION)))
-    texts = {PAGE: named(page(LINUX_PAGE, demo_module()), build), LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"),
-             BUILT_FROM: named(built_from(commit, command, [(LINUX_PROGRAM, program)]), build)}
-    texts.update([version_file(commit)])
-    files = {name: (text.encode("utf-8"), False) for name, text in texts.items()}
+    files = encode_player_texts(LINUX_PAGE, [(LINUX_PROGRAM, program)], commit, command, build, "\n")
     files["play.sh"] = (linux_start(dict(LINUX_SETTINGS, **settings), build).encode("utf-8"), True)
     for name, runs in (("check-pc.sh", True), ("make-report.sh", True), (BY_HAND, False)):
         files[name] = ((ROOT / "port" / "runtime" / "linux" / name).read_bytes(), runs)
@@ -801,7 +811,7 @@ def write(folder, files, system, when):
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for name in sorted(files):
                 info = zipfile.ZipInfo("%s/%s" % (folder.name, name), time.gmtime(when)[:6])
-                info.compress_type, info.create_system, info.external_attr = zipfile.ZIP_DEFLATED, 3, 0o100644 << 16
+                info.compress_type, info.create_system, info.external_attr = zipfile.ZIP_DEFLATED, ZIP_UNIX, ZIP_REGULAR_0644
                 z.writestr(info, files[name][0])
     else:
         with gzip.GzipFile(filename="", mode="wb", fileobj=out, compresslevel=9, mtime=when) as g:

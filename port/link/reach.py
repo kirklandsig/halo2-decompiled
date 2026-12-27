@@ -251,6 +251,22 @@ def read_types(lines):
     return Types(layout, named)
 
 
+Global = collections.namedtuple("Global", "name internal defined value size")
+
+
+def read_global(line, types):
+    """Read a global declaration or definition. Keep the original spelling of its name and typed value."""
+    match = GLOBAL.match(line)
+    kind = KIND.match(match.group(2)) if match else None
+    if not kind:
+        return None
+    linkage, _, value = kind.groups()
+    internal = bool(re.search(r"\b(internal|private)\b", linkage))
+    defined = not re.search(r"\b(external|extern_weak)\b", linkage)
+    size = types.size(value[:types.cut(value)])
+    return Global(match.group(1), internal, defined, value, size)
+
+
 class Function:
     """Collect a function's variables, pointer values, accesses and calls.
     variables maps names to (kind, size in bytes). values maps names to possible (base, byte offset) pairs.
@@ -293,21 +309,18 @@ class File:
             elif l.startswith("@"):
                 self.variable(l)
 
-    def variable(self, l):
-        m = GLOBAL.match(l)
-        k = KIND.match(m.group(2)) if m else None
-        if not k or re.search(r"\bexternal\b|\bextern_weak\b", k.group(1)):
+    def variable(self, line):
+        variable = read_global(line, self.types)
+        if not variable or not variable.defined:
             return
-        t = k.group(3)
-        size = self.types.size(t[:self.types.cut(t)])
-        if size is not None:
-            self.globals[unquote(m.group(1))] = (size, "internal" if re.search(r"\b(internal|private)\b", k.group(1))
-                                                 else "shared")
-        self.loose.update(unquote(n) for n in NAMED.findall(t))
-        if t.startswith("ptr "):
-            held = self.pointer(split_args(t)[0][4:], {})
+        name = unquote(variable.name)
+        if variable.size is not None:
+            self.globals[name] = (variable.size, "internal" if variable.internal else "shared")
+        self.loose.update(unquote(n) for n in NAMED.findall(variable.value))
+        if variable.value.startswith("ptr "):
+            held = self.pointer(split_args(variable.value)[0][4:], {})
             if held:
-                self.starts[unquote(m.group(1))] = held
+                self.starts[name] = held
 
     def where(self, l):
         m = re.search(r"!dbg !(\d+)", l)
@@ -510,15 +523,12 @@ def shared_names(text):
             continue
         functions[unquote(m.group(3))] = (m.group(1) == "define", (
             passed(m.group(2).strip(), types), tuple(passed(a, types) for a in split_args(closed(m.group(4))))))
-    for l in globs:
-        m = GLOBAL.match(l)
-        k = KIND.match(m.group(2)) if m else None
-        if not k or re.search(r"\b(internal|private)\b", k.group(1)) or m.group(1).startswith("llvm."):
+    for line in globs:
+        variable = read_global(line, types)
+        if not variable or variable.internal or variable.name.startswith("llvm."):
             continue
-        t = k.group(3)
-        size = types.size(t[:types.cut(t)])
-        if size:
-            variables[unquote(m.group(1))] = (not re.search(r"\bexternal\b|\bextern_weak\b", k.group(1)), size)
+        if variable.size:
+            variables[unquote(variable.name)] = (variable.defined, variable.size)
     return functions, variables
 
 
@@ -561,27 +571,31 @@ def disagreements(files):
     first file that defines it, or that declares it when none does; a global
     is listed when a file declares it larger than its definition (a smaller
     one is a view of its first part; two definitions are duplicates.tsv's)."""
-    first, others, rows = {}, {}, []
-    for which in (0, 1):
-        for defined in (True, False):
-            for source, answer in files:
-                for n, (here, said) in answer[which].items():
-                    if here == defined:
-                        first.setdefault((which, n), (source, said, here))
-    for source, answer in files:
-        for n, (here, said) in answer[0].items():
-            if not same_call(n, first[(0, n)][1], said):
-                others.setdefault(("signature", n, said), []).append(source)
-        for n, (here, size) in answer[1].items():
-            home = first[(1, n)]
-            if home[2] and not here and size > home[1]:
-                others.setdefault(("global", n, size), []).append(source)
+    first_function, global_definition = {}, {}
+    for source, (functions, variables) in files:
+        for name, (defined, signature) in functions.items():
+            if defined:
+                first_function.setdefault(name, (source, signature))
+        for name, (defined, size) in variables.items():
+            if defined:
+                global_definition.setdefault(name, (source, size))
+
+    others, rows = {}, []
+    for source, (functions, variables) in files:
+        for name, (_, signature) in functions.items():
+            # With no definition in any file, compare against the first declaration.
+            _, reference = first_function.setdefault(name, (source, signature))
+            if not same_call(name, reference, signature):
+                others.setdefault(("signature", name, signature), []).append(source)
+        for name, (defined, size) in variables.items():
+            if not defined and name in global_definition and size > global_definition[name][1]:
+                others.setdefault(("global", name, size), []).append(source)
 
     def told(said):
         return "%d bytes" % said if isinstance(said, int) else "%s (%s)" % (said[0], ", ".join(said[1]))
     for (kind, n, said), sources in others.items():
-        home = first[(0 if kind == "signature" else 1, n)]
-        rows.append((kind, n, home[0], told(home[1]), told(said), sources))
+        source, reference = first_function[n] if kind == "signature" else global_definition[n]
+        rows.append((kind, n, source, told(reference), told(said), sources))
     return sorted(rows)
 
 
@@ -685,12 +699,13 @@ class Program:
                 for v, (what, size) in variables.items():
                     r = self.gather(source, accesses, calls, ("a", v))
                     self.judge(out, what, source, n, v, size, r)
-                for base in set(x[0] for x in accesses if x[0][0] == "g") | set(x[0] for x in calls if x[0][0] == "g"):
+                uses = accesses + calls
+                for base in {x[0] for x in uses if x[0][0] == "g"}:
                     g = base[1]
                     size, home = self.global_size(source, g)
                     if size is not None:
                         self.judge(out, "global", home, n, g, size, self.gather(source, accesses, calls, base))
-                for base in set(x[0] for x in accesses + calls if x[0][0] == "s"):
+                for base in {x[0] for x in uses if x[0][0] == "s"}:
                     self.through(out, source, n, accesses, calls, base)
         return out
 
@@ -737,11 +752,12 @@ def main():
                 forms.append((source, parts))
                 shared.append((source, names))
     if args.names:
-        count = collections.Counter((i, n) for _, answer in shared for i in (0, 1) for n in answer[i])
+        function_counts = collections.Counter(n for _, (functions, _) in shared for n in functions)
+        global_counts = collections.Counter(n for _, (_, variables) in shared for n in variables)
         with open(args.names, "w") as f:
             f.write("%d functions and %d globals named by two or more of %d files\n" % (
-                sum(1 for (i, _), n in count.items() if i == 0 and n > 1),
-                sum(1 for (i, _), n in count.items() if i == 1 and n > 1), len(shared)))
+                sum(n > 1 for n in function_counts.values()),
+                sum(n > 1 for n in global_counts.values()), len(shared)))
             for row in disagreements(shared):
                 f.write("\t".join(row[:5] + (", ".join(row[5]),)) + "\n")
     rows, variables, named = {}, 0, set()
