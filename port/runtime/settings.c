@@ -500,17 +500,9 @@ static void port_complain(int number, const char *words)
 static int port_settings_beside_path(char *path, size_t size)
 {
 	size_t length;
-#ifdef _WIN32
 	if (port_host_program_folder(path, size) != 0)
 		return -1;
 	length = strlen(path);
-#else
-	const ssize_t whole = readlink("/proc/self/exe", path, size);
-	if (whole <= 0 || (size_t)whole >= size)
-		return -1;
-	for (length = (size_t)whole; length > 0 && path[length] != '/'; length--)
-		path[length] = 0;
-#endif
 	return (size_t)snprintf(path + length, size - length, "/%s", PORT_SETTINGS_NAME) < size - length ? 0 : -1;
 }
 

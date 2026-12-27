@@ -295,13 +295,10 @@ static int port_player_report;
 
 static void port_player_report_look(void)
 {
-	char path[PORT_PLAYER_PATH + 32], *slash;
-	const ssize_t length = readlink("/proc/self/exe", path, PORT_PLAYER_PATH);
-	if (length <= 0 || length >= PORT_PLAYER_PATH)
+	char path[PORT_PLAYER_PATH + 32];
+	if (port_host_program_folder(path, PORT_PLAYER_PATH) != 0)
 		return;
-	path[length] = 0;
-	slash = strrchr(path, '/');
-	strcpy(slash ? slash + 1 : path, "make-report.sh");
+	strcat(path, "/make-report.sh");
 	port_player_report = access(path, R_OK) == 0;
 }
 
