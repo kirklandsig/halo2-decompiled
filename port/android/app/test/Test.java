@@ -507,7 +507,8 @@ public class Test {
         System.out.println("PASS saved cut-off, player and game endings, picture times and privacy on write and read");
     }
 
-    public static void main(String[] args) throws IOException {
+    // The first word is the folder with the disc images that discs.py made.
+    public static void main(String[] args) throws Exception {
         File parent = Files.createTempDirectory("copy").toFile();
         try {
             copy(parent);
@@ -515,6 +516,7 @@ public class Test {
         } catch (InterruptedIOException stopped) {}
         resume(parent);
         packs(parent);
+        DiscTest.run(new File(args[0]), parent);
         reports(parent);
         Files.delete(parent.toPath());
         TouchTest.run();

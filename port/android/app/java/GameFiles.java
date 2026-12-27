@@ -175,6 +175,14 @@ final class GameFiles {
         return packs;
     }
 
+    // Whether there is nothing here but map packs, as beside a disc image.
+    boolean onlyPacks() {
+        for (String path : files.keySet())
+            if (!path.startsWith(content + "/"))
+                return false;
+        return true;
+    }
+
     // The folders in content that are a pack or have some in them.
     Set<String> packFolders() {
         Set<String> folders = new TreeSet<>();
@@ -202,7 +210,12 @@ final class GameFiles {
     }
 
     static GameFiles installed(File game) throws IOException {
-        Tree disk = new Tree() {
+        return new GameFiles(disk(), game.getPath());
+    }
+
+    // Folders of the app's own, by their paths.
+    static Tree disk() {
+        return new Tree() {
             public String name(String folder) {
                 return new File(folder).getName();
             }
@@ -225,6 +238,5 @@ final class GameFiles {
                 return new FileInputStream(path);
             }
         };
-        return new GameFiles(disk, game.getPath());
     }
 }

@@ -3,6 +3,7 @@
 #include "app.h"
 #include "../../../runtime/host_waits.h"
 #include <assert.h>
+#include <jni.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -115,4 +116,11 @@ void port_last(char *text, size_t size)
 		"sound: Private" "\x40" "example.org\nport app: no room for fixed place 0x1+2 (/Private file)\n"
 		"low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)\nport app: ended with status 2\n"
 		"port app: tilting aims always, speed 1\n");
+}
+
+/* The number of an open file. Android's ParcelFileDescriptor tells it, and a plain Java file keeps it to itself. */
+JNIEXPORT jint JNICALL Java_io_github_kirklandsig_halo2port_DiscTest_number(JNIEnv *env, jclass cls, jobject descriptor)
+{
+	(void)cls;
+	return (*env)->GetIntField(env, descriptor, (*env)->GetFieldID(env, (*env)->GetObjectClass(env, descriptor), "fd", "I"));
 }

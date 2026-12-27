@@ -53,9 +53,13 @@ extern "C" {
 #endif
 #pragma GCC visibility push(default)
 /* Settings are copied before return. On Android give absolute UTF-8
-   paths HALO2_PORT_DRIVE_D (readable folder containing maps) and
-   HALO2_PORT_ROOT (private writable folder for saves, cache and settings).
-   HALO2_PORT_XBE passes through verbatim. No content URIs or chdir.
+   paths HALO2_PORT_DRIVE_D (readable folder containing maps, or a disc
+   image) and HALO2_PORT_ROOT (private writable folder for saves, cache
+   and settings). For an image that is open already, a document of
+   Android's, HALO2_PORT_DRIVE_D is "descriptor:N": keep N open until stop
+   has returned. HALO2_PORT_CONTENT is the folder of the map packs beside
+   an image. HALO2_PORT_XBE passes through verbatim. No content URIs or
+   chdir.
    Start returns 0 when accepted, -1 on immediate failure. Poll status
    until PORT_ENDED for the final result (zero for a normal stop,
    2 for a fixed address in use, 125 for a loader or address failure).
