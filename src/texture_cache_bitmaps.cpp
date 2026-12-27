@@ -306,7 +306,8 @@ void texture_cache_update_scale(void)
 	g_texture_cache_physical_memory->choice = _page_cache_frees_greatest_age_per_page;
 	if (g_texture_cache_dynamic_scale_enabled && page_count > 0)
 	{
-		// A failed allocation has the same weight as a nearly full cache.
+		// A fetch that fails to reserve space or returns a placeholder counts like a nearly full cache.
+		// Loading and pinning levels does not set this flag.
 		if (usage >= k_cache_nearly_full || g_texture_cache_load_failed)
 		{
 			g_texture_cache_level_bias += k_large_bias_step;
@@ -1095,7 +1096,8 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_data const *bitmap, lo
 	D3DTexture_Register(texture, (void *)bitmap->level_addresses[level]);
 }
 
-// Returns true if it reserves space for the level and queues its read. Returns false if no space fits.
+// Returns true if it reserves space for the level and queues its read. Returns false if the allocator
+// refuses the reservation. An earlier failure this frame can make it skip the search for space.
 // The read size rounds up to a multiple of 512 bytes. Awaited or urgent loads protect blocks up to two
 // frames old. Other loads protect blocks up to five frames old. Busy blocks stay protected in either case.
 // Waiting without urgent sets the initial read priority to k_texture_read_priority_awaited.
@@ -1299,9 +1301,11 @@ static inline s_physical_block *texture_cache_block_try_get(s_page_cache_allocat
 }
 
 // Returns the texture of a bitmap, loading it if the flags (k_bitmap_fetch_*_flag) ask for that.
-// A full-size-only miss returns NULL. Otherwise a miss uses the smallest resident level, then shared
-// pixels, then a default texture if still waiting or NULL. The search runs from full to quarter size
-// and keeps the last resident level it finds.
+// A full-size-only miss returns NULL. When reduced sizes are allowed, shared pixels take precedence
+// if the cache prefers them for this format or the caller's bias reaches minimum_scale.
+// Otherwise the cache tries the chosen level. On a miss it searches from full to quarter size
+// and keeps the last resident level it finds. If none is resident, it uses shared pixels,
+// then a default texture if still waiting or NULL.
 // @retail 0x12ce00
 D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias)
 {

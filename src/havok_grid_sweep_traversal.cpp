@@ -176,7 +176,7 @@ __forceinline void havok_grid_scale_endpoint(__m128 &value, float factor)
 // The box selects the leaves to visit. The linear cast tests the moving shape for contact
 // with the leaf shape along the straight path.
 // The walk clips and rescales a disposable copy of the segment despite the const pointer.
-// On an axis split, a closer hit in the first child can shorten the segment enough to skip the other child.
+// On an axis split, a closer hit in the child visited first can shorten the segment enough to skip the other child.
 // @retail 0x301a60
 void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_segment const *segment)
 {

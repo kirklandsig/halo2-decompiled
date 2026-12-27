@@ -70,7 +70,7 @@ inline bool aim_target_is_sent(s_aim_target_result const *target, real steps)
 		PORT_ROUNDED(target->secondary_strength * steps) > half_step);
 }
 
-/* Takes a target whose two strengths are zero for one that serves only shots that track it. */
+/* Marks a target with two zero strengths for tracking alone and restores its primary strength to 1. */
 inline void restore_tracking_target(s_object_aim_target *target)
 {
 	if (!target->primary_aim_strength && !target->secondary_aim_strength)

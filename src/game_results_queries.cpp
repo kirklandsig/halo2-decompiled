@@ -2,7 +2,7 @@
 /* What the statistics screen reads from the results of a finished multiplayer game
    (postgame_statistics.cpp). The queries answer only once the results are valid and final. The two
    functions that store the score and standing of a player or team work only before that, while the game is
-   recorded. */
+   recorded. Player and opponent numbers select result slots from 0 through 15. */
 
 #include "base_definitions.h"
 #include "globals.h"

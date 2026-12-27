@@ -12,15 +12,16 @@ union vector3f;
    Missing settings or an invalid index give false. A barrel without a projectile aims straight ahead
    toward the target. A barrel with a projectile reports success even if the solver falls back to the
    minimum-speed arc. For a falling projectile, range sets the requested flight time scale.
-   The solver can use it to lower the launch speed. For other shots on foot, aim from the
-   actor's position at muzzle height. Flight time is in seconds and speed in world units per second. */
+   The solver can use it to lower the launch speed. For other shots on foot, use the
+   actor's horizontal position and the supplied origin's height.
+   Flight time is in seconds and speed in world units per second. */
 bool __fastcall actor_aim_weapon_barrel(
 	long actor_index, long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
 	bool high_arc, vector3f *direction, real *flight_time_out, real *distance_out,
 	real *speed_out, bool *is_linear_out);
 
-/* Return true if the solver finds a launch direction and speed for the grenade to reach the target.
-   A fallback direction alone does not count as success.
+/* Return true if the solver accepts the grenade's launch direction and speed.
+   Straight aim succeeds even at zero speed. A fallback direction alone does not count as success.
    Try speed in world units per second. On failure, retry just above the minimum speed if it
    is positive and below speed. time_scale can be NULL. Supplying velocity requires speed_out.
    On success, flight time is in seconds and the optional velocity uses the solved speed.

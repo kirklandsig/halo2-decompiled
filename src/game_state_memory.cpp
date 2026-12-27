@@ -223,9 +223,10 @@ void game_state_core_get_file(char const *name, s_file_location *reference)
 	file_ref_set_name(reference, path);
 }
 
-// Tells whether this build can load a saved state. The version, the checksum of the block sizes and the
-// address must be the same, as the state holds pointers into itself. The map name must contain a backslash,
-// and the session options must be valid.
+// Returns true if the saved header fits this build and its memory layout. The version, the checksum
+// of the block sizes and the base address must match because the state holds pointers into itself.
+// The map name must contain a backslash and the session options must be valid.
+// The caller checks whether the saved game matches the running game.
 // @retail 0x124520
 bool game_state_header_fits_build(s_arena_header const *header)
 {

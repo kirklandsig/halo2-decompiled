@@ -6,10 +6,11 @@
 // A zone groups firing areas in one section of the level. Each area holds positions actors can fight from.
 // A tag is a definition stored in the map, such as the settings for a character or vehicle.
 // A pool index can include a salt in its high word to distinguish successive occupants of the same slot.
-// Start at squad_update_all, which runs every tick, and squad_spawn, both near the end.
-// Two small subjects of single actors stand among them: noticing that something blocks an actor's fire
-// (actor_on_projectile_impact, actor_has_obstructed_fire) and blending an animation in while an actor speaks
-// (actor_blend_dialogue_animation).
+// Start at squad_update_all and squad_spawn, both near the end. Each tick, ai_run_tick calls
+// squad_update_all if the AI is active and enabled and the game is not a distributed client.
+// Two other subjects concern individual actors. actor_on_projectile_impact and actor_has_obstructed_fire
+// detect blocked fire. actor_blend_dialogue_animation blends a gesture into the animation of a speaker
+// or listener.
 
 #include "object_kinds.h"
 #include "ai_team_sides.h"
@@ -714,8 +715,9 @@ void squad_unlink_vehicle_member(long squad_index, long object_index)
 	}
 }
 
-/* The vehicle's actions (s_unit_actions). is_spawning is the bit of _unit_request_squad_spawn, which stays set while the
-   vehicle lets out an actor for squad_spawn. */
+/* This view of s_unit_actions reads the vehicle's pending spawn request. is_spawning is the bit
+   that active[1] tests with k_unit_request_squad_spawn_flag. It stays set while the vehicle
+   lets out an actor for squad_spawn. */
 struct s_squad_spawn_actions
 {
 	byte unknown00[8];
@@ -801,8 +803,9 @@ static inline short squad_get_placement_priority(s_squad_starting_location *loca
 	return LOCATION_FIELD(location, short, signed_vehicle_seat_mode);
 }
 
-// Picks one of the starting locations with the highest priority at random and takes it out of available. When
-// all are used up they all become available again. Returns NONE when every location is blocked.
+// Picks a random unblocked starting location among those with the highest available priority.
+// Removes it from available. When no unblocked location remains available, the search refills
+// available and still excludes blocked locations. Returns NONE when every location is blocked.
 // @retail 0x2039d0
 short squad_choose_spawn_placement(long squad_index, dword *available, dword const *blocked)
 {
@@ -1016,8 +1019,8 @@ void squad_start_placement_script(long squad_index, short location_index, long a
 		command_script_replace_queue(actor_index, script_index, NONE);
 }
 
-// Tells whether an actor can spawn at a starting location now. One that names a vehicle placed in the scenario needs
-// that vehicle ready to let out an actor. Any other can be used at any time, and an index out of range gives true.
+// Returns true if the starting location needs no placed vehicle or its vehicle is ready to let out an actor.
+// An index outside the list also gives true. The caller checks the index before spawning.
 // @retail 0x201400
 bool squad_is_placement_available(long squad_index, short location_index)
 {
@@ -1554,8 +1557,10 @@ real squad_get_nearest_area_distance(long squad_index, long actor_index, short m
 // This walk finds the next allocated squad. The declaration allows inlining before the definition below.
 PRIVATE __forceinline s_squad_datum *squad_find_next_allocated(s_squad_pool_iterator *iterator);
 
-/* Returns the active squad with the lowest weighted area distance below 15, or NONE. Enemy squads are
-   excluded. Multiply distance by 1.333 for another team and by 0.666 for the squad recorded when the
+/* Returns the active squad with the lowest weighted area distance below 15, or NONE.
+   The search excludes a squad if either team is hostile to the other. It checks the squad's
+   team here and the actor's team in squad_get_nearest_area_distance.
+   Multiply distance by 1.333 for another team and by 0.666 for the squad recorded when the
    actor entered a vehicle. Both factors can apply. */
 // @retail 0x204b20
 long actor_find_nearby_squad(long actor_index, short mode)

@@ -43,7 +43,8 @@ bool __fastcall havok_component_build_model_body(
    Physics flag bit 6 forces layer 10 for both. Bit 5 clears the main body index and skips creation.
    physics_state points to the character's s_character_motion_header and the state of its physics mode
    after it. While an animation moves the character, the body follows the point in that state and skips
-   the sweep. A fallen character's state selects its sphere. is_crouched selects the living shape. */
+   the sweep. A sweep tests the space the body crosses during one physics step.
+   A fallen character's state selects its sphere. is_crouched selects the living shape. */
 void __stdcall havok_component_add_character_body(
 	s_havok_component *component, s_biped_movement *character_physics, byte *physics_state, long living_layer,
 	long fallen_layer, bool is_crouched, bool is_fallen);

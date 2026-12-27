@@ -60,8 +60,9 @@ void __fastcall network_session_reset_refusals_and_clock(c_network_game_session 
    A host finishing a transition skips both steps here. */
 void __fastcall network_session_enter_state_hosting(c_network_game_session *session);
 
-/* Starts an election by proposing this machine as host. Initially only this machine is pending and only the
-   former host has failed. These masks use session member indices. The proposal's masks use its own machine order. */
+/* Starts an election by proposing this machine as host. The pending mask starts with this machine
+   and gains peers as their valid proposals arrive. The failed mask starts with the former host alone.
+   These masks use session member indices. The proposal's masks use its own machine order. */
 void __fastcall network_session_enter_state_election(c_network_game_session *session);
 
 /* Propose this machine as host, put it in slot zero of the map and return its session member index.
@@ -77,8 +78,9 @@ bool __fastcall session_peer_map_update_reachable(
 	s_session_member_identity *first, s_session_peer_map *map, s_session_member_identity *second);
 
 /* Records whether a machine agrees on the proposed host and returns true when its vote changes.
-   The election uses that result to restart its stability timer. A new vote in favor counts as a
-   change even when the machine list is full and cannot record it. */
+   After a peer drops out, the remaining machines must agree on a host for a time before it takes over.
+   A changed vote restarts that wait. A new vote in favor counts as a change even when the machine
+   list is full and cannot record it. */
 bool __fastcall session_peer_map_set_agreement(
 	s_session_peer_map *map, const s_session_member_identity *member, bool agrees);
 

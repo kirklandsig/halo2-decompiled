@@ -105,8 +105,8 @@ long actor_unit_offhand_weapon(long actor_index)
 	return result;
 }
 
-// Checks whether the actor can fire its active weapon. Melee weapons never qualify.
-// Only the actor's own unit can impose a firing restriction, even when a gunner uses another unit's weapon.
+// Returns true if the actor has an active non-melee weapon and its own unit, if any, permits firing.
+// Only the actor's own unit can impose this restriction, even when a gunner uses another unit's weapon.
 // @retail 0x1e2030
 bool actor_can_fire(long actor_index)
 {
@@ -335,9 +335,9 @@ void actor_on_ai_disabled(void)
 	}
 }
 
-// Gives up the actor's firing position, a movement goal that is a firing position (types 4 to 6) and the
-// four positions in its history, and tells the behaviors. With dynamic_only set, goal and history lose only dynamic
-// firing points.
+// Gives up the actor's firing position, clears firing position goals (types 4 to 6) and the four
+// positions in its history, and notifies the behaviors. With dynamic_only set, the goal and history
+// lose only positions created around an object while the game runs.
 // @retail 0x1e22d0
 void actor_release_position_claims(long actor_index, bool dynamic_only)
 {

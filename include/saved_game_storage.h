@@ -290,7 +290,8 @@ bool saved_game_file_write_synchronous(long file_index, void *buffer, long size,
 /* Returns true if the path exists or creating it succeeds. */
 bool __stdcall saved_game_storage_ensure_directory(char const *path);
 
-/* Removes the cached entry and shifts later slots down. Leaves the file on disk.
+/* Removes the entry from the device's cached list and shifts later slots down. Leaves the file on disk.
+   A built-in index removes the corresponding disk slot.
    Does nothing without a cache or if the slot lies outside the listing. */
 void saved_game_storage_remove_location(long file_index);
 

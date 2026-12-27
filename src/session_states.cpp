@@ -303,11 +303,12 @@ void c_session_state_start_game::enter(long previous_state, long data_size, long
 	has_attempted_handoff = 0;
 }
 
-// Handles the end of the game and changes of map, returning true when this machine changes
-// the party's mode or starts leaving a session.
+// Handles the end of the game and changes of map. Returns true when this machine starts leaving
+// an unused match, handles a halted simulation or switches the party to post-game mode.
 // On a normal finish the host sets the party's mode to post-game.
 // If the simulation halts, the host sets the party's mode to lobby and peers begin leaving the party.
 // A change of campaign or map within the same game ID triggers an attempt to launch the new map.
+// A failed launch can send the host back to the lobby or make a peer leave without changing the result.
 // @retail 0x6ea20
 bool c_session_state_in_game::update()
 {
@@ -592,7 +593,9 @@ void c_session_state_matchmaking::enter(long previous_state, long data_size, lon
 }
 
 #pragma inline_depth(0)
-// Leaving matchmaking stops the search. Only attempts that lead to a match add to the totals.
+// Stops the search and finishes timing any search or hosting attempt still in progress.
+// Only attempts that lead to a match add to the success counts and elapsed time totals.
+// The party host publishes the final status to the lobby.
 // @retail 0x70ad0
 void c_session_state_matchmaking::leave(long next_state)
 {
@@ -821,7 +824,7 @@ refuse:
 	network_session_reply_join_request(session, address, request, _join_refusal_unavailable);
 }
 
-// Closing the match refuses every machine still waiting to join.
+// Refuses every queued join request when the match closes.
 // @retail 0x6dbc0
 void c_session_client::session_client_session_closed()
 {
@@ -1194,6 +1197,7 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 	}
 }
 
+// The next two helpers clear the party's request to stop matchmaking and get the playlist's minimum player count.
 // These wrappers and the barrier in matchmaking_setup_search match the original's code.
 #pragma inline_depth(0)
 static __forceinline void matchmaking_clear_stop_request(c_network_game_session *session)
@@ -1459,9 +1463,11 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 	return result;
 }
 
-// Ends matchmaking if a member of the party has asked for it or could not register for the online round.
-// Only machines in both sessions count. One that is registering or registered delays a stop request.
-// A status of none has no effect. Any other status ends matchmaking with a registration failure.
+// Ends matchmaking on a registration failure or honors a stop request if no machine in both
+// sessions is registering or already registered for the online round.
+// Only machines in both sessions count toward the registration check.
+// A status of none has no effect. Any status other than none, registering or registered
+// counts as a failure. A failure takes priority over a stop request.
 // @retail 0x72260
 void matchmaking_check_stop_request(c_session_state_matchmaking *state)
 {

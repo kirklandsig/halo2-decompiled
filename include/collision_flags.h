@@ -45,6 +45,8 @@ enum e_collision_query_bits
 	k_collision_skip_surface_bit_1_bit = 26, /* Shot and sight queries use this to skip surfaces with k_surface_bit_1_flag. */
 	k_collision_skip_breakable_bit = 27,
 	k_collision_any_hit_bit = 28,
+	/* Rounding can put the hit point in the wrong leaf. The line trace tries to move it
+	   into open space along the surface normal, then back along the line if needed. */
 	k_collision_adjust_hit_point_bit = 29,
 	k_collision_require_lightmap_bit = 30
 };

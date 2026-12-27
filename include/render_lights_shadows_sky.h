@@ -104,15 +104,15 @@ void __fastcall sky_model_render(void);
 /* Gets the scale of the current sky's model, or 1 when there is none. */
 real __fastcall sky_get_scale(void);
 
-/* Transforms the matrices into sky space and returns true if the view has an active sky.
-   Adds offset to each position, then rotates, scales and shifts it. Without an active sky,
-   returns false and leaves out untouched. */
+/* Transforms the matrices into sky space and returns true if the view has a sky index and a sky model.
+   Adds offset to each position, then rotates, scales and shifts it.
+   If either the index or the model is missing, returns false and leaves out untouched. */
 bool __stdcall sky_transform_matrices(
 	vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count);
 
-/* Transforms the object's node matrices into sky space and returns true if the view has an active sky.
+/* Transforms the object's node matrices into sky space and returns true if the view has a sky index and a sky model.
    Subtracts the object's position from each node position before applying the sky transform.
-   Without an active sky, returns false and leaves out untouched. */
+   If either the index or the model is missing, returns false and leaves out untouched. */
 bool __fastcall sky_object_transform_nodes(
 	long object_index, long count, transform4x3f const *matrices, transform4x3f *out);
 
@@ -202,8 +202,9 @@ vector3f *__fastcall placement_unpack_direction(vector3f *out, dword packed);
    divided by the period, using 1 for a zero period. Missing curves give zero speed. */
 bool __fastcall shader_get_scroll_speeds(long tag, long bitmap_index, real *speed_u, real *speed_v);
 
-/* Returns a shader input by its index in s_render_reset_state.scalars. Inputs come from constants,
-   fog layers and sheets, lighting, fades, screen effects or the local player's interface.
+/* Returns a shader input by its index in s_render_reset_state.scalars.
+   The caller must use an index from 0 through 42 except 1, 5 through 9, 11, 14 and 15.
+   Inputs come from constants, fog layers and sheets, lighting, fades, screen effects or the local player's interface.
    Input 37 needs g_shader_input_context to read the object's camouflage.
    Input 23 gives the brightness of the ambient and primary light, or 1 without a context. */
 real __fastcall shader_input_get_scalar(long selector);

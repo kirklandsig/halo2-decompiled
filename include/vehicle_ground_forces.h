@@ -147,7 +147,8 @@ struct s_friction_point
 	bool touching;
 	bool sliding;
 	bool braking;  /* The handbrake is engaged and this point uses it. */
-	bool locked;  /* The wheel drive has stopped rotation with the wheel brakes. */
+	bool locked;  /* The wheel brakes make friction oppose all motion along the surface.
+	                 The drive sets the rolling speed of powered wheels to zero. */
 	real compression;  /* Radius minus hit distance in world units, clamped to 0.001 through radius on a hit,
 	                      zero on a miss. */
 	real load;  /* Support force along the normal. */

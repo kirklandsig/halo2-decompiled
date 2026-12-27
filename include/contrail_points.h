@@ -138,7 +138,7 @@ struct s_contrail_point_datum
 	char state_index; /* NONE until the first update */
 	real state_time;
 	real state_rate;
-	real scale; /* sampled at emission, interpolated from the newest point's scale to the marker's current scale */
+	real scale; /* sampled at emission, interpolated from the newest point's scale to the contrail's current scale */
 	byte unknown10[4];
 	s_location location;
 	point3f position;

@@ -8,7 +8,9 @@
 
 #if GAME_BUILD
 
-/* A number that the original stores, and so rounds, at this place. port/compat/msvc.h has the port's form. */
+/* Marks a result that the original stores and rounds to float here.
+   The port supplies its own definition in port/compat/msvc.h.
+   The fallback below leaves the expression unchanged. */
 #ifndef PORT_ROUNDED
 #define PORT_ROUNDED(x) (x)
 #endif

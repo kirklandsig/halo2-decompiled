@@ -32,7 +32,7 @@ struct s_light_frame_defaults
 	real camouflage_fade;
 	real scale;
 	real fraction;
-	/* light_begin_rendering copies these into g_shader_input_state.colors.first, g_shader_input_state.colors.second
+	/* light_begin_rendering copies these into g_shader_input_state.colors.primary_color, g_shader_input_state.colors.secondary_color
 	   and g_shader_input_state.intensity for light_build_projection_constants. */
 	real primary_color[k_shadow_light_components];
 	real secondary_color[k_shadow_light_components];

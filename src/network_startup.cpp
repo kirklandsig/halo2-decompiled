@@ -108,8 +108,9 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 
 /* Sets up the packet link, message handlers, channel observer and sessions for parties, joining and matchmaking.
    Startup marks the subsystems running even if the packet link fails to open: network_link_initialize returns
-   true all the same and notes the result only in the link's m_open. After any other step that fails, startup
-   calls shutdown, which skips its cleanup because the running flag is still clear. */
+   true all the same and notes the result only in the link's m_open. If the recent players cache fails to load,
+   startup resets it and continues. If initialization stops before startup clears startup_pending, startup calls
+   shutdown, which skips its cleanup because the running flag is still clear. */
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {

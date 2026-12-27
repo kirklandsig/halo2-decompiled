@@ -165,7 +165,8 @@ struct c_shape_reference : c_shape_reference_base
 	/* Appends keys for the supplied axis-aligned box in tree coordinates. */
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys) = 0;
 
-	/* Both delete operators get the allocation size from the shape's common object header. */
+	/* Both delete operators release the shape's memory.
+	   They read the allocation size from the shape's common object header. */
 	void operator delete(void *block)
 	{
 		g_havok_memory_allocator->release_block((long)block,

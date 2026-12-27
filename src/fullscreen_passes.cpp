@@ -123,10 +123,15 @@
 #define k_exposure_curve_format 0x06610629
 #define k_crosshair_capture_size 64.0f
 #define k_object_camera_initialized_flag 1
+#define k_transition_zoom_fraction_step 0.25f
 #define k_nibble_mask 0xf
 #define k_light_transfer_max_detail_level 5
 #define k_light_transfer_node_block_reals 160
 #define k_light_transfer_group_reals 16
+// Each group starts with RGB and a spare slot, then one column of changes per weight for each color.
+#define k_light_transfer_color_channels 3
+#define k_light_transfer_base_reals 4
+#define LIGHT_TRANSFER_GROUP_STRIDE(columns) ((columns) * k_light_transfer_color_channels + k_light_transfer_base_reals)
 #define k_light_transfer_direction_scale 0.8f
 #define k_light_transfer_shader_z 10200.5f
 #define k_light_transfer_shader_w 0.00392549f
@@ -153,6 +158,7 @@ enum
 	k_light_coefficients_register = -26,
 	k_fog_first_register = -84,
 	k_screen_quad_max_attribute = 15,
+	k_screen_quad_corner_count = 4,
 	k_radial_grid_columns = 20,
 	k_radial_grid_rows = 30,
 	k_transition_alternate_blend_op = 0xf006,
@@ -235,12 +241,13 @@ void render_context_initialize(s_shader_input_context *context)
 // The frame camera supplies the drawing projection. The visibility camera can have a shorter far distance.
 CHECK_LAYOUT(sizeof(s_render_frame_view) - offsetof(s_render_frame_view, histogram_range) == sizeof(s_exposure_state));
 
-void render_world_view(s_camera_storage const *view, long cluster, long view_index,
-	s_camera_storage const *camera, bool is_object_camera, long leaf, bool invalid, box2f const *clip_rectangle,
+void render_world_view(s_camera_storage const *visibility_camera, long cluster, long view_index,
+	s_camera_storage const *frame_camera, bool is_object_camera, long leaf, bool invalid, box2f const *clip_rectangle,
 	long view_mode, long local_user_index, long controller_index, byte sky_has_render_model, long sky_index,
 	byte const *fog_state, bool unused_view_flag, long unused_view_word, s_exposure_state *exposure,
 	long unused_effect_flag, s_screen_fade_result const *screen_fade);
-extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_render_last_leaf_indices[4];
+extern long g_render_cache_view_index, g_render_last_cluster_indices[k_render_view_limit],
+	g_render_last_leaf_indices[k_render_view_limit];
 
 // Draws the world for a player or an object camera if the vertical field of view exceeds 0.0001 radians.
 // Finds the cluster (the region of the level around the camera), sky and fog and evaluates the local player's screen fade.
@@ -1050,7 +1057,7 @@ void light_transfer_set_shader_constants(
 
 	real *data = table_entry_data(g_light_transfer_objects[entry_index].data_handle)
 		+ g_light_transfer_objects[entry_index].data_offset[region_index];
-	long node_stride = (layout->columns * 3 + 4) * layout->groups;
+	long node_stride = LIGHT_TRANSFER_GROUP_STRIDE(layout->columns) * layout->groups;
 	byte stored = g_light_transfer_objects[entry_index].data_count[region_index];
 	long count;
 	if (stored > k_light_transfer_max_nodes_per_region)
@@ -1117,7 +1124,7 @@ bool light_transfer_sample_triangle(
 
 		// Each corner's four weights adjust its base light color.
 		s_sample_point const *points[3] = { point0, point1, point2 };
-		real corner[3][3];
+		real corner[NUMBEROF(points)][k_light_transfer_color_channels];
 		long i = 0;
 		do
 		{
@@ -1145,10 +1152,10 @@ bool light_transfer_sample_triangle(
 			corner[i][2] = blue;
 			i++;
 		}
-		while (i < 3);
+		while (i < (long)NUMBEROF(points));
 
 		// Blend the corner colors at the point inside the triangle.
-		for (long k = 0; k < 3; k++)
+		for (long k = 0; k < k_light_transfer_color_channels; k++)
 		{
 			real interpolated = (corner[1][k] - corner[0][k]) * fraction0 + (corner[2][k] - corner[0][k]) * fraction1 + corner[0][k];
 			real clamped = interpolated;
@@ -1209,17 +1216,17 @@ void light_transfer_apply_coefficients(
 	real *out)
 {
 	long block_size = layout->order * layout->order;
-	long group_size = block_size * 3;
+	long group_size = block_size * k_light_transfer_color_channels;
 	long stride = (layout->columns + 1) * group_size;
 	for (long i = 0; i < layout->groups; i++)
 	{
 		real base_red = block_dot_product9(data + stride * i, red_coefficients);
 		real base_green = block_dot_product9(data + stride * i + block_size, green_coefficients);
 		real base_blue = block_dot_product9(data + stride * i + block_size * 2, blue_coefficients);
-		out[(layout->columns * 3 + 4) * i] = base_red;
-		out[(layout->columns * 3 + 4) * i + 1] = base_green;
-		out[(layout->columns * 3 + 4) * i + 2] = base_blue;
-		real *row = out + (layout->columns * 3 + 4) * i + 4;
+		out[LIGHT_TRANSFER_GROUP_STRIDE(layout->columns) * i] = base_red;
+		out[LIGHT_TRANSFER_GROUP_STRIDE(layout->columns) * i + 1] = base_green;
+		out[LIGHT_TRANSFER_GROUP_STRIDE(layout->columns) * i + 2] = base_blue;
+		real *row = out + LIGHT_TRANSFER_GROUP_STRIDE(layout->columns) * i + k_light_transfer_base_reals;
 		for (long j = 0; j < layout->columns; j++)
 		{
 			real column_red = block_dot_product9(data + stride * i + group_size * (j + 1), red_coefficients);
@@ -1420,8 +1427,8 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 			attribute[3] = 0.0f;
 			break;
 		}
-			/* Falls through to zoom when zoom_strength is nonzero, else returns false.
-			   Texture coordinate modes 1 through 4 use the full zoom, three quarters, half and one quarter. */
+		/* Falls through to zoom when zoom_strength is nonzero, else returns false.
+		   Texture coordinate modes 1 through 4 use the full zoom, three quarters, half and one quarter. */
 	case _screen_quad_first_texture:
 	case _screen_quad_fourth_texture:
 		{
@@ -1432,7 +1439,7 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 			real strength = g_screen_transition_drawing.state.zoom_strength;
 			if (strength != 0.0f)
 			{
-				real fraction = (5 - mode) * 0.25f;
+				real fraction = ((long)_screen_quad_fourth_texture + 1 - mode) * k_transition_zoom_fraction_step;
 				real scale_x = fraction * (g_screen_transition_drawing.state.zoom_step_x * strength) + 1.0f;
 				real scale_y = fraction * (g_screen_transition_drawing.state.zoom_step_y * strength) + 1.0f;
 				real inverse_x = scale_x > 0.0f ? 1.0f / scale_x : 0.0f;
@@ -1980,7 +1987,7 @@ void screen_quad_draw(t_screen_quad_begin begin, real const *bounds,
 		vertex = screen_quad_default_vertex;
 	if (!begin || begin(user))
 	{
-		real corners[8] = { 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f };
+		real corners[k_screen_quad_corner_count * 2] = { 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f };
 		sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
 		sampler_state_write(1, D3DTSS_ALPHAKILL, 0);
 		sampler_state_write(2, D3DTSS_ALPHAKILL, 0);
@@ -1989,7 +1996,7 @@ void screen_quad_draw(t_screen_quad_begin begin, real const *bounds,
 		vertex_shader_apply(g_shader_cache.binding_cache);
 		D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 		real *t = corners;
-		long remaining = 4;
+		long remaining = k_screen_quad_corner_count;
 		do
 		{
 			// Send the position last because it completes the vertex.
@@ -2570,6 +2577,7 @@ void __stdcall render_target_copy_screen(long target, bool multiple)
 		D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
 		g_stipple_opacity = 1.0f;
 	}
+	// All samples read the same picture. In the four-sample case the draw offsets their coordinates.
 	if (target == NONE)
 		target = _render_target_fog_sheets;
 	for (long stage = 0; stage < count; ++stage)
@@ -2851,7 +2859,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		long level_offset = level_record->offset;
 		long const &offset = level_offset;
 		coefficients += offset;
-		long stride = layout->groups * (layout->columns * 3 + 4);
+		long stride = layout->groups * LIGHT_TRANSFER_GROUP_STRIDE(layout->columns);
 		// The separate pointer for counting nodes matches the original's code.
 		s_render_model_matrix_set const *region_matrices = matrix_set;
 		long total = light_transfer_set_region_offsets(region_count, region_matrices,
@@ -2953,8 +2961,9 @@ static inline void texture_corner_rotate(real x, real y, real cosine, real sine,
 	coordinates[1] = halve_coordinate((x * sine + y * cosine) * scale + 1.0f);
 }
 
-// Draws two bitmaps of a tag over each other in the middle of the screen, each with its own angle, size and
-// opacity.
+// Draws two bitmaps from one tag at screen center, each with its own rotation and scale.
+// The shader adds their colors weighted by first_alpha and second_alpha. It sends zero alpha
+// to the blender, so the picture underneath keeps its full strength.
 // @retail 0x29b00
 void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitmap, real first_alpha,
 	real first_angle, real first_scale, long second_bitmap, real second_alpha,
@@ -3486,6 +3495,10 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		   For sprites, stages 4 through 6 multiply by powers of two. Stage 7 applies
 		   the remaining factor and the first doubling, if needed. The gain adjusts
 		   the offset for a ramp that starts below zero before the later multiplications.
+		   Stage 4 biases the whole depth difference by one half. Stage 5 tests its
+		   high bit to choose between the calculated fade and the starting offset.
+		   In the magnified range, stages 6 and 7 also test the original depth's high
+		   byte. A depth beyond that range adds one to the fade.
 		   The final stage takes alpha from the extra texture or uses 1. */
 		if (mode == _depth_ramp_sprites)
 		{
@@ -3550,6 +3563,10 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		else if (mode == _depth_ramp_layered_fog)
 		{
 			// Combine the first distance layer with the flat fog.
+			// Stage 0 saves the blue channel of the depth texture as the flat fog's weight.
+			// Stages 4 through 6 finish the depth fade. Stage 6 also scales the distance
+			// layer's color and opacity by the fraction left after the flat fog.
+			// Stage 7 adds the two contributions to opacity. The final stage adds their colors.
 			color4f first, second;
 			first.alpha = FILTER_PIN(((s_fog_state const *)configuration)->first_layer_amount);
 			first.red = FILTER_PIN(((s_fog_state const *)configuration)->first_layer_color.red * ((s_fog_state const *)configuration)->first_layer_amount);
@@ -3673,6 +3690,10 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 				device_state_write_cached(D3DRS_ZBIAS, 0);
 			}
 			// Each layer's tint carries its strength in green. The texture supplies alpha or RGB.
+			// Stages 4 and 5 find the coverage of each of the three weather layers.
+			// Multiply the uncovered fractions to find how much of the scene shows through.
+			// Stage 7 multiplies the combined coverage by the depth fade. The final stage
+			// uses that result as opacity and scales the weather color by it.
 			g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_all_four;
 			g_render_pixel_shader_definition.PSConstant0[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[0]);
 			g_render_pixel_shader_definition.PSConstant1[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[1]);
@@ -4057,7 +4078,10 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	maximum_amount.blue = FILTER_PIN(g_frame_storage.maximum_sheet_amount);
 
 	/* Compare the depth lookup with the four sheet depths and weight the sheets by the result.
-	   Combine their coverage and apply the minimum and maximum amounts.
+	   Stages 2 and 3 multiply the uncovered fractions in pairs, blue with alpha and red
+	   with green. Stage 4 multiplies the two products to get the fraction still visible.
+	   It also scales both coverage limits by the depth lookup. Stage 5 blends between
+	   those limits, using the minimum where the scene is fully visible.
 	   Save the coverage in blue or use it to blend the fog color directly onto the screen. */
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 	D3DPIXELSHADERDEF *fields = &g_render_pixel_shader_definition;
@@ -4133,18 +4157,20 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache_missing_structure_count, g_effect_beam_queue_count;
 
 // Sets the state of a view, puts its frame on the view stack and draws the world and the player's interface.
-// Both camera projections use the same clip rectangle.
-// Object camera views skip screen effects and the HUD. While a movie plays, only the movie is drawn.
+// The visibility camera and the drawing camera use the same clip rectangle.
+// A null frame_camera uses the visibility camera for drawing too.
+// Object camera views skip bloom, lens flares, depth blur and the HUD.
+// While a movie plays, only the movie is drawn.
 // @retail 0x2ba10
-void render_world_view(s_camera_storage const *view, long cluster, long view_index,
-	s_camera_storage const *camera, bool is_object_camera, long leaf, bool invalid, box2f const *clip_rectangle,
+void render_world_view(s_camera_storage const *visibility_camera, long cluster, long view_index,
+	s_camera_storage const *frame_camera, bool is_object_camera, long leaf, bool invalid, box2f const *clip_rectangle,
 	long view_mode, long local_user_index, long controller_index, byte sky_has_render_model, long sky_index,
 	byte const *fog_state, bool unused_view_flag, long unused_view_word, s_exposure_state *exposure,
 	long unused_effect_flag, s_screen_fade_result const *screen_fade)
 {
 	/* Populate the view context, camera and projection, then update view-dependent models and lights. */
-	if (!camera)
-		camera = view;
+	if (!frame_camera)
+		frame_camera = visibility_camera;
 	g_render_view_storage.view_context.view_index = view_index;
 	g_render_view_storage.view_context.cluster = cluster;
 	g_render_view_storage.view_context.leaf = leaf;
@@ -4156,7 +4182,7 @@ void render_world_view(s_camera_storage const *view, long cluster, long view_ind
 	g_render_view_storage.view_context.sky_index = sky_index;
 	memcpy(g_render_view_storage.view_context.frame_records, fog_state, sizeof(s_fog_state));
 	*(byte *)&g_render_view_storage.is_interface_scene = 0; /* This form matches the original's code. */
-	memcpy(&g_render_view_storage.camera, view, sizeof(s_camera_storage));
+	memcpy(&g_render_view_storage.camera, visibility_camera, sizeof(s_camera_storage));
 	// Both camera views use s_camera_storage. Projection takes the four bounds as a box and writes bytes.
 	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera,
 		clip_rectangle, (byte *)&g_render_view_storage.projection);
@@ -4167,7 +4193,7 @@ void render_world_view(s_camera_storage const *view, long cluster, long view_ind
 	/* Push a saved frame record onto the view stack and activate it. */
 	s_saved_frame_view frame;
 	memset(&frame, 0, sizeof(frame));
-	memcpy(frame.view, camera, sizeof(frame.view));
+	memcpy(frame.view, frame_camera, sizeof(frame.view));
 	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, clip_rectangle, frame.projection);
 	frame.mode = (short)view_mode;
 	frame.unused_view_flag = unused_view_flag;
@@ -4210,6 +4236,7 @@ void render_world_view(s_camera_storage const *view, long cluster, long view_ind
 	if (g_render_view_storage.view_context.local_user != NONE)
 		hud_draw_for_current_player();
 	screen_flash_draw();
-	window_manager_render(NONE, controller_index, (c_render_window *)&camera->top);
+	// The four viewport edges start at top and form the window's rectangle.
+	window_manager_render(NONE, controller_index, (c_render_window *)&frame_camera->top);
 	view_stack_pop();
 }

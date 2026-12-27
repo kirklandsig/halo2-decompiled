@@ -43,7 +43,7 @@ public:
 	virtual void on_player_returned(long player_index) {}
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
-	/* Slot 11. No game type overrides it and nothing calls it, so its purpose is unknown. */
+	/* Has no known purpose. No game type overrides this callback in slot 11 and nothing calls it. */
 	virtual void callback_11() {}
 
 	/* Sets up the game mode's objectives for play, such as flags or territory boundaries.
@@ -100,8 +100,10 @@ public:
 	virtual long get_simulation_entity_type() { return _simulation_entity_slayer_globals; }
 	virtual void on_authority_transfer() {}
 
-	/* Each group sets the initial state for comparison, collects requested changes and applies them
-	   on a client. The groups cover shared settings, the whole game mode and one player. Sizes are in bytes.
+	/* Clears the shared settings and sets every team's base number to NONE.
+	   Each group of three methods sets the initial state for comparison, collects requested changes
+	   and applies them on a client. The groups cover shared settings, the whole game mode and one player.
+	   Sizes are in bytes.
 	   initialize_mode_state receives the full mode update through s_game_type_state_prefix *. Each mode treats
 	   its first bytes as s_engine_settings. initialize_player_state receives an s_player_update
 	   through real *. build_shared_settings adds bits to *changed. The mode and player builds
@@ -123,8 +125,9 @@ public:
 	virtual bool apply_player_update(
 		long player_slot, dword mask, long state_size, s_player_update *update) { return false; }
 
-	/* Writes the game type's replacement for a message token. Returns the character count or zero
-	   for an unrecognized token. Both lengths count wide characters. */
+	/* Writes the game type's replacement for a message token and returns the character count.
+	   Zero leaves the original token in the message. An unrecognized token gives zero.
+	   Territories returns remaining if formatting fails. Both lengths count wide characters. */
 	virtual long get_event_token_text(
 		long token, long token_length, long event, long destination, long remaining) { return 0; }
 };

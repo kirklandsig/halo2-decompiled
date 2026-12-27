@@ -15,6 +15,7 @@
 #include "havok_query_collector.h"
 #include "matrix_transform.h"
 #include "contact_shape.h"
+#include "collision_flags.h"
 #include "dot_product_jki.h"
 #include <float.h>
 #include <xmmintrin.h>
@@ -36,8 +37,8 @@
 
 #define k_distance_query_inline_contact_count 8
 #define k_sse_exception_status_mask 0x3f
+#define k_havok_ray_padding_lane 3
 #define k_sphere_set_result_group_size 8
-#define k_collision_surface_moving_flag 0x20
 
 // @retail 0x1827d0 deleting c_query_collector
 
@@ -218,8 +219,8 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 	origin.x = result->point.x;
 	origin.y = result->point.y;
 	origin.z = result->point.z;
-	ray.from.m128_f32[3] = 0.0f;
-	ray.to.m128_f32[3] = 0.0f;
+	ray.from.m128_f32[k_havok_ray_padding_lane] = 0.0f;
+	ray.to.m128_f32[k_havok_ray_padding_lane] = 0.0f;
 	collector.found = false;
 	for (long i = 0; i < k_havok_query_axis_count; i++)
 	{
@@ -378,7 +379,9 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 	return result;
 }
 
-class c_material_shape;
+// The body link view gives names to the placement and material pointers used below.
+CHECK_OFFSET(s_havok_contact_body_link, placement, offsetof(s_contact_body_view, transform));
+CHECK_OFFSET(s_havok_contact_body_link, material_shape, offsetof(s_contact_body_view, shape));
 
 struct s_batch_contact
 {
@@ -486,8 +489,9 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		return;
 	}
 
-	// For a numbered hit shape, a multisphere parent supplies the one-based group number.
-	// Otherwise the sphere key selects a slot without a group offset.
+	// Use the sphere key as the result index. If the hit shape has a number from 1 through 16
+	// and the query sphere has a multisphere parent, read the group number from that parent.
+	// Each group has eight result slots. Group 1 starts at slot zero.
 	long result_index = query_body->key;
 	if (query_body->parent && contact_body_shape_get(query_body->parent) &&
 		contact_body_shape_get(query_body->parent)->type() == _havok_shape_type_multisphere &&
@@ -503,7 +507,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 
 	// Measure the distance from the sphere center and skip hits no closer than the current best.
 	// The sphere center occupies the first three lanes of the placement translation.
-	point3f const *position = (point3f const *)&((s_havok_query_placement const *)query_body->transform)->transform.position;
+	point3f const *position = (point3f const *)&((s_havok_contact_body_link const *)query_body)->placement->transform.position;
 	point3f sphere_center;
 	real_point3d_set(&sphere_center, position->x, position->y, position->z);
 	point3f hit;
@@ -530,7 +534,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		if (user_data.value)
 		{
 			long entry_index = user_data.surface.index;
-			long instance_surface_index = user_data.surface.part;
+			long surface_index_in_instance = user_data.surface.part;
 			plane3f plane;
 			switch (user_data.surface.kind)
 			{
@@ -539,7 +543,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 				s_structure_bsp_tag *level_section = g_loaded_level_section;
 				s_structure_geometry_instance *instance = &level_section->instances[entry_index];
 				s_structure_instance_definition *definition = &level_section->instance_definitions[instance->definition_index];
-				short plane_index = definition->bsp.surfaces[instance_surface_index].plane_index;
+				short plane_index = definition->bsp.surfaces[surface_index_in_instance].plane_index;
 				bsp3d_get_plane(&definition->bsp, plane_index, &plane);
 				matrix_transform_plane(&instance->transform, &plane, &plane);
 				if (plane_distance_to_point(&plane, &sphere_center) > 0.0f)
@@ -556,7 +560,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			{
 				s_collision_bsp_surface_view *surface = &((s_bsp3d *)g_structure_collision_bsp)->surfaces[entry_index];
 				bsp3d_get_plane((s_bsp3d *)g_structure_collision_bsp, surface->plane_index, &plane);
-				if (surface->flags & k_collision_surface_moving_flag)
+				if (surface->flags & k_surface_moves_things_flag)
 				{
 					results[result_index].has_surface_velocity = structure_get_surface_velocity(
 						surface->material_index, &results[result_index].surface_vector);
@@ -585,7 +589,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		hkEntity *entity = query_node_entity((s_node *)hit_body);
 		real friction;
 		real restitution;
-		havok_get_contact_material((c_material_shape *)hit_body->shape, entity,
+		havok_get_contact_material(((s_havok_contact_body_link const *)hit_body)->material_shape, entity,
 			&friction, &restitution, &results[result_index].material.m_index);
 		if (entity)
 		{

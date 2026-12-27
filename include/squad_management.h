@@ -1,7 +1,8 @@
 /* AI squads share orders, search areas, vehicles and a team. A group passes orders down to its
    squads and collects statistics from them. Visibility helps decide which members stay awake.
-   Three functions deal with single actors: actor_on_projectile_impact and actor_has_obstructed_fire notice
-   that something blocks an actor's fire, and actor_blend_dialogue_animation moves an actor that speaks. */
+   Three functions deal with single actors. actor_on_projectile_impact and actor_has_obstructed_fire
+   detect blocked fire. actor_blend_dialogue_animation blends a gesture into the animation of
+   a speaker or listener. */
 
 #ifndef SQUAD_MANAGEMENT_H
 #define SQUAD_MANAGEMENT_H
@@ -30,7 +31,8 @@ struct s_squad_area_search
 {
 	short squad_index; /* The squad that supplies the areas. */
 	short current;
-	short next; /* Place in the list of areas, NONE at the end. */
+	short next; /* Next slot to examine. Test the return value of squad_find_next_area for the end.
+	               An empty order list can leave next at zero. */
 	union
 	{
 		short zone_index;
@@ -121,8 +123,9 @@ bool __fastcall squad_is_in_group(long squad_index, long group_index);
 /* Clear the target of every squad tracking the deleted object. */
 void __stdcall squad_on_object_deleted(long object_index);
 
-/* Move the vehicle to the new squad or unlink it for NONE. If the squad index lacks the salt in its
-   high word, take it from the squad's record. */
+/* Move the vehicle to the new squad or unlink it for NONE. The salt in the high word of a squad
+   index distinguishes successive occupants of the same pool slot. If the index lacks the salt,
+   take it from the squad's record. */
 void __fastcall squad_assign_vehicle(long squad_index, long object_index);
 
 /* Return whether to substitute the character. Adjust the chance by the larger absolute imbalance
@@ -148,8 +151,10 @@ void __fastcall squad_get_character_substitution_chance(
    for squad_begin_area_search. */
 real __fastcall squad_get_nearest_area_distance(long squad_index, long actor_index, short mode);
 
-/* Load the other squad's vehicles first, then its actors, into compatible seats of this squad's
-   transports. Do nothing if either index is NONE. */
+/* Try to load the other squad's vehicles first, then its actors, into compatible seats of this
+   squad's transports. Riders in their own squad's vehicles stay there. Ask riders in other
+   vehicles to leave immediately, even if no transport seat is available.
+   Do nothing if either index is NONE. */
 void __fastcall squad_board_transport_vehicles(long squad_index, long other_squad_index);
 
 /* Recount units and combatants and average vitality by actor. Only members tracking a prop contribute
@@ -188,11 +193,12 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 /* Spawns the squads that are there from the start of the map. */
 void __fastcall squad_spawn_on_map_start(void);
 
-/* Set up a group's first order. Skip initialized or marked groups. Mark completed groups in
-   handled_groups, one bit per group. Mark the group initialized before visiting its parent so
-   the parent can pass an order down to it. The group's own valid scenario order then takes
-   precedence. Without one, the group takes the parent's order at this last step only if the
-   group already has an order. */
+/* Set up a group's first order. Pass the group slot without its salt. For the first call,
+   clear handled_groups and provide one bit per group. Recursive calls share this array.
+   Skip initialized or marked groups. Mark completed groups in handled_groups.
+   Mark the group initialized before visiting its parent so the parent can pass an order
+   down to it. The group's own valid scenario order then takes precedence. Without one,
+   the group takes the parent's order at this last step only if the group already has an order. */
 void __stdcall squad_group_initialize_orders(long group_index, dword *handled_groups);
 
 /* Set the group's order and pass it down to initialized groups and squads as inherited. A group's own

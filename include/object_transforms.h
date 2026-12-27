@@ -51,7 +51,8 @@ void __stdcall object_physics_add_to_world(long object_index);
 /* Returns the marker name for this attachment, or NONE for an index outside the tag array. */
 long __fastcall object_definition_attachment_marker(long object_index, short entry_index);
 
-/* Continues object_cluster_walk_begin over the topmost parent's clusters. Returns NONE at the end. */
+/* Returns the next cluster index for the object's topmost parent, or NONE at the end.
+   Start the walk with object_cluster_walk_begin. */
 short __fastcall object_cluster_walk_advance(s_object_link_iterator *iterator);
 
 /* Fills the type, collision flags and bounding sphere kept for an object in each cluster it is in. */
@@ -113,7 +114,8 @@ void __stdcall object_apply_impulse(
 
 /* Moves and turns an object. A null point keeps the position. A null forward keeps both axes, otherwise supply
    up too. A rejected move requests deletion except for replicated objects on a distributed client.
-   Wakes the object and its parents even on failure. */
+   Even on failure, if the object is asleep, it wakes the object and its parents.
+   If the object is already awake, it leaves the parents alone. */
 void __fastcall object_set_position_and_axes(
 	long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool forces_physics_update);

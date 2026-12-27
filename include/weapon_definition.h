@@ -28,8 +28,8 @@ enum
 	_trigger_behavior_lock_on = 5
 };
 
-/* What a press or a hold does on a _trigger_behavior_press_and_hold trigger. Fire uses barrel_index for a
-   press and primary_barrel for a hold. Reversed swaps the two. */
+/* What a press or a hold does on a _trigger_behavior_press_and_hold trigger. Fire uses first_barrel_index
+   for a press and second_barrel_index for a hold. Reversed swaps the two. */
 enum
 {
 	_trigger_action_fire = 0,
@@ -249,15 +249,16 @@ CHECK_OFFSET(s_weapon_magazine_definition, rounds_loaded_maximum, 0xa);
 CHECK_OFFSET(s_weapon_magazine_definition, rounds_unloaded_maximum, 0xc);
 CHECK_SIZE(s_weapon_magazine_definition, 0x5c);
 
-/* One trigger in the weapon tag. Times are in seconds. A barrel index of NONE selects no barrel. */
+/* One trigger in the weapon tag. Times are in seconds. A barrel index of NONE selects no barrel.
+   A zoom-select trigger uses the first barrel without zoom and the second while zoomed. */
 struct s_weapon_trigger_definition
 {
 	byte flags;
 	byte unknown01[3];
 	short input_index;  /* primary, secondary or third input */
 	short behavior;  /* _trigger_behavior_* */
-	short barrel_index;
-	short primary_barrel;
+	short first_barrel_index;  /* Automatic and once-per-pull triggers use this barrel. */
+	short second_barrel_index; /* A charged shot uses this barrel. */
 	short replication_mode;  /* 1 sends a fire request for local projectiles, 2 sends charging or charged */
 	byte unknown0e[2];
 	real hold_detection_time;
@@ -275,8 +276,8 @@ struct s_weapon_trigger_definition
 	byte unknown38[0x40 - 0x38];
 };
 CHECK_OFFSET(s_weapon_trigger_definition, input_index, 0x4);
-CHECK_OFFSET(s_weapon_trigger_definition, barrel_index, 0x8);
-CHECK_OFFSET(s_weapon_trigger_definition, primary_barrel, 0xa);
+CHECK_OFFSET(s_weapon_trigger_definition, first_barrel_index, 0x8);
+CHECK_OFFSET(s_weapon_trigger_definition, second_barrel_index, 0xa);
 CHECK_OFFSET(s_weapon_trigger_definition, replication_mode, 0xc);
 CHECK_OFFSET(s_weapon_trigger_definition, hold_action, 0x18);
 CHECK_OFFSET(s_weapon_trigger_definition, press_action, 0x1a);

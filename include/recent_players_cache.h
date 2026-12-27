@@ -76,8 +76,9 @@ void __fastcall player_configuration_cache_record_session_player(s_network_sessi
 void __fastcall player_configuration_cache_get_player(
 	const s_cached_player_identity *identity, s_recent_player *player);
 
-/* Saves the cache if it has changed and marks the players whose details are to be read again.
-   A save needs saving enabled and more than ten seconds since the last attempt.
+/* Queues a save if the cache is marked for saving and marks players whose details need a refresh.
+   Saving must be enabled and more than ten seconds must pass since the last attempt.
+   A queued write clears the mark. A statistics reply can change player details without setting it.
    Players are due for refresh when the six-minute counter advances by more than 72 (7.2 hours). */
 void __fastcall player_configuration_cache_update(void);
 

@@ -117,7 +117,8 @@ void unit_dialogue_choose_definition(long unit_index, long variant_name)
 // Both pointers are optional. A sound_tag_index that points to a value other than NONE skips lookup.
 // Otherwise a requested entry needs a sound, even if on cooldown. Without an entry the unit can start
 // a silent line. Even on refusal, sound_tag_index receives the sound or NONE and previous_output
-// receives the value stored in the unit's dialogue state.
+// receives the unit's stored previous_output. That field starts at NONE. Both callers pass NULL
+// for this output.
 // @retail 0x114520
 bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
 	long *previous_output, long *sound_tag_index)

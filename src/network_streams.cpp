@@ -2,8 +2,9 @@
 /* A connection numbers packets so the two machines can report which ones arrived.
    The acknowledgement stream records gaps and times out missing replies. The message stream
    uses those reports to resend missing fragments and rebuild messages in order.
-   A window tracks a range of sequence numbers, including gaps. Both streams start with the same
-   header. Functions that receive just the header cast it back to the stream that owns it.
+   A window tracks a range of sequence numbers, including gaps. Both streams share the fields of
+   s_network_stream_header through m_owner. The remaining fields describe the message stream only.
+   Functions that receive just the header cast it back to the stream that owns it.
    Start at message_stream_queue_message and message_stream_read_message near the end. */
 
 #include "base_definitions.h"
@@ -583,7 +584,7 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 	stream->m_last_acknowledgement_time = 0;
 	stream->m_last_round_trip = 0;
 	stream->m_last_acknowledged_sequence = 0;
-	stream->is_peer_window_empty = false;
+	stream->peer_has_processed_all_sends = false;
 	stream->m_last_sequence = sequence - 1;
 	stream->is_send_window_clear = true;
 	stream->m_round_trip_minimum = g_network_configuration.initial_minimum_reply_time;
@@ -705,7 +706,7 @@ long c_network_acknowledgement_stream::read_acknowledgement(
 		*packet_sequence = NONE;
 
 	// Drop gaps the peer has stopped tracking.
-	is_peer_window_empty = *peer_distance == 0;
+	peer_has_processed_all_sends = *peer_distance == 0;
 	long peer_base = peer_sequence - *peer_distance;
 	peer_window_base = peer_base > peer_window_base ? peer_base : peer_window_base;
 	if (m_acknowledgement_window.newest <= peer_base)
@@ -1480,7 +1481,7 @@ bool c_network_acknowledgement_stream::write_packet(
 			// No gaps.
 			stream_write_bit(stream, false);
 			stream_write_bit(stream, false);
-			bitstream_write_flag(stream, is_peer_window_empty);
+			bitstream_write_flag(stream, peer_has_processed_all_sends);
 		}
 		else if (sequence_window_count(&m_acknowledgement_window) <= k_gap_mask_bits + 1)
 		{

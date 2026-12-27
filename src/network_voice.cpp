@@ -381,7 +381,7 @@ void voice_xhv_dispose(c_voice_xhv *xhv)
 	xhv->initialized = false;
 }
 
-// Returns true if chat is enabled and the engine lists this session player as a remote talker.
+// Returns true if the initialized engine supports chat processing and lists this player as a remote talker.
 // @retail 0x55130
 bool voice_xhv_has_remote_talker(c_voice_xhv *xhv, long player_index)
 {
@@ -587,7 +587,7 @@ long voice_get_session_kind(void)
 	return result;
 }
 
-// Gets the mask of the session players whose voice can be used, local or remote.
+// Returns a mask of local players who can talk and remote players registered as talkers.
 // @retail 0x54d00
 long voice_read_enabled_mask(void)
 {
@@ -2182,7 +2182,8 @@ dword voice_get_shared_session_members(void)
 		match = NULL;
 		if (network_session_manager_get_match(&match) && network_session_manager_get_party(&party))
 		{
-			// The original walks member_count and members from the roster's first field, membership_version.
+			// The original reads match->member_count and match->members through the roster
+			// that starts at match->membership_version.
 			// Without an open match and a roster the loop below would dereference NULL.
 			s_network_session_membership *membership = NULL;
 			if (match->state != _network_session_state_none && match->membership_version != NONE)
@@ -2577,9 +2578,10 @@ enum e_voice_playback
 	_voice_playback_at_position     /* on the speakers, from where the talker is */
 };
 
-// Chooses how a player hears another in a game (e_voice_route).
+// Chooses the voice route for a listener and a talker in a game (e_voice_route).
 // The sender sets talks_by_radio when the talker has radio recipients. The same packet can
-// reach nearby opponents. They hear nearby speech if they are in range.
+// reach nearby opponents. Those in range qualify for nearby chat.
+// voice_route_apply_port_state then checks mutes and output settings.
 // @retail 0x57c20
 long voice_player_settings_choose_route(s_voice_player_settings *settings, long listener, long talker, long talks_by_radio)
 {
@@ -3441,13 +3443,13 @@ void voice_run_frame(void)
 }
 
 // Returns the packet's count or player index clamped to the caller's range.
-static inline long voice_packet_clamp_count(byte count, long minimum, long maximum)
+static inline long voice_packet_clamp_value(byte value, long minimum, long maximum)
 {
-	if (count < minimum)
+	if (value < minimum)
 		return minimum;
-	if (count > maximum)
+	if (value > maximum)
 		return maximum;
-	return count;
+	return value;
 }
 
 // Plays entries addressed to this machine for registered talkers. The relay queues copies for
@@ -3459,7 +3461,7 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel,
 {
 	long consumed;
 	// The outer packet check leaves the last queue slot free. This check accepts a full queue.
-	if (voice_packet_clamp_count(((s_voice_channel_header *)channel_data)->entry_count, 1,
+	if (voice_packet_clamp_value(((s_voice_channel_header *)channel_data)->entry_count, 1,
 		k_maximum_voice_queue_entries) != ((s_voice_channel_header *)channel_data)->entry_count)
 	{
 		consumed = NONE;
@@ -3552,7 +3554,7 @@ void voice_channels_read_packet(s_voice_channels *channels, byte *packet, long s
 		size -= k_voice_header_size;
 		if (relay && !voice_current_member_is_relay())
 			return;
-		if (voice_packet_clamp_count(((s_voice_wire_header *)packet)->channel_count, 1, k_voice_player_slots - 1) !=
+		if (voice_packet_clamp_value(((s_voice_wire_header *)packet)->channel_count, 1, k_voice_player_slots - 1) !=
 			((s_voice_wire_header *)packet)->channel_count)
 			return;
 
@@ -3561,9 +3563,9 @@ void voice_channels_read_packet(s_voice_channels *channels, byte *packet, long s
 		for (long i = 0; i < ((s_voice_wire_header *)packet)->channel_count; i++)
 		{
 			PORT_LEAVE_IF(size < k_voice_channel_header_size); // the count can name more talkers than the packet holds
-			if (voice_packet_clamp_count(header->player_index, 0, k_voice_player_slots - 1) != header->player_index)
+			if (voice_packet_clamp_value(header->player_index, 0, k_voice_player_slots - 1) != header->player_index)
 				return;
-			if (voice_packet_clamp_count(header->entry_count, 1, k_maximum_voice_queue_entries - 1) == header->entry_count)
+			if (voice_packet_clamp_value(header->entry_count, 1, k_maximum_voice_queue_entries - 1) == header->entry_count)
 			{
 				long consumed = voice_channel_read_entries(&channels->channels[header->player_index],
 					(byte *)header, size, relay);

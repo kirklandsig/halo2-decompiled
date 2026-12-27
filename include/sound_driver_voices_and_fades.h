@@ -14,7 +14,8 @@ struct s_sound_driver_voice_parameters;
 /* Reserves the fades of all sound classes in the game state and clears them. */
 void sound_class_fades_initialize(void);
 
-/* Starts a new map with every class at full volume, which is zero decibels, and no fade running. */
+/* Activate the class fades for a new map and reset every class to full volume, or zero decibels.
+   No fade is running. Each class keeps its setting for whether a cutscene can lower its volume. */
 void sound_class_fades_begin_map(void);
 
 /* Mark the fades inactive without clearing their levels. */

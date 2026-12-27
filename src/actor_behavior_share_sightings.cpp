@@ -190,7 +190,7 @@ inline s_ai_prop *prop_get_search_callout_view(long prop_index)
 // Each actor takes the latest available sighting and direction when it leaves.
 // The actor that ends the exchange skips its exit delay.
 // @retail 0x1b6450
-short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
@@ -364,8 +364,9 @@ void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *sl
 		joint->target.partner_or_object_index = NONE;
 }
 
-// The startup mask is in view_limits.cpp. Invitations last 150 seconds, but the exchange waits
-// for outstanding replies only until its own ten-second counter expires.
+// The PC version sets the startup mask in port_startup_values.h, included by view_limits.cpp.
+// Invitations last 150 seconds. The exchange waits for outstanding replies only until
+// its own ten-second counter expires.
 s_slot_joint_action_handler g_actor_behavior_share_sightings =
 {
 	{

@@ -36,7 +36,8 @@ PRIVATE inline real bounds_vector_length(vector3f const *vector)
 }
 
 // Expands a cylinder centered at origin along a unit axis to enclose the bounding spheres of this object,
-// its following siblings and their descendants. The outputs are the radius and half length.
+// its following siblings and their descendants. The caller supplies the initial radius and half length.
+// The function increases each only as needed.
 // @retail 0x31f50
 void __stdcall object_shadow_bounds_extend(
 	long object_index, point3f const *origin, vector3f const *axis, real *radius, real *half_length)

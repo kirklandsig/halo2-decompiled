@@ -80,7 +80,8 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 		}
 		default:
 		{
-			// Back up from the first vertex to get the base address for each processor.
+			// Subtract data_offset from the first vertex address to find the start of the buffer.
+			// The CPU uses the full address. The graphics device uses its low 28 bits.
 			s_fixup_element *element = fixup_entry_target(entry, section_data);
 			short vertex_count = (short)((entry->resource_size - element->offset) / element->stride);
 			element->data = (long)address - element->data_offset;

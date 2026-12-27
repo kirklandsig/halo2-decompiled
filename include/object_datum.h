@@ -182,7 +182,7 @@ struct s_object_common_datum
 	long replication_entity_index;  /* NONE until assigned a simulation entity */
 	byte smoothing_flags;
 	byte unknownd9[3];
-	long widget_head;  /* first attached widget, or NONE */
+	long widget_head;  /* first attached widget (antenna, cloth or liquid), or NONE */
 	short broken_constraint_mask;
 	short loosened_constraint_mask;
 

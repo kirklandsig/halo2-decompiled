@@ -5,6 +5,8 @@
 // An inactive key gives the empty shape defined below.
 // Start at havok_surface_key_is_active for the activity test.
 #include "object_kinds.h"
+#include "object_lifecycle.h"
+#include "collision_flags.h"
 #include "havok_shape_type_names.h"
 #include <string.h>
 #include "havok_object_base.h"
@@ -42,9 +44,7 @@
 #define k_collision_bsp_key_region_shift 24
 #define k_collision_bsp_key_field_mask 0xff
 
-#define k_collision_surface_breakable_flag 8
 #define k_breakable_surface_structure_dwords (k_breakable_surfaces_state_size / (int)sizeof(dword))
-#define k_object_header_pending_deletion_flag 0x10
 
 enum
 {
@@ -351,7 +351,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 			s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
 			s_collision_bsp_surface_view *surface = &structure_bsp->instance_definitions[
 				structure_bsp->instances[key_index].definition_index].bsp.surfaces[key_part];
-			if ((surface->flags & k_collision_surface_breakable_flag) &&
+			if ((surface->flags & (int)k_surface_breakable_flag) &&
 				!(byte)breakable_surface_is_intact(key_index, surface->breakable_index))
 			{
 				result = false;
@@ -361,7 +361,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 	case _level_key_kind_structure_surface:
 		{
 			s_collision_bsp_surface_view *surface = &((s_bsp3d *)g_structure_collision_bsp)->surfaces[key_index];
-			if (surface->flags & k_collision_surface_breakable_flag)
+			if (surface->flags & (int)k_surface_breakable_flag)
 			{
 				// Each structure has 256 intact bits. A single word index across rows
 				// keeps the original address calculation for this unaligned load.
@@ -391,7 +391,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 			{
 				s_object_header_datum *header =
 					&((s_object_header_datum *)g_object_headers->data)[scenery_object_index & k_record_pool_index_mask];
-				if (header->flags & k_object_header_pending_deletion_flag)
+				if (header->flags & (int)k_object_header_pending_deletion)
 				{
 					result = false;
 				}
@@ -552,8 +552,8 @@ long havok_scenery_count_collision_permutations(long object_index)
 	return count;
 }
 
-// Returns the number of scenery placements in the scenario.
-static __forceinline long surface_object_count()
+// Returns the number of scenery placements in the scenario, including those with no mapped object.
+static __forceinline long scenery_placement_count()
 {
 	short offset = g_object_type_definition_table[_object_kind_scenery]->scenario_datums_offset;
 	// The object type supplies the offset of the placement block, which starts with its count.
@@ -577,12 +577,12 @@ long havok_bsp_find_next_scenery(long index)
 	long *objects = g_havok_scenery_map;
 	s_record_pool *pool = g_object_headers;
 	++index;
-	if (index < surface_object_count())
+	if (index < scenery_placement_count())
 	{
 		long next = index + 1;
 		while (!surface_object_has_choices(index, objects, pool))
 		{
-			if (next >= surface_object_count())
+			if (next >= scenery_placement_count())
 			{
 				break;
 			}
@@ -590,7 +590,7 @@ long havok_bsp_find_next_scenery(long index)
 			++next;
 		}
 	}
-	if (index >= surface_object_count() || !surface_object_has_choices(index, objects, pool))
+	if (index >= scenery_placement_count() || !surface_object_has_choices(index, objects, pool))
 	{
 		index = NONE;
 	}

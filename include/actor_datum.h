@@ -822,7 +822,10 @@ struct s_actor_view
 	byte unknown715[3];
 	long burst_start_time; /* Game tick of the last burst start. NONE initially and during primary-only fire. */
 	real burst_distance; /* Head to initial target in world units, including scatter. */
-	/* Shots falling short raise it. Target hits and shots reaching the burst distance lower it. Movement resets it. */
+	/* Counts short impacts from the current burst at a prop. Shots affected by gravity do not count.
+	   A shot at least half a unit short of the burst distance raises the count unless it hits an object
+	   with the same root as the target. Such hits and shots that travel far enough lower the count.
+	   Movement resets it. */
 	short short_impact_count;
 
 	/* The current shot can follow a prop or a point. s_actor_combat_view spells out the aim and burst fields. */

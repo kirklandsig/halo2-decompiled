@@ -25,7 +25,8 @@
 // Steers a strafing vehicle away from a hazard. Compares the driver's predicted position half a second
 // ahead with the hazard's current position.
 // Steers away from slow hazards. For a fast hazard, the driver steers sideways toward the side of
-// the hazard's path where the driver expects to be. A failed sector trace reverses that choice.
+// the hazard's path where the driver expects to be. The driver reverses that choice if the
+// pathfinding check cannot trace a route across walkable ground.
 // Aims along the escape direction and requests boost once facing that way. Requests fire if the
 // current target is tracked at threat level _threat_perceived or higher.
 // @retail 0x1a9760

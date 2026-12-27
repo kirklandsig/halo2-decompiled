@@ -104,8 +104,9 @@ public:
 	c_havok_child_ray_result havok_transform_shape_cast_ray(
 		s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
 
-	/* Passes the ray, in child coordinates, to the child, which reports its hits to the collector. The collector sees
-	   the child at the parent's placement combined with this transform, and under the parent's shape key. */
+	/* Passes the ray in child coordinates to the child, which reports its hits to the collector.
+	   The collector sees the parent's placement combined with this transform. A shape key identifies
+	   a child within its parent shape. The child inherits the transform shape's key. */
 	void havok_transform_shape_collect_hits(
 		s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
 };

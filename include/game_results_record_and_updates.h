@@ -34,7 +34,8 @@ void __fastcall game_results_list_players_and_teams(
    results block beginning at valid, after the recorder state. */
 long __fastcall game_results_find_machine(s_address_table *table, byte const *address);
 
-/* Returns the final counter or NONE. Pass NONE for the team to read the player counter.
+/* Returns the final counter or NONE. Pass a player slot from 0 through 15 without the
+   high bits of the player index. Pass NONE for the team to read the player counter.
    If both indices are supplied, the team takes precedence. */
 long __fastcall game_results_get_statistic(long player_index, long team_index, long statistic_index);
 

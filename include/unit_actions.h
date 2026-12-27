@@ -51,9 +51,10 @@ bool __fastcall unit_action_animation_has_requested(long unit_index, bool *use_d
 /* Returns the unit's current pose mode. */
 s_unit_pose_mode __fastcall unit_action_get_pose_mode(long unit_index);
 
-/* Starts to reload the requested magazine of the weapon in either hand. The current action can block it, and so
-   can a rough ride, one that accelerates the unit beyond the action_limit of its seat or, on foot, of its own
-   tag. A reload in several steps starts its own animation. */
+/* Requests a reload in either hand and returns true if the selected magazine starts reloading.
+   The current action can block it. So can a rough ride, one that accelerates the unit beyond
+   the action_limit of its seat or, on foot, of its own tag. A reload in several steps starts
+   its own animation. */
 bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request);
 
 /* Returns true while the selected magazine is busy reloading or chambering a round.
@@ -134,12 +135,14 @@ bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *reques
    An unattached unit can also turn to the supplied heading. */
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request);
 
-/* Starts a melee animation whose primary events can cause area damage. Actors and scripts attack this way.
+/* Requests a melee animation and returns true if the unit accepts it.
+   Actors and scripts attack this way. The animation's primary events can cause area damage.
    Rising and airborne attacks take precedence over the requested melee variant. */
 bool __stdcall unit_action_melee(long unit_index, s_unit_request *request);
 
-/* Starts a player's melee strike or lunge and returns true if the attack starts.
-   A strike can damage its target on a set tick. A lunge leaves the blow to the following strike.
+/* Requests a player's melee attack and returns true if a strike, recovery or lunge becomes active.
+   A recovery plays after a strike in a combination. A strike can damage its target on a set tick.
+   A lunge leaves the blow to the following strike.
    The secondary event lets the next attack start before the current clip ends. The weapon,
    a charging or charged trigger, a grenade throw or a rough ride can block the attack. */
 bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request);
@@ -209,8 +212,9 @@ void __stdcall unit_action_finish_forced_dismount(long unit_index, long request_
 /* Returns true while the ejection animation plays. When it stops, ejects the rider and returns false. */
 bool __stdcall unit_action_vehicle_ejection_update(long unit_index, long request_type);
 
-/* Starts turning an overturned vehicle upright by choosing the axis and direction for
-   vehicle_update_flip_recovery. The unit that flips the vehicle receives credit for damage it causes. */
+/* Requests a vehicle flip and returns true if the target is an overturned vehicle.
+   On success, it sets the axis and direction for vehicle_update_flip_recovery.
+   The unit that flips the vehicle receives credit for damage it causes. */
 bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request);
 
 /* Returns the biped's current physics mode, an e_biped_physics_mode. */
@@ -321,10 +325,11 @@ bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request
 /* Makes a biped jump when the animation that prepares it has ended. */
 void __stdcall unit_action_jump_preparation_finished(long unit_index, long request_type);
 
-/* Starts a revival hold and returns true if the unit finds the required marker and starts
-   the hold animation. Variant 0 or 1 selects both. The hold lasts for the requested ticks,
-   or two seconds for a nonpositive tick count. A biped switches to walking physics even if
-   the hold fails. */
+/* Holds a revived unit in its revival pose and returns true if it finds the required marker
+   and starts the hold animation. A swarm creature can take over a unit. The caller revives
+   that unit before requesting the pose. Variant 0 or 1 selects the marker and animation.
+   The hold lasts for the requested ticks, or two seconds for a nonpositive tick count.
+   A biped switches to walking physics even if the hold fails. */
 bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request);
 
 /* Counts down the revival hold and returns true while the hold continues.
@@ -377,8 +382,9 @@ void __stdcall unit_action_plant_weapon_finished(long unit_index, long request_t
 /* Stands a unit upright and turns it to a horizontal direction, unless it is attached to another object. */
 void __fastcall unit_action_set_horizontal_facing(long unit_index, point2f const *facing);
 
-/* Plays the first-person weapon state. For a local player with a unit, also sends overheating and recovery to
-   the unit as requests and starts a fire blend, even for a failed shot. */
+/* Plays the first-person weapon animation for the selected hand.
+   For a local player with a unit, overheating and recovery also go to the unit as requests.
+   Firing sets that hand's animation blend timer to 0.3 seconds, even if the shot fails. */
 void __fastcall first_person_weapon_apply_state(long user_index, long state, long hand, long weapon_index);
 
 #endif

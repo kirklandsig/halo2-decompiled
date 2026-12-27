@@ -340,9 +340,10 @@ void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 /* Records the window manager time in milliseconds when the screen last handled a logon result. */
 dword g_player_slot_logon_finish_time;
 
-// Updates the waiting screen until the logon and any connection probe finish, then completes or fails the
-// pending task. Even for sign-out, success requires that the console is logged on, with a user ID, a gamertag
-// and no error for this slot. A missing task just closes the screen.
+// Updates the waiting screen until the logon and any connection probe finish, then handles the result.
+// The logon check passes if the console is connected and this slot has a user ID, a gamertag and no error.
+// A failed check fails a pending sign-in but still completes a pending sign-out.
+// A missing task just closes the screen.
 // @retail 0x24b869
 void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 {

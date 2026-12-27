@@ -34,7 +34,8 @@ void unit_set_motion_stopped(long unit_index, bool stopped);
 /* Allows the object function "living" to report one while the unit lives, or keeps it at zero. */
 void unit_set_alive_value_exported(long unit_index, bool exported);
 
-/* Fades the unit's active camouflage in or out over the given seconds, or over one game tick if that is longer. */
+/* Fades the unit's active camouflage in or out. The given seconds set the time for a full
+   change in strength, or one game tick if that is longer. A partial change takes less time. */
 void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds);
 
 /* Request the opening or closing animation at normal speed. */

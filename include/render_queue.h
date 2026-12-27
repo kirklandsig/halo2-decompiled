@@ -94,7 +94,7 @@ struct s_transparent_material_item
 		long flags;
 		long material_tag;
 	};
-	byte has_sort_plane;  /* sorted by sort_plane instead of position */
+	byte has_sort_plane;  /* use sort_plane in place of the depth comparison */
 	byte unknown0d[3];
 	plane3f sort_plane;
 	union
@@ -119,8 +119,9 @@ CHECK_OFFSET(s_transparent_material_item, draw_beam, 0x20);
 CHECK_OFFSET(s_transparent_material_item, beam_index, 0x24);
 CHECK_OFFSET(s_transparent_material_item, position, 0x64);
 
-/* What visible_part_get_sort_info finds out about a visible part. With has_sort_plane set, the part is sorted by the
-   plane instead of its position. */
+/* Holds the material and sorting information that visible_part_get_sort_info finds for a part.
+   With has_sort_plane set, the sort tests the other item's position and the camera against this plane
+   in place of comparing depths. The part's position is still available for tests against another plane. */
 struct s_visible_part_sort_context
 {
 	long material;
@@ -141,9 +142,12 @@ void __fastcall render_queues_initialize(void);
 /* Frees each allocated queue and clears its pointer. The counts and capacities stay unchanged. */
 void __fastcall render_queues_dispose(void);
 
-/* Queues a material with the callbacks that build and draw its records. The size on the screen in pixels, given in
-   screen_size_or_pass, selects the group of passes by detail, and the number of that group then takes its place there.
-   The material draws in the stages (group's stages & and_mask) | or_mask. Skips group NONE and full queues. Ignores the part type.
+/* Queues a material with the callbacks that build and draw its records. group selects the render queue.
+   The function skips queue NONE and full queues. It ignores the part type.
+   screen_size_or_pass supplies the size used to choose a group of shader passes by detail.
+   Visible parts use a scaled size in pixels. Some callers supply a fixed size for full detail.
+   The selected pass group number replaces the size in the same word.
+   The material draws in the stages (pass group's stages & and_mask) | or_mask.
    geometry_handle becomes handle in t_record_fill. The callback gets the queue number in context. */
 void __fastcall render_queue_add_material(
 	short group, long tag, real screen_size_or_pass, long detail_level, long unused_part_type,

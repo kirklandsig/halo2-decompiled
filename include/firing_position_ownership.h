@@ -81,8 +81,10 @@ bool firing_position_get_perch_target(s_reference reference, point3f *point, vec
 bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *alignment_direction);
 
 /* Claims a position for the actor, sets it as the movement goal if requested and returns the resulting claim.
-   An empty reference stops the actor and releases its claim.
-   Otherwise remembers a different old position and stops other_actor_index if supplied and still present.
+   An empty reference asks the actor to stop and releases its claim.
+   Otherwise the actor remembers its old position if it differs from the new one.
+   If other_actor_index names an actor that still exists, the function asks that actor to stop
+   and releases its claim even if the stop request fails.
    A requested movement goal can reuse the search in scratch. Failure to start it releases the claim. */
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
 	byte *scratch, bool has_valid_search_path, bool set_movement_goal);

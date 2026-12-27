@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// A ragdoll joint connects two body parts at a pivot on each.
 // The ragdoll solver keeps the two pivots together and limits swing and twist in world space.
 // Swing tilts the twist axes of the two bodies apart. Twist turns one body against the other around those axes.
 
@@ -100,9 +101,10 @@ void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_ou
 		__m128 &along = reference;
 		range.minimum = twist_low;
 		range.maximum = twist_high;
-		float sine = joint_dot(perpendicular, world_a[_ragdoll_plane_axis]);
-		float cosine = joint_dot(along, world_a[_ragdoll_plane_axis]);
-		range.error = havok_approximate_atan2(sine, cosine);
+		// Both projections carry the same scale, which cancels in atan2.
+		float scaled_sine = joint_dot(perpendicular, world_a[_ragdoll_plane_axis]);
+		float scaled_cosine = joint_dot(along, world_a[_ragdoll_plane_axis]);
+		range.error = havok_approximate_atan2(scaled_sine, scaled_cosine);
 		range.axis = axis;
 		havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}

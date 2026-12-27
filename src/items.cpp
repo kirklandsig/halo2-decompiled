@@ -661,7 +661,8 @@ static inline void item_cross_product(vector3f const *left, vector3f const *righ
 }
 
 // Stand an unattached item upright if it is in the world and its tag requires it.
-// Project its heading onto the horizontal plane. Use world forward if the old heading was vertical.
+// Project its heading onto the horizontal plane. Use world forward if the projection
+// has a length below 0.0001.
 // @retail 0x10b360
 void item_stand_upright(long object_index)
 {

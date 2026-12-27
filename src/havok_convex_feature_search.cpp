@@ -226,6 +226,7 @@ inline bool search_same_position(__m128 const &first, __m128 const &second, __m1
 // Rebuilds the two features and their separating normal in the workspace and returns the penetration status.
 // The current features seed the query. The returned support pairs supply the new vertices.
 // A single pair gives a normal along positive x. Otherwise the search reverses the penetration direction.
+// The simplex is the set of support pairs used to measure overlap.
 // If the simplex fails to grow, the query can leave that direction unset. The search still reads it.
 // The state argument is unused.
 // @retail 0x303dd0
@@ -325,7 +326,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		}
 		s.normal.m128_f32[1] = 0.0f;
 		s.normal.m128_f32[2] = 0.0f;
-		s.normal.m128_f32[3] = 0.0f;
+		s.normal.m128_f32[k_search_distance_lane] = 0.0f;
 		s.first_vertex_count = s.second_vertex_count = 1;
 		return status;
 	}

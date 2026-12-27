@@ -127,8 +127,9 @@ long unit_animation_get_overlay_name(long unit_index)
 	return name;
 }
 
-/* Returns true if the unit has an animation graph and a base clip to seek in. Moves to the given time
-   in seconds from the start or, with from_end, back from the end. Returns false without a base clip. */
+/* Moves the base animation to the given time and returns true if the unit has a graph and a base clip.
+   Measures seconds from the start or, with from_end, back from the end. Returns false without a graph
+   or a base clip. */
 // @retail 0x10f930
 bool unit_animation_seek(long unit_index, real time, bool from_end)
 {
@@ -394,10 +395,11 @@ bool unit_animation_state_finished(s_animation_state *state)
 	return result;
 }
 
-/* Returns true if it gets the times in ticks to the primary event and to the end of an animation.
-   Both tick outputs are required. Either distance pointer can be null. Each requested distance sums
-   movement values up to the corresponding time. Tries an overlay in the current stance if the base
-   lookup fails. Without a primary event, event_ticks is NONE and event_distance is zero.
+/* Gets the timing of an animation and returns true if it finds a clip, even without a primary event.
+   Tries an overlay in the current stance if the base lookup fails. Both tick outputs are required.
+   event_ticks measures ticks to the primary event and duration_ticks measures ticks to the end.
+   Either distance pointer can be null. Each requested distance sums movement values up to the
+   corresponding time. Without a primary event, event_ticks is NONE and event_distance is zero.
    A missing clip or an unfinished awake countdown returns false and leaves the outputs alone. */
 // @retail 0x10fa80
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *event_distance,

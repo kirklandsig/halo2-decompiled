@@ -38,7 +38,8 @@ real __fastcall animation_blend_seconds_remaining(s_blend_counter const *counter
 real __fastcall animation_blend_get_weight(s_blend_counter const *counter);
 
 /* Blends the nodes in the mask, or all of them without one, from previous_orientations toward orientations by the
-   counter's weight. Normalize the resulting quaternions. A disabled counter leaves orientations alone. */
+   counter's weight. It writes the result to orientations and normalizes the resulting quaternions.
+   A disabled counter leaves orientations alone. */
 void __fastcall animation_blend_node_orientations(
 	s_blend_counter const *counter, long node_count, dword const *node_mask,
 	s_blend_orientation const *previous_orientations,

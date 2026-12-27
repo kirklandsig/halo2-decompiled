@@ -65,8 +65,9 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload) { return false; }
 };
 
-/* A living biped starts a normal strike (1) or a lunge (2). The target can be a biped, a vehicle
-   or NONE. Damage follows separately. Apply always returns false. */
+/* Requests a melee attack by a living biped and always returns false.
+   Mode 1 requests a normal strike and mode 2 a lunge. The target can be a biped,
+   a vehicle or NONE. Damage follows separately. */
 class c_unit_melee_initiate_event_definition : public c_event_definition
 {
 public:
@@ -81,8 +82,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* Only the local user controlling the unit sees the pickup or blocked teleporter message.
-   Ammunition adds a round count. */
+/* Shows a pickup or blocked teleporter message to the local user controlling the unit
+   and always returns false. Ammunition adds a round count. */
 class c_unit_pickup_event_definition : public c_event_definition
 {
 public:
@@ -114,7 +115,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* The driver of a flying vehicle requests a trick: 1 rolls left, 2 rolls right, 3 loops and 0 clears the trick.
+/* Sets the vehicle's trick and returns true if the entity is a vehicle and the trick number is 0 through 3.
+   The driver of a flying vehicle requests the trick. 1 rolls left, 2 rolls right, 3 loops and 0 clears it.
    The default estimate of zero bits stands even though the trick is sent. */
 class c_vehicle_trick_event_definition : public c_event_definition
 {
@@ -195,8 +197,9 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* A living biped hits an object or a breakable surface. A stale surface reference is discarded,
-   but the hit still counts if the target object exists. Apply always returns false. */
+/* Applies a living biped's melee hit to an object or a breakable surface and always returns false.
+   The damage definition must be valid. The handler discards a stale surface reference,
+   but the hit still counts if the target object exists. */
 class c_unit_melee_damage_event_definition : public c_event_definition
 {
 public:
@@ -224,8 +227,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* Plays the effects of a break reported by the host. The surface group update changes the surface. Relevance
-   is zero. */
+/* Plays the effects of a break reported by the host and always returns false.
+   The surface group update changes the surface. Relevance is zero. */
 class c_breakable_surface_damage_event_definition : public c_event_definition
 {
 public:
@@ -281,8 +284,8 @@ public:
 	virtual real relevance(long queued_event, long context, long maximum_distance_bits);
 };
 
-/* Plays the effects of a projectile that hits the world. The payload is an s_projectile_impact_payload that ends
-   after its material index. Both impact handlers return true even when they skip playback. */
+/* Plays the effects of a projectile that hits the world and returns true even when it skips playback.
+   The payload is an s_projectile_impact_payload that ends after its material index. */
 class c_projectile_impact_effect_event : public c_projectile_impact_event
 {
 public:
@@ -296,8 +299,8 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Plays the effects and the sound of a detonation, whose position rates its relevance. Only material effects
-   include the normal and material. */
+/* Plays the requested detonation effects and sound and returns true even when it skips playback.
+   The detonation position determines relevance. Only material effects include the normal and material. */
 class c_projectile_effect_event : public c_event_definition
 {
 public:
@@ -312,8 +315,9 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Plays the effects of a projectile that hits an object. The payload adds the struck node and whether to play the
-   attached effect, which is for a projectile that sticks or is nearly at rest before its timer has started.
+/* Plays the effects of a projectile that hits an object and returns true even when it skips playback.
+   The payload adds the struck node and whether to play the attached effect.
+   That effect is for a projectile that sticks or is nearly at rest before its timer starts.
    Missing targets skip playback. */
 class c_projectile_object_impact_effect_event : public c_projectile_impact_event
 {
@@ -355,7 +359,8 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* A living unit puts away the weapon if the hand, slot and definition still match. Apply always returns false. */
+/* Handles a request to put away a weapon and always returns false.
+   A living unit puts it away if the hand, slot and definition still match. */
 class c_weapon_put_away_event : public c_weapon_object_event
 {
 public:
@@ -367,7 +372,8 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* Replays a shot from the weapon or a unit's inventory slot. Apply returns true if the shot was attempted. */
+/* Replays a shot from the weapon or a unit's inventory slot and returns true if it attempts the shot.
+   A dry fire counts as an attempt. */
 class c_weapon_fire_event : public c_event_definition
 {
 public:
@@ -398,7 +404,8 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* An Assault bomb detonates or returns. The receiving machine chooses the effect tag. */
+/* Plays the detonation or return effect of an Assault bomb and always returns false.
+   The receiving machine chooses the effect tag. The host handles detonation damage separately. */
 class c_weapon_effect_event : public c_event_definition
 {
 public:
@@ -413,8 +420,8 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* Requests that a living unit drop its weapon. Checks the same hand, slot and definition
-   as putting a weapon away. Apply always returns false. */
+/* Requests that a living unit drop its weapon and always returns false.
+   Checks the same hand, slot and definition as putting a weapon away. */
 class c_weapon_drop_event : public c_weapon_object_event
 {
 public:
@@ -457,11 +464,12 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* Dispatches a game engine event using the current occupants of the named player slots.
+/* Returns true if apply passes the event to game_engine_event_dispatch using the current
+   occupants of the named player slots. An empty or out-of-range slot gives false.
+   It cannot tell whether another player has taken that slot.
    This class has the same methods as c_event_definition but does not derive from it.
    applies_to_recipient lets it through only to a recipient whose mask includes every player named.
-   Relevance is zero. apply returns false if a named slot is empty or out of range.
-   It cannot tell whether another player has taken that slot. */
+   Relevance is zero. */
 class c_game_engine_event
 {
 public:

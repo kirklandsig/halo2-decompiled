@@ -418,8 +418,8 @@ void game_engine_reset_player_statistics(long player_index, s_statborg_columns *
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 }
 
-// Round scores carry into the totals and player streaks start over. During the finish
-// countdown the last round's scores stay in the table.
+// Adds each player's and team's round score to its match total and resets player kill streaks
+// and multiple-kill counts. Clears the round scores unless the finish countdown has started.
 // @retail 0x1e97b0
 void game_engine_accumulate_round_scores(s_statborg *table)
 {

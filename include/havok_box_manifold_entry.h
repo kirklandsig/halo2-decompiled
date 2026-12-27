@@ -127,7 +127,10 @@ class c_havok_box_coverage_manifold;
 class c_havok_box_manifold_completion
 {
 public:
-	void havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold, long first_flags, long second_flags);
+	/* Sets the done flag when the boxes have enough contacts. Each mask selects the axis closest to
+	   the contact normal on its box (0x10 for x, 0x20 for y, 0x40 for z). */
+	void havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold,
+		long first_face_axis_mask, long second_face_axis_mask);
 };
 
 #endif

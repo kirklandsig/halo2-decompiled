@@ -25,6 +25,7 @@
 #include "unit_record.h"
 #include "player_datum.h"
 #include "player_profile_storage.h"
+#include "player_slots.h"
 #include "port_differences.h"
 
 enum
@@ -49,7 +50,8 @@ enum
 #define k_pitch_wrap_bias 9.424778f
 #define k_angle_wrap_period 6.2831854820251465
 
-CHECK_OFFSET(s_player_slot_head, settings, 0x18 + offsetof(s_player_profile, controller_flags));
+CHECK_OFFSET(s_player_slot_head, settings,
+	offsetof(s_player_slot_view, profile) + offsetof(s_player_profile, controller_flags));
 CHECK_OFFSET(s_current_game, network_session_type_plus_one, 0xd);
 CHECK_OFFSET(s_player_control_globals_view, entries, 0x14);
 CHECK_SIZE(s_player_control_view, sizeof(s_player_control_action_state));
@@ -70,6 +72,8 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	s_player_action *action)
 {
 	// The gamepad supplies one sample per frame, even while a menu has control.
+	// The low word of the player handle selects the slot. The caller supplies a current handle
+	// so this lookup skips the identifier check.
 	s_player_datum *player_record = (s_player_datum *)g_player_records->data + (acting_player_index & k_player_slot_mask);
 	// Casting before indexing keeps the control table load in order.
 	s_player_control_action_state *control_state =

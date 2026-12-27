@@ -35,6 +35,7 @@
 #include "render_lights_shadows_sky.h"
 #include "effect_instances.h"
 #include "camera_lifecycle.h"
+#include "camera_observer_motion.h"
 #include "simulation_world_and_updates.h"
 #include "player_lifecycle.h"
 #include "ai_tick.h"
@@ -561,8 +562,8 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	}
 	else
 	{
-		// Use the first occupied local slot for the menu camera. The camera view starts with
-		// the position and location of s_view_setup. Only the location is needed here.
+		// Use the first occupied local slot for the menu camera. The view starts with s_view_setup,
+		// which gives the camera location a type where s_camera_observer_view has only bytes.
 		// local_player_next_inline(NONE) finds the same slot, but compiles differently here.
 		long local_index = NONE;
 		for (long i = 0; i < (int)k_local_player_limit; i++)
@@ -573,10 +574,10 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 				break;
 			}
 		}
-		s_game_local_player_location const *camera = 0;
+		s_view_setup const *camera = 0;
 		if (local_index != NONE && g_scenario_loaded_structure != NONE)
 		{
-			camera = (s_game_local_player_location const *)&g_camera_observer_cameras[local_index].view;
+			camera = (s_view_setup const *)&g_camera_observer_cameras[local_index].view;
 		}
 		// As in the original, this reads through a null camera if either requirement fails.
 		short cluster = camera->location.cluster_index;

@@ -1,4 +1,4 @@
-/* The small differences between the PC version and the console's code, each in one line of the source.
+/* These macros select small differences between the PC and console versions where they occur in the source.
 
    Most guard against cases where the console reads or writes past its data, uses an unset variable or never leaves
    a loop. PORT_OR_CONSOLE selects the PC or console form. The other PORT_ macros expand to nothing in the matching
@@ -33,7 +33,8 @@
 #define PORT_SET_IF(condition, variable, value) if (condition) variable = value
 #define PORT_SET_WITH_NOTE_IF(condition, variable, value, note) if (condition) { port_game_note(note); variable = value; }
 
-/* A further condition: behind a test, in front of one, or as the test of an else that has none on the console. */
+/* Adds a condition before or after an existing test. PORT_IF makes a statement conditional on the PC.
+   After else, it turns the console's else into an else if. */
 #define PORT_AND(condition) && (condition)
 #define PORT_AND_FIRST(condition) (condition) &&
 #define PORT_OR_FIRST(condition) (condition) ||

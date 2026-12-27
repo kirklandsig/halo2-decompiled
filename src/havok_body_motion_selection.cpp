@@ -68,7 +68,7 @@ public:
 	virtual void set_rotation() {}
 	virtual void set_position_rotation() {}
 	virtual void store_transform() {}
-	// These two set the linear and the angular velocity.
+	// Sets the linear velocity. The next method sets the angular velocity.
 	virtual void store_linear_velocity(void const *value) {}
 	virtual void store_angular_velocity(void const *value) {}
 	virtual void velocity_at() {}
@@ -170,7 +170,9 @@ static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void cons
 	return motion;
 }
 
-// Wakes a body that sleeps, if it belongs to a simulation island, a group of bodies that sleep and wake together.
+// Requests activation if the body belongs to a sleeping simulation island.
+// An island is a group of bodies that sleep and wake together.
+// Activation leaves a fixed island asleep and does nothing outside a world.
 inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 {
 	if (!((hkRigidBody const *)this)->body_is_simulating().m_bool && simulation_island != 0)
@@ -179,8 +181,10 @@ inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 	}
 }
 
-// Builds a body from the described shape, pose, friction and restitution. Fixed bodies skip
-// velocity, damping and deactivator settings. Only nonfixed bodies with a shape compute a radius.
+// Builds a body from the described shape, pose, friction and restitution.
+// Fixed bodies skip velocity, damping and deactivator settings.
+// The deactivator decides when the body can sleep. Only nonfixed bodies with a shape
+// compute the radius of a sphere around the center of mass that encloses the shape.
 // @retail 0x311ba0
 c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *description) : c_havok_physics_entity(description)
 {
@@ -229,7 +233,8 @@ static inline bool havok_motion_is_dynamic(int kind)
 
 // Changes a rigid body's kind of motion. Fixed and keyframed bodies need a saved motion to resume
 // dynamic motion. Any-dynamic accepts any current or saved dynamic kind. When fixed status changes,
-// the world adjusts constraints and reinserts the body even if detachment is still queued.
+// the world adjusts constraints and reinserts the body even if the request to remove the body
+// from the world is still in the queue.
 // @retail 0x311e40
 void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 {

@@ -11,9 +11,10 @@ union point3f;
 /* Returns a relevance score from 0 to 1 for the given entities. An observer's own entity scores 1.
    Otherwise the nearest object and observer set a score that falls linearly to zero at
    maximum_distance in world units. With no observers the score is zero.
-   If a zoomed observer aims close enough to a biped or vehicle, the score has a minimum even beyond
-   maximum_distance. The last first or second zoom level checked sets that minimum, even if that
-   observer's aim misses the threshold. If supplied, exact reports only an entity match. */
+   If any zoomed observer aims close enough to a biped or vehicle, the score has a minimum even beyond
+   maximum_distance. Each aim test at zoom level one or two replaces the previous minimum.
+   The last such test supplies the minimum even if that observer misses the aim threshold.
+   If supplied, exact reports only an entity match. */
 real __fastcall simulation_entities_get_relevance(
 	long count, long const *entity_indices, real maximum_distance, s_relevance_observers const *observers,
 	bool *exact);

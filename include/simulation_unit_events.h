@@ -123,8 +123,11 @@ CHECK_OFFSET(s_unit_pickup_event_data, item_definition_index, 4);
 CHECK_OFFSET(s_unit_pickup_event_data, rounds, 8);
 
 /* A client reports a melee hit to the host. Without a breakable surface all three surface indices
-   are NONE. The damage scale runs from 0 to 1. The low six bits of kind_and_modifier give the
-   damage kind and the high two bits give the modifier. */
+   are NONE. In both surface records below, instance_index selects a placed copy of level geometry
+   or is NONE for the structure itself. collision_surface_index identifies the surface in that geometry.
+   breakable_index selects its bit in the mask of intact surfaces.
+   The damage scale runs from 0 to 1. The low six bits of kind_and_modifier give the damage kind
+   and the high two bits give the modifier. */
 struct s_unit_melee_damage_event_data
 {
 	long damage_definition_index;

@@ -80,8 +80,10 @@ struct s_message_type
 	long maximum_size;
 	t_message_encode encode;
 	t_message_decode decode;
-	/* Synchronous updates and actions copy close values from the first message into the second.
-	   Time synchronization clears all four timestamps in the second message to NONE. */
+	/* For synchronous updates and actions, return true if the masks match and every selected
+	   action passes player_action_copy_if_close. Copy close values from the first message into
+	   the second. Time synchronization clears all four timestamps in the second message to NONE
+	   and always returns true. */
 	t_message_compare compare;
 };
 

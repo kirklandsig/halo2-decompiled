@@ -43,7 +43,8 @@ inline bool path_node_binding_has_place(long index)
 	return false;
 }
 
-/* Returns how many arcs of a liquid have room for their noise. */
+/* Returns the number of liquid arcs the game can animate, up to three.
+   Each arc needs its own record of the changing noise values that move its points. */
 inline long liquid_get_arc_count(s_liquid_definition const *definition)
 {
 	enum { k_liquid_arc_limit = 3 };

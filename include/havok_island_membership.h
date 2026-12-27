@@ -1,5 +1,5 @@
 /* Views of the physics world for island membership and merges. The world tracks which bodies belong
-   to each island, a group of bodies simulated together. Constraints, contacts and actions
+   to each island, a group of bodies simulated together. Constraints, overlapping pairs and actions
    (per-step callbacks on bodies) can queue a pair of bodies whose islands must merge. */
 
 #ifndef HAVOK_ISLAND_MEMBERSHIP_H

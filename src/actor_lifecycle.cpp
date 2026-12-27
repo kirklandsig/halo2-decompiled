@@ -367,10 +367,11 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 }
 #pragma inline_depth()
 
-// Decide whether this actor may retry its path search or choose which props to track this tick.
-// Across all actors, grant each permission at most once per tick.
-// For each permission, choose the first eligible actor whose wait exceeds half a second
-// and the longest wait recorded last tick among eligible actors that missed their turn.
+// Decide separately whether this actor may retry its path search and whether it may
+// choose which props to track this tick. An actor can get both turns.
+// Give each turn to at most one actor per tick. The first eligible actor to pass
+// both tests gets the turn. Its wait must exceed half a second. It must also exceed
+// the longest wait among eligible actors that missed that turn last tick.
 // Only the path search requires actor_can_update_path_location.
 // A new movement goal can request a path without waiting for this turn.
 // @retail 0x1e3790

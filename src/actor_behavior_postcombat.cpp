@@ -2,8 +2,9 @@
 // After a fight, actors can visit an enemy body before checking on fallen allies or regrouping.
 // The joint search in actor_behavior_joint_search.cpp also uses the inspection and grenade triggers here.
 // The regroup move and grenade probe follow the handler tables.
-// A clump is a group of nearby teammates. Each actor keeps its own observations of an object
-// in a prop reference, read here as a node in the actor's list or as the full s_prop_datum.
+// A clump is a group of nearby teammates. A prop reference links an actor to a known object.
+// The actor can use its own observation or one shared with other actors.
+// This file reads the reference as a node in the actor's list or as the full s_prop_datum.
 // Start at actor_behavior_postcombat_choose_initial for the first phase and actor_behavior_postcombat_choose for both.
 
 #include "base_definitions.h"

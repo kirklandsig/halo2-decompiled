@@ -25,7 +25,7 @@
 // @retail 0x161cd0
 bool object_has_approaching_player(long object_index)
 {
-	s_data_datum_iterator iterator;
+	s_player_iterator iterator;
 	point3f position;
 	bool result = false;
 
@@ -33,9 +33,10 @@ bool object_has_approaching_player(long object_index)
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
+	// The iterator takes its storage as longs. Even a player who left counts while the unit exists.
 	while (player_iterator_next_with_unit((long *)&iterator))
 	{
-		long unit_index = ((s_player_datum *)iterator.datum)->unit_index;
+		long unit_index = iterator.player->unit_index;
 		s_object_common_datum *unit = OBJECT_DATUM_AT(unit_index);
 		vector3f direction;
 		vector3f velocity = unit->linear_velocity;

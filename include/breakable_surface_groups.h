@@ -24,7 +24,8 @@ struct s_surface_flags
 /* Deletes the entities of the groups, except on a client, and forgets them. */
 void __fastcall breakable_surface_release_groups(void);
 
-/* Builds the groups again for a new structure bsp. Only distributed games need them. */
+/* Rebuilds the groups for a new structure BSP, one section of the level.
+   Only distributed games need them. */
 void breakable_surface_initialize_for_bsp(void);
 
 /* Releases the groups and clears their tables when the structure bsp is unloaded. */

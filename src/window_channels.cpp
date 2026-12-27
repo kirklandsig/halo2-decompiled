@@ -982,8 +982,9 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 		screen->widget_start_animation(_widget_animation_open);
 }
 
-// Shows and updates the online menu prompt while logged on and hides it otherwise. A screen in the
-// channel, a transition or a match ready to start also hides the prompt.
+// Shows and updates the online menu prompt while logged on and hides it otherwise.
+// A current or queued screen in the channel, a transition or a match ready to start also hides it.
+// A previous screen still closing does not hide it by itself.
 // @retail 0x23586f
 void window_channel_update_online_prompt(c_online_notification_channel *channel)
 {

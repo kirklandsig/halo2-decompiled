@@ -221,7 +221,7 @@ void replication_table_queue_deletion(s_replication_entity_table *entities, long
 }
 
 /* Removes the chain with this head from the game and queues deletions from tail to head on every attached channel.
-   An empty head mask lets the whole chain be released at once. */
+   Frees the whole chain immediately if no channel needs to send the head's deletion. */
 // @retail 0x89570
 void replication_table_queue_deletion_chain(s_replication_entity_table *entities, long handle)
 {

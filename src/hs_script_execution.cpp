@@ -1728,7 +1728,7 @@ inline s_hs_expression_node *hs_expression_get(long expression_index)
 		(expression_index & k_record_pool_index_mask) * sizeof(s_hs_expression_node));
 }
 
-// Script indices select entries in the scenario's script array directly.
+// Returns the scenario script at the given index. The index selects an array entry directly.
 inline s_hs_script *hs_script_get(long script_index)
 {
 	return &g_scenario->scripts[script_index];
@@ -2606,7 +2606,7 @@ void hs_thread_run(long thread_index)
 	s_hs_thread *thread = hs_thread_get(thread_index);
 	s_hs_script *script = NULL;
 
-	// Only script threads can start a new root call.
+	// Only script and command script threads can start a new root call.
 	g_hs_running_thread_index = thread_index;
 	if (thread->type == _hs_thread_kind_script || thread->type == _hs_thread_kind_command_script)
 	{

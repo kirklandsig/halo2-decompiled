@@ -48,13 +48,14 @@ void __fastcall particle_location_visit_particles(
 void __stdcall particle_system_emit_particle(
 	s_particle_system_datum *system, point3f const *position, vector3f const *velocity);
 
-/* Queues this system and its children for drawing. Only the locations of the pass can queue a draw: the first person
-   locations when view_pass is true, the world locations otherwise. A transparent draw covers the location that queued
-   it. A material draw covers every location of the system, also those of the other pass.
+/* Queues this system and its children for drawing. Only first person locations can queue a draw when
+   first_person_locations is true, world locations otherwise. Zoom can select the same locations in both passes.
+   A transparent draw covers the location that queued it. A material draw covers every location of the system,
+   including those of the other pass.
    Independently, camera_relative transforms the sort position from camera space and bypasses culling. force_visible
    skips cluster and frustum tests but keeps distance fading outside the sky for locations in world space. */
 void __stdcall particle_system_queue_tree(
-	long system_index, bool view_pass, bool camera_relative, bool force_visible);
+	long system_index, bool first_person_locations, bool camera_relative, bool force_visible);
 
 /* Queues the roots that the current view can see, with their children. view_pass is true for the first person pass,
    which normally is the only one to draw the effects on the viewer's weapon. While the viewer zooms, draws_when_zoomed

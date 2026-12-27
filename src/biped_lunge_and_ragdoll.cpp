@@ -774,9 +774,10 @@ counters_done:
 		((s_biped_physics_result *)output)->flags &= ~k_contact_airborne;
 }
 
-/* Returns the index of the last collision sphere of a fallen body that has room where the biped lies, or NONE.
+/* Returns the index of the last sphere after the current one that has room where the biped lies.
+   Returns NONE if no later sphere fits.
    The console assumes three spheres. The port stops at the end of the list if it is shorter.
-   Each sphere after the current one is tested at its own offset, allowing for the contact margin.
+   Each sphere is tested at its own offset, allowing for the contact margin.
    A blocked sphere does not stop the search.
    Kept separate from biped_ragdoll_update_motion to match the original's code. */
 static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_biped_ragdoll_state *state)

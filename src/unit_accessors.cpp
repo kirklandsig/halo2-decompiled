@@ -2,7 +2,7 @@
 /* Visits a unit's riders and reads or changes individual parts of its state.
    Start with unit_rider_iterator_begin at the end of the file, then follow unit_rider_iterator_next.
    The other functions cover aim, assignments received in unit updates, weapon ammunition,
-   animation sounds, boost strength and how recently the other hand fired. */
+   animation sounds, boost strength and how recently the other hand fired or failed to fire. */
 
 #include "object_kinds.h"
 #include "object_datum.h"
@@ -87,16 +87,8 @@ struct s_unit_or_weapon_view
 CHECK_OFFSET(s_unit_or_weapon_view, weapon_object_indices, 0x218);
 CHECK_OFFSET(s_unit_or_weapon_view, reserve_round_count, 0x22a);
 
-struct s_unit_or_weapon_header_view
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_unit_or_weapon_view *object;
-};
-
-#define OBJECT_FROM_INDEX(index) (((s_unit_or_weapon_header_view *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
+// The common object pointer also addresses the unit or weapon fields that follow it.
+#define OBJECT_FROM_INDEX(index) ((s_unit_or_weapon_view *)OBJECT_DATUM_AT(index))
 #define TAG_FROM_OBJECT(object) ((s_unit_or_weapon_tag_view *)g_tag_instances[(object)->definition_index & k_tag_index_mask].bytes)
 
 /* Advances to the next rider and returns true when the iterator holds its index, parent and seat.

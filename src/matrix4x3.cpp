@@ -528,8 +528,8 @@ static __forceinline void matrix4x3_get_frame(plane3f const *plane, transform4x3
 	matrix4x3_basis_store(out, &position, &forward, &plane->n);
 }
 
-// Builds a frame that lies on a plane, with its up axis along the normal. Forward is any direction within the plane.
-// For a unit normal, the origin of this frame is the point on the plane nearest the world origin.
+// Builds a frame on a plane with its up axis along the normal. The caller must supply a unit normal.
+// Forward is any direction within the plane. The frame's origin is the point on the plane nearest the world origin.
 // @retail 0x142390
 void matrix4x3_on_plane(
 	plane3f const *plane,

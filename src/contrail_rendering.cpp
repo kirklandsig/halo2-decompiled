@@ -201,6 +201,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 			s_contrail_attachment *attachments = (s_contrail_attachment *)object_tag->attachments.address;
 			object_get_tint_color(object_index, attachments[source->attachment_index].tint_index, &tint);
 			// The three tint coordinates multiply red, green and blue in order.
+			// Writing out the three products changes the generated code.
 			for (long channel = 0; channel < (long)NUMBEROF(tint.n); ++channel)
 				(&color.red)[channel] *= tint.n[channel];
 		}

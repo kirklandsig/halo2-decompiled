@@ -41,14 +41,15 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 
 /* Adjusts the shot direction and returns true for a full weapon score without seat cone clipping
    or for a stored target point used directly in distributed play.
-   marker_target must point to the unit's full aim_target, including its point, flags and scores.
-   Blends the direction from the shot origin (point) to the hit of a 128-unit view ray toward
-   the target using the primary or secondary weapon score.
+   stored_target must point to the unit's full aim_target, including its point, flags and scores.
+   Traces a 128-unit ray along the view. The initial shot direction runs from the shot
+   origin (point) to the hit or, if the ray misses, to its endpoint. The primary or
+   secondary weapon score determines how far that direction bends toward the target.
    In distributed play a valid stored point sets the direction directly and returns true.
    A tracking-only shot in the port can return true and record the target without bending toward it.
    A false result can still change direction. */
 bool __fastcall player_adjust_shot_direction(
-	long player_index, s_unit_aim_target const *marker_target, bool primary, point3f *point, vector3f *direction);
+	long player_index, s_unit_aim_target const *stored_target, bool primary, point3f *point, vector3f *direction);
 
 /* Returns the product of two weights, one for angle in radians and one for distance in world units.
    Each stays at 1 through half its positive limit, falls linearly to 0 at the limit and stays 0 beyond it.

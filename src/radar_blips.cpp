@@ -496,8 +496,8 @@ void motion_sensor_reset(long local_player_index)
 		sensor->samples[i].count = 0;
 }
 
-// Sets the scale of the pulse for the current time. The pulse repeats every 2.1 seconds, and its scale falls
-// from about 14.5 to 0.4 in that time.
+// Sets the span of texture coordinates across the sensor image for the current pulse.
+// The pulse grows as the span falls from about 14.5 to 0.4. It repeats every 2.1 seconds.
 // @retail 0x1a224e
 void motion_sensor_update_pulse(void)
 {

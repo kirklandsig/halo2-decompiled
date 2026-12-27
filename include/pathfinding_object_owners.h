@@ -1,5 +1,5 @@
 /* Lists scenery and machines in scenario order and identifies the pathfinding data each owns
-   in the current BSP. */
+   in the loaded part of the level (the structure BSP). */
 
 #ifndef PATHFINDING_OBJECT_OWNERS_H
 #define PATHFINDING_OBJECT_OWNERS_H
@@ -37,7 +37,9 @@ long __fastcall path_collect_placed_objects(s_path_object_counts *counts, long *
    Only scenery and machines have such an index. */
 short __fastcall path_get_object_owner_index(long object_index);
 
-/* Replace the pathfinding owners of placed scenery and machines for the new BSP. */
+/* Replaces the pathfinding owners of placed scenery and machines for the new BSP.
+   Applies each object's policy for whether actors treat it as an obstacle.
+   An existing flag to skip the obstacle survives the change of BSP. */
 void __fastcall path_bind_objects_to_bsp(short bsp_index);
 
 #endif

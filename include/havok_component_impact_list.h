@@ -47,7 +47,8 @@ void __fastcall havok_component_impact_add(s_havok_component *component, long im
    the caller sets preserve to skip the scan. */
 void __fastcall vehicle_release_contact_impacts(long const *object_index, long friction_point_index, bool preserve);
 
-/* A walk over the components that have impacts. */
+/* Walks the physics components to assign impacts to contacts and joints that lack them.
+   A component can have no impact list yet. */
 struct s_impact_component_iterator
 {
 	s_havok_component *component;

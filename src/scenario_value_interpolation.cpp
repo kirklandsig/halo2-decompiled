@@ -207,6 +207,7 @@ void interpolators_update(real frame_seconds)
 					state->current_time = time;
 					state->value = value;
 				}
+				// Even stopped ramps take their periodic flag from the curve header in the tag data.
 				if (((s_function_data const *)&definition->function)->header->type == _function_periodic)
 					state->periodic = true;
 				else
@@ -309,7 +310,7 @@ long interpolator_resume(long name)
 	return index;
 }
 
-// Makes a named ramp the one that the next toggle changes. This always returns false, even for a match.
+// Selects the named ramp for the next toggle if it exists and always returns false, even for a match.
 // @retail 0x135290
 bool interpolator_select_for_toggle(long name)
 {

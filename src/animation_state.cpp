@@ -458,7 +458,7 @@ inline bool s_animation_state::channel_start(c_animation_channel *channel, c_ani
 		long state_graph_index = graph_tag_index;
 		if (channel->set(state_graph_index, channel_flags, animation_id, set_id, item_index, animation_index, source_kind))
 		{
-			if (channel_flags & k_channel_starts_at_zero_flag)
+			if (channel_flags & k_channel_refresh_frame_on_start_flag)
 			{
 				channel->set_frame_position(0.0f);
 			}
@@ -475,7 +475,7 @@ inline bool s_animation_state::channel_start(c_animation_channel *channel, c_ani
 /* Moves the root node toward the base animation's starting position by the transition's offset in
    proportion to how far the transition has played and the pose weight. */
 // @retail 0x1ce110
-void s_animation_state::translation_apply(s_animation_node_orientation *orientation, real scale)
+void s_animation_state::translation_apply(real_quaternion_transform *root_transform, real scale)
 {
 	if (transition_flags & k_transition_has_offset_flag)
 	{
@@ -485,7 +485,7 @@ void s_animation_state::translation_apply(s_animation_node_orientation *orientat
 		{
 			real fraction = channel->get_frame_ratio() * scale;
 
-			point3f *translation = &orientation->translation;
+			point3f *translation = &root_transform->position;
 			// The separate volatile loads keep all three offsets in order before the sums.
 			real offset_x = *(volatile real const *)&transition_offset.i;
 			real offset_y = *(volatile real const *)&transition_offset.j;
@@ -967,7 +967,7 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 				if (transition_id.index != NONE)
 				{
 					if (channel_start(&channels[_animation_channel_transition], transition_id, names.set, NONE, NONE, _channel_source_transition,
-						k_channel_plays_flag | k_channel_starts_at_zero_flag | k_channel_picks_variant_flag))
+						k_channel_plays_flag | k_channel_refresh_frame_on_start_flag | k_channel_picks_variant_flag))
 					{
 						if (channels[_animation_channel_base].flags & k_channel_plays_flag)
 						{
@@ -1366,7 +1366,8 @@ bool s_animation_state::blend_counters_update()
 }
 
 // Applies the transition or the blended movement pose to the selected nodes in transforms.
-// A null mask selects every node. Only the root receives the transition offset.
+// A null mask allows every node within each channel's arm restriction.
+// Only the root receives the transition offset.
 // @retail 0x1cd590
 void s_animation_state::sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 	long unused, long object_index, long node_count)
@@ -1378,7 +1379,7 @@ void s_animation_state::sample(long render_model, real weight, dword const *node
 		if (node_count > 0 && (!node_mask || (node_mask[0] & k_animation_root_node_mask)))
 		{
 			// The first transform holds the root orientation and translation.
-			translation_apply((s_animation_node_orientation *)transforms, weight);
+			translation_apply(transforms, weight);
 		}
 	}
 	else if (g_animation_movement_blend_enabled && channel_valid(&channels[_animation_channel_slow_movement]) &&

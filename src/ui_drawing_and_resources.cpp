@@ -116,6 +116,7 @@ void ui_play_sound(long sound)
 		long tag_index = sound < k_ui_sound_count ? globals->sounds[sound].tag_index : NONE;
 		if (tag_index != NONE)
 		{
+			// The sound_definition_get lookup is written out here to match the original's code.
 			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 			if (tag->flags & _sound_definition_has_language_ranges_flag)
 			{
@@ -650,6 +651,10 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *des
 	short mode)
 {
 	/* Taking their addresses keeps color and mode on the stack to match the original's code. */
+	/* Split the destination at split and the image at 1 minus split on each axis.
+	   Each piece takes its pixels from the opposite corner of the image.
+	   For example, the bottom right of the image fills the top left of the destination.
+	   Linear textures need the image coordinates converted to pixels before drawing. */
 	(void)&color;
 	(void)&mode;
 	s_float_rect bounds;

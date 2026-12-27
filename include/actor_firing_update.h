@@ -25,7 +25,7 @@ struct s_actor_combat_view
 	byte unknown01c[0x24 - 0x1c];
 	short team;
 	byte unknown026[0x7c - 0x26];
-	long clump_index;
+	long clump_index; /* Group of nearby teammates. */
 	byte unknown080[0x86 - 0x80];
 	short alert_state;
 	byte unknown088[0x223 - 0x88];
@@ -42,10 +42,10 @@ struct s_actor_combat_view
 	byte unknown268[0x26c - 0x268];
 	long vehicle_index;
 	byte unknown270[0x338 - 0x270];
-	long prop_ref_index;
+	long prop_ref_index; /* Actor's reference to its current target, an object or swarm. */
 	byte unknown33c[0x488 - 0x33c];
 	bool wants_to_fire;
-	bool allows_scatter_fire;
+	bool allows_scatter_fire; /* Only takes effect with a positive scatter distance in the weapon settings. */
 	byte ignores_firing_direction;
 	bool is_fire_forced;
 	bool has_point_target;
@@ -97,7 +97,8 @@ struct s_actor_combat_view
 	bool is_target_visible;
 	bool is_target_submerged;
 	bool uses_high_arc;
-	bool uses_scatter_fire;
+	bool uses_scatter_fire; /* Allows firing without sight and disables movement tracking.
+	                           Burst preparation decides separately whether to scatter the aim point. */
 	bool is_target_cluster_inactive;
 	byte unknown73d;
 	short visibility;

@@ -40,7 +40,7 @@ struct s_havok_solver_velocity_accumulator
 	unsigned char axes_already_local;
 	unsigned char padding_before_velocities[3];
 	__m128 linear; /* The velocity of the centre, in the world's coordinates. */
-	__m128 angular; /* The turning, in the coordinates that the rows are in. */
+	__m128 angular; /* Angular velocity in body coordinates for diagonal inertia or world coordinates for a sphere. */
 	__m128 inverse_inertia; /* The fourth component is the inverse mass. */
 	__m128 accumulated_linear; /* The sums over the iterations so far. The motion divides them by their number. */
 	__m128 accumulated_angular;

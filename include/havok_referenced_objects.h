@@ -58,7 +58,8 @@ public:
 		return block;
 	}
 
-	/* Release in reverse order. Releasing the first block of an overflow page restores the previous stack. */
+	/* Release the most recent stack allocation with its original size.
+	   Releasing the first block of an overflow page restores the previous stack. */
 	void release_stack(void *block, long size)
 	{
 		if (size != 0 && (block == overflow_payload || overflow_payload == 0))

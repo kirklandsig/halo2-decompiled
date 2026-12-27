@@ -30,7 +30,7 @@ void __fastcall actor_predict_aim_origin(
 	point3f *position);
 
 /* Give the unit neutral controls while preserving its facing, aim and gaze. Request deactivation.
-   A living unit with an actor, actor slot or player stays active. */
+   A living unit stays active if it has an actor, a slot in the simulation's actor table or a player. */
 void __fastcall actor_neutralize_unit_controls(long unit_index);
 
 /* Sample the object's world position, stored forward direction and sight point.
@@ -51,8 +51,9 @@ void __fastcall actor_assign_allegiance(long actor_index, short team);
    Mark active actors for reactivation. */
 void __fastcall actor_on_ai_disabled(void);
 
-/* Give up the current claim and notify the behaviors. Clear firing position goals and history,
-   limiting those two changes to dynamic positions when dynamic_only is set. */
+/* Give up the current claim and notify the behaviors. Clear firing position goals and history.
+   When dynamic_only is set, clear only goals and history entries for positions created around
+   an object while the game runs. */
 void __fastcall actor_release_position_claims(long actor_index, bool dynamic_only);
 
 /* Clears a removed prop reference from the actor's targets, threats, hazards, goals, aim

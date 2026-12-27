@@ -250,8 +250,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 			height++;
 		}
 	}
-	float const radius = capsule->radius + triangle->radius;
-	float const reach = radius + ((s_havok_contact_query_input const *)input)->tolerance;
+	float const combined_radius = capsule->radius + triangle->radius;
+	float const reach = combined_radius + ((s_havok_contact_query_input const *)input)->tolerance;
 	// Unused slots keep the largest float or the tolerance itself. Callers test for strictly less.
 	contacts[0].point(s_havok_closest_hit::k_havok_hit_distance_lane) = k_float_max;
 	contacts[1].point(s_havok_closest_hit::k_havok_hit_distance_lane) = k_float_max;
@@ -293,7 +293,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				int const sign = signs[end];
 				if ((sign & k_inside_all_edges_mask) == k_inside_all_edges_mask)
 				{
-					float const separation = -(float)fabs(heights[end].m128_f32[k_triangle_height_lane]) - radius;
+					float const separation = -(float)fabs(heights[end].m128_f32[k_triangle_height_lane]) - combined_radius;
 					if (separation > contact->point(s_havok_closest_hit::k_havok_hit_distance_lane))
 					{
 						if (sign & k_below_plane_mask)
@@ -323,8 +323,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				float edge_distance_change = change.m128_f32[edge];
 				float const inverse = 1.0f / (edge_distance_change * edge_distance_change + rise_squared);
 				// Find the squared distance to the edge's line using the height and signed edge distance.
-				// If this gives a shallower escape, at gives the fraction along the capsule axis where
-				// the two lines are closest. Accept it only near or between the capsule ends.
+				// For a shallower escape, axis_fraction locates the closest point on the capsule axis
+				// to the edge line. Only points near or between the capsule ends qualify.
 				// Combine the outward edge normal and the face normal to get a direction perpendicular
 				// to both the capsule axis and the edge. Choose its sign to point out past the edge.
 				// The distance calculation is written this way to match the original's code.
@@ -332,12 +332,12 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				float const offset = height_for_offset * edge_distance_change -
 					change.m128_f32[k_triangle_height_lane] * heights[0].m128_f32[edge];
 				float const distance_squared = offset * offset * inverse;
-				if (distance_squared < (contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) + radius) *
-					(contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) + radius))
+				if (distance_squared < (contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) + combined_radius) *
+					(contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) + combined_radius))
 				{
-					float const at = -((edge_distance_change * heights[0].m128_f32[edge]) +
+					float const axis_fraction = -((edge_distance_change * heights[0].m128_f32[edge]) +
 						change.m128_f32[k_triangle_height_lane] * height) * inverse;
-					if (at > k_capsule_axis_fraction_min && at < k_capsule_axis_fraction_max)
+					if (axis_fraction > k_capsule_axis_fraction_min && axis_fraction < k_capsule_axis_fraction_max)
 					{
 						__m128 edge_normal;
 						havok_capsule_triangle_set_vector(edge_normal,
@@ -355,14 +355,14 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 						__m128 const face_normal_factor = havok_capsule_triangle_splat(-edge_distance_change);
 						contact->normal = havok_capsule_triangle_normalized(
 							_mm_add_ps(edge_normal, _mm_mul_ps(face_normal_factor, normal)));
-						__m128 const at4 = havok_capsule_triangle_splat(at);
+						__m128 const axis_fraction4 = havok_capsule_triangle_splat(axis_fraction);
 						float const depth = -distance;
 						contact->point = _mm_add_ps(
 							_mm_add_ps(
-								_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, at4), ends[0]),
-								_mm_mul_ps(at4, ends[1])),
+								_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, axis_fraction4), ends[0]),
+								_mm_mul_ps(axis_fraction4, ends[1])),
 							_mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - depth), contact->normal.value));
-						contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = depth - radius;
+						contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = depth - combined_radius;
 					}
 				}
 			}
@@ -420,14 +420,14 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				{
 					float const shift = -triangle->radius - heights[end].m128_f32[k_triangle_height_lane];
 					contact->point = _mm_add_ps(ends[end], _mm_mul_ps(havok_capsule_triangle_splat(shift), normal));
-					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = -heights[end].m128_f32[k_triangle_height_lane] - radius;
+					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = -heights[end].m128_f32[k_triangle_height_lane] - combined_radius;
 					contact->normal = _mm_xor_ps(normal, *(__m128 const *)g_havok_vector_sign_mask);
 				}
 				else
 				{
 					float const shift = triangle->radius - heights[end].m128_f32[k_triangle_height_lane];
 					contact->point = _mm_add_ps(ends[end], _mm_mul_ps(havok_capsule_triangle_splat(shift), normal));
-					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = heights[end].m128_f32[k_triangle_height_lane] - radius;
+					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = heights[end].m128_f32[k_triangle_height_lane] - combined_radius;
 					contact->normal = normal;
 				}
 			}
@@ -452,7 +452,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					__m128 const side = _mm_sub_ps(corners[g_havok_triangle_neighbor_table[edge]], *start);
 					s_havok_segment_closest_points closest;
 					int const clamped = havok_segments_find_closest_points(&ends[0], &direction, start, &side, &closest);
-					float const limit = radius + contact->point(s_havok_closest_hit::k_havok_hit_distance_lane);
+					float const limit = combined_radius + contact->point(s_havok_closest_hit::k_havok_hit_distance_lane);
 					if (!(closest.distance_squared < limit * limit))
 					{
 						continue;
@@ -507,7 +507,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					}
 					contact->point = _mm_add_ps(closest.first_point,
 						_mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - distance), across));
-					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = distance - radius;
+					contact->point(s_havok_closest_hit::k_havok_hit_distance_lane) = distance - combined_radius;
 					contact->normal = across;
 				}
 				if (search_both_ends_together.value)

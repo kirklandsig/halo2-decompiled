@@ -84,8 +84,9 @@ void looping_sound_stop_with_mode(long tag_index, long mode)
 	}
 }
 
-// Request a timed fade for the active instance of each tag found on an ambient or detached
-// loop with a music or cinematic music track. The active instance can differ from the loop visited.
+// Requests a timed fade for the active instance of each tag found on an ambient or detached
+// loop with a music or cinematic music track. An ambient loop follows the listener's surroundings.
+// A detached loop follows no source. The active instance can differ from the loop visited.
 // @retail 0x18d3d0
 void looping_sound_fade_detached_sources(void)
 {

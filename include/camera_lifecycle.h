@@ -29,17 +29,17 @@ enum e_camera_point_type
 {
 	_camera_point_moves_and_turns = 0,
 	_camera_point_moves, /* it is turned with the object once, then only moves with it */
-	_camera_point_moves_sideways, /* turned once, then it follows only on the line through offset along right */
+	_camera_point_moves_sideways, /* turned once, then it follows only on the line through initial_object_position along right */
 	_camera_point_stays /* it is placed by the object once and then stays there */
 };
 
-/* The state of the point mode. type is an e_camera_point_type. offset is where the object was at the start. right is
+/* The state of the point mode. type is an e_camera_point_type. right is
    forward crossed with up, only the line it lies on matters. */
 struct s_camera_point_state
 {
 	short point_index;
 	short type;
-	vector3f offset;
+	vector3f initial_object_position;
 	vector3f right;
 };
 

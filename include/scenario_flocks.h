@@ -99,7 +99,7 @@ struct s_scenario_flock
 	real wander_magnitude;
 	real minimum_wander_time;
 	real maximum_wander_time;
-	long name;
+	long name_id; /* String ID used by the flock script commands. */
 };
 
 CHECK_SIZE(s_scenario_flock, 0x84);
@@ -110,7 +110,7 @@ CHECK_OFFSET(s_scenario_flock, creature.tag_index, 0x2c);
 CHECK_OFFSET(s_scenario_flock, maximum_member_count, 0x32);
 CHECK_OFFSET(s_scenario_flock, minimum_speed, 0x54);
 CHECK_OFFSET(s_scenario_flock, proximity_radius, 0x6c);
-CHECK_OFFSET(s_scenario_flock, name, 0x80);
+CHECK_OFFSET(s_scenario_flock, name_id, 0x80);
 
 enum { k_flock_volume_axis_count = 3 };
 
@@ -256,7 +256,7 @@ void __fastcall flock_compute_boundary_steering(
 	bool horizontal_only, bool *moved);
 
 /* Finds a flock definition in the scenario by name and returns its index, or NONE. */
-short __fastcall flock_definition_find(long name);
+short __fastcall flock_definition_find(long name_id);
 
 /* Makes nearby active flocks avoid an event such as an explosion for three seconds.
    The event replaces any previous disturbance if it lies inside the box formed by extending each
@@ -265,10 +265,11 @@ short __fastcall flock_definition_find(long name);
    Ignores inactive flocks and does nothing while AI is inactive. */
 void __fastcall flock_on_nearby_event(point3f const *point);
 
-/* Advances a random wander by one tick and writes its blended direction. Each new component ranges from -magnitude to
-   magnitude, with zero vertical motion for planar wander. The two time limits are in seconds. */
+/* Advances a random wander by one tick and writes its blended direction. Each new component ranges
+   from -component_limit to component_limit, with zero vertical motion for planar wander.
+   The two time limits are in seconds. */
 void __fastcall ai_update_wander_direction(
-	s_ai_wander_state *state, bool planar, real magnitude, real minimum_time, real maximum_time,
+	s_ai_wander_state *state, bool planar, real component_limit, real minimum_time, real maximum_time,
 	vector3f *result);
 
 #endif

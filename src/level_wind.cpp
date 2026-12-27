@@ -69,14 +69,14 @@ void level_wind_sample_cell(short cell_index, real const *position, byte flags, 
 			s_structure_bsp_tag *structure = g_loaded_level_section;
 			s_wind_noise_settings *tag = (s_wind_noise_settings *)
 				g_tag_instances[structure->weathers[cell_index].wind_tag_index & k_tag_index_mask].bytes;
-			real noise_scale = 0.0f;
+			real direction_reduction = 0.0f;
 			if (!(mode & k_wind_keep_direction_flag))
-				noise_scale = tag->noise_scale;
+				direction_reduction = tag->noise_scale;
 			vector3f noise;
 			level_wind_sample_noise(&noise, position, tag->noise_scale * cell->strength, tag->noise_rate);
-			out->i = cell->direction.i * (1.0f - noise_scale) + noise.i;
-			out->j = cell->direction.j * (1.0f - noise_scale) + noise.j;
-			out->k = cell->direction.k * (1.0f - noise_scale) + noise.k;
+			out->i = cell->direction.i * (1.0f - direction_reduction) + noise.i;
+			out->j = cell->direction.j * (1.0f - direction_reduction) + noise.j;
+			out->k = cell->direction.k * (1.0f - direction_reduction) + noise.k;
 			if (mode & k_wind_apply_damping_flag)
 			{
 				out->i *= 1.0f - tag->damping;
@@ -108,6 +108,7 @@ bool level_wind_sample_location(byte const *location, real const *position, byte
 	return false;
 }
 
+// Returns a step of fixed size with a random sign.
 static inline real random_step(void)
 {
 	return random_index(&g_random_seeds->seed, 2) ? k_wind_random_step : -k_wind_random_step;

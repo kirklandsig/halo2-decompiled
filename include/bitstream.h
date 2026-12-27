@@ -113,8 +113,8 @@ inline void stream_save_position(s_bitstream *stream)
 	stream->checkpoints[stream->checkpoint_count++] = stream->bit_position;
 }
 
-/* Writes a value that should fit in the given number of bits (bitstream_write_number_checked). The message
-   about one that does not fit is made but goes nowhere. */
+/* Writes the low bits of a value in the given number of bits (bitstream_write_number_checked).
+   If the value does not fit, the function formats a warning and discards it. */
 inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < k_stream_dword_bits && value >= (dword)(1 << bits))

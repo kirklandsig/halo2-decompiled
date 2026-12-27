@@ -13,7 +13,8 @@ struct s_record_pool;
    Activate the pool before allocating references. record_pool_activate in data_array.h does this. */
 s_record_pool *__fastcall reference_list_create_pool(char const *name, long size, long maximum_count);
 
-/* Copy payload_size bytes to the first matching key. Leave the list alone if the key is absent. */
+/* Copies payload_size bytes into the payload of the first reference with the requested key.
+   Leaves the list unchanged if the key is absent. */
 void __fastcall reference_list_update_payload(
 	s_record_pool *pool, long *head, long key, long payload_size, void const *payload);
 

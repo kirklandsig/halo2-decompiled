@@ -205,7 +205,8 @@ long __stdcall hs_thread_for_script_name(char const *name);
 void hs_map_end(void);
 
 /* Attaches the loaded scenario's nodes, clears both object list pools and starts the scheduler.
-   When string binding runs, it rewrites every string-typed node, including calls and global references. */
+   When string binding runs, it converts each string-typed node's source offset to a pointer
+   into the scenario's string data. It stores the pointer in value, even for calls and global references. */
 void hs_map_begin(void);
 
 /* The script system creates its pools once and immediately sets up the current map. */

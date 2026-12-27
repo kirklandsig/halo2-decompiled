@@ -140,7 +140,8 @@ PRIVATE inline long projectile_choice_definition(s_unit_action_grenade const *ch
 	return definition_index;
 }
 
-// Return true if the solver finds a launch direction and speed for the grenade to reach the target.
+// Return true if the solver accepts the grenade's launch direction and speed.
+// Straight aim succeeds even at zero speed. A fallback arc alone does not count as success.
 // If the first attempt fails and the solver gives a positive minimum speed below the requested speed,
 // try again just above that minimum. Only the linear solver reports zero gravity in place of the
 // projectile's gravity. Requesting velocity requires speed_out.

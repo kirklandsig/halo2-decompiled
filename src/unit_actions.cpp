@@ -8,7 +8,8 @@
 
    The handlers reload, switch, drop and trade weapons, set a weapon up on the ground, throw grenades, strike in
    melee, smash obstacles, get in and out of vehicles, turn overturned vehicles upright, let squad members out
-   of a vehicle, and make bipeds climb, take cover, fly and leap. Also here are the events and the end of an
+   of a vehicle, and make bipeds climb, take cover, fly and leap. They also open and close units, hold a unit
+   in its revival pose and check whether a flinch knocks a weapon loose. Also here are the events and the end of an
    animation, first-person weapon animations and the switch between a biped's physics modes.
    unit_action_on_animation_event handles blows. unit_action_on_animation_end chooses what plays next.
    A biped is a unit that moves on foot. Its root node sets the position and orientation of the whole pose.
@@ -215,8 +216,9 @@ enum
 #define k_smash_up_weight 1.5f
 #define k_melee_forward_speed_fraction 0.9f
 
-// An entry of g_object_headers for a unit. A reference in unit_action_attach_to_seat binds directly to the
-// unit pointer here.
+// Describes a unit's entry in g_object_headers. In s_object_header_datum, unknown00 is the
+// identifier and unknown04 holds the cluster index and allocation size. A reference in
+// unit_action_attach_to_seat binds directly to the unit pointer here.
 struct s_unit_action_header
 {
 	byte unknown00[2];
@@ -1742,8 +1744,8 @@ PRIVATE inline bool unit_action_channel_valid(c_animation_channel const *channel
 
 // Opens or closes a unit and returns true if the unit or any of its variant children plays the animation.
 // The request can finish the animation at once on the unit and its immediate children, or pause the unit.
-// Otherwise a paused unit resumes. Its base and slow movement channels resume only if no transition
-// to another animation is under way.
+// Otherwise the unit resumes a paused transition. Its base and slow movement channels resume
+// only if the transition channel has no animation, even if that animation has stopped playing.
 PRIVATE __forceinline bool unit_action_open_or_close(long unit_index, s_unit_request *request, long animation_name)
 {
 	bool result = false;
@@ -1867,7 +1869,7 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 __declspec(noinline) bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out);
 
-// Requests an animation and returns true if it starts or is already playing.
+// Requests an animation and returns true if it starts or is already playing as the base animation.
 // Only a base animation turns an unattached unit. It turns toward facing if supplied,
 // or toward the unit's aim otherwise. Cancels the pose blend unless keep_blend is set.
 // If supplied, channel_out gets the channel or NULL on failure.
@@ -2762,7 +2764,7 @@ void __stdcall unit_action_complete_dismount(long unit_index, long request_type)
 	unit_action_exit_with_velocity(unit_index, (bool)(actions->flags & k_exit_hurried), false);
 }
 
-// Takes the unit out of its seat without an exit animation. Reports success even if the unit has already left.
+// Takes the unit out of its seat without an exit animation and always returns true, even if the unit has already left.
 // @retail 0xeaea0
 bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_request *request)
 {
@@ -3092,7 +3094,8 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 
 			object_get_damage_owner(request->vehicle_flip.flipper_index, &owner);
 
-			// A byte pointer keeps the three ownership stores separate to match the original's code.
+			// Copy the damage credit to the vehicle's inherited owner_object_index, credited_player_index
+			// and owner_team fields. A byte pointer keeps the three stores separate to match the original's code.
 			byte *vehicle = (byte *)UNIT_RECORD_AT(unit_index);
 
 			*(long *)(vehicle + offsetof(s_object_common_datum, owner_object_index)) = owner.object_index;
@@ -3778,7 +3781,8 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 
 // Requests a vault at the given point and facing and returns true if the entry animation
 // or idle in vault mode starts.
-// Vault, climb and land keep byte arithmetic so the compiler computes the facing address first.
+// Vault, climb and land take point and facing from request->positioned_pose.
+// They keep byte arithmetic so the compiler computes the facing address first.
 // @retail 0xec940
 bool __stdcall unit_action_vault_obstacle(long unit_index, s_unit_request *request)
 {
@@ -4072,9 +4076,11 @@ PRIVATE __forceinline point3f *unit_action_point_to_world(transform4x3f const *m
 	return out;
 }
 
-// Starts a revival hold and returns true if the unit finds the required marker and starts
-// the hold animation. The variant selects both. The hold lasts for the requested ticks,
-// or two seconds for a nonpositive duration. Bipeds switch to walking physics even if the hold fails.
+// Holds a revived unit in its revival pose and returns true if it finds the required marker
+// and starts the hold animation. A swarm creature can take over a unit. The caller revives
+// that unit before requesting the pose. The variant selects the marker and animation.
+// The hold lasts for the requested ticks, or two seconds for a nonpositive duration.
+// Bipeds switch to walking physics even if the hold fails.
 // @retail 0xecff0
 bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request)
 {
@@ -4733,8 +4739,8 @@ bool __stdcall unit_action_align_to_root(long unit_index, long mode_name, long a
 }
 
 // Plays the requested first-person weapon animation for the given hand.
-// For a local player with a unit, overheating and recovery also go to the unit as requests,
-// and even a failed shot starts a fire blend.
+// For a local player with a unit, overheating and recovery also go to the unit as requests.
+// Firing sets that hand's animation blend timer to 0.3 seconds, even if the shot fails.
 // @retail 0xee680
 void first_person_weapon_apply_state(long user_index, long state, long hand, long weapon_index)
 {

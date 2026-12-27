@@ -937,6 +937,9 @@ bool render_target_get_size(long index, long *width, long *height);
 long render_target_get_screen_copy(void);
 bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool is_frame_buffer);
 
+#define k_minimum_viewport_scale 0.0625f
+#define k_viewport_pixel_bias 0.03125f
+
 // Makes a render target the current one, with or without its depth buffer, and sets the viewport. Only the
 // targets that hold a view of the screen use the frame's bounds.
 // @retail 0x14bc0
@@ -1085,7 +1088,8 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 		{
 			// A replacement object camera keeps the frame's original bounds.
 			if (g_frame_storage.scaled && !g_object_camera_replaces_view)
-				scale = g_render_viewport_scale < 0.0625f ? 0.0625f : g_render_viewport_scale > 1.0f ? 1.0f : g_render_viewport_scale;
+				scale = g_render_viewport_scale < k_minimum_viewport_scale ? k_minimum_viewport_scale :
+					g_render_viewport_scale > 1.0f ? 1.0f : g_render_viewport_scale;
 			else
 				scale = 1.0f;
 		}
@@ -1204,8 +1208,6 @@ short_point2d const g_stipple_pixel_order_table[k_stipple_pattern_pixels] =
 	{0, 1}, {2, 3}, {3, 0}, {1, 2},
 	{1, 0}, {3, 2}, {0, 3}, {2, 1}
 };
-
-#define k_stipple_opacity_tolerance 0.0001f
 
 // Builds the 17 stipple patterns of 32 by 32 pixels, from empty to full, that stand for opacity.
 // @retail 0x1c1b0
@@ -2141,6 +2143,7 @@ struct s_bloom_settings
 
 /* One of the pairs of a fade. The offset from the bytes is there to match the original's code. */
 #define BLOOM_FADE_VALUES(entry, field) ((real *)(g_bloom_settings + offsetof(s_bloom_settings, entries[entry].field)))
+#define k_minimum_bloom_fade_duration 0.0001f
 
 // Gets the bloom's current base strength and its adjustment, faded between their start and end values.
 // The first byte of g_bloom_settings is the low byte of is_cutscene_active.
@@ -2170,7 +2173,7 @@ void __stdcall bloom_get_current_settings(real *strength, real *adjustment)
 		current_strength = strengths[0];
 		current_adjustment = adjustments[0];
 	}
-	else if (!(now > times[1]) && times[1] - times[0] > 0.0001f)
+	else if (!(now > times[1]) && times[1] - times[0] > k_minimum_bloom_fade_duration)
 	{
 		real fraction = (now - times[0]) / (times[1] - times[0]);
 		current_strength = (strengths[1] - strengths[0]) * fraction + strengths[0];
@@ -2803,7 +2806,8 @@ void fog_set_vertex_constants(bool enabled)
 {
 	real constants[4];
 	// constants[3] holds the reciprocal for a moment, to match the original's code.
-	constants[3] = 1.0f / (0.0001f > g_render_view_storage.view_context.plane_full_depth ? 0.0001f : g_render_view_storage.view_context.plane_full_depth);
+	constants[3] = 1.0f / (k_real_math_minimum_length > g_render_view_storage.view_context.plane_full_depth ?
+		k_real_math_minimum_length : g_render_view_storage.view_context.plane_full_depth);
 	real value = g_render_view_storage.view_context.plane_distance * constants[3];
 	value = 0.0f - value;
 	constants[0] = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
@@ -3161,8 +3165,9 @@ bool render_device_create_basic()
 	return result;
 }
 
-// Returns true when the bitmap points to the surface's pixels and the surface remains locked.
-// An unknown format returns false before the lock.
+// Builds a bitmap over the surface's pixels and returns true if the format is recognized.
+// On success the surface stays locked. An unknown format returns false before the lock,
+// after the function clears the bitmap and fills in its signature, dimensions and type.
 // @retail 0x1d2f0
 bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap)
 {
@@ -3808,7 +3813,7 @@ void __stdcall visible_entry_begin_draw(short index, long mode, bool setup)
 
 // Sets opacity, depth scale and stencil back after a visible entry was drawn.
 // @retail 0x4d720
-void visible_entry_end_draw(short index, long mode, bool texture_applied)
+void visible_entry_end_draw(short index, long mode, bool unused_palette_requested)
 {
 	// The volatile read keeps index on the stack, as in the original's code.
 	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[*(short const volatile *)&index];
@@ -4004,11 +4009,12 @@ void render_view_set_constants(bool scaled, byte const *camera, real const *proj
 	real scale;
 	if (scaled && !g_object_camera_replaces_view)
 	{
-		scale = g_render_viewport_scale < 0.0625f ? 0.0625f : g_render_viewport_scale > 1.0f ? 1.0f : g_render_viewport_scale;
+		scale = g_render_viewport_scale < k_minimum_viewport_scale ? k_minimum_viewport_scale :
+			g_render_viewport_scale > 1.0f ? 1.0f : g_render_viewport_scale;
 	}
 	else
 		scale = 1.0f;
-	real bias = 0.03125f;
+	real bias = k_viewport_pixel_bias;
 	if (mode == _view_mode_small)
 	{
 		height = width = (real)k_small_view_size;
@@ -4070,6 +4076,7 @@ struct s_model_section_lookup
 
 /* A nonzero sort level moves a model entry's depth by a thousandth for each step away from this one. */
 enum { k_neutral_sort_level = 5 };
+#define k_depth_bias_per_sort_level 0.001f
 #define k_no_breakable_surface_bit 0xff
 
 // Returns true when it gets the part's material, sort position, priority and any sort plane.
@@ -4139,7 +4146,8 @@ bool visible_part_get_sort_info(short index, s_visible_part_sort_context *contex
 						context->position.z = transforms->transforms[0].rows[2][3];
 					}
 					if (VISIBLE_ENTRY_SORT_LEVEL(entry) & k_visible_entry_sort_level_mask)
-						context->sort_depth_bias = ((VISIBLE_ENTRY_SORT_LEVEL(entry) & k_visible_entry_sort_level_mask) - k_neutral_sort_level) * 0.001f;
+						context->sort_depth_bias = ((VISIBLE_ENTRY_SORT_LEVEL(entry) & k_visible_entry_sort_level_mask) -
+							k_neutral_sort_level) * k_depth_bias_per_sort_level;
 				}
 				else
 					visible = false;
@@ -5168,7 +5176,6 @@ void shader_update_render_textures(long tag, long stage)
 	}
 }
 
-#define k_pixels_per_screen_size_weight 4.0f
 #define k_visible_part_shadow_offset 550.0f
 #define k_visible_part_shadow_slope 2.0f
 
@@ -5580,7 +5587,7 @@ struct s_placement_definition_lookup
 // determines the fade. The repeated lookups are there to match the original's code.
 // @retail 0x4e260
 void __stdcall placement_draw_models(long tag, long context, long group, long stage,
-	long pass, dword handle, byte *material)
+	long pass, dword handle, byte *sort_record)
 {
 	shader_inputs_set_context(0);
 	g_shader_input_state.bitmap_index = NONE;
@@ -5611,10 +5618,10 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 		D3DDevice_SetVertexShaderConstantFast(_vertex_constant_placement_fade, constants, 1);
 		// The low corner of the cell, which is 8 units wide
 		point3f cell_origin;
-		cell_origin.x = node->center.x - 4.0f;
-		cell_origin.y = node->center.y - 4.0f;
-		cell_origin.z = node->center.z - 4.0f;
-		s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)material;
+		cell_origin.x = node->center.x - k_placement_cell_half_width;
+		cell_origin.y = node->center.y - k_placement_cell_half_width;
+		cell_origin.z = node->center.z - k_placement_cell_half_width;
+		s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)sort_record;
 		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, binding->pass->program, 1);
 		s_stream_description const *stream = model.definition->streams;
 		vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, stream->buffer,
@@ -5702,9 +5709,9 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 // Draws a batch of placed quads with the vertex program of their type.
 // @retail 0x4ede0
 void __stdcall placement_draw_quads(long tag, long context, long group, long stage,
-	long pass, dword handle, byte *material)
+	long pass, dword handle, byte *sort_record)
 {
-	s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)material;
+	s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)sort_record;
 	if (!(g_placement_quads_sizes_initialized & k_large_sizes_are_set_flag))
 	{
 		g_placement_quads_sizes_initialized |= k_large_sizes_are_set_flag;
@@ -5752,25 +5759,25 @@ void __stdcall placement_draw_quads(long tag, long context, long group, long sta
 // Draws a batch of _placement_quads_second, the same way as _placement_quads.
 // @retail 0x4efa0
 void __stdcall placement_draw_second_quads(long tag, long context, long group, long stage,
-	long pass, dword handle, byte *material)
+	long pass, dword handle, byte *sort_record)
 {
-	placement_draw_quads(tag, context, group, stage, pass, handle, material);
+	placement_draw_quads(tag, context, group, stage, pass, handle, sort_record);
 }
 
 // Draws a batch of _placement_quads_third. The body is the same as that of placement_draw_second_quads, and
 // in the original the two functions share one address.
 void __stdcall placement_draw_third_quads(long tag, long context, long group, long stage,
-	long pass, dword handle, byte *material)
+	long pass, dword handle, byte *sort_record)
 {
-	placement_draw_quads(tag, context, group, stage, pass, handle, material);
+	placement_draw_quads(tag, context, group, stage, pass, handle, sort_record);
 }
 
 // Draws a batch of placed quads or triangles just above the surface they lie on.
 // @retail 0x4ebd0
 void __stdcall placement_draw_flat_shapes(long tag, long context, long group, long stage,
-	long pass, dword handle, byte *material)
+	long pass, dword handle, byte *sort_record)
 {
-	s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)material;
+	s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)sort_record;
 	// The first batch sets the small and large size ranges.
 	if (!(g_placement_flat_shapes_sizes_initialized & k_large_sizes_are_set_flag))
 	{
@@ -6357,6 +6364,8 @@ enum
 	k_glow_blur_pass_count = 4,
 };
 
+#define k_flare_glow_minimum_dot 0.70710677f
+#define k_flare_glow_strength_scale 3.4142134f
 #define k_flare_glow_tint 0xb0b080
 
 // Draws the visible part of a light source as growing layers, which look like rays.
@@ -6369,7 +6378,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
 	vector3d_from_points3d(&g_frame_storage.camera.position, position, &direction);
 	vector3f_normalize_get_length(&direction);
 	real dot = dot3f_kij(&direction, &g_frame_storage.camera.forward);
-	real strength = PIN((dot - 0.70710677f) * 3.4142134f, 0.0f, 1.0f);
+	real strength = PIN((dot - k_flare_glow_minimum_dot) * k_flare_glow_strength_scale, 0.0f, 1.0f);
 	// The square of the glow: the place of the light, moved to the far distance, on the screen
 	real scale = g_frame_storage.camera.far_distance / dot;
 	point3f projected;
@@ -7120,6 +7129,7 @@ PRIVATE __forceinline real light_beam_evaluate_curve(s_tag_data const *curve, re
 	return value;
 }
 
+#define k_light_beam_width_tolerance 0.0001f
 #define k_light_beam_minimum_width_ratio (1.0f / 256.0f)
 
 // Draws a queued light beam: rows of sprites whose width, color and opacity follow curves.
@@ -7191,13 +7201,13 @@ void __stdcall light_beam_draw(void *payload)
 					real minimum = first * k_light_beam_minimum_width_ratio;
 					second = second > minimum ? second : minimum;
 				}
-				if (!(fabs(first) < 0.0001f))
+				if (!(fabs(first) < k_light_beam_width_tolerance))
 				{
 					real ratio = second / first;
 					multiplier = (real)pow(ratio, step);
 				}
 				start = first;
-				if (!(fabs(first - second) < 0.0001f))
+				if (!(fabs(first - second) < k_light_beam_width_tolerance))
 					inverse = 1.0f / (second - first);
 				offset = 0.0f - first * inverse;
 			}
@@ -7384,9 +7394,9 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 		g_render_pixel_shader_definition.PSCombinerCount =
 			4 | k_combiner_constants_per_stage | k_combiner_choose_by_high_bit;
 		g_render_pixel_shader_definition.PSConstant0[0] = record->colors[0];
-		// Stage 0 uses the bitmap's blue channel and a scaled copy of the second color's
-		// opacity to set the weight for mixing the first two colors in stage 1.
-		// Only stage 0 changes the second color's opacity.
+		// Stage 0 replaces the second color's opacity with 1 / max(1, 8 * alpha_scale).
+		// It uses this value and the bitmap's blue channel to set the weight for mixing
+		// the first two colors in stage 1. Stage 1 gets the original second color.
 		// Stage 2 adds or subtracts a share of the fourth color and sets a new alpha.
 		// Its high bit selects the third color or the mixed result in stage 3.
 		real scaled = record->alpha_scale * 8.0f;
@@ -7829,9 +7839,10 @@ void font_render_cache_clear()
 		}
 }
 
-// Queues widgets and marked geometry for the view or, while a light is drawn, for that light. Only the
-// view resets the transparent queue and submits attached effects, depth groups and placements. The main menu
-// queues particles through its effects. layer_mode is an e_depth_layer_mode.
+// Queues marked geometry and the widgets attached to visible objects for the view or the current light.
+// Only the view resets the transparent queue and submits attached effects, depth groups and placements.
+// Attached effects include lens flares, sprite beams and liquids. The main menu queues particles
+// through its effects. layer_mode is an e_depth_layer_mode.
 // @retail 0x40e90
 void render_queues_build(long layer_mode)
 {
@@ -8075,6 +8086,7 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	if (frame->effects.sets_fog)
 	{
+		// fog_mode starts the active frame's copy of s_fog_state.
 		memcpy(&g_frame_storage.fog_mode, frame->fog_state, sizeof(frame->fog_state));
 		fog_set_shader_constants((byte const *)&g_frame_storage.fog_mode, &g_render_view_storage.camera.position, &g_render_view_storage.camera.forward);
 	}
@@ -8094,9 +8106,9 @@ bool __stdcall render_mode_begin_pass(long mode)
 extern long g_render_view_stack_top;
 struct s_render_camera_viewport;
 
-// Clears alpha for split screen, leaves the current view and restores the saved view below it if there is one.
-// The copy starting at camera.position restores the whole s_camera_storage record.
-// The restored camera supplies the new projection matrices.
+// Removes the current view and restores the saved view below it if there is one.
+// In split screen it clears alpha before removing the view.
+// Both projection functions take views of the same restored s_camera_storage record.
 // @retail 0x13c20
 void view_stack_pop()
 {
@@ -8107,11 +8119,14 @@ void view_stack_pop()
 	{
 		view_stack_activate_frame(&g_saved_frames_storage.frames[g_render_view_stack_top]);
 		g_render_view_storage.view_context.view_index = g_saved_frames_storage.frames[g_render_view_stack_top].index;
-		memcpy(&g_render_view_storage.view_context.fog_mode, g_saved_frames_storage.frames[g_render_view_stack_top].fog_state, sizeof(g_saved_frames_storage.frames[0].fog_state));
-		memcpy(&g_render_view_storage.camera.position, g_saved_frames_storage.frames[g_render_view_stack_top].view, sizeof(g_saved_frames_storage.frames[0].view));
+		memcpy(g_render_view_storage.view_context.frame_records, g_saved_frames_storage.frames[g_render_view_stack_top].fog_state,
+			sizeof(g_saved_frames_storage.frames[0].fog_state));
+		memcpy(&g_render_view_storage.camera, g_saved_frames_storage.frames[g_render_view_stack_top].view,
+			sizeof(g_saved_frames_storage.frames[0].view));
 		real bounds[4];
-		render_camera_get_clip_bounds((s_render_camera_viewport const *)&g_render_view_storage.camera.position, bounds);
-		view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera.position, (box2f const *)bounds, (byte *)&g_render_view_storage.projection.camera);
+		render_camera_get_clip_bounds((s_render_camera_viewport const *)&g_render_view_storage.camera, bounds);
+		view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera,
+			(box2f const *)bounds, (byte *)&g_render_view_storage.projection.camera);
 	}
 }
 
@@ -8155,6 +8170,10 @@ s_shader_input_state g_shader_input_state;
 
 s_glyph_cache g_glyph_cache;
 
+enum { k_bloom_settings_before_blending = 5 };
+CHECK_LAYOUT(offsetof(s_bloom_overrides, source_blending_enabled) ==
+	offsetof(s_bloom_overrides, blur_pass_count) + k_bloom_settings_before_blending * sizeof(real));
+
 /* A field of g_bloom_overrides, found from its first byte to match the original's code */
 #define BLOOM_OVERRIDE(type, field) (*(type *)((byte *)g_bloom_overrides + offsetof(s_bloom_overrides, field)))
 
@@ -8186,10 +8205,12 @@ void render_map_begin()
 		settings->entries[i].strength_adjustment[1] = 0.5f;
 	}
 	// -1 stands for a value that no script has set.
+	// The five consecutive settings are blur_pass_count, brightness_threshold,
+	// strength, falloff and blur_scale.
 	BLOOM_OVERRIDE(byte, is_enabled) = false;
 	BLOOM_OVERRIDE(byte, reset_requested) = false;
 	real *value = &BLOOM_OVERRIDE(real, blur_pass_count);
-	for (long i = 0; i < 5; ++i)
+	for (long i = 0; i < k_bloom_settings_before_blending; ++i)
 		value[i] = -1.0f;
 	BLOOM_OVERRIDE(byte, source_blending_enabled) = true;
 	BLOOM_OVERRIDE(byte, discards_destination) = false;

@@ -119,9 +119,11 @@ struct s_decal_quad_vertex
 };
 CHECK_SIZE(s_decal_quad_vertex, 0x10);
 
-/* One entry in g_decals. The vertex cache keeps the group's shared block if the group head
-   is permanent or protected. A protected temporary group can lose that protection to make
-   room and still expires on time. */
+/* One entry in g_decals. The salt distinguishes successive uses of the same record slot.
+   It forms the high 16 bits of the decal index. A copy keeps its own slot's salt.
+   The vertex cache keeps the group's shared block if the group head is permanent or
+   protected. A protected temporary group can lose that protection to make room and
+   still expires on time. */
 struct s_decal_datum
 {
 	short salt;
@@ -181,8 +183,11 @@ CHECK_OFFSET(s_decal_datum, tag_index, 0x2c);
 CHECK_OFFSET(s_decal_datum, next_index, 0x34);
 CHECK_OFFSET(s_decal_datum, first_index, 0x38);
 
-/* An attempt to place a decal. The latest count toward the limit on similar decals nearby, even those that fail later.
-   expires is in game seconds, with 0 for never. */
+/* Records a placement attempt for the limit on similar decals nearby. Even attempts
+   that fail later can count. expires is in game seconds, with 0 for never.
+   When all slots are in use, the search favors the lowest frame number and takes
+   the last entry in a tie. If the current choice has frame zero, the next entry
+   replaces it regardless of age. */
 struct s_decal_recent_placement
 {
 	long tag_index;  /* or 0 for an empty entry */
@@ -191,7 +196,7 @@ struct s_decal_recent_placement
 	point3f requested_position;  /* original hit point, also kept for attempts on neighboring surfaces */
 	long placement_pass_kind;  /* e_decal_placement_pass */
 	real expires;
-	dword frame;  /* render frame used to replace the oldest entry */
+	dword frame;  /* render frame used to choose a slot for reuse */
 };
 CHECK_SIZE(s_decal_recent_placement, 0x2c);
 

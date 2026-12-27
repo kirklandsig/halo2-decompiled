@@ -758,7 +758,8 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 	}
 }
 
-// Runs one rule by its kind.
+// Applies one motion rule to the emitter's particle chain for one step.
+// The rule selects gravity and drag, collisions, flocking or wind.
 // @retail 0x2b8da0
 void particle_apply_motion_rule(s_particle_motion_rule const *definition, s_particle_system_datum *system,
 	long first, s_particle_location_datum const *location, real step_seconds, long collision_mode)

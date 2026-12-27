@@ -1,4 +1,5 @@
 /* Chooses a variation of a sound and records which variations have been tried.
+   Each variation is a permutation. A pitch range groups the permutations for one band of pitch.
    A class can keep its history in g_sound_permutation_history. Otherwise the pitch range and
    the map's used bits record the choices.
    Two other lookups find the next chunk of sample data and the sound's default platform playback
@@ -26,7 +27,8 @@ short __fastcall sound_choose_unused_permutation(
 	s_sound_definition *definition, short pitch_range_index, dword *used_mask, short previous, dword *seed,
 	bool *all_used, bool mirror_skip_chance);
 
-/* The next index within the permutation, or NONE at the end or for a NULL permutation. */
+/* Returns the index of the next chunk of sample data within the permutation.
+   Returns NONE at the end or for a NULL permutation. */
 long __fastcall sound_permutation_next_chunk(s_sound_permutation *permutation, short chunk_index);
 
 /* Return the last choice within this range, or NONE if there is no previous choice or the class

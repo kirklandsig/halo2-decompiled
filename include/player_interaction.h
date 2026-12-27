@@ -51,8 +51,11 @@ CHECK_OFFSET(s_target_candidate, object_index, 4);
 struct s_player_loadout;
 struct s_game_options;
 
-/* Applies a power-up to the player: overshield, healing, camouflage or the second timed effect. Success
-   consumes it. Ignores items pending deletion or with no positive duration in ticks.
+/* Tries to apply a power-up to the player and consumes it on success.
+   A pickup can overcharge the shield, heal the player or add time to camouflage.
+   A second timer counts down without changing the unit. Equipment marked
+   _equipment_no_effect gives the pickup message without granting a power.
+   Ignores items pending deletion or with no positive duration in ticks.
    The caller removes carried equipment even on failure. */
 void __fastcall player_activate_powerup(long player_index, long object_index);
 

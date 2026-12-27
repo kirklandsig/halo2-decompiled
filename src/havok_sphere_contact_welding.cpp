@@ -7,7 +7,8 @@
 // The first tests the sphere against nearby triangles that pass the collision filter.
 // The second visits hits in order of increasing signed separation. It drops shallow edge or vertex
 // hits covered by a closer or equally close contact. The third reports the remaining hits
-// and gives back the IDs of the others.
+// that already have an ID or get one from the manager. It gives back the IDs of misses
+// and discarded hits.
 // The fourth coordinate of each hit point holds the signed gap, negative for penetration.
 // The types above it are views of the bodies, shapes, agents and settings that it reads.
 #include "havok_shuffle_orders.h"
@@ -329,8 +330,9 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		}
 	}
 
-	// The other hits go to the output, with a new ID if they have none. Misses and discarded entries return
-	// their IDs to the manager.
+	// Keep a hit in the output if it already has an ID or the manager gives it one.
+	// If the manager refuses, give back the output slot. Return the IDs of misses
+	// and discarded entries to the manager.
 	for (long k = 0; k < contacts.size; k++)
 	{
 		if (contacts.data[k].contact_kind)

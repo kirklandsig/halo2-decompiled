@@ -40,7 +40,8 @@ bool __fastcall network_link_open(c_packet_link *link);
 bool __fastcall network_link_initialize(c_packet_link *link);
 
 /* Returns the first matching connection index or NONE. The address comparison ignores the port.
-   A loopback receiving endpoint selects the connection at the opposite end. */
+   Use endpoint 0 for an ordinary connection. Loopback endpoints 1 and 2 each select the connection
+   that sends through the other endpoint. */
 long __fastcall network_link_find_connection(
 	c_packet_link *link, long endpoint_index, s_network_address_and_port const *address);
 
@@ -79,8 +80,9 @@ void __fastcall network_link_send_connection_packet(
 	c_packet_link *link, long connection_index, s_bitstream const *stream, long voice_size,
 	void const *voice, long *size_out);
 
-/* Receives the packets that wait at the endpoints and passes them on. After each packet the search starts again at
-   endpoint zero. A full pass without a packet from a valid address ends the receive loop. */
+/* Receives waiting packets and passes on those that have a valid address and format.
+   A packet from a valid address restarts the search at endpoint zero, even if its format is invalid.
+   A full pass without a packet from a valid address ends the receive loop. */
 void __fastcall network_link_receive(c_packet_link *link);
 
 /* Returns true if the address is the IPv4 loopback address, 127.0.0.1. */

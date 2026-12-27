@@ -220,7 +220,8 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Requests a strike from above and returns true if the approach goal needs no update or the update succeeds.
+// Guides the approach from above and returns true if the goal needs no update or the update succeeds.
+// Requests a strike when the target is in range and the animation allows it.
 // The approach goal lies above the point hit by a downward trace that starts above the target.
 // A failed approach can return false after requesting a strike.
 // @retail 0x1c0670

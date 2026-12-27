@@ -114,6 +114,7 @@ void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID comple
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
+// Returns the stream assigned to this driver channel.
 static inline s_sound_stream *sound_driver_channel_get(long channel_index)
 {
 	return &SOUND_DRIVER_GLOBALS->channels[channel_index];
@@ -228,7 +229,7 @@ bool sound_driver_create_channel(long channel_index, long type)
 
 	memset(&description, 0, sizeof(description));
 	sound_driver_get_stream_format(type, &format, &codec);
-	description.lpwfxFormat = (LPWAVEFORMATEX)&format;
+	description.lpwfxFormat = &format.wfx;
 	description.dwFlags = 0;
 	description.dwMaxAttachedPackets = k_maximum_stream_chunks;
 	description.lpfnCallback = sound_driver_stream_callback;

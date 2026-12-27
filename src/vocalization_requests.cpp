@@ -169,6 +169,8 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 
 				// A direct reply supplies a line type and a way to choose the speaker. Build a rule
 				// for it so the usual speaker, voice and sound checks still apply.
+				// No rule test reads unknown00. A style_default_index of zero allows speakers
+				// with other styles at reduced weight.
 				if (reply_type != NONE)
 				{
 					rule.unknown00 = NONE;

@@ -13,10 +13,9 @@
 #include "fog_records.h"
 #include "value_limits.h"
 
-/* A view of consecutive fields in s_fog_state. For the plane, start is plane_full_distance and
-   end is plane_full_depth. The actual plane_start_distance is stored separately.
-   Only color and amount belong to the third layer. fog_state_choose_mode and
-   fog_state_validate_layers take them so, to match the original's code. */
+/* A view of consecutive fields in s_fog_state. Only the first two layers use start and end.
+   For plane fog and the third layer, fog_state_choose_mode and fog_state_validate_layers
+   use this view only for color and amount to match the original's code. */
 struct s_fog_layer
 {
 	color3f color;
@@ -110,7 +109,7 @@ long fog_state_choose_mode(s_fog_state *fog)
 			FOG_LAYER(fog, first_layer).color = FOG_LAYER(fog, plane).color;
 			FOG_LAYER(fog, first_layer).amount = FOG_LAYER(fog, plane).amount;
 			FOG_LAYER(fog, first_layer).start = fog->plane_start_distance;
-			FOG_LAYER(fog, first_layer).end = FOG_LAYER(fog, plane).start;
+			FOG_LAYER(fog, first_layer).end = fog->plane_full_distance;
 		}
 		else if (FOG_LAYER(fog, second_layer).amount == 0.0f)
 		{
@@ -118,20 +117,20 @@ long fog_state_choose_mode(s_fog_state *fog)
 			FOG_LAYER(fog, second_layer).color = FOG_LAYER(fog, plane).color;
 			FOG_LAYER(fog, second_layer).amount = FOG_LAYER(fog, plane).amount;
 			FOG_LAYER(fog, second_layer).start = fog->plane_start_distance;
-			FOG_LAYER(fog, second_layer).end = FOG_LAYER(fog, plane).start;
+			FOG_LAYER(fog, second_layer).end = fog->plane_full_distance;
 		}
 		else if (FOG_LAYER(fog, plane).amount == 1.0f)
 		{
 			// An opaque plane can also replace a layer hidden beyond it.
-			real opaque_distance = FOG_LAYER(fog, plane).start > FOG_LAYER(fog, plane).end ?
-				FOG_LAYER(fog, plane).start : FOG_LAYER(fog, plane).end;
+			real opaque_distance = fog->plane_full_distance > fog->plane_full_depth ?
+				fog->plane_full_distance : fog->plane_full_depth;
 			if (FOG_LAYER(fog, first_layer).start >= opaque_distance)
 			{
 				result = _fog_mode_plane_as_first_layer;
 				FOG_LAYER(fog, first_layer).color = FOG_LAYER(fog, plane).color;
 				FOG_LAYER(fog, first_layer).amount = FOG_LAYER(fog, plane).amount;
 				FOG_LAYER(fog, first_layer).start = fog->plane_start_distance;
-				FOG_LAYER(fog, first_layer).end = FOG_LAYER(fog, plane).start;
+				FOG_LAYER(fog, first_layer).end = fog->plane_full_distance;
 			}
 			else if (FOG_LAYER(fog, second_layer).start >= opaque_distance)
 			{
@@ -139,7 +138,7 @@ long fog_state_choose_mode(s_fog_state *fog)
 				FOG_LAYER(fog, second_layer).color = FOG_LAYER(fog, plane).color;
 				FOG_LAYER(fog, second_layer).amount = FOG_LAYER(fog, plane).amount;
 				FOG_LAYER(fog, second_layer).start = fog->plane_start_distance;
-				FOG_LAYER(fog, second_layer).end = FOG_LAYER(fog, plane).start;
+				FOG_LAYER(fog, second_layer).end = fog->plane_full_distance;
 			}
 		}
 		// Once a layer draws the fog the separate plane pass is unnecessary.
@@ -213,8 +212,8 @@ void fog_state_validate_layers(s_fog_state *fog)
 		FOG_LAYER(fog, plane).color.red = PIN(FOG_LAYER(fog, plane).color.red, 0.0f, 1.0f);
 		FOG_LAYER(fog, plane).color.green = PIN(FOG_LAYER(fog, plane).color.green, 0.0f, 1.0f);
 		FOG_LAYER(fog, plane).color.blue = PIN(FOG_LAYER(fog, plane).color.blue, 0.0f, 1.0f);
-		FOG_LAYER(fog, plane).start = k_fog_nearly_zero > FOG_LAYER(fog, plane).start ? k_fog_nearly_zero : FOG_LAYER(fog, plane).start;
-		FOG_LAYER(fog, plane).end = k_fog_nearly_zero > FOG_LAYER(fog, plane).end ? k_fog_nearly_zero : FOG_LAYER(fog, plane).end;
+		fog->plane_full_distance = k_fog_nearly_zero > fog->plane_full_distance ? k_fog_nearly_zero : fog->plane_full_distance;
+		fog->plane_full_depth = k_fog_nearly_zero > fog->plane_full_depth ? k_fog_nearly_zero : fog->plane_full_depth;
 		// The tag's start only decides whether the interval is usable. The fade itself starts
 		// at one eighth of the end distance.
 		if (!fog->uses_fallback_fade)
@@ -235,8 +234,8 @@ void fog_state_validate_layers(s_fog_state *fog)
 	if (FOG_LAYER(fog, plane).amount == 0.0f)
 	{
 		FOG_LAYER(fog, plane).color = *fog_black();
-		FOG_LAYER(fog, plane).start = 0.0f;
-		FOG_LAYER(fog, plane).end = 0.0f;
+		fog->plane_full_distance = 0.0f;
+		fog->plane_full_depth = 0.0f;
 		fog->fade_start_distance = 0.0f;
 		fog->fade_end_distance = 0.0f;
 	}
@@ -283,7 +282,8 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 {
 	if (fog->plane_amount > 0.0f)
 	{
-		// Below the plane, the fog test accepts any fog for NONE and all clusters under the override.
+		// Below the plane, the fog test accepts any fog when plane_tag_index is NONE.
+		// The override accepts every cluster. A missing cluster always fails the test.
 		if (fills_cluster)
 		{
 			fog->plane_distance = 0.0f - fog->plane_full_depth;

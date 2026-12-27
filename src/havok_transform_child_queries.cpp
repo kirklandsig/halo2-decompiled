@@ -1,11 +1,13 @@
 // @flags /O2 /GL-
 // Havok runs collision queries on the child of a transform shape.
+// The child agent handles contacts, closest points, overlaps, sweeps and filter updates for a pair of shapes.
 // havok_transform_agent_linear_cast calls the stored child agent. For the same sweep without
 // an agent, havok_transform_query_linear_cast looks up a handler by the two shape types.
 // Havok combines the wrapper's world transform with the child's local transform for collision queries.
 // The child keeps the parent's shape key and both center positions.
 #include "havok_shape_extents.h"
 #include "havok_agent_queries.h"
+#include "havok_query_transform.h"
 #include "havok_dispatcher_views.h"
 #include "layout_checks.h"
 #include "havok_transform_child_queries.h"
@@ -202,7 +204,7 @@ void __cdecl havok_transform_query_closest_points(
 {
 	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)wrapped_body;
 	c_havok_typed_shape_view **other = (c_havok_typed_shape_view **)other_body;
-	s_havok_transform_closest_table **dispatcher = (s_havok_transform_closest_table **)input;
+	s_havok_contact_query_input const *query_input = (s_havok_contact_query_input const *)input;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_position = description->placement->previous_position;
@@ -213,7 +215,8 @@ void __cdecl havok_transform_query_closest_points(
 	s_havok_transform_query_side child(description, &placement, shape);
 	long first = ((c_havok_typed_shape_view *)child.shape)->type();
 	long second = (*other)->type();
-	(*dispatcher)->handlers[first][second](&child, other, input, collector);
+	((s_havok_transform_closest_table const *)query_input->dispatcher)->handlers[first][second](
+		&child, other, input, collector);
 }
 
 // The stored agent reports overlaps between the child and the other shape.
@@ -254,7 +257,7 @@ void __cdecl havok_transform_query_penetrations(
 {
 	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)wrapped_body;
 	c_havok_typed_shape_view **other = (c_havok_typed_shape_view **)other_body;
-	s_havok_transform_penetration_table **dispatcher = (s_havok_transform_penetration_table **)input;
+	s_havok_contact_query_input const *query_input = (s_havok_contact_query_input const *)input;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_position = description->placement->previous_position;
@@ -265,7 +268,8 @@ void __cdecl havok_transform_query_penetrations(
 	s_havok_transform_query_side child(description, &placement, shape);
 	long first = ((c_havok_typed_shape_view *)child.shape)->type();
 	long second = (*other)->type();
-	(*dispatcher)->handlers[first][second](&child, other, input, collector);
+	((s_havok_transform_penetration_table const *)query_input->dispatcher)->handlers[first][second](
+		&child, other, input, collector);
 }
 
 // Updates the stored agent's filter with the child in its current world placement.

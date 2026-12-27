@@ -88,7 +88,9 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 }
 
 // Regroups the player with the target after a BSP switch. Riders on the target's root stay put.
-// Other riders try the alternate position with an eligible vehicle or request an exit.
+// Other riders try the alternate position with an eligible vehicle. Otherwise they request an exit.
+// If vehicle placement fails, the port keeps the unit for the exit and another try on foot.
+// The console gives up the unit before requesting the exit.
 // A failed move on foot requests a respawn without the usual delay or danger checks.
 // @retail 0x14e0f0
 void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,

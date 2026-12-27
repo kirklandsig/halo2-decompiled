@@ -383,8 +383,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 
 					slide = contact->base.velocity;
 					normal_velocity = contact->normal;
-					real into = contact_dot_split(&contact->normal, &contact->base.velocity);
-					contact_scale(&normal_velocity, into, &normal_velocity);
+					real normal_component = contact_dot_split(&contact->normal, &contact->base.velocity);
+					contact_scale(&normal_velocity, normal_component, &normal_velocity);
 					contact_offset((point3f const *)&normal_velocity, (point3f const *)&contact->base.velocity, &slide);
 
 					// Powered wheels supply their rolling speed. Free wheels follow the ground.

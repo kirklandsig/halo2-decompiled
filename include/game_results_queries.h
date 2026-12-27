@@ -59,7 +59,7 @@ enum e_game_medal
 	_medal_chain_6,
 	_medal_chain_7,
 
-	/* the way of a kill */
+	/* Medals for particular kinds of kills and for boarding a vehicle. */
 	_medal_sniper_kill,                    /* damage reporting code 0xd or 0xe */
 	_medal_collision,
 	_medal_melee,

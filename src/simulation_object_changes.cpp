@@ -2,7 +2,8 @@
 /* Collects changes from a live object and compares saved object states at transmission precision.
    Start at simulation_object_collect_changes to follow an update from the live object.
    simulation_object_states_match clears the motion, scale, vitality and smoothing fields
-   in both copies even when the comparison fails. */
+   in both copies even when the comparison fails. Smoothing lets the displayed object
+   catch up gradually after a correction from another machine. */
 
 #include "simulation_object_state.h"
 #include "simulation_player_control_encoding.h"
@@ -37,6 +38,7 @@ enum { _vitality_body_depleted_bit = 2 };
 
 CHECK_OFFSET(s_damage_region_choice, damage_state, 1);
 
+// REPLICATED_OBJECT reads the same object pointer as OBJECT_DATUM_AT(index).
 // The object headers are indexed by byte offset to match the original's code.
 #define REPLICATED_OBJECT(index) \
 	(*(s_object_common_datum **)((byte *)g_object_headers->data + (long)offsetof(s_object_header_datum, object) + \
@@ -72,6 +74,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	long changed = 0;
 
 	// Body depletion determines whether the object counts as dead.
+	// Bit 2 of vitality_flags is the object's body_depleted field.
 	if (flags & k_object_dead_flag)
 	{
 		bool body_depleted = (object->vitality_flags >> (long)_vitality_body_depleted_bit) & 1;

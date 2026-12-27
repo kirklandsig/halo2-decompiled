@@ -18,7 +18,9 @@
 #include "online_round_state.h"
 
 /* The properties in s_network_message_peer_properties are the peer's s_session_parameters.
-   The codec uses unsigned bandwidths and checks the playlist statuses four at a time. */
+   The codec uses unsigned bandwidths. A hopper is a matchmaking playlist. The stream reads
+   and writes all sixteen playlist statuses as one list starting at row zero. The decoder
+   checks the same entries in four rows of four. */
 struct s_message_peer_properties
 {
 	s_message_header session_id;

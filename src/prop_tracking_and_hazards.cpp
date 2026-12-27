@@ -547,7 +547,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	s_actor_perception_origin *sample, s_prop_motion_sample *motion);
 
 // Updates what the actor perceives and remembers about each prop. When sight checks are enabled,
-// the first prop meeting the previous priority threshold gets the tick's only sight check.
+// only the first prop meeting the previous priority threshold gets a full perception test this tick.
+// The test can check both the object and its last known position.
 // A failed sample or an exemption from perception tests still uses that chance.
 // @retail 0x262ba0
 void actor_refresh_sight_and_memory(long actor_index)

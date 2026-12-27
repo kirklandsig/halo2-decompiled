@@ -239,7 +239,8 @@ void __stdcall unit_on_creation_finished(long unit_index);
    Only controls, weapons, aim and look, seat power and damage timers contribute to that decision. */
 bool __stdcall unit_on_update(long unit_index);
 
-/* Apply the button mask for the next ticks of control input. Forced primary fire pulses every quarter second. */
+/* Apply the button mask for the next ticks of control input.
+   The main hand's primary fire button pulses every quarter second. Other forced buttons stay set. */
 void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long buttons);
 
 /* Returns true for a seat entry, exit, boarding or ejection animation.
@@ -390,8 +391,9 @@ void __fastcall unit_describe_held_weapons(long unit_index, s_unit_weapon_hands 
 bool __stdcall unit_eject_boarded_occupant(long unit_index, bool request_death, bool eject_immediately);
 
 /* Request that the unit put away its primary (0) or offhand (1) weapon and return true on acceptance.
-   Return false if the hand is already empty, a change to empty is pending or the request fails.
-   Even a refused request clears the desired selection for that hand. */
+   If the hand is empty or a change to empty is pending, leave the desired selection alone and return false.
+   Otherwise clear the desired selection before sending the request. It stays clear even if the request fails
+   and the function returns false. */
 bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool finish_immediately);
 
 /* Return the primary weapon or NONE. Search weapon-sharing children depth first if necessary.
@@ -515,12 +517,12 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
    inherit the target seat's controls. Refresh attached units and notify the AI when the driver changes. */
 void __stdcall vehicle_update_driver_and_gunner(long vehicle_index);
 
-/* Move an object to a spot where its body fits and return whether that worked. Search around position or the
-   current location at up to three radii, doubling radius on failure. A positive minimum_radius skips vertical
-   and zero directions. Search below only if allowed. For a player, if ignore_index names a root object, require
-   a clear path from its center of mass, ignoring that object's body along the path. On success, move the object
-   and optionally write result. With physics off, move directly to a supplied position and copy it to result if
-   present, but return false. */
+/* Move an object to a spot where its body fits and return true if the physics search succeeds.
+   Search around position or the current location at up to three radii, doubling radius on failure.
+   A positive minimum_radius skips vertical and zero directions. Search below only if allowed.
+   For a player, if ignore_index names a root object, require a clear path from its center of mass,
+   ignoring that object's body along the path. On success, move the object and optionally write result.
+   With physics off, move directly to a supplied position and copy it to result if present, but return false. */
 bool __stdcall object_move_to_clear_spot(
 	long object_index, long ignore_index, point3f const *position, point3f *result, real minimum_radius,
 	real radius, bool allow_downward);

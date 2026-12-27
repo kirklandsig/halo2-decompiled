@@ -2,8 +2,8 @@
 /* Joint behaviors, which several actors carry out together. The actor that starts one leads the joint and
    invites others. A higher priority invitation can displace an unanswered one. Start at
    joint_initiate, near the end. The functions before it manage the places in the joint and the invitations
-   that each actor holds. The functions after it are callbacks for the behaviors' handlers. An actor keeps
-   each of its running behaviors in a slot (slot_owner.h). */
+   that each actor holds. An actor keeps each of its running behaviors in a slot (slot_owner.h).
+   The slot type selects the callbacks. The state after the header holds the joint index. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -512,7 +512,7 @@ bool __stdcall joint_update(long actor_index, s_slot *slot)
 // @retail 0x26e6d0
 void __stdcall joint_tick(long actor_index, s_slot *slot)
 {
-	s_joint_behavior_definition *definition = JOINT_DEFINITION(((s_joint_behavior_state *)slot)->header.type);
+	s_joint_behavior_definition *definition = JOINT_DEFINITION(slot->type);
 	if (definition->tick)
 		definition->tick(actor_index, (s_joint_behavior_state *)slot,
 			JOINT_STATE(((s_joint_behavior_state *)slot)->joint_index));
@@ -522,7 +522,7 @@ void __stdcall joint_tick(long actor_index, s_slot *slot)
 // @retail 0x26e710
 void __stdcall joint_update_controls(long actor_index, s_slot *slot)
 {
-	s_joint_behavior_definition *definition = JOINT_DEFINITION(((s_joint_behavior_state *)slot)->header.type);
+	s_joint_behavior_definition *definition = JOINT_DEFINITION(slot->type);
 	if (definition->update_controls)
 		definition->update_controls(actor_index, (s_joint_behavior_state *)slot,
 			JOINT_STATE(((s_joint_behavior_state *)slot)->joint_index));

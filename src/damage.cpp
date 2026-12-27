@@ -2,6 +2,7 @@
 /* Applies hits and blasts to objects, from armor and shields through body vitality and damage to riders.
    A damage region takes damage in stages. A model region is a visible part of the object.
    A stage can change which version of a model region is visible (its permutation).
+   A model target names a marker (a point and orientation on the model) and the damage region it can hit.
    Breaking a constraint (a physics joint) can detach whole groups of model regions.
    Hits enter at damage_apply_to_object and blasts at damage_apply_in_radius. object_advance_timers
    handles recharge, delayed destruction and pending deaths. object_heal and object_start_shield_overcharge
@@ -454,7 +455,7 @@ void object_find_surface_point(long object_index, point3f const *origin, point3f
 bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_event const *event);
 long unit_get_player_index(long unit_index);
 void __stdcall camera_effects_on_damage(long user_index, long definition_index, void *owner, void *direction, long unused,
-	real scale, real feedback_scale, bool directional);
+	real flash_scale, real feedback_scale, bool directional);
 bool havok_component_has_fixed_body(s_havok_component const *component);
 
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *event);
@@ -2094,7 +2095,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 
 void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a,
 	long tag_index, short node_index, real scale_b, point3f const *tint_color, vector3f const *direction);
-void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *velocity, long marker_count,
+void effect_new_at_markers_with_velocity(s_effect_owner const *owner, vector3f const *velocity, long marker_count,
 	s_effect_marker *markers, long tag_index, long marker_name, real scale_a, real scale_b, point3f const *tint_color,
 	vector3f const *direction, long mode);
 void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers);
@@ -2125,7 +2126,7 @@ void damage_start_permutation_effect(long object_index, long marker_name, long e
 		markers[_damage_effect_object_marker].name = marker_name;
 		markers[_damage_effect_object_marker].position = marker.matrix.position;
 		markers[_damage_effect_object_marker].forward = marker.matrix.forward;
-		effect_new_moving_at_markers((s_effect_owner const *)owner, &velocity, (long)NUMBEROF(markers), markers,
+		effect_new_at_markers_with_velocity((s_effect_owner const *)owner, &velocity, (long)NUMBEROF(markers), markers,
 			effect_index, marker_name, 1.0f, 1.0f,
 			NULL, NULL, _effect_mode_force_creation);
 	}
@@ -2813,7 +2814,8 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 		}
 	}
 
-	// Only the original target receives the physical impulse.
+	// Apply the impulse to the target of this hit. Its carriers get no impulse from this hit.
+	// A hit passed to a rider makes the rider a target in its own right.
 	if (object_definition->acceleration_scale > k_impulse_threshold && (report->flags & k_damage_report_direct_target))
 	{
 		vector3f direction = report->direction;
@@ -2920,11 +2922,11 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 
 enum
 {
-	k_maximum_damage_markers = 32
+	k_maximum_damage_targets = 32
 };
 
-/* Splits a fresh damage roll among markers in range whose cones contain the origin, weighted by distance
-   falloff. A target radius reduces the distance used for the falloff.
+/* Splits a fresh damage roll among model targets in range whose cones contain the blast origin.
+   Each target's share depends on distance falloff from its marker. The target radius reduces that distance.
    The forwarded_damage argument only passes through recursive calls for vulnerable variant children. */
 // @retail 0xd82e0
 void __stdcall damage_distribute_across_markers(s_damage_event *event, real forwarded_damage, long object_index,
@@ -2942,9 +2944,9 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real forw
 	{
 		s_model_tag_view *model =
 			(s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & k_tag_index_mask].bytes;
-		long marker_count = 0;
-		byte marker_indices[k_maximum_damage_markers];
-		real marker_scales[k_maximum_damage_markers];
+		long eligible_target_count = 0;
+		byte target_indices[k_maximum_damage_targets];
+		real target_weights[k_maximum_damage_targets];
 
 		// Collect the targets that face the blast and record their distance weights.
 		for (long i = 0; i < model->target_count; i++)
@@ -2986,15 +2988,15 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real forw
 					else
 						scale = 1.0f;
 					scale = PIN(scale, 0.0f, 1.0f);
-					marker_indices[marker_count] = (byte)i;
-					marker_scales[marker_count] = scale;
-					marker_count++;
+					target_indices[eligible_target_count] = (byte)i;
+					target_weights[eligible_target_count] = scale;
+					eligible_target_count++;
 				}
 			}
 		}
 
 		// Roll once for this object and apply the material's armor factors.
-		if (marker_count > 0)
+		if (eligible_target_count > 0)
 		{
 			bool is_campaign_enemy_attacker = false;
 			real amount = damage_calculate_base_amount(event, (byte const *)definition, object_index, &is_campaign_enemy_attacker);
@@ -3013,15 +3015,15 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real forw
 				long i;
 
 				// Divide the roll in proportion to the weights of the surviving targets.
-				for (i = 0; i < marker_count; i++)
-					total += marker_scales[i];
-				for (i = 0; i < marker_count; i++)
+				for (i = 0; i < eligible_target_count; i++)
+					total += target_weights[i];
+				for (i = 0; i < eligible_target_count; i++)
 				{
-					s_model_target *entry = DAMAGE_MODEL_ENTRY(s_model_target, model->targets, marker_indices[i]);
+					s_model_target *entry = DAMAGE_MODEL_ENTRY(s_model_target, model->targets, target_indices[i]);
 					real share = 0.0f;
 
 					if (total > k_real_epsilon)
-						share = marker_scales[i] / total * scale;
+						share = target_weights[i] / total * scale;
 
 					if (entry->damage_region_index >= 0 && entry->damage_region_index < info->region_count)
 					{
@@ -3441,9 +3443,9 @@ short __stdcall damage_count_missing_markers(long object_index, long marker_name
 				if (model_index != NONE)
 				{
 					s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
-					long marker_count = model->target_count;
+					long target_count = model->target_count;
 
-					for (long i = 0; i < marker_count; i++)
+					for (long i = 0; i < target_count; i++)
 					{
 						s_model_target *entry = &model->targets[i];
 
@@ -4268,14 +4270,14 @@ dword damage_get_connected_regions(long object_index, long region_index)
 
 // The part of s_havok_component_rigid_body that starts at model_body_indices. The loop below steps from that field
 // of one component body to that of the next, to match the original's code.
-struct s_damage_body_nodes
+struct s_damage_model_body_list
 {
 	char *model_body_indices;
 	long model_body_count;
 };
 CHECK_OFFSET(s_havok_component_rigid_body, model_body_indices, 0x48);
 CHECK_OFFSET(s_havok_component_rigid_body, model_body_count, 0x4c);
-CHECK_OFFSET(s_damage_body_nodes, model_body_count, 4);
+CHECK_OFFSET(s_damage_model_body_list, model_body_count, 4);
 
 /* Chooses the model region of the lowest numbered physics node. A body without a node takes precedence.
    This region stays with the object. Returns k_no_physics_node_rank if no model body is visited, or NONE for no mapping. */
@@ -4306,17 +4308,17 @@ long damage_find_physics_root_region(long object_index)
 			// Each component body can represent several bodies from the physics model.
 			if (rigid_body_count > 0)
 			{
-				byte *body_nodes = (byte *)&component->rigid_bodies.data->model_body_indices;
+				byte *model_body_list = (byte *)&component->rigid_bodies.data->model_body_indices;
 
-				for (long i = rigid_body_count; i > 0; i--, body_nodes += (long)sizeof(s_havok_component_rigid_body))
+				for (long i = rigid_body_count; i > 0; i--, model_body_list += (long)sizeof(s_havok_component_rigid_body))
 				{
-					long body_count = ((s_damage_body_nodes *)body_nodes)->model_body_count;
+					long body_count = ((s_damage_model_body_list *)model_body_list)->model_body_count;
 					long j = 0;
 
 					if (body_count > 0)
 					{
 						s_physics_rigid_body *rigid_bodies = physics->rigid_bodies;
-						char *body_indices = ((s_damage_body_nodes *)body_nodes)->model_body_indices;
+						char *body_indices = ((s_damage_model_body_list *)model_body_list)->model_body_indices;
 
 						do
 						{

@@ -224,7 +224,7 @@ void file_path_append_name(char *path, const char *name)
 	}
 }
 
-// Adds an extension to the end of a path, with a dot between.
+// Appends a nonempty extension to a path. Inserts a dot only if the path already contains text.
 // Allow 256 characters and leave room for the dot.
 // @retail 0x137370
 void file_path_append_extension(char *path, const char *extension)

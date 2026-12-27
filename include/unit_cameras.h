@@ -56,8 +56,10 @@ CHECK_OFFSET(s_camera_follow_mode_state, yaw, 0x10);
 CHECK_SIZE(s_camera_follow_mode_state, 0x1c);
 
 /* Build the following camera command in output from the local player's view angles and the camera track.
-   Update s_camera_follow_mode_state from s_camera_update_input (camera_command.h). Blend the target,
-   offset and orientation separately as the camera follows the unit.
+   Update s_camera_follow_mode_state from s_camera_update_input (camera_command.h).
+   Changes of unit, seat or track use the common blend timer. The offset gets its own timer when
+   the player switches between holding neither crouch nor jump and holding either or both.
+   The orientation gets its own timer while camera input is active.
    The track used must have at least four keys. The search assumes that pitch increases along it. */
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output);
 

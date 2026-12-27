@@ -286,10 +286,10 @@ long looping_sound_new_attached(long tag_index, long object_index, short attachm
 	return datum_index;
 }
 
-// Disable automatic inlining for this wrapper in the original compiler.
 #pragma auto_inline(off)
 // Creates a looping sound at the given scale, on an object or as an ambient sound.
-// The caller can request that playback stop.
+// Returns its index or NONE for a missing tag or a full pool. The caller can request that playback stop.
+// Disable automatic inlining for this wrapper in the original compiler.
 // @retail 0x18a5a0
 long looping_sound_create(long tag_index, long object_index, real scale)
 {
@@ -311,7 +311,7 @@ long looping_sound_create(long tag_index, long object_index, real scale)
 #pragma auto_inline(on)
 
 // Creates a loop that follows nothing (a detached loop), under explicit control at the given scale. It gets an end
-// tick only if its definition gives a positive duration in seconds.
+// tick only if its definition gives a positive duration in seconds. Returns its index or NONE on failure.
 // @retail 0x18a600
 long looping_sound_create_timed_source(long tag_index, real scale)
 {
@@ -351,6 +351,7 @@ long looping_sound_create_timed_source(long tag_index, real scale)
 }
 
 // Creates a looping sound that follows an impact and takes its position and scale from it.
+// Returns its index or NONE for a missing tag or a full pool.
 // @retail 0x18a6c0
 long looping_sound_attach_to_impact(long tag_index, long impact_index)
 {
@@ -378,6 +379,7 @@ long looping_sound_attach_to_impact(long tag_index, long impact_index)
 }
 
 // Creates a looping sound that follows an effect and takes its position, facing and scale from it.
+// Returns its index or NONE for a missing tag or a full pool.
 // @retail 0x18a750
 long looping_sound_attach_to_effect(long tag_index, long effect_index)
 {
@@ -548,12 +550,13 @@ void __stdcall object_looping_sound_update(long datum_index)
 	}
 
 	// Synchronized tracks need a controller even without an owning object.
-	long controller = NONE;
+	// The owner key groups tracks that start together. An ownerless loop supplies its own key.
+	long controller_owner_key = NONE;
 	if (((definition->flags & _looping_sound_object_controller_flag) && sound->type == _object_looping_sound_on_object) ||
 		(definition->flags & _looping_sound_synchronized_flag))
 	{
 		long owner = loop_update_owner(sound);
-		controller = owner != NONE ? owner : datum_index | _sound_owner_looping_sound_mark;
+		controller_owner_key = owner != NONE ? owner : datum_index | _sound_owner_looping_sound_mark;
 	}
 
 	// An inactive loop that was out of range needs no ending.
@@ -626,13 +629,13 @@ void __stdcall object_looping_sound_update(long datum_index)
 				}
 
 				// A completed loop needs no further requests. Otherwise update its controller.
-				if (looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller,
+				if (looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller_owner_key,
 					&location, request, request_flags, 0.0f))
 				{
 					sound->flags |= (long)k_looping_sound_stop_requested_flag;
 					sound->playback_state = _object_looping_sound_silent;
 				}
-				else if (controller != NONE)
+				else if (controller_owner_key != NONE)
 				{
 					s_sound_source_location controller_source = location;
 					if (sound->type == _object_looping_sound_on_object)
@@ -645,7 +648,7 @@ void __stdcall object_looping_sound_update(long datum_index)
 						location.spatial.compressed_forward = vector3d_compress(&forward);
 						object_root_read_velocities(loop_update_owner(sound), &controller_source.spatial.velocity, NULL);
 					}
-					looping_sound_controller_update_source(controller, &controller_source);
+					looping_sound_controller_update_source(controller_owner_key, &controller_source);
 				}
 			}
 			else
@@ -653,8 +656,8 @@ void __stdcall object_looping_sound_update(long datum_index)
 				// The configured fade takes precedence over a quick stop.
 				real fade = TEST_FIELD_BIT(sound->uses_timed_fade) ? looping_sound_get_fade_duration() :
 					(TEST_FIELD_BIT(sound->uses_fast_fade) ? k_looping_sound_fast_fade_seconds : 0.0f);
-				if (!was_audible || looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller,
-					&location, _looping_sound_request_end, request_flags, fade))
+				if (!was_audible || looping_sound_start_or_continue(sound->tag_index, play_flags, identifier,
+					controller_owner_key, &location, _looping_sound_request_end, request_flags, fade))
 					sound->playback_state = _object_looping_sound_silent;
 				else
 					sound->playback_state = _object_looping_sound_ending;

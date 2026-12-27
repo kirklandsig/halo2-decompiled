@@ -4,6 +4,7 @@
 // unit_is_in_vehicle_seat for riders and unit_start_scripted_animation for playback.
 // Scripts also check weapons and change camouflage, movement, aiming, hit reactions and the rules
 // for damage and dropped items. They can open and close a unit and check for a squad spawn request.
+// local_player_force_melee requests a strike from the first active local player's unit.
 
 #include "unit_script_functions.h"
 #include "layout_checks.h"
@@ -246,11 +247,12 @@ void unit_set_alive_value_exported(long unit_index, bool exported)
 	if (unit_index != NONE)
 	{
 		dword *flags = &UNIT_RECORD_AT(unit_index)->state_flags;
-		SET_FLAG(*flags, _unit_suppress_function_bit, !exported);
+		SET_FLAG(*flags, _unit_suppress_living_function_bit, !exported);
 	}
 }
 
-// Fades the unit's active camouflage in or out over the given seconds, with a minimum of one tick.
+// Fades the unit's active camouflage in or out. The given seconds set the time for a full
+// change in strength, with a minimum of one tick. A partial change takes less time.
 // @retail 0x11a830
 void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds)
 {
@@ -314,6 +316,7 @@ bool unit_is_spawning_squad(long unit_index)
 }
 
 // Blends the unit's aim toward the raised weapon pose, in which the actor can fire.
+// Both weapon poses take their duration in script ticks of 1/30 second.
 // @retail 0x11aac0
 void unit_aim_raise_weapon(long unit_index, short ticks)
 {
@@ -698,7 +701,7 @@ CHECK_SIZE(s_unit_scripted_playback_flags, sizeof(word));
 // An always active object stays active wherever the players are.
 struct s_unit_object_flags_view
 {
-	byte unknown000[4];
+	byte unknown000[offsetof(s_object_common_datum, object_flags)];
 	dword : _object_always_active_bit;
 	dword is_always_active : 1;
 	dword : 30;
@@ -748,7 +751,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 				struct s_physics_world_flags
 				{
 					byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
-					word low_flags : 6;
+					word low_flags : _unit_physics_active_bit;
 					word is_in_physics_world : 1;
 					word high_flags : 9;
 				};

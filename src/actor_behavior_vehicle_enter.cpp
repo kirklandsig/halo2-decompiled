@@ -276,7 +276,7 @@ bool actor_vehicle_seat_is_reserved(long actor_index, long object_index, short s
 		{
 			s_ai_player *entry = &g_ai_player_records[i];
 
-			if (entry->player_index != NONE && entry->unit_index == object_index && entry->reserved_seat_index == seat_index &&
+			if (entry->player_index != NONE && entry->reserved_vehicle_index == object_index && entry->reserved_seat_index == seat_index &&
 				entry->seat_reservation_ticks > 0)
 			{
 				return true;
@@ -707,7 +707,7 @@ static inline real actor_vehicle_reach_distance_squared(point3f const *start, po
 }
 
 /* Tells whether the vehicle is fit to be entered and near enough. It must not be destroyed or tipped over
-   (up_z below 0.5). Unless force is set, it must also have a vitality of 0.1 or more and be within the near
+   (up.k below 0.5). Unless force is set, it must also have a vitality of 0.1 or more and be within the near
    or the far radius; with the far radius, its speed may be 0.5 at most. */
 // @retail 0x1ba990
 bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, real near_radius, real far_radius, bool use_near_radius)
@@ -747,11 +747,11 @@ bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, re
 	return result;
 }
 
-// Picks the lowest weighted distance below 10 among perceived or just-lost vehicles belonging to a
-// squad and offering a free seat. The estimated path must be shorter than 15 units. Its closest
-// recorded sample must stay beyond half the actor's distance to the target. Before the final segment,
-// only samples within one unit of the target count.
-// An overturned vehicle triggers a flip attempt instead of entry.
+// Selects a vehicle and returns the entry behavior, the flip behavior if it is overturned, or no behavior
+// if none qualifies. The vehicle must belong to a squad, offer a free seat and be perceived or just lost.
+// The lowest weighted distance below 10 wins. The estimated path must be shorter than 15 units.
+// Its closest recorded sample must stay beyond half the actor's distance to the target.
+// Before the final segment, only samples within one unit of the target count.
 // @retail 0x1b99d0
 short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *slot)
 {
@@ -780,10 +780,10 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 			{
 				if (node->type == _prop_vehicle_without_actor && node->state >= _prop_perceived && node->state <= _prop_just_lost)
 				{
-					s_slot_object_view *vehicle = object_get(node->object_index);
-					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[vehicle->tag_index & k_tag_index_mask].bytes;
-					// The common object record supplies the damage flags missing from the slot view.
-					if (!TEST_FIELD_BIT(((s_object_common_datum *)vehicle)->body_depleted) &&
+					// The vehicle record gives both the damage flags and the owning squad.
+					s_vehicle_record *vehicle = (s_vehicle_record *)object_get(node->object_index);
+					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes;
+					if (!TEST_FIELD_BIT(vehicle->body_depleted) &&
 						!TEST_FIELD_BIT(tag->flags.is_excluded_from_search) &&
 						vehicle->squad_index != NONE && actor_vehicle_has_free_seat(actor_index, node->object_index))
 					{
@@ -1213,7 +1213,9 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 	return result;
 }
 
-// Returns the seat with the best score among those the actor can take, or the one it already sits in.
+// Returns the index of the best eligible seat on its owning object, or NONE if no seat qualifies.
+// A rider keeps its current seat if the vehicle matches. If supplied, chosen_object receives the owner
+// and out receives the approach and score on success. The index can differ from the position in seats.
 // When choosing a new seat, boarding seats do not count. With reject_single a lone eligible seat is skipped.
 // @retail 0x1bb1d0
 short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_seat const *seats,

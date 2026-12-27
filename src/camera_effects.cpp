@@ -632,10 +632,12 @@ enum
 // Shows a hit to a local player: a screen flash, rumble, a kick and a shake of the view, a sound, and the indicators
 // that tell where it came from. The first response of the damage tag that suits the player's shields supplies the
 // rumble and a sound track. The color and timing of the flash are set here, blue for shields and red otherwise.
+// flash_scale controls the flash. feedback_scale controls the rumble and sets the priority of the kick and shake.
+// That priority also scales the motion after the first tick.
 // The damage callback passes the owner and kick direction as untyped pointers.
 // @retail 0x153d10
 void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *owner, void *direction, long unused,
-	real scale, real feedback_scale, bool directional)
+	real flash_scale, real feedback_scale, bool directional)
 {
 	long local_index = user_index;
 	if (local_index == NONE)
@@ -699,7 +701,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 							request.curve = _transition_curve_linear;
 						}
 						camera_effects_request_flash(&request, slot,
-							curve_evaluate_transition(scale, _transition_curve_fourth_root));
+							curve_evaluate_transition(flash_scale, _transition_curve_fourth_root));
 					}
 					rumble_player_play_effect(local_index, tag_index, i, feedback_scale);
 					sound_effect_start_damage_track(tag_index, i);
@@ -835,6 +837,7 @@ PORT_ONLY(static inline real camera_shake_draw_shared_fraction(dword *seed)
 	return camera_shake_random_fraction(seed) * 2.0f - 1.0f;
 })
 
+// Sets the position in z, y, x order.
 static inline void point3f_set_coordinates(point3f *point, real x, real y, real z)
 {
 	point->z = z;

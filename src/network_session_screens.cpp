@@ -69,8 +69,9 @@
 #include "window_manager_variables.h"
 
 // Show Start and Settings to the leader and the waiting message to everyone else.
-// Restore focus to the leader's last button when the party is in the lobby,
-// no local player is choosing a team and the game is not starting.
+// Remember the focused button when the leader's buttons become disabled.
+// Restore focus when they become enabled again. This requires the party to be in
+// the lobby, no local player to be choosing a team and the game not to be starting.
 // @retail 0x250dae
 void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
 {
@@ -412,7 +413,7 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_browser_row_count];
-	long unknown_308;                      /* nothing reads it */
+	long unused_308;                      /* nothing reads it */
 	c_list_item_handler handler;
 	bool searching;
 	bool is_online;
@@ -432,7 +433,7 @@ public:
 	c_squad_browser_list list;
 	bool is_online;
 	bool has_requested_search;
-	bool unknown_93e;
+	bool unused_93e;
 };
 
 void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list);
@@ -453,7 +454,7 @@ long g_network_squad_browser_focused_index = NONE;     /* nothing reads it */
 // @retail 0x252b72
 c_squad_browser_list::c_squad_browser_list(word user_flags, bool is_online) :
 	c_ui_item_list(user_flags),
-	unknown_308(0),
+	unused_308(0),
 	handler(this, (list_item_method)&c_squad_browser_list::handle_item)
 {
 	g_network_squad_browser_focused_index = NONE;
@@ -630,7 +631,8 @@ void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list)
 	}
 }
 
-/* The texts of the browser: what the session of a row does, once for each of the three modes. */
+/* The browser has a label for each session state under each of three privacy settings.
+   A squad can be public, invite-only or closed. */
 enum
 {
 	_text_browser_create_squad = 0xf000236,
@@ -853,7 +855,7 @@ c_network_squad_browser_screen::c_network_squad_browser_screen(long channel, lon
 {
 	this->is_online = is_online;
 	has_requested_search = false;
-	unknown_93e = false;
+	unused_93e = false;
 }
 
 // @retail 0x253268 deleting c_network_squad_browser_screen
@@ -973,7 +975,8 @@ long session_lobby_get_maximum_teams(void)
 	return 1;
 }
 
-// Tells whether the lobby's text for a status pulses: those that tell the players what keeps the game from starting.
+// Return true if the lobby should pulse this status message.
+// Only some warnings about what prevents the game from starting pulse.
 // @retail 0x251188
 bool session_state_text_is_pulsing(long status)
 {
@@ -1020,14 +1023,15 @@ void session_lobby_stop_or_restart_countdown(long controller)
 	session_lobby_interrupt_countdown(controller, k_countdown_restart_seconds);
 }
 
-// The sign-out callback interrupts the countdown whether sign-out finished immediately or later.
+// Request a countdown interruption when sign-out finishes, whether immediately or later.
 // @retail 0x2512ec
 void __stdcall session_lobby_sign_out_done(long controller, bool completed_immediately)
 {
 	session_lobby_stop_or_restart_countdown(controller);
 }
 
-// Interrupt the countdown, start leaving the party and return true to close the dialog.
+// Start leaving the party and return true to close the dialog.
+// First request a countdown interruption. Leave even if the request fails.
 // @retail 0x25132e
 bool __stdcall session_lobby_leave_confirmed(long controller)
 {
@@ -1280,8 +1284,9 @@ long matchmaking_screen_get_pane(void)
 	return result;
 }
 
-/* The lobby reads the host's assigned s_player_properties as a row of player details.
-   It treats the clan name as wide characters and the displayed and access levels as signed values. */
+/* The lobby uses this view of the s_player_properties assigned by the host to fill a player row.
+   It reads the clan name as wide characters. It reads the displayed and access levels
+   as signed values so that 0xff means NONE. */
 struct s_matchmaking_player
 {
 	word name[k_session_player_name_length];
@@ -1987,8 +1992,9 @@ void c_session_lobby_screen::reset_teams_on_game_change(byte *variant)
 
 enum { k_lobby_status_code_milliseconds = 3000 };
 
-/* The lobby shows once why the search ended. After three seconds the leader clears the shared code, even if a
-   confirmed departure suppressed the dialog. */
+/* Show the matchmaking failure or cancellation dialog once.
+   A confirmed departure suppresses the cancellation dialog.
+   After three seconds the leader clears the shared status code even if the dialog was suppressed. */
 // @retail 0x250804
 void c_session_lobby_screen::show_session_state()
 {
@@ -2111,7 +2117,7 @@ enum
 // Handles the leader's choice to start the countdown or open settings while the party is in the lobby.
 // Opening settings requests a countdown interruption and an update to the leader's editing status.
 // @retail 0x250fb3
-void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **controller, long *item)
+void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **controller, long *button_index)
 {
 	/* Taking the controller's address matches the original's code. */
 	s_controller_reference ***controller_reference = &controller;
@@ -2123,7 +2129,7 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 			set_team_choice_open(controller_index, false);
 		if (network_session_interface_local_is_lobby_leader())
 		{
-			switch ((short)*item)
+			switch ((short)*button_index)
 			{
 			case _lobby_button_start:
 				if (session_lobby_get_status(NULL) == _lobby_status_ready)
@@ -2851,9 +2857,11 @@ enum
 	k_first_browser_player_image = 5
 };
 
-/* The preview shows the focused squad's players and map with its game type or campaign difficulty.
-   The search stops and drops its results when closing, in a party or joining one. The description of a squad in the
-   campaign has no game type. Its map_id is the number of the level or map. */
+/* Update the focused squad's preview and decide whether to keep searching.
+   Show the players and the map. A game type of zero selects the campaign difficulty
+   instead of a multiplayer game type. The map_id identifies the level or map.
+   Stop the search and discard its results when the browser closes or this machine
+   joins a party or already belongs to one. */
 // @retail 0x253339
 void c_network_squad_browser_screen::update_tree()
 {

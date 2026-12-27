@@ -142,7 +142,8 @@ void __fastcall player_slots_start_saving_profiles(long request_group);
    default map. */
 void __fastcall player_slot_apply_gamepad_settings(long index);
 
-/* Returns the controller index for 0 through 3 and the shared window for any other value. */
+/* Returns the index of the controller's window. Controllers 0 through 3 have windows with the
+   same numbers. Any other value selects the shared window. */
 long __fastcall controller_get_window_index(long controller);
 
 /* Gets the campaign level chosen last. Uses the first signed-in profile's level, or the default level

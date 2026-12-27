@@ -821,7 +821,8 @@ done:
 // Searches within four units and considers the first 20 objects found. Collects up to 32 markers
 // and their types from the nearest eligible object. An upright marker facing away from
 // target_position allows attachment even if no marker projects onto a path.
-// Failure clears the cover owner.
+// A failed search clears the cover owner. If the actor has no unit, the function
+// returns false without changing the owner.
 // @retail 0x1ac610
 bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *target_position,
 	s_object_marker *markers, short *marker_types)

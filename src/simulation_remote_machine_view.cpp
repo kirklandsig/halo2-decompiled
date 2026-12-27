@@ -614,8 +614,10 @@ void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 	baseline->time = view_time_get();
 }
 
-// Sends the host's changed results at the start, when they become final and every
-// results_update_time milliseconds. If the channel has too little room, marks the message as waiting.
+// Checks for changes to the host's results and sends them if the channel has room.
+// Checks at the start, when the results become final or when more than results_update_time
+// milliseconds have passed since the last check. If the channel has too little room,
+// marks the message as waiting without restarting the timer.
 // @retail 0x86bc0
 void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 {

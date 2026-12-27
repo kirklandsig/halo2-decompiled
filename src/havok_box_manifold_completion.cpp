@@ -116,10 +116,11 @@ inline int havok_box_manifold_face_axis(long flags)
 // Sets done when the search has enough contacts. Fewer than three contacts leave it unchanged.
 // Otherwise the search is done if at least four contacts are on faces or no edge is
 // counted exactly once. In all other cases the test clears done.
-// first_flags and second_flags select each box's axis closest to the contact normal
+// first_face_axis_mask and second_face_axis_mask select each box's axis closest to the contact normal
 // (0x10 for x, 0x20 for y, 0x40 for z).
 // @retail 0x305790
-void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold, long first_flags, long second_flags)
+void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold,
+	long first_face_axis_mask, long second_face_axis_mask)
 {
 	if (manifold->count < k_havok_box_min_complete_contacts)
 	{
@@ -130,8 +131,8 @@ void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havo
 		manifold->set_done(true);
 		return;
 	}
-	int const first_axis = havok_box_manifold_face_axis(first_flags);
-	int const second_axis = havok_box_manifold_face_axis(second_flags);
+	int const first_axis = havok_box_manifold_face_axis(first_face_axis_mask);
+	int const second_axis = havok_box_manifold_face_axis(second_face_axis_mask);
 	long first_counters = 0;
 	long second_counters = 0;
 	for (int i = 0; i < manifold->count; i++)

@@ -26,7 +26,7 @@
 
 // Finds the root object's sector and optionally its ground point. Only sector_out receives the sector.
 // A biped or vehicle supplies its own ground contact. Other objects need a downward probe.
-// Without pathfinding data the probe is skipped and the point stays untouched.
+// For those other objects, missing pathfinding data leaves the point untouched and the sector unknown.
 // @retail 0x26bfa0
 void path_find_root_ground_point(long object_index, long *sector_out, s_location_view *location)
 {
@@ -226,6 +226,7 @@ void __stdcall prop_update_path_location(long prop_ref_index)
 			request.pathfinding = structure->pathfinding;
 		request.collision.material_type = NONE;
 		// The probe writes the ground point to path_position and returns the sector separately.
+		// On a miss it writes the observed position and returns NONE. This result is cached too.
 		observation->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &observation->position,
 			&observation->path_position, &request.collision);
 		observation->is_path_location_valid = true;

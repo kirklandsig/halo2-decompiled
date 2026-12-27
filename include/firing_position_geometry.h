@@ -1,4 +1,5 @@
-/* Facing and cover at a firing position, including positions on moving objects. */
+/* Facing and cover at a firing position, including positions on moving objects.
+   An s_reference selects a position in a scenario zone or a set of positions on an object. */
 
 #ifndef FIRING_POSITION_GEOMETRY_H
 #define FIRING_POSITION_GEOMETRY_H
@@ -11,7 +12,8 @@ union point3f;
 
 /* Writes the firing position's world direction and returns true if the conversion succeeds.
    The caller must supply a valid reference. Yaw and pitch are relative to the supporting object,
-   if any. Flag 0x80 always gives world up and succeeds. */
+   if any. With k_firing_position_faces_up_flag (0x80) set in flags_low, the function always
+   writes world up and succeeds. */
 bool __fastcall firing_position_get_world_facing(vector3f *facing, s_reference reference);
 
 /* Projects the firing position onto the edge and returns true if the projection snaps to a marked corner.

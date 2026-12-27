@@ -389,7 +389,8 @@ void c_online_task_screen::set_description(long string_handle)
 		text->widget_text_set_from_screen(string_handle);
 }
 
-// Writes a string of a separate block into the title.
+// Sets the title from a string handle in the screen definition.
+// block_index selects a block of values and string_index selects the handle within it.
 // @retail 0x1a3003
 void c_online_task_screen::set_title_from_block(long block_index, long string_index)
 {
@@ -399,7 +400,8 @@ void c_online_task_screen::set_title_from_block(long block_index, long string_in
 		widget_text_show_block_string(block_index, string_index, text);
 }
 
-// Writes a string of a separate block into the description of the task.
+// Sets the task description from a string handle in the screen definition.
+// block_index selects a block of values and string_index selects the handle within it.
 // @retail 0x1a301f
 void c_online_task_screen::set_description_from_block(long block_index, long string_index)
 {
@@ -496,7 +498,8 @@ bool clan_members_list_contains(XUID const *xuid)
 	return result;
 }
 
-// Tells whether the controller's user has leader rank and the clan members list shows no other leader of this clan.
+// Returns true if the controller's user has leader rank and the clan list exists and shows
+// no other leader of this clan. The list can still be incomplete when this test runs.
 // @retail 0x1a334a
 bool clan_user_is_only_leader(long controller_index, XUID const *clan_xuid)
 {
@@ -1279,8 +1282,8 @@ bool __stdcall clan_member_compare(void const *a, void const *b, void const *con
 	bool user_invited_b = (bool)((flags_b >> _friend_flag_sent_clan_invite_bit) & 1);
 	bool a_invited_user = (bool)((flags_a >> _friend_flag_received_clan_invite_bit) & 1);
 	bool b_invited_user = (bool)((flags_b >> _friend_flag_received_clan_invite_bit) & 1);
-	bool a_online = (bool)(player_a->online_status & k_friend_is_online_flag);
-	bool b_online = (bool)(player_b->online_status & k_friend_is_online_flag);
+	bool a_online = (bool)(player_a->status_flags_low_byte & k_friend_is_online_flag);
+	bool b_online = (bool)(player_b->status_flags_low_byte & k_friend_is_online_flag);
 
 	/* the players who invited the user to their clan */
 	if (a_invited_user || b_invited_user)

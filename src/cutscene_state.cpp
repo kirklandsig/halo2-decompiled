@@ -181,8 +181,9 @@ bool cutscene_is_playing(void)
 	return result;
 }
 
-// Shows a subtitle of the scenario for the given seconds, if its string is present and nonempty. The 1.5 seconds added to the
-// time are those in which it fades out (display_text_get_alpha).
+// Sets the current subtitle for the given number of seconds plus 1.5 seconds for the fade out
+// (display_text_get_alpha). A missing scenario or an empty or missing string leaves the current
+// subtitle alone. cutscene_draw_subtitle checks whether to display it.
 // @retail 0x13cb50
 void cutscene_subtitle_show(long string_handle, real seconds)
 {

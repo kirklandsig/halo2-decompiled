@@ -136,7 +136,8 @@ enum
 	k_countdown_least_seconds = 3
 };
 
-/* The lobby shows this message while machines copy the map, before and during the countdown. */
+/* The lobby uses this message for the loading map status. When a machine holds up the countdown,
+   multiplayer uses the same message and campaign uses a separate one. */
 enum { _text_lobby_loading_map = 0x0a000208 };
 
 struct s_game_variant;
@@ -205,11 +206,13 @@ long __fastcall session_party_find_controller_player(long controller);
 byte *__fastcall session_party_get_player_properties(long player_index);
 byte *__fastcall session_match_get_player_properties(long player_index);
 
-/* True if the occupied slot belongs to this machine. */
+/* Returns true if the occupied slot belongs to this machine.
+   The low 16 bits of player_index must select a slot from 0 through 15. The test does not check the range. */
 bool __fastcall session_party_player_is_local(long player_index);
 
-/* True if the player is on the party leader's machine. Leadership belongs to a machine, so all players on it
-   pass this test. */
+/* Returns true if the player is on the party leader's machine. Leadership belongs to a machine, so all players
+   on it pass this test. The low 16 bits of player_index must select a slot from 0 through 15.
+   The test does not check the range. */
 bool __fastcall session_leader_has_player(long player_index);
 
 /* Returns the first player index on the party leader's machine, or NONE if it has no players. */
@@ -328,9 +331,10 @@ long __fastcall session_join_get_result(void);
 long __fastcall session_lobby_status_string(long status);
 
 /* Returns an e_lobby_status. Matchmaking checks playlist eligibility. Other games check the map and roster.
-   Optional progress starts at zero and stays there in matchmaking or on a map failure.
-   Otherwise it reports the slowest copy from 0 to 1. A machine that has yet to report its map status
-   does not count, so progress can reach 1 before every machine is ready. */
+   Optional progress starts at zero. It stays there without an established party, outside the lobby,
+   in matchmaking or on a map failure. Otherwise it reports the slowest copy from 0 to 1.
+   A machine that has yet to report its map status does not count, so progress can reach 1 before
+   every machine is ready. */
 long __fastcall session_lobby_get_status(real *progress);
 
 /* Returns true if a local user requests a start or a shorter countdown.

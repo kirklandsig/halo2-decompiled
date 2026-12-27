@@ -268,8 +268,8 @@ PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 }
 
 // Tells whether the barrel's next shot is due this tick and saves up the extra shots of a barrel that fires more
-// than one per tick. can_end_burst tells whether releasing the trigger may end the burst, must_end_burst whether
-// it has to end even with the trigger held.
+// than one per tick. can_end_burst tells whether the burst may end when no shot is requested.
+// must_end_burst tells whether it must end even if another shot is requested.
 // @retail 0x102100
 bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_end_burst, bool *must_end_burst)
 {

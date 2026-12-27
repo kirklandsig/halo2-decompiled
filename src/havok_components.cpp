@@ -104,7 +104,6 @@ enum
 	_surface_velocity_direct = 1,
 	_surface_velocity_supported = 2,
 
-	_havok_collision_layer_creature = 0xf,
 	_character_physics_fallen = 3
 };
 
@@ -133,6 +132,7 @@ CHECK_SIZE(rigid_transform_scaled, 1 << k_havok_orientation_size_shift);
 
 #define k_object_skip_physics_bounds_flag 2
 #define k_crate_low_body_level_flag 1
+#define k_phantom_byte_maximum 255.0f
 #define k_phantom_zero_threshold 0.001f
 #define k_conveyor_support_dot 0.25f
 #define k_conveyor_speed_scale 2.5f
@@ -335,11 +335,11 @@ bool s_component_property_view::havok_component_query_phantom_activity(long key,
 		break;
 	// The speed ratio and activity use the full byte range, from 0 to 255.
 	case _phantom_function_speed_ratio:
-		result = phantom_speed_ratio * (1.0f / 255.0f);
+		result = phantom_speed_ratio * (1.0f / k_phantom_byte_maximum);
 		*value = result;
 		break;
 	case _phantom_function_activity:
-		result = phantom_activity * (1.0f / 255.0f);
+		result = phantom_activity * (1.0f / k_phantom_byte_maximum);
 		*value = result;
 		break;
 	default:
@@ -667,10 +667,14 @@ void havok_component_transform_set(s_havok_component *component, transform4x3f c
 struct s_havok_component_owner
 {
 	byte unknown000[0x88];
-	byte linear_velocity[0x94 - 0x88];
-	byte angular_velocity[0xaa - 0x94];
+	byte linear_velocity[sizeof(vector3f)];
+	byte angular_velocity[sizeof(vector3f)];
+	byte scale_and_placement_before_type[0xaa - 0xa0];
 	char type;
 };
+
+CHECK_OFFSET(s_havok_component_owner, angular_velocity, 0x94);
+CHECK_OFFSET(s_havok_component_owner, type, 0xaa);
 
 struct s_havok_component_owner_header
 {
@@ -752,7 +756,8 @@ static inline void havok_from_vector3d(hkVector4 *havok, vector3f const *vector)
 	havok->set(vector->i, vector->j, vector->k);
 }
 
-// Wakes a sleeping body if it belongs to an island, a group of bodies that wake together.
+// Wakes a sleeping body in the world if its island is not fixed.
+// An island is a group of bodies that wake together.
 static inline void havok_rigid_body_activate(hkRigidBody *rigid_body)
 {
 	if (!rigid_body->body_is_simulating().m_bool && rigid_body->m_simulation_island)
@@ -1477,11 +1482,13 @@ PRIVATE __forceinline real component_acceleration_scale(real current_distance_or
 	return result;
 }
 
-/* Returns one tick's change in linear or angular velocity, limited to the magnitude of the step.
-   Also writes the absolute speed ratio, or zero for a near-zero limit. A power of the distance
-   or angle scales acceleration, with optional division by mass. When allow_change_against_step is false,
-   the current velocity is the lower bound for a step above 0.001 and the upper bound otherwise.
-   A step can still carry the velocity through zero. */
+/* Returns one tick's change in linear or angular velocity.
+   The step is the velocity change from one tick of acceleration before the stopping and speed tests.
+   A power of the distance or angle scales acceleration, with optional division by mass.
+   The returned change cannot exceed the magnitude of the step.
+   When allow_change_against_step is false, the current velocity is the lower bound for a step
+   above 0.001 and the upper bound otherwise. A step can still carry the velocity through zero.
+   Also writes the absolute speed ratio, or zero for a near-zero limit. */
 // @retail 0x1d2280
 real havok_phantom_compute_velocity_change(bool allow_change_against_step, bool scale_by_mass, real mass, real current_distance_or_angle,
 	real acceleration, real velocity, real limit, real desired_distance_or_angle, real exponent, bool force_acceleration, real *ratio)
@@ -2012,12 +2019,11 @@ void havok_constraint_pivots_get(s_havok_component_constraint const *component_j
 }
 
 // The broad phase finds pairs of overlapping boxes. Each body's box is identified by the handle
-// immediately after its collision record. The null test below is on that interior record, so the
-// handle offset is measured from body.
+// immediately after its collision record. The null test below is on that interior record, which
+// s_havok_world_collidable groups with the handle and filter in the same view.
 CHECK_OFFSET(c_havok_world_object, body, 0xc);
 CHECK_OFFSET(c_havok_world_object, handle, 0x1c);
-#define k_broadphase_handle_offset \
-	((long)offsetof(c_havok_world_object, handle) - (long)offsetof(c_havok_world_object, body))
+CHECK_OFFSET(s_havok_world_collidable, info, 0x10);
 
 // Only bounds is called here. The preceding slots put it at havok_sweep_get_owner_bounds
 // in the virtual table of c_havok_axis_sweep.
@@ -2074,7 +2080,7 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 		s_component_object_transform_view *object = (s_component_object_transform_view *)havok_object_get(component->object_index);
 		byte *definition_bytes = g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		// The game tests only the low byte of the runtime flags.
-		if (!(*(byte const *)&((s_object_definition const *)definition_bytes)->runtime_flags & k_object_skip_physics_bounds_flag))
+		if (!(((s_object_definition const *)definition_bytes)->runtime_flags_low & k_object_skip_physics_bounds_flag))
 		{
 			s_component_transform_definition *definition = (s_component_transform_definition *)definition_bytes;
 			s_component_collision_model_link *model =
@@ -2086,7 +2092,8 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 			{
 				long model_body_count = component->rigid_bodies.data[i].model_body_count;
 				s_havok_component_rigid_body *body = &component->rigid_bodies.data[i];
-				byte *collidable = (byte *)&((c_havok_world_object *)body->rigid_body)->body;
+				s_havok_world_collidable *collidable =
+					&((c_havok_world_shape_owner *)body->rigid_body)->collidable;
 				// One rigid body can represent several model bodies.
 				real padding = 0.0f;
 				for (long j = 0; j < model_body_count; j++)
@@ -2096,7 +2103,7 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 				}
 				s_havok_bounds bounds;
 				((s_component_bounds_world *)g_physics_simulation_world)->lookup->bounds(
-					collidable ? collidable + k_broadphase_handle_offset : NULL, &bounds);
+					collidable ? &collidable->info : NULL, &bounds);
 				if (padding != 0.0f)
 				{
 					bounds.lower.m128_f32[0] -= padding;
@@ -2913,6 +2920,8 @@ void havok_component_update_contact(s_havok_component_contact *contact, c_havok_
 				__m128 speed_along_push = _mm_set_ss(speed);
 				push_impulse.m_quad = _mm_sub_ps(push_impulse.m_quad,
 					_mm_mul_ps(_mm_shuffle_ps(speed_along_push, speed_along_push, k_havok_splat_x), push_direction));
+				// The push calls s_mass_owner::get_body_mass through this body view.
+				// It returns zero for zero inverse mass, without the minimum of one used above.
 				real impulse_scale = ((s_mass_owner *)pushed_body)->get_body_mass() * k_conveyor_push_impulse_fraction;
 				__m128 impulse_factor = _mm_set_ss(impulse_scale);
 				push_impulse.m_quad =
@@ -2995,7 +3004,7 @@ void havok_component_build_creature_body(s_havok_component *component)
 		((s_component_collision_header *)g_object_headers->data)[component->object_index & k_record_pool_index_mask].object;
 	havok_component_add_character_body(component,
 		&((s_creature_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->physics,
-		object->physics, _havok_collision_layer_creature, _havok_collision_layer_creature, false,
+		object->physics, _collision_layer_creature, _collision_layer_creature, false,
 		(byte)object->mode == _character_physics_fallen);
 }
 
@@ -3037,9 +3046,11 @@ const dword g_havok_component_placement_direction_table[k_placement_direction_co
 	0x3f13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a
 };
 
-/* Returns true if it finds a clear placement near target and writes the corresponding object
-   position in clear_position and a valid cluster in location. Tests downward directions only
-   with allow_downward. The shape must be clear and the offset point outside solids.
+/* Returns true if it finds a clear placement near target and writes the object's position
+   in clear_position and its cluster in location. A cluster is a region of the level.
+   Tests downward directions only with allow_downward. The shape must be clear and the offset
+   point outside solids. If root_point is supplied, the bounded ray from it to the offset point
+   must also pass the hit test without a hit.
    Failed tests can also write the outputs. */
 // @retail 0x1d48f0
 bool s_havok_component::havok_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer, point3f const *target,
@@ -3137,7 +3148,8 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
 			continue;
 		if (reach_volume)
 		{
-			// The ray test clamps both endpoints to the search box and ignores the root component.
+			// The ray test clamps both endpoints to the search box.
+			// It ignores the root component only when root_component_index is not NONE.
 			s_havok_placement_ray reach_ray;
 			reach_ray.origin = *root_point;
 			vector3d_from_points3d(&reach_ray.origin, &offset_point, &reach_ray.displacement);

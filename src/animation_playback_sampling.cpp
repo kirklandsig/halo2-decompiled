@@ -14,6 +14,7 @@
 #include "real_math_types.h"
 #include "normalize3d.h"
 #include "animation_node_decoders.h"
+#include "animation_channel_decoders.h"
 #include "quaternion_and_segment_math.h"
 #include <float.h>
 #include "animation_frame_motion.h"
@@ -149,6 +150,7 @@ s_graph_tag *c_animation_channel_get_graph(c_animation_channel const *channel)
 }
 
 // Gets what the codecs need to know of the channel's animation, waiting for its data if necessary.
+// A codec specifies how the animation data is stored.
 // @retail 0x1c7380
 void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data)
 {
@@ -175,11 +177,12 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 	long translation_channel_index = *(volatile short const *)&position_index;
 	g_sampling_settings.frame_index = frame_index;
 	g_sampling_settings.next_frame_index = frame_index;
+	// Both frame and keyframe tables start with the codec byte.
 	g_sampling_settings.codec_data = (s_animation_frame_table *)animated_data;
 	g_sampling_settings.frame_fraction = 0.0f;
 	g_animation_decode_output = (s_animation_output *)&transform;
 	g_animation_translation_channel_index = translation_channel_index;
-	g_animation_codec_table[*animated_data].samplers[0].translation();
+	g_animation_codec_table[g_sampling_settings.codec_data->codec].samplers[0].translation();
 	*position = transform.position;
 }
 

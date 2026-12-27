@@ -42,8 +42,8 @@ struct s_online_player_data_globals
 	/* friends_list_reset closes these three tasks, but nothing starts them. */
 	long unused_task_indices[3];
 	/* Presence updates keep the first nonzero ID from each list. The clan list can include senders
-	   of invitations. The recent player is the newest eligible online user with a name, excluding
-	   guests. Only friends_and_clan_lists.cpp uses these IDs. */
+	   of invitations. Each XUID is an online user ID. The recent player is the newest eligible online user
+	   with a name, excluding guests. Only friends_and_clan_lists.cpp uses these IDs. */
 	XUID first_friend_id;
 	XUID first_clan_list_user_id;
 	XUID recent_player_xuid;
@@ -95,7 +95,7 @@ struct s_friend
 		dword status_flags;
 		struct
 		{
-			byte online_status;
+			byte status_flags_low_byte;
 			byte : 2;
 			byte has_incoming_clan_invite : 1;
 			byte has_outgoing_clan_invite : 1;

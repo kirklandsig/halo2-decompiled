@@ -1,5 +1,6 @@
 /* Each local player has a HUD with weapon, score, unit and seat layouts. The HUD tracks shield and
-   ammunition warnings and keeps the last complete display while new images and text load. */
+   ammunition warnings. While a new status waits for images or text, the HUD draws the last status
+   that passed the loading checks. */
 
 #ifndef NEW_HUD_STATE_AND_LAYOUTS_H
 #define NEW_HUD_STATE_AND_LAYOUTS_H
@@ -16,7 +17,8 @@ enum { k_hud_message_text_length = 256 };
 
 struct s_name_buffer;
 
-/* Last fully loaded HUD for each local player. */
+/* Last HUD status that passed the loading checks for each local player.
+   A widget that changes fonts can still need characters when drawn. */
 extern s_hud_player_status g_new_hud_drawn_statuses[k_hud_user_count];
 
 /* Sets the opacity of the HUD of a local player, from 0 for transparent to 1 for opaque. Stores the value

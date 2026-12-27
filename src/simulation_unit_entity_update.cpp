@@ -2,7 +2,8 @@
 /* Network games use these methods of c_unit_type to create bipeds and keep their state in sync.
    The creation methods receive an s_entity_info whose type-specific bytes hold the appearance and team
    of an s_unit_entity_state. Updates add control, seating, aim, equipment and camouflage to the common
-   object fields. c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes.
+   object fields. Each group starts with a presence bit that tells the receiver whether its values follow.
+   c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes.
    Start with write_update on the machine that owns the unit, then read_update and apply_fields_to_object on the
    others. place_object creates the unit from the data that write_creation_data sent. */
 
@@ -58,11 +59,12 @@ enum
 #define k_initial_camouflage_fade_rate 0.25f
 #define k_camouflage_end_rate 1.0f
 
-// Returns true if motion, scale, vitality, aim, weapon battery use and camouflage agree at network precision.
-// After the shared object comparison, checks quantized aim and allows differences below one step for
-// weapon battery use (1/126 in 7 bits) and camouflage strength and fade rate (1/62 in 6 bits).
+// Returns true if motion, scale, vitality, aim, weapon battery use, camouflage strength and fade rate
+// agree at network precision. After the shared object comparison, checks quantized aim and allows
+// differences below one step for weapon battery use (1/126 in 7 bits) and camouflage strength
+// and fade rate (1/62 in 6 bits).
 // Clears the compared fields and the smoothing data in both states even on a mismatch.
-// Other unit fields stay intact and do not affect the result.
+// Other unit fields, including whether camouflage is active, stay intact and do not affect the result.
 // @retail 0x9eac0
 bool c_unit_type::compare_states(long first_state, long second_state, long unused)
 {

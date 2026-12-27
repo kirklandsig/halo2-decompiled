@@ -62,7 +62,8 @@ public:
 		s_replication_observer_set const *observers) { return false; }
 
 	/* Estimate the bits needed for creation data and for the smallest pending update.
-	   The channel budgets for them separately. describe_creation writes a description
+	   If the type allows an initial update, the database adds its estimated size and
+	   a presence bit to the creation estimate. describe_creation writes a description
 	   of the creation priority into the supplied text buffer. */
 	virtual void estimate_creation_bits(s_simulation_entity *entry,
 		s_replication_observer_set const *observers, long *bits) {}
@@ -106,7 +107,7 @@ public:
 	virtual bool remove_from_game(s_simulation_entity *entry) { return false; }
 
 	/* Return true if the new host can keep this entity. The check can change the game state. */
-	virtual bool is_valid(void *entry) { return false; }
+	virtual bool accept_on_host_change(void *entry) { return false; }
 };
 
 /* One database slot owns both blocks even when the entity has yet to appear in the game. */

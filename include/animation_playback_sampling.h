@@ -14,13 +14,16 @@ enum e_animation_event_category
 	_animation_event_category_effect = 2,
 };
 
-/* The playback flags in c_animation_channel.flags. The flags from k_channel_starts_at_zero_flag to
-   k_channel_picks_variant_flag count when an animation is started (s_animation_state::channel_start). */
+/* The playback flags in c_animation_channel.flags. s_animation_state::channel_start uses the flags
+   from k_channel_refresh_frame_on_start_flag to k_channel_picks_variant_flag when it starts an animation.
+   set always starts at frame zero and rate 1. With k_channel_refresh_frame_on_start_flag, channel_start
+   also calls set_frame_position at zero to refresh the upcoming events and check whether the next
+   playback step reaches the end. */
 enum
 {
 	k_channel_plays_flag = 1,
 	k_channel_loops_flag = 2,
-	k_channel_starts_at_zero_flag = 4,
+	k_channel_refresh_frame_on_start_flag = 4,
 	k_channel_resets_rate_flag = 8,  /* to 1, also when a loop picks another variant */
 	k_channel_picks_variant_flag = 0x10,
 	k_channel_picks_variant_on_loop_flag = 0x20,  /* if the loop goes back to frame 0 */
@@ -41,7 +44,7 @@ enum
 	k_channel_without_events_mask = k_channel_without_frame_events_flag |
 		k_channel_without_sounds_flag | k_channel_without_effects_flag,
 	/* how the animations of the base channel usually start */
-	k_channel_usual_flags = k_channel_plays_flag | k_channel_loops_flag | k_channel_starts_at_zero_flag |
+	k_channel_usual_flags = k_channel_plays_flag | k_channel_loops_flag | k_channel_refresh_frame_on_start_flag |
 		k_channel_resets_rate_flag | k_channel_picks_variant_flag | k_channel_picks_variant_on_loop_flag,
 };
 
@@ -84,7 +87,8 @@ struct s_animation_frame_event
 	long marker_name; /* sound marker or _marker_unspecified */
 };
 
-/* user passes through from the caller, usually as the index of the object playing the animation. */
+/* Receive a frame event, sound or effect and its frame number as playback crosses that frame.
+   The caller supplies user, usually the index of the object playing the animation. */
 typedef void (__stdcall *animation_event_callback)(long user, real frame, s_animation_frame_event const *event);
 
 /* One clip and its playback position. The state keeps three channels and units add more for overlays. */
@@ -187,7 +191,8 @@ public:
    looping or marking the clip as ended.
    Report events from the lower frame up to but excluding the higher frame in either direction.
    At the end it checks again from the old position, so callbacks can repeat. A loop carries the excess
-   into the next pass. If a callback replaces the clip, the new clip keeps its position. */
+   into the next pass. If a callback changes the animation ID, the new clip keeps its position.
+   The check compares only the inheritance index and the clip index. It ignores the graph tag index. */
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
 	animation_event_callback callback, long user);
 

@@ -33,7 +33,6 @@
 enum
 {
 	k_minimum_rally_participants = 2,
-	k_rally_trigger_states = 0xff0, // Alert states 4 through 9 on foot or driving.
 	_rally_retry_timer = 11,
 	k_move_while_crouched_flag = 1,
 	_grenade_chance_modifier = 0x17,
@@ -370,7 +369,7 @@ short __stdcall actor_behavior_crouch_trigger(long actor_index, s_slot *slot)
 	return g_actor_behavior_result_none;
 }
 
-long g_actor_behavior_rally_range_trigger_mask = k_rally_trigger_states;
+long g_actor_behavior_rally_range_trigger_mask = k_rally_and_retreat_states;
 
 s_slot_trigger_handler g_actor_behavior_rally_range =
 {
@@ -379,7 +378,7 @@ s_slot_trigger_handler g_actor_behavior_rally_range =
 static c_slot_mask_initializer actor_rally_range_initialize_mask(
 	g_actor_behavior_rally_range.mask, g_actor_behavior_rally_range_trigger_mask);
 
-long g_actor_behavior_rally_attention_trigger_mask = k_rally_trigger_states;
+long g_actor_behavior_rally_attention_trigger_mask = k_rally_and_retreat_states;
 
 s_slot_trigger_handler g_actor_behavior_rally_attention =
 {
@@ -498,6 +497,7 @@ static c_slot_mask_initializer actor_infantry_grenade_initialize_mask(
 	g_actor_behavior_infantry_grenade.mask, g_actor_behavior_infantry_grenade_trigger_mask);
 
 // Plans a grenade throw ahead of a target in a vehicle and requests a callout if the plan succeeds.
+// The trigger returns NONE even when it plans a throw.
 // The campaign modifier scales the chance after conversion to a per-tick probability.
 // Frequent grenades bypass the cooldown and pass the chance test unless the draw is one.
 // @retail 0x1ae440
@@ -532,7 +532,8 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 						{
 							// Lead the vehicle in the path node's frame and aim at that fixed point.
 							prop_update_path_location(actor->prop_ref_index);
-							// Only the full observation names the velocity.
+							// Only the full observation names the velocity. The two pointers
+							// to the same target stay separate to match the original code.
 							s_actor_object_observation *target_motion = (s_actor_object_observation *)target_state;
 							vector3f path_velocity;
 							path_node_vector_from_world(target_state->path_position.binding_index,

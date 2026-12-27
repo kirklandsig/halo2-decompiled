@@ -686,8 +686,8 @@ void network_link_receive_packet(c_packet_link *link, s_link_packet const *packe
 	}
 }
 
-// Receives the packets that wait at the endpoints. After each packet the search starts again at endpoint zero. A
-// full pass without a packet from a valid address ends the receive loop.
+// Receives the packets that wait at the endpoints. A packet from a valid address restarts the search at
+// endpoint zero, even if the packet fails the format check. A full pass without one ends the receive loop.
 // @retail 0x92f80
 void network_link_receive(c_packet_link *link)
 {

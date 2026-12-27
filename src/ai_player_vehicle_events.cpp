@@ -52,17 +52,17 @@ void ai_players_update_vehicles()
 				// The unit and vehicle views expose the seat and driver fields beyond the common object.
 				s_unit_record *unit = (s_unit_record *)havok_object_get(player->unit_index);
 
-				// player->unit_index is the player's body. ai_player->unit_index is the reserved vehicle.
+				// player->unit_index is the player's body. ai_player->reserved_vehicle_index is the reserved vehicle.
 				// Pause the timer within three units of the vehicle's bounding sphere.
-				if (ai_player->seat_reservation_ticks > 0 && ai_player->unit_index != NONE)
+				if (ai_player->seat_reservation_ticks > 0 && ai_player->reserved_vehicle_index != NONE)
 				{
-					s_object_common_datum *reserved_vehicle = OBJECT_DATUM_AT(ai_player->unit_index);
+					s_object_common_datum *reserved_vehicle = OBJECT_DATUM_AT(ai_player->reserved_vehicle_index);
 					if (!(ai_point_distance(&reserved_vehicle->bounds_center, &unit->bounds_center) -
 						reserved_vehicle->bounds_radius < k_seat_reservation_distance))
 					{
 						if (--ai_player->seat_reservation_ticks <= 0)
 						{
-							ai_player->unit_index = NONE;
+							ai_player->reserved_vehicle_index = NONE;
 							ai_player->reserved_seat_index = NONE;
 							ai_player->seat_reservation_ticks = 0;
 						}

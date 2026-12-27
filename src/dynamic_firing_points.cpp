@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Actors share firing positions around an object. The game can trace rings around its
 // base or project individual cover markers into reachable pathfinding sectors.
+// A set holds the positions for one object. An s_reference identifies one position in a set.
 // A marker gives a pose on the model. A sector is a walkable patch of ground.
 // Start at dynamic_firing_points_update_actor, at the end. actor_collect_object_cover_positions uses the markers.
 
@@ -212,6 +213,7 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 	s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(record_index);
 	if (record->type == _dynamic_firing_set_cover)
 	{
+		// Even the center pose requires a usable horizontal left axis.
 		vector3f direction = marker->matrix.left;
 		direction.k = 0.0f;
 		if (vector3f_normalize_get_length(&direction) > 0.0f)
@@ -320,8 +322,9 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
 	return result;
 }
 
-// Tells whether an actor is close enough to use an object's firing points and the object is slow enough.
-// Measures distance from the root object's bounds center. An actor already using the set can skip the speed test.
+// Returns true if the object exists, the actor is close enough and the root object passes the speed test
+// or ignore_speed skips that test. Distance is measured from the root object's bounds center.
+// An actor already using the set can skip the speed test.
 // @retail 0x26df40
 bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed)
 {
@@ -379,8 +382,9 @@ PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 }
 
 // Returns true if it adds the firing point or the slot is already in use.
-// Leaves an occupied slot unchanged. Returns false for an invalid index or if a new point
-// has no cluster 0.05 units above it.
+// Leaves an occupied slot unchanged. Returns false for an invalid index.
+// For a new point, the game looks up the region of the level (cluster) 0.05 units above it.
+// The lookup fails if it finds no leaf in the collision tree or the leaf has no cluster.
 // @retail 0x26d9c0
 bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index,
 	short pose, long sector_index, vector3f const *direction)
@@ -621,13 +625,13 @@ s_record_pool *g_ai_dynamic_firing_points;
 void dynamic_firing_points_on_object_deleted(long object_index)
 {
 	s_record_pool_iterator iterator;
-	s_dynamic_firing_set *reference;
+	s_dynamic_firing_set *record;
 
 	iterator.data = g_ai_dynamic_firing_points;
 	iterator.index = NONE;
-	while ((reference = (s_dynamic_firing_set *)data_iterator_next_inlined(&iterator)) != NULL)
+	while ((record = (s_dynamic_firing_set *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		if (reference->owner == object_index)
-			reference->owner = NONE;
+		if (record->owner == object_index)
+			record->owner = NONE;
 	}
 }

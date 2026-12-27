@@ -1326,8 +1326,8 @@ long vocalization_choose_vehicle_speaker(s_vocalization_table *table, s_vocaliza
 	return chosen;
 }
 
-// Chooses the best speaker among the other actors in the joint behavior, such as a joint search, that the target's
-// actor takes part in. require_related limits them to actors of the type that leads the target's type.
+// Chooses the best speaker among the other actors who share the target's joint behavior, such as a joint search.
+// require_leader_type limits the choice to actors whose behavior class leads the target's class.
 // @retail 0x20ec80
 long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *table, s_vocalization_rule const *rule,
 	long source_index, long previous_index, bool require_related, long *tag_index,
@@ -1412,8 +1412,8 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 
 // Chooses the best speaker among the actors less than 8 units from the target, either those hostile to it or,
 // with nonenemy set, the others. The event's target and source themselves do not count. Proximity adds up to 50
-// percent for ranking only. If the target has an actor, require_related limits the search to the type that leads
-// the target's type and same_type to the target's own type.
+// percent for ranking only. If the target has an actor, require_leader_type selects the behavior class that
+// leads the target's class. Otherwise, same_type can restrict the search to the target's own class.
 // Without a target it searches the group in ai_index or that group's enemies. With neither a target nor a group it
 // returns NONE and leaves the outputs untouched.
 // @retail 0x20e720

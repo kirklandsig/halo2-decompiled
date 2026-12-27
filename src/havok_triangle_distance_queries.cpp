@@ -24,24 +24,24 @@
 // @retail 0x308830
 long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
 {
-	__m128 const b = start;
-	__m128 const direction = _mm_sub_ps(end, b);
+	__m128 const segment_start = start;
+	__m128 const direction = _mm_sub_ps(end, segment_start);
 	float along;
-	havok_vector_store_dot3(&along, direction, _mm_sub_ps(b, point));
+	havok_vector_store_dot3(&along, direction, _mm_sub_ps(segment_start, point));
 	float length_squared;
 	havok_vector_store_dot3(&length_squared, direction, direction);
 	if ((along = -along) <= 0.0f)
 	{
-		out = b;
+		out = segment_start;
 		return k_second_segment_start_flag;
 	}
 	if (along >= length_squared)
 	{
-		out = _mm_add_ps(b, direction);
+		out = _mm_add_ps(segment_start, direction);
 		return k_second_segment_end_flag;
 	}
 	__m128 const single = _mm_set_ss(along / length_squared);
-	out = _mm_add_ps(b, _mm_mul_ps(_mm_shuffle_ps(single, single, k_havok_splat_x), direction));
+	out = _mm_add_ps(segment_start, _mm_mul_ps(_mm_shuffle_ps(single, single, k_havok_splat_x), direction));
 	return 0;
 }
 

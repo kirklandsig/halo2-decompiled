@@ -48,6 +48,7 @@
 #include "render_model_attachment_transforms.h"
 #include "first_person_user_unit.h"
 #include "resource_requests.h"
+#include "structure_geometry.h"
 #include "weapons.h"
 #include "weapon_definition.h"
 #include "sound_playback.h"
@@ -185,7 +186,7 @@ struct s_first_person_weapon_definition
 	long player_animation_count;
 	s_weapon_player_animation *player_animations;
 	byte unknown2b0[0x2b8 - 0x2b0];
-	s_tag_array preload_list;
+	s_predicted_resource_block preload_list;
 	long magazine_count;
 	s_weapon_magazine_definition *magazines;
 	byte unknown2c8[0x2e0 - 0x2c8];
@@ -876,9 +877,10 @@ void first_person_users_detach_all(void)
 	}
 }
 
-// Rebuilds the first person weapon slots that show a weapon object that is being deleted.
+// Rebuilds every first person weapon slot that holds the object being deleted.
+// Inactive slots count too.
 // @retail 0x16651c
-void __stdcall first_person_weapons_on_object_deleted(long weapon_index)
+void __stdcall first_person_weapons_on_object_deleted(long object_index)
 {
 	long user_index;
 
@@ -889,7 +891,7 @@ void __stdcall first_person_weapons_on_object_deleted(long weapon_index)
 
 		for (equipped_slot_index = 0; equipped_slot_index < MAXIMUM_FIRST_PERSON_WEAPONS; equipped_slot_index++)
 		{
-			if (user->weapons[equipped_slot_index].weapon_index == weapon_index)
+			if (user->weapons[equipped_slot_index].weapon_index == object_index)
 			{
 				first_person_weapon_rebuild(user_index, equipped_slot_index);
 			}
@@ -897,7 +899,8 @@ void __stdcall first_person_weapons_on_object_deleted(long weapon_index)
 	}
 }
 
-// Keep the weapon's predicted resources in the cache while it is equipped.
+// Requests all resources on the equipped weapon's preload list.
+// Resets the countdown to the next request even if the slot is empty.
 // @retail 0x16840e
 void first_person_weapon_request_resources(long user_index, long equipped_slot_index)
 {
@@ -908,7 +911,7 @@ void first_person_weapon_request_resources(long user_index, long equipped_slot_i
 		s_first_person_weapon_definition *definition =
 			first_person_object_definition_get(first_person_object_get(weapon->weapon_index));
 
-		predicted_resources_request((s_predicted_resource_block const *)&definition->preload_list, 0);
+		predicted_resources_request(&definition->preload_list, _predicted_resources_all);
 	}
 	weapon->resource_request_ticks = k_weapon_resource_request_ticks;
 }
@@ -1702,7 +1705,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 	}
 }
 
-/* Puts the nodes of a render model that the graph has into their default pose. */
+/* Copies each mapped model node's default pose into the corresponding animation graph entry
+   in orientations. Leaves entries without a match unchanged. */
 static __forceinline void first_person_orientations_set_default(s_render_model_tag_view const *render_model, long const *node_map,
 	rigid_transform_scaled *orientations)
 {

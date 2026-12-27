@@ -218,7 +218,7 @@ struct s_player_datum
 	/* The old name fades out before the new target takes its place. */
 	long name_target_index;
 	short unused_after_join; /* Set to NONE on joining or rejoining, never read. */
-	/* The game engine reads these countdowns as signed bytes. NONE means the timer is idle. */
+
 	byte seat_ticks; /* two seconds on entering a seat */
 	byte dead_ticks; /* one second on losing the unit */
 	char alive_ticks; /* saturates at 127, NONE without a unit */

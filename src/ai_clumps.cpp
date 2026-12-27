@@ -218,10 +218,11 @@ void clump_regroup_all()
 	clump_cull_marked_actors();
 }
 
-// Checks marked actors if the clump has never recorded player contact or last did so over 10 seconds ago.
-// An actor receiving updates stays if a player is within 15 units or sees its unit. Otherwise cleanup also
-// requests deletion of its vehicle if no biped rides in it. Removed actors count as casualties.
-// Empty clumps are freed on every pass.
+// Removes marked actors and frees empty clumps. A clump can lose marked actors only if it has
+// never recorded player contact or last did so over 10 seconds ago.
+// An awake actor stays if a player is within 15 units or sees its unit. When an actor goes,
+// cleanup also requests deletion of its vehicle if no biped rides in it.
+// Removed actors count as casualties. Empty clumps are freed on every pass.
 // @retail 0x268c90
 void clump_cull_marked_actors()
 {
@@ -451,6 +452,7 @@ short __stdcall clump_idle_update(long clump_index, real *at_level, real *at_or_
 }
 
 // Returns to idle after 30 seconds and clears the clump's first enemy flag.
+// Until then, NONE leaves the clump in postcombat.
 // Each prop keeps its own record of whether it has been seen as an enemy.
 // The next hostile prop without a recorded sighting counts as the clump's first enemy.
 // @retail 0x26b660
@@ -467,6 +469,7 @@ short __stdcall clump_postcombat_update(long clump_index, real *at_level, real *
 }
 
 // Falls back to postcombat when no member is at the search-complete threat level or higher.
+// Otherwise NONE keeps the clump alert.
 // The clump can stay alert below the level that first put it on alert.
 // @retail 0x26b6b0
 short __stdcall clump_alert_update(long clump_index, real *at_level, real *at_or_above)
@@ -939,6 +942,7 @@ struct s_prop_candidate_view
 short clump_score_prop_candidate(long object_index, s_clump const *clump, long prop_index,
 	s_prop_candidate_view *candidate, bool force)
 {
+	// The pointers to parameters preserve the original argument loads.
 	long const *object_reference = &object_index;
 	s_clump const *const *clump_reference = &clump;
 	long const *prop_reference = &prop_index;
@@ -1091,6 +1095,7 @@ done:
 // @retail 0x269de0
 void __stdcall clump_collect_prop_candidates(long object_index, s_clump const *clump, s_prop_candidate_view *candidates, short *count)
 {
+	// The pointers to parameters preserve the original argument loads.
 	long const *object_reference = &object_index;
 	s_clump const *const *clump_reference = &clump;
 	s_prop_candidate_view *const *candidates_reference = &candidates;
@@ -1141,6 +1146,7 @@ done:
 
 // Falls back to alert when no member is at the recently-seen threat level or higher.
 // If all members are below the search-complete level, the clump goes straight to postcombat.
+// NONE keeps the clump in combat.
 // @retail 0x26b700
 short __stdcall clump_combat_update(long clump_index, real *at_level, real *at_or_above)
 {
@@ -1376,7 +1382,8 @@ void clump_prop_copy_observations(s_prop_copy_view *destination, s_prop_copy_vie
 	destination->last_attack_callout_time = source->last_attack_callout_time;
 }
 
-// Creates a reference to the prop that belongs to no list yet. Returns NONE when the pool is full.
+// Creates a prop reference and returns its index, or NONE when the pool is full.
+// The new reference belongs to neither the actor's list nor the prop's list yet.
 // @retail 0x26a8d0
 long clump_create_prop_reference(long prop_index)
 {
@@ -1424,7 +1431,7 @@ void clump_link_actor_reference(long actor_index, long node_index)
 }
 
 // Returns the actor index from a swarm creature's AI data, or NONE for any other object.
-PRIVATE __forceinline long clump_object_actor_index(long object_index)
+PRIVATE __forceinline long clump_swarm_creature_actor_index(long object_index)
 {
 	s_creature_datum *object = (s_creature_datum *)OBJECT_DATUM_AT(object_index);
 	long result = NONE;
@@ -1457,7 +1464,7 @@ PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 long clump_find_prop_including_swarm(long clump_index, long object_index)
 {
 	long result = NONE;
-	long actor_index = clump_object_actor_index(object_index);
+	long actor_index = clump_swarm_creature_actor_index(object_index);
 	s_iterator iterator;
 	iterator.next = ((s_clump *)(g_clumps->data +
 		(clump_index & k_record_pool_index_mask) * sizeof(s_clump)))->first_prop;
@@ -1710,7 +1717,8 @@ long clump_prop_allocate(s_clump *clump, short priority)
 	return result;
 }
 
-// Creates a prop from a candidate. It is not in the list of the clump yet.
+// Creates a prop from a candidate and returns its index, or NONE if allocation fails.
+// The new prop is not in the clump's list yet.
 // @retail 0x26a780
 long clump_create_prop_from_candidate(s_clump *clump, s_prop_candidate_view const *candidate)
 {
@@ -1723,8 +1731,8 @@ long clump_create_prop_from_candidate(s_clump *clump, s_prop_candidate_view cons
 	return result;
 }
 
-// Creates a copy of a prop, with its observations, for another clump. The source is copied first, since
-// making room for the new prop may free it.
+// Copies a prop and its observations for another clump and returns the new index, or NONE if allocation fails.
+// Save the source before allocating the new prop because making room may free the source.
 // @retail 0x26a860
 long clump_prop_clone(s_clump *clump, s_prop_copy_view const *source)
 {
@@ -1897,8 +1905,8 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 
 // Assigns each active actor to the best fitting clump on its team or tries to create one if none qualifies.
 // Nonempty clumps within the outer radius all tie, and the first wins. Before the actor
-// leaves its old clump, the new clump tries to copy the props it lacks and keeps the
-// greater sight range, the later enemy sighting and the higher alert state.
+// leaves its old clump, the new clump tries to copy the props it lacks. It keeps the
+// greater distance scale for scoring props, the later enemy sighting and the higher alert state.
 // @retail 0x2689d0
 void clump_assign_active_actors(void)
 {
@@ -1958,8 +1966,9 @@ void clump_assign_active_actors(void)
 	}
 }
 
-// Adds an actor to the clump. The actor keeps references to objects it has noticed if the clump
-// has a prop for the object or its swarm. It drops other references and gets missing ones as space allows.
+// Adds an actor to the clump. The caller must first detach the actor from any previous clump.
+// The actor keeps references to objects it has noticed if the clump has a prop for the object
+// or its swarm. It drops other references and gets missing ones as space allows.
 // An awake actor wakes the clump. A cleanup mark also sets the clump flag for clump_cull_marked_actors.
 // @retail 0x269250
 void clump_enroll_member(long clump_index, long actor_index)

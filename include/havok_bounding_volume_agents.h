@@ -125,7 +125,8 @@ public:
 		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input);
 };
 
-/* Each factory initially creates only the bounding agent. The independent queries below use
+/* Each factory returns a pair agent that initially has an agent for the bounding volume alone.
+   It creates the agent for the inner shape when needed. The independent queries below use
    the same outer tests without keeping an agent. Swapped calls restore the original body order. */
 c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create(
 	s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body,

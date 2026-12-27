@@ -169,7 +169,7 @@ bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 	return true;
 }
 
-// Fills in a marker in the given color over an item, or over the unit that carries it. Always returns true.
+// Builds a marker in the given color over an item or its carrier and always returns true.
 // @retail 0x2bcf90
 bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, long item_index)
 {
@@ -278,7 +278,7 @@ bool ball_is_away_from_home(long ball_index)
 	return result;
 }
 
-// The default rules need no action when the round changes state.
+// Ignores round state changes under the default rules.
 // @retail 0x72c70
 void c_game_engine::on_round_state_changed(long round_state)
 {
@@ -304,7 +304,8 @@ long c_game_engine::get_type()
 	return _match_engine_oddball;
 }
 
-// The default rules have no extra state to restore when this machine takes charge.
+// Leaves the game state unchanged when this machine takes charge.
+// The default rules have no extra state to restore.
 void c_game_engine::on_authority_transfer()
 {
 }

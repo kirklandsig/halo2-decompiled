@@ -16,7 +16,9 @@ union vector3f;
 
 enum { k_path_node_binding_count = 100 };
 
-/* Each of the 100 entries in g_path_node_bindings identifies the object and node that path points follow. */
+/* Each of the 100 entries in g_path_node_bindings identifies the object and node that path points follow.
+   vertical_axis selects the node axis that becomes z in pathfinding coordinates. projection_side selects
+   the order of the other two axes. */
 struct s_path_node_binding
 {
 	long object_index;

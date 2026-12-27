@@ -48,8 +48,10 @@ union point3f;
 bool __fastcall player_teleport_biped(long player_index, long target_index, point3f const *position);
 
 /* Regroups the player with the target after a BSP switch. Riders on the target's root stay in place.
-   Other riders try to bring an eligible vehicle to alternate if supplied, then request an exit if still
-   unmoved. Failed placement on foot near the target or at position requests an immediate respawn.
+   Other riders try to bring an eligible vehicle to alternate if supplied. If they do not move,
+   they request an exit. After failed vehicle placement, only the port keeps the unit for a retry
+   on foot. The console gives up the unit before requesting the exit.
+   Failed placement on foot near the target or at position requests an immediate respawn.
    A player without a unit stays put. */
 void __stdcall player_relocate_on_bsp_switch(
 	long player_index, long target_index, point3f const *position, point3f const *alternate);

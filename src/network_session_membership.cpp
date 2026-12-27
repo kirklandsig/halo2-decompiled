@@ -597,7 +597,8 @@ static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_sess
 }
 
 // Records whether a peer agrees on the proposed host and returns true when its vote changes.
-// The election uses that result to restart its stability timer.
+// After a peer drops out, the remaining machines must agree on a host for a time before it takes over.
+// A changed vote restarts that wait.
 // A new vote in favor counts as a change even when the machine list is full and cannot record it.
 // @retail 0x62ca0
 bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)

@@ -233,7 +233,8 @@ query:
 	return found;
 }
 
-// Update the pair's stored contacts using the same sweep offsets and restart rules as find_contact.
+// Updates the pair's stored contacts and writes the surviving contacts to out.
+// It uses the same sweep offsets and restart rules as find_contact.
 // Both queries restore the caller's separation setting but leave the sweep offsets on the shapes.
 // A separation_distance of -1 forces a fresh search even if the last query found a gap.
 // @retail 0x2db2b0

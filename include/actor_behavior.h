@@ -73,6 +73,8 @@ enum
 	k_behavior_alert_states = 0x1ff8, /* Alert states 3 through 9 in any movement mode. */
 	k_ranged_attack_states = 0x17f8, /* Alert states 3 through 9 on foot or riding as a passenger. */
 	k_alert_on_foot_mask = 0x7fe,
+	k_rally_and_retreat_states = 0xff0, /* Alert states 4 through 9 on foot or driving. */
+	k_combat_on_foot_mask = 0x780, /* Alert states 7 through 9 on foot. */
 	k_grenade_on_foot_mask = 0x7f0, /* Alert states 4 through 9 on foot. */
 	k_vehicle_seat_capacity = 0x40
 };
@@ -242,7 +244,7 @@ struct s_command_script_behavior_state
 	s_slot_header header;
 	byte unknown0c[5];
 	bool finished;          /* the script ended or lost its thread */
-	bool child_active;      /* the script started the behavior one level down */
+	bool child_active;      /* the script selected a child other than at-rest for the next level */
 	byte unknown13[sizeof(s_slot) - 0x13];
 };
 CHECK_SIZE(s_command_script_behavior_state, sizeof(s_slot));
@@ -264,7 +266,10 @@ CHECK_SIZE(s_retreat_group_slot, sizeof(s_slot));
 CHECK_OFFSET(s_retreat_group_slot, threat_prop_ref_index, 0x10);
 CHECK_OFFSET(s_retreat_group_slot, callout_type, 0x14);
 
-/* Entry can inherit a minimum duration and a threat from the behavior that requested retreat. */
+/* Entry can inherit a minimum duration and a threat from the behavior that requested retreat.
+   search_flag_byte and search_flag name the same byte. A successful retreat start clears it.
+   With a current threat reference, the firing position request copies it as retreat_search_flag.
+   With only a remembered actor, the request supplies that actor's position instead. */
 struct s_actor_retreat_route
 {
 	short forced_retreat_ticks;
@@ -439,7 +444,8 @@ bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_sl
 /* Returns true if it queues a request to try type as a child of group_type.
    The request lasts for duration_ticks successful behavior decisions. Its timer advances
    only when an action accepts the decision.
-   The queue needs a free entry or a queue_priority above the lowest priority in the full queue.
+   The queue compares and stores queue_priority as a signed short.
+   It needs a free entry or a converted priority above the lowest priority in the full queue.
    insertion_mode selects first (0), before (1), in place of (2), after (3) or last (4).
    Modes 1 to 3 use reference_type. When the group chooses, the child's handler supplies its priority.
    A trigger instead gives high priority to the eligible behavior it selects. */

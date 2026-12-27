@@ -27,8 +27,11 @@ void objects_detach_simulation_entities(void);
 void breakable_surface_forget_groups(void);
 void game_engine_clear_simulation_entities(void);
 
-/* Finds the local machine in the loaded state and rebuilds the player list.
-   With k_load_local_machine_only set, discards the other machines. */
+/* Restores the local machine and rebuilds the session tracker's player list.
+   Normally the tracker looks for the local address in the saved machine list.
+   If the address is missing, it clears the game's local machine.
+   With k_load_local_machine_only set, it puts the local machine in slot zero
+   and discards the other machines. */
 void __stdcall simulation_watcher_after_game_state_load(void *watcher_address, dword flags);
 
 /* Replaces the world's player list with everyone who has not left. */

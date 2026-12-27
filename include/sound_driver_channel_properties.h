@@ -15,7 +15,9 @@ enum e_channel_property_flag
 	_channel_unread_flag = 0x4,	/* nothing reads it */
 	_channel_direct_speaker_bins_flag = 0x8,
 	_channel_split_sends_flag = 0x10,
-	_channel_speaker_gains_flag = 0x20,	/* speaker_gains take the place of the levels */
+	/* The four speaker gains replace the separate voice and effect sends.
+	   The driver derives the overall level from these gains and keeps level_offset for reverb. */
+	_channel_speaker_gains_flag = 0x20,
 	_channel_unity_send_gain_flag = 0x40	/* use 0 dB in place of the mix's stereo send level */
 };
 

@@ -175,7 +175,8 @@ inline s_ai_prop *prop_get_search_history(long prop_index)
 	return (s_ai_prop *)(g_props->data + (prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 }
 
-// Moves the area that is searched now, if any, into the history of the last five. Always returns true.
+// Records the current area in the history of the last five searches and always returns true.
+// If there is no current area, the history stays unchanged.
 // @retail 0x1b6010
 bool prop_search_record_area(long prop_index)
 {
@@ -276,7 +277,8 @@ s_slot_action_handler g_actor_behavior_after_search =
 static c_slot_mask_initializer actor_after_search_initialize_mask(g_actor_behavior_after_search.head.mask,
 	g_actor_behavior_after_search_mask);
 
-// Looks for a firing position unless the actor already has a path. Returns true even if the move fails.
+// Tries to move the actor to a firing position and always returns true, even if the move fails.
+// The actor searches only when it has no valid path and can update its path.
 // @retail 0x1b5f30
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 {

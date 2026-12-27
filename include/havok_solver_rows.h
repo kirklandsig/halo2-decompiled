@@ -151,7 +151,9 @@ struct s_havok_friction_limit_operation
 };
 
 /* minimum and maximum are the errors that the row has at the two ends of the range. An error falls as the angle grows,
-   so minimum is the greater number. softness stands in for the step's error_scale. */
+   so minimum is the greater number. softness replaces the fraction of the error that the solver corrects in one
+   iteration (s_havok_solver_step::error_scale in havok_solver_dispatch.h). The builder still uses the reciprocal
+   time in s_havok_constraint_row_input::error_scale to turn angles into velocities. */
 struct s_havok_angular_limit_operation
 {
 	unsigned long opcode;

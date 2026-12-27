@@ -43,7 +43,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		!REFERENCE_EQUAL(actor->claimed_firing_position, reference))
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 
-	// Stop and clear the supplied owner before attempting to start a new route.
+	// Ask the supplied owner to stop and clear its claim before attempting to start a new route.
 	if (other_actor_index != NONE && record_pool_lookup(g_actors, other_actor_index))
 	{
 		actor_hold_position(other_actor_index);
@@ -250,7 +250,7 @@ extern "C" void _ReadWriteBarrier(void);
 
 // Releases the actor's old position and records the new claim unless it is g_firing_position_none.
 // Taking another actor's position clears its claim but leaves its goal alone. actor_adopt_firing_position
-// stops that actor first if the caller supplies its index.
+// asks that actor to stop first if the caller supplies its index and the actor still exists.
 // @retail 0x2628f0
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference)
 {

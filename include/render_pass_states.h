@@ -316,8 +316,11 @@ void __fastcall material_detail_update_scales(void);
 
 /* Sets how a texture stage samples its bitmap. Without k_sampler_border_flag the bitmap repeats.
    Without k_sampler_point_filter_flag the sampler blends neighboring pixels and blends between
-   mipmaps, the smaller copies of the bitmap. Resets mipmap bias, maximum mipmap level, anisotropy
-   and color sign. Turns off alpha kill, which discards pixels whose texture has zero alpha. */
+   mipmaps, the smaller copies of the bitmap. Sets four sampling controls to zero. Mipmap bias
+   shifts the choice of mipmap, and the maximum level limits that choice. Maximum anisotropy
+   limits how much filtering can differ between directions. Color sign controls which color
+   channels use signed values. Turns off alpha kill, which discards pixels whose texture has
+   zero alpha. */
 void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
 
 /* Requests a flat (two-dimensional) bitmap for a texture stage and returns true if the request yields no

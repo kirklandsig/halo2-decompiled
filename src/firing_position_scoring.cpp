@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scores the firing positions an actor can choose. Start at firing_position_score_candidates
    and firing_position_finalize_candidate near the end. Each table selects rules by search type.
-   The first scores or flags candidates before sorting. The second uses the visibility rating and tests
+   A flagged position ranks behind an unflagged one of equal validity.
+   The first table scores or flags candidates before sorting. The second uses the visibility rating and tests
    flight access one candidate at a time in rank order. With no candidate, its rules tell the search whether
    it can stop early and how many points a candidate can still earn.
    The request and context share storage. Casts to the request read the full 16-bit search type
@@ -147,17 +148,51 @@ enum e_aim_origin_mode
 #define k_preferred_range_margin 2.f
 #define k_ally_full_bonus_distance 3.f
 #define k_ally_proximity_limit 15.f
+#define k_preferred_usage_bonus 4.f
+#define k_preferred_on_foot_area_bonus 4.f
+#define k_default_forward_score_scale 5.f
+#define k_preferred_position_bonus 10.f
+#define k_usable_cover_bonus 4.f
 #define k_exclusion_sphere_bonus 10.f
+#define k_inspection_range_bonus 20.f
+#define k_search_approach_bonus 5.f
+#define k_search_target_bonus_per_unit 0.25f
+#define k_area_approach_bonus 8.f
+#define k_target_proximity_bonus 8.f
+#define k_threat_clearance_bonus 8.f
 #define k_search_direction_weight 15.f
 #define k_reposition_travel_bonus 8.f
 #define k_reposition_distance_bonus 10.f
 #define k_weapon_range_bonus 10.f
 #define k_preferred_range_bonus 10.f
 #define k_matching_binding_bonus 20.f
+#define k_clearance_line_bonus 6.f
+#define k_clearance_line_bonus_per_unit 0.25f
+#define k_squad_approach_maximum_weight 12.f
+#define k_squad_approach_range_scale 1.5f
+#define k_near_player_line_bonus 1.5f
+#define k_direct_ally_line_bonus 4.f
+#define k_near_ally_line_bonus 6.5f
+#define k_clear_firing_line_bonus 10.f
+#define k_near_ally_rear_line_bonus 3.f
+#define k_clear_ally_rear_line_bonus 6.f
 #define k_squad_approach_minimum_weight 4.f
 #define k_leader_proximity_bonus 12.f
 #define k_flight_access_bonus 15.f
+#define k_ally_proximity_bonus 10.f
+#define k_search_unseen_bonus 15.f
+#define k_search_bonus_per_missing_sighting 5.f
+#define k_perch_blocked_near_target_bonus 8.f
+#define k_exposed_perch_bonus 6.f
+#define k_blocked_perch_bonus 12.f
+#define k_concealment_near_source_bonus 12.f
+#define k_concealment_blocked_bonus 10.f
 #define k_concealment_maximum_bonus 15.f
+#define k_concealment_near_target_bonus 4.f
+#define k_reposition_obscured_view_bonus 2.f
+#define k_inspection_partial_view_bonus 10.f
+#define k_optional_partial_view_bonus 2.5f
+#define k_combat_partial_view_bonus 5.f
 #define k_reposition_clear_view_bonus 10.f
 #define k_inspection_clear_view_bonus 20.f
 #define k_combat_clear_view_bonus 15.f
@@ -352,11 +387,11 @@ void __stdcall firing_position_apply_common_scores(
 			if (context->uses_flag_bonus &&
 				(context->preferred_flags & position->definition->usage_flags) == position->definition->usage_flags)
 			{
-				position->score += 4.f;
+				position->score += k_preferred_usage_bonus;
 			}
 			if (position->has_on_foot_bonus && actor->vehicle_index == NONE)
 			{
-				position->score += 4.f;
+				position->score += k_preferred_on_foot_area_bonus;
 			}
 		}
 	}
@@ -409,7 +444,8 @@ void __stdcall firing_position_apply_common_scores(
 						}
 					}
 
-					real scale = context->forward_score_weight > 0.f ? context->forward_score_weight * 0.5f : 5.f;
+					real scale = context->forward_score_weight > 0.f ?
+						context->forward_score_weight * 0.5f : k_default_forward_score_scale;
 					real bonus = scale;
 
 					if (0.f > cosine)
@@ -435,7 +471,7 @@ void __stdcall firing_position_apply_common_scores(
 
 			if (*(long *)&position->reference == context->preferred_reference && position->is_valid)
 			{
-				position->score += 10.f;
+				position->score += k_preferred_position_bonus;
 			}
 		}
 	}
@@ -549,7 +585,7 @@ void __stdcall firing_position_score_cover_edges(
 		position->cover_side = side;
 		position->cover_point = point;
 		position->cover_normal = normal;
-		position->score += 4.f;
+		position->score += k_usable_cover_bonus;
 		if (!(position->reference.block_or_type & k_dynamic_firing_position_flag) && context->has_point &&
 			(((s_firing_position_request *)context)->type == _firing_position_search_combat ||
 				((s_firing_position_request *)context)->type == _firing_position_search_inspection) &&
@@ -606,7 +642,7 @@ void __stdcall firing_position_score_inspection_range(
 
 			if (preferred_distance <= 0.f || preferred_distance > position->target_path_distance)
 			{
-				bonus = 20.f;
+				bonus = k_inspection_range_bonus;
 			}
 			else
 			{
@@ -696,7 +732,7 @@ void __stdcall firing_position_score_search_area(
 		if (position->is_valid)
 		{
 			// Score proximity to the actor along the approach path.
-			real approach_bonus = 5.f;
+			real approach_bonus = k_search_approach_bonus;
 			if (context->is_following_leader)
 			{
 				approach_bonus = 1.f;
@@ -721,7 +757,8 @@ void __stdcall firing_position_score_search_area(
 				// Proximity earns up to 5. At 20 units or more only followers escape a flag.
 				if (k_search_target_distance_limit > position->target_path_distance)
 				{
-					position->score = (k_search_target_distance_limit - position->target_path_distance) * 0.25f + position->score;
+					position->score = (k_search_target_distance_limit - position->target_path_distance) *
+						k_search_target_bonus_per_unit + position->score;
 				}
 				else if (!context->is_following_leader)
 				{
@@ -906,7 +943,7 @@ void __stdcall firing_position_score_area_proximity(
 
 			if (position->is_valid)
 			{
-				real bonus = (1.f - position->approach_length / context->travel_score_range) * 8.f;
+				real bonus = (1.f - position->approach_length / context->travel_score_range) * k_area_approach_bonus;
 				if (0.f > bonus)
 				{
 					bonus = 0.f;
@@ -954,7 +991,7 @@ void __stdcall firing_position_score_target_proximity(
 		if (position->is_valid)
 		{
 			real proximity_bonus = position->target_path_distance * k_target_proximity_distance_reciprocal;
-			proximity_bonus = (1.f - proximity_bonus) * 8.f;
+			proximity_bonus = (1.f - proximity_bonus) * k_target_proximity_bonus;
 			if (0.f > proximity_bonus)
 			{
 				proximity_bonus = 0.f;
@@ -1010,7 +1047,7 @@ void __stdcall firing_position_score_threat_clearance(
 				{
 					clearance_ratio = 1.f;
 				}
-				position->score += clearance_ratio * 8.f;
+				position->score += clearance_ratio * k_threat_clearance_bonus;
 			}
 		}
 	}
@@ -1018,7 +1055,7 @@ void __stdcall firing_position_score_threat_clearance(
 
 /* Rewards positions within weapon range, on the target's path node and clear of lines to avoid.
    Uses the actor's weapon settings or, in a vehicle without those settings, the rider weapon with the
-   shortest maximum firing range. Awards 10 through 80 percent of that range and less beyond it, plus
+   shortest maximum firing range. Awards 10 points up to 80 percent of that range and less beyond it, plus
    up to 10 for being at least 2 units inside the preferred range.
    Matching path nodes earn 20, even when both are NONE. Clearance can earn another 6. */
 // @retail 0x25eea0
@@ -1045,7 +1082,8 @@ void __stdcall firing_position_score_weapon_range(
 		while (unit_rider_iterator_next(&iterator))
 		{
 			long unit_index = iterator.child_index;
-			s_unit_weapon_view *unit = unit_weapon_view_get(unit_index);
+			// The slot view of the same unit gives both its type and the actor controlling it.
+			s_slot_object_view *unit = (s_slot_object_view *)unit_weapon_view_get(unit_index);
 
 			if (unit->type == _object_kind_biped)
 			{
@@ -1054,8 +1092,7 @@ void __stdcall firing_position_score_weapon_range(
 				if (unit_weapon_index != NONE)
 				{
 					long tag_index = unit_weapon_view_get(unit_weapon_index)->tag_index;
-					// The weapon view omits the rider's actor index.
-					long owner_index = ((s_slot_object_view *)unit)->actor_index;
+					long owner_index = unit->actor_index;
 					s_character_weapon_settings *candidate = (s_character_weapon_settings *)
 						actor_get_character_weapon_settings(owner_index != NONE ? owner_index : actor_index, tag_index);
 
@@ -1186,11 +1223,11 @@ void __stdcall firing_position_score_weapon_range(
 
 			// At 3.5 units the bonus jumps from a quarter of the distance to 6.
 			// No qualifying projection also earns 6.
-			real bonus = 6.f;
+			real bonus = k_clearance_line_bonus;
 
 			if (k_clearance_line_distance_squared > nearest_squared)
 			{
-				bonus = (real)sqrt(nearest_squared) * 0.25f;
+				bonus = (real)sqrt(nearest_squared) * k_clearance_line_bonus_per_unit;
 			}
 			position->score += bonus;
 		}
@@ -1217,7 +1254,7 @@ void __stdcall firing_position_score_squad_spacing(
 	}
 
 	// Scale the approach-distance weight down when the target is beyond maximum firing range.
-	real weight = 12.f;
+	real weight = k_squad_approach_maximum_weight;
 
 	if (context->has_point)
 	{
@@ -1228,7 +1265,7 @@ void __stdcall firing_position_score_squad_spacing(
 
 		if (weapon)
 		{
-			if (!(context->target_distance > weapon->maximum_firing_range * 1.5f))
+			if (!(context->target_distance > weapon->maximum_firing_range * k_squad_approach_range_scale))
 			{
 				if (context->target_distance > weapon->maximum_firing_range)
 				{
@@ -1373,14 +1410,15 @@ void __stdcall firing_position_score_squad_spacing(
 			// Avoiding players' lines takes priority over actors' lines for the first 10 points.
 			// The second test is worth up to 6 more.
 			positions[i].score += player_line_risk >= _firing_line_direct ? 0.f :
-				player_line_risk >= _firing_line_near ? 1.5f :
-				ally_line_risk >= _firing_line_direct ? 4.f :
-				ally_line_risk >= _firing_line_near ? 6.5f : 10.f;
+				player_line_risk >= _firing_line_near ? k_near_player_line_bonus :
+				ally_line_risk >= _firing_line_direct ? k_direct_ally_line_bonus :
+				ally_line_risk >= _firing_line_near ? k_near_ally_line_bonus : k_clear_firing_line_bonus;
 			positions[i].score += behind_ally_risk >= _firing_line_direct ? 0.f :
-				behind_ally_risk >= _firing_line_near ? 3.f : 6.f;
+				behind_ally_risk >= _firing_line_near ? k_near_ally_rear_line_bonus : k_clear_ally_rear_line_bonus;
 
 			// Without a leader bonus, characters that stay near allies earn 10 within 3 horizontal
-			// units of the nearest firing line origin, falling to zero at 15.
+			// units of the nearest firing line origin. The bonus falls to zero at 15 units.
+			// A firing line with almost no horizontal direction counts as zero distance.
 			if (!scored_leader_proximity)
 			{
 				long tag_index = actor->character_index;
@@ -1398,7 +1436,7 @@ void __stdcall firing_position_score_squad_spacing(
 								k_character_movement_stay_near_allies_flag) &&
 							k_ally_proximity_limit > nearest)
 						{
-							real ally_proximity_bonus = 10.f;
+							real ally_proximity_bonus = k_ally_proximity_bonus;
 
 							if (nearest > k_ally_full_bonus_distance)
 							{
@@ -1502,7 +1540,7 @@ bool __stdcall firing_position_score_search_visibility(
 			{
 				if (is_unseen)
 				{
-					position->score += 15.f;
+					position->score += k_search_unseen_bonus;
 				}
 			}
 			else if (!is_unseen)
@@ -1543,7 +1581,7 @@ use_full:
 				real count_bonus = 0.f;
 				if (seen_count < k_search_seen_count_limit)
 				{
-					count_bonus = (k_search_seen_count_limit - seen_count) * 5.f;
+					count_bonus = (k_search_seen_count_limit - seen_count) * k_search_bonus_per_missing_sighting;
 				}
 				position->score += count_bonus;
 			}
@@ -1589,14 +1627,14 @@ bool __stdcall firing_position_score_concealment(
 					bonus = k_concealment_maximum_bonus;
 					break;
 				case _sight_blocked_near_target:
-					bonus = 8.f;
+					bonus = k_perch_blocked_near_target_bonus;
 					break;
 				case _sight_clear:
 				case _sight_partial:
-					bonus = 6.f;
+					bonus = k_exposed_perch_bonus;
 					break;
 				case _sight_blocked:
-					bonus = 12.f;
+					bonus = k_blocked_perch_bonus;
 					break;
 				}
 			}
@@ -1606,13 +1644,13 @@ bool __stdcall firing_position_score_concealment(
 				switch (position->visibility_rating)
 				{
 				case _sight_blocked_near_source:
-					bonus = 12.f;
+					bonus = k_concealment_near_source_bonus;
 					break;
 				case _sight_blocked:
-					bonus = 10.f;
+					bonus = k_concealment_blocked_bonus;
 					break;
 				case _sight_blocked_near_target:
-					bonus = 4.f;
+					bonus = k_concealment_near_target_bonus;
 					break;
 				case _sight_partial:
 					if (position->definition->flags_low & k_firing_position_cover_flag)
@@ -1665,7 +1703,7 @@ bool __stdcall firing_position_score_reposition_visibility(
 			{
 			case _sight_partial:
 			case _sight_blocked:
-				bonus = 2.f;
+				bonus = k_reposition_obscured_view_bonus;
 				break;
 			case _sight_clear:
 				bonus = k_reposition_clear_view_bonus;
@@ -1716,7 +1754,7 @@ bool __stdcall firing_position_score_inspection_visibility(
 				bonus = k_inspection_clear_view_bonus;
 				break;
 			case _sight_partial:
-				bonus = 10.f;
+				bonus = k_inspection_partial_view_bonus;
 				break;
 			default:
 				{
@@ -1778,7 +1816,8 @@ bool __stdcall firing_position_score_combat_visibility(
 				}
 				break;
 			case _sight_partial:
-				bonus = context->allows_blocked_views ? 2.5f : 5.f;
+				bonus = context->allows_blocked_views ?
+					k_optional_partial_view_bonus : k_combat_partial_view_bonus;
 				break;
 			case _sight_clear:
 				bonus = context->allows_blocked_views ? k_optional_clear_view_bonus : k_combat_clear_view_bonus;

@@ -57,7 +57,8 @@ void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *offset, __
 	*applied = _mm_xor_ps(response, *(__m128 const *)g_havok_vector_sign_mask);
 }
 
-// Moves the sweep origin and reports the applied displacement and any clamped endpoints.
+// Moves the sweep origin and reports the applied displacement and the owner of each clamped endpoint.
+// An owner can be a tagged grid cell offset. The same owner can appear more than once.
 // The sweep view exposes the three grid scales separately.
 void c_havok_axis_sweep::shift_origin(__m128 const *offset, __m128 *applied, void *clamped)
 {

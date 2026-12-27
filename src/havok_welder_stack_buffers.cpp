@@ -38,8 +38,8 @@ s_havok_part_buffer_stack::s_havok_part_buffer_stack(long capacity)
 	stack_capacity = capacity;
 }
 
-// The original block goes back to the stack even if the array has grown.
-// The base destructor frees any replacement.
+// Releases the original block of child shape buffers back to the allocator's stack.
+// This happens even if the array has grown. The base destructor frees any replacement.
 // @retail 0x2f9ca0
 s_havok_part_buffer_stack::~s_havok_part_buffer_stack()
 {

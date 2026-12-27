@@ -68,7 +68,8 @@ static inline void havok_component_list_active_model_bodies(s_physics_node_body_
 // that tracks and can push objects inside it. For a crate, each group's highest level helps select
 // that group's collision layer.
 // Bodies without a node come first. Each remaining group starts at a node no earlier group visited.
-// uses_sweep requests swept shapes for movable bodies when swept collision is enabled.
+// When swept collision is enabled, uses_sweep asks movable bodies to test the space they cross
+// during one physics step.
 // @retail 0x1d5940
 long __stdcall havok_component_build_from_model(s_havok_component *component, bool all_fixed, bool all_keyframed, bool uses_sweep)
 {

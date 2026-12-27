@@ -74,6 +74,8 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
 		if (player_index != NONE)
 		{
+			// As in PLAYER_DATUM_AT, the current handle needs no identifier check.
+			// The written-out product keeps the byte offset signed.
 			s_player_datum *player = (s_player_datum *)(g_player_records->data +
 				(player_index & k_player_slot_mask) * (long)sizeof(s_player_datum));
 			alternate = player->settings.representation_byte == _first_person_character_alternate_hud ||

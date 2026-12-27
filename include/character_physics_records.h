@@ -137,7 +137,8 @@ enum
    landed. contact_index is an index into the contacts of its havok component. */
 struct s_biped_physics_result
 {
-	long object_index; /* the support confirmed by the selected walking contact, otherwise NONE */
+	long object_index; /* newly confirmed carrier, or NONE. Walking confirms a carrier only when no carrier
+	                      is settled and the reported ground contact belongs to the current carrier. */
 	union
 	{
 		dword flags;

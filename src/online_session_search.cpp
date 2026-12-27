@@ -100,7 +100,7 @@ struct s_session_search
 {
 	bool active;
 	byte unknown01[3];
-	dword start_time;
+	dword query_start_time;          /* Network time in milliseconds when the current query started. */
 	long state;                     /* an e_session_search_state */
 	long total_result_count;        /* of queries the search has advanced past */
 	long hopper_index;
@@ -253,7 +253,7 @@ void session_search_start_query(s_session_search *search)
 	if (search->task_index == NONE)
 		search->state = _session_search_state_query_failed;
 	else
-		search->start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+		search->query_start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
 // Starts removing the host's session from the service. Returns the deletion task index or NONE. If the service does
@@ -844,7 +844,7 @@ bool session_search_select(s_session_search *search, s_search_session *session)
 		}
 		bool ready = selected && (ready_count == candidate_count ||
 			(ready_count >= (candidate_count >> k_partial_results_quarter_shift) &&
-				session_search_elapsed(search->start_time) > g_network_configuration.partial_results_wait_time));
+				session_search_elapsed(search->query_start_time) > g_network_configuration.partial_results_wait_time));
 		if (ready)
 		{
 			if (session)

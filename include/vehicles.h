@@ -62,8 +62,9 @@ bool __fastcall vehicle_is_performing_trick(long vehicle_index);
    Other indices return false and leave the reservations unchanged. */
 bool __stdcall vehicle_set_seat_reservation(long vehicle_index, long seat_index, bool reserved);
 
-/* Returns how firmly the parking brake holds, 0 to 1. It sets in after 0.45 seconds of idle time and holds
-   fully 0.8 seconds later, but not with a driver at 1.75 units per second or more. */
+/* Returns the requested parking brake strength from 0 to 1. It starts to rise after 0.45 seconds
+   of idle time and reaches 1 another 0.8 seconds later. With a driver at 1.75 units per second
+   or more, it returns zero. The physics step applies the brake only if the ground contacts can hold. */
 real __fastcall vehicle_get_parking_brake_strength(long vehicle_index);
 
 /* Returns true if a vehicle moving at least 1 unit per second is less than ten units from a player on foot.

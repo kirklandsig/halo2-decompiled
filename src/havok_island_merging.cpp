@@ -4,6 +4,7 @@
 // Actions run on bodies each step. Constraints include joints and contacts.
 // It merges sorted collision records by endpoint ID and appends overlaps awaiting the next
 // bounding box sweep. It combines solver storage totals and preserves pending split and recovery requests.
+// Recovery cleans up an island after a change in its use of overflow memory.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 #include "havok_island_membership.h"

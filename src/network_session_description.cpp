@@ -97,7 +97,7 @@ bool session_description_valid(const s_session_description *description)
 	{
 		return false;
 	}
-	// Time played and time left must both be nonnegative.
+	// The clock reports time played or time left. Its value must be nonnegative even when no clock runs.
 	if (description->clock_kind < 0 || description->clock_kind >= k_session_clock_kind_count)
 	{
 		return false;

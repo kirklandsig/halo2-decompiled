@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 
-// Each update checks for menu input, tracks devices and reconnect requests and checks for changes
-// to friends status and clan details for the four local player slots.
+// Updates the four local player slots. Start at player_slots_update. It handles queued menu
+// events or fresh controller input first. Then it checks each controller, tracks reconnect
+// requests, updates what friends see and collects clan lookup results.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -28,15 +29,7 @@
 // s_player_slot_view in player_slots.h uses the menu's views of those records.
 struct s_slot_update_view
 {
-	union
-	{
-		dword flags;
-		struct
-		{
-			dword : 5;
-			dword live : 1;
-		};
-	};
+	dword flags;
 	byte session_user_through_message_flags[offsetof(s_player_slot_view, user) -
 		offsetof(s_player_slot_view, session_user_index)];
 	XONLINE_USER user;
@@ -63,6 +56,7 @@ PRIVATE inline long slot_update_next(long index)
 	return next;
 }
 
+// Returns the Xbox Live user identifier (XUID) or NULL for a missing user.
 PRIVATE inline XUID const *slot_update_id(XONLINE_USER const *user)
 {
 	XUID const *result = 0;
@@ -74,11 +68,13 @@ PRIVATE inline XUID const *slot_update_id(XONLINE_USER const *user)
 	return result;
 }
 
+// Returns the controller slot with the online service's clan records.
 PRIVATE inline s_slot_update_view *slot_update_get(long index)
 {
 	return &((s_slot_update_view *)g_player_slots.slots)[index];
 }
 
+// Returns true when the input system has an open gamepad on this port.
 PRIVATE inline bool slot_update_connected(short index)
 {
 	return g_input_globals.gamepads[index] != 0;
@@ -176,7 +172,7 @@ void player_slots_update()
 		}
 
 		/* what the friends of an online user see */
-		if (TEST_FIELD_BIT(slot_update_get(index)->live))
+		if (TEST_FIELD_BIT(g_player_slots.slots[index].live))
 		{
 			player_slot_update_friends_status(index);
 		}

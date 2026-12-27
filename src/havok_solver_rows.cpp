@@ -474,6 +474,8 @@ static __forceinline __m128 normalized_axis(__m128 const &axis)
 // Return the three terms whose sum gives the coupling of two rows.
 // Coupling measures how much an impulse of one along either row changes the velocity along the other.
 // Pairs of contact normals and pairs of friction axes both use it.
+// The builders invert the two rows' equations together. The coupling field in the operation
+// then holds the factor by which the other row's error contributes to this row's impulse.
 static __forceinline __m128 linear_coupling_terms(s_havok_linear_jacobian_row const *a,
 	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
 	s_havok_jacobian_body_input const *body_b)

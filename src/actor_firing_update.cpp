@@ -175,7 +175,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	else
 		actor_set_weapon_lowered(actor_index, actor->alert_state < k_raise_weapon_alertness);
 
-	// The range test uses the first readiness result. The actor checks again after the timers advance.
+	// The range test uses the first readiness result. After the timers advance,
+	// the actor checks again for gunfire if no grenade attempt or firing ban intervenes.
 	bool could_fire_before_timer_update = actor_can_fire(actor_index);
 
 	if (actor->firing_state_ticks > 0)
@@ -314,7 +315,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (actor->target_type > _actor_target_none)
 			{
-				/* Without a tracking view, the actor checks sight about three times a second. */
+				/* Use the visibility rating in the actor's tracking record for the prop.
+				   Without that record, or for a point target, check sight about three times a second. */
 				long sight_check_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * k_fire_sight_check_seconds);
 
 				if (actor->target_type == k_actor_target_prop)

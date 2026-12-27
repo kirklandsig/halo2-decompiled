@@ -112,10 +112,10 @@ bool actor_path_advance(long actor_index)
 // @retail 0x1f3190
 void actor_update_path_following(long actor_index)
 {
-	bool active = actor_moving_get(actor_index)->can_update_path;
+	bool can_update_path = actor_moving_get(actor_index)->can_update_path;
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
-	if (active && !actor->has_attempted_path_search)
+	if (can_update_path && !actor->has_attempted_path_search)
 	{
 		if (actor_is_following_path(actor_index) || actor->route_status == k_route_failed)
 			actor_plan_path(actor_index, 0);

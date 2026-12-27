@@ -52,8 +52,9 @@ enum
 	k_game_options_player_configuration_size = 0x90
 };
 
-/* A structure BSP is a part of the level's geometry that loads as a whole (s_structure_bsp_tag). It is divided
-   into clusters, about one for each room. A visibility mask has one bit per cluster of the loaded BSP. */
+/* A structure BSP is a part of the level's geometry that loads as a whole (s_structure_bsp_tag).
+   A tree of planes divides its space (binary space partitioning). It is divided into clusters, about one
+   for each room. A visibility mask has one bit per cluster of the loaded BSP. */
 enum
 {
 	k_maximum_clusters = 512,
@@ -162,7 +163,8 @@ struct s_current_game
 		bool is_cooperative;
 		byte is_cooperative_byte;
 	};
-	byte unknown135[0x138 - 0x135];  /* Starts with the single-player campaign flag. */
+	byte unknown135[0x138 - 0x135];  /* Starts with is_solo_start from s_game_options.
+	   The menu sets it for a solo campaign. The next level clears it. */
 
 	long hopper_index;  /* Matchmaking playlist (hopper), or NONE. */
 	byte variant_header[k_game_variant_engine_offset];
@@ -200,7 +202,7 @@ struct s_current_game
 	byte unknown1ec[0x208 - 0x1ec];  /* A reserved long and the team limit come first. */
 	/* Zero keeps the map's choice of vehicles, pickups and starting weapons. */
 	signed char vehicle_respawn_rate;
-	byte vehicle_choices[0x210 - 0x209];  /* One selection for each vehicle slot. */
+	byte vehicle_choices[0x210 - 0x209];  /* Map placement kinds 1 to 7 select entries 0 to 6. */
 	union
 	{
 		char map_pickup_palette;
@@ -421,7 +423,9 @@ struct s_team_designator_map
 /* The match starts the death marker with the player's respawn delay.
    Each machine counts it down and clears the marker when time runs out. Replication uses unsigned
    timers and actions. The HUD reads them through the signed fields of s_game_engine_player_info.
-   The next action starts when state_ticks reaches zero. */
+   Distributed clients receive the current action from the host. Elsewhere, the queued action
+   starts when state_ticks reaches zero. A third distinct action brings the queued action
+   forward immediately unless the marker shows a hit. */
 struct s_game_engine_player_state
 {
 	byte has_death_marker;
@@ -641,7 +645,8 @@ struct s_multiplayer_match_state
 	byte unknowne2[2];
 	real local_fades[k_local_player_limit];  /* 0 for clear, 1 for black. */
 	byte fade_flags;  /* One bit per view waiting for geometry. */
-	byte unknownf5[0xfa - 0xf5];  /* Starts with one geometry wait timer per local player. */
+	byte geometry_wait_draws[k_local_player_limit];  /* Draws of each view while waiting for geometry. */
+	byte unknownf9;
 	short inactive_ticks;  /* Consecutive ticks outside active play. */
 
 	s_game_type_state_prefix game_type_state;
@@ -677,6 +682,7 @@ CHECK_SIZE(s_multiplayer_match_state, 0xc9c);
 CHECK_OFFSET(s_multiplayer_match_state, round_start_time, 0x70);
 CHECK_OFFSET(s_multiplayer_match_state, local_fades, 0xe4);
 CHECK_OFFSET(s_multiplayer_match_state, fade_flags, 0xf4);
+CHECK_OFFSET(s_multiplayer_match_state, geometry_wait_draws, 0xf5);
 CHECK_OFFSET(s_multiplayer_match_state, inactive_ticks, 0xfa);
 CHECK_OFFSET(s_multiplayer_match_state, round_transition_ticks, 0xc00);
 CHECK_OFFSET(s_multiplayer_match_state, item_lifetime_mode, 0xc0c);
@@ -2086,7 +2092,7 @@ CHECK_OFFSET(s_ai_globals, awake_actor_count, 0x36a);
 struct s_ai_player
 {
 	long player_index;  /* NONE in an unused campaign slot. */
-	long unit_index;  /* Vehicle holding the seat, or NONE. */
+	long reserved_vehicle_index;  /* Vehicle holding the seat, or NONE. */
 	short reserved_seat_index;
 	short seat_reservation_ticks;
 	long last_shot_time;  /* Game tick. */

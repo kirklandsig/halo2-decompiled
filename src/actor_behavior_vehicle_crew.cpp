@@ -68,6 +68,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 // Requests that the crew member escape a threatened vehicle unless scripted or in a boarding seat.
 // Low body vitality or a passing hazard prompts escape only if the vehicle has neither a driver nor an actor
 // of its own. A projectile attached to the crew member or vehicle prompts escape even with a driver.
+// The trigger always returns NONE. The exit request goes straight to the unit.
 // @retail 0x1bc2a0
 short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *slot)
 {
@@ -80,8 +81,9 @@ short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *
 		if (vehicle_index == NONE || actor->is_in_boarding_seat)
 			goto done;
 
-		s_slot_object_view *vehicle = object_get(vehicle_index);
-		if (((s_unit_record *)vehicle)->driver_index == NONE && vehicle->actor_index == NONE)
+		// The unit record identifies the driver separately from the vehicle's own actor.
+		s_unit_record *vehicle = (s_unit_record *)object_get(vehicle_index);
+		if (vehicle->driver_index == NONE && vehicle->actor_index == NONE)
 		{
 			if ((actor->hazard_type == _hazard_projectile || actor->hazard_type == _hazard_damaged_vehicle) &&
 				prop_node_get(actor->hazard_prop_ref_index)->state >= _prop_perceived)
@@ -160,7 +162,7 @@ bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 // Ends the halt when no player holds the driver's attention or the halt slot's reference
 // to an observed object (prop_ref_index) is NONE.
 // @retail 0x1bc580
-short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_vehicle_halt_slot *state = (s_vehicle_halt_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -445,8 +447,9 @@ s_slot_action_handler g_actor_behavior_vehicle_halt =
 	slot_start_true, 0, slot_proc_nothing
 };
 
-// The chooser calls the pickup evaluator through evaluate_argument. It passes the address
-// of the next slot in place of the usual bool so the evaluator can write the vehicle index there.
+// The chooser passes the next slot's address through evaluate_argument.
+// The usual bool parameter exposes only the low byte of that address.
+// The pickup evaluator uses the full address to write the vehicle index into the next slot.
 s_slot_action_handler g_actor_behavior_vehicle_collect =
 {
 	{
@@ -515,7 +518,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 					if (player)
 					{
 						// As in the original, driver_seat can differ from the reserved seat number on an attached unit.
-						if (player->unit_index == seat_object_index && player->reserved_seat_index == driver_seat &&
+						if (player->reserved_vehicle_index == seat_object_index && player->reserved_seat_index == driver_seat &&
 							player->seat_reservation_ticks > 0)
 							goto done;
 						if (actor->attention_player_index == player_index)

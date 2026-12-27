@@ -337,11 +337,11 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 	result->y = distance * direction->y + point->y;
 }
 
- // Return true if the center and at least one side get through the turn and no tested obstacle overlaps it.
- // Without a known sector (a patch of drivable ground), return true without testing the turn.
- // Each blocked side reduces the score. A blocked center or two blocked sides return false
- // and limit the arc to the blocked step without changing its exit direction.
- // An obstacle overlap also reduces the score and returns false.
+// Return true if the center and at least one side get through the turn and no tested obstacle overlaps it.
+// Without a known sector (a patch of drivable ground), return true without testing the turn.
+// Each blocked side reduces the score. A blocked center or two blocked sides return false
+// and limit the arc to the blocked step without changing its exit direction.
+// An obstacle overlap also reduces the score and returns false.
 // @retail 0x299460
 bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_character_vehicle_entry const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
@@ -483,7 +483,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 					turn->score *= k_turn_blocked_side_multiplier;
 			}
 
-			// The arc includes the blocked step's angle, but only earlier steps count toward the score.
+			// Keep the blocked step's angle and any side penalties from this step.
+			// Multiply the score by the fraction of steps completed before the blockage.
 			if (middle_blocked || (left_blocked && right_blocked))
 			{
 				turn->arc_angle = turn->uses_left_circle ? step_angle : -step_angle;
@@ -543,6 +544,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 				else
 				{
 					// Outside the swept angle, test only the end of the turn.
+					// After the subtraction, arc_end holds the vector from the obstacle center to that end.
 					point2f end_direction;
 					if (turn->uses_left_circle)
 					{

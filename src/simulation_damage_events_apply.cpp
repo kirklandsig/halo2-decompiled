@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Applies the damage, breakable surface, melee and pickup events that a machine receives in a network game.
+   The pickup handler also tells a local player when a teleporter is blocked.
    Start with c_damage_aftermath_event_definition::apply to see how a client rebuilds the host's damage
    report. c_unit_melee_damage_event_definition::apply handles a hit that a client reports.
    The other event methods are in simulation_unit_events.cpp. The dispatcher ignores the return value

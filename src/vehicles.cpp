@@ -9,6 +9,7 @@
 
 #include "angles.h"
 #include "tag_groups.h"
+#include "tag_links.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -166,9 +167,7 @@ enum
 	k_suspension_sample_period = 4,
 	k_suspension_full = 0xff,
 	k_wash_marker_capacity = 16,
-	k_checkpoint_player_capacity = 16,
 	k_seat_reservation_bits = 32,
-	k_vehicle_animation_name_count = 3,
 	k_vehicle_callback_count = 29,
 	k_vehicle_type_depth = 3
 };
@@ -262,7 +261,7 @@ enum
 #define k_hover_turn_limit 2.0943952f
 #define k_hover_turn_scale 0.95492965f
 #define k_skating_slope_scale 2.3149807f
-#define k_skating_blended_turn_limit 4.712389f
+#define k_skating_blended_yaw_acceleration 4.712389f
 #define k_skating_tilt_input_scale 1.3962634f
 #define k_skating_level_scale 3.4906585f
 #define k_skating_brake_pitch_scale 5.2359877f
@@ -316,7 +315,7 @@ enum
 #define k_wheel_spin_minimum_period 0.001f
 
 #define k_hover_idle_brake_fraction 0.1f
-#define k_hover_turn_rate_scale 15.0f
+#define k_hover_torque_gain_scale 15.0f
 #define k_hover_slide_bank_scale 0.25f
 #define k_hover_slide_bank_threshold 0.075f
 
@@ -517,6 +516,7 @@ struct s_vehicle
 	char pending_gear;
 	byte unknown38d;
 	short contact_flags; /* The physics step writes the unsigned word in s_vehicle_record. */
+	// Each array packs one byte per suspension animation. Compression is the smoothed sample.
 	long suspension_samples[k_vehicle_suspension_words];
 	long suspension_compression[k_vehicle_suspension_words];
 	long squad_index;
@@ -900,6 +900,7 @@ void vehicle_steer_toward_heading(long vehicle_index, real *heading_error)
 // Fallback heading for a vector of zero length.
 extern vector2f *g_real_math_unit_i2d;
 
+// Sets the horizontal and vertical components of a 2D vector.
 PRIVATE inline void vector2f_assign(vector2f *vector, real horizontal, real vertical)
 {
 	vector->i = horizontal;
@@ -913,6 +914,7 @@ PRIVATE inline void vector2f_perpendicular(vector2f const *vector, vector2f *res
 	result->j = vector->i;
 }
 
+// Adds a scaled direction to the base vector and writes the sum to result.
 PRIVATE inline void vector2f_add_scaled(vector2f const *base, vector2f const *direction, real scale, vector2f *result)
 {
 	result->i = direction->i * scale + base->i;
@@ -995,6 +997,7 @@ real g_vehicle_flight_idle_deceleration_scale = 0.1f;
 real g_vehicle_flight_minimum_throttle = 0.4f;
 real g_vehicle_flight_pitch_speed_scale = 0.4f;
 
+// The left axis of the negative identity points right. The global uses a non-const pointer to this axis.
 vector3f *g_real_math_right3d = (vector3f *)&g_matrix4x3_negative_identity.left;
 
 /* Moves a value toward a bound by the definition's rates, without passing it. */
@@ -1547,7 +1550,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 	}
 
 	// Advance the action and animation channels, then clear the ground hit but keep the cached sector.
-	long names[k_vehicle_animation_name_count];
+	long names[k_animation_request_words];
 
 	memset(names, 0, sizeof(names));
 	names[0] = _string_id_current;
@@ -1741,6 +1744,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 			{
 				if (state->channel_play(&function_channel, iterator.animation_id, 0))
 				{
+					// The signed byte makes full compression (0xff) compare equal to NONE.
 					char packed = ((char *)vehicle->suspension_compression)[iterator.index];
 
 					callback(vehicle_index, render_model, &function_channel,
@@ -2116,9 +2120,10 @@ real __stdcall vehicle_get_gear_torque(long vehicle_index, short gear, real angu
 	return cruising + vehicle_evaluate_torque_curve(vehicle_index, &definition_gear->loaded, angular_velocity) * vehicle->engine_load;
 }
 
-/* Returns the gear that the vehicle should be in: its present one, another, or NONE for neutral. With zero effective
-   throttle, selects neutral below a quarter of full engine speed or after more than a second in gear without a
-   driver. Wheel drive uses throttle direction and timed shift thresholds to choose a gear under power.
+/* Returns the gear the vehicle should use, or NONE for neutral. With zero effective throttle, it selects
+   neutral below a quarter of full engine speed. It also selects neutral with zero effective throttle if
+   the vehicle has no driver and has been in gear for more than a second. Time in gear includes ticks
+   with a driver. Wheel drive uses throttle direction and timed shift thresholds to choose a gear under power.
    braking is volatile to match the original's code. */
 // @retail 0xf1740
 short __stdcall vehicle_select_gear(long vehicle_index, real throttle_input)
@@ -2336,8 +2341,8 @@ void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, sh
 	}
 }
 
-/* Takes over the torque with which the wheels load the engine, and holds the upshift timer at zero while no
-   contact touches the ground. */
+/* Saves the torque from the wheels for the next engine update. Resets the upshift timer to zero
+   when no contact touches the ground. */
 // @retail 0xf1c80
 void vehicle_update_engine_feedback(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -2636,13 +2641,13 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 	}
 
 	// Sideways drift and the requested forward and sideways speeds determine the bank.
-	real turn_rate = definition->turn_torque_scale * k_hover_turn_rate_scale;
-	real maximum_turn = k_hover_turn_limit;
+	real turn_torque_gain = definition->turn_torque_scale * k_hover_torque_gain_scale;
+	real maximum_turn_rate = k_hover_turn_limit;
 	real maximum_bank = k_half_pi;
 	if (definition->specific_type == _hover_turn_boost)
 	{
 		if (vehicle->control_flags & k_vehicle_turn_boost_button)
-			maximum_turn *= g_vehicle_hover_turn_boost_scale;
+			maximum_turn_rate *= g_vehicle_hover_turn_boost_scale;
 		maximum_bank = k_unit_eighth_turn;
 	}
 
@@ -2688,12 +2693,13 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 		quaternion_from_matrix3x3(&relative.rotation, &rotation);
 		quaternion_get_angle_and_axis(&rotation, &angle, &axis);
 
-		real rate = angle * maximum_turn * k_hover_turn_scale;
-		rate = PIN(rate, -maximum_turn, maximum_turn);
+		real target_turn_rate = angle * maximum_turn_rate * k_hover_turn_scale;
+		target_turn_rate = PIN(target_turn_rate, -maximum_turn_rate, maximum_turn_rate);
 		vector3f torque;
-		vector3f_assign(&torque, axis.i * rate - vehicle->angular_velocity.i, axis.j * rate - vehicle->angular_velocity.j,
-			axis.k * rate - vehicle->angular_velocity.k);
-		real turn_scale = turn_rate * state->mass;
+		vector3f_assign(&torque, axis.i * target_turn_rate - vehicle->angular_velocity.i,
+			axis.j * target_turn_rate - vehicle->angular_velocity.j,
+			axis.k * target_turn_rate - vehicle->angular_velocity.k);
+		real turn_scale = turn_torque_gain * state->mass;
 		torque.i *= turn_scale;
 		torque.j *= turn_scale;
 		torque.k *= turn_scale;
@@ -2877,30 +2883,31 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 		{
 			// With grip, apply yaw torque about the vehicle up axis.
 			real turn_rate;
-			real maximum_turn;
+			real maximum_yaw_acceleration;
 			if (definition->specific_type != _skating_slope_sensitive && definition->specific_type != _skating_blended_turn_2 &&
 				definition->specific_type != _skating_blended_turn_3)
 			{
 				turn_rate = dot3f(&vehicle->up, &vehicle->angular_velocity);
-				maximum_turn = k_unit_half_turn;
+				maximum_yaw_acceleration = k_unit_half_turn;
 			}
 			else
 			{
 				turn_rate = (dot3f(&vehicle->up, &vehicle->angular_velocity) + vehicle->angular_velocity.k) * 0.5f;
-				maximum_turn = k_skating_blended_turn_limit;
+				maximum_yaw_acceleration = k_skating_blended_yaw_acceleration;
 				if ((heading_error > 0.0f) != (turn_rate > 0.0f))
 				{
 					real magnitude = ABSOLUTE(turn_rate);
-					maximum_turn = (PIN(magnitude, k_unit_eighth_turn, k_unit_half_turn) - k_unit_eighth_turn)
-						* k_skating_counterturn_scale + k_skating_blended_turn_limit;
+					maximum_yaw_acceleration = (PIN(magnitude, k_unit_eighth_turn, k_unit_half_turn) - k_unit_eighth_turn)
+						* k_skating_counterturn_scale + k_skating_blended_yaw_acceleration;
 				}
 			}
-			real rate = (real)(sqrt(fabs(heading_error) * maximum_turn * 2.0f) * SIGN(heading_error));
+			real rate = (real)(sqrt(fabs(heading_error) * maximum_yaw_acceleration * 2.0f) * SIGN(heading_error));
 			if (SIGN(heading_error) == SIGN(rate) && ABSOLUTE(heading_error) < ABSOLUTE(rate) * dt * 2.0f)
 				rate = heading_error / dt * 0.5f;
+			// From here on, rate is the yaw acceleration needed to reach the target rate in one step.
 			/* two statements to match the original's code */
 			rate = (rate - turn_rate) / dt;
-			rate = vehicle_pin(rate, -maximum_turn, maximum_turn);
+			rate = vehicle_pin(rate, -maximum_yaw_acceleration, maximum_yaw_acceleration);
 			vector3f_add_scaled(&torque, &vehicle->up, VEHICLE_BODY(state)->inertia.tensor.up.k * rate *
 				vehicle->skating.motion.traction.fraction, &torque);
 		}
@@ -3302,8 +3309,9 @@ bool vehicle_is_braking(long vehicle_index)
 		g_game_time_globals->seconds_per_tick || (vehicle->control_flags & k_vehicle_brake_button));
 }
 
-/* Returns how firmly the parking brake holds, 0 to 1. It sets in after 0.45 seconds without use and holds
-   fully 0.8 seconds later, but not with a driver at 1.75 units per second or more. */
+/* Returns the requested parking brake strength from 0 to 1. It starts to rise after 0.45 seconds
+   of idle time and reaches 1 another 0.8 seconds later. With a driver at 1.75 units per second
+   or more, it returns zero. The physics step applies the brake only if the ground contacts can hold. */
 // @retail 0xf5e00
 real vehicle_get_parking_brake_strength(long vehicle_index)
 {
@@ -4034,7 +4042,7 @@ PRIVATE __forceinline long vehicle_players_on_foot(long *unit_indices, point3f *
 
 	iterator.data = g_player_records;
 	iterator.index = NONE;
-	while ((player = data_iterator_next_inlined(&iterator)) != NULL && count < k_checkpoint_player_capacity)
+	while ((player = data_iterator_next_inlined(&iterator)) != NULL && count < k_variant_player_limit)
 	{
 		if (((s_player_datum *)player)->unit_index != NONE &&
 			OBJECT_DATUM_AT(((s_player_datum *)player)->unit_index)->parent_index == NONE)
@@ -4070,8 +4078,8 @@ PRIVATE inline void vehicle_iterator_new(s_object_table_cursor *iterator)
 // @retail 0xf7a60
 bool __stdcall vehicle_find_moving_near_player(long *vehicle_index)
 {
-	long unit_indices[k_checkpoint_player_capacity];
-	point3f centers[k_checkpoint_player_capacity];
+	long unit_indices[k_variant_player_limit];
+	point3f centers[k_variant_player_limit];
 	long count = vehicle_players_on_foot(unit_indices, centers);
 
 	if (count > 0)
@@ -4115,8 +4123,8 @@ CHECK_SIZE(s_object_region_state, 1 << k_damage_region_size_shift);
 // @retail 0xf7ca0
 bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 {
-	long unit_indices[k_checkpoint_player_capacity];
-	point3f centers[k_checkpoint_player_capacity];
+	long unit_indices[k_variant_player_limit];
+	point3f centers[k_variant_player_limit];
 	s_record_pool_iterator iterator;
 	byte *player;
 	long count = 0;
@@ -4588,11 +4596,12 @@ struct s_vehicle_type_definition_view
 	byte unknown90[0xc8 - 0x90];
 };
 
+// The placements refer to entries in the palette of vehicle types available on this map.
 struct s_vehicle_scenario
 {
 	byte unknown00[0x70];
-	byte placements[8];
-	byte palette[8];
+	s_tag_array placements;
+	s_tag_array palette;
 };
 CHECK_OFFSET(s_vehicle_scenario, placements, 0x70);
 CHECK_OFFSET(s_vehicle_scenario, palette, 0x78);

@@ -122,9 +122,10 @@ inline s_object_common_datum *ai_script_object_get(long object_index)
 	return (s_object_common_datum *)object_header_get(object_index)->object;
 }
 
-// Returns the actor named by an AI index, or NONE. A starting location selects the first squad member
-// with the same starting location name. An actor reference supplies the pool index and gets the current
-// generation number (salt) from the pool.
+// Return an actor handle for an actor reference or a matching starting location, or NONE otherwise.
+// A starting location selects the first squad member with the same starting location name.
+// An actor reference must supply an occupied pool slot. The lookup reads its current generation
+// number (salt) without checking whether the slot is occupied.
 // @retail 0x272b70
 long ai_index_resolve_actor(long ai_index)
 {
@@ -351,7 +352,8 @@ long ai_get_unit_actor_reference(long object_index)
 	return k_ai_index_none;
 }
 
-// Returns NULL for NONE. Any other index must name a live object.
+// Return the object record for a live object, or NULL for NONE.
+// Any index other than NONE must name a live object.
 inline s_slot_object_view *object_get_or_null(long object_index)
 {
 	return object_index == NONE ? NULL : object_get(object_index);
@@ -1594,6 +1596,7 @@ short ai_get_spawn_count(long ai_index)
 
 // Scripts block seats even when the actor can ignore temporary reservations.
 // The all-seats assignment uses a signed long for the seat mask to match the original's code.
+// Single-seat changes use the same signed mask. The slot view declares blocked_seats unsigned.
 struct s_ai_script_seat_unit
 {
 	byte unknown000[0x3b0];
