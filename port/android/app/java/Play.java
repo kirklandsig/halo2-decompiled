@@ -8,6 +8,7 @@ package io.github.kirklandsig.halo2port;
 import android.app.*;
 import android.content.Intent;
 import android.graphics.Insets;
+import android.hardware.SensorManager;
 import android.hardware.input.InputManager;
 import android.os.*;
 import android.view.*;
@@ -28,6 +29,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     private Sound audio;
     private AlertDialog interrupted;
     private Pads pads;
+    private Tilt tilt;
     private Surface surface;
     private boolean attached;
     private boolean audible, runRequested, leaving, filmTouch;
@@ -66,6 +68,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         screen.addView(preparing, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
         setContentView(screen);
         pads = new Pads(getSystemService(InputManager.class), overlay);
+        tilt = new Tilt(getSystemService(SensorManager.class), () -> getDisplay().getRotation());
         audio = new Sound(this);
         lastRun = new LastRun(getFilesDir());
         try {
@@ -146,6 +149,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         preparing.setVisibility(View.GONE);
         ui.removeCallbacks(poll);
         pads.pause();
+        tilt.pause();
     }
 
     // The UI requests a running game only when both sound and a surface
@@ -171,7 +175,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         if (!started) {
             String drive = getIntent().getStringExtra("game");
             attempted = true;
-            started = Bridge.start(drive, getFilesDir().getPath()) == 0;
+            String[] settings = getIntent().getStringArrayExtra("settings");
+            started = Bridge.start(drive, getFilesDir().getPath(), settings) == 0;
             if (!started) {
                 ui.post(this::end);
                 return;
@@ -191,7 +196,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         });
     }
 
-    // Poll the game and motors every 50 ms while the activity can play.
+    // Poll the game, the motors and the gyroscope's use every 50 ms while the activity can play.
     private void tick() {
         if (Bridge.stoppingOrEnded()) {
             end();
@@ -199,6 +204,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         }
         preparing.setVisibility(Bridge.preparing() ? View.VISIBLE : View.GONE);
         pads.poll();
+        tilt.poll();
         ui.postDelayed(poll, 50);
     }
 

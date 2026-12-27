@@ -13,24 +13,27 @@
 #define METHOD(type, name) JNIEXPORT type JNICALL Java_io_github_kirklandsig_halo2port_Bridge_##name
 #define CLASS JNIEnv *env __attribute__((unused)), jclass cls __attribute__((unused))
 
-METHOD(jint, launch)(CLASS, jbyteArray game, jbyteArray saves)
+enum { MOST_SETTINGS = 16 };
+
+/* Starts the game with settings that stand one after another, each a name and a value with a zero behind them. */
+METHOD(jint, launch)(CLASS, jbyteArray settings)
 {
-	jbyte *drive = (*env)->GetByteArrayElements(env, game, NULL);
-	if (!drive)
+	jsize size = (*env)->GetArrayLength(env, settings);
+	jbyte *text = (*env)->GetByteArrayElements(env, settings, NULL);
+	if (!text)
 		return -1;
-	jbyte *root = (*env)->GetByteArrayElements(env, saves, NULL);
-	int result = -1;
-	if (root)
+	struct port_setting_pair pairs[MOST_SETTINGS];
+	size_t count = 0;
+	const char *at = (const char *)text, *end = at + size;
+	while (at < end && count < MOST_SETTINGS)
 	{
-		struct port_setting_pair files[] = {
-			{"HALO2_PORT_DRIVE_D", (const char *)drive},
-			{"HALO2_PORT_ROOT", (const char *)root},
-			{"PORT_ONLINE_ADDRESS", "off"}
-		};
-		result = port_start(files, sizeof(files) / sizeof(files[0]));
-		(*env)->ReleaseByteArrayElements(env, saves, root, JNI_ABORT);
+		pairs[count].name = at;
+		at += strlen(at) + 1;
+		pairs[count++].value = at;
+		at += strlen(at) + 1;
 	}
-	(*env)->ReleaseByteArrayElements(env, game, drive, JNI_ABORT);
+	int result = at == end ? port_start(pairs, count) : -1;
+	(*env)->ReleaseByteArrayElements(env, settings, text, JNI_ABORT);
 	return result;
 }
 
@@ -149,3 +152,5 @@ METHOD(jint, rumble)(CLASS, jint slot)
 	struct port_motors motors = port_rumble(slot);
 	return motors.left > motors.right ? motors.left : motors.right;
 }
+
+METHOD(jboolean, tilt)(CLASS, jfloat right, jfloat down) { return port_tilt(right, down); }

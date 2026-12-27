@@ -1,0 +1,32 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:orientation="vertical" android:padding="24dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/tilt" android:textSize="18sp" android:textColor="#7DE0CE" />
+        <TextView android:id="@+id/tilt_missing" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingTop="8dp" android:text="@string/tilt_missing" android:visibility="gone" />
+        <LinearLayout android:id="@+id/tilt_choices" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:paddingVertical="8dp" android:text="@string/tilt_about" />
+            <!-- In the order of TiltChoice.MODES. -->
+            <RadioGroup android:id="@+id/tilt_modes" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <RadioButton android:id="@+id/tilt_off" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/tilt_off" />
+                <RadioButton android:id="@+id/tilt_always" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/tilt_always" />
+                <RadioButton android:id="@+id/tilt_zoomed" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/tilt_zoomed" />
+            </RadioGroup>
+            <TextView android:id="@+id/tilt_speed_text" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:paddingTop="16dp" android:labelFor="@+id/tilt_speed" />
+            <SeekBar android:id="@+id/tilt_speed" android:layout_width="match_parent"
+                android:layout_height="48dp" android:min="1" android:max="50" />
+            <CheckBox android:id="@+id/tilt_invert_horizontal" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/tilt_invert_horizontal" />
+            <CheckBox android:id="@+id/tilt_invert_vertical" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/tilt_invert_vertical" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

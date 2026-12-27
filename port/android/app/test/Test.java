@@ -397,15 +397,27 @@ public class Test {
         return snapshot;
     }
 
-    // Start the stand-in game with a path containing a four-byte UTF-8 character.
-    private static void startGame() {
+    // Start the stand-in game with a path containing a four-byte UTF-8 character and the player's settings, if any.
+    private static void startGame(String... settings) {
         Bridge.load();
-        assert Bridge.start("/game/🎮", "/saves") == 0;
+        assert Bridge.start("/game/🎮", "/saves", settings) == 0;
     }
 
-    // Check pad delivery, film taps, vibration and the game's lifecycle across JNI.
+    // Check the settings of a player who tilts the phone before the first choice and after one, and return the chosen ones.
+    private static String[] tiltSettings() {
+        TiltChoice tilt = new TiltChoice();
+        assert Arrays.equals(tilt.settings(), new String[] {"HALO2_PORT_TILT_AIM", "off", "HALO2_PORT_TILT_AIM_SPEED", "1.0",
+                "HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0", "HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "0"});
+        tilt.mode = 2;
+        tilt.speed = 25;
+        tilt.invertVertical = true;
+        return tilt.settings();
+    }
+
+    // Check the settings, pad delivery, film taps, vibration, tilting and the game's lifecycle across JNI.
     private static void checkBridge(int[] snapshot) {
-        startGame();
+        startGame(tiltSettings());
+        assert Bridge.tilt(0, 0) && Bridge.tilt(.25f, -.5f);
         Bridge.pad(2, snapshot);
         assert !Bridge.stoppingOrEnded() && !Bridge.preparing();
         assert !Bridge.film(true) && Bridge.preparing();
@@ -415,6 +427,7 @@ public class Test {
         assert Bridge.rumble(2) == 0;
         assert Bridge.pause() == 0 && Bridge.resume() == 0;
         assert Bridge.stop() == 0 && Bridge.stoppingOrEnded() && Bridge.result() == 2;
+        assert !Bridge.tilt(.25f, -.5f);
     }
 
     // Check which diagnostics survive filtering and which names stay private.
@@ -422,6 +435,7 @@ public class Test {
         String log = Report.tail(new String(Bridge.last(), java.nio.charset.StandardCharsets.UTF_8), 2);
         assert log.contains("fixed place 0x1+2");
         assert log.contains("low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)") && log.contains("ended with status 2");
+        assert log.contains("tilting aims always, speed 1");
         assert !Report.tail(log, 0).contains("low map");
         String report = Report.make("build", "phone", "17", "driver", log);
         assert !report.contains("Private") && report.contains("driver") && report.contains("phone");
@@ -438,7 +452,7 @@ public class Test {
                 .equals("\n\ntwo: its file is not whole.");
         assert Report.packFaults("The folder: /x\nport runtime: map packs: fault: \n").isEmpty();
         assert Report.tail(fault, 0).equals("port runtime: map packs: fault: pack 2: its file is not whole.\n");
-        System.out.println("PASS JNI UTF-8, lifecycle, film tap, pad bytes, motors, report privacy and low map");
+        System.out.println("PASS JNI UTF-8, settings, lifecycle, film tap, pad bytes, motors, tilting, report privacy and low map");
     }
 
     private static void reports(File folder) throws IOException {

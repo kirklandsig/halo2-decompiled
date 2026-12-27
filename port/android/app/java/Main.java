@@ -24,6 +24,7 @@ public final class Main extends Activity {
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SharedPreferences preferences;
+    private SettingsPage settings;
     private TextView status;
     private Button choose;
     private ProgressBar progress;
@@ -37,12 +38,14 @@ public final class Main extends Activity {
         super.onCreate(state);
         setContentView(R.layout.main);
         preferences = getPreferences(MODE_PRIVATE);
+        settings = new SettingsPage(this, preferences);
         status = findViewById(R.id.status);
         progress = findViewById(R.id.progress);
         choose = findViewById(R.id.choose);
         choose.setOnClickListener(v -> pick(PICK));
         findViewById(R.id.packs).setOnClickListener(v -> pick(PICK_PACKS));
         findViewById(R.id.play).setOnClickListener(v -> play());
+        findViewById(R.id.settings).setOnClickListener(v -> settings.show());
         findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString("tree", "")), false,
                 preferences.getBoolean("packs", false)));
         findViewById(R.id.stop).setOnClickListener(v -> copy.stopRequested = true);
@@ -101,6 +104,7 @@ public final class Main extends Activity {
         show(R.id.packs, !busy && installed);
         show(R.id.resume, !busy && partial && parent != null);
         show(R.id.delete, !busy && parent != null && (partial || new File(parent, "game").exists()));
+        show(R.id.settings, !busy);
         show(R.id.share, !busy);
         show(R.id.stop, busy && copy != null);
         show(R.id.progress, busy);
@@ -279,7 +283,8 @@ public final class Main extends Activity {
     private void play() {
         last = "";
         startActivityForResult(new Intent(this, Play.class)
-                .putExtra("game", new File(parent, "game").getPath()), PLAY);
+                .putExtra("game", new File(parent, "game").getPath())
+                .putExtra("settings", settings.forGame()), PLAY);
     }
 
     protected void onActivityResult(int request, int result, Intent data) {

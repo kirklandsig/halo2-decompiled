@@ -9,9 +9,21 @@
 static struct port_progress status;
 static int connected, film;
 
+/* The player's choice for tilting, which Test.java sends along: zoomed, at a speed of 2.5, up and down swapped. */
+static void check_tilt_settings(const struct port_setting_pair *settings)
+{
+	static const struct port_setting_pair wanted[] = {
+		{"HALO2_PORT_TILT_AIM", "zoomed"}, {"HALO2_PORT_TILT_AIM_SPEED", "2.5"},
+		{"HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0"}, {"HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "1"}};
+	for (int i = 0; i < 4; i++)
+		assert(!strcmp(settings[i].name, wanted[i].name) && !strcmp(settings[i].value, wanted[i].value));
+}
+
 int port_start(const struct port_setting_pair *files, size_t count)
 {
-	assert(count == 3);
+	assert(count == 3 || count == 7);
+	if (count == 7)
+		check_tilt_settings(files + 3);
 	assert(!strcmp(files[0].name, "HALO2_PORT_DRIVE_D") && !strcmp(files[0].value, "/game/🎮"));
 	assert(!strcmp(files[1].name, "HALO2_PORT_ROOT") && !strcmp(files[1].value, "/saves"));
 	assert(!strcmp(files[2].value, "off"));
@@ -75,6 +87,13 @@ void port_pad(unsigned slot, const struct port_pad_state *pad)
 	}
 }
 
+/* Takes a turn while the game runs and knows the one that Test.java sends. */
+int port_tilt(float right, float down)
+{
+	assert((!right && !down) || (right == .25f && down == -.5f));
+	return status.state == PORT_RUNNING;
+}
+
 struct port_motors port_rumble(unsigned slot)
 {
 	assert(slot == 2);
@@ -86,5 +105,6 @@ void port_last(char *text, size_t size)
 {
 	snprintf(text, size, "Private user\nport link: game data: /Private user/maps\ngraphics: /Private/file\n"
 		"sound: Private" "\x40" "example.org\nport app: no room for fixed place 0x1+2 (/Private file)\n"
-		"low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)\nport app: ended with status 2\n");
+		"low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)\nport app: ended with status 2\n"
+		"port app: tilting aims always, speed 1\n");
 }
