@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "campaign_players.h"
+#include "data_array.h"
 #include "globals.h"
 #include "hs_game_evaluators.h"
 #include "object_kinds.h"
@@ -21,8 +22,12 @@
 #define MOST_PLAYERS 4
 #define TEST_TICKS_PER_SECOND 30
 #define MACHINE MOST_PLAYERS          /* the vehicle occupies the slot after the four bipeds */
-#define HANDLE(number) (0x10000 | (number))
+enum { k_all_players = (1 << MOST_PLAYERS) - 1, k_test_handle_salt = 1 };
+#define HANDLE(number) ((k_test_handle_salt << k_record_pool_salt_shift) | (number))
 #define PLAYER(number) PLAYER_DATUM_AT(HANDLE(number))
+
+/* Return the slot shared by a player and its unit, or the vehicle slot for the machine. */
+static inline long slot_of(long handle) { return handle & k_record_pool_index_mask; }
 
 /* the campaign limit returned by port_campaign_players */
 extern long setting;

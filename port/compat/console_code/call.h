@@ -2,14 +2,14 @@
    Recover if the call faults or runs past two timer ticks.
    Part of test.c. */
 
-enum { ARGUMENTS = 12 };
+enum { ARGUMENTS = 12, VECTOR_REGISTERS = 4 };
 enum { EAX, ECX, EDX, EBX, ESI, EDI, REGISTERS };
 
 struct call
 {
 	void *at;
 	unsigned registers[REGISTERS];
-	float vectors[4];
+	float vectors[VECTOR_REGISTERS];
 	int count;
 	unsigned stack[ARGUMENTS];
 	unsigned whole; /* result in eax */
@@ -40,8 +40,8 @@ static sigjmp_buf out_of_the_call;
 static volatile sig_atomic_t call_state;
 enum { IDLE, IN_CALL, ONE_TICK };
 enum { WRITTEN_OVER = 3 };         /* exit status for a fault outside a call */
-static volatile unsigned fault_at; /* address reported by the signal handler, or GOES_ROUND on timeout */
-enum { GOES_ROUND = 0xffffffffu };
+enum { CALL_TIMED_OUT = 0xffffffffu };
+static volatile unsigned fault_at; /* fault address or CALL_TIMED_OUT */
 
 static void faulted(int number, siginfo_t *about, void *state)
 {
@@ -57,7 +57,7 @@ static void looked_at_the_clock(int number)
 {
 	if (call_state == ONE_TICK)
 	{
-		fault_at = GOES_ROUND;
+		fault_at = CALL_TIMED_OUT;
 		siglongjmp(out_of_the_call, number);
 	}
 	if (call_state == IN_CALL)

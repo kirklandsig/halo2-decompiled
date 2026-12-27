@@ -30,7 +30,7 @@ static int learn_pointer(struct function const *f, unsigned number)
 {
 	const unsigned was = fault_at;
 	int at = 0;
-	if (was == GOES_ROUND || shape.blocks == BLOCKS - 1)
+	if (was == CALL_TIMED_OUT || shape.blocks == BLOCKS - 1)
 		return 0;
 	for (shape.blocks++; next_pointer(&at); at++)
 	{
@@ -48,11 +48,11 @@ static int learn_pointer(struct function const *f, unsigned number)
 static int gets_on(struct function const *f, unsigned number)
 {
 	int at = 0;
-	return port_runs(f, number) || fault_at < FAR || (fault_at != GOES_ROUND && next_pointer(&at));
+	return port_runs(f, number) || fault_at < FAR || (fault_at != CALL_TIMED_OUT && next_pointer(&at));
 }
 
 /* Swap the kinds in [from, to) with their saved values in held. Leave pointers alone. */
-static void change(int from, int to, unsigned char *held)
+static void swap_non_pointer_kinds(int from, int to, unsigned char *held)
 {
 	for (; from < to; from++)
 	{
@@ -72,10 +72,10 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 	const int count = shape.blocks * NUMBERS;
 	int size, at, found = 0;
 	memset(held, WHOLE, sizeof(held));
-	change(0, count, held);
+	swap_non_pointer_kinds(0, count, held);
 	if (!gets_on(f, number))
 	{
-		change(0, count, held);
+		swap_non_pointer_kinds(0, count, held);
 		return 0;
 	}
 	for (size = count / 2; size; size /= 2)
@@ -84,9 +84,9 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 			const int end = at + size < count ? at + size : count;
 			if (!memchr(&shape.kind[at], WHOLE, (size_t)(end - at)))
 				continue;
-			change(at, end, held);
+			swap_non_pointer_kinds(at, end, held);
 			if (!gets_on(f, number))
-				change(at, end, held);
+				swap_non_pointer_kinds(at, end, held);
 		}
 	for (at = 0; at < count; at++)
 		found += shape.kind[at] == WHOLE && held[at] == NUMBER;
@@ -118,11 +118,9 @@ static int learn(struct function const *f)
 {
 	enum { INPUTS = 100 };
 	unsigned number = 0;
-	int learnt = 0, i;
+	int learnt = 0;
 	memset(&shape, 0, sizeof(shape));
-	for (i = 0; f->arguments[i]; i++)
-		shape.blocks += f->arguments[i] == 'P';
-	shape.blocks += f->global_count;
+	shape.blocks = pointer_argument_count(f) + f->global_count;
 	while (number < INPUTS)
 		if (port_runs(f, number))
 			number++;

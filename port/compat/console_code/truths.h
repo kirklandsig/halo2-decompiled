@@ -1,7 +1,7 @@
 /* Find likely bool fields in generated inputs. Clang assumes a bool holds 0 or 1,
    while the console reads the stored byte. Other values can cause spurious differences. */
 
-static int apart_with(struct function const *f, struct trial const *input)
+static int compare_with_best_way(struct function const *f, struct trial const *input)
 {
 	unsigned kinds;
 	return compare(f, &best.way, input, &kinds);
@@ -18,7 +18,7 @@ static int is_truth(struct function const *f, struct trial *input, unsigned char
 	for (i = 0; good && i < sizeof(values); i++)
 	{
 		*byte = values[i];
-		good = (apart_with(f, input) == SAME) == (values[i] < 2);
+		good = (compare_with_best_way(f, input) == SAME) == (values[i] < 2);
 	}
 	*byte = was;
 	return good;
@@ -32,8 +32,8 @@ static int agree_on_truths(struct function const *f, struct trial const *input, 
 	memcpy(&changed, input, trial_size());
 	for (i = from; i < to; i++)
 		if (shape.kind[i] == NUMBER)
-			changed.words[i] &= 0x01010101;
-	return apart_with(f, &changed) == SAME;
+			changed.words[i] &= BOOL_BYTE_MASK;
+	return compare_with_best_way(f, &changed) == SAME;
 }
 
 /* Halve the search range until one word remains. Test its four bytes and mark

@@ -14,6 +14,7 @@ static void one_kept_back_and_one_fallen()
 	falls(3);
 }
 
+/* Check when the fallen player first tries to respawn. The test level has no spawn locations. */
 static void the_fallen_wait_for_their_own_countdown()
 {
 	one_kept_back_and_one_fallen();

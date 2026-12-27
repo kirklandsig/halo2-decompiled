@@ -1,0 +1,133 @@
+/* Exercise input generation and scoring on the host. console_code_helpers_test.py
+   builds this without the x86 call instructions. The stand-in returns a known word. */
+
+#define _GNU_SOURCE
+#include <assert.h>
+#include <math.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#define __asm__(...) __asm__("")
+#include "call.h"
+#undef __asm__
+
+/* The non-PIE build keeps this static word within reach of the runner's 32-bit pointers. */
+static unsigned global_word;
+static int misses, fail_mapping;
+
+/* Only the console side has a nonzero function address. Make its first few answers differ. */
+static int answer(struct call *call)
+{
+	call->whole = 0;
+	if (call->at && misses > 0)
+	{
+		misses--;
+		call->whole = 1;
+	}
+	return 1;
+}
+
+#define mmap(...) (fail_mapping ? MAP_FAILED : mmap(__VA_ARGS__))
+#define calls answer
+#include "input.h"
+#undef calls
+#undef mmap
+#include "learn.h"
+#include "ways.h"
+
+/* Check every return code, including truncation and both float registers. */
+static void check_results(void)
+{
+	struct call call = {.whole = 0xabcdef12, .vector = -1.0f, .unit = 0.5};
+	struct function f = {.result = 'f'};
+	assert(result_of(&f, &call, 0) == 0xbf800000);
+	assert(result_of(&f, &call, 1) == 0x3f000000);
+	f.result = 'b';
+	assert(result_of(&f, &call, 0) == 0x12);
+	f.result = 's';
+	assert(result_of(&f, &call, 0) == 0xef12);
+	f.result = 'i';
+	assert(result_of(&f, &call, 0) == call.whole);
+	f.result = 'P';
+	assert(!result_of(&f, &call, 0));
+	f.result = 'v';
+	assert(!result_of(&f, &call, 0));
+}
+
+/* Float arguments leave the integer registers available to the next argument. */
+static void check_port_way(void)
+{
+	struct function f = {.arguments = "fPifi", .convention = 'I'};
+	find_port_way(&f);
+	assert(!memcmp(port_way.where, (unsigned char[]){'S', ECX, EDX, 'S', 'S'}, 5));
+	f.convention = 'E';
+	f.arguments = "Pfi";
+	find_port_way(&f);
+	assert(!memcmp(port_way.where, (unsigned char[]){ECX, 'S', 'S'}, 3));
+	f.convention = 'G';
+	find_port_way(&f);
+	assert(!memcmp(port_way.where, "SSS", 3));
+}
+
+/* A global follows both pointer blocks even with scalar arguments between them. */
+static void check_blocks(void)
+{
+	struct global global = {.port = (unsigned)&global_word, .size = sizeof(global_word)};
+	struct function f = {.arguments = "PfibP", .globals = &global, .global_count = 1};
+	struct trial t;
+	assert(learn(&f) && shape.blocks == 3);
+	for (unsigned i = 0; i < 2; i++)
+	{
+		make_input(&f, i, &t);
+		assert(t.arguments[0] == (unsigned)block_at(0) && t.arguments[4] == (unsigned)block_at(1));
+		printf("%08x %08x %08x\n", t.arguments[1], t.words[0], t.words[3 * NUMBERS - 1]);
+	}
+	block_at(2)[0] = 42;
+	copy_globals(&f, 0, 0);
+	assert(global_word == 42);
+	global_word++;
+	copy_globals(&f, 0, 1);
+	assert(block_at(2)[0] == 43);
+}
+
+/* One large difference costs three points compared with a perfect score.
+   A tie counts once more and a better candidate starts a fresh count. */
+static void check_scores(void)
+{
+	struct function f = {.arguments = "", .result = 'i', .console = 1};
+	struct way way = {0};
+	assert(learn(&f) && !shape.blocks);
+	struct trial *tests = calloc(1, TRIES * trial_size() + sizeof(struct trial));
+	assert(tests);
+	misses = 1;
+	score(&f, tests, &way);
+	assert(best.score == 2 * TRIES - 3 && best.ways == 1);
+	misses = 2;
+	score(&f, tests, &way);
+	assert(best.score == 2 * TRIES - 3 && best.ways == 1);
+	misses = 1;
+	score(&f, tests, &way);
+	assert(best.ways == 2);
+	score(&f, tests, &way);
+	assert(best.score == 2 * TRIES && best.ways == 1);
+	free(tests);
+}
+
+int main(void)
+{
+	fail_mapping = 1;
+	assert(!make_room());
+	fail_mapping = 0;
+	assert(make_room());
+	check_results();
+	check_port_way();
+	check_blocks();
+	check_scores();
+	return 0;
+}

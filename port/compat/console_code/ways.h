@@ -14,10 +14,10 @@ static int both_nan(unsigned a, unsigned b)
 }
 
 /* Accept zero and plausible float exponents for the approximate comparison in near_word. */
-static int is_number(unsigned a)
+static int has_plausible_float_exponent_or_zero(unsigned a)
 {
-	const unsigned size = a >> 23 & 0xff;
-	return !(a << 1) || (size > 60 && size < 190);
+	const unsigned exponent = a >> 23 & 0xff;
+	return !(a << 1) || (exponent > 60 && exponent < 190);
 }
 
 static int near_word(unsigned a, unsigned b)
@@ -25,7 +25,8 @@ static int near_word(unsigned a, unsigned b)
 	float x, y;
 	memcpy(&x, &a, 4);
 	memcpy(&y, &b, 4);
-	return is_number(a) && is_number(b) && fabsf(x - y) <= 1e-3f * (fabsf(x) + fabsf(y)) + 1e-4f;
+	return has_plausible_float_exponent_or_zero(a) && has_plausible_float_exponent_or_zero(b) &&
+		fabsf(x - y) <= 1e-3f * (fabsf(x) + fabsf(y)) + 1e-4f;
 }
 
 static int show; /* so many differences are still to be told */
@@ -50,13 +51,13 @@ static int compare(struct function const *f, struct way const *console, struct t
 	int i, worst = SAME;
 	if (!run(f, NULL, input, &a))
 		return NO_ANSWER;
-	memcpy(&ours, left, trial_size());
+	memcpy(&ours, working_trial, trial_size());
 	if (!run(f, console, input, &b))
 		return NO_ANSWER;
 	*kinds = a;
 	for (i = -1; i < words; i++)
 	{
-		const unsigned x = i < 0 ? a : ours.words[i], y = i < 0 ? b : left->words[i];
+		const unsigned x = i < 0 ? a : ours.words[i], y = i < 0 ? b : working_trial->words[i];
 		if (i >= 0 && x != input->words[i])
 			*kinds = *kinds * 31 + x;
 		/* Two NaNs count as equal in memory or in a float result. An integer result
@@ -94,15 +95,16 @@ static void score(struct function const *f, struct trial const *tests, struct wa
 			variety += i && kinds != last;
 			last = kinds;
 		}
-		if (i < TRIES || equal * 2 - far < best.score)
+		const int candidate_score = equal * 2 - far;
+		if (i < TRIES || candidate_score < best.score)
 			continue;
-		if (equal * 2 - far == best.score)
+		if (candidate_score == best.score)
 		{
 			best.ways++;
 			continue;
 		}
 		best.ways = 1;
-		best.score = equal * 2 - far;
+		best.score = candidate_score;
 		best.variety = variety;
 		best.far = far;
 		best.way = *console;
@@ -115,7 +117,9 @@ static void try_ways(struct function const *f, struct trial const *tests, struct
 	int on_stack)
 {
 	const char kind = f->arguments[i];
-	const int first = kind == 'f' ? 8 : 0, count = kind == 'f' ? 4 : REGISTERS;
+	enum { FIRST_VECTOR_BIT = 8 };
+	const int first = kind == 'f' ? FIRST_VECTOR_BIT : 0;
+	const int count = kind == 'f' ? VECTOR_REGISTERS : REGISTERS;
 	int r;
 	if (best.score == 2 * TRIES && best.ways > 1)
 		return;
@@ -127,13 +131,13 @@ static void try_ways(struct function const *f, struct trial const *tests, struct
 	}
 	if (on_stack < f->on_stack || f->convention == 'A')
 	{
-		console->where[i] = 'S';
+		console->where[i] = STACK_ARGUMENT;
 		try_ways(f, tests, console, i + 1, taken, on_stack + 1);
 	}
 	for (r = 0; r < count; r++)
 		if (!(taken >> (first + r) & 1))
 		{
-			console->where[i] = kind == 'f' ? 'X' + r : r;
+			console->where[i] = kind == 'f' ? FIRST_VECTOR_REGISTER + r : r;
 			try_ways(f, tests, console, i + 1, taken | 1u << (first + r), on_stack);
 		}
 }
