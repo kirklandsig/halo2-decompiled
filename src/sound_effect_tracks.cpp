@@ -77,13 +77,13 @@ struct s_tag_block_view
 	void *address;
 };
 
-/* Reads the screen responses of a damage effect tag. The count and address in entries are
+/* Reads the screen responses of a damage effect tag. The count and address in screen_responses are
    s_damage_definition::response_count and responses in damage.h.
    camera_effects.cpp reads the rest of the tag. */
 struct s_sound_track_definition
 {
-	byte unknown00[0x6c];
-	s_tag_block_view entries;
+	byte damage_fields_before_responses[0x6c];
+	s_tag_block_view screen_responses;
 };
 
 // Returns the address of an element of a tag block. Its offset is computed in bytes to match the original's code.
@@ -100,7 +100,7 @@ static inline s_damage_screen_response *sound_track_definition_entry(s_sound_tra
 	if (track->active)
 	{
 		entry = (s_damage_screen_response *)tag_block_entry_address(
-			&((s_sound_track_definition *)g_tag_instances[track->damage_tag_index & k_tag_index_mask].bytes)->entries,
+			&((s_sound_track_definition *)g_tag_instances[track->damage_tag_index & k_tag_index_mask].bytes)->screen_responses,
 			track->entry_index, sizeof(s_damage_screen_response));
 	}
 	return entry;
@@ -187,7 +187,7 @@ static inline real sound_track_function_evaluate(s_function_data const *function
 void sound_effect_start_damage_track(long tag_index, long entry_index)
 {
 	s_damage_screen_response *entry = (s_damage_screen_response *)tag_block_entry_address(
-		&((s_sound_track_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->entries,
+		&((s_sound_track_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->screen_responses,
 		entry_index, sizeof(s_damage_screen_response));
 	long handle = sound_platform_playback_from_label(entry->label);
 

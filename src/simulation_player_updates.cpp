@@ -473,7 +473,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 	else if (!memcmp(existing->key, record.id, sizeof(record.id)) && existing->connection.has_left)
 	{
 		long player_handle = NONE;
-		// The player identifier is read as a short to match the original's code.
+		// existing->identifier is read as a short to match the original's code.
 		// A direct field access widens it to four bytes.
 		if (index != NONE)
 			player_handle = (*(short *)(pool->data + pool->size * index +

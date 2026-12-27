@@ -11,6 +11,7 @@
 #include "local_cameras.h"
 #include "particle_properties.h"
 #include <math.h>
+#include <limits.h>
 #include "bit_vector.h"
 #include <string.h>
 
@@ -48,7 +49,7 @@ enum
 	k_effect_source_index_shift = 1,
 
 	k_bsp_trace_entering_solid_flag = 1,
-	k_breakable_surface_slot_count = 0x100,	/* bits in the mask of intact surfaces */
+	k_structure_intact_mask_bits = k_breakable_surfaces_state_size * CHAR_BIT,
 	k_door_side_count = 2,
 
 	_portal_distance_attenuation = 0,
@@ -538,13 +539,13 @@ static inline s_effect_components *sound_effect_tag_get_components(long tag_inde
 void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs,
 	s_sound_playback_effects *effects)
 {
-	s_platform_playback_view *source;
+	s_platform_playback_view *playback_with_valid_effect;
 	s_platform_playback_view *playback = (s_platform_playback_view *)sound_get_platform_playback(tag_index, handle);
 	s_platform_playback_view *default_playback = (s_platform_playback_view *)sound_get_default_platform_playback(tag_index);
 
-	source = NULL;
+	playback_with_valid_effect = NULL;
 
-	// The sound tag supplies the first filter, oscillators and effect.
+	// The sound tag supplies default filters and oscillators. Its first effect can enable the buffer build.
 	if (default_playback)
 	{
 		void *filter = tag_block_get_first(default_playback->filter_count, default_playback->filters);
@@ -560,7 +561,7 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 		effects->combined_lfo = combined_lfo;
 		if (playback_sound_effect_valid(effect))
 		{
-			source = default_playback;
+			playback_with_valid_effect = default_playback;
 		}
 	}
 
@@ -587,11 +588,11 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 		}
 		if (playback_sound_effect_valid(effect))
 		{
-			source = playback;
+			playback_with_valid_effect = playback;
 		}
 	}
 
-	if (source)
+	if (playback_with_valid_effect)
 	{
 		// A valid default alone triggers unchecked reads of playback and its first effect, as in the original.
 		s_playback_sound_effect *effect = playback->effect_count > 0 ? playback->effects : NULL;
@@ -627,9 +628,9 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 
 // Sound through walls, portals and doors
 
-// Gets the distance attenuation and door occlusion for a sound in another cluster. Measures from the source
+// Writes the distance attenuation and door occlusion for a sound in another cluster. Measures from the source
 // to the disk of the portal whose center is nearest the listener and takes door occlusion from the source
-// cluster. Without a portal, returns full distance attenuation and zero door occlusion.
+// cluster. Without a portal, the distance attenuation is full and the door occlusion is zero.
 // @retail 0x222150
 void sound_portal_get_attenuation(long listener_cluster_index, real const *cluster_occlusions,
 	point3f const *listener_position, point3f const *sound_position, long sound_cluster_index, real *result)
@@ -690,11 +691,11 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 				((s_breakable_surface_state *)g_breakable_surface_state)->structure_bits[g_scenario_loaded_structure];
 			vector3d_from_points3d(&camera->position, &test->position, &ray);
 			if (collision_bsp_trace_segment(k_bsp_trace_entering_solid_flag, g_structure_collision_bsp, &forward_result,
-				1.0f, k_breakable_surface_slot_count, intact_surface_mask, &camera->position, &ray))
+				1.0f, k_structure_intact_mask_bits, intact_surface_mask, &camera->position, &ray))
 			{
 				vector3f_negate(&ray, &reverse_ray);
 				if (collision_bsp_trace_segment(k_bsp_trace_entering_solid_flag, g_structure_collision_bsp, &reverse_result,
-					1.0f, k_breakable_surface_slot_count, intact_surface_mask, &test->position, &reverse_ray))
+					1.0f, k_structure_intact_mask_bits, intact_surface_mask, &test->position, &reverse_ray))
 				{
 					blocked_fraction = 1.0f - reverse_result.fraction - forward_result.fraction;
 					blocked_fraction = CLAMP_TO_RANGE(blocked_fraction, 0.0f, 1.0f);

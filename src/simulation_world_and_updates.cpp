@@ -2227,10 +2227,10 @@ void simulation_update(void)
 		}
 	}
 	{
-		bool (*query_mode)(void) = game_decides_own_outcomes;
-		bool (*query_pending)(void) = game_finish_countdown_done;
-		bool (*query_network)(void) = game_mode_uses_network;
-		if (query_mode() && query_pending() && !query_network())
+		bool (*query_decides_own_outcomes)(void) = game_decides_own_outcomes;
+		bool (*query_finish_countdown_done)(void) = game_finish_countdown_done;
+		bool (*query_uses_network)(void) = game_mode_uses_network;
+		if (query_decides_own_outcomes() && query_finish_countdown_done() && !query_uses_network())
 			main_menu_request(_menu_open_reason_match_over);
 	}
 done:

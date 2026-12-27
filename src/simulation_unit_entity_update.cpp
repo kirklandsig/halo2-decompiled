@@ -40,7 +40,6 @@
 
 enum
 {
-	k_byte_to_bit_shift = k_bits_per_byte_shift,
 	k_unit_team_bits = 4,
 	k_unit_controller_bits = 4,
 	k_unit_controller_slot_count = 1 << k_unit_controller_bits,
@@ -113,7 +112,7 @@ void c_unit_type::write_creation_data(long data_size, s_entity_info *info, long 
 {
 	simulation_object_write_creation(info, stream, this);
 	player_appearance_encode(stream, &((s_unit_entity_state const *)info)->appearance);
-	if ((stream->size_in_bytes << k_byte_to_bit_shift) - stream->bit_position >= 1 &&
+	if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= 1 &&
 		((s_unit_entity_state const *)info)->team_index != NONE)
 		stream->data[stream->bit_position / CHAR_BIT] |= (byte)(1 << (stream->bit_position % CHAR_BIT));
 	stream->bit_position++;
@@ -333,7 +332,7 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 	// The next two bits are read in place to match the original's code.
 	// As in the original, a read right at capacity takes a bit past the end before the final check fails.
 	long capacity = stream->size_in_bytes;
-	capacity <<= k_byte_to_bit_shift;
+	capacity <<= k_bits_per_byte_shift;
 #if GAME_BUILD /* The bit at the limit is the first behind the data. */
 	capacity--;
 #endif
@@ -396,7 +395,7 @@ static __forceinline void unit_update_write_checked(s_bitstream *stream, dword v
 // Writes one bit if there is room for it. The position moves on either way.
 static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 {
-	if ((stream->size_in_bytes << k_byte_to_bit_shift) - stream->bit_position >= 1 && value)
+	if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= 1 && value)
 		stream->data[stream->bit_position / CHAR_BIT] |= (byte)(1 << (stream->bit_position % CHAR_BIT));
 	stream->bit_position++;
 }
@@ -616,7 +615,8 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 	if (update_flags & k_unit_update_camouflage)
 	{
 		s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
-		// The two stores set unit->camouflage_strength and camouflaged_unit->camouflage_fade_rate.
+		// The first store sets unit->camouflage_strength to the received strength. On activation the second
+		// sets camouflaged_unit->camouflage_fade_rate to k_initial_camouflage_fade_rate until the final store.
 		// These byte-based stores keep the object table reloads between changes.
 		*(real *)((byte *)unit + offsetof(s_unit_record, camouflage_strength)) = update->camouflage_strength;
 		if (update->has_active_camouflage)

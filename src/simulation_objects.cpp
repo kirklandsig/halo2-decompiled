@@ -73,8 +73,7 @@ enum
 	k_region_state_bits = 3,
 	k_region_state_limit = 12,
 	k_joint_count_bits = 5,
-	k_joint_mask_bits = 16,
-	k_real_exponent_mask = 0x7f800000
+	k_joint_mask_bits = 16
 };
 
 // The ranges of the numbers that an update sends as small integers. A factor turns the value above its minimum into a code.
@@ -815,7 +814,7 @@ PRIVATE inline real read_object_scalar(s_bitstream *stream, long bits, long maxi
 // Tells whether a number is neither infinite nor NaN, which both have every exponent bit set.
 PRIVATE inline bool object_scalar_is_finite(real value)
 {
-	return (*(long *)&value & k_real_exponent_mask) != k_real_exponent_mask;
+	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;
 }
 
 // Reads an object update and returns true if the values pass their checks and the read fits in the stream.
@@ -837,8 +836,9 @@ bool simulation_object_read_update(dword *read_flags, long state_address, s_bits
 	}
 	if (bitstream_read_flag(stream))
 	{
-		simulation_read_position(stream, (real *)&state->position, k_motion_position_bits);
+		simulation_read_position(stream, state->position.n, k_motion_position_bits);
 		*flags |= k_object_position_flag;
+		// The vector check tests the same three coordinates for infinities and NaNs.
 		result = vector3f_is_finite((vector3f *)&state->position) != false;
 	}
 
@@ -1022,7 +1022,7 @@ bool simulation_object_write_update(long is_creation, long requested_flags, dwor
 		if (flags_writer_begin(&writer, k_object_position_field, "position-exists"))
 		{
 			bool try_keep_inside_world = (byte)is_creation != 0 || keep_inside_world;
-			simulation_write_position(stream, (real const *)&state->position, k_motion_position_bits, try_keep_inside_world);
+			simulation_write_position(stream, state->position.n, k_motion_position_bits, try_keep_inside_world);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_object_orientation_field, "forward-and-up-exists"))

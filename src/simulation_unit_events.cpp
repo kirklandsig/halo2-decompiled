@@ -42,6 +42,7 @@
 #include "breakable_surface_state.h"
 #include "breakable_surface_groups.h"
 #include "bitstream_vectors.h"
+#include "bit_vector.h"
 #include "simulation_player_control_encoding.h"
 #include "bitstream_reading_and_writing.h"
 #include "simulation_position_encoding.h"
@@ -90,12 +91,8 @@ enum
 // Breakable surfaces travel in groups of 32, one bit for each slot in g_breakable_surface_slot_tables.
 enum
 {
-	k_surface_group_count = sizeof(g_breakable_surface_slot_tables.slot_identifiers) / sizeof(long),
-	k_surface_group_size = sizeof(dword) * CHAR_BIT,
-	k_surface_slot_count = k_surface_group_count * k_surface_group_size,
 	k_surface_group_index_bits = sizeof(short) * CHAR_BIT,
 	k_surface_group_update_flag = 1,
-	k_surface_mask_word_shift = 5,
 	k_surface_group_byte_shift = 8  // 32 slots of 8 bytes
 };
 CHECK_SIZE(s_breakable_surface_slot, 8);
@@ -217,7 +214,7 @@ static long surface_group_identifier(long slot)
 {
 	long id = NONE;
 
-	if (slot >= 0 && slot < k_surface_group_count)
+	if (slot >= 0 && slot < s_breakable_surface_slot_tables::k_surface_group_count)
 		id = g_breakable_surface_slot_tables.slot_identifiers[slot];
 	return id;
 }
@@ -285,12 +282,15 @@ long c_unit_type::get_creation_update_mask()
 	return k_unit_creation_mask;
 }
 
+// Writes the estimated cost in bits of sending the unit's creation data.
 // @retail 0x9dcf0
 void c_unit_type::estimate_creation_bits(long entity, long observers, long *bits)
 {
 	*bits = k_unit_creation_bits;
 }
 
+// Reports how much this unit matters to the receiving players. A fixed creation weight skips
+// the distance check and leaves the reported relevance at -1.
 // @retail 0x9dd00
 void c_unit_type::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
@@ -449,6 +449,7 @@ void c_game_engine_player_entity_definition::describe_creation(s_creation_reques
 	string_format_bounded(buffer, buffer_size, "player creation: relevance=%5.3f", relevance);
 }
 
+// Reports the relevance of a player update and the interval in milliseconds, both -1 for fixed priority.
 // @retail 0x9ad20
 void c_game_engine_player_entity_definition::describe_update(long request, dword *update, long buffer_size, char *buffer)
 {
@@ -649,6 +650,7 @@ void c_breakable_surface_group_entity_definition::describe_creation(s_creation_r
 	string_format_bounded(buffer, buffer_size, "breakable surface group creation: relevance=%5.3f", relevance);
 }
 
+// Reports the relevance of a surface group update and the interval in milliseconds, both -1 for fixed priority.
 // @retail 0x9ce30
 void c_breakable_surface_group_entity_definition::describe_update(long request, dword *update, long buffer_size, char *buffer)
 {
@@ -661,7 +663,7 @@ void c_breakable_surface_group_entity_definition::describe_update(long request, 
 // @retail 0x9ce20
 void c_breakable_surface_group_entity_definition::estimate_update_bits(long entity, long pending_update, long *bits)
 {
-	*bits = k_surface_group_size + 1;
+	*bits = s_breakable_surface_slot_tables::k_surface_group_size + 1;
 }
 
 // @retail 0x9cfd0
@@ -715,7 +717,7 @@ bool c_breakable_surface_group_entity_definition::is_valid(s_entity_slot *entity
 {
 	long slot = entity->slot;
 
-	if (slot >= 0 && slot < k_surface_group_count)
+	if (slot >= 0 && slot < s_breakable_surface_slot_tables::k_surface_group_count)
 	{
 		if (surface_group_identifier(slot) != NONE)
 			g_breakable_surface_slot_tables.slot_identifiers[slot] = NONE;
@@ -1577,7 +1579,7 @@ bool c_breakable_surface_group_entity_definition::read_creation_data(long data_s
 {
 	bitstream_read_buffer(stream, group_index, k_surface_group_index_bits);
 #if GAME_BUILD /* The loops in collect_state_changes and apply_update let some surface numbers below zero through. */
-	if (*group_index < 0 || *group_index >= k_surface_group_count)
+	if (*group_index < 0 || *group_index >= s_breakable_surface_slot_tables::k_surface_group_count)
 		return false;
 #endif
 	if (stream->bit_position <= stream->size_in_bytes * CHAR_BIT && *group_index != NONE)
@@ -1597,7 +1599,7 @@ bool c_breakable_surface_group_entity_definition::write_update(long is_creation,
 	if (writer.space)
 	{
 		if (flags_writer_begin(&writer, 0, "surface-group-update-exists"))
-			bitstream_write_buffer(stream, (void const *)state, k_surface_group_size);
+			bitstream_write_buffer(stream, (void const *)state, s_breakable_surface_slot_tables::k_surface_group_size);
 		flags_writer_end(&writer);
 		*written_flags |= writer.written;
 		result = true;
@@ -1612,7 +1614,7 @@ bool c_breakable_surface_group_entity_definition::read_update(long is_creation, 
 {
 	if (bitstream_read_flag(stream))
 	{
-		bitstream_read_buffer(stream, state, k_surface_group_size);
+		bitstream_read_buffer(stream, state, s_breakable_surface_slot_tables::k_surface_group_size);
 		*flags |= k_surface_group_update_flag;
 	}
 	return true;
@@ -1629,15 +1631,16 @@ bool c_breakable_surface_group_entity_definition::collect_state_changes(s_entity
 		dword old_mask = *mask;
 		long const &group_index = entity->slot;
 		long i = 0;
-		long index = group_index * k_surface_group_size;
+		long index = group_index * s_breakable_surface_slot_tables::k_surface_group_size;
 		// surface_bit_index points to slot_pairs[index].breakable_index. The preceding long is
 		// slot_pairs[index].instance_index. Each step advances to the next pair.
 		// The byte stride keeps the two group offsets separate to match the original's code.
 		long *surface_bit_index = (long *)((byte *)g_breakable_surface_slot_tables.slot_pairs
 			+ (group_index << k_surface_group_byte_shift) + (long)offsetof(s_breakable_surface_slot, breakable_index));
-		for (; i < k_surface_group_size; i++, surface_bit_index += (long)(sizeof(s_breakable_surface_slot) / sizeof(long)), index++)
+		for (; i < s_breakable_surface_slot_tables::k_surface_group_size;
+			i++, surface_bit_index += (long)(sizeof(s_breakable_surface_slot) / sizeof(long)), index++)
 		{
-			if (index != NONE && index < k_surface_slot_count)
+			if (index != NONE && index < s_breakable_surface_slot_tables::k_surface_slot_count)
 			{
 				long instance_index = surface_bit_index[-1];  // the instance_index of the same slot
 				long surface_bit = *surface_bit_index;
@@ -1668,12 +1671,12 @@ bool c_breakable_surface_group_entity_definition::collect_state_changes(s_entity
 bool c_breakable_surface_group_entity_definition::apply_update(s_entity_slot *entity, long flags, long state_size, long state)
 {
 	dword *mask = (dword *)state;
-	for (long i = 0; i < k_surface_group_size; i++)
+	for (long i = 0; i < s_breakable_surface_slot_tables::k_surface_group_size; i++)
 	{
 		if (*mask & (1 << i))
 		{
-			long index = entity->slot * k_surface_group_size + i;
-			if (index != NONE && index < k_surface_slot_count)
+			long index = entity->slot * s_breakable_surface_slot_tables::k_surface_group_size + i;
+			if (index != NONE && index < s_breakable_surface_slot_tables::k_surface_slot_count)
 			{
 				long instance_index = g_breakable_surface_slot_tables.slot_pairs[index].instance_index;
 				long bit = g_breakable_surface_slot_tables.slot_pairs[index].breakable_index;
@@ -1682,7 +1685,7 @@ bool c_breakable_surface_group_entity_definition::apply_update(s_entity_slot *en
 					if ((byte)breakable_surface_is_intact(instance_index, bit) && *g_breakable_surface_state)
 					{
 						dword *bits = (dword *)breakable_surface_intact_mask(instance_index);
-						bits[bit >> k_surface_mask_word_shift] &= ~(1 << (bit & (k_surface_group_size - 1)));
+						bits[bit >> k_bit_vector_dword_shift] &= ~(1 << (bit & k_bit_vector_dword_mask));
 					}
 				}
 			}

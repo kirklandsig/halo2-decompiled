@@ -285,7 +285,7 @@ s_slot_joint_action_handler g_actor_behavior_cover_regroup =
 		},
 		joint_update, joint_tick, joint_update_controls
 	},
-	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_release_true, slot_release_nothing,
+	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_joint_update_continue, slot_release_nothing,
 	actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_gather_candidates,
 	k_regroup_minimum_participants, k_regroup_maximum_participants, k_regroup_invitation_seconds, 0
 };

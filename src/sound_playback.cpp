@@ -1007,7 +1007,7 @@ CHECK_OFFSET(s_globals_sound_view, sound_globals_index, 0x20);
    The sound system also reads those times separately. The levels are in decibels, as real bits. */
 struct s_sound_mix_view
 {
-	byte unknown00[0x18];	/* s_sound_mix_stereo_gains in sound_play_requests.cpp */
+	byte stereo_gains[0x18];	/* s_sound_mix_stereo_gains in sound_play_requests.cpp */
 	dword direct_levels[k_sound_mix_level_count];	/* front and rear */
 	dword split_levels[k_sound_mix_level_count];
 	byte settings[k_sound_mix_settings_prefix_size];
@@ -2709,6 +2709,7 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 					parameters.obstruction = PIN(attenuation->i * scale, 0.0f, 1.0f);
 					parameters.occlusion = PIN(attenuation->k * scale, 0.0f, 1.0f);
 					long decibels = sound_gain_to_decibels(gain);
+					// This form stands to match the original's code.
 					long base_reverb_gain = sound_class_by_index(class_index)->base_reverb_gain_bits;
 					parameters.reverb_gain = *(real *)&base_reverb_gain + *(real *)&decibels;
 					parameters.obstruction_rate = sound_class_by_index(class_index)->obstruction_rate * SOUND_SYSTEM->elapsed_time;
@@ -2718,6 +2719,7 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 				{
 					parameters.obstruction = 0.0f;
 					parameters.occlusion = 0.0f;
+					// Copying base_reverb_gain as bits keeps the integer load and store.
 					*(long *)&parameters.reverb_gain = sound_class_by_index(definition->sound_class_index)->base_reverb_gain_bits;
 					parameters.obstruction_rate = 0.0f;
 					parameters.occlusion_rate = 0.0f;

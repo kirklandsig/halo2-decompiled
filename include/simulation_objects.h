@@ -66,7 +66,7 @@ struct s_object_placement_data;
 struct s_object_view
 {
 	long definition_index;
-	byte unknown04[8];
+	byte object_flags_and_gap[8];
 	long next_sibling; /* sibling, child and parent links end at NONE */
 	long first_child;
 	long parent_index;
@@ -74,15 +74,15 @@ struct s_object_view
 	short scenario_placement_index; /* NONE without a scenario placement */
 	byte garbage_link_and_time[2 * sizeof(long)];
 	long emblem_settings;
-	byte unknown28[0xaa - 0x28];
+	byte location_bounds_and_motion[0xaa - 0x28];
 	signed char type;
 	byte placement_source;
 	byte name_and_bsp[sizeof(short) + sizeof(byte)];
 	byte map_item_index; /* 0xff for no scenario equipment */
-	byte unknownb0[0xd4 - 0xb0];
+	byte physics_owner_and_lighting[0xd4 - 0xb0];
 	long network_entity_index;
 	byte smoothing_flags; /* bit 0 lets the displayed pose catch up gradually after a correction */
-	byte unknownd9[0x10a - 0xd9];
+	byte widgets_constraints_and_vitality[0x10a - 0xd9];
 	/* Of the vitality flags, only body_depleted is tested through this view. */
 	word : 2;
 	word body_depleted : 1;
@@ -181,7 +181,8 @@ struct s_creation_request
 {
 	long entity_index;
 	short entity_type; /* e_simulation_entity_type */
-	byte unknown06[2];
+	byte has_game_entity;
+	signed char pending_event_count; /* queued events that delay deletion */
 	long object_index;
 };
 
@@ -359,7 +360,7 @@ public:
 	virtual bool object_required_for_join(long object_index);
 
 	/* Creates or finds the object. Returns its index or NONE and clears the flags consumed by placement. */
-	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state_address);
 
 	/* Returns true if the object stays in the game when its entity goes. The base lets it be deleted. */
 	virtual bool keeps_object(long object_index);

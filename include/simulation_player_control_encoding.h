@@ -29,7 +29,7 @@ union vector3f;
 /* The scenario's sorted list of the definitions that messages can name. */
 struct s_scenario_definition_list
 {
-	unsigned char unknown000[0x3d8];
+	unsigned char loaded_scenario_bytes[0x3d8]; /* s_loaded_scenario in globals.h */
 	long definition_count;
 	long *definition_indices;
 };

@@ -12,8 +12,9 @@ struct s_sound_i3dl2_parameters;
 struct s_sound_send_parameters;
 struct s_sound_mixbin_source;
 
-/* The levels of the sends, in decibels. The driver adds gain to both channels when add_send
-   sends stereo to one bin. It copies unknown18 from the mix but never uses it in the sends. */
+/* The levels of the sends, in decibels. The driver adds stereo_pair_gain_adjustment to both channels
+   when they share one bin in add_send or the direct reverb send. It copies unused_mix_level
+   from the mix but never uses it in the sends. */
 struct s_sound_effect_settings
 {
 	s_decibels direct_front_level;
@@ -21,8 +22,8 @@ struct s_sound_effect_settings
 	s_decibels split_front_level;
 	s_decibels split_rear_level;
 	s_decibels mono_send_level;
-	s_decibels gain;
-	real unknown18;
+	s_decibels stereo_pair_gain_adjustment;
+	real unused_mix_level;
 	s_decibels surround_front_level;
 	s_decibels surround_center_level;
 	s_decibels stereo_front_level;

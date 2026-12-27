@@ -91,7 +91,7 @@ bool simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *
 	long index = bitstream_read_number(stream, k_entity_index_bits);
 	byte salt = (byte)bitstream_read_number(stream, k_entity_salt_bits);
 	state->entity_identifier = index | ((dword)salt << k_entity_salt_shift);
-	simulation_read_position(stream, (real *)&state->position, k_motion_position_bits);
+	simulation_read_position(stream, state->position.n, k_motion_position_bits);
 	bitstream_read_forward_and_up(stream, &state->forward, &state->up);
 	bitstream_read_direction_and_length(stream, &state->linear_velocity,
 		k_motion_minimum_speed, k_motion_maximum_speed, k_linear_speed_bits);
@@ -206,7 +206,7 @@ PRIVATE __forceinline void limit_angular_velocity(vector3f *velocity, real maxim
 void simulation_write_player_motion(s_bitstream *stream, s_player_object_motion const *state)
 {
 	simulation_write_entity_identifier(state->entity_identifier, stream);
-	simulation_write_position(stream, (real const *)&state->position, k_motion_position_bits, false);
+	simulation_write_position(stream, state->position.n, k_motion_position_bits, false);
 	bitstream_write_forward_and_up(stream, &state->forward, &state->up);
 
 	// The linear scale rounds to real before multiplication. The angular scale stays double.

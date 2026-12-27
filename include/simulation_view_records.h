@@ -121,9 +121,9 @@ struct s_simulation_view_data
 	byte is_entity_channel_initialized;
 	bool can_send_entities;
 	bool has_entity_allocation_error;
-	byte unknown3b[0x5079 - 0x3b];
+	byte entity_channel_tail_and_event_header[0x5079 - 0x3b];
 	bool has_event_allocation_error;
-	byte unknown507a[0x6060 - 0x507a];
+	byte event_tail_controls_and_relevance[0x6060 - 0x507a];
 	s_simulation_view_baseline baseline;
 };
 
@@ -210,7 +210,7 @@ public:
 	   whose keys match the world and watcher. Missing confirmed players fail a distributed view
 	   from transfer onward and a synchronous client view from synchronization onward.
 	   The message still counts as handled in either case. */
-	bool update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys);
+	bool update_player_mask(dword occupied_mask, dword active_mask, const t_player_key *keys);
 
 	/* Sends the selected users' actions and acknowledges the tick before expected_tick_sequence.
 	   Sends nothing until the view is synchronized. Newer ticks may still be waiting in the queue. */

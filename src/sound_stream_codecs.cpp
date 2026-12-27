@@ -687,8 +687,8 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 				sound_mixbins_add(mixbins, reverb_mixbin, reverb_level);
 				break;
 			case _sound_channel_type_stereo:
-				sound_mixbins_add(mixbins, reverb_mixbin, m_settings.gain + reverb_level);
-				sound_mixbins_add(mixbins, reverb_mixbin, m_settings.gain + reverb_level);
+				sound_mixbins_add(mixbins, reverb_mixbin, m_settings.stereo_pair_gain_adjustment + reverb_level);
+				sound_mixbins_add(mixbins, reverb_mixbin, m_settings.stereo_pair_gain_adjustment + reverb_level);
 				break;
 			}
 		}
@@ -805,7 +805,7 @@ __forceinline void c_sound_effects::add_send(long mixbin, long channel_type, s_d
 		break;
 	case _sound_channel_type_stereo:
 	{
-		s_decibels const &settings_gain = m_settings.gain;
+		s_decibels const &settings_gain = m_settings.stereo_pair_gain_adjustment;
 		sound_stream_append_mixbin(mixbins, mixbin, settings_gain + gain);
 		sound_stream_append_mixbin(mixbins, mixbin, settings_gain + gain);
 		break;

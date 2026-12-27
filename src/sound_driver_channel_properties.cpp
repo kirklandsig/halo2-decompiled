@@ -199,7 +199,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 	long channel_type = channel->channel_type;
 	real reference_level_db = 0.0f;
 	s_mixbin_settings mixbins;
-	s_mixbin_settings unused_mixbins;
+	s_mixbin_settings discarded_mixbins;
 	DSVOICEPROPS buffer_properties;
 	DSVOICEPROPS submix_properties;
 
@@ -310,7 +310,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		{
 			DWORD status;
 
-			sound_mixbins_initialize(&unused_mixbins); /* set up but never used, as in the original */
+			sound_mixbins_initialize(&discarded_mixbins); /* set up but never used, as in the original */
 			s_sound_driver_voice *voice = &SOUND_DRIVER_GLOBALS->voices[properties->buffer_index];
 			// The device is queried for both buffers even though only the submix result is used.
 			voice->buffer->GetVoiceProperties(&buffer_properties);
@@ -326,11 +326,11 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			if (field_bit_test(parameters.flags, _sound_send_effects_bit))
 			{
 				c_channel_effects_view *effects_view = CHANNEL_EFFECTS();
-				long surround = SOUND_DRIVER_GLOBALS->surround;
+				long submix_channel_type = SOUND_DRIVER_GLOBALS->surround;
 
 				sound_mixbins_initialize(&mixbins);
 				// For this submix, surround selects stereo or mono sends. Rear sends stay off.
-				effects_view->add_effect_sends(&parameters, false, surround, &mixbins);
+				effects_view->add_effect_sends(&parameters, false, submix_channel_type, &mixbins);
 				mixbins.set_on_buffer((s_mixbin_list *)&submix_properties, voice->submix);
 				voice->submix->GetStatus(&status);
 				if (!(status & DSBSTATUS_PLAYING))
