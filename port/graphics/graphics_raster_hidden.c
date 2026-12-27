@@ -83,7 +83,7 @@ int port_raster_coarse_serves(struct port_pixel_state const *pixel)
 	int mode = port_raster_coarse_value >= 0 ? port_raster_coarse_value : port_raster_coarse_read();
 	/* (not with the depth offset on: a pixel's word is then not its w,
 	   which is what a block's test reads) */
-	if (!mode || pixel->depth != 2 || pixel->depth_function < 0x201 || pixel->depth_function > D3DCMP_LESSEQUAL ||
+	if (!mode || pixel->depth != D3DZB_USEW || pixel->depth_function < 0x201 || pixel->depth_function > D3DCMP_LESSEQUAL ||
 		!(pixel->depth_near_test > 0.0f) || pixel->depth_width > 8 * PORT_COARSE_COLUMNS ||
 		pixel->depth_height > 8 * PORT_COARSE_ROWS || pixel->depth_offset)
 		return 0;
@@ -150,7 +150,7 @@ static inline __attribute__((always_inline)) int port_raster_block_hidden(struct
 		coarse->block[down][across].far = port_raster_block_far(pixel, across, down);
 		coarse->block[down][across].walk = coarse->walk;
 	}
-	return coarse->block[down][across].far < 16777215 &&
+	return coarse->block[down][across].far < PORT_DEPTH_MAX &&
 		most * ((float)(int)coarse->block[down][across].far + 2.0f) < 0.999999f;
 }
 
@@ -175,7 +175,7 @@ static __attribute__((noinline)) void port_raster_coarse_check(struct port_pixel
 			pixels++;
 			w = d > 0.0f ? 1.0f / d : 0.0f;
 			wrong += w >= pixel->depth_near_test && w <= pixel->depth_far &&
-				(w < 16777215.0f ? (DWORD)(w + 0.5f) : 16777215) <= word;
+				(w < (float)PORT_DEPTH_MAX ? (DWORD)(w + 0.5f) : PORT_DEPTH_MAX) <= word;
 		}
 	}
 	__atomic_add_fetch(&port_raster_coarse_counts[0], 1, __ATOMIC_RELAXED);

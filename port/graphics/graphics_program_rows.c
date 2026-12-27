@@ -249,8 +249,8 @@ static inline __m128 port_row_add(__m128 a, __m128 b)
 #define PORT_ROWS_INLINE inline __attribute__((always_inline))
 
 /* four floats of each of four lanes into the four parts' registers of a group */
-static inline void port_rows_from_lanes(port_row *rows, int g, float const *lane0, float const *lane1, float const *lane2,
-	float const *lane3)
+static PORT_ROWS_INLINE void port_rows_from_lanes(port_row *rows, int g, float const *lane0, float const *lane1,
+	float const *lane2, float const *lane3)
 {
 	__m128 x = _mm_loadu_ps(lane0), y = _mm_loadu_ps(lane1), z = _mm_loadu_ps(lane2), w = _mm_loadu_ps(lane3);
 	_MM_TRANSPOSE4_PS(x, y, z, w);
@@ -403,8 +403,7 @@ static PORT_ROWS_INLINE void port_rows_scalar(struct port_row_step const *s, por
 					lane[i] = parts[i][l];
 				port_program_scalar(s->scalar_op, lane, result[l]);
 			}
-			for (i = 0; i < 4; i++)
-				scalar[i][g] = _mm_setr_ps(result[0][i], result[1][i], result[2][i], result[3][i]);
+			port_rows_from_lanes(scalar, g, result[0], result[1], result[2], result[3]);
 			continue;
 		}
 		value = s->scalar_op == PORT_SCALAR_OVER ? _mm_div_ps(one, c) : s->scalar_op == PORT_SCALAR_OVER_HELD ? port_row_rcc(c) :

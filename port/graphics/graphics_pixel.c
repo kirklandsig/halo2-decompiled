@@ -45,6 +45,7 @@
 #include <string.h>
 
 #include "graphics_plan.h"
+#include "graphics_shader_internal.h"   /* image kinds and indices of port_stage_lod_numbers */
 
 /* ---- the draw's state ---- */
 
@@ -83,23 +84,23 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 	case 0: case 4:
 		break;
 	case 1:
-		port_sampler_setup(stage, &state->samplers[stage], 0);
+		port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_FLAT);
 		break;
 	case 2:
 		/* a volume at the stage's three coordinates: the public descriptions of
 		   the graphics unit's texture modes give 2 for it, between the flat
 		   texture's 1 and the cube map's 3 */
-		port_sampler_setup(stage, &state->samplers[stage], 2);
+		port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_VOLUME);
 		break;
 	case 3:
-		port_sampler_setup(stage, &state->samplers[stage], 1);
+		port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_CUBE);
 		break;
 	case 6:
 		/* a flat texture at the stage's own place moved by what an earlier
 		   stage read (the part headed "the water") */
 		known = stage >= 1;
 		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], 0);
+			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_FLAT);
 		break;
 	case 17:
 		/* a dot product alone: stages 1 and 2 */
@@ -110,14 +111,14 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 		   stage 1 (fullscreen_passes.cpp's 0x2621) */
 		known = stage == 2 && state->texture_modes[1] == 17;
 		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], 0);
+			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_FLAT);
 		break;
 	case 11:
 		/* a cube map at three dot products: stage 2, between a dot product on
 		   stage 1 and stage 3's */
 		known = stage == 2 && state->texture_modes[1] == 17;
 		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], 1);
+			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_CUBE);
 		break;
 	case 12:
 		/* a cube map at the reflection of the eye: stage 3 after dot products
@@ -125,7 +126,7 @@ static void port_pixel_begin_stage(struct port_pixel_state *state, DWORD stage)
 		known = stage == 3 && state->texture_modes[1] == 17 &&
 			(state->texture_modes[2] == 17 || state->texture_modes[2] == 11);
 		if (known)
-			port_sampler_setup(stage, &state->samplers[stage], 1);
+			port_sampler_setup(stage, &state->samplers[stage], PORT_LIGHT_CUBE);
 		break;
 	default:
 		known = 0;
@@ -289,9 +290,8 @@ int port_pixel_begin(struct port_pixel_state *state)
 			port_pixel_counts.texture_modes_unknown++;
 			port_pixel_unread.modes[11]++;
 		}
-	}
-	if (state->program)
 		port_pixel_begin_kill(state);
+	}
 	if (state->blend && !port_pixel_blend_known(state->operation))
 		port_pixel_note("graphics: a blend operation the pixel stage does not know: taken as adding");
 	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (D3DZB_USEW,
@@ -307,8 +307,8 @@ int port_pixel_begin(struct port_pixel_state *state)
 	   ask for a byte equal or not equal to 0 under the mask), and one of
 	   three operations follows (render_state_set_stencil_mode: keep, or replace with the
 	   reference), within D3DRS_STENCILWRITEMASK */
-	if (D3D__RenderState[D3DRS_ZENABLE] == 1 || D3D__RenderState[D3DRS_ZENABLE] == D3DZB_USEW ||
-		D3D__RenderState[D3DRS_STENCILENABLE])
+	int const depth_enabled = D3D__RenderState[D3DRS_ZENABLE] == 1 || D3D__RenderState[D3DRS_ZENABLE] == D3DZB_USEW;
+	if (depth_enabled || D3D__RenderState[D3DRS_STENCILENABLE])
 	{
 		struct port_target depth;
 		if (port_graphics.depth_target &&
@@ -319,7 +319,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 			state->depth_pitch = depth.pitch;
 			state->depth_width = depth.width;
 			state->depth_height = depth.height;
-			if (D3D__RenderState[D3DRS_ZENABLE] == 1 || D3D__RenderState[D3DRS_ZENABLE] == D3DZB_USEW)
+			if (depth_enabled)
 			{
 				port_pixel_begin_depth(state);
 				port_pixel_begin_offset(state);
@@ -355,11 +355,12 @@ int port_pixel_begin_ahead(struct port_pixel_state *state)
 static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, DWORD mode,
 	float const vectors[PORT_TEXTURE_STAGES][3])
 {
-	float numbers[8], rho, lod;
+	float numbers[PORT_LOD_FIELDS], rho, lod;
 	if (!state->point_set)
 		return 0.0f;
 	port_stage_lod_numbers(&state->samplers[stage], numbers);
-	rho = port_lodc_lookup_rho(stage, mode, (float const (*)[3][4])state->point, vectors, numbers[0], numbers[1]);
+	rho = port_lodc_lookup_rho(stage, mode, (float const (*)[3][4])state->point, vectors,
+		numbers[PORT_LOD_U_SCALE], numbers[PORT_LOD_V_SCALE]);
 	lod = port_stage_lod(rho, 0.5f * port_log2(rho), numbers);
 	if (lod > 0.0f && !port_level_free(&state->samplers[stage]))
 	{
@@ -858,38 +859,38 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
    Without mip reads or with point mip filtering, 0.25 means level 0
    alone under the minifying filter. port_pixel_lods returns 1 if any
    stage's level for the triangle exceeds 0.25, otherwise 0. */
-void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
+void port_stage_lod_numbers(struct port_sampler const *s, float numbers[PORT_LOD_FIELDS])
 {
 	int mip_reads = s->on && s->mip_reads;
 	float last = (float)(s->mip_levels - 1);
-	numbers[0] = s->linear ? 1.0f : (float)s->width;
-	numbers[1] = s->linear ? 1.0f : (float)s->height;
-	numbers[2] = s->on ? s->lod_bias : 0.0f;
-	numbers[3] = last;
-	numbers[4] = s->max_level < s->mip_levels ? (float)s->max_level : last;
-	numbers[5] = mip_reads ? 1.0f : 0.0f;
-	numbers[6] = mip_reads && s->max_level > 0 ? 1.0f : 0.0f;
-	numbers[7] = s->mip_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
+	numbers[PORT_LOD_U_SCALE] = s->linear ? 1.0f : (float)s->width;
+	numbers[PORT_LOD_V_SCALE] = s->linear ? 1.0f : (float)s->height;
+	numbers[PORT_LOD_BIAS] = s->on ? s->lod_bias : 0.0f;
+	numbers[PORT_LOD_LAST] = last;
+	numbers[PORT_LOD_FIRST] = s->max_level < s->mip_levels ? (float)s->max_level : last;
+	numbers[PORT_LOD_MIP_READS] = mip_reads ? 1.0f : 0.0f;
+	numbers[PORT_LOD_HELD] = mip_reads && s->max_level > 0 ? 1.0f : 0.0f;
+	numbers[PORT_LOD_MIP_LINEAR] = s->mip_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
 }
 
 /* Calculates the texture level and selects the filter for one stage.
    A result of 0 selects magnification. Without linear mip interpolation,
    0.25 selects level 0 alone with the minifying filter.
-   If the first allowed level is past level 0 (numbers[6]), the stage
+   If the first allowed level is past level 0 (numbers[PORT_LOD_HELD]), the stage
    always uses the minifying filter and reads no earlier level. */
-float port_stage_lod(float rho, float half_log, float const numbers[8])
+float port_stage_lod(float rho, float half_log, float const numbers[PORT_LOD_FIELDS])
 {
-	float exact = half_log + numbers[2], nearest;
-	int minified = numbers[6] > 0.5f || (numbers[2] != 0.0f ? exact > 0.0f : rho > 1.0f);
+	float exact = half_log + numbers[PORT_LOD_BIAS], nearest;
+	int minified = numbers[PORT_LOD_HELD] > 0.5f || (numbers[PORT_LOD_BIAS] != 0.0f ? exact > 0.0f : rho > 1.0f);
 	if (!minified)
 		return 0.0f;
-	if (!(numbers[5] > 0.5f))
+	if (!(numbers[PORT_LOD_MIP_READS] > 0.5f))
 		return 0.25f;
-	if (!(exact < numbers[3]))
-		exact = numbers[3];
-	if (exact < numbers[4])
-		exact = numbers[4];
-	if (numbers[7] > 0.5f)
+	if (!(exact < numbers[PORT_LOD_LAST]))
+		exact = numbers[PORT_LOD_LAST];
+	if (exact < numbers[PORT_LOD_FIRST])
+		exact = numbers[PORT_LOD_FIRST];
+	if (numbers[PORT_LOD_MIP_LINEAR] > 0.5f)
 		return exact;
 	nearest = port_floorf(exact + 0.5f);
 	return nearest >= 1.0f ? nearest : 0.25f;
@@ -938,19 +939,18 @@ static void port_lods_last_report(void)
 		port_lods_report("at the end, ");
 }
 
-static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
-	float lods[PORT_TEXTURE_STAGES]);
-
 /* Scale a triangle's texture gradients to level 0 texels and take the larger squared length. */
 static inline __attribute__((always_inline)) float port_triangle_rho(float const dx[4], float const dy[4],
-	float const numbers[8])
+	float const numbers[PORT_LOD_FIELDS])
 {
-	return port_lodc_rho(dx[0] * numbers[0], dx[1] * numbers[1], dy[0] * numbers[0], dy[1] * numbers[1]);
+	return port_lodc_rho(dx[0] * numbers[PORT_LOD_U_SCALE], dx[1] * numbers[PORT_LOD_V_SCALE],
+		dy[0] * numbers[PORT_LOD_U_SCALE], dy[1] * numbers[PORT_LOD_V_SCALE]);
 }
 
-/* Calculates the triangle's texture levels and returns 1 if any exceeds
-   0.25. It takes the logarithm only where the result matters and adds
-   the number of logarithms it skips to *skipped. */
+/* Calculate the triangle's levels and return 1 if any exceeds 0.25.
+   Cube maps and dot-product reads get zero here and a level at each pixel.
+   With SKIPPED, count and omit logarithms that cannot affect the result.
+   With NULL, evaluate every stage's logarithm for the reference path. */
 static inline __attribute__((always_inline)) int port_pixel_lods_read(struct port_pixel_state const *state,
 	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES], unsigned *skipped)
 {
@@ -958,7 +958,7 @@ static inline __attribute__((always_inline)) int port_pixel_lods_read(struct por
 	int past = 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
-		float numbers[8], rho, half_log = 0.0f;
+		float numbers[PORT_LOD_FIELDS], rho, half_log = 0.0f;
 		if (port_pixel_mode_looks_up(state->texture_modes[stage]))
 		{
 			lods[stage] = 0.0f;
@@ -968,7 +968,9 @@ static inline __attribute__((always_inline)) int port_pixel_lods_read(struct por
 		rho = port_triangle_rho(dtdx[stage], dtdy[stage], numbers);
 		/* port_stage_lod's reads of half_log: the bias's test, then the
 		   level of a minified stage that reads its levels */
-		if (numbers[2] != 0.0f || (numbers[5] > 0.5f && (numbers[6] > 0.5f || rho > 1.0f)))
+		if (!skipped || numbers[PORT_LOD_BIAS] != 0.0f ||
+			(numbers[PORT_LOD_MIP_READS] > 0.5f && (numbers[PORT_LOD_HELD] > 0.5f || rho > 1.0f)))
+			/* Supply log2(0) directly to avoid the library's slow path and error flags. */
 			half_log = rho == 0.0f ? -INFINITY : 0.5f * log2f(rho);
 		else
 			++*skipped;
@@ -986,7 +988,7 @@ static inline __attribute__((always_inline)) int port_pixel_lods_read(struct por
 static __attribute__((noinline)) int port_pixel_lods_other(int mode, struct port_pixel_state const *state,
 	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES])
 {
-	int past = port_pixel_lods_one(state, dtdx, dtdy, lods);
+	int past = port_pixel_lods_read(state, dtdx, dtdy, lods, NULL);
 	if (mode == 2)
 	{
 		unsigned skipped = 0;
@@ -1010,37 +1012,6 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	if (mode == 1)
 		return port_pixel_lods_read(state, dtdx, dtdy, lods, &skipped);
 	return port_pixel_lods_other(mode, state, dtdx, dtdy, lods);
-}
-
-/* Calculates a triangle's texture levels and returns 1 if any exceeds
-   0.25. Each stage uses the logarithm of the texture coordinate change.
-   Cube map and dot-product lookups get zero here because their levels
-   are calculated at each pixel. */
-static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
-	float lods[PORT_TEXTURE_STAGES])
-{
-	DWORD stage;
-	int past = 0;
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-	{
-		float numbers[8], rho;
-		/* a cube map or a dot-product read has its level at each pixel
-		   (port_lookup_lod) */
-		if (port_pixel_mode_looks_up(state->texture_modes[stage]))
-		{
-			lods[stage] = 0.0f;
-			continue;
-		}
-		port_stage_lod_numbers(&state->samplers[stage], numbers);
-		rho = port_triangle_rho(dtdx[stage], dtdy[stage], numbers);
-		/* log2f of 0 is minus infinity, given at once (the library's way to it
-		   is a slow path that sets the error flags; rho is never -0, a sum of
-		   squares) */
-		lods[stage] = port_stage_lod(rho, rho == 0.0f ? -INFINITY : 0.5f * log2f(rho), numbers);
-		if (lods[stage] > 0.25f)
-			past = 1;
-	}
-	return past;
 }
 
 /* the steps are kept as written: no multiply joined with an add (the
@@ -1097,15 +1068,15 @@ void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes c
 	}
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
-		float numbers[8], uv[2][3], rho;
+		float numbers[PORT_LOD_FIELDS], uv[2][3], rho;
 		int k;
 		if (!(planes->stages & (1u << stage)))
 			continue;
 		port_stage_lod_numbers(&state->samplers[stage], numbers);
 		for (k = 0; k < 2; k++)
 			port_lodc_value(planes->p[stage][k], across, down, w, planes->q[1], planes->q[2], uv[k]);
-		rho = port_lodc_rho(uv[0][1] * numbers[0], uv[1][1] * numbers[1],
-			uv[0][2] * numbers[0], uv[1][2] * numbers[1]);
+		rho = port_lodc_rho(uv[0][1] * numbers[PORT_LOD_U_SCALE], uv[1][1] * numbers[PORT_LOD_V_SCALE],
+			uv[0][2] * numbers[PORT_LOD_U_SCALE], uv[1][2] * numbers[PORT_LOD_V_SCALE]);
 		lods[stage] = port_stage_lod(rho, 0.5f * port_log2(rho), numbers);
 	}
 }
@@ -1114,7 +1085,7 @@ void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes c
    and the step they lie along, from the coordinates' changes
    port_pixel_lods_at left at the pixel; one read at the stage's level for
    a triangle without planes */
-unsigned port_spread_of(struct port_pixel_state const *state, DWORD stage, float const numbers[8], DWORD most,
+unsigned port_spread_of(struct port_pixel_state const *state, DWORD stage, float const numbers[PORT_LOD_FIELDS], DWORD most,
 	float *lod, float step[2])
 {
 	float const *x = state->point[stage][1], *y = state->point[stage][2];
@@ -1124,10 +1095,10 @@ unsigned port_spread_of(struct port_pixel_state const *state, DWORD stage, float
 	step[0] = step[1] = 0.0f;
 	if (!state->point_set)
 		return 1;
-	ux = x[0] * numbers[0];
-	vx = x[1] * numbers[1];
-	uy = y[0] * numbers[0];
-	vy = y[1] * numbers[1];
+	ux = x[0] * numbers[PORT_LOD_U_SCALE];
+	vx = x[1] * numbers[PORT_LOD_V_SCALE];
+	uy = y[0] * numbers[PORT_LOD_U_SCALE];
+	vy = y[1] * numbers[PORT_LOD_V_SCALE];
 	a = ux * ux + vx * vx;
 	b = uy * uy + vy * vy;
 	rho = a > b ? a : b;

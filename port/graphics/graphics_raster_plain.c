@@ -106,9 +106,13 @@ static inline __attribute__((always_inline)) int port_raster_pixel_out(struct po
 		/* with neither the alpha test nor the blend on, and the plan's check
 		   off, the plan's finish keeps the pixel and changes nothing
 		   (port_plan_finish_run), so it is not called */
-		if (!(plan ? (!pixel->alpha_test && !pixel->blend && !checking) ||
-				port_pixel_plan_finish(plan, band, pixel, value, pixels[column]) :
-				port_pixel_finish(pixel, value, pixels[column])))
+		if (plan)
+		{
+			if ((pixel->alpha_test || pixel->blend || checking) &&
+				!port_pixel_plan_finish(plan, band, pixel, value, pixels[column]))
+				return 0;
+		}
+		else if (!port_pixel_finish(pixel, value, pixels[column]))
 			return 0;
 		if (port_close_map && pixel->blend)
 			port_close_call(column, row, PORT_CLOSE_BLEND);
@@ -464,7 +468,7 @@ static inline int port_raster_plain_tests(struct port_raster_walk const *k, long
 	if (pixel->depth)
 	{
 		float d = w->depth0 + w->dddx * ((float)column - w->fx) + w->dddy * ((float)row - w->fy);
-		if (pixel->depth == 2)
+		if (pixel->depth == D3DZB_USEW)
 		{
 			d = d > 0.0f ? 1.0f / d : 0.0f;
 			if (port_close_map && fabsf(d - pixel->depth_near_test) <= 1.0f)
@@ -487,7 +491,8 @@ static inline int port_raster_plain_tests(struct port_raster_walk const *k, long
 		   as the lane code does (port_whole_of explains why). The depth
 		   test reads those bits as unsigned 0x80000000, above every
 		   24-bit depth in the buffer. */
-		*depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : d == d ? (DWORD)(int)(d + 0.5f) : 0x80000000u;
+		*depth = d <= 0.0f ? 0 : d >= (float)PORT_DEPTH_MAX ? PORT_DEPTH_MAX :
+			d == d ? (DWORD)(int)(d + 0.5f) : 0x80000000u;
 	}
 	*word = (DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) + column;
 	if (port_close_map && pixel->depth && (*depth == (**word >> 8) + 1 || *depth + 1 == (**word >> 8)))

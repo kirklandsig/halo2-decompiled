@@ -124,7 +124,7 @@ static inline __attribute__((always_inline)) port_vec port_vinput(float const re
 	if ((byte >> 4) & 1)
 		v = port_vsplat(registers[reg][3]);
 	else
-		memcpy(&v, registers[reg], sizeof(v));
+		v = port_vload(registers[reg]);
 	return port_vmap(v, (byte >> 5) & 7);
 }
 

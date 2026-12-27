@@ -44,8 +44,9 @@ int port_push_create(void)
 	DWORD words = size / 4;
 	struct port_device_words *device = port_device_words();
 	/* at least two segments and the slack past the limit */
-	if (words < 2 * (port_push_segment_size / 4) + 4 * PORT_PUSH_SLACK_WORDS)
-		words = 2 * (port_push_segment_size / 4) + 4 * PORT_PUSH_SLACK_WORDS;
+	DWORD const minimum_words = 2 * (port_push_segment_size / 4) + 4 * PORT_PUSH_SLACK_WORDS;
+	if (words < minimum_words)
+		words = minimum_words;
 	port_graphics.push_start = calloc(words, sizeof(DWORD));
 	if (!port_graphics.push_start)
 		return 0;
@@ -401,12 +402,9 @@ static void port_push_method(DWORD method, DWORD value)
 	}
 	else if (method >= 0x1940 && method < 0x1980)
 	{
-		/* (the sixteen words from 0x1940 on, so the low bits are the slot:
-		   less 0x1940 the compiler would name a place 21,316 bytes before
-		   the device's state) */
-		DWORD slot = method / 4 & 15, k;
-		for (k = 0; k < 4; k++)
-			port_graphics.vertex_registers[slot][k] = (float)((value >> (8 * k)) & 0xff) / 255.0f;
+		/* The sixteen consecutive words hold four bytes each, low byte first. */
+		DWORD slot = method / 4 & 15;
+		port_attribute_read(PORT_ATTRIBUTE_BYTES, 4, (BYTE const *)&value, port_graphics.vertex_registers[slot]);
 		if (slot == 0)
 			port_push_end_vertex();
 	}

@@ -289,8 +289,11 @@ static int port_passed_kind(struct port_passed_rule const *rule, DWORD stage, DW
 	case HOW_OPERATION:
 		return port_pixel_blend_known(value) ? PASSED_DONE : PASSED_VALUE;
 	case HOW_STENCIL:
-		return value == 0 || (value >= 0x1e00 && value <= 0x1e03) || value == 0x150a || value == 0x8507 ||
-			value == 0x8508 ? PASSED_DONE : PASSED_VALUE;
+		/* After zero, keep and replace come saturating increment and decrement,
+		   invert, then wrapping increment and decrement (port_pixel_stencil_word). */
+		return value == 0 || value == D3DSTENCILOP_KEEP || value == D3DSTENCILOP_REPLACE ||
+			value == 0x1e02 || value == 0x1e03 || value == 0x150a || value == 0x8507 || value == 0x8508 ?
+			PASSED_DONE : PASSED_VALUE;
 	case HOW_CULL:
 		return value == 0 || value == D3DCULL_CW || value == D3DCULL_CCW ? PASSED_DONE : PASSED_VALUE;
 	case HOW_FRONT:
@@ -469,6 +472,12 @@ static DWORD port_passed_switch(DWORD state)
 
 enum { PASSED_LINE_PRIMITIVE = 3 };
 
+/* Extract the stage's five-bit texture mode from the current pixel program. */
+static inline __attribute__((always_inline)) DWORD port_passed_texture_mode(unsigned stage)
+{
+	return (port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31;
+}
+
 /* Decides whether a render state applies to this draw once the caller
    has checked its switch. Line width counts for lines, point settings
    for points, blend color for constant blend factors and fog color for
@@ -494,7 +503,7 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 			struct D3DBaseTexture const *texture = port_graphics.textures[stage];
 			DWORD format = texture ? (texture->Format >> 8) & 0xff : 0;
 			if ((format == PORT_DEPTH_FORMAT || format == PORT_SHADOW_FORMAT) &&
-				((port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31))
+				port_passed_texture_mode(stage) != 0)
 				return 1;
 		}
 	return 0;
@@ -581,7 +590,7 @@ static void port_passed_draw_states(D3DPRIMITIVETYPE primitive)
 static void port_passed_draw_stage(unsigned stage)
 {
 	struct D3DBaseTexture const *texture = port_graphics.textures[stage];
-	DWORD const mode = (port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31;
+	DWORD const mode = port_passed_texture_mode(stage);
 	unsigned state;
 	if (!texture || !port_pixel_mode_reads(mode))
 		return;
@@ -764,33 +773,42 @@ static void port_passed_unset_write(FILE *file, int stage, unsigned state, struc
 		"a value its reader knows" : "no value its reader knows", row->unset_draws, row->sets);
 }
 
+/* A single unsupported setting puts the entire row in the first group. */
+static int port_passed_unsupported(struct port_passed_row const *row)
+{
+	return row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER];
+}
+
 /* Writes the report's state tables and summary. Unsupported settings
    come first, then ignored settings that match the device, then states
    read before their first set. A draw counts once per affected state. */
 static void port_passed_states_write(FILE *file)
 {
-	unsigned done = 0, same = 0, over = 0, state, i, pass;
+	unsigned done = 0, same = 0, over = 0, state, i;
 	unsigned long wrong_draws = 0;
 	int stage;
-	for (pass = 0; pass < 2; pass++)
-		for (i = 0; i < PASSED_ROWS; i++)
+	for (i = 0; i < PASSED_ROWS; i++)
+	{
+		struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
+		wrong_draws += row->draws;
+		if (!row->sets)
+			continue;
+		if (port_passed_unsupported(row))
 		{
-			struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
-			int const lost = row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER],
-				unread = row->sets_by[PASSED_SAME] != 0;
-			if (!pass)
-				wrong_draws += row->draws;
-			if (!row->sets)
-				continue;
-			if (!pass && lost)
-				over++;
-			else if (!pass && unread)
-				same++;
-			else if (!pass)
-				done++;
-			if (pass ? !lost && unread : lost)
-				port_passed_row_write(file, stage, state, row);
+			over++;
+			port_passed_row_write(file, stage, state, row);
 		}
+		else if (row->sets_by[PASSED_SAME])
+			same++;
+		else
+			done++;
+	}
+	for (i = 0; i < PASSED_ROWS; i++)
+	{
+		struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
+		if (row->sets && row->sets_by[PASSED_SAME] && !port_passed_unsupported(row))
+			port_passed_row_write(file, stage, state, row);
+	}
 	for (i = 0; i < PASSED_ROWS; i++)
 	{
 		struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);

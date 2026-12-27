@@ -180,17 +180,17 @@ void port_target_window_answer_counts(unsigned long long counts[2])
 	counts[1] = port_window_answer_counts[1];
 }
 
-static int port_window_show(void const *pixels, DWORD width, DWORD height, DWORD pitch, DWORD format,
+/* Apply the frame's gamma ramp and record the frame only if the window accepts it. */
+static void port_window_show(void const *pixels, DWORD width, DWORD height, DWORD pitch, DWORD format,
 	unsigned long frame)
 {
 	pixels = port_gamma_picture(pixels, width, height, &pitch, frame);
 	if (!port_window_present(pixels, width, height, pitch, format))
-		return 0;
+		return;
 #ifdef PORT_ANDROID_APP
 	port_android_shown(frame, pixels, width, height, pitch);
 #endif
 	port_window_frame_file(pixels, width, height, pitch, frame);
-	return 1;
 }
 
 /* The software path's frames for the window, in the queue's order. The frame

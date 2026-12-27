@@ -98,6 +98,7 @@ static void picture_headers(void)
 struct ramp_counts
 {
 	int ramps, wrong_stages, first_doubled, last_doubled;
+	int added, shifted_twice;
 };
 
 /* Count depth ramps, errors in their stages and level settings, and doublings
@@ -118,6 +119,11 @@ static int check_ramp(struct port_level_pass const *pass, void *context)
 		counts->wrong_stages += pass->surfaces != (patches ? 3u : 1u) || pass->one_level != (air || patches);
 		counts->first_doubled += first == 0x1d201d20;
 		counts->last_doubled += last == 0x10d00;
+		if (sprite || patches)
+		{
+			counts->added += p->PSAlphaInputs[5] == 0x0d200d20;
+			counts->shifted_twice += p->PSAlphaOutputs[5] == 0x20d00;
+		}
 	}
 	return 1;
 }
@@ -261,15 +267,77 @@ static int empty_row(int stage, DWORD state)
 	return !(counts[0] || counts[1] || counts[2] || counts[3] || counts[4] || port_passed_unset_of(stage, state));
 }
 
+/* A NaN in one lane makes the whole span retry. Both paths must read the saved inputs in lane order. */
+static void saved_span(void)
+{
+	static struct port_pixel_plan plan;
+	struct port_lod_planes planes = {0};
+	struct port_pixel_counts counts = {0};
+	struct port_pixel_state state = { .counts = &counts };
+	struct port_plan_band const *band = &port_plan_bands[0];
+	unsigned long const before = port_plan_waits[0].redone;
+	long const columns[2] = { 1, 0 };
+	plan.fog = 1;
+	state.texture_modes[0] = 4;   /* read the texture coordinates as colour */
+	planes.needs = 1;
+	planes.q[0] = 1.0f;
+	for (int retry = 0; retry < 2; retry++)
+	{
+		float const value = retry ? 0.25f : 0.75f;
+		float const diffuse[4] = { value }, specular[4] = { 0, value }, texture[4][4] = { { 0, 0, value } };
+		planes.p[0][0][0] = retry ? NAN : 0.0f;
+		port_pixel_plan_lods_triangle(&plan, 0, &planes);
+		port_pixel_plan_span_wait(0, 0, diffuse, specular, texture, value);
+		port_pixel_plan_span_wait(0, 1, specular, diffuse, texture, 1.0f - value);
+		port_pixel_plan_span_lods(&plan, 0, 2, &state, &planes, columns, 0);
+		test_check(retry ? "saved inputs on a span retry" : "saved inputs on an ordinary span",
+			port_plan_waits[0].redone == before + retry && counts.shaded == 2u * (retry + 1) &&
+			band->span_in[0][0][0] == value && band->span_in[1][1][0] == value &&
+			band->span_in[2][1][3] == 1.0f - value && band->span_in[3][0][2] == value);
+	}
+}
+
+/* Only the flat stage crosses the minification threshold as its slope grows. */
+static void stage_bounds(void)
+{
+	static struct port_pixel_plan plan;
+	struct port_sampler const sampler = { .on = 1, .width = 8, .height = 8, .mip_levels = 1 };
+	struct port_lod_planes planes = {0};
+	DWORD const cube = 1u << (PORT_LOD_NEAR_CUBES + 1);
+	planes.q[0] = 1.0f;
+	planes.stages = 1;
+	planes.needs = plan.cube_lods = 2;
+	planes.p[0][0][1] = 1.0f / 32.0f;
+	planes.p[1][0][0] = 1.0f;
+	for (int i = 0; i < 2; i++)
+	{
+		port_stage_lod_numbers(&sampler, plan.textures[i].numbers);
+		plan.textures[i].near_most = 1.0f;
+	}
+	test_check("flat and cube bounds have separate bits", port_pixel_plan_near(&plan, &planes, -2, 3, -1, 4) == (cube | 1));
+	planes.p[0][0][1] = 0.25f;
+	test_check("two texels per pixel exceed the flat bound", port_pixel_plan_near(&plan, &planes, -2, 3, -1, 4) == cube);
+	planes.p[1][0][0] = 0.0f;
+	test_check("zero direction has no cube bound", !port_pixel_plan_near(&plan, &planes, -2, 3, -1, 4));
+	plan.textures[0].any_level = 1;
+	test_check("a flat stage accepting any level skips the bound", port_pixel_plan_near(&plan, &planes, -2, 3, -1, 4) == 1);
+	planes.q[0] = 0.0f;
+	test_check("the box needs positive reciprocal w", !port_pixel_plan_near(&plan, &planes, -2, 3, -1, 4));
+}
+
 int main(void)
 {
 	struct ramp_counts counts = {0};
+	saved_span();
+	stage_bounds();
 	bitmap_headers();
 	picture_headers();
 	port_own_passes(PORT_OWN_LEVELS, 1, check_ramp, &counts);
 	test_check("depth ramp surfaces and mip levels", counts.ramps == 118 && !counts.wrong_stages);
 	/* 68 ramps need more than three doublings. Only eight need none. */
 	test_check("first and final ramp doublings", counts.first_doubled == 68 && counts.last_doubled == 110);
+	/* Stage 5 shifts twice from six doublings on and adds a copy from seven on. */
+	test_check("sprite and patch alpha at stage 5", counts.shifted_twice == 32 && counts.added == 20);
 	scheduled_formats();
 	source_bands();
 	vertex_color();

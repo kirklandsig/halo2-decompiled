@@ -156,8 +156,6 @@ struct D3DTexture *WINAPI port_D3DDevice_CreateTexture2(UINT width, UINT height,
 			return NULL;
 		if (levels == 0 || levels > most)
 			levels = most;
-		if (levels > 15)
-			levels = 15;
 		shape.Format = PORT_FORMAT_BASE | (type == D3DRTYPE_CUBETEXTURE ? PORT_FORMAT_CUBEMAP : 0) |
 			((type == D3DRTYPE_VOLUMETEXTURE ? 3u : 2u) << 4) | (format << 8) | (levels << 16) |
 			(log_width << 20) | (log_height << 24) | (log_depth << 28);
@@ -186,7 +184,7 @@ struct D3DPalette *WINAPI port_D3DDevice_CreatePalette2(D3DPALETTESIZE size)
 	struct port_resource *r;
 	if (size > 3)
 		return NULL;
-	r = port_resource_new(PORT_COMMON_TYPE_PALETTE, (256u >> size) * sizeof(D3DCOLOR));
+	r = port_resource_new(PORT_COMMON_TYPE_PALETTE, (PORT_PALETTE_ENTRIES >> size) * sizeof(D3DCOLOR));
 	return r ? (struct D3DPalette *)&r->header.resource : NULL;
 }
 

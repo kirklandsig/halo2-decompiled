@@ -105,17 +105,16 @@ static __attribute__((noinline)) void PORT_W(points)(struct port_lod_planes cons
 			}
 }
 
-/* Compute each lane's level of detail and count only live lanes.
-   N comes from port_stage_lod_numbers. Entry 2 is the bias, 5 enables
-   mip levels and 6 forces the minifying filter. */
-PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, float const n[8], DWORD stage,
-	DWORD mode, wide_vec const (*point)[3][4], wide_vec const (*vectors)[3], int live)
+/* Compute each lane's level of detail from port_stage_lod_numbers and count only live lanes. */
+PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, float const n[PORT_LOD_FIELDS],
+	DWORD stage, DWORD mode, wide_vec const (*point)[3][4], wide_vec const (*vectors)[3], int live)
 {
 	wide_vec rho, lod;
 	/* Level 0 suffices when it is the only level read and both filters agree. */
 	if (port_level_free(&state->samplers[stage]))
 		return port_w_splat(0.0f);
-	rho = PORT_W(lod_lookup_rho)(stage, mode, point, vectors, port_w_splat(n[0]), port_w_splat(n[1]));
+	rho = PORT_W(lod_lookup_rho)(stage, mode, point, vectors,
+		port_w_splat(n[PORT_LOD_U_SCALE]), port_w_splat(n[PORT_LOD_V_SCALE]));
 	if (PORT_W(all_magnified)(rho, n))
 		return port_w_splat(0.0f);
 	lod = PORT_W(choose_lod)(rho, n);
@@ -157,6 +156,34 @@ PORT_W_INLINE void PORT_W(push)(DWORD stage, wide_vec const at[4], wide_vec cons
 	place[2] = place[1];
 }
 
+/* Mode 11 needs stage 3's dot product before stage 2 writes its texture register.
+   Stage 3 will read its source again after that write. */
+PORT_W_INLINE void PORT_W(dot_normal)(wide_vec const *in, wide_vec const dots[PORT_TEXTURE_STAGES],
+	wide_vec const texel[4], DWORD mapping, int odd, wide_vec third_vector[3], wide_vec normal[3])
+{
+	PORT_W(dot_vector)(texel, mapping, odd, third_vector);
+	normal[0] = dots[1];
+	normal[1] = dots[2];
+	normal[2] = PORT_W(dot)(&in[8 + 4 * 3], third_vector);
+}
+
+/* Mode 12 reflects the eye vector about the normal formed by the three dot products.
+   The fourth coordinate of each stage supplies one component of the eye vector. */
+PORT_W_INLINE void PORT_W(reflect_eye)(wide_vec const *in, wide_vec const dots[PORT_TEXTURE_STAGES],
+	wide_vec reflection[3])
+{
+	int c;
+	wide_vec eye[3], length_squared, along;
+	for (c = 0; c < 3; c++)
+		eye[c] = in[8 + 4 * (1 + c) + 3];
+	length_squared = dots[1] * dots[1] + dots[2] * dots[2] + dots[3] * dots[3];
+	along = dots[1] * eye[0] + dots[2] * eye[1] + dots[3] * eye[2];
+	along = (wide_vec)((wide_ivec)(port_w_splat(2.0f) * along *
+		(port_w_splat(1.0f) / length_squared)) & (length_squared > port_w_splat(0.0f)));
+	for (c = 0; c < 3; c++)
+		reflection[c] = dots[1 + c] * along - eye[c];
+}
+
 /* Run the span's texture stages into the texture registers in S.
    POINT supplies coordinates and their changes for dot-product lookups.
    Without it those lookups use level 0. Return the combined lane masks
@@ -171,7 +198,7 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 	wide_vec const nothing[4] = { zero, zero, zero, zero };
 	unsigned made = 0;   /* stages with a result, including mode 4's coordinates. Other sources read as zero. */
 	DWORD u;
-	int odd = 0, c;
+	int odd = 0;
 	for (u = 0; u < PORT_TEXTURE_STAGES; u++)
 		dots[u] = vectors[u][0] = vectors[u][1] = vectors[u][2] = zero;
 #define PORT_W_SOURCE(which) (made & (1u << state->input_textures[which]) ? \
@@ -181,7 +208,8 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 		DWORD stage = plan->used[u], mode = state->texture_modes[stage];
 		struct port_plan_texture const *t = &plan->textures[stage];
 		struct port_sampler const *sampler = &state->samplers[stage];
-		wide_vec *out = s[PORT_REG_T0 + stage], lod = zero;
+		wide_vec *out = s[PORT_REG_T0 + stage];
+		wide_vec lod = zero;
 		if (mode <= 4)
 		{
 			odd |= PORT_W(texture)(plan, state, in, lods, live, band, stage, mode, s);
@@ -210,37 +238,29 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 		{
 			wide_vec const place[3] = { dots[1], dots[2], dots[2] };
 			if (point)
-				lod = PORT_W(lookup_lod)(state, t->numbers, stage, 9, point, (wide_vec const (*)[3])vectors, live);
+				lod = PORT_W(lookup_lod)(state, t->numbers, stage, 9, point,
+					(wide_vec const (*)[3])vectors, live);
 			odd |= PORT_W(placed)(state, t, sampler, place, &lod, live, band, stage, out);
-		}
-		else if (mode == 11)
-		{
-			wide_vec normal[3];
-			PORT_W(dot_vector)(PORT_W_SOURCE(3), state->dot_mappings[3], odd, vectors[3]);
-			normal[0] = dots[1];
-			normal[1] = dots[2];
-			normal[2] = PORT_W(dot)(&in[8 + 4 * 3], vectors[3]);
-			if (point)
-				lod = PORT_W(lookup_lod)(state, t->numbers, stage, 11, point, (wide_vec const (*)[3])vectors, live);
-			odd |= PORT_W(cube)(state, t, sampler, normal, &lod, live, band, stage, out);
 		}
 		else
 		{
-			/* Mode 12 reflects the eye vector about the normal formed
-			   by the three dot products. The fourth coordinate of each
-			   stage supplies one component of the eye vector. */
-			wide_vec eye[3], reflection[3], length_squared, along;
-			for (c = 0; c < 3; c++)
-				eye[c] = in[8 + 4 * (1 + c) + 3];
-			length_squared = dots[1] * dots[1] + dots[2] * dots[2] + dots[3] * dots[3];
-			along = dots[1] * eye[0] + dots[2] * eye[1] + dots[3] * eye[2];
-			along = (wide_vec)((wide_ivec)(port_w_splat(2.0f) * along *
-				(port_w_splat(1.0f) / length_squared)) & (length_squared > zero));
-			for (c = 0; c < 3; c++)
-				reflection[c] = dots[1 + c] * along - eye[c];
-			if (point)
-				lod = PORT_W(lookup_lod)(state, t->numbers, stage, 12, point, (wide_vec const (*)[3])vectors, live);
-			odd |= PORT_W(cube)(state, t, sampler, reflection, &lod, live, band, stage, out);
+			/* Keep each mode constant so the compiler can specialize its level calculation. */
+			wide_vec direction[3];
+			if (mode == 11)
+			{
+				PORT_W(dot_normal)(in, dots, PORT_W_SOURCE(3), state->dot_mappings[3], odd, vectors[3], direction);
+				if (point)
+					lod = PORT_W(lookup_lod)(state, t->numbers, stage, 11, point,
+						(wide_vec const (*)[3])vectors, live);
+			}
+			else
+			{
+				PORT_W(reflect_eye)(in, dots, direction);
+				if (point)
+					lod = PORT_W(lookup_lod)(state, t->numbers, stage, 12, point,
+						(wide_vec const (*)[3])vectors, live);
+			}
+			odd |= PORT_W(cube)(state, t, sampler, direction, &lod, live, band, stage, out);
 		}
 		made |= 1u << stage;
 	}

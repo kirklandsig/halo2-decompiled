@@ -6,6 +6,8 @@
    graphics_pixel_lanes.h includes this file once per vector form.
    graphics_plan_levels.c uses just the arithmetic below for four lanes. */
 
+#include "graphics_shader_internal.h"   /* indices of port_stage_lod_numbers */
+
 /* Both callers can share a translation unit. Define the four-lane
    arithmetic once and each eight-lane form under its own names. */
 #if PORT_WIDE_LANES != 4 || !defined(PORT_FOUR_LEVEL_MATH)
@@ -34,24 +36,24 @@ PORT_W_INLINE wide_vec PORT_W(log2)(wide_vec x)
    half its base 2 logarithm (HALF) and port_stage_lod_numbers' settings.
    Both 0 and 0.25 can select level 0. The former selects the magnifying
    filter. The latter selects the minifying filter and can blend in level 1. */
-PORT_W_INLINE wide_vec PORT_W(stage_lod)(wide_vec rho, wide_vec half, float const numbers[8])
+PORT_W_INLINE wide_vec PORT_W(stage_lod)(wide_vec rho, wide_vec half, float const numbers[PORT_LOD_FIELDS])
 {
-	wide_vec zero = port_w_splat(0.0f), quarter = port_w_splat(0.25f), exact = half + port_w_splat(numbers[2]);
+	wide_vec zero = port_w_splat(0.0f), quarter = port_w_splat(0.25f), exact = half + port_w_splat(numbers[PORT_LOD_BIAS]);
 	wide_vec last, largest, x, whole, nearest;
 	wide_ivec minified, small;
-	if (numbers[6] > 0.5f)
+	if (numbers[PORT_LOD_HELD] > 0.5f)
 		minified = port_w_splati(-1);
-	else if (numbers[2] != 0.0f)
+	else if (numbers[PORT_LOD_BIAS] != 0.0f)
 		minified = exact > zero;
 	else
 		minified = rho > port_w_splat(1.0f);
-	if (!(numbers[5] > 0.5f))
+	if (!(numbers[PORT_LOD_MIP_READS] > 0.5f))
 		return (wide_vec)(minified & (wide_ivec)quarter);
-	last = port_w_splat(numbers[3]);
-	largest = port_w_splat(numbers[4]);
+	last = port_w_splat(numbers[PORT_LOD_LAST]);
+	largest = port_w_splat(numbers[PORT_LOD_FIRST]);
 	exact = port_w_select(exact < last, exact, last);
 	exact = port_w_select(exact < largest, largest, exact);
-	if (numbers[7] > 0.5f)
+	if (numbers[PORT_LOD_MIP_LINEAR] > 0.5f)
 		return (wide_vec)(minified & (wide_ivec)exact);
 	/* Round to the nearest level. Truncating x gives the same result
 	   as floor wherever the result can reach 1. Smaller results all
@@ -106,7 +108,7 @@ PORT_W_INLINE wide_vec PORT_W(measure_steps)(struct PORT_W(footprint) *f, wide_v
 
 /* Measure both sides of a pixel in texture space and return the longer side's squared length. */
 PORT_W_INLINE wide_vec PORT_W(measure_flat)(struct PORT_W(lod_place) const *at, float const p[][3],
-	float const n[8], struct PORT_W(footprint) *f)
+	float const n[PORT_LOD_FIELDS], struct PORT_W(footprint) *f)
 {
 	int k;
 	for (k = 0; k < 2; k++)
@@ -116,14 +118,14 @@ PORT_W_INLINE wide_vec PORT_W(measure_flat)(struct PORT_W(lod_place) const *at, 
 		f->change[k][0] = c.dx;
 		f->change[k][1] = c.dy;
 	}
-	return PORT_W(measure_steps)(f, port_w_splat(n[0]), port_w_splat(n[1]));
+	return PORT_W(measure_steps)(f, port_w_splat(n[PORT_LOD_U_SCALE]), port_w_splat(n[PORT_LOD_V_SCALE]));
 }
 
 /* Choose levels from the squared distances, taking logarithms only when they can affect the result. */
-PORT_W_INLINE wide_vec PORT_W(choose_lod)(wide_vec rho, float const n[8])
+PORT_W_INLINE wide_vec PORT_W(choose_lod)(wide_vec rho, float const n[PORT_LOD_FIELDS])
 {
 	wide_vec half;
-	if (n[5] > 0.5f || (!(n[6] > 0.5f) && n[2] != 0.0f))
+	if (n[PORT_LOD_MIP_READS] > 0.5f || (!(n[PORT_LOD_HELD] > 0.5f) && n[PORT_LOD_BIAS] != 0.0f))
 		half = port_w_splat(0.5f) * PORT_W(log2)(rho);
 	else
 		half = port_w_splat(0.0f);
@@ -207,7 +209,7 @@ PORT_W_INLINE wide_vec PORT_W(plan_spread)(struct PORT_W(footprint) const *f, wi
 
 /* Measure the squared texel distance on the cube face and flag NaNs in the direction or its changes. */
 PORT_W_INLINE wide_vec PORT_W(measure_cube)(struct PORT_W(lod_place) const *at, float const p[][3],
-	float const n[8], wide_ivec *odd)
+	float const n[PORT_LOD_FIELDS], wide_ivec *odd)
 {
 	wide_vec d[3][3];
 	int c;
@@ -220,14 +222,15 @@ PORT_W_INLINE wide_vec PORT_W(measure_cube)(struct PORT_W(lod_place) const *at, 
 		d[2][c] = direction.dy;
 		*odd |= (d[0][c] != d[0][c]) | (d[1][c] != d[1][c]) | (d[2][c] != d[2][c]);
 	}
-	return PORT_W(lod_cube_rho)((wide_vec const (*)[3])d, port_w_splat(n[0]), port_w_splat(n[1]));
+	return PORT_W(lod_cube_rho)((wide_vec const (*)[3])d,
+		port_w_splat(n[PORT_LOD_U_SCALE]), port_w_splat(n[PORT_LOD_V_SCALE]));
 }
 
 /* With no bias or forced minification, all lanes at or below one texel take
    level zero. Dot-product reads can also skip updating the two minification counts. */
-PORT_W_INLINE int PORT_W(all_magnified)(wide_vec rho, float const n[8])
+PORT_W_INLINE int PORT_W(all_magnified)(wide_vec rho, float const n[PORT_LOD_FIELDS])
 {
-	return n[2] == 0.0f && !(n[6] > 0.5f) && !port_w_bits(rho > port_w_splat(1.0f));
+	return n[PORT_LOD_BIAS] == 0.0f && !(n[PORT_LOD_HELD] > 0.5f) && !port_w_bits(rho > port_w_splat(1.0f));
 }
 
 /* Compute the levels that vary from pixel to pixel, one vector per stage.
@@ -399,13 +402,13 @@ PORT_W_INLINE wide_vec PORT_W(compare)(DWORD function, wide_ivec words, wide_vec
 	wide_ivec holds = { 0 };
 	switch (function)
 	{
-	case 0x201: holds = depth < reference; break;
-	case 0x202: holds = depth == reference; break;
-	case 0x203: holds = depth <= reference; break;
-	case 0x204: holds = depth > reference; break;
-	case 0x205: holds = depth != reference; break;
-	case 0x206: holds = depth >= reference; break;
-	case 0x207: holds = port_w_splati(-1); break;
+	case 0x201: holds = depth < reference; break;   /* less */
+	case D3DCMP_EQUAL: holds = depth == reference; break;
+	case D3DCMP_LESSEQUAL: holds = depth <= reference; break;
+	case D3DCMP_GREATER: holds = depth > reference; break;
+	case D3DCMP_NOTEQUAL: holds = depth != reference; break;
+	case D3DCMP_GREATEREQUAL: holds = depth >= reference; break;
+	case D3DCMP_ALWAYS: holds = port_w_splati(-1); break;
 	}
 	return (wide_vec)(holds & (wide_ivec)port_w_splat(1.0f));
 }
@@ -438,7 +441,7 @@ PORT_W_INLINE void PORT_W(project_shadow)(struct port_plan_texture const *t, str
 	f->last_y = port_w_splati((int)s->height - 1);
 	f->wrap_u = port_w_splati(t->shadow_wrap[0]);
 	f->wrap_v = port_w_splati(t->shadow_wrap[1]);
-	f->borders = s->address_u == 4 || s->address_v == 4;
+	f->borders = s->address_u == D3DTADDRESS_BORDER || s->address_v == D3DTADDRESS_BORDER;
 	if (port_w_bits(q != one))
 	{
 		wide_vec over = one / q;
@@ -446,8 +449,9 @@ PORT_W_INLINE void PORT_W(project_shadow)(struct port_plan_texture const *t, str
 		v *= over;
 		f->reference *= over;
 	}
-	f->linear = (s->min_filter == D3DTEXF_LINEAR ? minified : minified ^ minified) |
-		(s->mag_filter == D3DTEXF_LINEAR ? ~minified : minified ^ minified);
+	wide_ivec zero_mask = port_w_splati(0);
+	f->linear = (s->min_filter == D3DTEXF_LINEAR ? minified : zero_mask) |
+		(s->mag_filter == D3DTEXF_LINEAR ? ~minified : zero_mask);
 	half = (wide_vec)((wide_ivec)port_w_splat(0.5f) & f->linear);
 	u -= half;
 	v -= half;
@@ -496,7 +500,8 @@ PORT_W_INLINE void PORT_W(compare_shadow_texels)(struct port_sampler const *s, D
 PORT_W_INLINE void PORT_W(apply_shadow_border)(struct port_sampler const *s, struct PORT_W(shadow_filter) const *f,
 	wide_vec const c[4], wide_vec out[4])
 {
-	wide_ivec on_u = port_w_splati(-(s->address_u == 4)), on_v = port_w_splati(-(s->address_v == 4)), x[2], y[2];
+	wide_ivec on_u = port_w_splati(-(s->address_u == D3DTADDRESS_BORDER));
+	wide_ivec on_v = port_w_splati(-(s->address_v == D3DTADDRESS_BORDER)), x[2], y[2];
 	int part, texel;
 	x[0] = ((f->i < 0) | (f->i > f->last_x)) & on_u;
 	x[1] = ((f->i + 1 < 0) | (f->i + 1 > f->last_x)) & on_u;

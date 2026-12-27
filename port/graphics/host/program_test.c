@@ -750,8 +750,27 @@ static void test_exponent_of_nothing(void)
 		port_program_code_again_count() == again);
 }
 
+/* A negative selection makes the next block read the setting again. */
+static void test_code_setting(void)
+{
+	char const *values[] = { NULL, "", "1", "other", "check", "0" };
+	int const modes[] = { 1, 1, 1, 1, 2, 0 };
+	int same = 1;
+	port_program_code_choose(-1);
+	for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); i++)
+	{
+		if (values[i])
+			setenv("HALO2_PORT_VERTEX_CODE", values[i], 1);
+		else
+			unsetenv("HALO2_PORT_VERTEX_CODE");
+		same &= port_program_code_choose(-1) == modes[i];
+	}
+	test_check("only check and 0 change the vertex code default", same);
+}
+
 int main(void)
 {
+	test_code_setting();
 	setenv("HALO2_PORT_VERTEX_PLAN", "check", 1);
 	unsetenv("HALO2_PORT_VERTEX_FOUR");
 #if defined(__aarch64__)

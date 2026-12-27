@@ -278,7 +278,7 @@ unsigned long long port_raster_stage_hash(struct port_pixel_state const *pixel, 
 	for (i = 0; i < end; i++)
 		hash = (hash ^ sampler->bits[i]) * 1099511628211ull;
 	if (sampler->palette)
-		for (i = 0; i < 256; i++)
+		for (i = 0; i < PORT_PALETTE_ENTRIES; i++)
 			hash = (hash ^ sampler->palette[i]) * 1099511628211ull;
 	return hash;
 }
@@ -905,6 +905,24 @@ static void port_raster_visibility_ask(struct port_raster_queued *q)
 	port_raster_visibility_last = 1;
 }
 
+/* Set the target rectangle and reset the draw fields when reusing a queue slot.
+   Keep the triangle storage and its capacity for later draws. */
+static inline __attribute__((always_inline)) void port_raster_prepare_slot(struct port_raster_queued *q,
+	enum port_queued_kind kind, struct port_target const *target, DWORD x0, DWORD y0, DWORD x1, DWORD y1)
+{
+	q->kind = kind;
+	q->target = *target;
+	q->count = 0;
+	q->x0 = x0;
+	q->y0 = y0;
+	q->x1 = x1;
+	q->y1 = y1;
+	q->mask = 0;
+	q->pixel_on = 0;
+	q->visibility = 0;
+	q->answered = 0;
+}
+
 /* Returns 1 if the queue takes the draw, including a draw held for
    joining or added to an earlier draw. Returns 0 if no drawing thread
    starts or there is no room for the triangles. The caller then tries
@@ -926,15 +944,9 @@ static int port_raster_enqueue(struct port_target const *target, struct port_tri
 	if (!q || !port_raster_list_room(q, count))
 		return 0;
 	port_raster_list_fill(q->triangles, list);
-	q->kind = PORT_QUEUED_DRAW;
-	q->target = *target;
+	port_raster_prepare_slot(q, PORT_QUEUED_DRAW, target, x0, y0, x1, y1);
 	q->count = count;
-	q->x0 = x0;
-	q->y0 = y0;
-	q->x1 = x1;
-	q->y1 = y1;
 	q->mask = mask;
-	q->visibility = 0;
 	q->answered = answered;
 	q->pixel_on = pixel != NULL;
 	if (pixel)
@@ -1016,17 +1028,7 @@ static struct port_raster_queued *port_raster_place_of(enum port_queued_kind kin
 	q = port_raster_place();
 	if (!q)
 		return NULL;
-	q->kind = kind;
-	q->target = *target;
-	q->count = 0;
-	q->x0 = x0;
-	q->y0 = y0;
-	q->x1 = x1;
-	q->y1 = y1;
-	q->mask = 0;
-	q->pixel_on = 0;
-	q->visibility = 0;
-	q->answered = 0;
+	port_raster_prepare_slot(q, kind, target, x0, y0, x1, y1);
 	q->rows = NULL;
 	return q;
 }
@@ -1173,7 +1175,8 @@ static int port_raster_queued_touches(struct port_raster_queued const *q, BYTE c
 		struct port_sampler const *sampler = &q->pixel.samplers[stage];
 		if (sampler->on && sampler->bits &&
 			(port_raster_overlap(bits, bytes, sampler->bits, port_raster_stage_bytes(sampler)) ||
-				port_raster_overlap(bits, bytes, (BYTE const *)sampler->palette, 256 * sizeof(*sampler->palette))))
+				port_raster_overlap(bits, bytes, (BYTE const *)sampler->palette,
+					PORT_PALETTE_ENTRIES * sizeof(*sampler->palette))))
 			return 1;
 	}
 	return 0;
@@ -1181,8 +1184,7 @@ static int port_raster_queued_touches(struct port_raster_queued const *q, BYTE c
 
 void port_raster_wait_memory(void const *bits, size_t bytes)
 {
-	unsigned long n, last = 0, queued;
-	int found = 0;
+	unsigned long drawn, queued, until;
 	port_raster_queue_begun();
 	if (!bits || !bytes)
 	{
@@ -1199,21 +1201,19 @@ void port_raster_wait_memory(void const *bits, size_t bytes)
 	if (port_raster_held && port_raster_queued_touches(&port_raster_queue[port_raster_queued_count % PORT_RASTER_QUEUE_DRAWS],
 			(BYTE const *)bits, bytes))
 		port_raster_held_out();
-	/* the queued draws not drawn yet; each place is as this thread left it */
-	n = __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE);
+	/* Look back to the last draw that touches this memory. UNTIL is the
+	   ticket just past it. Both counters can wrap through zero. */
+	drawn = __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE);
 	queued = port_raster_queued_count;
-	for (; n != queued; n++)
-		if (port_raster_queued_touches(&port_raster_queue[n % PORT_RASTER_QUEUE_DRAWS], (BYTE const *)bits, bytes))
-		{
-			last = n;
-			found = 1;
-		}
-	if (!found)
+	for (until = queued; until != drawn; until--)
+		if (port_raster_queued_touches(&port_raster_queue[(until - 1) % PORT_RASTER_QUEUE_DRAWS], bits, bytes))
+			break;
+	if (until == drawn)
 		port_raster_memory_left += queued - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_RELAXED);
 	else
 	{
-		port_raster_memory_left += queued - (last + 1);
-		port_raster_drain_until(last + 1, PORT_WAIT_MEMORY);
+		port_raster_memory_left += queued - until;
+		port_raster_drain_until(until, PORT_WAIT_MEMORY);
 	}
 	/* (after the wait, or a draw still at the memory could find a kept level
 	   right once more, just before the game writes it) */

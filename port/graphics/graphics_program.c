@@ -319,12 +319,15 @@ void port_program_scalar(DWORD scalar_op, float const c[4], float scalar[4])
 	case PORT_SCALAR_OVER_HELD: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = port_rcc(s); break;
 	case PORT_SCALAR_OVER_ROOT: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / sqrtf(fabsf(s)); break;
 	case PORT_SCALAR_POWER:
+	{
 		s = c[0];
-		scalar[0] = exp2f(port_floorf(s));
-		scalar[1] = s - port_floorf(s);
+		float const whole = port_floorf(s);
+		scalar[0] = exp2f(whole);
+		scalar[1] = s - whole;
 		scalar[2] = exp2f(s);
 		scalar[3] = 1.0f;
 		break;
+	}
 	case PORT_SCALAR_LOGARITHM:
 		s = c[0];
 		if (s == 0.0f)
@@ -334,16 +337,18 @@ void port_program_scalar(DWORD scalar_op, float const c[4], float scalar[4])
 		}
 		else
 		{
-			float e = port_floorf(log2f(fabsf(s)));
+			float const logarithm = log2f(fabsf(s));
+			float const e = port_floorf(logarithm);
 			scalar[0] = e;
 			scalar[1] = fabsf(s) / exp2f(e);
-			scalar[2] = log2f(fabsf(s));
+			scalar[2] = logarithm;
 		}
 		scalar[3] = 1.0f;
 		break;
 	case PORT_SCALAR_LIGHT:
 	{
-		float power = c[3] < -127.9961f ? -127.9961f : c[3] > 127.9961f ? 127.9961f : c[3];
+		float const max_exponent = 127.9961f;
+		float power = c[3] < -max_exponent ? -max_exponent : c[3] > max_exponent ? max_exponent : c[3];
 		scalar[0] = scalar[3] = 1.0f;
 		scalar[1] = c[0] > 0.0f ? c[0] : 0.0f;
 		scalar[2] = c[0] > 0.0f && c[1] > 0.0f ? powf(c[1], power) : 0.0f;

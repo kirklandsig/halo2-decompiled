@@ -429,6 +429,12 @@ static inline __attribute__((always_inline)) int port_plan_selects_cd(struct por
 	return plan->mux_msb ? (byte & 0x80) != 0 : (byte & 1) != 0;
 }
 
+/* Bias, scale and clamp a combiner result in that order, for one pixel or a span. */
+static inline __attribute__((always_inline)) port_vec port_plan_scaled(port_vec value, port_vec bias, port_vec factor)
+{
+	return port_vclamp((value - bias) * factor, -1.0f, 1.0f);
+}
+
 static inline __attribute__((always_inline)) void port_plan_stage_run(struct port_pixel_plan const *plan,
 	struct port_plan_stage const *st, port_vec *r)
 {
@@ -448,14 +454,14 @@ static inline __attribute__((always_inline)) void port_plan_stage_run(struct por
 			int choose_cd = port_plan_selects_cd(plan, r[PORT_REG_R0][3]);
 			sum = port_vselect(st->mux, choose_cd ? cd : ab, sum);
 		}
-		sum = port_vclamp((sum - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+		sum = port_plan_scaled(sum, st->scale_bias, st->scale_factor);
 	}
 	/* AB and CD scaled when a write keeps them (the values no write reads
 	   are not worked out) */
 	if (st->need_ab && st->keep_ab)
-		ab = port_vclamp((ab - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+		ab = port_plan_scaled(ab, st->scale_bias, st->scale_factor);
 	if (st->need_cd && st->keep_cd)
-		cd = port_vclamp((cd - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+		cd = port_plan_scaled(cd, st->scale_bias, st->scale_factor);
 	for (w = 0; w < st->writes; w++)
 	{
 		struct port_plan_write const *write = &st->write[w];
@@ -664,15 +670,15 @@ static inline __attribute__((always_inline)) void port_span_stage_run(struct por
 					sum[part] = port_vselect(choose, cd[part], ab[part]);
 		}
 		for (part = 0; part < 4; part++)
-			sum[part] = port_vclamp((sum[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+			sum[part] = port_plan_scaled(sum[part], st->span_scale_bias[part], st->span_scale_factor[part]);
 	}
 	/* as port_plan_stage_run, AB and CD scaled when a write keeps them */
 	if (st->need_ab && st->keep_ab)
 		for (part = 0; part < 4; part++)
-			ab[part] = port_vclamp((ab[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+			ab[part] = port_plan_scaled(ab[part], st->span_scale_bias[part], st->span_scale_factor[part]);
 	if (st->need_cd && st->keep_cd)
 		for (part = 0; part < 4; part++)
-			cd[part] = port_vclamp((cd[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+			cd[part] = port_plan_scaled(cd[part], st->span_scale_bias[part], st->span_scale_factor[part]);
 	for (w = 0; w < st->writes; w++)
 	{
 		struct port_plan_write const *write = &st->write[w];
@@ -796,13 +802,14 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
 	}
 	else
 	{
+		port_vec code_parts[4];
 		memcpy(b->span_saved, s, sizeof(b->span_saved));
 		plan->code(s);
-		memcpy(pixels, &b->span_work[12], sizeof(pixels));
+		memcpy(code_parts, &b->span_work[12], sizeof(code_parts));
 		memcpy(s, b->span_saved, sizeof(b->span_saved));
 		port_span_combine(plan, s, parts);
 		b->code_compared++;
-		if (memcmp(pixels, parts, sizeof(parts)) != 0)
+		if (memcmp(code_parts, parts, sizeof(parts)) != 0)
 			b->code_different++;
 	}
 	port_span_turn(parts, pixels);
