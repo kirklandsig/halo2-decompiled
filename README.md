@@ -93,14 +93,15 @@ files in it. These are test builds, so expect faults.
 | System | Download | How far it is |
 | --- | --- | --- |
 | Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | The most tested. Two testers have played the campaign from its first level to its end. On testers' own PCs it runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
-| Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. It has been played past the first level on one Mac, with sound and a gamepad |
+| Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. It has been played past the first level on one Mac, with sound and a gamepad, and system link between two copies on one Mac works |
 | Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Early. Touch controls or a gamepad. On a Retroid Pocket 6 it runs at the console's speed, on a slower phone it runs slowly. We would love to hear from yours |
 | Linux | build it yourself: [On Linux](port/README.md#on-linux) has the commands | What the port is developed on |
 
 Each release page says what the build needs and how to start it, and
-[Playing](port/docs/playing.md) has the first start and the keys. For the films
-put the disc's `bink` folder beside `maps`. The Windows and Android downloads
-have the decoder in them. **Tell us how it went** in
+[Playing](port/docs/playing.md) has the first start and the keys. The game plays
+straight from the image of your disc, or from a folder with its files; for the
+films such a folder needs the disc's `bink` beside `maps`. The Windows and
+Android downloads have the decoder in them. **Tell us how it went** in
 [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
 
 These are the port's first frames: the game's own menus, drawn on Linux through
@@ -686,7 +687,12 @@ People who took part without a merged pull request of their own:
 - [kgrao18](https://github.com/kgrao18): ran the Mac app on an M1, and their
   log led to two faults in it (#2458), both mended in the build after.
 - [dongdongdingding64-creator](https://github.com/dongdongdingding64-creator):
-  asked for aiming by tilting the phone (#2497), which the next Android build has.
+  asked for aiming by tilting the phone (#2497), which is in since Android build 15.
+- [volatlaxolotl](https://github.com/volatlaxolotl): measured the Android app on
+  a Galaxy A14 and asked for the wide picture and for buttons that can be
+  changed (#2509). Both are made and come with the next Android build.
+- [rockman6554](https://github.com/rockman6554): found the phones on which the
+  Android app cannot start yet (#2512), with the list of memory that shows why.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.
