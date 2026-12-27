@@ -151,6 +151,15 @@ def wine_environment():
     return env
 
 
+def standalone_results(text, test, label):
+    """Keep the map or room checks in order and report whether the program finished successfully."""
+    results = re.findall(r"^(PASS|FAIL) %s (.*?)\r?$" % test, text, re.M)
+    checks = [(state, "windows", "%s: %s" % (label, what)) for state, what in results]
+    done = re.search(r"^done 0\r?$", text, re.M)
+    checks.append(("PASS" if done else "FAIL", "windows", "%s: the program ends by itself, every check passed" % label))
+    return checks
+
+
 def wine_alone(probe, tools, own, shared, libraries, wine, out, env, log):
     """Builds two tests that need no window and runs the ones requested.
     One checks the program's available address space using Windows calls.
@@ -170,9 +179,7 @@ def wine_alone(probe, tools, own, shared, libraries, wine, out, env, log):
         checks += wine_room(wine, alone[TEST_ROOM], out, env, log)
     if alone[TEST_MAP].exists() and asked_for("windows-map"):
         p = run([wine, windows_path(alone[TEST_MAP]), windows_path(out / "map.txt")], log, env=env)
-        checks += [(state, "windows", "map: " + what) for state, what in re.findall(r"^(PASS|FAIL) map (.*?)\r?$", p.stdout, re.M)]
-        checks.append(("PASS" if re.search(r"^done 0\r?$", p.stdout, re.M) else "FAIL", "windows",
-                       "map: the program ends by itself, every check passed"))
+        checks += standalone_results(p.stdout, "map", "map")
     return checks
 
 
@@ -189,10 +196,7 @@ def wine_room(wine, room_exe, out, env, log):
         said = out / ("room-%s.out" % case)
         text = said.read_text(errors="replace") if said.exists() else ""
         log.append("windows room %s:\n%s" % (case, text))
-        for state, what in re.findall(r"^(PASS|FAIL) room (.*?)\r?$", text, re.M):
-            checks.append((state, "windows", "room %s: %s" % (case, what)))
-        checks.append(("PASS" if re.search(r"^done 0\r?$", text, re.M) else "FAIL", "windows",
-                       "room %s: the program ends by itself, every check passed" % case))
+        checks += standalone_results(text, "room", "room " + case)
     return checks
 
 
@@ -526,8 +530,10 @@ class WineModes:
             more[STATE_SETTING] = windows_path(self.out / (mode + ".state"))
         if own:
             more["PORT_WINDOW_TEST_SETTLE"] = "1"
-        thread = HELD_MODES[mode] if mode in HELD_MODES else None if own else "0"
-        return dict(self.env, **more, **({"HALO2_PORT_WINDOW_THREAD": thread} if thread else {}))
+        thread = HELD_MODES.get(mode, None if own else "0")
+        if thread:
+            more["HALO2_PORT_WINDOW_THREAD"] = thread
+        return dict(self.env, **more)
 
     def start(self, given, where):
         """starts one mode of the Windows test under Wine and returns without waiting.

@@ -15,31 +15,45 @@
 #define TEST_MINIMISE 6
 #define TEST_RESTORE 9
 #define TEST_MAX_SCALE 16
+#define TEST_POLL_MS 40
+
+/* Return true if the window rectangle can be read and matches the given display rectangle. */
+static int over_rect(const struct test_rect *display)
+{
+	struct test_rect at;
+	return system_window_rect(test_window, &at) && same_rect(display, &at);
+}
 
 /* Returns true if the window and display rectangles can both be read
    now and match in size and position. */
-static int over_display(void)
+static int over_display(const struct test_rect *unused)
 {
-	struct test_rect display, at;
-	return display_rect(&display) && system_window_rect(test_window, &at) && same_rect(&display, &at);
+	struct test_rect display;
+	return display_rect(&display) && over_rect(&display);
 }
 
-/* Presents frames until the window matches the display or the wait times out.
-   Under Wine the display can briefly report another program's size.
-   Returns the sum of the waits in milliseconds, or -1 on timeout. */
-static int present_until_over(unsigned width, unsigned height, unsigned seed, unsigned most)
+/* Present at least once, then retry at each poll until the rectangle
+   matches. Return the sum of the waits in milliseconds or -1 on timeout. */
+static int present_until_match(unsigned width, unsigned height, unsigned seed, unsigned most,
+	int (*matches)(const struct test_rect *), const struct test_rect *expected)
 {
 	unsigned waited = 0;
-	present_sized(width, height, seed);
-	while (!over_display())
+	for (;;)
 	{
+		present_sized(width, height, seed);
+		if (matches(expected))
+			return (int)waited;
 		if (waited >= most)
 			return -1;
-		test_sleep(40);
-		waited += 40;
-		present_sized(width, height, seed);
+		test_sleep(TEST_POLL_MS);
+		waited += TEST_POLL_MS;
 	}
-	return (int)waited;
+}
+
+/* Wine can briefly report another program's size, so read the display at each poll. */
+static int present_until_over(unsigned width, unsigned height, unsigned seed, unsigned most)
+{
+	return present_until_match(width, height, seed, most, over_display, NULL);
 }
 
 /* After the frame that leaves full screen, presents frames until the window regains its old rectangle or time runs out.
@@ -58,8 +72,8 @@ static void wait_back(unsigned width, unsigned height, unsigned seed, const stru
 		system_window_rect(test_window, &at);
 		if ((status.fullscreen == 0 && same_rect(&at, before)) || waited >= most)
 			break;
-		test_sleep(40);
-		waited += 40;
+		test_sleep(TEST_POLL_MS);
+		waited += TEST_POLL_MS;
 		present_sized(width, height, seed);
 	}
 	if (!waited)
@@ -88,21 +102,32 @@ static struct full_frame full_frame(void)
 	return full;
 }
 
-/* Show the first frame and find its window. Report which step failed. */
-static int open_sized_window(const char *part, unsigned width, unsigned height)
+enum opening_result { FRAME_NOT_SHOWN, WINDOW_NOT_FOUND, WINDOW_FOUND };
+
+/* Present the first frame and report how far the opening got.
+   The wide test reports either failure as a failure to open. */
+static enum opening_result show_and_find_window(unsigned width, unsigned height)
 {
 	if (!present_sized(width, height, 1))
-	{
-		test_check(part, "the window opens", 0);
-		return 0;
-	}
+		return FRAME_NOT_SHOWN;
 	test_window = find_test_window();
-	if (!test_window)
-	{
+	return test_window ? WINDOW_FOUND : WINDOW_NOT_FOUND;
+}
+
+/* Report the step that failed and return true only if the window was found. */
+static int check_opening(const char *part, enum opening_result result)
+{
+	if (result == FRAME_NOT_SHOWN)
+		test_check(part, "the window opens", 0);
+	else if (result == WINDOW_NOT_FOUND)
 		test_check(part, "the system has a window of the backend's class", 0);
-		return 0;
-	}
-	return 1;
+	return result == WINDOW_FOUND;
+}
+
+/* Open the window and report the failed step, if any. */
+static int open_sized_window(const char *part, unsigned width, unsigned height)
+{
+	return check_opening(part, show_and_find_window(width, height));
 }
 
 /* Opens the window and checks that it follows the frame size until the player resizes it.
@@ -189,12 +214,12 @@ static void resize_alt_enter(void)
 	const struct full_frame full = full_frame();
 	int waited, inside;
 	char text[200];
-	post_alt_key(SCAN_ALT, 0x12, 1);
-	post_alt_key(SCAN_ENTER, 0x0d, 1);
+	post_alt_key(SCAN_ALT, TEST_VIRTUAL_ALT, 1);
+	post_alt_key(SCAN_ENTER, TEST_VIRTUAL_ENTER, 1);
 	read_pad();
 	test_check("fullscreen", "Alt+Enter: Enter does not reach the game as A", nothing_held());
-	post_alt_key(SCAN_ENTER, 0x0d, 0);
-	post_alt_key(SCAN_ALT, 0x12, 0);
+	post_alt_key(SCAN_ENTER, TEST_VIRTUAL_ENTER, 0);
+	post_alt_key(SCAN_ALT, TEST_VIRTUAL_ALT, 0);
 	waited = present_until_over(full.width, full.height, 7, 1000);
 	inside = client_is(full.across, full.down);
 	port_window_read_status(&status);
@@ -205,10 +230,10 @@ static void resize_alt_enter(void)
 			status.fullscreen, status.switches, waited, status.width, status.height);
 		test_line("NOTE", "fullscreen", text);
 	}
-	post_alt_key(SCAN_ALT, 0x12, 1);
-	post_alt_key(SCAN_ENTER, 0x0d, 1);
-	post_alt_key(SCAN_ENTER, 0x0d, 0);
-	post_alt_key(SCAN_ALT, 0x12, 0);
+	post_alt_key(SCAN_ALT, TEST_VIRTUAL_ALT, 1);
+	post_alt_key(SCAN_ENTER, TEST_VIRTUAL_ENTER, 1);
+	post_alt_key(SCAN_ENTER, TEST_VIRTUAL_ENTER, 0);
+	post_alt_key(SCAN_ALT, TEST_VIRTUAL_ALT, 0);
 	present_sized(100, 90, 8);
 	port_window_read_status(&status);
 	test_check("fullscreen", "Alt+Enter again: the window as before", status.fullscreen == 0 && status.switches == 4 &&
@@ -221,8 +246,8 @@ static void resize_alt_alone(void)
 {
 	struct port_window_status status;
 	char text[200];
-	post_alt_key(SCAN_ALT, 0x12, 1);
-	post_alt_key(SCAN_ALT, 0x12, 0);
+	post_alt_key(SCAN_ALT, TEST_VIRTUAL_ALT, 1);
+	post_alt_key(SCAN_ALT, TEST_VIRTUAL_ALT, 0);
 	read_pad();
 	post_key(SCAN_W, 1, 0);
 	read_pad();
@@ -254,7 +279,7 @@ static void mode_wide(void)
 	struct test_rect display;
 	unsigned full_width, full_height;
 	test_wide = 1;
-	if (!present_sized(100, 90, 1) || !(test_window = find_test_window()))
+	if (show_and_find_window(100, 90) != WINDOW_FOUND)
 	{
 		test_check("wide", "the window opens", 0);
 		return;
@@ -272,7 +297,7 @@ static void mode_wide(void)
 	post_key_tap(SCAN_F11);
 	present_until_over(full_width, full_height, 3, 1000);
 	test_check("wide", "full screen: the picture as wide as the display, black bars above and below",
-		over_display() && compare_fitted(full_width, full_height, full_width * 4) == 0);
+		over_display(NULL) && compare_fitted(full_width, full_height, full_width * 4) == 0);
 }
 
 /* Find the largest whole scale that fits, allowing for the window frame.
@@ -334,6 +359,9 @@ static void mode_scale_auto(void)
    after leaving full screen. */
 #define TEST_HOLD_MS 6000
 #define TEST_SETTLE_MS 250
+#define TEST_EXTRA_WAIT_MS 80
+#define TEST_TIMING_TOLERANCE_MS 20
+#define TEST_AFTER_SETTLE_MS 50
 
 /* Places the window at the display's corner, 100 pixels wider and
    60 pixels taller. This simulates a switch while Wine reports another
@@ -343,14 +371,6 @@ static void place_off_display(const struct test_rect *display)
 {
 	system_place(test_window, NULL, display->left, display->top, display->right - display->left + 100,
 		display->bottom - display->top + 60, TEST_KEEP_ORDER | TEST_NO_ACTIVATE);
-}
-
-/* Returns true if the window rectangle can be read and exactly matches
-   the display rectangle saved at the start of this step. */
-static int over_rect(const struct test_rect *display)
-{
-	struct test_rect at;
-	return system_window_rect(test_window, &at) && same_rect(display, &at);
 }
 
 /* what the steps of the mode share: the display and the window's place before full screen, the size of the frames, a
@@ -390,7 +410,7 @@ static void full_six_switches(void)
 	}
 	snprintf(text, sizeof(text), "six switches: on %d of 3 over the display's own size, off %d of 3 as before; "
 		"the longest wait for the display's size %d ms", on_ok, off_ok, most_waited);
-	test_check("display", text, on_ok == 3 && off_ok == 3 && most_waited <= 2 * TEST_SETTLE_MS + 80);
+	test_check("display", text, on_ok == 3 && off_ok == 3 && most_waited <= 2 * TEST_SETTLE_MS + TEST_EXTRA_WAIT_MS);
 }
 
 /* left off the display: back after the settle time, not at once */
@@ -422,11 +442,11 @@ static void full_left_off(void)
 			port_window_read_status(&status);
 			second_ok = !over_rect(&full.display) && status.refits == full.refits;
 			second = system_ticks() - began;
-			if (second + 20 < TEST_SETTLE_MS)
+			if (second + TEST_TIMING_TOLERANCE_MS < TEST_SETTLE_MS)
 				break;
 		}
 		test_check("display", "full screen left off the display (100 x 60 larger): not put back at once (the next "
-			"frame, and one 100 ms later)", first_ok && second_ok && second + 20 < TEST_SETTLE_MS);
+			"frame, and one 100 ms later)", first_ok && second_ok && second + TEST_TIMING_TOLERANCE_MS < TEST_SETTLE_MS);
 		if (!first_ok || !second_ok || again)
 		{
 			snprintf(text, sizeof(text), "not at once: the next frame %u ms after (%s), the later one %u ms after (%s), "
@@ -435,7 +455,7 @@ static void full_left_off(void)
 			test_line("NOTE", "display", text);
 		}
 	}
-	test_sleep(TEST_SETTLE_MS + 50);
+	test_sleep(TEST_SETTLE_MS + TEST_AFTER_SETTLE_MS);
 	present_sized(full.width, full.height, 5);
 	port_window_read_status(&status);
 	{
@@ -477,11 +497,11 @@ static void full_minimised(void)
 	undrawn = status.undrawn;
 	presented = 0;
 	system_show_window(test_window, TEST_MINIMISE);
-	for (elapsed = 0; elapsed < 2 * TEST_SETTLE_MS; elapsed += 40)
+	for (elapsed = 0; elapsed < 2 * TEST_SETTLE_MS; elapsed += TEST_POLL_MS)
 	{
 		present_sized(full.width, full.height, 7);
 		presented++;
-		test_sleep(40);
+		test_sleep(TEST_POLL_MS);
 	}
 	port_window_read_status(&status);
 	test_check("display", "a minimised full-screen window is left minimised (not put back over the display)",
@@ -503,12 +523,12 @@ static void full_hold(void)
 	port_window_read_status(&status);
 	full.refits = status.refits;
 	test_line("NOTE", "display", "hold begins");
-	for (elapsed = 0; elapsed < TEST_HOLD_MS; elapsed += 40)
+	for (elapsed = 0; elapsed < TEST_HOLD_MS; elapsed += TEST_POLL_MS)
 	{
 		struct test_rect now;
 		present_sized(full.width, full.height, 9);
 		readings++;
-		zero_width += system_metric(0) == 0;
+		zero_width += system_metric(TEST_DISPLAY_WIDTH) == 0;
 		if (!display_rect(&now) || !same_rect(&now, &full.display))
 		{
 			if (!odd_readings)
@@ -519,7 +539,7 @@ static void full_hold(void)
 			}
 			odd_readings++;
 		}
-		test_sleep(40);
+		test_sleep(TEST_POLL_MS);
 	}
 	waited = present_until_over(full.width, full.height, 9, 1000);
 	port_window_read_status(&status);
@@ -708,22 +728,11 @@ static int over_expected(const struct test_rect *expect)
 		desktop.bottom > desktop.top && over_rect(&desktop);
 }
 
-/* F11; frames (every 40 ms) until the window lies over the rectangle, at
-   most for the time given: 1 when it does */
+/* Press F11 and return true if the window reaches the expected rectangle in time. */
 static int switch_until_over(const struct test_rect *expect, unsigned most)
 {
-	unsigned waited = 0;
 	post_key_tap(SCAN_F11);
-	present_sized(320, 240, 2);
-	while (!over_expected(expect))
-	{
-		if (waited >= most)
-			return 0;
-		test_sleep(40);
-		waited += 40;
-		present_sized(320, 240, 2);
-	}
-	return 1;
+	return present_until_match(320, 240, 2, most, over_expected, expect) >= 0;
 }
 
 static void switch_off(void)
@@ -857,10 +866,10 @@ static void display_all_failing(void)
 	test_check("display", "every reading failing: full screen all the same, over the last reading that gave a size "
 		"(900 x 700)", ok && status.fullscreen == 1);
 	refits = status.refits;
-	for (elapsed = 0; elapsed < 3 * TEST_SETTLE_MS; elapsed += 40)
+	for (elapsed = 0; elapsed < 3 * TEST_SETTLE_MS; elapsed += TEST_POLL_MS)
 	{
 		present_sized(320, 240, 4);
-		test_sleep(40);
+		test_sleep(TEST_POLL_MS);
 	}
 	port_window_read_status(&status);
 	test_check("display", "every reading failing for three times the settle time in full screen: the window stays "
@@ -883,9 +892,9 @@ static void display_readings_back(void)
 	refits = status.refits;
 	began = system_ticks();
 	present_sized(320, 240, 5);
-	while (!over_display() && elapsed < 2000)
+	while (!over_display(NULL) && elapsed < 2000)
 	{
-		test_sleep(40);
+		test_sleep(TEST_POLL_MS);
 		present_sized(320, 240, 5);
 		elapsed = system_ticks() - began;
 	}
@@ -893,7 +902,8 @@ static void display_readings_back(void)
 	snprintf(text, sizeof(text), "the readings back: over the display's own size after %u ms", elapsed);
 	test_line("NOTE", "display", text);
 	test_check("display", "the readings back: full screen put over the display's own size after the settle time, "
-		"counted once", over_display() && elapsed + 20 >= TEST_SETTLE_MS && status.refits == refits + 1);
+		"counted once", over_display(NULL) && elapsed + TEST_TIMING_TOLERANCE_MS >= TEST_SETTLE_MS &&
+		status.refits == refits + 1);
 	switch_off();
 	wait_back(320, 240, 3, &display_before, 1000, "at the end");
 	system_window_rect(test_window, &at);
@@ -924,22 +934,20 @@ static void mode_display_none(void)
 {
 	struct port_window_status status;
 	struct test_rect before, at, metrics;
+	enum opening_result result;
 	if (!give_stand_ins())
 		return;
 	set_rect(&metrics, 0, 0, 900, 700);
 	fake.metrics_rect = metrics;
 	fake.monitor = fake.work = fake.desktop = fake.metrics = READ_FAIL;
-	if (!present_sized(320, 240, 1))
+	result = show_and_find_window(320, 240);
+	if (!check_opening("display", result))
 	{
-		test_check("display", "the window opens", 0);
-		test_window = find_test_window();
-		note_window_shape("display", "the first frame not shown");
-		return;
-	}
-	test_window = find_test_window();
-	if (!test_window)
-	{
-		test_check("display", "the system has a window of the backend's class", 0);
+		if (result == FRAME_NOT_SHOWN)
+		{
+			test_window = find_test_window();
+			note_window_shape("display", "the first frame not shown");
+		}
 		return;
 	}
 	port_window_read_status(&status);

@@ -41,8 +41,41 @@ static int show_frame(unsigned width, unsigned height, unsigned pitch, unsigned 
 	return shown;
 }
 
-/* the window's own pixels against the frame, each frame pixel scale x
-   scale: the pixels that differ, or -1 when the window cannot be read */
+/* Read a Windows pixel. GetPixel returns all ones on failure.
+   Keep the colour packed until we know whether it lies in a black bar. */
+static inline __attribute__((always_inline)) int read_window_pixel(void *dc, unsigned x, unsigned y, uint32_t *pixel)
+{
+	*pixel = system_get_pixel(dc, (int)x, (int)y);
+	return *pixel != 0xffffffffu;
+}
+
+/* GetPixel puts red in the low byte. Unpack the channels in frame order. */
+static inline __attribute__((always_inline)) void unpack_pixel(uint32_t pixel, unsigned char colour[3])
+{
+	colour[0] = (unsigned char)(pixel >> 16);
+	colour[1] = (unsigned char)(pixel >> 8);
+	colour[2] = (unsigned char)pixel;
+}
+
+/* Compare the three visible bytes, ignoring the frame's fourth byte. */
+static inline __attribute__((always_inline)) void compare_pixel(uint32_t pixel, const unsigned char *frame,
+	long *wrong)
+{
+	unsigned char got[3];
+	unpack_pixel(pixel, got);
+	if (got[2] != frame[2] || got[1] != frame[1] || got[0] != frame[0])
+		(*wrong)++;
+}
+
+/* Return true for a pixel in the black bars around the fitted picture. */
+static inline __attribute__((always_inline)) int in_black_bar(const struct port_window_picture *fit,
+	unsigned x, unsigned y)
+{
+	return x < fit->x || x >= fit->x + fit->width || y < fit->y || y >= fit->y + fit->height;
+}
+
+/* Count pixels that differ from the frame scaled equally in both directions.
+   Return -1 when the window cannot be read. */
 static long compare_window(unsigned width, unsigned height, unsigned pitch, unsigned scale)
 {
 	void *dc = system_get_dc(test_window);
@@ -51,18 +84,20 @@ static long compare_window(unsigned width, unsigned height, unsigned pitch, unsi
 	if (!dc)
 		return -1;
 	for (y = 0; y < height * scale && wrong >= 0; y++)
+	{
+		const unsigned row = (y / scale) * pitch;
 		for (x = 0; x < width * scale; x++)
 		{
-			const unsigned char *f = test_frame + (y / scale) * pitch + (x / scale) * 4;
-			uint32_t pixel = system_get_pixel(dc, (int)x, (int)y); /* red in the low byte */
-			if (pixel == 0xffffffffu)
+			const unsigned char *f = test_frame + row + (x / scale) * 4;
+			uint32_t pixel;
+			if (!read_window_pixel(dc, x, y, &pixel))
 			{
 				wrong = -1;
 				break;
 			}
-			if ((pixel & 0xff) != f[2] || ((pixel >> 8) & 0xff) != f[1] || ((pixel >> 16) & 0xff) != f[0])
-				wrong++;
+			compare_pixel(pixel, f, &wrong);
 		}
+	}
 	system_release_dc(test_window, dc);
 	return wrong;
 }
@@ -140,20 +175,19 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 	for (y = 0; y < fit.area_height && wrong >= 0; y++)
 		for (x = 0; x < fit.area_width; x++)
 		{
-			uint32_t pixel = system_get_pixel(dc, (int)x, (int)y);
-			if (pixel == 0xffffffffu)
+			uint32_t pixel;
+			if (!read_window_pixel(dc, x, y, &pixel))
 			{
 				wrong = -1;
 				break;
 			}
-			if (x < fit.x || x >= fit.x + fit.width || y < fit.y || y >= fit.y + fit.height)
+			if (in_black_bar(&fit, x, y))
 				wrong += (pixel & 0xffffff) != 0;
 			else
 			{
 				const unsigned char *f = test_frame + ((y - fit.y) * height / fit.height) * pitch +
 					((x - fit.x) * width / fit.width) * 4;
-				if ((pixel & 0xff) != f[2] || ((pixel >> 8) & 0xff) != f[1] || ((pixel >> 16) & 0xff) != f[0])
-					wrong++;
+				compare_pixel(pixel, f, &wrong);
 			}
 		}
 	system_release_dc(test_window, dc);
@@ -314,22 +348,20 @@ static long compare_filtered(unsigned width, unsigned height, unsigned pitch, do
 	for (y = 0; y < fit.area_height && wrong >= 0; y++)
 		for (x = 0; x < fit.area_width; x++)
 		{
-			uint32_t pixel = system_get_pixel(dc, (int)x, (int)y); /* red in the low byte */
+			uint32_t pixel;
 			unsigned char got[3];
 			int out = 0;
-			if (pixel == 0xffffffffu)
+			if (!read_window_pixel(dc, x, y, &pixel))
 			{
 				wrong = -1;
 				break;
 			}
-			if (x < fit.x || x >= fit.x + fit.width || y < fit.y || y >= fit.y + fit.height)
+			if (in_black_bar(&fit, x, y))
 			{
 				wrong += (pixel & 0xffffff) != 0;
 				continue;
 			}
-			got[0] = (unsigned char)(pixel >> 16);
-			got[1] = (unsigned char)(pixel >> 8);
-			got[2] = (unsigned char)pixel;
+			unpack_pixel(pixel, got);
 			for (c = 0; c < 3; c++)
 			{
 				double want = filtered_byte(&frame, x - fit.x, y - fit.y, c);

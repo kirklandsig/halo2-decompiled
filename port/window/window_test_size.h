@@ -1,5 +1,5 @@
-/* port/window/window_test_size.h tests how window_test.cpp sizes the
-   window and switches between a window and full screen.
+/* port/window/window_test_size.h checks window sizing and full-screen
+   switching in the SDL backend. It is part of window_test.cpp.
 
    Start at mode_resize for changes to the frame or window size.
    mode_scale_auto checks the scale that fits the display.

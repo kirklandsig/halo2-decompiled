@@ -128,7 +128,7 @@ static void answer_early_taps(void)
 	post_key_tap(SCAN_Q);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
 	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
-	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)240 << 16, 0);
+	post_wheel(2 * TEST_WHEEL_NOTCH);
 	answer_for(1.2);
 	for (i = 0; i < 6; i++)
 	{
@@ -151,13 +151,14 @@ static void answer_early_taps(void)
    as one interval of at least half a second between checks for messages. */
 static void answer_none_for_long(void)
 {
+	enum { GAP_MS = 700, MINUTE_US = 60 * 1000000 };
 	struct port_window_status status;
 	unsigned long before;
 	int taken;
 	char text[160];
 	port_window_read_status(&status);
 	before = status.unanswered_half_seconds;
-	test_sleep(700);
+	test_sleep(GAP_MS);
 	taken = port_window_answer();
 	port_window_read_status(&status);
 	snprintf(text, sizeof(text), "unanswered: the longest stretch between two takings %lu us, %lu of half a second "
@@ -166,7 +167,8 @@ static void answer_none_for_long(void)
 	/* (the window reckons in seconds, so its microseconds may be one short) */
 	test_check("answer", "0.7 s with no frame, read or answer: the next taking counts one stretch of half a second "
 		"or more, and the longest stretch is that long", taken == 1 && status.unanswered_half_seconds == before + 1 &&
-		status.unanswered_longest_microseconds >= 699999 && status.unanswered_longest_microseconds < 60000000);
+		status.unanswered_longest_microseconds >= GAP_MS * 1000 - 1 &&
+		status.unanswered_longest_microseconds < MINUTE_US);
 }
 
 static void mode_answer(void)

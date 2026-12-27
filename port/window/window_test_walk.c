@@ -57,6 +57,7 @@ static int made_up_close(void *library);
 #include "window_test_system_made_up.h"
 
 typedef struct port_system_rect rect_t;
+#define TEST_BITS_PER_PIXEL 32
 #define USUAL 96u         /* the pixels to the inch of a display of the usual density */
 #define THE_DISPLAYS 0x20 /* the first display's handle; the second one's comes next */
 /* keys as the system tells them: more virtual keys and scan codes, and the keys that there are
@@ -134,9 +135,11 @@ static void run_sent(void)
 	}
 }
 
-/* A message whose answer is waited for: 1 when it came in time. The caller's own time is not
-   looked at: a busy host is no fault of the window's. A message given up is not freed, as the
-   window's thread may still come to it. */
+/* Return 1 if the window answered in time. The walk allows a busy host
+   20 seconds from before it queues the message. The stuck-thread test
+   in window_test_system.c starts its caller-dependent timeout under the
+   queue lock. On timeout the window thread may still need the message,
+   so leave it allocated. */
 static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam, uint32_t how,
 	uint32_t milliseconds, uintptr_t *result)
 {
@@ -1056,7 +1059,7 @@ static void try_display_change(void)
 		plug_in();
 	if (!pc.minimised)
 		placed(0); /* perhaps on the other display now, with its density */
-	tell(PORT_SYSTEM_DISPLAY_CHANGE, 32, 0);
+	tell(PORT_SYSTEM_DISPLAY_CHANGE, TEST_BITS_PER_PIXEL, 0);
 }
 
 /* Press or release the left mouse button if the window can take the click. */

@@ -144,18 +144,20 @@ static void frames(double seconds)
 	}
 }
 
+enum { DRIVER_BLOCK_MB = 96 };
+static int asked[3], driver_fits = 1;
+static void *driver_lets_go;
+
 /* Simulate the driver's response to a request for address space.
    Count each request for a nonzero size. On a fit check, release the
    block in driver_lets_go, if any, because the driver can recreate it.
    Return driver_fits. A true result tells the caller the space fits. */
-static int asked[3], driver_fits = 1;
-static void *driver_lets_go;
 static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)
 {
 	asked[what] += megabytes != 0;
 	if (what == PORT_WINDOW_ROOM_FITS && driver_lets_go)
 	{
-		give(driver_lets_go, 96);
+		give(driver_lets_go, DRIVER_BLOCK_MB);
 		driver_lets_go = NULL;
 	}
 	return driver_fits;
@@ -168,6 +170,7 @@ static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)
    is released, multiplayer needs a quarter of that plus 1 MB, or 13 MB.
    Reserving every available block of 4 MB or 12 MB leaves no block large
    enough for that check. */
+enum { DEFAULT_CHECK_MB = 48, SPLIT_SCREEN_BLOCK_MB = 4, SESSION_BLOCK_MB = 12 };
 
 static void case_ticks(void)
 {
@@ -192,17 +195,17 @@ static void case_off(void)
 static void case_bad(void)
 {
 	check(notes == 1 && port_window_room() == PORT_WINDOW_ROOM_ENOUGH, "a setting that is no number is said, once");
-	check(eat(48) > 0 && (frames(2), QUIT), "and the usual room is kept");
+	check(eat(DEFAULT_CHECK_MB) > 0 && (frames(2), QUIT), "and the usual room is kept");
 }
 
 static void case_campaign(void)
 {
 	check(port_window_room() == PORT_WINDOW_ROOM_ENOUGH && !QUIT && !says, "with room left nothing happens");
-	check(eat(48) > 20, "the addresses are taken to the last piece of 48 MB");
+	check(eat(DEFAULT_CHECK_MB) > 20, "the addresses are taken to the last piece of 48 MB");
 	frames(2);
 	check(port_window_room() == PORT_WINDOW_ROOM_SHORT && QUIT == 1,
 		"the game is asked to leave the level as its quit does");
-	check(take(48) != NULL, "the piece held back is free for the driver");
+	check(take(DEFAULT_CHECK_MB) != NULL, "the piece held back is free for the driver");
 	check(!says && !closes, "and the game is not ended before it has left");
 	QUIT = 0;
 	frames(20);
@@ -218,7 +221,7 @@ static void case_campaign(void)
 
 static void case_stuck(void)
 {
-	eat(48);
+	eat(DEFAULT_CHECK_MB);
 	frames(50);
 	check(QUIT && !closes, "a level that does not end is waited for");
 	frames(15);
@@ -229,11 +232,11 @@ static void case_stuck(void)
 static void case_shared(void)
 {
 	play(MULTIPLAYER);
-	eat(48);
+	eat(DEFAULT_CHECK_MB);
 	frames(120);
 	check(port_window_room() == PORT_WINDOW_ROOM_SHORT && !closes && !QUIT,
 		"a split screen game goes on in the piece given back");
-	eat(4);
+	eat(SPLIT_SCREEN_BLOCK_MB);
 	frames(2);
 	check(closes == 1 && says == 1, "until that is needed too");
 }
@@ -241,7 +244,7 @@ static void case_shared(void)
 static void case_shared_end(void)
 {
 	play(MULTIPLAYER);
-	eat(48);
+	eat(DEFAULT_CHECK_MB);
 	frames(30);
 	play(MENUS);
 	frames(1);
@@ -251,7 +254,7 @@ static void case_shared_end(void)
 static void case_menu(void)
 {
 	play(MENUS);
-	eat(48);
+	eat(DEFAULT_CHECK_MB);
 	frames(2);
 	check(closes == 1 && says == 1 && !QUIT, "in the menus it ends at once");
 }
@@ -278,12 +281,12 @@ static void case_driver(void)
 static void case_driver_room(void)
 {
 	port_window_room_driver(driver);
-	driver_lets_go = take(96);
-	eat(48);
+	driver_lets_go = take(DRIVER_BLOCK_MB);
+	eat(DEFAULT_CHECK_MB);
 	frames(3);
 	check(!driver_lets_go && port_window_room() == PORT_WINDOW_ROOM_ENOUGH && !QUIT,
 		"no room by the system's word: the driver lets go what it can make again, and the game goes on");
-	eat(48);
+	eat(DEFAULT_CHECK_MB);
 	frames(2);
 	check(QUIT == 1 && port_window_room() == PORT_WINDOW_ROOM_SHORT,
 		"a driver that says yes and has let nothing go is not taken at its word");
@@ -309,7 +312,7 @@ static void case_driver_gone(void)
 static void case_sleep(void)
 {
 	/* the PC asleep for a night, twice: while the level is left, and while the save is written */
-	eat(48);
+	eat(DEFAULT_CHECK_MB);
 	frames(2);
 	now += 8 * 3600;
 	frames(20);
@@ -470,10 +473,10 @@ static void case_others_room(void)
 {
 	play(MULTIPLAYER);
 	join(SESSION_HOSTING, 2);
-	eat(48);
+	eat(DEFAULT_CHECK_MB);
 	frames(2);
 	check(!left && !closes, "with the piece held back given to the driver a game with other machines goes on");
-	eat(12);
+	eat(SESSION_BLOCK_MB);
 	frames(1.5);
 	check(left == 1 && !closes && !says, "the addresses used up in a game with other machines: they are told first");
 	frames(2);

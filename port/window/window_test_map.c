@@ -87,14 +87,14 @@ static int has(const struct port_window_map *of, int element, const struct port_
 	return 0;
 }
 
-/* whether a button has just the keys of a list, which spaces part */
+/* Return true if the button has exactly the listed keys. Supply distinct names separated by spaces. */
 static int just(int element, const char *names)
 {
 	int count = 0;
 	while (*names)
 	{
 		struct port_window_input input = {0};
-		const size_t length = strchr(names, ' ') ? (size_t)(strchr(names, ' ') - names) : strlen(names);
+		const size_t length = strcspn(names, " ");
 		if (!port_window_input_named(names, length, &input) || !has(&map, element, &input))
 			return 0;
 		names += length + (names[length] == ' ');
@@ -145,6 +145,19 @@ static void names(void)
 	check(good, "a key by its name has its number, and what is no name is none");
 }
 
+/* Both spellings of the setting must replace the same three bindings. */
+static int has_three_replacements(void)
+{
+	return just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") &&
+		just(PORT_WINDOW_RIGHT_THUMB, "mouseright");
+}
+
+/* Check the remaining buttons separately so a failure identifies which part changed. */
+static int other_bindings_unchanged(void)
+{
+	return rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_RIGHT_THUMB);
+}
+
 static void changes(void)
 {
 	start(NULL, NULL);
@@ -153,15 +166,12 @@ static void changes(void)
 		"with nothing set the port's own map stands");
 
 	start(NULL, "lefttrigger:f, white:v, rightstick:mouseright");
-	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") && just(PORT_WINDOW_RIGHT_THUMB, "mouseright"),
-		"three changes: each button has just the key it was given, which another button had");
-	check(rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_RIGHT_THUMB), "and all other buttons have their own");
+	check(has_three_replacements(), "three changes: each button has just the key it was given, which another button had");
+	check(other_bindings_unchanged(), "and all other buttons have their own");
 	check(!notes && strcmp(map.name, "default, changed") == 0, "the map says that it was changed, and nothing is wrong with it");
 
 	start(NULL, " LEFTTRIGGER:F  ,LeftShoulder : V ,\tRightStick:  MouseRight , ");
-	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") &&
-		just(PORT_WINDOW_RIGHT_THUMB, "mouseright") &&
-		rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_RIGHT_THUMB) && !notes,
+	check(has_three_replacements() && other_bindings_unchanged() && !notes,
 		"spaces and capital letters change nothing, and a gamepad line's name for white is as good");
 
 	start(NULL, "x:e,x:e,x:mouse4,b:e");

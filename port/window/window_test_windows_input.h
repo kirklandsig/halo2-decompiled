@@ -123,7 +123,7 @@ static void input_presses(void)
 	}
 	test_check("keyboard", "a key of a stick, a key of a button and a mouse button tapped twice between two reads: two "
 		"presses, with a read between them that has all three let go",
-		found[0] == 'D' && found[1] == '.' && found[2] == 'D' && found[3] == '.' && found[4] == '.');
+		memcmp(found, "D.D..", 5) == 0);
 	/* Simulate contact bounce by releasing and pressing Q immediately.
 	   Retry if posting the two messages takes 10 ms or more. Then try
 	   an 80 ms release, which must appear in one gamepad read. */
@@ -135,15 +135,16 @@ static void input_presses(void)
 		post_key(SCAN_Q, 0, 0);
 		post_key(SCAN_Q, 1, 0);
 		took = test_now() - began;
-		read_pad();
-		found[0] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
-		read_pad();
-		found[1] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
+		for (int sample = 0; sample < 2; sample++)
+		{
+			read_pad();
+			found[sample] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
+		}
 		if (took < 0.010)
 			break;
 	}
 	test_check("keyboard", "a held key let go for no time (a worn contact) is held at every read",
-		found[0] == 'D' && found[1] == 'D');
+		memcmp(found, "DD", 2) == 0);
 	post_key(SCAN_Q, 0, 0);
 	test_sleep(80);
 	post_key(SCAN_Q, 1, 0);
@@ -153,7 +154,7 @@ static void input_presses(void)
 		found[i] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : nothing_held() ? '.' : '?';
 	}
 	test_check("keyboard", "let go for 80 ms and pressed again between two reads it is let go for one read",
-		found[0] == '.' && found[1] == 'D' && found[2] == 'D');
+		memcmp(found, ".DD", 3) == 0);
 	post_key(SCAN_Q, 0, 0);
 	read_pad();
 }
@@ -173,7 +174,7 @@ static void input_mouse(void)
 	system_post(test_window, MESSAGE_MIDDLE_UP, 0, 0);
 	read_pad();
 	test_check("mouse", "the buttons up: nothing held", nothing_held());
-	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)120 << 16, 0);
+	post_wheel(TEST_WHEEL_NOTCH);
 	read_pad();
 	first = test_pad.analog[PAD_Y] == 255;
 	read_pad();
@@ -181,7 +182,7 @@ static void input_mouse(void)
 	read_pad();
 	third = test_pad.analog[PAD_Y] == 0;
 	test_check("mouse", "a wheel notch: Y held for two reads, then let go", first && second && third);
-	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)(uint16_t)-240 << 16, 0);
+	post_wheel(-2 * TEST_WHEEL_NOTCH);
 	presses = previous = 0;
 	for (i = 0; i < 12; i++)
 	{
