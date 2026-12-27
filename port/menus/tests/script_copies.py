@@ -179,7 +179,7 @@ def a_kept_cache_is_held_for_a_windows_run():
         for mode, before, after in (("reset", "p", None), ("reset", None, None), ("kept", "p", "p"),
                                     ("frozen", "p", "p"), ("frozen", "q", "p")):
             if before:
-                written(os.path.join(folder, "z", "preferences.dat"), before)
+                written(kept, before)
             held = HeldCache(PLAY, folder, mode)
             assert held.did.startswith(mode) and os.path.isdir(folder + ".lock"), (mode, held.did)
             found = None
@@ -223,14 +223,14 @@ def kept_cache_preferences_through_port_play():
         body = ("1     press start-button 8    # split screen lobby [0xe]: start\n"
                 "level mark                    # [any]: the level begins\n"
                 "+60   tap start-button        # in the game [any]: start\n")
-        written(os.path.join(d, "start.txt"),
+        written(script,
                 "# a test path\n# menus: --game-start --cache test-game --preferences frozen\n" + body)
         out = run_py("--dry-run", script, "--preferences", "reset", "--menus-out", os.path.join(d, "menus"))
         assert out.returncode == 0 and freeze in out.stdout and forget not in out.stdout, out.stdout + out.stderr
         for text, words in (("--game-start --cache test-game --preferences sometimes\n" + body, "--preferences takes"),
                             ("--preferences frozen\n1     press start-button 8    # title screen [0x9]: start\n",
                              "goes with --cache")):
-            written(os.path.join(d, "start.txt"), "# a test path\n# menus: " + text)
+            written(script, "# a test path\n# menus: " + text)
             out = run_py("--dry-run", script)
             assert out.returncode == 1 and words in out.stdout, out.stdout + out.stderr
         # port/play's own words, from its report's settings
@@ -274,7 +274,7 @@ def a_call_moves_its_copies_to_free_ports():
         with free_shift(PLAY, bases) as first, free_shift(PLAY, bases) as second:
             assert [first, second] == [0, 10], (first, second)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
-            other.bind(("0.0.0.0", bases[1] + 1006))
+            other.bind(("0.0.0.0", bases[1] + PLAY.network.GAME_PORTS[-1]))
             with free_shift(PLAY, bases) as shift:
                 assert shift == 10, shift
         with free_shift(PLAY, bases) as shift, replaced(SHIFTS=(0,)), free_shift(PLAY, bases) as none:
@@ -320,4 +320,5 @@ def the_windows_commands():
             ({"kind": "exit", "status": 0}, "the program ended by itself with status 0"),
             ({"kind": "missing", "missing": "n", "group": "x", "called from": {"text": "f"}},
              "a missing function, n (x), called from f")):
-        assert stop_text(stop) == words, stop_text(stop)
+        shown = stop_text(stop)
+        assert shown == words, shown

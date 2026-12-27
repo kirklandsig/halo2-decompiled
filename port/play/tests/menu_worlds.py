@@ -7,7 +7,7 @@ from driver.menus import DIFFICULTIES, KEYBOARD, LEVEL_LIST, LOBBY, MAIN_MENU, N
 from tests.common import load_drive
 
 QUESTION = 0x7              # a dialog on the way
-A, B, START, X = "a-button", "b-button", "start-button", "x-button"
+A, B, START = "a-button", "b-button", "start-button"
 
 
 def widget(words):

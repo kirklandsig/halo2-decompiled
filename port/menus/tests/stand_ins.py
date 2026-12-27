@@ -50,8 +50,6 @@ SCRIPT = textwrap.dedent('''\
     30    press a-button 3        # main menu [0x6]: A
     48    press a-button 3        # settings, profiles [0xc1]: A
 ''')
-# a stand-in game for the guard: the window manager's shared window of channel 5 shows screen 6 (the main menu), then
-# the campaign options (0xda)
 # the clock of every stand-in game that has a course of its own. The runner's watch moves it on by what a look takes, and
 # looks again only when the game waits for a later time (watch_clock.py), so on a busy PC the watch misses nothing
 CLOCK_C = textwrap.dedent('''\
@@ -75,15 +73,25 @@ CLOCK_C = textwrap.dedent('''\
         }
     }
 ''')
-GAME_C = CLOCK_C + textwrap.dedent('''\
-    /* a stand-in game for port/menus/test.py's guard check: the main menu, and from 2 s on a screen of the campaign's */
-    struct screen { char before[0x70]; long id; };
-    static struct screen shown;
+# Channel 5's shared window holds the current screen pointer (runner/screens.py).
+WINDOW_MANAGER_C = textwrap.dedent('''\
+    enum { SHARED_WINDOW = 0x19c, WINDOW_FOCUS = 0x2c, SCREEN_ID = 0x70 };
     char g_window_manager[0x1268];
+''')
+SIMPLE_SCREEN_C = WINDOW_MANAGER_C + textwrap.dedent('''\
+    struct screen { char before[SCREEN_ID]; long id; };
+    static struct screen shown;
+    static void show_screen(long id)
+    {
+        shown.id = id;
+        *(struct screen **)(g_window_manager + SHARED_WINDOW) = &shown;
+    }
+''')
+GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent('''\
+    /* a stand-in game for port/menus/test.py's guard check: the main menu, and from 2 s on a screen of the campaign's */
     int main(void)
     {
-        shown.id = 6;
-        *(struct screen **)(g_window_manager + 0x19c) = &shown;
+        show_screen(6);
         pass(2000);
         shown.id = 0xda;
         pass(60000);
@@ -194,40 +202,48 @@ TAP_SCRIPT = textwrap.dedent("""\
     4     pad 2 press a-button 3  # main menu [0x6]: the second pad's A
     5     pad 2 tap dpad-up       # main menu [0x6]: the second pad's up
 """)
-# a stand-in game for the lobby's start: the window manager's shared window
-# of channel 5 shows the lobby (0xe); the session manager (g_session_lifecycle_state) holds
-# its pre-game state and a live session, whose countdown flag is set after
-# 2 s, as the lobby's start entry sets it on the host
-LOBBY_GAME_C = CLOCK_C + textwrap.dedent('''\
-    /* a stand-in game for port/menus/test.py's lobby start check */
-    struct screen { char before[0x70]; long id; };
-    static struct screen shown;
+# The two lobby games put the session and local players where runner/session.py and runner/facts.py read them.
+SESSION_C = textwrap.dedent('''\
+    enum { MANAGER_INITIALIZED = 0, MANAGER_STATE = 4, MANAGER_SESSION = 0x34 };
+    enum { PRE_GAME = 1, START_GAME = 2, IN_GAME = 3 };
+    enum { SESSION_MEMBERS = 0x54, SESSION_PLAYERS = 0x1118, SESSION_COUNTDOWN = 0x49a8,
+           SESSION_VARIANT = 0x4db0, SESSION_STATE = 0x741c };
+    enum { SESSION_ESTABLISHED = 3, SESSION_HOSTING = 5 };
+    enum { SLOT_SIZE = 0xc70, SLOT_FLAGS = 0, SLOT_SIGNED_IN = 1 << 4, SLOT_SESSION_USER = 4,
+           SLOT_PROFILE = 0x1f8, SLOT_HANDICAP = 0x200, SLOT_OWNER = 0x208 };
     static unsigned char session[0x7420];
-    char g_window_manager[0x1268];
     unsigned char g_session_lifecycle_state[0x40];
-    unsigned char g_player_slots[0xc70 * 4];
+    unsigned char g_player_slots[SLOT_SIZE * 4];
+
+    static void open_session(long state, long machines, long players)
+    {
+        *(long *)(session + SESSION_STATE) = state;
+        *(long *)(session + SESSION_MEMBERS) = machines;
+        *(long *)(session + SESSION_PLAYERS) = players;
+        g_session_lifecycle_state[MANAGER_INITIALIZED] = 1;
+        *(long *)(g_session_lifecycle_state + MANAGER_STATE) = PRE_GAME;
+        *(unsigned char **)(g_session_lifecycle_state + MANAGER_SESSION) = session;
+    }
+''')
+# Two controllers sign in with the same profile a second apart. The lobby starts its countdown at two seconds.
+LOBBY_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + SESSION_C + textwrap.dedent('''\
+    static void sign_in(int controller, long user)
+    {
+        unsigned char *slot = g_player_slots + controller * SLOT_SIZE;
+        slot[SLOT_FLAGS] = SLOT_SIGNED_IN;
+        *(long *)(slot + SLOT_PROFILE) = 0x1ec00000;
+        *(long *)(slot + SLOT_OWNER) = controller;
+        *(long *)(slot + SLOT_SESSION_USER) = user;
+    }
     int main(void)
     {
-        shown.id = 0xe;
-        *(struct screen **)(g_window_manager + 0x19c) = &shown;
-        *(long *)(session + 0x741c) = 3;
-        *(long *)(session + 0x54) = 2;      /* two machines */
-        *(long *)(session + 0x1118) = 2;    /* two players */
-        g_session_lifecycle_state[0] = 1;
-        *(long *)(g_session_lifecycle_state + 4) = 1;
-        *(unsigned char **)(g_session_lifecycle_state + 0x34) = session;
-        /* the first two player slots signed in (bit 4), with one handle */
-        g_player_slots[0] = 0x10;
-        *(long *)(g_player_slots + 0x1f8) = 0x1ec00000;
-        *(long *)(g_player_slots + 0x208) = 0;      /* its sign-in profile's controller */
-        *(long *)(g_player_slots + 4) = 0;          /* its session user */
+        show_screen(0xe);
+        open_session(SESSION_ESTABLISHED, 2, 2);
+        sign_in(0, 0);
         pass(1000);
-        g_player_slots[0xc70] = 0x10;
-        *(long *)(g_player_slots + 0xc70 + 0x1f8) = 0x1ec00000;
-        *(long *)(g_player_slots + 0xc70 + 0x208) = 1;
-        *(long *)(g_player_slots + 0xc70 + 4) = -1; /* NONE */
+        sign_in(1, -1);  /* no session user yet */
         pass(1000);
-        session[0x49a8] = 1;
+        session[SESSION_COUNTDOWN] = 1;
         pass(60000);
         return 0;
     }
@@ -236,24 +252,20 @@ LOBBY_GAME_C = CLOCK_C + textwrap.dedent('''\
 # menus' level's ticks), the session manager in its start game state at 1.5 s and in game at 2 s with a new level's tick
 # 0, a pause screen in channel 5's window 1 at 2.5 s with a choice dialog (id 0xaf) over it at 3 s, and the campaign
 # options (0xda) at 4 s; it ends after 34 s or as soon as its parent is gone
-GAME_START_C = CLOCK_C + textwrap.dedent('''\
+GAME_START_C = CLOCK_C + WINDOW_MANAGER_C + SESSION_C + textwrap.dedent('''\
     /* a stand-in game for port/menus/test.py's game-start check */
-    struct screen { char before[0x70]; long id; char rest[0x610 - 0x74]; long dialog; };
+    enum { PLAYER_WINDOW = 0xdc, OPTIONS_WINDOW = 0x2bc, DIALOG_ID = 0x610 };
+    struct screen { char before[SCREEN_ID]; long id; char rest[DIALOG_ID - SCREEN_ID - sizeof(long)]; long dialog; };
     static struct screen lobby_screen, pause_screen, dialog_screen, campaign_screen;
-    static unsigned char session[0x7420];
     /* the time globals (g_game_time_globals points to them): active, the tick at +8 */
     struct time_globals { unsigned char active; char pad[7]; long tick; };
     static struct time_globals times;
     struct time_globals *g_game_time_globals;
-    char g_window_manager[0x1268];
-    unsigned char g_session_lifecycle_state[0x40];
-    unsigned char g_player_slots[0xc70 * 4];
-    /* a lobby's game options screen (its category at +0xc9c, its
-       option list at +0xca0), the tag table its rows' settings come from,
-       the finish countdown (g_current_game: +0x1128, +0x112c) and the saved game
-       cache's built-in files (g_saved_game_storage_cache) */
+    /* The lobby's options screen lists settings by reference to the tag table. */
     struct option_list { long id; long pad; long count; long *refs; };
-    struct options_screen { char before[0x70]; long id; char rest[0xc9c - 0x74]; long category;
+    enum { OPTION_CATEGORY = 0xc9c };
+    struct options_screen { char before[SCREEN_ID]; long id; char rest[OPTION_CATEGORY - SCREEN_ID - sizeof(long)];
+                            long category;
                             struct option_list *list; };
     static struct options_screen options_screen;
     static struct option_list option_list;
@@ -261,17 +273,34 @@ GAME_START_C = CLOCK_C + textwrap.dedent('''\
     struct tag { long a, b; long *data; long d; };
     static struct tag tags[8];
     struct tag *g_tag_instances;
-    struct game_options { char before[0x1128]; unsigned char finish; char pad[3]; long finish_ticks; };
+    enum { FINISH_FLAG = 0x1128, FINISH_TICKS = 0x112c };
+    struct game_options { char before[FINISH_FLAG]; unsigned char finish;
+                          char pad[FINISH_TICKS - FINISH_FLAG - 1]; long finish_ticks; };
     static struct game_options options;
     struct game_options *g_current_game;
-    static unsigned char cache[4 + 3 * 0x1e4];
+    enum { BUILTIN_COUNT = 0, BUILTIN_FILES = 4, BUILTIN_SIZE = 0x1e4, BUILTIN_DATA = 4, FILE_COUNT = 3 };
+    enum { VARIANT_ENGINE = 0x44, VARIANT_FLAGS = 0x48, TEAM_CHANGES = 1 << 6 };
+    enum { CTF = 1, SLAYER = 2 };
+    static unsigned char cache[BUILTIN_FILES + FILE_COUNT * BUILTIN_SIZE];
     unsigned char *g_saved_game_storage_cache;
+
+    /* Each file starts with its type, followed by the variant. */
+    static void set_builtin(int index, long type, long engine, long flags)
+    {
+        unsigned char *file = cache + BUILTIN_FILES + index * BUILTIN_SIZE;
+        unsigned char *variant = file + BUILTIN_DATA;
+        *(long *)file = type;
+        *(long *)(variant + VARIANT_ENGINE) = engine;
+        *(long *)(variant + VARIANT_FLAGS) = flags;
+    }
+
     static void play(int milliseconds)
     {
         for (; milliseconds > 0; milliseconds -= 100)
         {
             pass(100);
             times.tick += 3;
+            /* Run the finish countdown ten times as fast so it expires before the campaign screen opens. */
             if (options.finish && options.finish_ticks > 0)
                 options.finish_ticks = options.finish_ticks > 30 ? options.finish_ticks - 30 : 0;
         }
@@ -283,16 +312,11 @@ GAME_START_C = CLOCK_C + textwrap.dedent('''\
         dialog_screen.id = 7;
         dialog_screen.dialog = 0xaf;
         campaign_screen.id = 0xda;
-        *(struct screen **)(g_window_manager + 0x19c) = &lobby_screen;
-        *(long *)(session + 0x741c) = 5;
-        *(long *)(session + 0x54) = 1;
-        *(long *)(session + 0x1118) = 1;
+        *(struct screen **)(g_window_manager + SHARED_WINDOW) = &lobby_screen;
+        open_session(SESSION_HOSTING, 1, 1);
         times.active = 1;
         times.tick = 1000;  /* the menus' level, running */
         g_game_time_globals = &times;
-        g_session_lifecycle_state[0] = 1;
-        *(long *)(g_session_lifecycle_state + 4) = 1;
-        *(unsigned char **)(g_session_lifecycle_state + 0x34) = session;
         settings[0] = 0x2;
         settings[1] = 0x16;
         tags[5].data = &settings[0];
@@ -306,38 +330,35 @@ GAME_START_C = CLOCK_C + textwrap.dedent('''\
         options_screen.category = 0x16;
         options_screen.list = &option_list;
         g_tag_instances = tags;
-        *(struct options_screen **)(g_window_manager + 0x2bc) = &options_screen;
-        *(long *)cache = 3;
-        *(long *)(cache + 4 + 0x1e4) = 7;
-        *(long *)(cache + 4 + 0x1e4 + 4 + 0x44) = 1;
-        *(long *)(cache + 4 + 0x1e4 + 4 + 0x48) = 0xf9b | 0x40;
-        *(long *)(cache + 4 + 2 * 0x1e4) = 1;
-        *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x44) = 2;
-        *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x48) = 0xf9a | 0x40;
+        *(struct options_screen **)(g_window_manager + OPTIONS_WINDOW) = &options_screen;
+        /* Leave file zero empty so the reader has to skip it. */
+        *(long *)(cache + BUILTIN_COUNT) = FILE_COUNT;
+        set_builtin(1, 7, CTF, 0xf9b | TEAM_CHANGES);
+        set_builtin(2, 1, SLAYER, 0xf9a | TEAM_CHANGES);
         g_saved_game_storage_cache = cache;
         g_current_game = &options;
-        *(long *)(session + 0x4db0 + 0x44) = 2;
-        *(long *)g_player_slots = 1 << 4;
+        *(long *)(session + SESSION_VARIANT + VARIANT_ENGINE) = SLAYER;
+        *(long *)(g_player_slots + SLOT_FLAGS) = SLOT_SIGNED_IN;
         play(1000);
-        *(struct options_screen **)(g_window_manager + 0x2bc) = 0;
-        *(long *)(session + 0x4db0 + 0x44) = 1;
-        *(long *)(session + 0x4db0 + 0x48) = 0xf9b | 0x40;
-        session[0x49a8] = 1;
+        *(struct options_screen **)(g_window_manager + OPTIONS_WINDOW) = 0;
+        *(long *)(session + SESSION_VARIANT + VARIANT_ENGINE) = CTF;
+        *(long *)(session + SESSION_VARIANT + VARIANT_FLAGS) = 0xf9b | TEAM_CHANGES;
+        session[SESSION_COUNTDOWN] = 1;
         play(500);
-        *(long *)(g_session_lifecycle_state + 4) = 2;
+        *(long *)(g_session_lifecycle_state + MANAGER_STATE) = START_GAME;
         play(500);
-        *(long *)(g_session_lifecycle_state + 4) = 3;
+        *(long *)(g_session_lifecycle_state + MANAGER_STATE) = IN_GAME;
         times.tick = 0;     /* the game's level: its tick 0 */
-        *(struct screen **)(g_window_manager + 0x19c) = 0;
+        *(struct screen **)(g_window_manager + SHARED_WINDOW) = 0;
         play(500);
-        *(struct screen **)(g_window_manager + 0xdc) = &pause_screen;
-        *(long *)(g_player_slots + 0x200) = 2;
+        *(struct screen **)(g_window_manager + PLAYER_WINDOW) = &pause_screen;
+        *(long *)(g_player_slots + SLOT_HANDICAP) = 2;
         play(500);
-        *(struct screen **)(g_window_manager + 0xdc) = &dialog_screen;
+        *(struct screen **)(g_window_manager + PLAYER_WINDOW) = &dialog_screen;
         options.finish = 1;
         options.finish_ticks = 210;
         play(1000);
-        *(struct screen **)(g_window_manager + 0x19c) = &campaign_screen;
+        *(struct screen **)(g_window_manager + SHARED_WINDOW) = &campaign_screen;
         play(30000);
         return 0;
     }
@@ -347,13 +368,10 @@ GAME_START_C = CLOCK_C + textwrap.dedent('''\
 # 0.3 s) while the press is down (from 1 s, for the hold given in seconds), as input_read_gamepads does; it writes the
 # most frames counted and the moves the menu would make (controller_button_is_repeating at slow frames).
 # MENUS_TEST_SAVES names a folder: a save comes there at 0.6 s, as the runtime makes one for a new profile, and goes at 3 s
-HELD_GAME_C = CLOCK_C + textwrap.dedent("""\
+HELD_GAME_C = CLOCK_C + SIMPLE_SCREEN_C + textwrap.dedent("""\
     /* a stand-in game for port/menus/test.py: a d-pad press held down */
     #include <stdio.h>
     #include <sys/stat.h>
-    struct screen { char before[0x70]; long id; };
-    static struct screen shown;
-    char g_window_manager[0x1268];
     unsigned char g_input_globals[0x1b0];
     static void save(const char *drive, int comes)
     {
@@ -375,8 +393,7 @@ HELD_GAME_C = CLOCK_C + textwrap.dedent("""\
         volatile unsigned char *count = g_input_globals + 0x24 + 0x18;
         int most = 0, moves = 0;
         FILE *f;
-        shown.id = 6;
-        *(struct screen **)(g_window_manager + 0x19c) = &shown;
+        show_screen(6);
         while (passed < 1000 + hold + 2000)
         {
             *count = passed >= 1000 && passed < 1000 + hold ? *count + 1 : 0;
@@ -399,12 +416,8 @@ HELD_SCRIPT = textwrap.dedent("""\
     0.2   press start-button 0.1  # main menu [0x6]: start (the stand-in counts only the d-pad)
     1     tap dpad-up             # main menu [0x6]: focus up
 """)
-# a stand-in game that plays a whole path: the title (9), start opens the main menu (6), A the settings (0x13), B goes
-# back, and one d-pad tap, at 0.85, 1.35, 1.85 and 2.35 s. MENUS_TEST_MODE 'unread' leaves
-# the last tap uncounted, 'ends' shows a dialog (8) after it
-WHOLE_GAME_C = CLOCK_C + textwrap.dedent("""\
-    /* a stand-in game for port/menus/test.py's whole path check: each screen
-       has a list, its widgets and record pool at the console's places */
+# The scripted games give each screen a list of rows and a focused item that the runner can read.
+MENU_C = CLOCK_C + WINDOW_MANAGER_C + textwrap.dedent("""\
     #include <string.h>
     struct widget { long v, type, flags, value0c; struct widget *parent, *child, *next, *previous;
                     char rest[0x70 - 0x20]; long at70; };
@@ -413,7 +426,6 @@ WHOLE_GAME_C = CLOCK_C + textwrap.dedent("""\
                     unsigned long *bitmap; } pool;
     static short data[8][2];
     static unsigned long bitmap[1];
-    char g_window_manager[0x1268];
     volatile unsigned char g_input_globals[0x1b0];
     /* the screen with a list of ROWS rows and the focus on row AT; the pool's
        first entry is not in use */
@@ -439,10 +451,15 @@ WHOLE_GAME_C = CLOCK_C + textwrap.dedent("""\
             items[i].next = i < 4 ? &items[i + 1] : 0;
             items[i].at70 = i < rows ? (data[i + 1][0] << 16) | (i + 1) : -1;
         }
-        *(struct widget **)(g_window_manager + 0x19c + 0x2c) = &items[at - 1];
+        *(struct widget **)(g_window_manager + SHARED_WINDOW + WINDOW_FOCUS) = &items[at - 1];
         shown.at70 = screen;
-        *(struct widget **)(g_window_manager + 0x19c) = &shown;
+        *(struct widget **)(g_window_manager + SHARED_WINDOW) = &shown;
     }
+""")
+# a stand-in game that plays a whole path: the title (9), start opens the main menu (6), A the settings (0x13), B goes
+# back, and one d-pad tap, at 0.85, 1.35, 1.85 and 2.35 s. MENUS_TEST_MODE 'unread' leaves
+# the last tap uncounted, 'ends' shows a dialog (8) after it
+WHOLE_GAME_C = MENU_C + textwrap.dedent("""\
     static void press(int place, int screen, int rows, int at)
     {
         pass(350);
@@ -530,7 +547,7 @@ def build_game(d, text, tags=("menus",), defines=()):
 # each other press: a press that begins and ends while it stands still is never read. It ends by itself after
 # MENUS_TEST_SECONDS, and with MENUS_TEST_DIES at that second as a program that is killed. With MENUS_TEST_PICTURES it
 # draws into that file by its own clock, so a picture is there when the watch looks, however busy the PC is
-READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""\
+FOLLOW_SCRIPT_C = MENU_C + textwrap.dedent("""\
     #include <stdio.h>
     char port_graphics[0x10000];        /* the graphics device's record, with its count of frames */
     /* renames a file with these bytes into place, as port/graphics does with a picture and its note */
@@ -567,11 +584,12 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
     static struct { double at, until; int place, tap, line; const char *name; } presses[64];
     static double now(void) { return passed / 1000.0; }
     static int comes(const char *setting) { return getenv(setting) && now() >= atof(getenv(setting)); }
-    int main(void)
+    /* Each harness reads its own log format from the same sequence of presses. */
+    static void log_press(FILE *log, int line, double second, const char *button);
+    static int play(FILE *script, FILE *log)
     {
         static const struct { const char *name; int place; } buttons[] = {
             {"start-button", START}, {"a-button", A}, {"b-button", B}, {"dpad-up", UP}};
-        FILE *script = fopen(getenv("MENUS_TEST_SCRIPT"), "r"), *log = fopen(getenv("MENUS_TEST_LOG"), "w");
         double still = 0;
         int n = 0, line = 0, screen = 9, row = 1, i, j;
         char text[256], button[32], action[32];
@@ -598,14 +616,12 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
             }
             pass(10);
             draw();
-            if (now() < still)
-                continue;
             for (j = 0; j < n; j++) {
                 double t = now();
                 if (!presses[j].place || t < presses[j].at)
                     continue;
                 if (presses[j].tap || t < presses[j].until) {
-                    fprintf(log, "%d %.2f %s\\n", presses[j].line, t, presses[j].name);
+                    log_press(log, presses[j].line, t, presses[j].name);
                     fflush(log);
                     g_input_globals[presses[j].place] = 1;
                     pass(150);
@@ -630,6 +646,17 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
             menu(screen, screen == 6 ? 5 : screen == 9 ? 1 : 3, screen == 6 ? row : 1);
         }
         return 0;
+    }
+""")
+READY_GAME_C = FOLLOW_SCRIPT_C + textwrap.dedent("""\
+    static void log_press(FILE *log, int line, double second, const char *button)
+    {
+        fprintf(log, "%d %.2f %s\\n", line, second, button);
+    }
+    int main(void)
+    {
+        FILE *script = fopen(getenv("MENUS_TEST_SCRIPT"), "r");
+        return play(script, fopen(getenv("MENUS_TEST_LOG"), "w"));
     }
 """)
 # a stand-in for port/play/run.py and link.py that starts READY_GAME_C on the script it is given and reports what the
@@ -704,15 +731,15 @@ FRAME_WRITER = textwrap.dedent('''\
 # READY_GAME_C as the Windows program is seen from outside: it takes its script from the port's setting, spelled for
 # Wine's Z: drive, maps the image it is given at a place of its own (the harness finds the process by it), says what the
 # start-up and the runtime say, and ends through its own handler at an interrupt
-WINDOWS_GAME_C = READY_GAME_C.replace("int main(void)", "static int play(void)").replace(
-    'fopen(getenv("MENUS_TEST_SCRIPT"), "r")', 'fopen(getenv("HALO2_PORT_GAMEPAD_SCRIPT") + 2, "r")').replace(
-    '*log = fopen(getenv("MENUS_TEST_LOG"), "w")', '*log = stderr').replace(
-    'fprintf(log, "%d %.2f %s\\n", presses[j].line, t, presses[j].name);',
-    'fprintf(log, "port runtime: gamepad script: %.2f s (line %d): %s tap (down for one read of the game)\\n", t, '
-    'presses[j].line, presses[j].name);') + textwrap.dedent("""\
+WINDOWS_GAME_C = FOLLOW_SCRIPT_C + textwrap.dedent("""\
     #include <fcntl.h>
     #include <signal.h>
     #include <sys/mman.h>
+    static void log_press(FILE *log, int line, double second, const char *button)
+    {
+        fprintf(log, "port runtime: gamepad script: %.2f s (line %d): %s tap (down for one read of the game)\\n",
+                second, line, button);
+    }
     static void interrupted(int signal)
     {
         static const char said[] = "port windows: Ctrl+C; the program ends through exit\\n";
@@ -728,7 +755,7 @@ WINDOWS_GAME_C = READY_GAME_C.replace("int main(void)", "static int play(void)")
         signal(SIGINT, interrupted);
         usleep(700000);
         fprintf(stderr, "port windows: start-up done; calling main\\n");
-        return play();
+        return play(fopen(getenv("HALO2_PORT_GAMEPAD_SCRIPT") + 2, "r"), stderr);
     }
 """)
 WINDOWS_GAME_AT = 0x1000000

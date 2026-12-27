@@ -1,10 +1,11 @@
 """The view outside a fight, the game's pace, and how often the driver looks."""
 import os
+from types import SimpleNamespace
 
 from driver.enemies import Actor
 from driver.levels import level3
 from driver.pace import PaceSample
-from tests.common import AHEAD, ORIGIN, Skip, check, facing, fighter, load_drive
+from tests.common import AHEAD, ORIGIN, Skip, a_driver, check, facing, fighter
 
 
 def pushes(sent):
@@ -111,8 +112,7 @@ def stale_view_samples():
 def slow_view_is_told():
     """Log the slow view's direction and read the thread times. After 20 seconds, log how long the threads
     ran and waited, then turn the view away."""
-    drive, logs, sent = load_drive(), [], []
-    d = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
+    d, sent, logs = a_driver()
     d.pid = os.getpid()
     if not d.thread_times():
         raise Skip("no times of threads on this system")
@@ -127,8 +127,7 @@ def slow_view_is_told():
 @check
 def slow_view_is_turned_away():
     """Once in 30 seconds; not in a game at its usual pace, nor for the ticks lost by a set back."""
-    drive, sent = load_drive(), []
-    d = drive.Driver(sent.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    d, sent, _ = a_driver()
     assert not any(d.pace(100.0 + k, 5000 + 10 * k) for k in range(40)) and not sent
     turned = [d.pace(140.0 + k, 5400 + k) for k in range(50)]
     assert turned.count(True) == 2 and turned.index(True) >= 14, turned
@@ -136,13 +135,20 @@ def slow_view_is_turned_away():
     assert not any(d.pace(300.0 + k, 9000 + 20 * k - (300 if k >= 10 else 0)) for k in range(24))
 
 
+def sampling_driver(interval, pace=None):
+    """Give the driver a sampler with the configured interval and, if known, ten readings at the given tick rate."""
+    d, _, _ = a_driver()
+    d.sampler = SimpleNamespace(every=interval)
+    if pace:
+        d.s["pace_samples"] = [PaceSample(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
+    return d
+
+
 @check
 def sampling_interval():
     """Sample more often during a fight, soon after a hit or while the unit runs for it. The run's configured interval is always the
     shortest allowed, even when it exceeds the usual limit for a fight."""
-    drive = load_drive()
-    d = drive.Driver(lambda l: None, lambda: "", lambda t: None)
-    d.sampler = type("Sampler", (), {"every": 0.5})()
+    d = sampling_driver(0.5)
     for state, tick, want in (({}, 100, 1.0), ({"fight": {"on": True}}, 200, 0.5), ({"fight": {}}, 300, 1.0),
                                ({"hit_at": 290}, 400, 0.5), ({"hit_at": 290}, 500, 1.0), ({}, None, 1.0),
                                ({"rush": 600}, 600, 0.5)):
@@ -151,17 +157,12 @@ def sampling_interval():
         assert d.sampler.every == want, (state, tick, d.sampler.every)
     # Outside a fight, aim for 10 game ticks between samples, capped at one second.
     for pace, own, want in ((30, 0.12, 1.0 / 3.0), (5, 0.12, 1.0), (60, 0.25, 0.25)):
-        d = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
-        d.sampler = type("Sampler", (), {"every": own})()
-        d.s["pace_samples"] = [PaceSample(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
+        d = sampling_driver(own, pace)
         d.sample_rate(500)
         assert abs(d.sampler.every - want) < 0.02, (pace, own, d.sampler.every)
     # In a fight, aim for 4 ticks, capped at 0.4 seconds. Use the configured interval until the first pace sample.
     for pace, want in ((40, 0.12), (30, 4.0 / 30.0), (16, 0.25), (3, 0.4), (None, 0.12)):
-        d = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
-        d.sampler = type("Sampler", (), {"every": 0.12})()
+        d = sampling_driver(0.12, pace)
         d.s["fight"] = {"on": True}
-        if pace:
-            d.s["pace_samples"] = [PaceSample(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
         d.sample_rate(500)
         assert abs(d.sampler.every - want) < 0.02, (pace, d.sampler.every)

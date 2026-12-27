@@ -10,6 +10,8 @@ from driver.levels import level3
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, check, fighter, framed, in_world, load_drive
 
+# The low byte selects the right hand's slot, the high byte the left hand's. An empty hand reads 0xff.
+RIGHT_SLOT_0, RIGHT_SLOT_1, BOTH_SLOTS_0_3 = 0xff00, 0xff01, 0x0300
 HANDLES = 0xe1000003, 0xe1000004, 0xffffffff, 0xe1000005            # the unit's four weapons, the third no weapon
 CHARGE = watches.weapon_specs(1).spent                              # how much of the second one's charge is spent
 CALM = {"vitality": Vitality(30.0, 70.0, 1.0, 1.0), "actors": [], "weapon": 5}               # nobody near, and unhurt
@@ -32,9 +34,10 @@ def as_read(v):
 def weapons_are_read():
     """The rounds of the weapon in hand, or of the two in both hands, and the most that another one has."""
     first = 0x24 + 0x6c
-    assert watches.rounds(carried(0xff01)) == (0, first) and watches.rounds(carried(0xff00)) == (first, 7)
-    assert watches.rounds(carried(0x0300)) == (first + 7, 0) and watches.rounds({}) == (None, None)
-    for held, right, left in ((0xff00, HANDLES[0], None), (0x0300, HANDLES[0], HANDLES[3]), (0xffff, None, None)):
+    assert watches.rounds(carried(RIGHT_SLOT_1)) == (0, first) and watches.rounds(carried(RIGHT_SLOT_0)) == (first, 7)
+    assert watches.rounds(carried(BOTH_SLOTS_0_3)) == (first + 7, 0) and watches.rounds({}) == (None, None)
+    for held, right, left in ((RIGHT_SLOT_0, HANDLES[0], None), (BOTH_SLOTS_0_3, HANDLES[0], HANDLES[3]),
+                              (0xffff, None, None)):
         reads = carried(held)
         assert (watches.weapon_held(reads), watches.weapon_held(reads, watches.LEFT)) == (right, left), hex(held)
     assert watches.weapon_held({}) is None
@@ -51,13 +54,13 @@ def charges_are_read():
     first = 0x24 + 0x6c
     for spent, left in ((0.0, 0), (0.25, 75), (0.97, 3), (0.99, 0), (1.0, 0), (None, 0)):
         for value in (spent, as_read(spent)):
-            assert watches.rounds(carried(0xff01, **{CHARGE: value})) == (left, first), value
+            assert watches.rounds(carried(RIGHT_SLOT_1, **{CHARGE: value})) == (left, first), value
     for spent, magazine, left in ((0.0, (0, None), 100), (0.0, (1, 36), 0), (0.0, (1, 0), 100), (0.25, (0, None), 75),
                                   (1.0, (0, None), 0), (None, (0, None), 0)):
-        reads = carried(0xff01, **dict(zip(watches.magazine_specs(1)[1:], magazine)))
+        reads = carried(RIGHT_SLOT_1, **dict(zip(watches.magazine_specs(1)[1:], magazine)))
         reads[CHARGE] = as_read(spent)
         assert watches.rounds(reads) == (left, first), (spent, magazine, watches.rounds(reads))
-    reads = carried(0xff00, **dict(zip(watches.magazine_specs(1)[1:], (0, None))))
+    reads = carried(RIGHT_SLOT_0, **dict(zip(watches.magazine_specs(1)[1:], (0, None))))
     assert watches.rounds(dict(reads, **{CHARGE: 0.25})) == (first, 75)
 
 
@@ -83,7 +86,8 @@ class LyingAbout:
             self.parts[at + 0xa00] = bytearray(2 * objects.BARREL)
             struct.pack_into("<f", self.parts[at + 0xa00], objects.BARREL + objects.RECOVERY, recovery)
         rows = [(w, objects.WEAPON, 0xffffffff) for w in weapons]
-        rows += [(((1.0, 0.0, 0.0), 90, 30, 0.0, 0), sort, held) for sort, held in ((1, 0xffffffff), (2, 0xe1000005))]
+        extra = ((1.0, 0.0, 0.0), 90, 30, 0.0, 0)
+        rows += [(extra, objects.VEHICLE, 0xffffffff), (extra, objects.WEAPON, 0xe1000005)]
         for i, ((place, spare, loaded, spent, kind), sort, held) in enumerate(rows):
             raw, at = bytearray(objects.ROUNDS + 4), 0x400000 + 0x1000 * i
             struct.pack_into("<HBBII", self.parts[self.POOL], 12 * (i + 7), 0xe100 + i, 1, sort, 0, at)
@@ -142,7 +146,8 @@ def blade_by_need():
             (1, 0, 0, False, {"fresh": 0xe1000004}), (1, 40, 0, False, {"fresh": 0xe1000004})):
         d, sent, _ = fighter([])
         d.s.update(more)
-        d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: 0xff00 + held})
+        d.memory = there.memory
+        reads = dict(there.reads, **{watches.HELD: RIGHT_SLOT_1 if held else RIGHT_SLOT_0})
         for i, (handle, both, kind) in enumerate(((0xe1000003, 0, 0xab0002), (0xe1000004, spare, 0xab0003))):
             reads.update(zip(watches.weapon_specs(i), (handle, both, as_read(0.0))))
             reads.update(zip(watches.magazine_specs(i), (kind, 1 if i else 0, 12)))
@@ -150,7 +155,7 @@ def blade_by_need():
         d.weapon_in_hand(1000, reads)
         assert d.s["blades"] == [0xe1000003] and d.single() == bool(held), d.s
         assert d.s["rounds"] == ((spare, 0) if held else (0, spare)), d.s["rounds"]
-        assert sent == ["+0 " + weapons.OTHER_WEAPON] * away, (held, spare, cutting, sent)
+        assert sent == (["+0 " + weapons.OTHER_WEAPON] if away else []), (held, spare, cutting, sent)
         assert ("fresh" in d.s) == ("fresh" in more and not spare), (spare, more)
 
 
@@ -166,7 +171,7 @@ def loaded_in_a_lull():
             (90, 5, {"board": {}}, 0), (90, 5, {"later": 112}, 0), (90, 5, {"loads_at": 900}, 0), (90, 5, {"loads_at": 5000}, 1)):
         d, sent, _ = fighter([])
         d.s.update(more)
-        d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: 0xff01})
+        d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: RIGHT_SLOT_1})
         reads.update(zip(watches.weapon_specs(1), (0xe1000003, left | loaded << 16, as_read(0.0))))
         reads.update(zip(watches.magazine_specs(1), (0xab0000, 1, 36)))
         for tick in (1000, 1007):
@@ -335,7 +340,8 @@ def way_to_a_rack(d, tick, at):
     return way and [d.frame(q) for q in way]
 
 
-def same(a, b):
+def same_horizontal_position(a, b):
+    """Return True for positions less than 0.01 apart in the horizontal plane."""
     return math.dist(a[:2], b[:2]) < 0.01
 
 
@@ -365,12 +371,12 @@ def rack_gone_to():
             went.append(d.frame(at))
         tick += 45
         d.take(tick, at, AHEAD)
-    assert len(went) == len(level3.RACK_17) and all(map(same, went, level3.RACK_17)), went
+    assert len(went) == len(level3.RACK_17) and all(map(same_horizontal_position, went, level3.RACK_17)), went
     assert [l.split()[2] for l in sent if "button" in l] == ["y-button", "x-button"], sent
     d.s.update(rounds=(240, 30), weapon=8)
     assert not d.take(tick + 41, at, AHEAD) and "a weapon taken" in log[-1] and not d.s.get("take"), log
     back = [d.frame(q) for q in d.s["return"]]
-    assert len(back) == 2 and all(map(same, back, level3.RACK_17[1::-1])), back
+    assert len(back) == 2 and all(map(same_horizontal_position, back, level3.RACK_17[1::-1])), back
 
 
 @check
@@ -396,7 +402,7 @@ def rack_gone_to_again():
     rack = d.s["take"]["place"]
     assert d.take(2900, at, AHEAD) and d.s["take"]["place"] != rack, d.s["take"]
     d.s.update(arms={}, rounds=(0, 0))
-    assert same(d.arms(2910, at)[-1], rack), "with both dry"
+    assert same_horizontal_position(d.arms(2910, at)[-1], rack), "with both dry"
 
 
 @check
@@ -408,7 +414,7 @@ def each_rack_once():
     d.s["rounds"] = (0, 0)
     ways = [way_to_a_rack(d, tick, far) for tick in range(1000, 1008)]
     assert len({tuple(way[-1]) for way in ways[:7]}) == 7 and ways[7] is None, ways
-    assert all(same(way[0], (27.0, -57.1)) for way in ways[:7]), ways
+    assert all(same_horizontal_position(way[0], (27.0, -57.1)) for way in ways[:7]), ways
     d.s.update(arms={}, rounds=(100, 0))
     assert way_to_a_rack(d, 1010, far) is None and way_to_a_rack(d, 1010, DOORWAY), "a long way with rounds left"
     d, _, log = near_the_racks(rounds=(20, 30))
@@ -426,7 +432,8 @@ def ways_between_the_racks():
     d, _, _ = near_the_racks(arms={level3.ROWS_17[0][-1]: 1000, level3.ROWS_17[1][-1]: 1000})
     assert len(way_to_a_rack(d, 1010, (18.5, -41.4, -4.0))) == 2
     back = [d.frame(q) for q in d.s["arms_back"]]
-    assert len(back) == len(level3.ROWS_17[2]) - 1 and all(map(same, back, level3.ROWS_17[2][-2::-1])), back
+    assert len(back) == len(level3.ROWS_17[2]) - 1, back
+    assert all(map(same_horizontal_position, back, level3.ROWS_17[2][-2::-1])), back
 
 
 @check
@@ -445,9 +452,10 @@ def ways_to_the_racks():
     """From inside the room by the doorway, and never through the wall to the other row; from the stair's head round the
     corner; and from the rooms after it."""
     way = way_to_a_rack(near_the_racks()[0], 1000, (23.0, -45.5, -4.0))
-    assert len(way) == 6 and same(way[-1], RACK), way
-    assert same(way[0], level3.DOOR_17[0]) and same(way[3], level3.RACK_17[0]), way
+    assert len(way) == 6 and same_horizontal_position(way[-1], RACK), way
+    assert same_horizontal_position(way[0], level3.DOOR_17[0]), way
+    assert same_horizontal_position(way[3], level3.RACK_17[0]), way
     way = way_to_a_rack(near_the_racks()[0], 1000, (17.2, -49.3, -4.4))
-    assert len(way) in (6, 7) and same(way[-1], level3.ROWS_17S[0][-1]), way
-    assert any(same(q, (16.7, -46.95)) for q in way), way
+    assert len(way) in (6, 7) and same_horizontal_position(way[-1], level3.ROWS_17S[0][-1]), way
+    assert any(same_horizontal_position(q, (16.7, -46.95)) for q in way), way
     assert len(way_to_a_rack(near_the_racks(40)[0], 1000, (24.3, -50.6, -4.0))) in (9, 10)

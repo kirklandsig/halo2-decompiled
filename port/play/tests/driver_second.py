@@ -7,7 +7,8 @@ import struct
 
 from driver import geometry, levels, other_player, shared_campaign, watches
 from driver.levels import level3
-from tests.common import AHEAD, ORIGIN, check, load_drive, walk_of
+from tests.common import AHEAD, ORIGIN, box_reads, check, facing, load_drive, walk_of
+from tests.driver_levels import level_reads
 
 SECOND = watches.other_specs(2)             # what is read of the second player
 STILL = (0.0, 0.0)          # the stick let go
@@ -44,7 +45,7 @@ class Follower:
             self.at = self.own(t, self.at) if self.own else self.at
             reads = reads_of(self.at or ORIGIN, self.faces)
             if self.at is None:
-                reads.update({SECOND.index: 0xffffffff - (1 << 32), SECOND.place: None})
+                reads.update({SECOND.index: -1, SECOND.place: None})
             del self.sent[:]
             self.two.look(t / 30.0, self.ticks(t), reads, self.first(t), self.plays(t), **self.more)
             for l in [l for lines in self.sent for l in lines]:
@@ -255,13 +256,19 @@ def second_without_a_first():
     assert all(w in drive.WATCHES for pad in (2, 3, 4) for w in watches.other_specs(pad))
 
 
+def shared_driver():
+    """Give the driver shared campaign menus and have each script write return line number 1."""
+    drive = load_drive()
+    return drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=shared"]))
+
+
 @check
 def second_comes_close_when():
     """The driver keeps it off while the first one searches, needs room for a step or goes to a vehicle, but lets
     it come close at goals and in volumes that wait for both."""
     assert set(g for g in levels.FOR_BOTH if g < 1000) - {23} <= set(level3.GOALS)
-    drive, asked = load_drive(), []
-    d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=shared"]))
+    asked = []
+    d = shared_driver()
     d.memory = d.play = d.moving = lambda *more: None
     d.followers = [argparse.Namespace(look=lambda *more, **how: asked.append(how["close"]), words=lambda: "", pad=2)]
     for n, (goal, does, needs_room, close) in enumerate((
@@ -271,10 +278,9 @@ def second_comes_close_when():
         # (the play of the level has begun)
         d.s.update(level_seen_at=1.0, play=1.0, goal=level3.GOALS.index(goal), passed=[], needs_room=needs_room,
                    **dict({"search": None, "board": None}, **does))
-        d.sample(100.0 + n, 3000 + 30 * n, {watches.VOLUMES: level3.VOLUMES,
-                                            watches.PLACE: struct.pack("<3f", 60.5, -9.2, 7.0), watches.SCENE: 0,
-                                            watches.FACING: struct.pack("<3f", *AHEAD),
-                                            watches.GAME_STATE: watches.CAMPAIGN_STATE})
+        reads = level_reads((60.5, -9.2, 7.0), level3.VOLUMES)
+        reads.update({watches.SCENE: 0, watches.GAME_STATE: watches.CAMPAIGN_STATE})
+        d.sample(100.0 + n, 3000 + 30 * n, reads)
         assert asked.pop() is close, (goal, does, needs_room)
 
 
@@ -301,13 +307,13 @@ class Rider:
         """Whether the game offers the seat to the second one where it stands and looks."""
         if self.sits is not None or self.door is None or math.dist(self.at[:2], self.PLACE[:2]) >= 1.5:
             return False
-        way = math.degrees(math.atan2(self.at[1], self.at[0] - 3.0))
-        looks = geometry.half_turn(math.degrees(math.atan2(-self.at[1], 3.0 - self.at[0])) - self.face)
+        way = geometry.bearing(self.PLACE, self.at)
+        looks = geometry.half_turn(geometry.bearing(self.at, self.PLACE) - self.face)
         return abs(geometry.half_turn(way - self.door)) < 40.0 and abs(looks - self.view) < 25.0
 
     def reads(self):
         sits = self.sits is not None
-        ahead = math.cos(math.radians(self.face)), math.sin(math.radians(self.face)), 0.0
+        ahead = facing(self.face)
         # (a seated unit's own place is one in its vehicle)
         return dict(reads_of((0.1, 0.4, 0.2) if sits else self.at, ahead), **{
             SECOND.ride: CAR if sits else 0xffffffff, SECOND.seat: self.sits if sits else 0xffff,
@@ -337,7 +343,7 @@ class Rider:
             for l in [l for lines in self.sent for l in lines]:
                 self.take(l, t)
             if self.sits is None:
-                ahead = math.cos(math.radians(self.face)), math.sin(math.radians(self.face))
+                ahead = facing(self.face)
                 self.at = step_from(self.at, self.stick, ahead, lambda q: math.dist(q[:2], self.PLACE[:2]) >= 1.0)
         return self
 
@@ -465,8 +471,7 @@ def second_goes_into_the_volume():
 def first_waits(d, comes):
     """The ticks that the first player stands in volume 27 of the ninth level for a second one that comes into it
     after so many."""
-    reads = {watches.box_spec(27, field): struct.pack("<3f", *v) for field, v in zip(
-        watches.BOX_FIELDS, (AHEAD, (0.0, 0.0, 1.0), LOW, SIZE))}
+    reads = box_reads({27: (LOW, SIZE)})
     two = d.beside_me()[0]
     assert not d.both(1.0, 1000, reads, ORIGIN), "outside the volume nobody is waited for"
     for t in range(0, 4000, 4):
@@ -483,9 +488,8 @@ def first_stands_for_the_second():
     """The first one stands in it until the second has been in for some ticks, once; or for so long at most, and
     not alone."""
     assert 6027 in levels.FOR_BOTH
-    drive = load_drive()
     for comes, most in ((300, 300 + shared_campaign.BOTH_FOR + 8), (10 ** 6, shared_campaign.BOTH_MOST + 8)):
-        d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=shared"]))
+        d = shared_driver()
         d.s.update(later=112, level=9)
         waited = first_waits(d, comes)
         assert most - 16 <= waited <= most, (comes, waited)

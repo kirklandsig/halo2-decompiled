@@ -12,6 +12,17 @@ from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, a_driver, check, fighter, framed, in_world, load_drive
 
 
+def at4(*q):
+    """Convert a position in the start frame shared by levels 4 and 5 to world coordinates."""
+    return tuple(a + b for a, b in zip(level4.START, q))
+
+
+def level_reads(place, count, facing=AHEAD):
+    """Pack the unit's world position and facing alongside the level's volume count."""
+    return {watches.VOLUMES: count, watches.PLACE: struct.pack("<3f", *place),
+            watches.FACING: struct.pack("<3f", *facing)}
+
+
 def waiting(passed, **state):
     """A driver of the third level that has passed one goal at tick 1000, at places of its start's frame."""
     d = fighter([])[0]
@@ -163,9 +174,9 @@ def rounds_for_the_last_lift():
                                         (29, (210, 0), (20.2, -79.4, -4.0), False),
                                         (29, (60, 20), (20.2, -79.4, -4.0), True)):
         d, sent, logs = a_driver()
-        d.s.update({"origin": (60.49, -9.18, 7.01), "start_facing": math.radians(-57.5), "goal": level3.GOALS.index(goal),
-                    "rounds": rounds, "weapon": 5, "vitality": Vitality(30.0, 70.0, 1.0, 1.0), "weapons_lying": []})
-        at = d.unframe(box_at) + (box_at[2] + 7.01,)
+        framed(d).s.update(goal=level3.GOALS.index(goal), rounds=rounds, weapon=5,
+                           vitality=Vitality(30.0, 70.0, 1.0, 1.0), weapons_lying=[])
+        at = in_world(d, box_at)
         if goal == 31:
             # (the run to volume 31 waits for a weapon that is wanted there, not where the unit is under fire)
             box31 = level_box((at[0] - 10.0, at[1], at[2] - 0.5), (1.0,) * 3)
@@ -174,7 +185,7 @@ def rounds_for_the_last_lift():
             hit = a_driver()[0]
             hit.s.update(d.s, hit_at=0 if not takes else 990)
             assert hit.rush(1.0, 1000, at, 31, box31), (rounds, hit.s)
-        assert bool(d.take(1000, at, (1.0, 0.0, 0.0))) == takes, (goal, rounds, logs)
+        assert bool(d.take(1000, at, AHEAD)) == takes, (goal, rounds, logs)
         assert ("to the weapons kept" in "".join(logs)) == takes, logs
 
 
@@ -246,15 +257,15 @@ def driver_shut_in():
     # while the pause screen is up nothing is sent, and the walk goes on when no set back comes
     logs, sent = [], []
     d = drive.Driver(sent.append, lambda: "", logs.append)
-    d.begin_level(1.0, 5000, [a + b for a, b in zip(level4.START, (64.0, 170.0, -5.0))], 1050, "a check")
-    at = {watches.VOLUMES: level4.VOLUMES, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0),
-          watches.PLACE: struct.pack("<3f", *(a + b for a, b in zip(level4.START, (64.0, 170.0, -5.0))))}
+    place = at4(64.0, 170.0, -5.0)
+    d.begin_level(1.0, 5000, place, 1050, "a check")
+    reads = level_reads(place, level4.VOLUMES)
     d.s.update(level_seen_at=0.5, going_back=50.0)
     sent.clear()
     for sec in (51.0, 56.0, 64.0):
-        d.sample(sec, 5100, at)
+        d.sample(sec, 5100, reads)
     assert not sent and d.s["going_back"] == 50.0, (sent, logs)
-    d.sample(66.0, 5130, at)
+    d.sample(66.0, 5130, reads)
     assert "not set back in 15 s" in "\n".join(logs) and "going_back" not in d.s, logs
 
 

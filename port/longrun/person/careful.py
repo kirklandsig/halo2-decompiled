@@ -96,7 +96,7 @@ class Careful(Player):
         if kept.place:
             where, tick = kept.place
             # Kept stores a map key across runs. Progress compares the letters assigned in this run.
-            self.progress.out = self.game.letter_for(where), tick, True
+            self.progress.pending_resume = self.game.letter_for(where), tick, True
             yield from self.row(0)
         else:
             yield from self.to_difficulty()

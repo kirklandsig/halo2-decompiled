@@ -30,7 +30,8 @@ from tests.stand_ins import FRAME_WRITER, GAME_C, SCRIPT, STAND_IN, TAP_PLAY, TA
 @check
 def a_press_with_no_picture_of_its_own_is_counted():
     """The table counts the presses whose kept picture was taken at or after the game's read, or at or after the
-    press itself when no read was seen; a press with no picture is not counted."""
+    press itself when no read was seen; a press with no picture is not counted.
+    An earlier picture counts only toward the total with any picture."""
     def row(at, read, picture):
         return {"line": 1, "run second": at, "step": "a-button down", "note": "", "expected": 6, "as expected": "yes",
                 "screen before": "", "screen after": "", "read": None if read is None else {
@@ -38,7 +39,10 @@ def a_press_with_no_picture_of_its_own_is_counted():
                 "frame": None if picture is None else {"number": 1, "second": picture, "lit": 1, "pixels": 1,
                                                        "colours": 1, "crc": "0"}}
     rows = [row(10, 10.4, 12.0), row(20, 20.4, 20.2), row(30, None, 31.0), row(40, None, 39.0), row(50, 50.1, None)]
-    assert own_pictures(rows) == [2, 4], own_pictures(rows)
+    with_own_frame, with_any_frame = 2, 4
+    counts = own_pictures(rows)
+    assert counts == [with_own_frame, with_any_frame], counts
+    assert own_pictures(rows[-1:]) == [0, 0]
     text = table_text({"name": "p", "settings": {}, "presses": rows}, {})
     assert "pictures: 2 of 4 presses" in text
     assert "at or after the game's read (or the press if no read was seen)" in text

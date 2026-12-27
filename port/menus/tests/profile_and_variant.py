@@ -6,7 +6,6 @@ a_variant_is_held_to_the_one_that_was_kept checks saved variants.
 every_value_put_into_a_variant_is_one_the_game_keeps checks the values in the scripts.
 every_place_holds_what_its_setting_asks checks vehicles and respawn times.
 """
-import glob
 import os
 import re
 import struct
@@ -15,7 +14,8 @@ import sys
 import tempfile
 from typing import NamedTuple
 
-from measures.game import EXTRAS, WEAPONS_LISTED, Level
+from measures.game import (
+    ASSAULT, CTF, EXTRAS, JUGGERNAUT, KING, ODDBALL, SLAYER, TERRITORIES, WEAPONS_LISTED, Level)
 from measures.gamepad import RUMBLE_AT, VIEWS_LEAST, read_without_hands
 from measures.layout import (
     AXES, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_SIZE, ENGINE, HEADER_SIZE, LANGUAGE, LOOKS_AT, LOOKS_SIZE, MAP_GLOBALS,
@@ -29,14 +29,14 @@ from measures.profile import (
     STICKS_AT, SUBTITLES_AT, keep_profiles)
 from measures.variant import EVERY, FIELDS, NOT_OFFERED, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
 from measures.words import is_finished, measurement_faults, measurement_lines
-from runner import MENUS, ROOT
-from runner.facts import EDITED_VARIANT, TAGS, VARIANT_ENGINE
+from runner import ROOT
+from runner.facts import EDITED_VARIANT, TAGS, TAG_DATA, TAG_SIZE, VARIANT_ENGINE
 from runner.gamepads import PADS
 from runner.memory import write_memory
 from runner.screens import MANAGER, POOL_DATA
 from runner.source_numbers import source_in_numbers
 from tests.common import (
-    check, field_places, hold_places, read_file, replaced, scratch_root, variant_setting_fields)
+    check, field_places, hold_places, read_file, replaced, scratch_root, scripts, variant_setting_fields)
 from tests.made_up import PlayedLevel
 
 
@@ -96,8 +96,10 @@ def a_level_shows_what_each_setting_does():
     for settings in asked:
         results = PlayedLevel(**settings).measure()
         assert len(results) == 1 and is_finished(results[0]), results
-        assert not measurement_faults(results), (settings, measurement_faults(results))
-        assert len(measurement_lines(results)) == 12, measurement_lines(results)
+        wrong = measurement_faults(results)
+        assert not wrong, (settings, wrong)
+        lines = measurement_lines(results)
+        assert len(lines) == 12, lines
     # A brief peak still counts even when both motors stop before the measurement ends.
     speeds = iter((0, 150, 40))
     with replaced(motor_speed=lambda probe: next(speeds, 0)):
@@ -113,11 +115,12 @@ def a_level_shows_what_each_setting_does():
             with replaced(VIEWS_LEAST=least):
                 results = PlayedLevel(speed=1).measure(frames=(20,) * stalled + (1,) * 7000)
                 views = results[0]["axes"][AXES[0].index(sweep)]["views"]
-                assert right(views) and not measurement_faults(results), (stalled, sweep, views,
-                                                                          measurement_faults(results))
+                wrong = measurement_faults(results)
+                assert right(views) and not wrong, (stalled, sweep, views, wrong)
     # (a late look and the next one right after it: one sweep then shows twice the speed, the middle of three does not)
     slow = {"frames": (4, 8, 8, 4, 5), "looks": (20, 8, 30, 20, 1, 20)}
-    assert not measurement_faults(PlayedLevel().measure(**slow)), measurement_faults(PlayedLevel().measure(**slow))
+    wrong = measurement_faults(PlayedLevel().measure(**slow))
+    assert not wrong, wrong
     # (between two levels there is no tick: a wait that began in the first is not over there, and nothing breaks)
     probe = Probe(None, None, None)
     probe.steps, probe.name, probe.tick = iter([None]), "game holds 4b", 500
@@ -141,10 +144,12 @@ def each_gamepad_at_one_screen_is_measured_alone():
     asked = {"sticks": 1, "buttons": 2, "speed": 8, "inverted": True}
     for pad in range(PADS):
         results = PlayedLevel(pad=pad, **asked).measure()
-        assert not measurement_faults(results), (pad, measurement_faults(results))
+        wrong = measurement_faults(results)
+        assert not wrong, (pad, wrong)
         assert results[0]["pad"] == pad + 1 and results[0]["profile"]["speed"] == 8, results
         assert results[0]["others"] == {"gamepads": [p + 1 for p in range(4) if p != pad], "stirred": []}, results
-        assert ("gamepad %d" % (pad + 1) in measurement_lines(results)[0]) == bool(pad), measurement_lines(results)[0]
+        title = measurement_lines(results)[0]
+        assert ("gamepad %d" % (pad + 1) in title) == bool(pad), title
         wrong = measurement_faults(PlayedLevel(("others",), pad=pad, **asked).measure())
         assert len(wrong) == 1 and wrong[0].startswith("the others, ") and "view" in wrong[0], (pad, wrong)
         assert any(w.startswith("looks, ") for w in measurement_faults(PlayedLevel(("looks",), pad=pad).measure())), pad
@@ -180,24 +185,30 @@ def automatic_subtitles_use_the_loaded_maps_language():
 def a_variant_is_held_to_the_one_that_was_kept():
     """A variant's readings: every setting its type offers must change unless the shared pages are left alone, and the
     running game must have the kept one, in the same run and in a later one on the same saves (settings.json)."""
-    def variant(engine, change=(), size=VARIANT_SIZE):
-        raw = bytearray(size)
+    def variant(engine, change=()):
+        raw = bytearray(VARIANT_SIZE)
         struct.pack_into("<i", raw, VARIANT_ENGINE, engine)
         for setting in change:
-            field = FIELDS[setting]
-            raw[field[1] + (field[2] // 8 if field[0] == "bit" else 0)] ^= 1 << (field[2] % 8) if field[0] == "bit" \
-                else 1
+            kind, offset, *bits = FIELDS[setting]
+            if kind == "bit":
+                byte, bit = divmod(bits[0], 8)
+                raw[offset + byte] ^= 1 << bit
+            else:
+                raw[offset] ^= 1
         return bytes(raw)
 
     def reading(what, raw):
         return {"name": "variant %s x" % what, "tick": None, "what": what, "variant": "x",
                 "bytes": raw[VARIANT_ENGINE:].hex()}
     for engine, own in OFFERED.items():
-        every = [s for s in EVERY + own if s in variant_values(variant(engine))]
+        initial = variant(engine)
+        values = variant_values(initial)
+        every = [s for s in EVERY + own if s in values]
         # (settings of one word: each once, so that no two undo each other)
         assert len(set(FIELDS[s] for s in every)) == len(every), engine
-        begins, kept = reading("begins", variant(engine)), reading("kept", variant(engine, every))
-        assert not measurement_faults([begins, kept, reading("plays", variant(engine, every))])
+        changed = variant(engine, every)
+        begins, kept = reading("begins", initial), reading("kept", changed)
+        assert not measurement_faults([begins, kept, reading("plays", changed)])
         lost = measurement_faults([begins, reading("kept", variant(engine, every[:3] + every[4:]))])
         assert len(lost) == 1 and "0x%x" % every[3] in lost[0], lost
         own = [s for s in every if s not in SHARED]       # (the shared pages left alone: all of them or none)
@@ -205,7 +216,7 @@ def a_variant_is_held_to_the_one_that_was_kept():
         assert measurement_faults([begins, reading("kept", variant(engine, own[1:]))])
         other = measurement_faults([begins, kept, reading("plays", variant(engine, every[1:]))])
         assert len(other) == 1 and "0x%x" % every[0] in other[0], other
-    raw = variant(2, (0x2, 0x4b))
+    raw = variant(SLAYER, (0x2, 0x4b))
     for what in ("kept", "plays"):
         assert "a reading before" in measurement_faults([reading(what, raw)])[0]
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
@@ -214,8 +225,9 @@ def a_variant_is_held_to_the_one_that_was_kept():
         keep_profiles(path, level + [reading("kept", raw)], True)
         again = PlayedLevel(speed=8).measure() + [reading("plays", raw)]
         keep_profiles(path, again, False)
-        assert again[0]["kept"] == [] and not measurement_faults(again), measurement_faults(again)
-        lost = PlayedLevel(speed=3).measure() + [reading("plays", variant(2, (0x2,)))]
+        wrong = measurement_faults(again)
+        assert again[0]["kept"] == [] and not wrong, wrong
+        lost = PlayedLevel(speed=3).measure() + [reading("plays", variant(SLAYER, (0x2,)))]
         keep_profiles(path, lost, False)
         words = measurement_faults(lost)
         assert len(words) == 2 and "speed 3, not 8" in words[0] and "0x4b 0, not 1" in words[1], words
@@ -290,7 +302,7 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     number = lambda word: int(bounds.get(word, word), 0)
     body = text[text.index("\nbool game_variant_validate_or_reset("):]
     body = body[:body.index("\n}")]
-    ranges, engines = {}, {"": None, "ball.": (3,), "territories.": (8,), "flag.": (9,)}
+    ranges, engines = {}, {"": None, "ball.": (ODDBALL,), "territories.": (TERRITORIES,), "flag.": (ASSAULT,)}
     pinned = re.findall(r"(?:pin_value\(&|PIN\()variant->((\w+\.)?\w+), (\w+), (\w+)\)", body)
     flags = text[text.index("void flag_settings_verify("):text.index("void king_settings_verify(")]
     of_flag = re.findall(r"pin_value\(&settings->(\w+), (\w+), (\w+)\)", flags)
@@ -302,10 +314,10 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
             ranges[engine, places[name]] = number(least), number(most)
     king_limits = re.findall(r"king_settings_verify\(&variant->king, (\w+), (\w+)\)", body)
     assert [(number(mask), number(limit)) for mask, limit in king_limits] == [(0x1f, 0x7fff), (0x7f, 2)]
-    for engine, (_, limit) in zip((4, 7), king_limits):
+    for engine, (_, limit) in zip((KING, JUGGERNAUT), king_limits):
         ranges[engine, 0xf4] = 0, number(limit)
     for name, least, most in of_flag:
-        for engine in (1, 9):
+        for engine in (CTF, ASSAULT):
             ranges[engine, places["flag." + name]] = number(least), number(most)
     lost = [(engine, hex(i)) for engine, own in OFFERED.items() for i in EVERY + own
             if FIELDS[i][0] != "bit" and (engine, FIELDS[i][1]) not in ranges]
@@ -318,18 +330,19 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
             least, most = (0, 1) if field[0] == "bit" else ranges.get((engine, field[1]), (0, -1))
             if setting not in EVERY + OFFERED[engine] + NOT_OFFERED.get(engine, ()) or not least <= value <= most:
                 yield word
-    assert (list(faults(2, "57-3 57-4 2b-1 a-0 14-2")) == ["57-4", "2b-1", "14-2"]
-            and list(faults(8, "4a-0 4a-8")) == ["4a-0"]
-            and (list(faults(9, "5f-f 5f-10")), list(faults(1, "5f-f"))) == (["5f-10"], ["5f-f"]))
+    assert (list(faults(SLAYER, "57-3 57-4 2b-1 a-0 14-2")) == ["57-4", "2b-1", "14-2"]
+            and list(faults(TERRITORIES, "4a-0 4a-8")) == ["4a-0"]
+            and (list(faults(ASSAULT, "5f-f 5f-10")), list(faults(CTF, "5f-f"))) == (["5f-10"], ["5f-f"]))
     assert not any(set(own) & set(OFFERED[engine]) for engine, own in NOT_OFFERED.items())
+    menu_order = (SLAYER, KING, ODDBALL, JUGGERNAUT, CTF, ASSAULT, TERRITORIES)
     seen = 0
-    for path in sorted(glob.glob(os.path.join(MENUS, "scripts", "*.txt"))):
+    for path in scripts():
         engine = None
         with open(path) as f:
             for line in f:
                 row = re.search(r"\[0x3c (\d)/7\]: A on ", line)
                 if row:
-                    engine = (2, 4, 3, 7, 1, 9, 8)[int(row.group(1)) - 1]      # (the menus' order of the types)
+                    engine = menu_order[int(row.group(1)) - 1]
                 for puts in re.findall(r"\{variant puts ([^}]+)\}", line.split("#", 1)[-1] if line[:1] != "#" else ""):
                     seen += 1
                     bad = list(faults(engine, puts))
@@ -382,8 +395,8 @@ def make_level_with_places(choices, respawn, faults):
                         (OBJECTS, "pool")):
         game.put(game.names[name], "<I", at[where])
     game.put(at["globals"] + RULES_TAG, "<I", 0xe0010005)
-    game.put(at["tags"] + 5 * 16 + 8, "<I", at["rules"])
-    game.put(at["tags"] + 6 * 16 + 8, "<I", at["collection"])
+    game.put(at["tags"] + 5 * TAG_SIZE + TAG_DATA, "<I", at["rules"])
+    game.put(at["tags"] + 6 * TAG_SIZE + TAG_DATA, "<I", at["collection"])
     game.put(at["collection"] + 8, "<h", 12)
     game.put(at["rules"] + RULES_DATA, "<I", at["data"])
     game.put(at["data"] + RULES_OBJECTS, "<I", at["list"])
@@ -454,8 +467,8 @@ def the_requested_objects_and_waits_are_accepted():
     """Check the choices for all seven kinds of place under each respawn setting."""
     for choices in ([0] * 7, [1] * 7, [2] * 7, [7, 7, 4, 4, 4, 6, 6], [6, 6, 3, 3, 3, 5, 5], [7, 1, 0, 4, 2, 6, 3]):
         for respawn in range(4):
-            assert not measure_places(choices, respawn).faults, (
-                choices, respawn, measure_places(choices, respawn).faults)
+            wrong = measure_places(choices, respawn).faults
+            assert not wrong, (choices, respawn, wrong)
 
 
 def a_wrong_vehicle_is_reported():

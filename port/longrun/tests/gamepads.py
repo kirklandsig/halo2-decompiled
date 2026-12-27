@@ -7,13 +7,15 @@ import struct
 import subprocess
 import threading
 import time
+from typing import NamedTuple
 
 import pads
 from tests.checks import ROOT, check
 
 # Device details, A down and up, left stick X and Y, then the end of the input stream.
+FINAL_STICK_EVENT = "event 3 1 -32767"
 SAYS = ["a 1 address stand-in:1 stick 32767", "event 1 304 1", "event 1 304 0",
-        "event 3 0 0", "event 3 1 -32767", "ended", ""]
+        "event 3 0 0", FINAL_STICK_EVENT, "ended", ""]
 
 
 def gamepads(folder):
@@ -42,7 +44,7 @@ def plugged_and_pulled(hands, asker, env, place):
     lines = [p.stdout.readline().strip()]
     hands.do("+0 tap a-button", "+%g stick left 0 1" % (pads.TAP + 0.1))
     # Wait for the final stick event before unplugging. Unread events disappear with the device.
-    while lines[-1] not in (SAYS[4], "ended", ""):
+    while lines[-1] not in (FINAL_STICK_EVENT, "ended", ""):
         lines.append(p.stdout.readline().strip())
     hands.do("+0 unplug")
     return lines + p.communicate(timeout=30)[0].split("\n")
@@ -77,6 +79,22 @@ def stranger(hands, asker, env, place):
     return check(p.returncode == 1 and not p.stdout, "a terminal made at another time is no gamepad of ours", p)
 
 
+WINDOWS_STATE = struct.Struct("<IHBBhhhh")
+A_BUTTON_MASK = 0x1000
+
+
+class ExpectedState(NamedTuple):
+    """Windows reports a packet number followed by the buttons, triggers and two sticks."""
+    packet: int
+    buttons: int = 0
+    left_trigger: int = 0
+    right_trigger: int = 0
+    left_x: int = 0
+    left_y: int = 0
+    right_x: int = 0
+    right_y: int = 0
+
+
 def windows_library(folder):
     """Build the library's source for this host and check its answers for two gamepads, one of them pulled out again."""
     library = folder / "pads_windows.so"
@@ -85,8 +103,9 @@ def windows_library(folder):
     ask, hands = ctypes.CDLL(str(library)).stand_in_state, pads.WindowsPads(folder / "pads")
 
     def state(number):
-        raw = ctypes.create_string_buffer(16)
-        return struct.unpack("<IHBBhhhh", raw.raw) if ask(ctypes.c_ulong(number), raw) == 0 else None
+        raw = ctypes.create_string_buffer(WINDOWS_STATE.size)
+        return WINDOWS_STATE.unpack(raw.raw) if ask(ctypes.c_ulong(number), raw) == 0 else None
+
     os.environ["STAND_IN_PADS"] = str(folder / "pads")
     try:
         for pad, words in ((1, ["plug"]), (3, ["plug"]), (3, ["down", "a-button"]), (3, ["down", "right-trigger"]),
@@ -99,5 +118,7 @@ def windows_library(folder):
         gone = state(2)
     finally:
         del os.environ["STAND_IN_PADS"]
-    return check(got == [(1,) + (0,) * 7, None, (4, 0x1000, 0, 255, -32767, 16383, 0, 0), None, None] and still == (5,) + (0,) * 7 and
-                 gone is None, "the gamepads of the Windows program", "%s, %s, %s" % (got, still, gone))
+    pressed = ExpectedState(packet=4, buttons=A_BUTTON_MASK, right_trigger=255, left_x=-32767, left_y=16383)
+    expected = [ExpectedState(packet=1), None, pressed, None, None]
+    return check(got == expected and still == ExpectedState(packet=5) and gone is None,
+                 "the gamepads of the Windows program", "%s, %s, %s" % (got, still, gone))

@@ -9,7 +9,7 @@ import pads
 from person import addresses, reading, screens
 from person.hands import GaveUp
 from tests.checks import check
-from tests.made_up import Endless, Lobby, Screens, SignIn, play
+from tests.made_up import Endless, Lobby, Screens, SignIn, play, player_settings
 
 
 def presses(folder):
@@ -50,7 +50,7 @@ def menus(folder):
 
 def faults(folder):
     def forgotten(p):
-        p.expect = {1: (4, 0, 0)}
+        p.expect = {1: player_settings(look_speed=4)}
         p.check_settings("in a test")
         yield from p.walk(3, [1])
     game = Screens()

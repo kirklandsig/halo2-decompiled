@@ -19,8 +19,9 @@ from planner import client
 from planner.floors import DROP, JUMP, MARGIN, OVER, UNDER, Floors, Frame, Region, movement
 from planner.map_file import MapFile
 from planner.search import Grid, Search, off_box, off_point, within
-from tests.common import check, load_drive, scratch
-from tests.worlds import MadeUpMap, made_up_level
+from tests.common import a_driver, check
+from tests.maps import write_made_up_map
+from tests.worlds import made_up_level
 
 AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 WORLD = Frame((10.0, 20.0, 5.0), math.radians(90.0)).world          # the made-up map's start
@@ -29,10 +30,7 @@ START = WORLD((0.5, -1.5, 0.0))
 
 def made_up_map(name):
     """A folder with the made-up map file in it, and the path for its floors."""
-    folder = os.path.join(scratch(), name)
-    os.makedirs(os.path.join(folder, "maps"))
-    with open(os.path.join(folder, "maps", "made-up"), "wb") as f:
-        f.write(MadeUpMap().data)
+    folder, _, _ = write_made_up_map(name)
     return folder, os.path.join(folder, "grids")
 
 
@@ -80,7 +78,7 @@ def answers_of_the_process():
     assert [m[1:3] for m in got[5]["machines"]] == [[0, 7]], got[5]
     # (between two structures the game has none loaded)
     assert got[6]["end"] == "failed" and got[7]["end"] == "there", got[6:]
-    mid = [q for q in got[1]["way"]]
+    mid = got[1]["way"]
     assert max(math.dist(q[:2], WORLD((2.0, -0.5, 0.0))[:2]) for q in mid) > 1.5, mid         # (round the wall's end)
     path = os.path.join(kept, "3.0.pickle")
     before = os.stat(path).st_mtime_ns
@@ -126,19 +124,21 @@ def floors_laid_out_ahead():
         if asked:
             asked.close()
             asked.process.wait(20)
-    plans, laid, went = Floors(folder, 3, early), [], []
-    plans.lay = lambda st: laid.append(st) or {"floors": {}, "solid": {}, "low": 0.0}
+    plans = Floors(folder, 3, early)
+    structures_built = []
+    keep_finished = threading.Event()
+    plans.lay = lambda st: structures_built.append(st) or {"floors": {}, "solid": {}, "low": 0.0}
     other = os.path.join(early, "3.7.pickle")
     with open(other + ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        waits = threading.Thread(target=lambda: (plans.keep(7), went.append(1)))
+        waits = threading.Thread(target=lambda: (plans.keep(7), keep_finished.set()))
         waits.start()
         time.sleep(0.3)
-        assert not went and not laid
+        assert not keep_finished.is_set() and not structures_built
         with open(other, "wb") as f:
             f.write(b"the other one's")
     waits.join(20)
-    assert went and not laid, "laid out again beside the process that had just done it"
+    assert keep_finished.is_set() and not structures_built, "laid out again beside the process that had just done it"
 
 
 @check
@@ -317,7 +317,8 @@ def footing_by_the_ground():
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
     grid = grid_of(floors)
     grid.mesh.solid = dict(((5, y), grid.mesh.layers(0.0, 2.0)) for y in range(12))
-    level, d = by_hand(grid), load_drive().Driver(lambda *a: None, lambda: "", lambda *a: None)
+    level = by_hand(grid)
+    d, _, _ = a_driver()
     here, wall = grid.point((16, 6, 0)), grid.point((9, 6, 0))
 
     def ground(at):

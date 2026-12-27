@@ -102,7 +102,7 @@ class Beside:
         if os.environ.get("HALO2_LONGRUN_KEPT"):
             with open(os.environ["HALO2_LONGRUN_KEPT"]) as f:
                 key, kept = f.read().split()
-            self.progress.out = self.game.letter_for(key), int(kept), True
+            self.progress.pending_resume = self.game.letter_for(key), int(kept), True
 
     def sample(self, view):
         self.now = view.seconds
@@ -125,13 +125,13 @@ class Beside:
 
     def keep(self):
         """What the profile must hold once a level is left, for --kept of a later run."""
-        out = self.progress.out
+        pending_resume = self.progress.pending_resume
         if self.game.state == CAMPAIGN:
             self.place = self.game.map_key
-        elif out and self.place and out != self.wrote:
-            self.wrote = out
+        elif pending_resume and self.place and pending_resume != self.wrote:
+            self.wrote = pending_resume
             with open(os.path.join(self.folder, "kept.tsv"), "w") as f:
-                f.write("%s\t%s\n" % (self.place, out[1]))
+                f.write("%s\t%s\n" % (self.place, pending_resume[1]))
 
     def measure(self, pid):
         taken, free = addresses.room(addresses.pieces(pid))

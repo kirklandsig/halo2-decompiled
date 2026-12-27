@@ -10,7 +10,7 @@ import struct
 import tempfile
 import textwrap
 
-from films import read_film
+from films import ALLOW_DURING_MAP_COPY, SKIPPABLE, read_film
 from measures.probe import Probe
 from measures.words import measurement_faults
 from runner import MENUS
@@ -21,8 +21,9 @@ from runner.scripts import CAMPAIGN, level_offsets, read_steps, script_settings
 from runner.step_driver import (
     READY_BLIND, READY_FRAMES, READY_LEVEL, READY_PAUSED, READY_ROW, READY_SCREEN, READY_SHOWN, READY_STILL,
     StepDriver)
-from tests.common import PLAY, check, scratch_root, script_header, scripts, steps_of, written
-from tests.made_up import FakeMemory
+from tests.common import PLAY, check, scratch_root, script_header, steps_of, written
+from tests.made_up import BASE_FILM_FLAGS, FakeMemory
+from tests.script_links import scripts_by_name
 
 
 def ready_drive(drivers, show, until, step=0.02):
@@ -44,13 +45,15 @@ def ready_drive(drivers, show, until, step=0.02):
     return added
 
 
+def write_ready_script(folder, name, text):
+    """Write one copy's script with the two header lines counted by the driver."""
+    return written(os.path.join(folder, name + ".txt"), "# a copy\n# menus: --seconds 60\n" + textwrap.dedent(text))
+
+
 def ready_pair(texts, most=20.0, ends=6):
     """StepDrivers of the scripts TEXTS (a list of (name, text) pairs), one game's copies."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        paths = []
-        for name, text in texts:
-            paths.append(os.path.join(d, name + ".txt"))
-            written(paths[-1], "# a copy\n# menus: --seconds 60\n" + textwrap.dedent(text))
+        paths = [write_ready_script(d, name, text) for name, text in texts]
         clock = ReadyClock(len(paths))
         out = []
         for path, times in zip(paths, ready_times(PLAY, paths)):
@@ -119,11 +122,13 @@ def ready_presses_wait_for_their_screen_and_row():
     at = dict(((who, text), t) for t, who, text in added)
     assert one.failed == [4, 5] and abs(at["one", "+0 tap dpad-up"] - 7.0) < 0.2, (one.failed, added)
     assert ("one", "+0 tap b-button") not in at or at["one", "+0 tap b-button"] > at["one", "+0 tap a-button"], added
-    assert "made without the screen or row" in one.over(60.0) and one.over(60.0) == two.over(60.0), one.over(60.0)
+    reason = one.over(60.0)
+    assert "made without the screen or row" in reason and reason == two.over(60.0), reason
     # a copy whose run is over before its last step ends the others
     one, two = ready_pair(texts)
     two.clock.leave("two", 1.0)
-    assert one.over(1.0) == "two ended before its last step", one.over(1.0)
+    reason = one.over(1.0)
+    assert reason == "two ended before its last step", reason
 
 
 @check
@@ -187,7 +192,8 @@ def ready_steps_count_from_the_levels_own_start():
     # no level at all
     host, guest = ready_pair(texts)
     ready_drive([host, guest], lambda *a: show(*a, begins={"host": 1e9, "guest": 1e9}), READY_LEVEL + 60)
-    assert "no level began" in (host.over(1e4) or ""), host.over(1e4)
+    reason = host.over(1e4)
+    assert "no level began" in (reason or ""), reason
 
 
 @check
@@ -262,7 +268,7 @@ def ready_plays_every_script_in_its_groups_order():
     """--ready reads every script here: each step of the file once, its presses as taps, one level mark at most, the
     times on the group's clock never going back within a copy. On that clock no copy's level begins before the A on a
     start entry that starts it, or no step would ever come after the wait for it."""
-    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    paths = scripts_by_name()
     groups, seen = [], set()
     for name in sorted(paths):
         m = re.search(r"\((?:round \d+[;,] )?run with ([\w-]+)\.txt(?:(?:,| and) ([\w-]+)\.txt)?",
@@ -349,9 +355,12 @@ def a_film_holds_the_path_and_is_ended_where_the_game_lets_it():
     """No step is made while a film plays in front of the screens, its time counts for no wait, and the runner taps a
     button only for one the game ends by a button."""
     mem, base = FakeMemory(0x100), 0x40
-    for begun, movie, flags, can_skip, wanted in ((0, 0x5000, 0x1c6, 1, None), (1, 0, 0x1c6, 1, None),
-                                              (1, 0x5000, 0x1c6, 1, "may end"), (1, 0x5000, 0x1c6, 0, "goes on"),
-                                              (1, 0x5000, 0xc6, 0, "may end"), (1, 0x5000, 0xc4, 1, "goes on")):
+    skippable = BASE_FILM_FLAGS | SKIPPABLE
+    during_copy = skippable | ALLOW_DURING_MAP_COPY
+    for begun, movie, flags, can_skip, wanted in (
+            (0, 0x5000, during_copy, 1, None), (1, 0, during_copy, 1, None),
+            (1, 0x5000, during_copy, 1, "may end"), (1, 0x5000, during_copy, 0, "goes on"),
+            (1, 0x5000, skippable, 0, "may end"), (1, 0x5000, BASE_FILM_FLAGS, 1, "goes on")):
         mem.data[base:base + 0x10] = struct.pack("<BBBBIII", begun, 0, 0, can_skip, 0, flags, movie)
         found = read_film(mem, base)
         assert found == wanted, (begun, movie, flags, can_skip, found)
@@ -426,8 +435,6 @@ def a_measurement_asked_for_twice_is_made_twice():
     assert len(driver.made) == len(names) and not driver.failed, (driver.made, driver.failed)
     assert [r["name"] for r in results] == names and not measurement_faults(results), results
     prober = Probe(None, None, None, page=lambda: 1)
-    prober.done("variant kept 0-0")
-    prober.steps = prober.wait = None
     prober.name, prober.steps, prober.wait = "game ends time", iter(()), lambda: False
     prober.look(None, None, 1.0)
     assert prober.active and not prober.done("game ends time"), prober.steps
@@ -478,7 +485,7 @@ def a_menu_on_its_last_choice_is_brought_to_the_scripts_row():
         gamepad = [{"line": n + 1, "run second": at, "note": "", "what": line.split()[-1] + " tap (down for one read "
                     "of the game)"} for n, (at, _, line) in enumerate(added)]
         with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-            path = written(os.path.join(d, "one.txt"), "# a copy\n# menus: --seconds 60\n" + textwrap.dedent(text))
+            path = write_ready_script(d, "one", text)
             steps, _ = read_steps(PLAY, path)
         rows = press_rows({"summary": {"reached": {"seconds": 95.0}, "gamepad": gamepad}}, watch, {}, steps,
                                 reads, line_map=driver.lines, known=True, focus=focus)
@@ -533,7 +540,9 @@ def a_game_that_went_off_the_list_is_found_again():
         words = ready_words({"made": driver.made, "failed": driver.failed, "most": most, "moves": [],
                              "finds": driver.finds})
         return [line.split()[-1] for _, _, line in added], state["on"], driver.failed, words
-    assert play(None, None)[:3] == (["dpad-down", "a-button"], 2, []) and "lost its focus" not in play(None, None)[3]
+    made, on, failed, words = play(None, None)
+    assert (made, on, failed) == (["dpad-down", "a-button"], 2, []), (made, on, failed)
+    assert "lost its focus" not in words, words
     made, on, failed, words = play(0.2, 1.5)
     assert (made, on, failed) == (["dpad-down", "dpad-down", "a-button"], 2, []), (made, on, failed)
     assert "1 move of the runner's own brought it back for line 4" in words, words

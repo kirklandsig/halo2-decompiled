@@ -6,7 +6,8 @@ import math
 from driver import boarding, driving, geometry, levels, watches
 from driver.enemies import Actor
 from driver.levels import level4, level5
-from tests.common import check, load_drive
+from tests.common import a_driver, check, load_drive
+from tests.driver_levels import at4
 from tests.worlds import ToyRide
 
 ROAD = level4.ROAD
@@ -23,13 +24,13 @@ N = nearest(ROAD, FOUND)                # the road's place beside it
 
 
 def at(q):
-    """A place of the start's frame in the world."""
-    return [a + b for a, b in zip(level4.START, q)]
+    """Return a world position that ToyRide can update in place as the unit or vehicle moves."""
+    return list(at4(*q))
 
 
 # how the road goes a little past the vehicle: from A to B, and the way to its left
 A, B = at(ROAD[N + 2]), at(ROAD[N + 3])
-LEFT = math.atan2(B[1] - A[1], B[0] - A[0]) + math.pi / 2.0
+LEFT = geometry.heading(A, B) + math.pi / 2.0
 
 
 def beside(place, off):
@@ -165,8 +166,8 @@ def vehicle_entered_from_every_side():
 def vehicle_entered_by_a_wedged_unit():
     """A unit that cannot move, held beside another vehicle say, but has the seat within reach presses from there."""
     w = ride((FOUND[0] + 0.95, FOUND[1], FOUND[2]))
-    w.head, w.yaw, stands = 0.0, 0.0, None
-    w.head = geometry.half_turn(math.degrees(math.atan2(w.pos[1] - w.at[1], w.pos[0] - w.at[0])) + 180.0)
+    w.yaw = 0.0
+    w.head = geometry.half_turn(geometry.bearing(w.at, w.pos) + 180.0)
     stands = list(w.pos)
 
     def held(w):
@@ -269,7 +270,7 @@ def vehicle_that_points_back():
     and does not stand."""
     w = ride(ROAD[N], ROAD[N])
     w.seat, w.spot = 1, False
-    w.head = w.yaw = math.degrees(math.atan2(ROAD[N - 1][1] - ROAD[N][1], ROAD[N - 1][0] - ROAD[N][0]))
+    w.head = w.yaw = geometry.bearing(ROAD[N], ROAD[N - 1])
     w.run(20.0)
     assert w.seat and geometry.flat(w.at, at(ROAD[N])) > 5.0 and w.driver.s["ride"]["i"] > N, (w.at, w.logs[-6:])
 
@@ -343,7 +344,8 @@ def vehicle_tips_over_a_rock():
 def let_go(samples, stick=1.0, speed=4.5):
     """The rule by itself over samples, each the ticks since the last one and the vehicle's upward axis: whether the
     stick is let go at each, what the rule keeps, and the last tick."""
-    d, kept, tick, got = load_drive().Driver(lambda lines: None, lambda: "", lambda text: None), {"back": -1}, 5000, []
+    d, _, _ = a_driver()
+    kept, tick, got = {"back": -1}, 5000, []
     for ticks, up in samples:
         tick += ticks
         got.append(d.tips(kept, tick, up, stick, speed))

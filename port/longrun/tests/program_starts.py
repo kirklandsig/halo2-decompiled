@@ -54,6 +54,12 @@ def clock(folder):
                  "a night on the steady clock, and waits as long as before", "%s %s" % (first, rest))
 
 
+# plays_to_the_card asks for a 300 ms outage just before block 5.
+MAX_LOST_BLOCK = 7
+MIN_REOPEN_MS = 200
+REOPEN_LIMIT_MS = 3000
+
+
 def card(folder):
     """Check that the stand-in card disappears and returns on request.
     In a second run it must kill the process only when a new temporary save appears."""
@@ -62,8 +68,12 @@ def card(folder):
     env = dict(os.environ, HALO2_PORT_SOUND_PULSE_LIBRARY=str(folder / "card.so"), STAND_IN_CARD_ASK=str(ask),
                SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2")
     p = subprocess.run(command, capture_output=True, text=True, timeout=60, env=env)
-    got = re.findall(r"\d+", p.stdout)
-    bad = check(p.returncode == 0 and len(got) == 2 and int(got[0]) <= 7 and 200 <= int(got[1]) < 3000 and not ask.exists(),
+    readings = re.findall(r"\d+", p.stdout)
+    recovered = False
+    if p.returncode == 0 and len(readings) == 2:
+        lost_block, reopen_ms = readings
+        recovered = int(lost_block) <= MAX_LOST_BLOCK and MIN_REOPEN_MS <= int(reopen_ms) < REOPEN_LIMIT_MS
+    bad = check(recovered and not ask.exists(),
                 "a card that is taken away when asked, and comes back", "%s %s %s" % (p.returncode, p.stdout, p.stderr))
     place.mkdir()
     (place / "save.port-new-00000001").write_text("left")
@@ -248,12 +258,13 @@ def windows_settings(folder, case):
     args = SimpleNamespace(out=folder / "out", data="/games", xbe="/games/one.xbe", pictures=False,
                            windows=True, wine_prefix=source_prefix,
                            image=folder / "image.exe")
-    run = UnderWine(args, case, None, None, folder / case, folder / (case + "-drives"), 100)
+    run_seconds = 100
+    run = UnderWine(args, case, None, None, folder / case, folder / (case + "-drives"), run_seconds)
     run.folder.mkdir()
     own_prefix(source_prefix, run.prefix)
     env, batch = run.environment(), (run.folder / "start.bat").read_text()
     paths = {"HALO2_PORT_ROOT": drive + "\\" + case + "-drives", "HALO2_PORT_DRIVE_D": "Z:\\games", "WINEPREFIX": str(run.prefix),
-             "HALO2_PORT_WINDOWS_SECONDS": "130"}
+             "HALO2_PORT_WINDOWS_SECONDS": str(run_seconds + 30)}
     not_windows = [name for name in env if name.startswith("SDL_") or name in ("DISPLAY", "HALO2_PORT_WINDOW_DRIVER")]
     bad = check(paths.items() <= env.items() and not not_windows and ("LD_PRELOAD" in env) == (case == "sleep-night") and
                 drive + "\\image.exe" in batch,

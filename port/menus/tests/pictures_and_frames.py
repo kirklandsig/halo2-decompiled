@@ -3,18 +3,17 @@ import os
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 import time
 
 import pictures
-from runner import MENUS, ROOT
+from runner import MENUS
 from runner.linux_program import image_symbols
 from runner.press_times import (
     FrameSample, FrameWatcher, frame_counter, frame_lines, linux_counter, press_frames, read_parts, read_samples,
     sample_key, timed_presses, windows_counter, write_samples)
 from runner.screens import WINDOWS
-from tests.common import check, not_built, scratch_root, wait_for, written
+from tests.common import build_stand_in, check, run_menu_script, scratch_root, wait_for, written
 
 
 def draw_picture(path, lines, shift=0, width=160, height=120):
@@ -52,8 +51,7 @@ def pictures_of_the_same_screen_are_compared_by_their_writing():
         for name, lines in (("p-one-010-0x6", text), ("p-one-012-0x13", text), ("p-one-014-0xe", text[:2]),
                             ("p-one-016-0xd", text[:1] + [(38, 20, text[1][2])] + text[2:]), ("p-one-020-0x7", text)):
             draw_picture(os.path.join(b, name + ".bmp"), lines, shift=9)
-        p = subprocess.run([sys.executable, os.path.join(MENUS, "pictures.py"), a, b, "--sheets", sheets], cwd=ROOT,
-                           capture_output=True, text=True, timeout=60)
+        p = run_menu_script(os.path.join(MENUS, "pictures.py"), (a, b, "--sheets", sheets), timeout=60)
         assert p.returncode == 1, p.stdout + p.stderr
         rows = dict((line.split()[0], line) for line in p.stdout.splitlines() if line.startswith("0x"))
         got = dict((k, (float(v.split()[3]), float(v.split()[4]), v.endswith("DIFFERENT"))) for k, v in rows.items())
@@ -65,7 +63,8 @@ def pictures_of_the_same_screen_are_compared_by_their_writing():
         assert "only the second run has a picture of: 0x7" in p.stdout, p.stdout
         assert "4 screens compared, 4 pairs of pictures, 3 of them different" in p.stdout, p.stdout
         assert "different in every pair: 0xd (1 of 1), 0xe (1 of 1), 0x13 (1 of 1)" in p.stdout, p.stdout
-        assert os.listdir(sheets) == ["sheet-001.png"], os.listdir(sheets)
+        files = os.listdir(sheets)
+        assert files == ["sheet-001.png"], files
         # no more than three pairs a screen, from different paths first
         for path in ("q", "r", "s"):
             for folder in (a, b):
@@ -163,30 +162,36 @@ FRAMES_STAND_IN = """
    it is given a byte */
 #include <stdio.h>
 #include <string.h>
+enum
+{
+	current_screen = 0x40c, previous_screen = current_screen + 0x28, clock_ms = 0x20,
+	screen_id = 0x70, animation = 0x34, duration = 0x54,
+	opening = 0, closing = 3, idle = 4
+};
 static unsigned char manager[0x700], screen[0x80], old[0x80];
 static unsigned int frames;
 static void put(unsigned char *at, unsigned int value) { memcpy(at, &value, 4); }
 int main(void)
 {
 	int i;
-	put(manager + 0x40c, (unsigned int)(size_t)screen);
-	put(screen + 0x70, 0x13);
-	put(screen + 0x34, 0);
-	put(screen + 0x54, 320);
-	put(manager + 0x40c + 0x28, (unsigned int)(size_t)old);
-	put(old + 0x70, 0x6);
-	put(old + 0x34, 3);
-	put(old + 0x54, 250);
+	put(manager + current_screen, (unsigned int)(size_t)screen);
+	put(screen + screen_id, 0x13);
+	put(screen + animation, opening);
+	put(screen + duration, 320);
+	put(manager + previous_screen, (unsigned int)(size_t)old);
+	put(old + screen_id, 0x6);
+	put(old + animation, closing);
+	put(old + duration, 250);
 	printf("%u %u\\n", (unsigned int)(size_t)manager, (unsigned int)(size_t)&frames);
 	fflush(stdout);
 	for (i = 0; i < 60; i++)
 	{
 		if (i == 10)
 		{
-			put(screen + 0x34, 4);
-			put(manager + 0x40c + 0x28, 0);
+			put(screen + animation, idle);
+			put(manager + previous_screen, 0);
 		}
-		put(manager + 0x20, i * 20);
+		put(manager + clock_ms, i * 20);
 		if (getchar() == EOF)
 			return 1;
 		frames++;
@@ -201,11 +206,7 @@ def the_frames_are_read_from_a_running_program():
     """Check that FrameWatcher sees each of the stand-in's 60 frames, which go on once they are seen, reads both animation
     lengths during the transition and stops when the program exits."""
     with tempfile.TemporaryDirectory() as d:
-        src, image = os.path.join(d, "frames.c"), os.path.join(d, "frames")
-        written(src, FRAMES_STAND_IN)
-        p = subprocess.run(["clang", "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
-        if p.returncode:
-            not_built("clang", p)
+        image = build_stand_in(os.path.join(d, "frames"), FRAMES_STAND_IN)
         game = subprocess.Popen([image], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         manager, frames = [int(x) for x in game.stdout.readline().split()]
         watcher = FrameWatcher(game.pid, lambda: {"manager": manager, "frames": (frames, "<I"), "jobs": None},
@@ -231,11 +232,8 @@ def the_devices_count_of_frames_is_found_in_both_programs():
     """--times reads the graphics device's count of frames where port/linker/ finds it: here in a small Linux program,
     and in a Windows program's map, that have the device's record under its own name."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        image = os.path.join(d, "device")
-        source = written(image + ".c", "char port_graphics[0x10000];\nint main(void) { return port_graphics[1]; }\n")
-        p = subprocess.run(["clang", "-m32", "-no-pie", "-O0", "-o", image, source], capture_output=True, text=True)
-        if p.returncode:
-            not_built("clang", p)
+        source = "char port_graphics[0x10000];\nint main(void) { return port_graphics[1]; }\n"
+        image = build_stand_in(os.path.join(d, "device"), source)
         starts = dict((name, at) for at, name in image_symbols(image))["port_graphics"]
         at, kind = linux_counter(image, d)
         assert 0 <= at - starts < 0x10000 and kind in ("<I", "<Q"), (at, starts, kind)

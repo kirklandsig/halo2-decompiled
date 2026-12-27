@@ -8,11 +8,12 @@ import struct
 
 from driver import geometry, levels, options, watches
 from driver.levels import level3
-from tests.common import (AHEAD, FAR_BOX, FAR_BOX_2, HERE, ORIGIN, ROOT, check, fighter, framed, in_world, load_drive,
-                          scratch, walk_of)
+from tests.common import (AHEAD, FAR_BOX, FAR_BOX_2, HERE, ORIGIN, ROOT, box_reads, check, fighter, framed, in_world,
+                          load_drive, scratch, walk_of)
 
 
-RUN_UP = [(0.0, 0.0, 0.0), (0.0, 3.0, 0.0), (1.5, 3.0, 1.0, "jump"), (3.0, 3.0, 1.3)]
+RUN_UP = [ORIGIN, (0.0, 3.0, 0.0), (1.5, 3.0, 1.0, "jump"), (3.0, 3.0, 1.3)]
+LANDING = RUN_UP + [(6.0, 3.0, 1.6)]
 
 
 def on_way(way, **more):
@@ -99,9 +100,6 @@ def jump_goes_on_to_its_end():
                                                "up": True})
         d.play(9.0, tick, enemy, None, ORIGIN, AHEAD)
         assert bool(sent) == fights == bool((d.s.get("fight") or {}).get("on")), (tick, sent, log)
-
-
-LANDING = RUN_UP[:3] + [(3.0, 3.0, 1.3), (6.0, 3.0, 1.6)]
 
 
 @check
@@ -378,20 +376,20 @@ def search_keeps_out_of_volumes_that_kill():
     number, are not kept out of."""
     drive = load_drive()
     d, sent, logs = fighter([])
-    rk = {watches.VOLUMES: 8, watches.KILL_BITS[0]: 0xffffffff & ~(1 << 3), watches.KILL_BITS[1]: 0xffffffff}
+    kill_reads = {watches.VOLUMES: 8, watches.KILL_BITS[0]: 0xffffffff & ~(1 << 3), watches.KILL_BITS[1]: 0xffffffff}
     for n, corner, k in ((5, (3.0, -1.0, -1.0), 3), (6, (-5.0, -1.0, -1.0), 40), (7, (0.0, 4.0, -1.0), 0xffff)):
-        for field, v in zip(watches.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), corner, (2, 2, 3))):
-            rk[watches.box_spec(n, field)] = struct.pack("<3f", *v)
-        rk[watches.kill_spec(n)] = k
-    d.kills(100, rk)
+        kill_reads.update(box_reads({n: (corner, (2, 2, 3))}))
+        kill_reads[watches.kill_spec(n)] = k
+    d.kills(100, kill_reads)
     assert [n for n, _ in d.s["kill"]] == [5] and "on now: 5" in logs[-1] and "6 (middle" in logs[-1], logs
-    d.kills(110, rk)
+    d.kills(110, kill_reads)
     assert len(logs) == 1
-    got7 = d.new_search(ORIGIN)["avoid"]
-    assert (4, 0) in got7 and (3, 1) in got7 and (0, 0) not in got7 and (-4, 0) not in got7 and (1, 5) not in got7, got7
+    avoided_cells = d.new_search(ORIGIN)["avoid"]
+    assert {(4, 0), (3, 1)} <= avoided_cells, avoided_cells
+    assert avoided_cells.isdisjoint({(0, 0), (-4, 0), (1, 5)}), avoided_cells
     assert (4, 0) not in d.new_search((0.0, 0.0, 6.0))["avoid"]
-    rk[watches.KILL_BITS[0]] = 1 << 3
-    d.kills(120, rk)
+    kill_reads[watches.KILL_BITS[0]] = 1 << 3
+    d.kills(120, kill_reads)
     assert d.s["kill"] == [] and "on now: none" in logs[-1]
     assert all(w in drive.WATCHES for w in watches.KILL_BITS)
 

@@ -38,17 +38,21 @@ def read_table(folder, name):
     return read_json(os.path.join(folder, name + ".json"))
 
 
+def run_menu_script(path, args, timeout, env=None):
+    """Run a Python script from the repository root with any extra environment settings."""
+    return subprocess.run([sys.executable, path, *args], cwd=ROOT, capture_output=True, text=True,
+                          env={**os.environ, **(env or {})}, timeout=timeout)
+
+
 def run_py(*args, env=None, timeout=120):
     """run.py with these words, and with ENV beside the environment."""
-    return subprocess.run([sys.executable, os.path.join(MENUS, "run.py")] + list(args), cwd=ROOT, capture_output=True,
-                          text=True, env={**os.environ, **(env or {})}, timeout=timeout)
+    return run_menu_script(os.path.join(MENUS, "run.py"), args, timeout, env)
 
 
 def run_on_watch_clock(*args, env=None, timeout=600):
     """run_py for a stand-in game with CLOCK_C: the watch's looks are its clock (watch_clock.py). TIMEOUT is for a run that
     stands still for ever."""
-    return subprocess.run([sys.executable, os.path.join(MENUS, "tests", "watch_clock.py")] + list(args), cwd=ROOT,
-                          capture_output=True, text=True, env={**os.environ, **(env or {})}, timeout=timeout)
+    return run_menu_script(os.path.join(MENUS, "tests", "watch_clock.py"), args, timeout, env)
 
 
 def wait_for(event, most=300.0):
@@ -112,18 +116,29 @@ class Skip(Exception):
     pass
 
 
+def compile_stand_in(clang, image, text):
+    """Write and compile a 32-bit C program and return the compiler result, including diagnostics."""
+    source = written(os.path.splitext(image)[0] + ".c", text)
+    return subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, source], capture_output=True, text=True)
+
+
 def not_built(clang, p):
     """A stand-in clang could not build (P, its run): a reason to skip only where it builds no 32-bit program at all; on
     a machine where it does, the stand-in is wrong and its check fails."""
     with tempfile.TemporaryDirectory() as d:
-        src = os.path.join(d, "least.c")
-        with open(src, "w") as f:
-            f.write("#include <unistd.h>\nint main(void) { return 0; }\n")
-        least = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", os.path.join(d, "least"), src],
-                               capture_output=True, text=True)
+        source = "#include <unistd.h>\nint main(void) { return 0; }\n"
+        least = compile_stand_in(clang, os.path.join(d, "least"), source)
     if least.returncode:
         raise Skip("clang cannot build a 32-bit program here: %s" % least.stderr.strip()[-200:])
     raise AssertionError("the stand-in does not build: %s" % p.stderr.strip()[-600:])
+
+
+def build_stand_in(image, text, clang="clang"):
+    """Compile C text as a 32-bit stand-in and return the executable path."""
+    p = compile_stand_in(clang, image, text)
+    if p.returncode:
+        not_built(clang, p)
+    return image
 
 
 def scripts():
@@ -261,6 +276,6 @@ def variant_setting_fields():
     for name, kind, member, bit in callbacks:
         fields[name] = (kinds[constants[kind]], places[member]) + ((constants[bit],) if bit else ())
     table = re.search(r"g_game_variant_fields_table\[k_variant_setting_count\] =\s*\{(.*?)\};", text, re.S).group(1)
-    table = [x.strip() for x in re.sub(r"//[^\n]*", "", table).split(",") if x.strip()]
+    table = [x.strip() for x in table.split(",") if x.strip()]
     assert len(table) == constants["k_variant_setting_count"] == 0x70, len(table)
     return [fields[name] if name != "0" else None for name in table]

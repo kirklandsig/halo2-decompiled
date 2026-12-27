@@ -149,24 +149,29 @@ def every_step_of_a_save_is_judged():
         assert sum("LOST" in x for x in lines) == lost
 
         # Replay the library's snapshots as successive polls. watch() should keep only changes.
-        states = [saves_in(at("all.keep", "%04d" % n)) for n in range(1, 23)]
+        last_snapshot = 22
+        states = [saves_in(at("all.keep", "%04d" % n)) for n in range(1, last_snapshot + 1)]
         looks, times = iter(states), dict((s[0], s[5]) for s in read_log(at("all.log")))
         seen = watch("", lambda: False, lambda: next(looks, states[-1]), 0)
         assert [s for _, s in seen] == [s for s, before in zip(states, [None] + states) if s != before], seen
         table, caught = watched_table([(times[n], s) for n, s in enumerate(states, 1) if n == 1 or s != states[n - 2]])
         assert caught == sum("LOST" in x for x in table) >= 1 and "neither the old nor the new one" in "".join(
                 table), table
-        status, said = run("full", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_FULL="4")
+
+        # The disk fills from the named step onward. A stop interrupts the step before it runs.
+        close_name, set_profile_length, write_profile = "4", "6", "6"
+        status, said = run("full", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_FULL=close_name)
         assert status == 0 and said[:2] == ["0", "0"] and said[2] == "No space left on device", said
-        assert [s for s, _, _ in saves_in(at("full")).values()] == ["no file"], saves_in(at("full"))
+        full = saves_in(at("full"))
+        assert [s for s, _, _ in full.values()] == ["no file"], full
         # (the length itself takes none: only the room asked for after it is missing)
-        status, said = run("room", make("1", "name-a") + ["room 1/profile"], HALO2_MENUS_DISK_FULL="6")
+        status, said = run("room", make("1", "name-a") + ["room 1/profile"], HALO2_MENUS_DISK_FULL=set_profile_length)
         assert status == 0 and said == ["0", "0", "No space left on device"], said
         assert [(s[1], s[4]) for s in read_log(at("room.log"))[-4:]] == [
             ("open or make", "0"), ("set length", "0"), ("take room", "No space left on device"), ("close", "0")]
-        status, said = run("stop", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_STOP="6")
-        assert status == -signal.SIGKILL and [s for s, _, _ in saves_in(at("stop")).values()] == ["damaged"], (
-            status, said, saves_in(at("stop")))
+        status, said = run("stop", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_STOP=write_profile)
+        stopped = saves_in(at("stop"))
+        assert status == -signal.SIGKILL and [s for s, _, _ in stopped.values()] == ["damaged"], (status, said, stopped)
 
 
 @check

@@ -1,4 +1,6 @@
 """Check how ways.py finds routes and lists objects on a made-up map."""
+import contextlib
+import io
 import math
 import os
 import re
@@ -9,19 +11,24 @@ from tests.common import check, dist3, scratch
 from tests.worlds import MadeUpMap
 
 
+def write_made_up_map(name):
+    """Write the test map and return its data folder, file path and original contents."""
+    folder = os.path.join(scratch(), name)
+    maps = os.path.join(folder, "maps")
+    os.makedirs(maps)
+    path = os.path.join(maps, "made-up")
+    data = MadeUpMap().data
+    with open(path, "wb") as f:
+        f.write(data)
+    return folder, path, data
+
+
 @check
 def ways_over_made_up_map():
     """Checks routes and object listings from ways.py on a made-up map. Only the machine's tilted arm bridges
     the gap between the floors, and the route must go around a wall to reach it. The listings omit map names
     and the map file stays unchanged."""
-    import contextlib
-    import io
-    folder = os.path.join(scratch(), "ways-data")
-    os.makedirs(os.path.join(folder, "maps"))
-    path = os.path.join(folder, "maps", "made-up")
-    data = MadeUpMap().data
-    with open(path, "wb") as f:
-        f.write(data)
+    folder, path, data = write_made_up_map("ways-data")
     with open(os.path.join(folder, "maps", "a-short-one"), "wb") as f:
         f.write(b"no map")
 

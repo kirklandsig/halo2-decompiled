@@ -28,9 +28,9 @@ def scripts_read():
                 assert s["words"][0] in pad_script.BUTTONS
         with open(path) as f:
             first = f.readline()
-        assert first.startswith("# port/play/scripts/%s:" % os.path.basename(path)), \
-            "%s does not start with a comment saying what it is for" % name
-        assert all(ord(c) < 128 for c in open(path).read()), "%s is not plain ASCII" % name
+            assert first.startswith("# port/play/scripts/%s:" % os.path.basename(path)), \
+                "%s does not start with a comment saying what it is for" % name
+            assert all(ord(c) < 128 for c in first + f.read()), "%s is not plain ASCII" % name
 
 
 def waiting_steps(name):
@@ -52,10 +52,15 @@ def waiting_steps(name):
     return out
 
 
+# Expected screen numbers come from the scripts independently of the driver.
+TITLE, PROFILES, KEYBOARD, ONLINE_OFFER = 0x9, 0xa, 0xa7, 0x14
+MAIN_MENU, CAMPAIGN_OPTIONS, LEVEL_LIST, DIFFICULTY = 0x6, 0xda, 0xb, 0xc
+SIGN_IN, GAME_LIST, LOBBY = 0x1e, 0xd, 0xe
+
 # Create a profile and decline the online sign-in offer if it appears.
-TO_MAIN_MENU = [("screen", 0x9, None, "tap", ["start-button"]), ("screen", 0xa, None, "focus", ["1"]),
-                ("screen", 0xa, 1, "tap", ["a-button"]), ("screen", 0xa7, None, "tap", ["start-button"]),
-                ("maybe", 0x14, None, "tap", ["a-button"])]
+TO_MAIN_MENU = [("screen", TITLE, None, "tap", ["start-button"]), ("screen", PROFILES, None, "focus", ["1"]),
+                ("screen", PROFILES, 1, "tap", ["a-button"]), ("screen", KEYBOARD, None, "tap", ["start-button"]),
+                ("maybe", ONLINE_OFFER, None, "tap", ["a-button"])]
 
 
 @check
@@ -65,11 +70,22 @@ def scripts_that_wait():
     player. The other copy joins on the second row of the list because the first creates a game."""
     def row(screen, n):
         return [("screen", screen, None, "focus", [str(n)]), ("screen", screen, n, "tap", ["a-button"])]
-    a = ("screen", 0xb, None, "tap", ["a-button"])
-    assert waiting_steps("campaign") == TO_MAIN_MENU + row(0x6, 1) + row(0xda, 1) + [a] + row(0xc, 2)
-    both = TO_MAIN_MENU + row(0x6, 4) + [("screen", 0x1e, None, "tap", ["a-button"])]
-    assert waiting_steps("system-link-host") == both + row(0xd, 1) + [("players", 2, None, "mark", [])] + row(0xe, 1)
-    assert waiting_steps("system-link-join") == both + row(0xd, 2)
+    select_level = ("screen", LEVEL_LIST, None, "tap", ["a-button"])
+    campaign = TO_MAIN_MENU + row(MAIN_MENU, 1) + row(CAMPAIGN_OPTIONS, 1)
+    assert waiting_steps("campaign") == campaign + [select_level] + row(DIFFICULTY, 2)
+    both = TO_MAIN_MENU + row(MAIN_MENU, 4) + [("screen", SIGN_IN, None, "tap", ["a-button"])]
+    wait_for_two = ("players", 2, None, "mark", [])
+    assert waiting_steps("system-link-host") == both + row(GAME_LIST, 1) + [wait_for_two] + row(LOBBY, 1)
+    assert waiting_steps("system-link-join") == both + row(GAME_LIST, 2)
+
+
+def check_press_spacing(presses):
+    """Allow at least 20 seconds between presses and 12 seconds from release to the next press."""
+    for a, b in zip(presses, presses[1:]):
+        interval = b["time"] - a["time"]
+        assert interval >= 20, "presses at %g and %g s are too close" % (a["time"], b["time"])
+        assert interval - float(a["words"][1]) >= 12, "too little time up between lines %d and %d" % (
+            a["line"], b["line"])
 
 
 @check
@@ -91,17 +107,15 @@ def campaign_order(path):
     assert buttons.count("start-button") == 2, "start on the title and on the name keyboard"
     assert buttons.index("start-button", 1) == 2, "the keyboard's start follows the profile's A"
     assert buttons.count("a-button") >= 5, "A on the profile, the main menu, campaign options, level and difficulty"
-    for a, b in zip(presses, presses[1:]):
-        assert b["time"] - a["time"] >= 20, "presses at %g and %g s are too close" % (a["time"], b["time"])
-        assert a["time"] + float(a["words"][1] if len(a["words"]) > 1 else 0.5) < b["time"]
-    # A slow frame can miss a short press. Leave at least 12 s between release and the next press.
-    # The slow script allows extra time for the title screen under the file trace.
+    # A slow frame can miss a short press.
     for p in presses:
         hold = float(p["words"][1] if len(p["words"]) > 1 else 0.5)
         assert hold >= 6, "line %d: a press held %g s can fall between two reads of a slow frame" % (p["line"], hold)
+    check_press_spacing(presses)
+    # Check the absolute release time too, since adding a hold to a large time can round up.
     for a, b in zip(presses, presses[1:]):
-        assert b["time"] - a["time"] - float(a["words"][1]) >= 12, "too little time up between lines %d and %d" % (
-            a["line"], b["line"])
+        assert a["time"] + float(a["words"][1]) < b["time"]
+    # The slow script allows extra time for the title screen under the file trace.
     first = 55 if os.path.basename(path) == "campaign-slow.txt" else 28
     assert presses[0]["time"] >= first, "%s: the first press at %g s can come before the title screen" % (
         os.path.basename(path), presses[0]["time"])
@@ -119,8 +133,7 @@ def scripts_resume():
         [("press", "start-button"), ("tap", "dpad-down")] + [("press", "a-button")] * 4, steps
     held = [s for s in steps if s["action"] == "press"]
     assert all(float(s["words"][1]) >= 6 for s in held) and steps[0]["time"] >= 28
-    for a, b in zip(held, held[1:]):
-        assert b["time"] - a["time"] >= 20 and b["time"] - a["time"] - float(a["words"][1]) >= 12
+    check_press_spacing(held)
     assert steps[1]["time"] >= held[0]["time"] + float(held[0]["words"][1]) + 6 and \
         steps[1]["time"] + 5 <= held[1]["time"], "the step down between the start's release and the profile's A"
 
@@ -137,8 +150,7 @@ def scripts_level_list():
     assert what[:4] == [(s["action"], s["words"][0], s["time"]) for s in resume[:4]], what
     assert [w[:2] for w in what[4:]] == [("tap", "dpad-down")] + [("press", "a-button")] * 3, what
     held = [s for s in steps if s["action"] == "press"]
-    for a, b in zip(held, held[1:]):
-        assert b["time"] - a["time"] >= 20 and b["time"] - a["time"] - float(a["words"][1]) >= 12
+    check_press_spacing(held)
     assert held[2]["time"] + float(held[2]["words"][1]) + 6 <= steps[4]["time"] <= held[3]["time"] - 5, \
         "the step down between the main menu's A and the campaign screen's"
     with open(path) as f:
@@ -161,17 +173,18 @@ def scripts_end_the_film():
     assert script_copy.film_files(data)
     os.rename(os.path.join(data, "other", "made-up.bik"), os.path.join(data, "other", "MADE-UP.BIK"))
     assert script_copy.film_files(data), "a name in capitals, as some copies of a disc have them"
-    names = sorted(n for n in os.listdir(pad_script.SCRIPTS) if n.endswith(".txt"))
-    assert len(names) >= 13, names
-    for name in names:
-        with open(os.path.join(pad_script.SCRIPTS, name), encoding="ascii") as f:
+    paths = scripts()
+    assert len(paths) >= 13, [os.path.basename(path) for path in paths]
+    for path in paths:
+        name = os.path.basename(path)
+        with open(path, encoding="ascii") as f:
             kept = f.read()
         # (one that waits for the title itself lets the film play)
-        if pad_script.script_steps(kept.split("\n"))[0][0]["wait"]:
+        old, _ = pad_script.script_steps(kept.split("\n"))
+        if old[0]["wait"]:
             assert script_copy.with_film(kept) == kept, name
             continue
-        old, (new, problems) = pad_script.script_steps(kept.split("\n"))[0], \
-                pad_script.script_steps(script_copy.with_film(kept).split("\n"))
+        new, problems = pad_script.script_steps(script_copy.with_film(kept).split("\n"))
         assert not problems and not any(s["words"] == ["x-button"] for s in old[:4]), (name, problems)
         film, rest = new[:3], new[3:]
         assert [(s["action"], s["words"]) for s in film] == [("tap", ["x-button"])] * 3, (name, film)

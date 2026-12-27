@@ -9,30 +9,26 @@ import struct
 
 from driver import levels, options, watches
 from driver.enemies import Actor
-from driver.geometry import level_box
+from driver.geometry import heading, level_box
 from driver.levels import level3, level4
 from driver.watches import Vitality
-from tests.common import a_driver, check
+from tests.common import AHEAD, a_driver, box_reads, check
+from tests.driver_levels import at4, level_reads
 
 START = level4.START
-YARD = tuple(a + b for a, b in zip(START, level4.YARD))
+YARD = at4(*level4.YARD)
 FAR = (YARD[0] + 40.0, YARD[1], YARD[2])
 
 
-def flat_box(place, half):
-    """A box that lies flat, so far to each side of a place."""
-    return ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), tuple(c - half for c in place), (2 * half,) * 3)
-
-
-def world(at, tick_globals=(), boxes=(), fw=(1.0, 0.0, 0.0), more=()):
-    r = {watches.VOLUMES: level4.VOLUMES, watches.PLACE: struct.pack("<3f", *at),
-         watches.FACING: struct.pack("<3f", *fw), watches.VITALITY: struct.pack("<4f", 30.0, 70.0, 1.0, 1.0)}
-    r.update((watches.global_spec(n), int(n in tick_globals)) for n in watches.GLOBALS)
+def world(at, tick_globals=(), boxes=(), fw=AHEAD):
+    """Simulate level 4 with the given globals set and boxes specified by number, centre and half-width."""
+    reads = level_reads(at, level4.VOLUMES, fw)
+    reads[watches.VITALITY] = struct.pack("<4f", 30.0, 70.0, 1.0, 1.0)
+    reads.update((watches.global_spec(n), int(n in tick_globals)) for n in watches.GLOBALS)
     for n, place, half in boxes:
-        for field, v in zip(watches.BOX_FIELDS, flat_box(place, half)):
-            r[watches.box_spec(n, field)] = struct.pack("<3f", *v)
-    r.update(more)
-    return r
+        corner = tuple(c - half for c in place)
+        reads.update(box_reads({n: (corner, (2 * half,) * 3)}))
+    return reads
 
 
 def at_goal(goal, at, **more):
@@ -46,11 +42,6 @@ def at_goal(goal, at, **more):
     d.s.update(more)
     del sent[:], logs[:]
     return d, sent, logs
-
-
-def at4(*q):
-    """A place of the level's frame in the world."""
-    return tuple(a + b for a, b in zip(level4.START, q))
 
 
 @check
@@ -107,7 +98,7 @@ def fourth_level_begins():
         d, sent, logs = a_driver(["resume=" + word])
         for sec, tick in ((1.0, 0), (2.0, 5), (3.0, 6000), (4.0, 6012)):
             assert "play" not in d.s
-            d.sample(sec, tick, world((START[0] + 10.4, START[1] + 15.0, START[2] - 1.57)))
+            d.sample(sec, tick, world(at4(10.4, 15.0, -1.57)))
         assert d.goals[d.s["goal"]] == goal and [g for g, _ in d.s["passed"]] == list(
             level4.GOALS[:level4.GOALS.index(goal)]) and "from a kept save, at goal %s" % goal in logs[-1], logs
     try:
@@ -121,16 +112,16 @@ def fourth_level_begins():
 def waves_and_gate():
     """The stand between its first waves, the look at the gate, and what ends either wait."""
     # between the waves: a walk back to the yard's place from beside it, none on it; the script's global ends the waves
-    d, sent, logs = at_goal("waves4", (YARD[0], YARD[1] - 5.0, YARD[2]))
-    d.waves4(2.0, 1010, (YARD[0], YARD[1] - 5.0, YARD[2]), (0.0, 1.0, 0.0))
+    beside = (YARD[0], YARD[1] - 5.0, YARD[2])
+    d, sent, logs = at_goal("waves4", beside)
+    d.waves4(2.0, 1010, beside, (0.0, 1.0, 0.0))
     assert any(l.startswith("+0 stick left") and l != "+0 stick left 0 0" for l in sent), sent
-    # from the start's own floor: down into the yard by the known way before an enemy there is gone to, but to
-    # one that is up there
+    # Pursue enemies on the upper floor directly. Take the known route down to enemies in the yard.
+    unit = at4(6.1, 4.6, -0.33)
     for foe, want in (((18.0, 18.8, -1.5), "yard"), ((2.0, 5.0, 0.1), "hunt")):
-        d, sent, logs = at_goal("waves4", [a + b for a, b in zip(level4.START, (6.1, 4.6, -0.33))],
-                                origin=level4.START, start_facing=0.0, vitality=Vitality(30.0, 70.0, 1.0, 1.0), team=1, actors=[
-                                    Actor(3, 19, 3, [a + b for a, b in zip(level4.START, foe)], 0, 1.0)])
-        d.waves4(2.0, 9000, d.unframe((6.1, 4.6)) + (level4.START[2] - 0.33,), (0.0, 1.0, 0.0))
+        d, sent, logs = at_goal("waves4", unit, origin=START, start_facing=0.0, team=1,
+                                vitality=Vitality(30.0, 70.0, 1.0, 1.0), actors=[Actor(3, 19, 3, at4(*foe), 0, 1.0)])
+        d.waves4(2.0, 9000, unit, (0.0, 1.0, 0.0))
         assert ("to the enemy" in "\n".join(logs)) == (want == "hunt") and sent, (foe, logs)
         assert want == "hunt" or "the known way to volume yard, from its point 1" in "\n".join(logs), logs
     d, sent, logs = at_goal("waves4", YARD)
@@ -141,8 +132,8 @@ def waves_and_gate():
     d.sample(4.0, 1200, world(YARD, {43}))
     assert d.goals[d.s["goal"]] == "gate4" and "goal waves4 done" in logs[-1], logs
     # the gate: the view turned to it by look pushes and then left; its device or the script's global ends the wait
-    gate = tuple(a + b for a, b in zip(START, level4.GATE))
-    toward = math.atan2(gate[1] - YARD[1], gate[0] - YARD[0])
+    gate = at4(*level4.GATE)
+    toward = heading(YARD, gate)
     d, sent, logs = at_goal("gate4", YARD, globals={43: 1})
     assert d.look_at(gate, YARD, (math.cos(toward + 1.5), math.sin(toward + 1.5), 0.0), 1010)
     assert sent[0].startswith("+0 stick right ") and float(sent[0].split()[3]) > 0, sent       # (to the right)
@@ -277,5 +268,5 @@ def lines_to_the_gate():
     box16 = level_box(at4(30.8, 10.0, -4.0), (8.0, 7.4, 6.0))
     for unit, line in (((12.24, 31.3, -1.56), 1), ((9.6, 32.3, 0.13), 2), ((10.6, 15.0, -1.57), 0)):
         d, sent, logs = at_goal(1016, at4(*unit), origin=level4.START, start_facing=0.0, vitality=Vitality(30.0, 70.0, 1.0, 1.0))
-        d.approach(1016, box16, at4(*unit), (1.0, 0.0, 0.0), 1000, 1.0)
+        d.approach(1016, box16, at4(*unit), AHEAD, 1000, 1.0)
         assert d.s["known_line"] == line and "from its point 1 of" in "".join(logs), (unit, d.s.get("known_line"), logs)

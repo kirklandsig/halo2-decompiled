@@ -34,6 +34,7 @@ BOTH = dict(left=1)                     # a weapon in the left hand too
 CHARGED = dict(BOTH, rounds=[None, (0, 0, 0.1)])
 FREE = dict(offer=body.FREE_SEAT, target=5)
 ON_ITS_BACK = dict(offer=body.TURN_OVER, target=5, watched=5, roof=-0.9)
+OTHER_OFFER = 1
 # Each row gives a name, a rule and the readings before, during and after a successful press.
 # The last tuple gives alternative final readings the rule must reject with a default reading during the press.
 RULES = (
@@ -77,8 +78,8 @@ MEANWHILE = ("crouch", "jump", "the scores", "a vehicle's gun")
 
 def every_key():
     """Check coverage of the default map and the custom bindings used in play."""
-    bad = check(presses.pressed() == keys.default_map(), "every key and button of the default map is pressed in a game",
-                sorted(presses.pressed() ^ keys.default_map()))
+    pressed, mapped = presses.pressed(), keys.default_map()
+    bad = check(pressed == mapped, "every key and button of the default map is pressed in a game", sorted(pressed ^ mapped))
 
     # Enter is used in menus. The binding for g deliberately misspells lefttrigger.
     own = set(re.findall(r":\s*(\w+)", presses.OWN_FILE.decode("utf-8-sig"))) - {"enter", "g"}
@@ -90,9 +91,10 @@ def key_rules():
     bad = 0
     for name, rule, before, seen, after, others in RULES:
         wrong = rule(Read(**before), [Read(**seen)], Read(**after))
-        passed = [other for other in others if not rule(Read(**before), [Read()], Read(**other))]
-        unseen = name in MEANWHILE and not rule(Read(**before), [Read()], Read(**after))
-        bad += check(not wrong and not passed and not unseen, "a key's rule: %s" % name, (wrong, passed, unseen))
+        accepted_bad_readings = [other for other in others if not rule(Read(**before), [Read()], Read(**other))]
+        accepted_missing_effect = name in MEANWHILE and not rule(Read(**before), [Read()], Read(**after))
+        bad += check(not wrong and not accepted_bad_readings and not accepted_missing_effect,
+                     "a key's rule: %s" % name, (wrong, accepted_bad_readings, accepted_missing_effect))
     full = Read(speed=0.1)
     return bad + check(not rules.slower(full, [Read(speed=.05)], full, .1) and rules.slower(full, [Read(speed=.1)], full, .1) and
                        rules.slower(full, [Read()], full, .1), "a key's rule: slower than at full speed")
@@ -101,11 +103,11 @@ def key_rules():
 def no_work_of_the_press():
     """Reject effects that precede the press or require a target the player cannot reach."""
     seated, taken, stands = Read(rides=5, sits=0), Read(weapons=(9, 8, -1, -1)), Read()
-    bad = check(all(rules.gets_in(Read(**dict(FREE, **before)), [], seated) for before in (dict(offer=1), dict(rides=5)))
+    bad = check(all(rules.gets_in(Read(**dict(FREE, **before)), [], seated) for before in (dict(offer=OTHER_OFFER), dict(rides=5)))
                 and rules.gets_out(stands, [], stands),
                 "a key's rule: no seat in reach, or one that was sat in before, is no work of the press")
-    out_of_reach = ((rules.sets_upright, body.FREE_SEAT, 5), (rules.sets_upright, body.TURN_OVER, 6), (rules.switches, 1, 5),
-                    (rules.switches, body.USE, 6))
+    out_of_reach = ((rules.sets_upright, body.FREE_SEAT, 5), (rules.sets_upright, body.TURN_OVER, 6),
+                    (rules.switches, OTHER_OFFER, 5), (rules.switches, body.USE, 6))
     worked = Read(roof=1.0, switched=b"on")
     bad += check(rules.shoots(Read(rides=6, gun_works=True), [Read(gun_works=True)], stands) and
                  all(rule(Read(offer=offer, target=target, watched=5), [], worked) for rule, offer, target in out_of_reach),

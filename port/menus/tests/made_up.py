@@ -13,8 +13,9 @@ from measures.gamepad import FIRE, RUMBLE_AT
 from measures.games_seen import GamesSeen
 from measures.layout import (
     AXES, CONTROL, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_LEVELS, CONTROL_SIZE, ENGINE, GAMEPAD_PREFERENCES,
-    LANGUAGE, LOOKS_AT, LOOKS_SIZE, MAPPED, MAPPED_SIZE, MAP_GLOBALS, OBJECTS, PLAYERS, PLAYERS_MOST, PLAYER_LOOKS,
-    PLAYER_SIZE, PLAYER_UNIT, PREFERENCES_SIZE, PROFILE, SCENARIO, TICKS, VOICE, VOICE_ENGINE)
+    HEADER_SIZE, LANGUAGE, LOOKS_AT, LOOKS_SIZE, MAPPED, MAPPED_SIZE, MAP_GLOBALS, OBJECTS, PLAYERS, PLAYERS_MOST,
+    PLAYER_LOOKS, PLAYER_SIZE, PLAYER_UNIT, PREFERENCES_SIZE, PROFILE, SCENARIO, TICKS, UNIT_WEAPONS,
+    VOICE, VOICE_ENGINE)
 from measures.places import STATES_AT, STATE_SIZE
 from measures.probe import Probe
 from measures.profile import FLAGS_AT, OUTPUT_AT, SUBTITLES_AT, wanted_preferences
@@ -23,6 +24,10 @@ from runner.facts import FINISH_FLAG, GAME_OPTIONS, SESSION_VARIANT, TAGS, VARIA
 from runner.gamepads import BUTTONS, INPUT, PADS
 from runner.screens import MANAGER, POOL_DATA
 from runner.session import PLAYER_SLOTS, SLOT_SIZE
+
+
+# Flags shared by the simulated films before adding the two bits that control skipping.
+BASE_FILM_FLAGS = 0xc4
 
 
 class FakeMemory(object):
@@ -177,24 +182,32 @@ class PlayedLevel(object):
         return probe.results
 
 
+# Variant setting numbers used to simulate rounds and respawns.
+ROUND_FORMAT, TIME_LIMIT = 0x0, 0xa
+LIVES, RESPAWN_DELAY, SUICIDE_PENALTY, TEAM_RESPAWN = 0x10, 0x11, 0x12, 0x19
+
+
 class PlayedGame(object):
     """A made-up lobby game for GamesSeen: the options, the engine's globals and the players' records in one block of
     memory, and a clock of ticks. VARIANT gives settings; WRONG the ones the game does not keep to. GUEST: the copy of a
     guest, where the host's own fields stay as they were."""
 
     OPTIONS, ENGINE, POOL, DATA, SIZE = 0x1000, 0x3000, 0x4000, 0x5000, 0x8000
+    FIRST_UNIT = 0x10       # Object number of the first player's unit at the start of a round.
     most = 0        # how many players of a side may play at once (0: all)
     hurries = False     # whether a wait runs down while no place is free, too
 
     def __init__(self, engine, variant, players=2, teams=None, wrong=None, guest=False):
         self.guest = guest
-        self.raw, self.tick, self.variant = bytearray(self.SIZE), 0, {0x0: 0, 0xa: 0, 0x10: 0, 0x11: 5, 0x12: 5}
+        self.raw, self.tick = bytearray(self.SIZE), 0
+        self.variant = {ROUND_FORMAT: 0, TIME_LIMIT: 0, LIVES: 0, RESPAWN_DELAY: 5, SUICIDE_PENALTY: 5}
         self.variant.update(variant)
         self.does = dict(self.variant)
         self.does.update(wrong or {})
-        for i, name in enumerate((GAME_OPTIONS, ENGINE, PLAYERS)):
-            self.put(0x100 + i * 4, "<I", (self.OPTIONS, self.ENGINE, self.POOL)[i])
         self.names = {GAME_OPTIONS: 0x100, ENGINE: 0x104, PLAYERS: 0x108}
+        self.put(self.names[GAME_OPTIONS], "<I", self.OPTIONS)
+        self.put(self.names[ENGINE], "<I", self.ENGINE)
+        self.put(self.names[PLAYERS], "<I", self.POOL)
         self.put(self.POOL + POOL_DATA, "<I", self.DATA)
         self.put(self.OPTIONS + STATE_AT, "<I", SHARED)
         self.put(self.OPTIONS + MODE_AT, "<b", GUEST if guest else 3)
@@ -207,13 +220,12 @@ class PlayedGame(object):
                 self.put(at + field, "<I", old | bool(value) << FIELDS[setting][2])
             else:
                 self.put(at + field, {"byte": "<B", "word": "<H", "long": "<i"}[kind], value)
-        self.players, self.number, self.began, self.waits = players, 0, 0, {}
+        self.players = players
         self.lives, self.teams = {}, teams or list(range(players))
         for i in range(players):
             self.put(self.player(i), "<hH", 0x71 + i, 0)
             self.put(self.player(i) + PLAYER_LOCAL, "<h", i)
-            self.put(self.player(i) + PLAYER_TEAM, "<b", teams[i] if teams else i)
-        self.put(self.ENGINE + ROUND_STATE, "<h", 1)
+            self.put(self.player(i) + PLAYER_TEAM, "<b", self.teams[i])
         for i in range(7):      # (five of the map's seven places hold something; past them the table is zeros)
             self.put(self.ENGINE + STATES_AT + i * STATE_SIZE, "<i", 0x100 + i if i < 5 else -1)
         self.seen = GamesSeen(self.names.get)
@@ -231,6 +243,21 @@ class PlayedGame(object):
     def player(self, i):
         return self.DATA + i * PLAYER_SIZE
 
+    def install_objects(self, *objects):
+        """Set up an object pool with one header for each (object number, address) pair."""
+        pool, headers = 0x120, 0x7c00
+        self.names[OBJECTS] = 0x110
+        self.put(self.names[OBJECTS], "<I", pool)
+        self.put(pool + POOL_DATA, "<I", headers)
+        for number, address in objects:
+            self.put(headers + number * HEADER_SIZE + 8, "<I", address)
+
+    def install_unarmed_players(self, *units):
+        """Give each player a unit with four empty weapon slots, in the order used by round()."""
+        self.install_objects(*enumerate(units, self.FIRST_UNIT))
+        for unit in units:
+            self.put(unit + UNIT_WEAPONS, "<4i", -1, -1, -1, -1)
+
     def round(self, number):
         self.put(self.ENGINE + ROUND_NUMBER, "<H", number)
         if number:
@@ -240,8 +267,8 @@ class PlayedGame(object):
         self.put(self.ENGINE + REQUESTED_ROUND_STATE, "<i", 1)
         self.put(self.ENGINE + ROUND_STATE, "<h", 1)
         for i in range(self.players):
-            self.lives[i] = self.does[0x10] or -1
-            self.put(self.player(i) + PLAYER_UNIT, "<i", 0x10 + i)
+            self.lives[i] = self.does[LIVES] or -1
+            self.put(self.player(i) + PLAYER_UNIT, "<i", self.FIRST_UNIT + i)
             self.put(self.player(i) + PLAYER_WAIT, "<i", 0)
             self.spend(i)
 
@@ -266,11 +293,14 @@ class PlayedGame(object):
         for _ in range(int(seconds * TICKS)):
             self.tick += 1
             gone = (self.tick - self.began) // 30
-            self.put(self.ENGINE + CLOCK, "<h", self.does[0xa] - gone if self.does[0xa] else gone)
-            for i in list(self.waits):      # (in the order they died)
+            limit = self.does[TIME_LIMIT]
+            self.put(self.ENGINE + CLOCK, "<h", limit - gone if limit else gone)
+            waiting = list(self.waits)  # Death order stays fixed even as players return during this tick.
+            for index, i in enumerate(waiting):
                 side = [n for n in range(self.players) if self.teams[n] == self.teams[i]]
-                ahead = [n for n in list(self.waits)[:list(self.waits).index(i)] if n in side]
-                free = not self.most or len([n for n in side if n not in self.waits]) + len(ahead) < self.most
+                playing = sum(n not in self.waits for n in side)
+                ahead = sum(n in self.waits and n in side for n in waiting[:index])
+                free = not self.most or playing + ahead < self.most
                 self.waits[i] -= bool(free or self.hurries and self.waits[i] > 1)
                 self.put(self.player(i) + PLAYER_WAIT, "<i", self.waits[i])
                 if not self.waits[i]:
@@ -285,11 +315,13 @@ class PlayedGame(object):
         self.put(self.player(i) + PLAYER_UNIT, "<i", -1)
         if not self.guest:
             self.put(self.player(i) + PLAYER_DIED, "<i", self.tick - self.began)
-        wait = max(self.does[0x11] + (self.does[0x12] if own else 0), 1) * 30
-        if self.does.get(0x19) == 0:
+        wait = max(self.does[RESPAWN_DELAY] + (self.does[SUICIDE_PENALTY] if own else 0), 1) * 30
+        mode = self.does.get(TEAM_RESPAWN)
+        if mode == 0:
             wait = min([n for k, n in self.waits.items() if self.teams[k] == self.teams[i] and n >= 30] + [wait])
-        elif self.does.get(0x19) == 1:
-            wait = next(n for n in range(30, 9999) if (self.tick - self.began + n) % (self.does[0x11] * 30) == 0)
+        elif mode == 1:
+            interval = self.does[RESPAWN_DELAY] * 30
+            wait = next(n for n in range(30, 9999) if (self.tick - self.began + n) % interval == 0)
         self.waits[i] = wait
         self.put(self.player(i) + PLAYER_WAIT, "<i", self.waits[i])
         self.run(0.2)

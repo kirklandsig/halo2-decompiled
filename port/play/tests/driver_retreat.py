@@ -9,53 +9,51 @@ from driver.enemies import Actor
 from driver.geometry import level_box
 from driver.levels import level3, level4, level7
 from driver.watches import Vitality
-from tests.common import AHEAD, ORIGIN, box_reads, check, fighter, framed, in_world, load_drive
+from tests.common import AHEAD, ORIGIN, a_driver, box_reads, check, fighter, framed, in_world, load_drive
 
 
 @check
 def retreat_along_the_trail():
     """The way back along the trail to where the shield was full, 4 or more from where it fell, and farther back when
     the body still falls there."""
-    drive = load_drive()
-    out = []
-    d = drive.Driver(out.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    d, out, _ = a_driver()
     for x in range(0, 11):
         d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 1.0)
-        assert not d.shield(1.0, x * 10, (float(x), 0.0, 0.0), (1.0, 0.0, 0.0))
+        assert not d.shield(1.0, x * 10, (float(x), 0.0, 0.0), AHEAD)
     d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 0.3)
-    assert d.shield(2.0, 120, (10.5, 0.0, 0.0), (1.0, 0.0, 0.0))
+    assert d.shield(2.0, 120, (10.5, 0.0, 0.0), AHEAD)
     trail = d.s["trail"]
     assert trail[d.s["retreat_i"]][0] == 6.0 and [p[0] for p in d.s["retreat_path"]] == [9.0, 8.0, 7.0, 6.0]
     assert out[-2] == "+0 stick left 0.000 -1.000", out[-3:]
     d.s.pop("pending")
-    assert d.shield(2.5, 200, (9.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and d.s["retreat_path"][0][0] == 8.0
+    assert d.shield(2.5, 200, (9.0, 0.0, 0.0), AHEAD) and d.s["retreat_path"][0][0] == 8.0
     for k, x in enumerate((8.0, 7.0)):
         d.s.pop("pending")
-        assert d.shield(2.6 + k / 10, 220 + 20 * k, (x, 0.0, 0.0), (1.0, 0.0, 0.0))
+        assert d.shield(2.6 + k / 10, 220 + 20 * k, (x, 0.0, 0.0), AHEAD)
     # (what it lost on the way there counts for nothing)
     for tick, body, shield, there in ((300, 0.7, 0.1, 6.0), (304, 0.7, 0.0, 6.0), (308, 0.6, 0.0, 5.0)):
         d.s.pop("pending", None)
         d.s["vitality"] = Vitality(1.0, 1.0, body, shield)
-        assert d.shield(tick / 100.0, tick, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        assert d.shield(tick / 100.0, tick, (6.0, 0.0, 0.0), AHEAD)
         assert trail[d.s["retreat_i"]][0] == there, (tick, d.s["retreat_i"])
     assert trail[d.s["retreat_i"]][0] == 5.0 and [p[0] for p in d.s["retreat_path"]] == [5.0], d.s["retreat_path"]
     # and once more when the shield that came back there falls again
     for tick, shield, to in ((330, 0.6, 5.0), (340, 0.4, 4.0)):
         d.s.pop("pending", None)
         d.s["vitality"] = Vitality(1.0, 1.0, 0.6, shield)
-        assert d.shield(3.1, tick, (5.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and trail[d.s["retreat_i"]][0] == to, (shield, to)
+        assert d.shield(3.1, tick, (5.0, 0.0, 0.0), AHEAD) and trail[d.s["retreat_i"]][0] == to, (shield, to)
     # a shield full again on the way back ends the retreat there, places left or not
     d.s.pop("pending", None)
     d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 1.0)
-    assert not d.shield(3.2, 320, (5.6, 0.0, 0.0), (1.0, 0.0, 0.0)) and "retreat" not in d.s and (
+    assert not d.shield(3.2, 320, (5.6, 0.0, 0.0), AHEAD) and "retreat" not in d.s and (
         d.s["return"][0][0] > 5.6)
     # places more than 1.0 above the unit (it fell off a ledge on the way back) are left out, both ways
     d.s.update(retreat_path=[(5.0, 0.0, 1.3), (4.0, 0.0, 1.3), (3.0, 0.0, 0.8)], retreat_last=None)
     d.s.pop("pending", None)
-    assert d.retreat_step(400, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and [p[0] for p in d.s["retreat_path"]] == [3.0]
+    assert d.retreat_step(400, (6.0, 0.0, 0.0), AHEAD) and [p[0] for p in d.s["retreat_path"]] == [3.0]
     d.s.update({"return": [(7.0, 0.0, 1.3), (8.0, 0.0, 1.3)], "return_from": 400})
     d.s.pop("pending", None)
-    assert not d.returning(410, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and "return" not in d.s
+    assert not d.returning(410, (6.0, 0.0, 0.0), AHEAD) and "return" not in d.s
 
 
 def low_on_shield(goal, foes, trail, **more):
@@ -70,9 +68,8 @@ def low_on_shield(goal, foes, trail, **more):
 @check
 def retreat_after_a_lift():
     """A lift or a fall ends the trail, for its places are out of reach from there; a stair does not."""
-    drive = load_drive()
     for name, pos, kept in (("a lift", (3.0, 0.0, 4.4), 1), ("a fall", (3.0, 0.0, -2.0), 1), ("a stair", (5.0, 0.0, 1.9), 5)):
-        d = drive.Driver(list().extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+        d, _, _ = a_driver()
         for x in range(4):
             d.record_trail((float(x), 0.0, 0.0), 1.0)
         d.record_trail(pos, 1.0)
@@ -175,9 +172,10 @@ def cover_in_the_yard():
     end, where the group stands."""
     for at, n in (((847.0, 775.0, -21.76), 3), ((852.0, 773.6, -21.7), 3), ((858.0, 771.0, -21.82), 0)):
         d, _, _ = fighter([])
-        d.begin_level(1.0, 4000, d.unframe(at) + at[2:], 2024, "a check")
+        # begin_level sets the level 5 origin for the subsequent cover query.
+        d.begin_level(1.0, 4000, at, 2024, "a check")
         d.s["actors"] = []
-        assert len(d.cover(d.unframe(at) + (at[2] + d.s["origin"][2],)) or ()) == n, at
+        assert len(d.cover(in_world(d, at)) or ()) == n, at
 
 
 @check
@@ -185,7 +183,8 @@ def retreat_to_cover():
     """To the cover and, the shield full again, forward to where it fell. The body falling on the way there does not
     send the unit back to an older place of the trail."""
     d, log = low_on_shield(41, [], [])
-    at, by, to = (in_world(framed(d), q) for q in ((20.8, -45.2, -4.0),) + level3.COVER_17[0][0])
+    framed(d)
+    at, by, to = (in_world(d, q) for q in ((20.8, -45.2, -4.0),) + level3.COVER_17[0][0])
     d.s.update(trail=[at], trail_healed=[True], actors=[Actor(0, 60, 3, in_world(d, (24.7, -43.2, -4.0)), 3)])
     assert d.shield(1.0, 1000, at, AHEAD) and "out of sight at (+17.75 -43.20 z-4.00)" in " ".join(log), log
     assert [math.dist(a, b) < 0.001 for a, b in zip(d.s["retreat_path"], (by, to))] == [True, True], d.s
@@ -275,17 +274,15 @@ def retreat_that_is_no_use():
 @check
 def retreat_returns():
     """After a retreat: forward again along the places it went back by, then the way from its nearest place."""
-    drive = load_drive()
-    outr = []
-    d = drive.Driver(outr.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
-    d.s["origin"], d.s["start_facing"] = (0.0, 0.0, 0.0), 0.0
-    assert not d.returning(100, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    d, sent, _ = a_driver()
+    d.s["origin"], d.s["start_facing"] = ORIGIN, 0.0
+    assert not d.returning(100, ORIGIN, AHEAD)
     d.s["return"], d.s["return_from"], d.s["known_point"] = [(1.0, 0.0, 0.0), (2.0, 0.0, 0.0)], 100, 7
-    assert d.returning(100, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and outr[-2] == "+0 stick left 0.000 1.000", outr
+    assert d.returning(100, ORIGIN, AHEAD) and sent[-2] == "+0 stick left 0.000 1.000", sent
     d.s.pop("pending")
-    assert d.returning(130, (1.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and d.s["return"] == [(2.0, 0.0, 0.0)]
+    assert d.returning(130, (1.0, 0.0, 0.0), AHEAD) and d.s["return"] == [(2.0, 0.0, 0.0)]
     d.s.pop("pending")
-    assert not d.returning(160, (2.0, 0.1, 0.0), (1.0, 0.0, 0.0)) and "return" not in d.s and "known_point" not in d.s
+    assert not d.returning(160, (2.0, 0.1, 0.0), AHEAD) and "return" not in d.s and "known_point" not in d.s
 
 
 def ahead(off):
@@ -366,6 +363,6 @@ def run_goes_on():
         d, sent, logs = fighter([], face=-1)
         d.s.update({"level": 4, "goal": level4.GOALS.index(goal), "rush": 400, "rush_for": 500,
                      "passed": []})
-        d.passed(10.0, 800, (0.0, 0.0, 0.0), "test")
+        d.passed(10.0, 800, ORIGIN, "test")
         assert (d.s.get("rush") == 800) == on and ("rush_for" in d.s) == on, (goal, d.s)
     assert level4.GOALS[level4.GOALS.index(1037) + 1] in levels.FIGHT_FOR

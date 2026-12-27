@@ -1,21 +1,18 @@
 """Check level 7's routes, the start of play, the waits up to the core lift and the last building's ramp."""
 import math
-import struct
 
 from driver import geometry, levels, watches
 from driver.enemies import Actor
 from driver.levels import level3, level4, level5, level6, level7
 from driver.watches import Vitality
-from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
+from tests.common import AHEAD, ORIGIN, Waits, a_driver, check, in_world
+from tests.driver_levels import level_reads
 
 ROOM, ON_LIFT = (0.3, 109.5, 52.0), (0.5, 83.0, 40.0)
 # a script's calls as level_state.py records them, under way and in a wait of its own
 RUNS, WAITING = "f33,f21,f0", "f13,f21,f0"
-
-
-def world(place, count):
-    return {watches.VOLUMES: count, watches.PLACE: struct.pack("<3f", *place),
-            watches.FACING: struct.pack("<3f", 0.0, -1.0, 0.0)}
+SOUTH = (0.0, -1.0, 0.0)
+NO_COMBAT_HEIGHT = -50  # A height limit this far below the unit excludes every nearby enemy.
 
 
 @check
@@ -61,14 +58,14 @@ def seventh_level_begins():
         if from_sixth:
             d.begin_level(1.0, 50000, (121.87, -1.94, 75.0), 3003, "a check")
             d.s.update(goal=len(level6.GOALS) - 1, passed=[(3121, 75922)])
-            d.sample(seconds, 75933, world((1.61, 138.9, 53.91), level6.VOLUMES))
+            d.sample(seconds, 75933, level_reads((1.61, 138.9, 53.91), level6.VOLUMES, SOUTH))
         for tick in (0, 60, 727, 2):                                        # (the opening scene, the unit 7.4 away)
             seconds += 2.0
-            d.sample(seconds, tick, world((5.69, 130.24, 53.91), level7.VOLUMES))
+            d.sample(seconds, tick, level_reads((5.69, 130.24, 53.91), level7.VOLUMES, SOUTH))
             assert d.level != 7, logs
         for tick in (5, 30, 60):
             seconds += 2.0
-            d.sample(seconds, tick, world((1.08, 136.01, 53.91), level7.VOLUMES))
+            d.sample(seconds, tick, level_reads((1.08, 136.01, 53.91), level7.VOLUMES, SOUTH))
         assert d.level == 7 and d.goal == 4013 and "the seventh level's play begins" in "\n".join(logs), logs
 
 
@@ -302,12 +299,16 @@ def enemies_of_the_core():
 def places_that_are_run_through():
     """Run past the flying enemies and hold fire on the way to the core lift. In the last building a push
     can last up to 60 ticks. On the route to 4030 the limit is 14."""
-    assert levels.DASH[4035] == (1.2, 0.25) and 4053 not in levels.DASH and "ride7" in levels.NO_PASSING_SHOTS
-    assert all(levels.DASH[goal][0] < -50 for goal in ("ride7", "core8", 4049, "fall7", 4050, 4051))
+    max_enemy_height, retreat_shield = levels.DASH[4035]
+    assert max_enemy_height == 1.2 and retreat_shield == 0.25
+    assert 4053 not in levels.DASH and "ride7" in levels.NO_PASSING_SHOTS
+    for goal in ("ride7", "core8", 4049, "fall7", 4050, 4051):
+        max_enemy_height, _ = levels.DASH[goal]
+        assert max_enemy_height < NO_COMBAT_HEIGHT, goal
     assert {4018, 4035} <= set(levels.NO_PEN)
     for goal, i, longest in ((4067, 2, 60), (4030, 1, 14)):
         d, pushes, way = Waits(goal, known_point=i, known_fails=0).d, [], levels.WAYS[goal]
-        here, to, end = ((*d.unframe(q), q[2] + d.s["origin"][2]) for q in (way[i], way[i + 1], way[-1]))
+        here, to, end = (in_world(d, q) for q in (way[i], way[i + 1], way[-1]))
         d.push = lambda pos, fw, target, ticks, *_, **__: pushes.append(ticks) or d.s.update(pending={}) or True
         long = geometry.flat(here, to)
         ahead = (to[0] - here[0]) / long, (to[1] - here[1]) / long, 0.0
@@ -329,7 +330,7 @@ def ramp_of_the_last_building():
         w.d.s.update(actors=[Actor(i, squad, 4, (151.0, -2.0, 29.4), 0) for i, squad in enumerate(squads)],
                      vitality=Vitality(1, 1, 1.0, shield))
         assert bool(w.wait(4067, (155.5, -8.0, z), tick)) == held, (tick, squads)
-        assert [place[:2] for _, place in w.stood] == [level7.RAMP_LEE[:2]] * held, (tick, squads, w.stood)
+        assert [place[:2] for _, place in w.stood] == ([level7.RAMP_LEE[:2]] if held else []), (tick, squads, w.stood)
         w.stood.clear()
     assert w.wait(4067, (146.5, -2.0, 26.5), 6900) and w.stood[0][1][:2] == level7.RAMP_LEE[:2], w.stood
     way = level7.WORLD_WAYS["lee7"]
