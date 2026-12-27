@@ -27,11 +27,14 @@ def as_read(v):
 
 @check
 def weapons_are_read():
-    """The rounds of the weapon in hand, and the most that another one has."""
+    """The rounds of the weapon in hand, or of the two in both hands, and the most that another one has."""
     first = 0x24 + 0x6c
-    assert watches.rounds(carried(0x0001)) == (0, first) and watches.rounds(carried(0x0100)) == (first, 7)
-    assert watches.rounds({}) == (None, None)
-    assert watches.weapon_held(carried(0x0100)) == HANDLES[0] and watches.weapon_held({}) is None
+    assert watches.rounds(carried(0xff01)) == (0, first) and watches.rounds(carried(0xff00)) == (first, 7)
+    assert watches.rounds(carried(0x0300)) == (first + 7, 0) and watches.rounds({}) == (None, None)
+    for held, right, left in ((0xff00, HANDLES[0], None), (0x0300, HANDLES[0], HANDLES[3]), (0xffff, None, None)):
+        reads = carried(held)
+        assert (watches.weapon_held(reads), watches.weapon_held(reads, watches.LEFT)) == (right, left), hex(held)
+    assert watches.weapon_held({}) is None
     drive = load_drive()
     for spec in [*carried(0), CHARGE] + [w for i in range(4) for w in watches.magazine_specs(i)]:
         assert spec in drive.WATCHES, spec
@@ -45,20 +48,21 @@ def charges_are_read():
     first = 0x24 + 0x6c
     for spent, left in ((0.0, 0), (0.25, 75), (0.97, 3), (0.99, 0), (1.0, 0), (None, 0)):
         for value in (spent, as_read(spent)):
-            assert watches.rounds(carried(0x0001, **{CHARGE: value})) == (left, first), value
+            assert watches.rounds(carried(0xff01, **{CHARGE: value})) == (left, first), value
     for spent, magazine, left in ((0.0, (0, None), 100), (0.0, (1, 36), 0), (0.0, (1, 0), 100), (0.25, (0, None), 75),
                                   (1.0, (0, None), 0), (None, (0, None), 0)):
-        reads = carried(0x0001, **dict(zip(watches.magazine_specs(1)[1:], magazine)))
+        reads = carried(0xff01, **dict(zip(watches.magazine_specs(1)[1:], magazine)))
         reads[CHARGE] = as_read(spent)
         assert watches.rounds(reads) == (left, first), (spent, magazine, watches.rounds(reads))
-    reads = carried(0x0100, **dict(zip(watches.magazine_specs(1)[1:], (0, None))))
+    reads = carried(0xff00, **dict(zip(watches.magazine_specs(1)[1:], (0, None))))
     assert watches.rounds(dict(reads, **{CHARGE: 0.25})) == (first, 75)
 
 
 class LyingAbout:
     """The game's pool with these weapons in it, each (place, spare and loaded rounds, share of its charge spent, kind),
     and with one that is carried and an object that is no weapon. Kind 0 has a magazine, 1 fires from a charge, 2 is a
-    blade, and 3 and 4 fire once a pull, the one every 0.3 s and the other every 0.1."""
+    blade, and 3 and 4 fire once a pull, the one every 0.3 s and the other every 0.1. 0 and 3 can be held in both
+    hands."""
     TABLE, KINDS, POOL = 0x100000, 0x200000, 0x300000
 
     def __init__(self, *weapons):
@@ -68,6 +72,7 @@ class LyingAbout:
             at = self.KINDS + 0x1000 * kind
             struct.pack_into("<I", self.parts[self.TABLE], 16 * kind + 8, at)
             self.parts[at] = bytearray(objects.PARTS + 24)
+            struct.pack_into("<I", self.parts[at], objects.FLAGS, 0 if kind % 3 else objects.PAIRS)
             struct.pack_into("<iIiIiI", self.parts[at], objects.PARTS, magazines, at + 0x800, triggers, at + 0x900,
                              2 * triggers, at + 0xa00)
             self.parts[at + 0x800] = struct.pack("<10x2h", most, 0)
@@ -100,19 +105,21 @@ def weapons_that_lie_about():
                        ((5.0, 0.0, 0.0), 7, 7, 0.25, 1), ((2.0, 0.0, 0.0), 0, 0, 0.0, 2))
     d, _, _ = fighter([])
     d.memory = there.memory
-    assert d.weapons_lying(there.reads) == [((3.0, 0.0, 0.0), 120), ((4.0, 0.0, 0.0), 0), ((5.0, 0.0, 0.0), 75)]
+    assert [(place, left, make.pairs) for place, left, make in d.weapons_lying(there.reads)] == [
+        ((3.0, 0.0, 0.0), 120, True), ((4.0, 0.0, 0.0), 0, True), ((5.0, 0.0, 0.0), 75, False)]
     assert not d.weapons_lying({}) and not d.weapons_lying({watches.POOL: there.POOL})
 
 
 @check
 def what_a_weapon_is():
-    """By its definition: whether it fires at all, from what, and how soon after a pull of the trigger the next one."""
+    """By its definition: whether it fires at all, from what, how soon after a pull of the trigger the next one, and
+    whether another can be held beside it."""
     there = LyingAbout()
     d, _, _ = fighter([])
     d.memory = there.memory
     assert [tuple(d.make_of(0xab0000 + kind, there.TABLE)) for kind in range(5)] == [
-        (True, False, None), (True, True, None), (False, True, None), (True, False, 11),
-        (True, False, objects.PULL_LEAST)]
+        (True, False, None, True), (True, True, None, False), (False, True, None, False), (True, False, 11, True),
+        (True, False, objects.PULL_LEAST, False)]
     there.parts.clear()
     assert d.make_of(0xab0003, there.TABLE).pull == 11 and d.make_of(0xab0005, there.TABLE) is None
 
@@ -124,7 +131,7 @@ def blade_is_put_away():
     there = LyingAbout()
     for held, spare, cutting, away in ((0, 40, 0, True), (0, 0, 0, False), (0, 40, 990, False), (1, 40, 0, False)):
         d, sent, _ = fighter([])
-        d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: held})
+        d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: 0xff00 + held})
         for i, (handle, both, kind) in enumerate(((0xe1000003, 0, 0xab0002), (0xe1000004, spare, 0xab0003))):
             reads.update(zip(watches.weapon_specs(i), (handle, both, as_read(0.0))))
             reads.update(zip(watches.magazine_specs(i), (kind, 1 if i else 0, 12)))

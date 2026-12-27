@@ -284,7 +284,8 @@ def places_that_are_run_through():
 @check
 def ramp_of_the_last_building():
     """Wait behind the corner for at least 120 ticks, then leave once squads 109 and 110 are gone and the
-    shield has recovered. Leave after 1,200 ticks regardless. A setback restarts the wait. Skip it on the ramp."""
+    shield has recovered. Leave after 1,200 ticks regardless. A setback restarts the wait. Skip it on the ramp. From
+    the floor before it the unit goes back to the corner first, by a known way."""
     w = Waits(4067)
     for tick, squads, shield, z, held in ((5000, (109, 110), 1.0, 28.0, True), (5100, (), 1.0, 28.0, True),
                                           (5130, (), 1.0, 28.0, False), (5130, (), 0.5, 28.0, True),
@@ -296,6 +297,22 @@ def ramp_of_the_last_building():
         assert bool(w.wait(4067, (155.5, -8.0, z), tick)) == held, (tick, squads)
         assert [place[:2] for _, place in w.stood] == [level7.RAMP_LEE[:2]] * held, (tick, squads, w.stood)
         w.stood.clear()
+    assert w.wait(4067, (146.5, -2.0, 26.5), 6900) and w.stood[0][1][:2] == level7.RAMP_LEE[:2], w.stood
+    way = level7.WORLD_WAYS["lee7"]
+    assert way[-1] == level7.RAMP_LEE and max(math.dist(a, b) for a, b in zip(way, way[1:])) <= 4.5, way
+
+
+@check
+def scene_before_the_flight():
+    """The scene behind volume 53 can begin before the unit counts as having been in the volume. It then sits in the
+    flying vehicle, high over nothing: it stays there, and the goal is passed."""
+    w = Waits(4053)
+    seat = {"handle": 0xe1000009, "seat": 0, "place": (6.5, -24.3, 14.9)}
+    w.d.s["seat"] = seat
+    assert not w.d.unwanted(200, {}, seat["place"]) and not w.lines_sent, w.lines_sent
+    assert "flying vehicle" in w.passes(4053, seat["place"])
+    w.d.s["seat"] = None
+    assert not w.wait(4053, (0.1, -10.7, 12.0)) and not w.passed, "on foot it walks there"
 
 
 @check

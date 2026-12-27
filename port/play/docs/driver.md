@@ -53,7 +53,7 @@ it). What the driver knows of the run is in the dictionary `s`, its options in `
 | `options.py`, `menus.py`, `saves.py`, `level_changes.py` | the options; the way through the menus; saving and going back; from one level to the next |
 | `goals.py`, `walk.py`, `search.py`, `runs.py` | what comes next, the known way there, the search where that fails, and the stretches that are run |
 | `look.py`, `view.py`, `pace.py` | the game's own rules for the two sticks, where the view goes, and how often a sample is taken |
-| `enemies.py`, `fight.py`, `steps.py`, `aim.py`, `shooting.py`, `weapons.py` | who is there, when a fight begins and ends, the feet, the aim, the trigger, and the rounds |
+| `enemies.py`, `swarms.py`, `fight.py`, `steps.py`, `aim.py`, `shooting.py`, `weapons.py`, `both_hands.py` | who is there, when a fight begins and ends, the feet, the aim, the trigger, the rounds, and a second weapon in the left hand |
 | `retreat.py`, `set_backs.py` | the shield, and the stand after a set back |
 | `boarding.py`, `driving.py`, `flying.py` | into a vehicle, along a road, through the air |
 | `later_play.py`, `later_steps.py`, `later_rides.py`, `planned_walk.py`, `conditions.py` | the eighth to the fifteenth level: their steps, their vehicles, the walk along the planner's ways, and what a step waits for |
@@ -118,6 +118,12 @@ in place. Where a script waits for the group to fall, the driver can try again.
 Within 2.2 the unit steps back, within 1.5 it strikes a blow. It throws grenades
 at groups or a strong enemy and steps from side to side under fire.
 
+**Swarms.** From the seventh level on small creatures come by the dozen, run at the unit
+and burst on it, each for a seventh of its shield on easy. A whole swarm is one actor
+without a unit, so `swarms.py` finds the creatures among the level's objects. The unit
+fires at them lower and at arm's length too, for a blow goes over them. It throws them no
+grenade and does not go to look for them.
+
 **Aim.** How the look stick turns the view is the game's own rule
 (`src/input_gamepads.cpp`, `input_gamepad_mapping.cpp` and `player_control_read_gamepad`
 in `src/player_control_gamepad_input.cpp`),
@@ -141,6 +147,13 @@ left (`WORTH`). `ARMS` gives routes to weapons the level keeps; after two trips 
 to one the driver leaves it alone unless both weapons are dry. The driver holds fire
 with a weapon that bursts until the view is on the target and the target is at least 2
 away. With nothing left the unit runs on or goes in for blows.
+
+**A weapon in each hand.** From the third to the seventh level an unhurt unit whose left
+hand is free takes a second weapon that lies within 3, if the game lets both be held
+together and both fire the same way for a pull of the trigger (`both_hands.py`). It then
+pulls both triggers together. The left trigger throws no grenade meanwhile, and a blow
+would drop the left weapon, so the unit fires at an enemy at arm's length too and strikes
+only once both are empty.
 
 **Vehicles.** In the fourth and fifth levels the driver looks near the road for
 an upright, still vehicle of a known kind with nobody driving. It stands beside

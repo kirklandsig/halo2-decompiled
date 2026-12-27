@@ -122,7 +122,7 @@ run side by side, four by default. The last line counts passes, failures and ski
 | `driver_menus.py` | the menu presses on made-up screens (`menu_worlds.py`), each of them lost once, for one to four players, and the films |
 | `driver_begins.py`, `driver_walk.py`, `driver_view.py` | the driver through a made-up second and third level: every goal in order, a start from a save, a set back, the way and the search, where the view goes |
 | `driver_state.py` | the list of what the driver keeps of its run, against the code |
-| `driver_fight.py`, `driver_aim.py`, `driver_weapons.py`, `driver_retreat.py` | whom it fights and when, its steps, its aim against the game's sums, its rounds, its cover |
+| `driver_fight.py`, `driver_aim.py`, `driver_weapons.py`, `driver_both_hands.py`, `driver_swarms.py`, `driver_retreat.py` | whom it fights and when, its steps, its aim against the game's sums, its rounds, a weapon in each hand, small creatures, its cover |
 | `driver_levels.py`, `driver_level4.py`, `driver_level5.py`, `driver_level6.py`, `driver_level7.py`, `driver_level7_top.py`, `driver_vehicles.py` | the third to the seventh level: each one's start, its known ways one after the other, and its waits on made-up readings; riding and tipping over |
 | `driver_later.py`, `driver_later_walk.py`, `driver_flights.py` | the eighth to the fifteenth: every goal once, every step and condition a known one; the walk over the planner's answers, its jumps and its wide turns; the flight, for one and for two |
 | `driver_second.py` | the other players: the second one round a wall, over a curb, in a scene, after a fall and a set back, and in a vehicle |

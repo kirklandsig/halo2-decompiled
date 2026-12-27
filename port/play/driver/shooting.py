@@ -3,6 +3,7 @@ enemy while the unit walks."""
 import math
 
 from driver import levels
+from driver.enemies import SWARM
 from driver.fight import AMBUSH_REACH, FAR
 from driver.geometry import bearing, flat, half_turn, heading
 from driver.levels import level3
@@ -69,7 +70,9 @@ class Shooting:
         bursts = s.get("bursting") is not None and s["bursting"] == s.get("weapon")
         no_shot = self.no_shot(f, pos, d, a, bursts)
         self.weigh_harm(f, a)
-        if clear and on and d <= self.o["melee"] and due(f, "blow", tick, BLOW_EVERY):
+        # (a blow goes over a small creature, and lets the left hand's weapon fall)
+        fires_near = bool((s.get("left") or a.squad == SWARM) and (s.get("rounds") or (0,))[0])
+        if clear and on and d <= self.o["melee"] and not fires_near and due(f, "blow", tick, BLOW_EVERY):
             f["blow"], f["blows"] = tick, f["blows"] + 1
             lines = [(0, "press b-button 4t")]
         else:
@@ -77,7 +80,7 @@ class Shooting:
             if clear and on and not no_shot:
                 fire = 0
                 self.count_burst(f, tick)
-            elif clear and soon <= 8 and not no_shot and not bursts and d > self.o["melee"]:
+            elif clear and soon <= 8 and not no_shot and not bursts and (fires_near or d > self.o["melee"]):
                 fire = soon
         now, other = s.get("rounds") or (None, None)
         press = self.other_weapon(f, tick) if fire == 0 or now == 0 and other or bursts and \
@@ -124,11 +127,11 @@ class Shooting:
             s["fresh_bursts"] = s.get("fresh_bursts", 0) + full
 
     def let_go(self):
-        """The trigger up, if it is held."""
+        """The trigger up, if it is held, and the left hand's with it."""
         if not self.s.get("trigger"):
             return []
         self.s["trigger"] = False
-        return [(0, "up right-trigger")]
+        return [(0, "up right-trigger")] + [(0, "up left-trigger")] * self.s.pop("left_trigger", False)
 
     def single(self):
         """Whether the weapon in hand fires once a pull of the trigger."""
@@ -147,7 +150,7 @@ class Shooting:
         once a pull."""
         held, self.s["trigger"] = self.s.get("trigger"), True
         if not self.single():
-            return [(fire, "down right-trigger"), (fire + HOLD, "up right-trigger")]
+            return self.with_both_triggers([(fire, "down right-trigger"), (fire + HOLD, "up right-trigger")])
         first, (pull, pull_on) = f.get("tap"), self.pull_ticks()
         if first is None or not held or not -40 <= first - tick <= 20:
             first = tick + fire
@@ -159,7 +162,7 @@ class Shooting:
             down = first + k * pull - tick
             if down + pull_on > 0:
                 lines += [(max(0, down), "down right-trigger"), (down + pull_on, "up right-trigger")]
-        return lines
+        return self.with_both_triggers(lines)
 
     def other_weapon(self, f, tick):
         """The button for the other weapon, where the one in hand reads dry and the other does not, fires rounds
@@ -171,8 +174,8 @@ class Shooting:
             s["swapped"], f["at_it"] = tick, 0
             self.log("t%d the weapon in hand is dry, another has %d rounds: that one" % (tick, other))
         # (nor back to one whose rounds burst)
-        elif f["at_it"] >= SWAP_AFTER and not (now and other == 0) and not s.get("blades") and not (
-                s.get("on_deck") is not None and s.get("bursting", -1) != -1):
+        elif f["at_it"] >= SWAP_AFTER and not (now and (other == 0 or s.get("left"))) and not s.get("blades") and \
+                not (s.get("on_deck") is not None and s.get("bursting", -1) != -1):
             f["at_it"] = 0
             self.log("t%d %d bursts at one target: the other weapon" % (tick, SWAP_AFTER))
         else:
@@ -181,12 +184,13 @@ class Shooting:
 
     def throw(self, f, tick, pos, d, a):
         """The button for a grenade, at two enemies or more together or at a strong one, 2.5 to 7 away and no friend by
-        them. Else None. On the platform, 4.5 to 7 away."""
+        them. Else None. On the platform, 4.5 to 7 away. None at a swarm, which runs out from under it, nor with a
+        weapon in the left hand, whose trigger it is."""
         s, others = self.s, self.s.get("actors") or ()
-        if not (2.5 if s.get("on_deck") is None else 4.5) <= d <= 7.0 or f.get("throws", 0) >= THROWS or \
-                not due(s, "threw", tick, THROW_EVERY):
+        if s.get("left") or a.squad == SWARM or not (2.5 if s.get("on_deck") is None else 4.5) <= d <= 7.0 or \
+                f.get("throws", 0) >= THROWS or not due(s, "threw", tick, THROW_EVERY):
             return None
-        crowd = sum(1 for b in others if self.enemy(b.team) and math.dist(b.place, a.place) <= 2.0)
+        crowd = sum(1 for b in others if self.enemy(b.team) and b.squad != SWARM and math.dist(b.place, a.place) <= 2.0)
         strong = d >= 3.0 and (self.left_of(a) or 0.0) >= 1.5
         if crowd < 2 and not strong or any(not self.enemy(b.team) and math.dist(b.place, pos) > 0.5 and
                                            math.dist(b.place, a.place) <= 2.5 for b in others):
@@ -217,10 +221,11 @@ class Shooting:
     def for_a_blow(self, f, d, a, pos, crowd):
         """How near the unit goes up to the enemy for a blow; 0 where it does not: with both weapons dry, or with one
         nearly beaten that the last bursts did little to. Into a crowd only with dry weapons, and with a low shield
-        only then and at arm's length."""
+        only then and at arm's length. Never up to a small creature."""
         left, dry = self.left_of(a), self.dry()
         empty = dry and (not f.get("harm") or f.get("dry", 0) >= 2)
-        if not self.o["charge"] or abs(a.place[2] - pos[2]) > 1.0 or a.squad in levels.ARMOURED.get(self.goal, ()):
+        if not self.o["charge"] or abs(a.place[2] - pos[2]) > 1.0 or a.squad in levels.ARMOURED.get(self.goal, ()) or \
+                a.squad == SWARM or self.s.get("left") and not dry:
             return 0.0
         if empty and d <= 2.2:
             return 0.9

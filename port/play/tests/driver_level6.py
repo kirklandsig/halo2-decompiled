@@ -77,7 +77,7 @@ def friends_of_the_sixth_level():
 @check
 def blade_has_no_rounds():
     """Of two weapons with a charge, the one that is the blade counts as empty."""
-    reads = {watches.HELD: 0}
+    reads = {watches.HELD: 0xff00}
     for i, handle in enumerate((0x30001, 0x40002)):
         reads.update(zip(watches.weapon_specs(i), (handle, 0, struct.pack("<f", 0.1 * i))))
         reads.update(zip(watches.magazine_specs(i), (7 + i, 0, 0)))

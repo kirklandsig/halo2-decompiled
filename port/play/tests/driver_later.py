@@ -3,7 +3,7 @@ import math
 import struct
 
 from driver import later_play, saves, watches
-from driver.enemies import Actor
+from driver.enemies import Actor, SWARM
 from driver.later_steps import NO_ANSWER
 from driver.levels import later, level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive
@@ -107,14 +107,16 @@ def later_lists_by_level():
 @check
 def people_in_the_plan():
     """Whoever stands near is a rock to the planner, but not in every third plan for a goal that has held the unit; nor
-    does that one keep to how deep a way may drop."""
+    does that one keep to how deep a way may drop. The creatures of a swarm run about and are none."""
     planner = NoPlanner(112)
     for held in range(6):
         d, _, _ = begun(112, 6031)
-        d.s.update(planner=planner, actors=[Actor(1, 0, 2, (2.0, 0.0, 0.0))], later_blocks={6031: held})
+        d.s.update(planner=planner, later_blocks={6031: held},
+                   actors=[Actor(1, 0, 2, (2.0, 0.0, 0.0)), Actor(9, SWARM, 2, (0.0, 2.0, 0.0))])
         d.later_go(5.0, 200, {}, ORIGIN, AHEAD, 6031, {"point": (5.0, 0.0, 0.0), "near": 0.5, "most_drop": 1.5})
     for words in ("held", "most_drop"):
         assert [bool(q.get(words)) for q in planner.asked] == [True, True, False] * 2, (words, planner.asked)
+    assert planner.asked[0]["held"] == [[2.0, 0.0, 0.0]], planner.asked[0]
 
 
 @check

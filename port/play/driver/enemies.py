@@ -12,6 +12,7 @@ from driver.levels import later, level3, level4, level6, level7
 from driver.watches import triple
 
 Actor = collections.namedtuple("Actor", "record squad team place sight left", defaults=(None, None))
+SWARM = "swarm"             # the squad of a small creature of a swarm (swarms.py)
 
 HUNT_FOR = 900              # ticks one enemy is gone to at most
 UNSEEN = 45                 # ticks an enemy must not have seen the unit before a fight passes over it
@@ -24,10 +25,10 @@ class Enemies:
     """The actors as the driver sees them."""
 
     def actors(self, seconds, tick, reads, pos, fw):
-        """The game's actors, in s["actors"], and whether the unit has been hit. Every 150 ticks and at a loss of more
-        than 0.02 of the shield the log tells who is near."""
-        s, own = self.s, reads.get(watches.TEAM)
-        s["actors"] = self.read_actors(reads)
+        """The game's actors, in s["actors"], a swarm's creatures one by one, and whether the unit has been hit. Every
+        150 ticks and at a loss of more than 0.02 of the shield the log tells who is near."""
+        s, own, sights = self.s, reads.get(watches.TEAM), self.sights(reads)
+        s["actors"] = self.read_actors(reads, sights) + self.swarmers(reads, sights)
         if any(self.sees(a) for a in self.foes(pos, 12.0)):
             s["seen_at"] = tick
         self.weapon_in_hand(tick, reads)
@@ -37,9 +38,9 @@ class Enemies:
             s["actors_at"] = tick
             self.tell_actors(tick, pos, fw, much)
 
-    def read_actors(self, reads):
+    def read_actors(self, reads, sights):
         """Every watched actor in use whose unit's place and team are read."""
-        got, sights, sound = [], self.sights(reads), lambda v: v is not None and not any(abs(x) > 1e5 for x in v)
+        got, sound = [], lambda v: v is not None and not any(abs(x) > 1e5 for x in v)
         for i in range(watches.ACTORS_WATCHED):
             used, _, squad, place, team, vitality = watches.actor_specs(i)
             place, team, squad, vitality = triple(reads.get(place)), reads.get(team), reads.get(squad), \
@@ -217,10 +218,10 @@ class Enemies:
         return True
 
     def to_hunt(self, pos, reach):
-        """The enemies that may be gone to: not those left alone where they stand, and in the tower's rooms only those
-        on floor the unit can reach."""
+        """The enemies that may be gone to: not those left alone where they stand, nor a swarm, which comes by itself,
+        and in the tower's rooms only those on floor the unit can reach."""
         spent, goal = self.s.get("left_alone", {}), self.goal
-        foes = [a for a in self.wanted(self.foes()) if math.dist(a.place, pos) <= reach and
+        foes = [a for a in self.wanted(self.foes()) if a.squad != SWARM and math.dist(a.place, pos) <= reach and
                 math.dist(a.place, spent.get(a.record, (1e9, 0.0, 0.0))) > 0.5]
         room = level7.ROOMS.get(goal) if self.level == 7 else None
         if room:
