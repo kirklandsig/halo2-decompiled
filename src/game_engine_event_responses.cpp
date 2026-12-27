@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The messages and sounds with which a multiplayer game answers its events. An event can name a cause (a player
    and a team) and an effect (a player and a team). For each recipient the game looks for a response in the
-   multiplayer globals based on the event's type and subtype and the player's part in it as the cause, a teammate
-   of the cause, the one affected, a teammate of that one, or anyone else. Start at game_engine_event_dispatch,
-   near the end. */
+   multiplayer globals (the map's match settings) based on the event's type and subtype and the player's role.
+   The player can be the cause, the one affected, a teammate of either or anyone else.
+   Start at game_engine_event_dispatch, near the end. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -151,7 +151,7 @@ inline long game_seconds_to_ticks_round(real seconds)
 s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
 	s_event_response *result = 0;
-	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & 0xffff].bytes)->globals;
+	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->globals;
 	s_event_response_block *block = 0;
 
 	// The table leaves gaps for groups 5 and 7.
@@ -498,6 +498,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else
 	{
+		// The game mode takes the token, event and output addresses as longs.
 		long mode_characters = g_game_engine_table[g_multiplayer_match_state->engine_index]->get_event_token_text(
 			(long)token, token_length, (long)event, (long)destination, remaining);
 		if (mode_characters)
@@ -559,7 +560,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
 	s_player_datum *player = event_player_get(player_index);
-	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & 0xffff].bytes)->globals;
+	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->globals;
 	s_event *const *event_reference = &event; /* Keep this indirection for the game-over test, to match the original's code. */
 
 	if (player->user_index != NONE && (!g_current_game->finish_countdown_started ||
@@ -634,7 +635,7 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 inline void s_event_name_buffer::game_engine_event_team_name(long team)
 {
 	s_multiplayer_globals_element *universal =
-		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & 0xffff].bytes)->universal;
+		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes)->universal;
 	long team_names;
 
 	text[0] = 0;
@@ -652,6 +653,7 @@ void game_engine_event_dispatch(s_event *event)
 	// The recipient field is NONE for a broadcast.
 	if (event->recipient_player_index == NONE)
 	{
+		// player_iterator_next takes the iterator as an array of longs.
 		s_player_iterator iterator;
 
 		iterator.data = g_player_records;
@@ -674,6 +676,7 @@ void game_engine_event_send(s_event *event)
 	game_engine_event_send_inline(event);
 }
 
+// Initializes a broadcast event with no participants and returns the event.
 // @retail 0x19ebb0
 s_event *game_engine_event_initialize(long type, long subtype, s_event *event)
 {
@@ -681,6 +684,7 @@ s_event *game_engine_event_initialize(long type, long subtype, s_event *event)
 	return event;
 }
 
+// Records the player who caused the event and that player's team.
 // @retail 0x19ebe0
 void game_engine_event_set_cause_player(long player_index, s_event *event)
 {
@@ -688,6 +692,7 @@ void game_engine_event_set_cause_player(long player_index, s_event *event)
 	event->cause_team = event_player_get(player_index)->team;
 }
 
+// Records the player affected by the event and that player's team.
 // @retail 0x19ec10
 void game_engine_event_set_effect_player(s_event *event, long player_index)
 {

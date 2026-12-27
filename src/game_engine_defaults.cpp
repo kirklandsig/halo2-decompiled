@@ -117,11 +117,13 @@ s_oddball_state *g_oddball_game_state;
 /* The death position that stands for none. */
 point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, k_invalid_death_height };
 
+// Returns the settings in force for this match.
 static inline s_current_game *options()
 {
 	return g_current_game;
 }
 
+// Returns the current occupant of a player slot, or null for an empty or invalid slot.
 static inline s_player_datum *player_try_get(long slot)
 {
 	s_player_datum *player = 0;
@@ -201,7 +203,7 @@ void ball_marker_color(long ball_index, s_color_bits *color)
 
 		if (player_index == NONE)
 		{
-			*color = *(s_color_bits *)g_color_rgb_gray;
+			color->rgb = *g_color_rgb_gray;
 		}
 		else if (game_engine_is_team_variant())
 		{
@@ -209,37 +211,38 @@ void ball_marker_color(long ball_index, s_color_bits *color)
 			long team_index = PLAYER_DATUM_AT(player_index)->team;
 
 			team_color = team_get_color(team_index);
-			*color = *(s_color_bits *)&team_color;
+			color->rgb = team_color;
 		}
 		else
 		{
-			s_color_bits *marker = (s_color_bits *)&g_hud_marker_style_colors[0].red;
+			color3f *marker = &g_hud_marker_style_colors[_hud_marker_style_default].rgb;
 
 			if (g_render_view_storage.view_context.local_user != NONE)
 			{
-				long local_player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
+				long viewer_player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
 
-				if (local_player_index != NONE)
+				if (viewer_player_index != NONE)
 				{
 					// Keep the viewer lookup here to match the original's code.
-					s_player_datum *viewer = PLAYER_DATUM_AT(local_player_index);
+					s_player_datum *viewer = PLAYER_DATUM_AT(viewer_player_index);
 
 					if (viewer->settings.representation_byte == k_first_alternate_style_model ||
 						viewer->settings.representation_byte == k_second_alternate_style_model)
 					{
-						marker = (s_color_bits *)&g_hud_marker_style_colors[1].red;
+						marker = &g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
 					}
 				}
 			}
-			*color = *marker;
+			color->rgb = *marker;
 		}
 	}
 	else
 	{
-		*color = *(s_color_bits *)g_color_rgb_gray;
+		color->rgb = *g_color_rgb_gray;
 	}
 }
 
+// Returns the squared distance from the ball to its home marker.
 PRIVATE __forceinline real team_ball_offset_squared(point3f const *home, point3f const *position)
 {
 	vector3f delta;
@@ -275,6 +278,7 @@ bool ball_is_away_from_home(long ball_index)
 	return result;
 }
 
+// The default rules need no action when the round changes state.
 // @retail 0x72c70
 void c_game_engine::on_round_state_changed(long round_state)
 {
@@ -285,6 +289,7 @@ void __stdcall callback_ignore_argument(dword unused)
 {
 }
 
+// Returns the type of record that carries Slayer match settings between machines.
 // @retail 0x99810
 long c_game_engine::get_simulation_entity_type()
 {
@@ -292,12 +297,14 @@ long c_game_engine::get_simulation_entity_type()
 	return _simulation_entity_slayer_globals;
 }
 
+// Returns Oddball as the default game type for equipment rules.
 // @retail 0x9a280
 long c_game_engine::get_type()
 {
 	return _match_engine_oddball;
 }
 
+// The default rules have no extra state to restore when this machine takes charge.
 void c_game_engine::on_authority_transfer()
 {
 }
@@ -309,12 +316,14 @@ long c_game_engine::get_event_token_text(long token, long token_length, long eve
 	return 0;
 }
 
+// Accepts the round without further setup.
 // @retail 0x24dc40
 bool c_game_engine::prepare_round()
 {
 	return true;
 }
 
+// Leaves the shared spawn preferences unchanged.
 // @retail 0x24dc50
 void c_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
@@ -327,12 +336,14 @@ long c_game_engine::get_round_ticks_remaining(long ticks_remaining, bool updates
 	return ticks_remaining;
 }
 
+// Returns NONE because the default rules track no top scorer for an objective.
 // @retail 0x24dd60
 long c_game_engine::get_objective_top_scorer(long object_index)
 {
 	return NONE;
 }
 
+// Treats different teams as enemies.
 // @retail 0x24dd70
 bool c_game_engine::teams_are_hostile(short team, short other_team)
 {
@@ -536,7 +547,7 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 				// Keep the second lookup to match the original's code.
 				if (betrayer_slot != NONE)
 					betrayer_index = (((s_player_datum *)(g_player_records->data +
-						g_player_records->size * betrayer_slot))->identifier << 16) | betrayer_slot;
+						g_player_records->size * betrayer_slot))->identifier << k_record_pool_salt_shift) | betrayer_slot;
 			}
 			player->betrayer_player_index = betrayer_index;
 		}
@@ -633,7 +644,7 @@ bool c_ball_possession_engine::initialize_for_map()
 	memset(state, 0, sizeof(s_game_type_state_prefix));
 	g_oddball_game_state = (s_oddball_state *)state;
 	// The marker array starts inside the match storage used for Oddball.
-	long *home_markers = (long *)((byte *)state + (long)offsetof(s_oddball_state, home_marker_indices));
+	long *home_markers = g_oddball_game_state->home_marker_indices;
 	home_markers[0] = NONE;
 	home_markers[1] = NONE;
 	home_markers[2] = NONE;
@@ -693,16 +704,17 @@ real c_ball_possession_engine::get_player_speed_multiplier(long player_index)
 // @retail 0x2bc420
 void c_ball_possession_engine::on_objective_picked_up(long item_index, long unit_index)
 {
+	// The pickup and drop paths keep their separate object lookups to match the original code.
 	s_record_pool *objects = g_object_headers;
 	long ball_index = ((s_weapon_firing_view *)
-		((s_object_header_datum *)objects->data)[item_index & 0xffff].object)->objective_index;
+		((s_object_header_datum *)objects->data)[item_index & k_object_pool_index_mask].object)->objective_index;
 
 	if (ball_index >= 0 && ball_index < k_maximum_balls)
 	{
 		g_oddball_game_state->next_point_ticks[ball_index] = (char)g_game_time_globals->ticks_per_second;
 		if (unit_index != NONE)
 		{
-			s_unit_record *carrier = (s_unit_record *)((s_object_header_datum *)objects->data)[unit_index & 0xffff].object;
+			s_unit_record *carrier = (s_unit_record *)((s_object_header_datum *)objects->data)[unit_index & k_object_pool_index_mask].object;
 
 			if (carrier->controlling_player != NONE)
 			{
@@ -723,13 +735,13 @@ void c_ball_possession_engine::on_objective_picked_up(long item_index, long unit
 void c_ball_possession_engine::on_objective_dropped(long item_index, long unit_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	long ball_index = ((s_weapon_firing_view *)headers[item_index & 0xffff].object)->objective_index;
+	long ball_index = ((s_weapon_firing_view *)headers[item_index & k_object_pool_index_mask].object)->objective_index;
 
 	if (ball_index >= 0 && ball_index < k_maximum_balls)
 	{
 		if (unit_index != NONE)
 		{
-			s_unit_record *carrier = (s_unit_record *)headers[unit_index & 0xffff].object;
+			s_unit_record *carrier = (s_unit_record *)headers[unit_index & k_object_pool_index_mask].object;
 
 			if (carrier->controlling_player != NONE)
 			{
@@ -793,7 +805,7 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 
 	if (view && view->multiplayer_globals_tag_index != NONE)
 	{
-		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[view->multiplayer_globals_tag_index & 0xffff].bytes;
+		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[view->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 		long string_list = tag->universal->string_list_tag_index;
 		if (string_list != NONE)
 			localized_text_copy(string_list, _oddball_hill_score_column_label, (word *)buffer);
@@ -855,6 +867,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 	// Teammates keep their markers even when balls are hidden.
 	if (player_index != NONE && game_engine_is_team_variant() && player->unit_index != NONE)
 	{
+		// player_iterator_next takes the iterator as an array of longs.
 		s_player_iterator iterator;
 
 		iterator.data = g_player_records;

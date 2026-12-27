@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Restores a multiplayer match when this machine takes charge. It rebuilds the simulation entities
-   and timers needed to continue the round and checks for a winner.
+   and timers needed to continue the round and checks for a winner. An entity here is a record the host
+   shares with clients for the match, a player slot or the scores.
    When a saved network game becomes local, game_engine_clear_simulation_entities clears the match's
    references to the old simulation entities. */
 
@@ -19,6 +20,7 @@ enum { k_minimum_elapsed_seconds = 1 };
 
 CHECK_OFFSET(c_simulation_world_state, state, 8);
 
+// Returns the simulation world that holds this machine's role and the entity database.
 static inline c_simulation_world_state *simulation_world_view_get(void)
 {
 	return (c_simulation_world_state *)g_simulation_shared_game;
@@ -34,6 +36,7 @@ static inline bool simulation_world_is_distributed(void)
 	return state == _world_distributed_authority || state == _world_distributed_client;
 }
 
+// Returns true if this machine controls the simulation.
 static inline bool simulation_world_has_local_authority(void)
 {
 	long state = simulation_world_view_get()->state;
@@ -76,6 +79,7 @@ static inline bool game_engine_round_in_progress(void)
 			game_engine_multiplayer_state()->requested_round_state == _match_round_active);
 }
 
+// Returns true if an active game mode has teams enabled.
 static inline bool engine_has_teams(void)
 {
 	bool result = false;
@@ -91,6 +95,7 @@ static inline bool engine_has_teams(void)
 	return result;
 }
 
+// Returns true if this team has a place in the current match.
 static inline bool engine_team_is_playing(long team)
 {
 	bool result = false;
@@ -135,7 +140,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 		}
 	}
 
-	// All players and teams share one score entity.
+	// All players and teams share one score entity, the statborg.
 	if (!game_engine_get() || game_engine_multiplayer_state()->statborg_entity_index == NONE)
 	{
 		long identifier = simulation_entity_create(simulation_world_view_get(), _simulation_entity_statborg);
@@ -164,6 +169,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 	// Give them at least one second even if the countdown shows zero.
 	if (game_engine_round_in_progress())
 	{
+		// player_iterator_next takes the iterator as an array of longs.
 		s_player_iterator iterator;
 
 		iterator.data = g_player_records;
@@ -215,7 +221,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 					// Read the player row here to preserve the original inlining. A missing score table gives zero.
 					s_statborg *statborg = game_engine_statborg_inline();
 					if (statborg)
-						score = statborg->players[iterator.datum_index & 0xffff].round_score;
+						score = statborg->players[iterator.datum_index & k_player_slot_mask].round_score;
 
 					if (score >= score_to_win)
 					{

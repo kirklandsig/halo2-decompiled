@@ -1,7 +1,7 @@
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
 /* Shows the wait screen while an online task runs and maintains the lists behind the online menus: the user's
    friends, and the members of the user's clan together with the players who sent or received a clan invitation.
-   Online tasks fill the lists and update presence for the users included in the presence request.
+   Online tasks fill the lists and update presence (who is online and what they play) for the users in the request.
    For the lists, start at friends_lists_update, at the end. */
 
 #include "transport_and_bandwidth.h"
@@ -28,6 +28,7 @@
 #include "player_slot_sign_in.h"
 
 #include "record_pool.h"
+#include "record_pool_slot.h"
 #include "player_slot_state.h"
 #include "session_local_users.h"
 #include "online_task_results.h"
@@ -87,7 +88,7 @@ enum { k_clan_member_has_incoming_invite_flag = 1 << 0 };
 #pragma pack(push, 1)
 struct s_online_player
 {
-	XUID xuid;
+	XUID xuid; /* Online account ID and flags. */
 	char gamertag[XONLINE_GAMERTAG_SIZE];
 	long rank;
 	byte unknown20[0x86 - 0x20];
@@ -129,7 +130,7 @@ CHECK_SIZE(s_clan_display_name, 0x28);
 
 s_online_player_data_globals g_online_player_data =
 {
-	NONE, NULL, NULL, NULL, NULL, NULL, NONE, NONE, NONE, 0, NONE, NONE, NONE
+	NONE, NULL, NULL, NULL, NULL, NULL, NONE, NONE, NONE, 0, { NONE, NONE, NONE }
 };
 
 void online_get_title_name(DWORD title_id, WCHAR *name, long name_length);
@@ -496,6 +497,7 @@ bool clan_members_list_contains(XUID const *xuid)
 // @retail 0x1a334a
 bool clan_user_is_only_leader(long controller_index, XUID const *clan_xuid)
 {
+	// The roster stores the packed member as bytes. s_clan_membership locates the rank.
 	s_player_clan_roster_entry membership;
 	bool result = false;
 
@@ -594,20 +596,20 @@ void friends_list_reset(bool dispose)
 		online_task_close(g_online_player_data.clan_members_task_index);
 		g_online_player_data.clan_members_task_index = NONE;
 	}
-	if (g_online_player_data.task_index_28 != NONE)
+	if (g_online_player_data.unused_task_indices[0] != NONE)
 	{
-		online_task_close(g_online_player_data.task_index_28);
-		g_online_player_data.task_index_28 = NONE;
+		online_task_close(g_online_player_data.unused_task_indices[0]);
+		g_online_player_data.unused_task_indices[0] = NONE;
 	}
-	if (g_online_player_data.task_index_2c != NONE)
+	if (g_online_player_data.unused_task_indices[1] != NONE)
 	{
-		online_task_close(g_online_player_data.task_index_2c);
-		g_online_player_data.task_index_2c = NONE;
+		online_task_close(g_online_player_data.unused_task_indices[1]);
+		g_online_player_data.unused_task_indices[1] = NONE;
 	}
-	if (g_online_player_data.task_index_30 != NONE)
+	if (g_online_player_data.unused_task_indices[2] != NONE)
 	{
-		online_task_close(g_online_player_data.task_index_30);
-		g_online_player_data.task_index_30 = NONE;
+		online_task_close(g_online_player_data.unused_task_indices[2]);
+		g_online_player_data.unused_task_indices[2] = NONE;
 	}
 	// Clear the saved player IDs and clan details.
 	memset(&g_online_player_data.first_friend_id, 0, sizeof(g_online_player_data.first_friend_id));
@@ -967,6 +969,7 @@ void friends_lists_request_presence()
 		online_presence_submit(g_online_player_data.presence_task_index);
 }
 
+/* Returns the sender's ID and flags as an XUID, or NULL for a missing message. */
 static inline XUID *message_entry_get_xuid(s_online_message_entry *entry)
 {
 	XUID *xuid = NULL;
@@ -1044,6 +1047,7 @@ long clan_members_list_add_invite_senders(XUID const *excluded, long excluded_co
 	return added_count;
 }
 
+/* Returns the online account ID and flags, or NULL for a missing friend. */
 static inline XUID const *online_friend_get_xuid(XONLINE_FRIEND const *friend_record)
 {
 	XUID const *xuid = NULL;
@@ -1053,6 +1057,7 @@ static inline XUID const *online_friend_get_xuid(XONLINE_FRIEND const *friend_re
 	return xuid;
 }
 
+/* Returns the online name, or an empty string for a missing friend. */
 static inline char const *online_friend_get_gamertag(XONLINE_FRIEND const *friend_record)
 {
 	char const *gamertag = "";
@@ -1224,7 +1229,7 @@ void friends_lists_create(long controller_index)
 	iterator = g_recent_players_file.newest_met_index;
 	while (player_configuration_cache_next_recent_player(&player, &iterator))
 	{
-		XUID const *xuid = (XUID const *)&player; /* player.identity, the ID and flags at the start of the record */
+		XUID const *xuid = (XUID const *)&player.identity; /* The cache stores the ID and flags as 32-bit words. */
 
 		/* A player with an account that exists only on their console does not count. */
 		if (xuid->qwUserID && !XOnlineIsUserGuest(xuid->dwUserFlags) &&
@@ -1239,6 +1244,7 @@ void friends_lists_create(long controller_index)
 
 typedef bool (__stdcall *t_compare_function)(const void *, const void *, const void *);
 
+/* Follows a sorted reference to its entry in the unsorted clan list. */
 static inline s_friend_player *clan_member_reference_get_player(void const *reference)
 {
 	return (s_friend_player *)(g_online_player_data.clan_members_list->data +
@@ -1351,6 +1357,7 @@ void clan_members_sort()
 {
 	word salts[k_clan_members_list_capacity];
 
+	// Sorting takes at least two players plus the empty row.
 	if (g_online_player_data.clan_members_list && g_online_player_data.clan_member_reference_data &&
 		g_online_player_data.clan_members_list->high_water_index > 2)
 	{
@@ -1360,19 +1367,20 @@ void clan_members_sort()
 
 		for (i = 0; i < count; i++)
 		{
-			word *datum = (word *)datum_get_absolute(references, i);
+			s_record_pool_slot *slot = (s_record_pool_slot *)datum_get_absolute(references, i);
 
-			if (datum)
-				salts[i] = *datum;
+			if (slot)
+				salts[i] = slot->salt_bits;
 		}
 		array_quicksort(references->data, references->high_water_index - 1, sizeof(s_friend_player_reference),
 			clan_member_compare, NULL);
 		for (i = 0; i < g_online_player_data.clan_member_reference_data->high_water_index - 1; i++)
 		{
-			word *datum = (word *)datum_get_absolute(g_online_player_data.clan_member_reference_data, i);
+			s_record_pool_slot *slot = (s_record_pool_slot *)datum_get_absolute(
+				g_online_player_data.clan_member_reference_data, i);
 
-			if (datum)
-				*datum = salts[i];
+			if (slot)
+				slot->salt_bits = salts[i];
 		}
 	}
 }

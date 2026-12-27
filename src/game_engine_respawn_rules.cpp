@@ -1,6 +1,9 @@
 // @flags /O2 /Gr
 /* A dead player may be out of lives or have to wait for a place under the living player limit.
-   Team balancing can impose a second limit based on the smallest team. */
+   Team balancing can impose a second limit based on the smallest team.
+   Both checks use the slot to break ties between players who died on the same tick. The record
+   lookups stay separate from that comparison to match the original code. player_iterator_next
+   takes the iterator as an array of longs. */
 
 #include "game_engine_respawn_rules.h"
 #include "game_engine_shared_rules.h"
@@ -37,8 +40,8 @@ bool player_is_out_of_lives(long player_index)
 bool player_respawn_is_queued(long player_index)
 {
 	s_record_pool *players = g_player_records;
-	long absolute_index = player_index & 0xffff;
-	s_player_datum *player = (s_player_datum *)(players->data + (player_index & 0xffff) * sizeof(s_player_datum));
+	long player_slot = player_index & k_player_slot_mask;
+	s_player_datum *player = (s_player_datum *)(players->data + (player_index & k_player_slot_mask) * sizeof(s_player_datum));
 	bool result = false;
 
 	if (g_current_game->living_player_limit > 0 && player->unit_index == NONE)
@@ -81,7 +84,7 @@ bool player_respawn_is_queued(long player_index)
 					!player_is_out_of_lives(iterator.datum_index) &&
 					other->death_round_ticks <= player->death_round_ticks &&
 					(other->death_round_ticks != player->death_round_ticks ||
-						absolute_index >= (iterator.datum_index & 0xffff)))
+						player_slot >= (iterator.datum_index & k_player_slot_mask)))
 				{
 					ahead_in_queue++;
 				}
@@ -101,8 +104,8 @@ bool player_respawn_is_queued(long player_index)
 bool player_respawn_is_balance_limited(long player_index)
 {
 	s_record_pool *players = g_player_records;
-	long absolute_index = player_index & 0xffff;
-	s_player_datum *player = (s_player_datum *)(players->data + (player_index & 0xffff) * sizeof(s_player_datum));
+	long player_slot = player_index & k_player_slot_mask;
+	s_player_datum *player = (s_player_datum *)(players->data + (player_index & k_player_slot_mask) * sizeof(s_player_datum));
 	bool result = false;
 	if ((bool)((g_current_game->rule_flags >> _variant_respawn_balance_bit) & 1))
 	{
@@ -156,7 +159,7 @@ bool player_respawn_is_balance_limited(long player_index)
 								living_count++;
 							else if (other->death_round_ticks <= player->death_round_ticks &&
 								(other->death_round_ticks != player->death_round_ticks ||
-									absolute_index >= (iterator.datum_index & 0xffff)))
+									player_slot >= (iterator.datum_index & k_player_slot_mask)))
 								ahead_in_queue++;
 						}
 					}

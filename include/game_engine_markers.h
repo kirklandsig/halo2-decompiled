@@ -129,9 +129,10 @@ public:
 	virtual void on_game_started();
 	/* Assault draws rings at opposing goals for teams with a bomb or a shared neutral bomb. */
 	virtual void draw_objective_markers(long player_index);
-	/* Shows scoring goals to carriers and teammates in the same vehicle. The marker setting controls
-	   which other items appear on the HUD. */
-	virtual void draw_player_hud(long local_player_index);
+	/* Shows scoring goals to carriers and teammates in the same vehicle. Friendly carriers have an
+	   item icon on their marker. Otherwise enemy flags and friendly bombs show on the local user's
+	   HUD regardless of the marker setting. The setting controls the remaining items. */
+	virtual void draw_player_hud(long local_user_index);
 
 	/* Checks the carrier's goal. An unarmed bomb loses three charge ticks per tick outside the arming zone.
 	   A fully charged bomb can be planted on the next tick. In multi-flag games the home-flag rule

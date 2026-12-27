@@ -41,20 +41,21 @@ CHECK_SIZE(s_projected_frustum, 0x94);
    and the eye of its volume. margin is the volume's distance, added to the caller's near clip distance. */
 struct s_planar_camera_view
 {
-	byte unknown00[4];
+	byte orthogonal_flag_and_padding[4];
 	transform4x3f matrix;
-	byte unknown38[0x54 - 0x38];
-	point3f backward_direction;
-	byte unknown60[0x84 - 0x60];
+	byte camera_scale_and_first_two_axes[0x54 - 0x38];
+	vector3f backward_direction; /* The camera-to-world matrix maps positive z back toward the eye. */
+	byte camera_position_and_near_clip[0x84 - 0x60];
 	byte has_far_clip;
 	byte clips_segments_at_depth;
-	byte unknown86[0xb0 - 0x86];
+	byte far_clip_and_volume_prefix[0xb0 - 0x86];
 	real margin;
 	vector3f far_plane_origin;
-	byte unknownc0[0xe4 - 0xc0];
+	byte other_far_corners[0xe4 - 0xc0];
 	vector3f near_plane_origin;
 };
 CHECK_OFFSET(s_planar_camera_view, matrix, 0x04);
+CHECK_OFFSET(s_planar_camera_view, backward_direction, 0x54);
 CHECK_OFFSET(s_planar_camera_view, has_far_clip, 0x84);
 CHECK_OFFSET(s_planar_camera_view, margin, 0xb0);
 CHECK_OFFSET(s_planar_camera_view, near_plane_origin, 0xe4);

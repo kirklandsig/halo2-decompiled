@@ -2681,11 +2681,11 @@ PRIVATE inline bool ctf_team_is_enemy(short team, short other_team)
 // Carriers and teammates in their vehicle see scoring goals. Friendly carriers show the item on their marker.
 // Other teams' flags and the local team's bomb otherwise get markers regardless of the objective marker mode.
 // @retail 0x2419c0
-void c_game_engine_markers::draw_player_hud(long local_player_index)
+void c_game_engine_markers::draw_player_hud(long local_user_index)
 {
 	s_marker_list marker_list;
 	s_marker_list item_marker_list;
-	long player_index = player_get_index(local_player_index);
+	long player_index = player_get_index(local_user_index);
 	s_player_view *own_player = ctf_player_get(player_index);
 	bool shows_own_goals = false;
 	bool shows_enemy_goals = false;

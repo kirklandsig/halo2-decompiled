@@ -30,7 +30,7 @@ public:
 	virtual bool initialize_for_map() { return false; }
 	virtual void dispose_from_map() {}
 	virtual bool prepare_round() { return false; }
-	/* Tests a map designator before teams are assigned to bases. */
+	/* Tests a map designator (a base number) before teams are assigned to bases. */
 	virtual bool can_use_base(long base_index) { return false; }
 
 	virtual void on_player_joined(long player_index) {}
@@ -46,7 +46,9 @@ public:
 	/* Called after the round becomes active and the host has tried to create the match entities. */
 	virtual void on_game_started() {}
 	virtual void draw_objective_markers(long player_index) {}
-	virtual void draw_player_hud(long local_player_index) {}
+	/* Game modes draw their markers on the heads-up display for one local user slot here.
+	   The default draws nothing. */
+	virtual void draw_player_hud(long local_user_index) {}
 	virtual void update_player(long player_index) {}
 	virtual bool can_pick_up_objective(long player_index, long object_index) { return true; }
 	virtual void on_player_at_objective(long player_index, long object_index) {}
