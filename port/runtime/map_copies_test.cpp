@@ -431,6 +431,7 @@ static void copy_ahead_of_its_disk()
 	WaitForSingleObject(disk, INFINITE);
 	CloseHandle(disk);
 	FlushFileBuffers(file); /* and none of this file's runs on into the next check */
+	g_flush_ms = -1;
 	CloseHandle(file);
 	DeleteFileA("z:\\test\\copy.bin");
 }

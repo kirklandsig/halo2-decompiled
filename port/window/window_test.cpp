@@ -154,8 +154,7 @@ static bool load_library()
 }
 
 /* whether SDL 2 is only a layer over SDL 3 here, as on newer Linux systems: its version's third number is 50 or more
-   then. It loses a wheel's notch that a program puts in its queue, and its software renderer misses the first change of
-   the window's size */
+   then. Its software renderer misses the first change of the window's size */
 static bool made_on_3()
 {
 	void (__cdecl *ask)(unsigned char *version) = 0;
@@ -203,6 +202,9 @@ static void push_motion(int dx, int dy)
 	push(&event);
 }
 
+/* turns the wheel by Y notches. A layer over SDL 3 gives a wheel's event that a program puts in its queue back with
+   no notch in it, whatever its fields say. So there the notches go straight to the window, and only
+   window_test_library.c tries their way through the events */
 static void push_wheel(int y)
 {
 	library_event event;

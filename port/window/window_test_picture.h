@@ -324,8 +324,18 @@ static void renderer_draws_to_the_end(const char *group, bool drew)
 		(port_window_library_renderer() != 0) == drew);
 }
 
+/* Check that a renderer used for the first frame still draws the last one. The software renderer of a library
+   made on version 3 gives way to the surface at the first change of the window's size. */
+static void renderer_at_the_end(const char *group, const char *name)
+{
+	if (name && test_same(name, "software") && made_on_3())
+		TEST_CHECK(group, "the software renderer gave way to the surface", port_window_library_renderer() == 0);
+	else
+		renderer_draws_to_the_end(group, name != 0);
+}
+
 /* the first frames, and frames of another format and size */
-static void renderer_frames()
+static const char *renderer_frames()
 {
 	struct port_window_status status;
 	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
@@ -361,6 +371,7 @@ static void renderer_frames()
 	present(320, 240, 8);
 	TEST_CHECK("renderer", "and the first size again (1280 x 960)", window_is(1280, 960) &&
 		shown_right(320, 240, 320 * 4, true));
+	return name;
 }
 
 /* the player's sizes: the picture fitted with bars */
@@ -485,13 +496,12 @@ static void mode_renderer()
 {
 	port_window_library_keep_drawn(1);
 	start_input();
-	renderer_frames();
-	const bool drew = port_window_library_renderer() != 0;
+	const char *name = renderer_frames();
 	renderer_player_sizes();
 	renderer_drawn_again();
 	renderer_fullscreen();
 	renderer_keeps_up();
-	renderer_draws_to_the_end("renderer", drew);
+	renderer_at_the_end("renderer", name);
 	printf("NOTE renderer: %ld picture pixels whose centre lies on an edge between two frame pixels came from the "
 		"other side of it\n", g_near);
 }
@@ -788,16 +798,6 @@ static void filter_fits_restored_window(int filter)
 		matches_filter(filter, 320, 240, 320 * 4, true));
 }
 
-/* Check that a renderer used for the first frame still draws the last one. The software renderer of a library
-   made on version 3 gives way to the surface at the first change of the window's size. */
-static void filter_renderer_at_the_end(const char *name)
-{
-	if (name && test_same(name, "software") && made_on_3())
-		TEST_CHECK("filter", "the software renderer gave way to the surface", port_window_library_renderer() == 0);
-	else
-		renderer_draws_to_the_end("filter", name != 0);
-}
-
 /* Check the selected filter on frames of noise at different scales,
    after renderer resets and in full screen. The sizes in the check
    descriptions assume the frame's usual shape. The pixel checks also
@@ -823,7 +823,7 @@ static void mode_filter()
 	target_reset_redraws_filtered_frame(filter, redraws);
 	filter_fits_fullscreen(filter);
 	filter_fits_restored_window(filter);
-	filter_renderer_at_the_end(name);
+	renderer_at_the_end("filter", name);
 	printf("NOTE filter: the largest difference from the rule's blend: %.2f (the window's own drawing), %.2f (a "
 		"renderer's)\n", g_filter_most[0], g_filter_most[1]);
 }

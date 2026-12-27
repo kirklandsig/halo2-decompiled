@@ -6,10 +6,10 @@
    (2) and its wireless adapter (3).
 
    Start with run_playstation for wired input, ports and motors.
-   The other run_playstation_ functions test unreadable reports (form),
-   pads reserved by a launcher (kept), possible duplicates in XInput
-   (beside), wireless reports, the adapter, pending motor writes (busy)
-   and the motor stop after a crash. */
+   The other run_playstation_ functions test start-up port order (order),
+   unreadable reports (form), pads reserved by a launcher (kept),
+   possible duplicates in XInput (beside), wireless reports, the adapter,
+   pending motor writes (busy) and the motor stop after a crash. */
 
 static fake_report_pad *g_report_pads;
 
