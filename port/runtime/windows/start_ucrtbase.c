@@ -88,7 +88,7 @@ int __cdecl printf(const char *format, ...)
 	va_list arguments;
 	int result;
 	va_start(arguments, format);
-	result = __stdio_common_vfprintf(0, __acrt_iob_func(1), format, 0, arguments);
+	result = __stdio_common_vfprintf(0, port_windows_c_library_stdout(), format, 0, arguments);
 	va_end(arguments);
 	return result;
 }

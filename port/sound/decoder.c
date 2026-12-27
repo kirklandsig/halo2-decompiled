@@ -80,6 +80,7 @@ void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback read, void *context,
         free(decoder);
         return;
     }
-    *format = (WAVEFORMATEX){WAVE_FORMAT_PCM, 2, 44100, 176400, 4, 16, 0};
+    enum { channels = 2, frame_bytes = channels * sizeof(int16_t) };
+    *format = (WAVEFORMATEX){WAVE_FORMAT_PCM, channels, music_rate, music_rate * frame_bytes, frame_bytes, 16, 0};
     *out = PORT_STORE(decoder);
 }

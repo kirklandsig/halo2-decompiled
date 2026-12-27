@@ -297,7 +297,7 @@ static int play_rooms(LPDIRECTSOUND device)
 }
 
 /* The game's work for MS milliseconds, a commit and a work call every 20. */
-static void impulse_work(LPDIRECTSOUND device, unsigned ms)
+static void work_every_20_ms(LPDIRECTSOUND device, unsigned ms)
 {
     for (unsigned done = 0; done < ms; done += 20) {
         IDirectSound_CommitDeferredSettings(device);
@@ -340,18 +340,18 @@ static int play_impulse(LPDIRECTSOUND device)
         IDirectSoundBuffer_SetBufferData(b[i], impulse_samples[i], sizeof(impulse_samples[i]));
         IDirectSoundBuffer_SetHeadroom(b[i], 0);
         IDirectSoundBuffer_SetVolume(b[i], silent);
-        IDirectSoundBuffer_Play(b[i], 0, 0, 1); /* the game's flag 1: looping */
+        IDirectSoundBuffer_Play(b[i], 0, 0, play_looping);
     }
-    impulse_work(device, 100);
+    work_every_20_ms(device, 100);
     impulse_start(b[0], 1, 1, 0);
-    impulse_work(device, impulse_work_ms);
+    work_every_20_ms(device, impulse_work_ms);
     IDirectSoundBuffer_Pause(b[0], DSBPAUSE_PAUSE);
     impulse_start(b[1], 2, 1, 1);
-    impulse_work(device, impulse_work_ms);
+    work_every_20_ms(device, impulse_work_ms);
     IDirectSoundBuffer_SetVolume(b[1], -600);
-    impulse_work(device, impulse_rest_ms);
+    work_every_20_ms(device, impulse_rest_ms);
     impulse_start(b[1], 3, 0, 0);
-    impulse_work(device, impulse_work_ms);
+    work_every_20_ms(device, impulse_work_ms);
     IDirectSoundBuffer_Release(b[0]);
     IDirectSoundBuffer_Release(b[1]);
     return 1;
@@ -382,7 +382,7 @@ static void restart_move(LPDIRECTSOUND device, LPDIRECTSOUNDSTREAM stream, const
     DWORD bins[2] = {0, 1};
     DSMIXBINVOLUMEPAIR pairs[2];
     DSMIXBINS list = {2, pairs};
-    impulse_work(device, restart_work_ms);
+    work_every_20_ms(device, restart_work_ms);
     level_pairs(row, bins, 2, pairs);
     IDirectSoundStream_SetMixBinVolumes(stream, &list);
     IDirectSound_CommitDeferredSettings(device);
@@ -407,7 +407,7 @@ static int play_restart(LPDIRECTSOUND device)
     played &= restart_packet(stream, restart_levels[0], restart_frames, 2);
     restart_move(device, stream, restart_levels[1]);
     played &= restart_packet(stream, restart_levels[1], whole, 3);
-    impulse_work(device, restart_work_ms);
+    work_every_20_ms(device, restart_work_ms);
     calls->release(stream);
     return played;
 }

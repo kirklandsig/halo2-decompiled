@@ -18,6 +18,7 @@ enum { alsa_playback = 0, alsa_no_wait = 1, alsa_s16le = 2, alsa_interleaved = 3
 struct alsa_stream;
 typedef void (*alsa_message)(const char *file, int line, const char *function, int error, const char *format, ...);
 
+enum { alsa_allow_resampling = 1, alsa_silent_recovery = 1, alsa_retry_limit = 4 };
 /* The device is asked for 100 ms of buffer (sound_host_reserve). */
 enum { alsa_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 1000 };
 
@@ -127,7 +128,8 @@ static int alsa_play(const int16_t *samples, unsigned frames)
         }
         if (written == -EPIPE)
             sound_host_underrun();
-        if (written == 0 || ++retries > 4 || recover(stream, (int)written, 1) < 0)
+        if (written == 0 || ++retries > alsa_retry_limit ||
+            recover(stream, (int)written, alsa_silent_recovery) < 0)
             return 0;
     }
     return 1;
@@ -206,45 +208,55 @@ static int offers_six(void *lib, struct alsa_stream *device)
     return six;
 }
 
-unsigned sound_alsa_speakers(void)
+/* Loads the calls shared by the speaker query and playback. Returns the
+   selected device name, or NULL if the library could not be loaded. */
+static const char *load_alsa(void)
 {
     const char *name = port_setting("HALO2_PORT_SOUND_ALSA_DEVICE");
-    void *lib = library = sound_load_library("HALO2_PORT_SOUND_ALSA_LIBRARY", "libasound.so.2", library, &kept);
-    kept = 1;
-    if (!lib)
+    library = sound_load_library("HALO2_PORT_SOUND_ALSA_LIBRARY", "libasound.so.2", library, &kept);
+    if (!library)
+        return NULL;
+    open_stream = dlsym(library, "snd_pcm_open");
+    close_stream = dlsym(library, "snd_pcm_close");
+    set_messages = dlsym(library, "snd_lib_error_set_handler");
+    return name ? name : "default";
+}
+
+unsigned sound_alsa_speakers(void)
+{
+    const char *name = load_alsa();
+    kept = 1; /* Playback reuses even a failed load. */
+    if (!name)
         return 0;
-    int (*open_device)(struct alsa_stream **, const char *, int, int) = dlsym(lib, "snd_pcm_open");
-    int (*close_device)(struct alsa_stream *) = dlsym(lib, "snd_pcm_close");
-    int (*messages)(alsa_message) = dlsym(lib, "snd_lib_error_set_handler");
-    int (*shape_new)(struct alsa_shape **) = dlsym(lib, "snd_pcm_hw_params_malloc");
-    void (*shape_free)(struct alsa_shape *) = dlsym(lib, "snd_pcm_hw_params_free");
-    int (*shape_all)(struct alsa_stream *, struct alsa_shape *) = dlsym(lib, "snd_pcm_hw_params_any");
-    int (*least)(const struct alsa_shape *, unsigned *) = dlsym(lib, "snd_pcm_hw_params_get_channels_min");
-    int (*most)(const struct alsa_shape *, unsigned *) = dlsym(lib, "snd_pcm_hw_params_get_channels_max");
+    int (*shape_new)(struct alsa_shape **) = dlsym(library, "snd_pcm_hw_params_malloc");
+    void (*shape_free)(struct alsa_shape *) = dlsym(library, "snd_pcm_hw_params_free");
+    int (*shape_all)(struct alsa_stream *, struct alsa_shape *) = dlsym(library, "snd_pcm_hw_params_any");
+    int (*least)(const struct alsa_shape *, unsigned *) = dlsym(library, "snd_pcm_hw_params_get_channels_min");
+    int (*most)(const struct alsa_shape *, unsigned *) = dlsym(library, "snd_pcm_hw_params_get_channels_max");
     struct alsa_stream *device = NULL;
     unsigned answer = 0;
-    if (messages)
-        messages(quiet);
-    if (open_device && close_device && shape_new && shape_free && shape_all && least && most &&
-        open_device(&device, name ? name : "default", alsa_playback, alsa_no_wait | alsa_own_channels)
-            >= 0 && device) {
+    if (set_messages)
+        set_messages(quiet);
+    if (open_stream && close_stream && shape_new && shape_free && shape_all && least && most &&
+        open_stream(&device, name, alsa_playback, alsa_no_wait | alsa_own_channels) >= 0 && device) {
         struct alsa_shape *shape = NULL;
         unsigned fewest = 0, largest = 0;
         if (shape_new(&shape) >= 0 && shape) {
             if (shape_all(device, shape) >= 0 && least(shape, &fewest) >= 0 && most(shape, &largest) >= 0)
-                answer = fewest == 6 || (fewest > 1 && largest >= 6 && offers_six(lib, device)) ? 6 : 2;
+                answer = fewest == 6 || (fewest > 1 && largest >= 6 && offers_six(library, device)) ? 6 : 2;
             shape_free(shape);
         }
-        close_device(device);
+        close_stream(device);
     }
-    if (messages)
-        messages(NULL);
+    if (set_messages)
+        set_messages(NULL);
     return answer;
 }
 
 static int take_shape(unsigned channels)
 {
-    return set_shape(stream, alsa_s16le, alsa_interleaved, channels, sound_output_rate, 1, alsa_latency_us) >= 0;
+    return set_shape(stream, alsa_s16le, alsa_interleaved, channels, sound_output_rate,
+                     alsa_allow_resampling, alsa_latency_us) >= 0;
 }
 
 const struct sound_host sound_alsa_host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
@@ -255,18 +267,14 @@ const struct sound_host sound_alsa_host = {"alsa", alsa_play, alsa_finish, 0, so
    If the device refuses six channels, the output tries stereo. */
 int sound_alsa_open(void)
 {
-    const char *device = port_setting("HALO2_PORT_SOUND_ALSA_DEVICE");
-    library = sound_load_library("HALO2_PORT_SOUND_ALSA_LIBRARY", "libasound.so.2", library, &kept);
-    if (!library)
+    const char *device = load_alsa();
+    if (!device)
         return -1;
-    open_stream = dlsym(library, "snd_pcm_open");
     set_nonblocking = dlsym(library, "snd_pcm_nonblock");
     set_shape = dlsym(library, "snd_pcm_set_params");
     write_frames = dlsym(library, "snd_pcm_writei");
     recover = dlsym(library, "snd_pcm_recover");
     drain = dlsym(library, "snd_pcm_drain");
-    close_stream = dlsym(library, "snd_pcm_close");
-    set_messages = dlsym(library, "snd_lib_error_set_handler");
     delay = dlsym(library, "snd_pcm_delay");
     if (set_messages)
         set_messages(quiet);
@@ -274,7 +282,7 @@ int sound_alsa_open(void)
     /* Opened without waiting, so a busy device fails at once, then
        switched to writes that wait for room. */
     int usable = open_stream && set_nonblocking && set_shape && write_frames && recover && drain && close_stream;
-    int error = usable ? open_stream(&stream, device ? device : "default", alsa_playback, alsa_no_wait) : 0;
+    int error = usable ? open_stream(&stream, device, alsa_playback, alsa_no_wait) : 0;
     if (error >= 0 && stream) {
         int opened = set_nonblocking(stream, 0) >= 0;
         device_channels = sound_output_channels();

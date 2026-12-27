@@ -18,27 +18,45 @@ static uint32_t port_walked_low, port_walked_high;
 
 static int port_program_read(uint32_t address, void *bytes, size_t length);
 
-/* the image's code: the span of its executable sections, from the section
-   table behind the PE header */
+/* Byte offsets in the Windows executable (PE) header and each section record. */
+enum
+{
+	port_pe_offset = 0x3c,
+	port_pe_section_count = 6,
+	port_pe_optional_size = 20,
+	port_pe_optional_header = 24,
+	port_section_virtual_size = 8,
+	port_section_virtual_address = 12,
+	port_section_flags = 36,
+	port_section_bytes = 40,
+	port_section_executable = 0x20000000
+};
+
+/* Finds the span of executable sections once for the reporting thread.
+   A crash can overlap a time limit. Each thread's read callback sees its
+   own complete bounds without waiting for the other thread. */
 static const struct port_program_code *port_program(void)
 {
-	static struct port_program_code program = {0, 0, port_program_read};
-	const unsigned char *pe = (const unsigned char *)__ImageBase + *(const unsigned long *)(__ImageBase + 0x3c);
-	const unsigned int sections = *(const unsigned short *)(pe + 6);
-	const unsigned char *section = pe + 24 + *(const unsigned short *)(pe + 20);
+	static __thread struct port_program_code program;
+	if (program.read)
+		return &program;
+	const unsigned char *base = (const unsigned char *)__ImageBase;
+	const unsigned char *pe = base + *(const uint32_t *)(base + port_pe_offset);
+	const unsigned int sections = *(const unsigned short *)(pe + port_pe_section_count);
+	const unsigned char *section = pe + port_pe_optional_header + *(const unsigned short *)(pe + port_pe_optional_size);
 	unsigned int i;
-	for (i = 0; i < sections; i++, section += 40)
+	for (i = 0; i < sections; i++, section += port_section_bytes)
 	{
-		/* IMAGE_SCN_MEM_EXECUTE; the section's place and size in memory */
-		const uint32_t first = (uint32_t)(unsigned long)__ImageBase + *(const uint32_t *)(section + 12);
-		const uint32_t last = first + *(const uint32_t *)(section + 8);
-		if (!(*(const unsigned long *)(section + 36) & 0x20000000ul))
+		if (!(*(const uint32_t *)(section + port_section_flags) & port_section_executable))
 			continue;
+		const uint32_t first = (uint32_t)(unsigned long)base + *(const uint32_t *)(section + port_section_virtual_address);
+		const uint32_t last = first + *(const uint32_t *)(section + port_section_virtual_size);
 		if (!program.start || first < program.start)
 			program.start = first;
 		if (last > program.end)
 			program.end = last;
 	}
+	program.read = port_program_read;
 	return &program;
 }
 
@@ -62,13 +80,15 @@ static int port_program_read(uint32_t address, void *bytes, size_t length)
    nothing when none is found */
 static char *port_callers(char *at, const unsigned long *stack, unsigned long stack_low, unsigned long stack_high)
 {
+	const struct port_program_code *program;
 	uint32_t target;
 	int found = 0;
 	if ((unsigned long)stack < stack_low || (unsigned long)stack >= stack_high)
 		return at;
+	program = port_program();
 	for (; found < PORT_REPORT_CALLERS && (unsigned long)(stack + 1) <= stack_high; stack++)
 	{
-		if (!port_call_before(port_program(), *stack, &target))
+		if (!port_call_before(program, *stack, &target))
 			continue;
 		at = port_text(at, found ? " " : "; stack: ");
 		at = port_hex(at, *stack);
@@ -113,6 +133,15 @@ static volatile long port_places_owner;
 /* how long the threads' places may take before the process ends without
    them (a few milliseconds a thread is the usual) */
 #define PORT_PLACES_SECONDS 10
+
+/* OpenThread rights to suspend and resume, read registers and query stack bounds. */
+enum
+{
+	port_thread_suspend_resume = 0x02,
+	port_thread_get_context = 0x08,
+	port_thread_query_information = 0x40,
+	port_thread_report_access = port_thread_suspend_resume | port_thread_get_context | port_thread_query_information
+};
 
 /* the main thread (a handle that may suspend it and read its registers,
    or null) and its stack's top, kept by the entry point for the time
@@ -243,7 +272,7 @@ static void port_thread_place(unsigned long id, const struct port_thread_context
 		   base and limit at offsets 4 and 8. */
 		static struct port_registers registers __attribute__((aligned(16)));
 		unsigned long basic[7];
-		void *thread = OpenThread(0x0000004aul, 0, id);
+		void *thread = OpenThread(port_thread_report_access, 0, id);
 		if (!thread)
 		{
 			at = port_text(at, " could not be opened (it may have ended)\n");

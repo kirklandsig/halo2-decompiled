@@ -55,7 +55,9 @@ HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGEL
     }
     /* sound_effects_create_input_voices reads word six of effect one as a bin address.
        sound_effect_get_mixbin gives its effect name bin 13. */
-    image->state[1][6] = 0xc00 + 13 * 32;
+    enum { extra_voice = 1, input_bin_word = 6, extra_voice_bin = 13 };
+    enum { first_bin_address = 0xc00, words_per_bin = 32 };
+    image->state[extra_voice][input_bin_word] = first_bin_address + extra_voice_bin * words_per_bin;
     *out = PORT_STORE(image->descriptor);
     sound_unlock();
     return S_OK;

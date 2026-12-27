@@ -10,6 +10,9 @@
 #endif
 #include "state.h"
 
+/* The buffer play flag and the compressed block format used by the game. */
+enum { play_looping = 1, adpcm_bytes_per_channel = 36, adpcm_frames_per_block = 64 };
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -156,7 +159,7 @@ ENTRY(XAudioSetEffectData, 12);
    its effect. */
 static inline int test_load_effects(unsigned effect)
 {
-    DSEFFECTIMAGELOC location = {effect, 10};
+    DSEFFECTIMAGELOC location = {.dwI3DL2ReverbIndex = effect, .dwCrosstalkIndex = 10};
     LPDSEFFECTIMAGEDESC image = NULL;
     return XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) == S_OK && image;
 }

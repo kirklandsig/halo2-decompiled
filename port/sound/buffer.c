@@ -173,6 +173,14 @@ void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD unused0, DWORD 
     sound_unlock();
 }
 
+/* Clears the filter history for the buffer's own samples and both paths of its input mix. */
+static void clear_buffer_filters(LPDIRECTSOUNDBUFFER b)
+{
+    memset(&b->filter, 0, sizeof(b->filter));
+    memset(&b->bus.direct_filter, 0, sizeof(b->bus.direct_filter));
+    memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
+}
+
 /* sound_driver_channel_update stops a running submix at time zero.
    StopEx stops it immediately regardless of the time and flags. */
 ENTRY(IDirectSoundBuffer_StopEx, 16);
@@ -181,9 +189,7 @@ void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD
     sound_lock_and_mix();
     b->playing = b->paused = 0;
     b->source_tail = b->bus.tail = 0;
-    memset(&b->filter, 0, sizeof(b->filter));
-    memset(&b->bus.direct_filter, 0, sizeof(b->bus.direct_filter));
-    memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
+    clear_buffer_filters(b);
     memset(b->bus.bands, 0, sizeof(b->bus.bands));
     memset(b->bands, 0, sizeof(b->bands));
     sound_unlock();
@@ -266,13 +272,18 @@ ENTRY(IDirectSoundBuffer_SetFilter, 8);
 void WINAPI IDirectSoundBuffer_SetFilter(LPDIRECTSOUNDBUFFER b, const DSFILTERDESC *filter)
 {
     sound_lock_and_mix();
-    if (filter->dwMode != b->voice.filter.dwMode) {
-        memset(&b->filter, 0, sizeof(b->filter));
-        memset(&b->bus.direct_filter, 0, sizeof(b->bus.direct_filter));
-        memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
-    }
+    if (filter->dwMode != b->voice.filter.dwMode)
+        clear_buffer_filters(b);
     b->voice.filter = *filter;
     sound_unlock();
+}
+
+/* Saves the source environment and computes its direct and room levels. */
+static void set_source_environment(struct source_settings *settings, const DSI3DL2BUFFER *source)
+{
+    settings->environment = *source;
+    settings->environment_set = 1;
+    sound_room_levels(settings);
 }
 
 /* sound_driver_voice_environment_set defers the obstruction and room levels. */
@@ -280,14 +291,9 @@ ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3DL2BUFFER *source, DWORD apply)
 {
     sound_lock_and_mix();
-    b->staged.environment = *source;
-    b->staged.environment_set = 1;
-    sound_room_levels(&b->staged);
-    if (apply == DS3D_IMMEDIATE) {
-        b->spatial.environment = *source;
-        b->spatial.environment_set = 1;
-        sound_room_levels(&b->spatial);
-    }
+    set_source_environment(&b->staged, source);
+    if (apply == DS3D_IMMEDIATE)
+        set_source_environment(&b->spatial, source);
     sound_unlock();
 }
 

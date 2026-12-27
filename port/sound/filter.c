@@ -1,17 +1,24 @@
-/* Decode the driver's frequency and gain words into per-channel biquads. */
+/* Applies the driver's low-pass and peaking filters to each channel.
+   sound_filter_apply runs one or two biquads, filters that keep the last
+   two input and output samples. sound_filter_apply_two runs both paths of a bus. */
 #include "state.h"
 #include <math.h>
 
 static const double pi = 3.14159265358979323846;
+
+/* Reads the low 16 bits as a signed frequency offset. */
+static inline __attribute__((always_inline)) int signed_frequency_word(DWORD word)
+{
+    int value = word & 0xffff;
+    return value >= 32768 ? value - 65536 : value;
+}
 
 /* The corner or the middle that the game's helper put into a word, in hertz.
    The word is the logarithm of twice the sine of half its angle, with 4,096
    steps an octave: 5,909.2788 to one natural logarithm. */
 static double frequency(DWORD word)
 {
-    int log_word = word & 0xffff;
-    if (log_word >= 32768)
-        log_word -= 65536;
+    int log_word = signed_frequency_word(word);
     double sine = 0.5 * exp(fmin(0, log_word) / 5909.2788);
     double hz = sound_output_rate * asin(sine) / pi;
     return fmax(30, fmin(8000, hz));
@@ -41,9 +48,7 @@ static double peak_gain(DWORD word)
    the game's strongest resonance (22.5 dB) to critical damping (2 - step). */
 static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
-    int log_word = pair[0] & 0xffff;
-    if (log_word >= 32768)
-        log_word -= 65536;
+    int log_word = signed_frequency_word(pair[0]);
     double step = exp2(fmax(-8, fmin(0, fmin(0, log_word) / 4096.0 + shift)));
     /* The loop reaches critical damping at 2 - step. */
     double damping = fmin(2 - step, fmax(pow(10, -22.5 / 20), (pair[1] & 0xffff) / 32768.0));
@@ -203,12 +208,16 @@ void sound_filter_apply_two(struct sound_filter *first, struct sound_filter *sec
     settle(second);
 }
 
+/* A filter stops at or below this residual level, also used in environment.c. */
+const double sound_filter_tail_threshold = 0.000001;
+
+/* Returns 1 while any stage has sound to play after the source ends. */
 int sound_filter_tail(const struct sound_filter *filter)
 {
     for (unsigned ch = 0; ch < 2; ++ch)
         for (unsigned j = 0; j < filter->stages; ++j) {
             const struct sound_biquad *s = &filter->section[ch][j];
-            if (fabs(s->x1) + fabs(s->x2) + fabs(s->y1) + fabs(s->y2) > 0.000001)
+            if (fabs(s->x1) + fabs(s->x2) + fabs(s->y1) + fabs(s->y2) > sound_filter_tail_threshold)
                 return 1;
         }
     return 0;

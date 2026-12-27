@@ -29,6 +29,8 @@ enum { hold_check_us = 10000 };
 /* A queue that waited for a whole period this much longer than the host's
    reserve lasts (in microseconds) has let the host run dry. */
 enum { idle_margin_us = 10000 };
+/* Leave room to add the queue duration even with a 32-bit unsigned long. */
+enum { max_frame_age_us = 1000000000 };
 /* So many writes after the oldest frames gave way the host has long been full
    again, and says rightly what it holds. */
 enum { catch_up_writes = 20 };
@@ -123,7 +125,7 @@ static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
 static unsigned long oldest_age_us(void)
 {
     uint64_t since = port_monotonic_us() - newest_us;
-    return (since > 1000000000u ? 1000000000ul : (unsigned long)since) + frames_us(count);
+    return (since > max_frame_age_us ? max_frame_age_us : (unsigned long)since) + frames_us(count);
 }
 
 /* The oldest queued frames give way (under the lock). */

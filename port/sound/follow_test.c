@@ -249,8 +249,27 @@ static int answer(void)
     _Exit(0); /* without an answer the call never ends: the clock stands still */
 }
 
+/* A short final write must keep its correction pending until enough frames arrive. */
+static int short_writes(void)
+{
+    for (int change = -follow_most_per_write; change <= follow_most_per_write; ++change) {
+        struct clock_follow follow = {.active = 1, .owed = change};
+        unsigned minimum = (unsigned)abs(change) + 1;
+        for (unsigned queued = 0; queued < minimum; ++queued)
+            if (sound_follow_change(&follow, queued) != 0 || follow.owed != change)
+                return 0;
+        if (sound_follow_change(&follow, minimum) != change || follow.owed != 0)
+            return 0;
+    }
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
+    if (!short_writes()) {
+        fprintf(stderr, "FAIL clock correction on a short write\n");
+        return 1;
+    }
     if (argc == 2 && !strcmp(argv[1], "retry"))
         return retry();
     if (argc == 2 && !strcmp(argv[1], "answer"))
